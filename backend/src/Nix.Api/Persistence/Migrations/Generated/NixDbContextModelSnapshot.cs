@@ -565,6 +565,12 @@ namespace Nix.Persistence.Migrations.Generated
                     b.HasIndex("TenantId", "EmailNormalized")
                         .HasFilter("kind = 'user' AND status = 'active' AND email_verified AND email_normalized IS NOT NULL");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_principal_workspace_invitee")
+                        .HasFilter("kind = 'user' AND status = 'active' AND email_verified AND email_normalized IS NOT NULL AND email IS NOT NULL");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("TenantId", "Id"), new[] { "DisplayName", "Email" });
+
                     b.HasIndex("TenantId", "ExternalIssuer", "ExternalSubject")
                         .IsUnique()
                         .HasFilter("external_issuer IS NOT NULL");
@@ -674,6 +680,10 @@ namespace Nix.Persistence.Migrations.Generated
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid?>("TargetPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_principal_id");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -688,10 +698,17 @@ namespace Nix.Persistence.Migrations.Generated
 
                     b.HasIndex("TenantId", "InvitedByPrincipalId");
 
+                    b.HasIndex("TenantId", "TargetPrincipalId");
+
                     b.HasIndex("TenantId", "WorkspaceId", "EmailNormalized")
                         .IsUnique()
                         .HasDatabaseName("ix_workspace_invitation_pending_unique")
                         .HasFilter("status = 'pending'");
+
+                    b.HasIndex("TenantId", "WorkspaceId", "TargetPrincipalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workspace_invitation_pending_target")
+                        .HasFilter("status = 'pending' AND target_principal_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "EmailNormalized", "InvitedAt", "Id")
                         .HasDatabaseName("ix_workspace_invitation_redemption")
@@ -1583,6 +1600,12 @@ namespace Nix.Persistence.Migrations.Generated
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Nix.Domain.Identity.Principal", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "TargetPrincipalId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Nix.Domain.Tenancy.Workspace", null)
                         .WithMany()
