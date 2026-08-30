@@ -311,6 +311,50 @@ namespace Nix.Persistence.Migrations.Generated
                     b.ToTable("content_update", (string)null);
                 });
 
+            modelBuilder.Entity("Nix.Domain.Identity.BrowserSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("PrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("principal_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("IX_browser_session_token_hash");
+
+                    b.HasIndex("TenantId", "PrincipalId", "ExpiresAt")
+                        .HasDatabaseName("IX_browser_session_tenant_principal_expiry");
+
+                    b.ToTable("browser_session", (string)null);
+                });
+
             modelBuilder.Entity("Nix.Domain.Identity.GroupMembership", b =>
                 {
                     b.Property<Guid>("GroupId")
@@ -1447,6 +1491,16 @@ namespace Nix.Persistence.Migrations.Generated
                     b.HasOne("Nix.Domain.Content.ContentDoc", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "DocId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nix.Domain.Identity.BrowserSession", b =>
+                {
+                    b.HasOne("Nix.Domain.Identity.Principal", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PrincipalId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
