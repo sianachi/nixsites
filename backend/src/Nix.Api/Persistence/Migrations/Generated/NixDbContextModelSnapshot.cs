@@ -367,7 +367,7 @@ namespace Nix.Persistence.Migrations.Generated
                     b.Property<bool>("JitProvisioningEnabled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
-                        .HasDefaultValue(false)
+                        .HasDefaultValue(true)
                         .HasColumnName("jit_provisioning_enabled");
 
                     b.Property<string>("JwksUri")
