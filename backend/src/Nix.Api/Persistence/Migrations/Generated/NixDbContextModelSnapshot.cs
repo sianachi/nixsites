@@ -364,6 +364,12 @@ namespace Nix.Persistence.Migrations.Generated
                         .HasColumnType("text")
                         .HasColumnName("issuer");
 
+                    b.Property<bool>("JitProvisioningEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("jit_provisioning_enabled");
+
                     b.Property<string>("JwksUri")
                         .IsRequired()
                         .HasColumnType("text")
@@ -372,6 +378,11 @@ namespace Nix.Persistence.Migrations.Generated
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
+
+                    b.Property<string>("UserInfoUri")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("userinfo_uri");
 
                     b.HasKey("Id");
 
@@ -472,6 +483,20 @@ namespace Nix.Persistence.Migrations.Generated
                         .HasColumnType("text")
                         .HasColumnName("email");
 
+                    b.Property<string>("EmailNormalized")
+                        .HasColumnType("text")
+                        .HasColumnName("email_normalized");
+
+                    b.Property<bool>("EmailVerified")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("email_verified");
+
+                    b.Property<string>("ExternalIssuer")
+                        .HasColumnType("text")
+                        .HasColumnName("external_issuer");
+
                     b.Property<string>("ExternalSubject")
                         .IsRequired()
                         .HasColumnType("text")
@@ -493,8 +518,12 @@ namespace Nix.Persistence.Migrations.Generated
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId", "ExternalSubject")
-                        .IsUnique();
+                    b.HasIndex("TenantId", "EmailNormalized")
+                        .HasFilter("kind = 'user' AND status = 'active' AND email_verified AND email_normalized IS NOT NULL");
+
+                    b.HasIndex("TenantId", "ExternalIssuer", "ExternalSubject")
+                        .IsUnique()
+                        .HasFilter("external_issuer IS NOT NULL");
 
                     b.ToTable("principal", (string)null);
                 });
@@ -559,6 +588,78 @@ namespace Nix.Persistence.Migrations.Generated
                     b.ToTable("tenant_role", (string)null);
                 });
 
+            modelBuilder.Entity("Nix.Domain.Identity.WorkspaceInvitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invitation_id");
+
+                    b.Property<DateTimeOffset?>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at");
+
+                    b.Property<Guid?>("AcceptedByPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("accepted_by_principal_id");
+
+                    b.Property<string>("EmailNormalized")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("email_normalized");
+
+                    b.Property<DateTimeOffset>("InvitedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invited_at");
+
+                    b.Property<Guid>("InvitedByPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invited_by_principal_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "AcceptedByPrincipalId");
+
+                    b.HasIndex("TenantId", "InvitedByPrincipalId");
+
+                    b.HasIndex("TenantId", "WorkspaceId", "EmailNormalized")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workspace_invitation_pending_unique")
+                        .HasFilter("status = 'pending'");
+
+                    b.HasIndex("TenantId", "EmailNormalized", "InvitedAt", "Id")
+                        .HasDatabaseName("ix_workspace_invitation_redemption")
+                        .HasFilter("status = 'pending'");
+
+                    b.HasIndex("TenantId", "WorkspaceId", "InvitedAt", "Id")
+                        .IsDescending(false, false, true, true)
+                        .HasDatabaseName("ix_workspace_invitation_history");
+
+                    b.ToTable("workspace_invitation", (string)null);
+                });
+
             modelBuilder.Entity("Nix.Domain.Identity.WorkspaceMember", b =>
                 {
                     b.Property<Guid>("WorkspaceId")
@@ -592,9 +693,14 @@ namespace Nix.Persistence.Migrations.Generated
 
                     b.HasKey("WorkspaceId", "SubjectType", "SubjectId");
 
-                    b.HasIndex("TenantId", "WorkspaceId");
+                    b.HasIndex("TenantId", "SubjectType", "SubjectId", "WorkspaceId")
+                        .HasDatabaseName("ix_workspace_member_actor_reach");
 
-                    b.HasIndex("TenantId", "SubjectType", "SubjectId");
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("TenantId", "SubjectType", "SubjectId", "WorkspaceId"), new[] { "Role" });
+
+                    b.HasIndex("TenantId", "WorkspaceId", "GrantedAt", "SubjectType", "SubjectId")
+                        .IsDescending(false, false, true, false, false)
+                        .HasDatabaseName("ix_workspace_member_history");
 
                     b.ToTable("workspace_member", (string)null);
                 });
@@ -1181,6 +1287,10 @@ namespace Nix.Persistence.Migrations.Generated
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<Guid?>("PersonalOwnerPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("personal_owner_principal_id");
+
                     b.Property<long>("StorageQuotaBytes")
                         .HasColumnType("bigint")
                         .HasColumnName("storage_quota_bytes");
@@ -1194,6 +1304,14 @@ namespace Nix.Persistence.Migrations.Generated
                         .HasColumnName("version_retention_days");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "PersonalOwnerPrincipalId")
+                        .IsUnique()
+                        .HasFilter("personal_owner_principal_id IS NOT NULL");
+
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_workspace_list");
 
                     b.ToTable("workspace", (string)null);
                 });
@@ -1397,6 +1515,29 @@ namespace Nix.Persistence.Migrations.Generated
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Nix.Domain.Identity.WorkspaceInvitation", b =>
+                {
+                    b.HasOne("Nix.Domain.Identity.Principal", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "AcceptedByPrincipalId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Nix.Domain.Identity.Principal", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InvitedByPrincipalId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Nix.Domain.Tenancy.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WorkspaceId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Nix.Domain.Identity.WorkspaceMember", b =>
                 {
                     b.HasOne("Nix.Domain.Tenancy.Workspace", null)
@@ -1544,6 +1685,12 @@ namespace Nix.Persistence.Migrations.Generated
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Nix.Domain.Identity.Principal", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PersonalOwnerPrincipalId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Nix.Domain.Views.PublicFormLink", b =>
