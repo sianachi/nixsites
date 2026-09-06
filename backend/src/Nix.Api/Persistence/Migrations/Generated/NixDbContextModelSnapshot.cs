@@ -311,6 +311,34 @@ namespace Nix.Persistence.Migrations.Generated
                     b.ToTable("content_update", (string)null);
                 });
 
+            modelBuilder.Entity("Nix.Domain.Content.PetPreferences", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("PrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("principal_id");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("SettingsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("settings");
+
+                    b.HasKey("TenantId", "PrincipalId");
+
+                    b.ToTable("pet_preferences", null, t =>
+                        {
+                            t.HasCheckConstraint("pet_preferences_bounded", "octet_length(settings::text) <= 65536 AND revision > 0");
+                        });
+                });
+
             modelBuilder.Entity("Nix.Domain.Files.FileBody", b =>
                 {
                     b.Property<Guid>("ItemId")
@@ -2523,6 +2551,16 @@ namespace Nix.Persistence.Migrations.Generated
                     b.HasOne("Nix.Domain.Content.ContentDoc", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "DocId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nix.Domain.Content.PetPreferences", b =>
+                {
+                    b.HasOne("Nix.Domain.Identity.Principal", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PrincipalId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
