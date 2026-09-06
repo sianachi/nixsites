@@ -2180,6 +2180,10 @@ namespace Nix.Persistence.Migrations.Generated
                         .HasColumnType("uuid")
                         .HasColumnName("workspace_id");
 
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
                     b.Property<int>("CoalesceWindowMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("coalesce_window_min");
@@ -2187,6 +2191,13 @@ namespace Nix.Persistence.Migrations.Generated
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<string>("LifecycleState")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("active")
+                        .HasColumnName("lifecycle_state");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -2219,7 +2230,10 @@ namespace Nix.Persistence.Migrations.Generated
                         .IsDescending(false, true, true)
                         .HasDatabaseName("ix_workspace_list");
 
-                    b.ToTable("workspace", (string)null);
+                    b.ToTable("workspace", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_workspace_lifecycle_state", "lifecycle_state IN ('active', 'archived', 'purging')");
+                        });
                 });
 
             modelBuilder.Entity("Nix.Domain.Views.PublicFormLink", b =>
@@ -2669,7 +2683,7 @@ namespace Nix.Persistence.Migrations.Generated
                         .WithMany()
                         .HasForeignKey("TenantId", "WorkspaceId")
                         .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2759,7 +2773,7 @@ namespace Nix.Persistence.Migrations.Generated
                         .WithMany()
                         .HasForeignKey("TenantId", "WorkspaceId")
                         .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2999,7 +3013,7 @@ namespace Nix.Persistence.Migrations.Generated
                         .WithMany()
                         .HasForeignKey("TenantId", "WorkspaceId")
                         .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }
