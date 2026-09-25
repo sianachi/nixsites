@@ -133,6 +133,10 @@ prints a note (it rejects them only under `NIX_REQUIRE_ZITADEL=1`).
 
 ### Off-host backups
 
+[deploy/backup/production.md](backup/production.md) is the operator guide to the whole backup
+system: what each backup contains and leaves out, how it is verified, health checks, restore and
+disaster recovery, credentials and troubleshooting. This section covers setup.
+
 `deploy/compose/offsite.sh` copies verified backup directories to an encrypted restic repository
 on Cloudflare R2, using the pinned restic image in a hardened container (read-only root, no
 capabilities beyond reading files, private tmpfs cache, default bridge network only). It pushes
@@ -176,6 +180,18 @@ systemctl --user enable --now nix-backup-nightly.timer
 systemctl --user start nix-backup-nightly.service   # first run now; then check the journal
 journalctl --user -u nix-backup-nightly.service --since today
 ```
+
+Two host prerequisites are easy to miss. The systemd user manager keeps the groups it started
+with, so if the operator was added to `docker` after it started, the timer cannot reach Docker
+even though SSH sessions can; `nightly.sh` says so and names the fix
+(`sudo systemctl restart user@$(id -u).service`, or a reboot). And a user journal kept only in
+`/run` loses each night's log at reboot; keep it on disk with
+`sudo mkdir -p /var/log/journal && sudo systemd-tmpfiles --create --prefix /var/log/journal && sudo journalctl --flush`.
+
+Every complete nightly run rewrites `~/nix-production/last-nightly-success` (override with
+`NIX_NIGHTLY_MARKER` in `release.conf`). `release.sh` reads it in its plan and warns, without
+stopping, when no nightly has succeeded or the last success is older than
+`NIX_NIGHTLY_MAX_AGE_HOURS` (default 36), so a silently failing timer surfaces at the next release.
 
 Inspect with `offsite.sh snapshots`, and sample stored data periodically with
 `offsite.sh check --read-data-subset=5%`. To restore, extract a snapshot into an empty directory,
