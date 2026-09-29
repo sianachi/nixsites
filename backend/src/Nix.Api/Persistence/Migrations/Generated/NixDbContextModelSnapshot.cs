@@ -1684,16 +1684,40 @@ namespace Nix.Persistence.Migrations.Generated
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId", "DedupeKey")
+                    b.HasIndex("TenantId", "PrincipalId", "DedupeKey")
                         .IsUnique()
-                        .HasDatabaseName("IX_notification_tenant_id_dedupe_key");
+                        .HasDatabaseName("IX_notification_tenant_id_principal_id_dedupe_key");
 
-                    b.HasIndex("TenantId", "PrincipalId", "Seq")
-                        .HasDatabaseName("IX_notification_tenant_id_principal_id_seq");
+                    b.HasIndex(new[] { "TenantId", "PrincipalId", "Seq" }, "IX_notification_tenant_id_principal_id_seq");
+
+                    b.HasIndex(new[] { "TenantId", "PrincipalId", "Seq" }, "IX_notification_tenant_id_principal_id_seq_unread")
+                        .HasFilter("read_at IS NULL");
 
                     b.ToTable("notification", null, t =>
                         {
                             t.HasCheckConstraint("notification_bounded", "char_length(title) <= 200 AND char_length(body) <= 1000 AND kind IN ('reminder', 'automation', 'calendar', 'system')");
+                        });
+                });
+
+            modelBuilder.Entity("Nix.Domain.Notifications.NotificationInbox", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("PrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("principal_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.HasKey("TenantId", "PrincipalId");
+
+                    b.ToTable("notification_inbox", null, t =>
+                        {
+                            t.HasCheckConstraint("notification_inbox_revision", "revision >= 0");
                         });
                 });
 
@@ -1748,6 +1772,8 @@ namespace Nix.Persistence.Migrations.Generated
                     b.ToTable("principal_preferences", null, t =>
                         {
                             t.HasCheckConstraint("principal_preferences_bounded", "array_length(muted_container_ids, 1) IS NULL OR array_length(muted_container_ids, 1) <= 200");
+
+                            t.HasCheckConstraint("principal_preferences_quiet_hours", "(quiet_start IS NULL) = (quiet_end IS NULL)");
                         });
                 });
 
@@ -1800,16 +1826,13 @@ namespace Nix.Persistence.Migrations.Generated
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId", "PrincipalId")
-                        .HasDatabaseName("IX_push_subscription_tenant_id_principal_id");
-
                     b.HasIndex("TenantId", "PrincipalId", "Endpoint")
                         .IsUnique()
                         .HasDatabaseName("IX_push_subscription_tenant_id_principal_id_endpoint");
 
                     b.ToTable("push_subscription", null, t =>
                         {
-                            t.HasCheckConstraint("push_subscription_bounded", "char_length(endpoint) <= 2048 AND char_length(p256dh) <= 128 AND char_length(auth) <= 64 AND char_length(user_agent) <= 400 AND failures >= 0");
+                            t.HasCheckConstraint("push_subscription_bounded", "octet_length(endpoint) <= 2048 AND char_length(p256dh) <= 128 AND char_length(auth) <= 64 AND char_length(user_agent) <= 400 AND failures >= 0");
                         });
                 });
 
@@ -3431,6 +3454,16 @@ namespace Nix.Persistence.Migrations.Generated
                 });
 
             modelBuilder.Entity("Nix.Domain.Notifications.Notification", b =>
+                {
+                    b.HasOne("Nix.Domain.Identity.Principal", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "PrincipalId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nix.Domain.Notifications.NotificationInbox", b =>
                 {
                     b.HasOne("Nix.Domain.Identity.Principal", null)
                         .WithMany()
