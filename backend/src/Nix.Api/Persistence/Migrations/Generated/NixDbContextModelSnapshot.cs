@@ -135,6 +135,232 @@ namespace Nix.Persistence.Migrations.Generated
                     b.ToTable("acl_entry", (string)null);
                 });
 
+            modelBuilder.Entity("Nix.Domain.Automations.AutomationItemState", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rule_id");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<DateTimeOffset>("LastFiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_fired_at");
+
+                    b.Property<string>("LastValueHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("last_value_hash");
+
+                    b.Property<Guid>("OwnerPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_principal_id");
+
+                    b.HasKey("TenantId", "RuleId", "ItemId");
+
+                    b.HasIndex("TenantId", "ItemId")
+                        .HasDatabaseName("ix_automation_item_state_item");
+
+                    b.ToTable("automation_item_state", (string)null);
+                });
+
+            modelBuilder.Entity("Nix.Domain.Automations.AutomationRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Actions")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("actions");
+
+                    b.Property<string>("Conditions")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("conditions")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("consecutive_failures");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DisabledReason")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("disabled_reason");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<DateTimeOffset?>("LastRunAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_run_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("OwnerPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_principal_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<short>("SchemaVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1)
+                        .HasColumnName("schema_version");
+
+                    b.Property<Guid?>("ScopeItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scope_item_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("trigger");
+
+                    b.Property<string>("TriggerType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("trigger_type");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("WatchKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("watch_key");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Id")
+                        .HasDatabaseName("ix_automation_rule_planned")
+                        .HasFilter("enabled AND trigger_type IN ('schedule', 'date_arrives')");
+
+                    b.HasIndex("TenantId", "ScopeItemId");
+
+                    b.HasIndex("TenantId", "WorkspaceId")
+                        .HasDatabaseName("ix_automation_rule_property_watch")
+                        .HasFilter("enabled AND trigger_type = 'property_changed'");
+
+                    b.HasIndex("TenantId", "OwnerPrincipalId", "WorkspaceId", "CreatedAt")
+                        .HasDatabaseName("ix_automation_rule_owner");
+
+                    b.ToTable("automation_rule", null, t =>
+                        {
+                            t.HasCheckConstraint("automation_rule_bounded", "trigger_type IN ('schedule', 'date_arrives', 'property_changed') AND char_length(name) BETWEEN 1 AND 200 AND (trigger_type = 'property_changed') = (watch_key IS NOT NULL) AND jsonb_typeof(actions) = 'array' AND jsonb_typeof(conditions) = 'array' AND octet_length(trigger::text) <= 4096 AND octet_length(actions::text) <= 16384 AND octet_length(conditions::text) <= 8192 AND consecutive_failures >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Nix.Domain.Automations.AutomationRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<short>("Depth")
+                        .HasColumnType("smallint")
+                        .HasColumnName("depth");
+
+                    b.Property<string>("Detail")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("detail");
+
+                    b.Property<Guid?>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("origin");
+
+                    b.Property<Guid>("OwnerPrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_principal_id");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rule_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("TriggerKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("trigger_key");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_automation_run_created_at");
+
+                    b.HasIndex("TenantId", "RuleId", "CreatedAt")
+                        .IsDescending(false, false, true)
+                        .HasDatabaseName("ix_automation_run_rule_created");
+
+                    b.HasIndex("TenantId", "RuleId", "TriggerKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_automation_run_rule_trigger_key");
+
+                    b.ToTable("automation_run", null, t =>
+                        {
+                            t.HasCheckConstraint("automation_run_bounded", "origin IN ('schedule', 'date', 'property', 'manual') AND status IN ('succeeded', 'noop', 'skipped', 'failed', 'throttled', 'suppressed') AND depth >= 0 AND char_length(trigger_key) <= 200 AND (detail IS NULL OR octet_length(detail::text) <= 2048)");
+                        });
+                });
+
             modelBuilder.Entity("Nix.Domain.Bookmarks.Bookmark", b =>
                 {
                     b.Property<Guid>("PrincipalId")
@@ -3154,6 +3380,56 @@ namespace Nix.Persistence.Migrations.Generated
                     b.HasOne("Nix.Domain.Items.Item", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "ItemId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nix.Domain.Automations.AutomationItemState", b =>
+                {
+                    b.HasOne("Nix.Domain.Items.Item", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ItemId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nix.Domain.Automations.AutomationRule", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RuleId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nix.Domain.Automations.AutomationRule", b =>
+                {
+                    b.HasOne("Nix.Domain.Identity.Principal", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "OwnerPrincipalId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nix.Domain.Items.Item", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ScopeItemId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Nix.Domain.Tenancy.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WorkspaceId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nix.Domain.Automations.AutomationRun", b =>
+                {
+                    b.HasOne("Nix.Domain.Automations.AutomationRule", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RuleId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
