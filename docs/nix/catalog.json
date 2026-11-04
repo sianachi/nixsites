@@ -777,29 +777,6 @@
       "localProofItemId": "01a12247-5982-7314-a5f8-ea99a0d0059a"
     },
     {
-      "slug": "worker-plugins",
-      "title": "Plugin event role and signed WebAssembly components",
-      "itemId": "7d30e9ea-5d47-5fc9-a4b1-df2d7d942774",
-      "archive": "docs/nix/nix-architecture.nix",
-      "sources": [
-        "apps/go-workers/internal/pluginworker/runner.go",
-        "apps/go-workers/internal/pluginruntime/runtime.go",
-        "backend/src/Nix.Api/Features/Plugins/PluginEndpoints.cs",
-        "apps/go-workers/internal/config/config.go",
-        "apps/go-workers/internal/objecttransfer"
-      ],
-      "words": 300,
-      "properties": {
-        "area": "Workers",
-        "topic": "Service",
-        "runtime": "Go",
-        "transports": "AMQP, HTTP/internal, Provider HTTP",
-        "depends_on": "Workspace events, Core API and signed WebAssembly plugins",
-        "source_paths": "apps/go-workers/internal/pluginworker/runner.go\napps/go-workers/internal/pluginruntime/runtime.go\nbackend/src/Nix.Api/Features/Plugins/PluginEndpoints.cs\napps/go-workers/internal/config/config.go\napps/go-workers/internal/objecttransfer"
-      },
-      "localProofItemId": "01a12247-5982-7b17-aa4d-68b1258de8e6"
-    },
-    {
       "slug": "worker-calendar",
       "title": "Calendar role and external providers",
       "itemId": "2f14bf75-4919-5cc0-ad9d-ccfefb15dded",
@@ -3206,7 +3183,6 @@
     "workerRoles": [
       "import",
       "export",
-      "plugin-events",
       "calendar",
       "notify"
     ],
