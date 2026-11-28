@@ -228,10 +228,10 @@ jobs:
       - name: Desktop boundary run against a fake server
         run: xvfb-run -a pnpm --filter @nix/desktop test:e2e
 
-  # Lint, typecheck and unit tests per workspace package, split across four jobs. The packages
+  # Lint, typecheck and unit tests per workspace package, split across seven jobs. The packages
   # are divided by scripts/ci/package-shard.mjs from the live workspace list, so every package is
-  # in exactly one shard and a new package is picked up without editing anything. (apps/web keeps
-  # its tests in frontend-web-unit below; its lint and typecheck are in a shard here.)
+  # in exactly one shard and a new package is picked up without editing anything. Each job also runs
+  # one slice of the web app's unit tests (apps/web lint and typecheck are in a package shard).
   frontend-packages:
     name: frontend packages
     runs-on: ubuntu-24.04
@@ -239,7 +239,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -256,8 +256,8 @@ jobs:
       - name: This shard's packages
         id: shard
         run: |
-          node scripts/ci/package-shard.mjs --check 4
-          node scripts/ci/package-shard.mjs ${{ matrix.shard }} 4 | tee "$RUNNER_TEMP/filters"
+          node scripts/ci/package-shard.mjs --check 7
+          node scripts/ci/package-shard.mjs ${{ matrix.shard }} 7 | tee "$RUNNER_TEMP/filters"
           echo "browser_worker=$(grep -c browser-worker "$RUNNER_TEMP/filters" || true)" >> "$GITHUB_OUTPUT"
 
       - name: Lint (ESLint)
@@ -297,32 +297,10 @@ jobs:
           mapfile -t filters < "$RUNNER_TEMP/filters"
           pnpm -r --if-present "${filters[@]}" --filter '!@nix/web' test
 
-  # The web app keeps its integration tests (about 280 files; the web-* packages run their own in
-  # frontend-unit) and most of the unit time, so it runs as three shards beside the other packages. Vitest splits files by a
-  # hash of the path; the check names are "frontend web unit (1)" to "(3)".
-  frontend-web-unit:
-    name: frontend web unit
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Web unit tests (shard ${{ matrix.shard }} of 3)
-        run: pnpm --filter @nix/web test --shard=${{ matrix.shard }}/3
+      # apps/web keeps most of the unit time (about 280 files). Vitest splits its files by a hash of
+      # the path, so the seven slices together are exactly the files `vitest run` would take.
+      - name: Web unit tests (slice ${{ matrix.shard }} of 7)
+        run: pnpm --filter @nix/web test --shard=${{ matrix.shard }}/7
 
   frontend-storybook:
     name: frontend storybook
