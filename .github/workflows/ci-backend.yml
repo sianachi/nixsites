@@ -168,12 +168,13 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('backend/**/*.csproj', 'backend/Directory.Packages.props', 'Nix.slnx') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      - name: Build
-        run: dotnet build backend/tests/Nix.Tests/Nix.Tests.csproj --configuration Release -p:RunAnalyzers=false
-
-      # The PDF CJK font tests skip without these fonts.
+      # Before the build: the fonts are copied into the test output at build time, and the PDF CJK
+      # font tests skip without them.
       - name: Fetch PDF fallback fonts
         run: sh scripts/fetch-pdf-fonts.sh
+
+      - name: Build
+        run: dotnet build backend/tests/Nix.Tests/Nix.Tests.csproj --configuration Release -p:RunAnalyzers=false
 
       - name: Unit tests
         working-directory: backend

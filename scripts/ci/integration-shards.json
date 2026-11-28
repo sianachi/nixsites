@@ -1,7 +1,8 @@
 [
   [
     "Nix.Integration.Tests.Persistence.RollupPlanEvidenceTests",
-    "Nix.Integration.Tests.Persistence.SiteEligibilityPlanEvidenceTests"
+    "Nix.Integration.Tests.Persistence.SiteEligibilityPlanEvidenceTests",
+    "Nix.Integration.Tests.Persistence.RecurrenceCandidateAuthorizationTests"
   ],
   [
     "Nix.Integration.Tests.Persistence.FileStoreTests",
@@ -12,7 +13,6 @@
     "Nix.Integration.Tests.Persistence.PetRunStoreTests#Memory_off_or_protected_source_prevents_a_client_request_from_being_issued",
     "Nix.Integration.Tests.Persistence.PetRunStoreTests#Only_one_browser_decision_can_approve_or_supersede_a_pending_proposal",
     "Nix.Integration.Tests.Persistence.PetRunStoreTests#Workspace_anchors_keep_owner_isolation_null_safe_identity_and_creation_idempotency",
-    "Nix.Integration.Tests.Persistence.RecurrenceCandidateAuthorizationTests",
     "Nix.Integration.Tests.Persistence.StructureRuleParityHttpTests#Each_fixture_case_matches_Cores_verdict",
     "Nix.Integration.Tests.Persistence.TemplateExpiryQueryPlanEvidenceTests",
     "Nix.Integration.Tests.Persistence.TemplateFileLifecycleMatrixTests",
