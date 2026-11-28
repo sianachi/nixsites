@@ -25,7 +25,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// defect the review found in the first version of the plan-evidence test.
 /// </para>
 /// </remarks>
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class RollupAuthorizationTests : IAsyncLifetime
 {
     private static readonly Guid DeletedAncestor = new("201100f0-1111-4111-8111-201100f00001");
