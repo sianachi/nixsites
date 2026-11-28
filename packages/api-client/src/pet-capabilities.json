@@ -1058,6 +1058,10 @@
     "mode": "review",
     "editor": "note"
   },
+  "note.comment": {
+    "mode": "review",
+    "editor": "note"
+  },
   "note.comment-anchor": {
     "mode": "review",
     "editor": "note"
@@ -1095,6 +1099,10 @@
     "editor": "note"
   },
   "note.image": {
+    "mode": "review",
+    "editor": "note"
+  },
+  "note.inlineAi": {
     "mode": "review",
     "editor": "note"
   },
