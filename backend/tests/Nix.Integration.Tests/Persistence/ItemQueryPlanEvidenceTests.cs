@@ -25,7 +25,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// later goal's migration.
 /// </remarks>
 [Trait("Category", "PlanEvidence")]
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class ItemQueryPlanEvidenceTests : IAsyncLifetime
 {
     /// <summary>

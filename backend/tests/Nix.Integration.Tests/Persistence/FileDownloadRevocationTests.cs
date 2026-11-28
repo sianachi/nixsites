@@ -16,7 +16,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// the link names exactly the version, expiry and metadata the response claims. URLs are parsed in
 /// place and never printed or stored.
 /// </summary>
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class FileDownloadRevocationTests(NixPostgresFixture fixture) : IAsyncLifetime
 {
     private const int CapabilitySeconds = 120;
