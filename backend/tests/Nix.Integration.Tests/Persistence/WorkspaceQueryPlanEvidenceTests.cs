@@ -34,7 +34,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// </para>
 /// </remarks>
 [Trait("Category", "PlanEvidence")]
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class WorkspaceQueryPlanEvidenceTests : IAsyncLifetime
 {
     private const int Roots = 10;

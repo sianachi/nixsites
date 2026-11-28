@@ -7,7 +7,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// <summary>
 /// The last-administrator guard counts only grants that can act, and serializes concurrent revokes.
 /// </summary>
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class LastTenantAdministratorTests : IAsyncLifetime
 {
     private static readonly Guid Other = new("100000d0-1111-4111-8111-100000d00001");

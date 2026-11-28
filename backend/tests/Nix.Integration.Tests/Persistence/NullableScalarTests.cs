@@ -9,7 +9,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// unit-of-work path and on the pooled path, and a real <c>false</c>, <c>0</c> or empty id stays
 /// distinguishable from them.
 /// </summary>
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 public sealed class NullableScalarTests : IAsyncLifetime
 {
     private static readonly Guid SomeId = new("0f0f0f0f-0000-4000-8000-0f0f0f0f0f0f");

@@ -9,7 +9,7 @@ using Nix.Persistence;
 namespace Nix.Integration.Tests.Persistence;
 
 /// <summary>A worker response is not observable until the enclosing execution can commit.</summary>
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class WorkerExecutionMiddlewareIntegrationTests(NixPostgresFixture fixture) : IAsyncLifetime
 {
     private static readonly Guid JobId = new("81111111-1111-4111-8111-111111111111");
