@@ -17,7 +17,7 @@ using Nix.Messaging;
 
 namespace Nix.Integration.Tests.Persistence;
 
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 public sealed partial class PetRunStoreTests(NixPostgresFixture fixture) : IAsyncLifetime
 {
     private const string PetOrigin = "https://nix.pet-runs.test";

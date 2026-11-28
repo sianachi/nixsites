@@ -174,7 +174,7 @@ jobs:
   # permission regression is a breach rather than a defect, so "someone ran it
   # locally" is not a control.
   #
-  # One suite, run as eight shards that each build the test project and run a slice of the
+  # One suite, run as seven shards that each build the test project and run a slice of the
   # classes (scripts/ci/integration-shard.mjs; the slice lists are in
   # scripts/ci/integration-shards.json). A pull request skips the plan-evidence classes, as it
   # always did: they measure query plans over a large seeded corpus, take minutes, and run on
@@ -186,7 +186,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     env:
       SKIP_PLAN_EVIDENCE: ${{ github.event_name == 'pull_request' && '1' || '' }}
     steps:
@@ -232,7 +232,7 @@ jobs:
           name: shard-list-${{ matrix.shard }}
           path: shard-lists/
 
-      - name: Integration tests (shard ${{ matrix.shard }} of 8)
+      - name: Integration tests (shard ${{ matrix.shard }} of 7)
         timeout-minutes: 20
         run: |
           # Only inspect disposable Testcontainers databases on this runner.
