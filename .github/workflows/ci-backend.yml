@@ -77,8 +77,21 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('backend/**/*.csproj', 'backend/Directory.Packages.props', 'Nix.slnx') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # `dotnet format Nix.slnx` is whitespace, then style, then analyzers, one after the other.
+      # They check the same files against the same rules when run alone, so they run side by
+      # side here and the step fails if any of the three does. Restored once first: three
+      # restores at the same time would write the same obj files.
       - name: Verify formatting (dotnet format)
-        run: dotnet format Nix.slnx --verify-no-changes
+        run: |
+          dotnet restore Nix.slnx
+          pids=()
+          for check in whitespace style analyzers; do
+            dotnet format "$check" Nix.slnx --no-restore --verify-no-changes &
+            pids+=($!)
+          done
+          status=0
+          for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+          exit "$status"
 
   # Build once with the analyzers and warnings-as-errors on, then run the unit suite on that
   # build. It used to build a second time in its own job.
