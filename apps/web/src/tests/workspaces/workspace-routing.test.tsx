@@ -191,8 +191,8 @@ describe('workspace-scoped routing', () => {
     stubCoreApi({ workspaces: [STUB_WORKSPACE, SHARED], items: [NOTE] });
     renderAt(<App />, `/w/${STUB_WORKSPACE.id}?item=${NOTE.id}&view=board&item2=${NOTE.id}`);
 
-    const selected = await screen.findByRole('treeitem', { name: 'Scoped note' });
-    expect(selected).toHaveAttribute('aria-selected', 'true');
+    const selected = await screen.findByRole('button', { name: 'Scoped note' });
+    expect(selected).toHaveAttribute('aria-current', 'page');
 
     await openWorkspacePanel(user);
     await user.click(
@@ -203,9 +203,8 @@ describe('workspace-scoped routing', () => {
 
     await waitFor(() => {
       expect(profileTrigger()).toBeVisible();
-      expect(screen.getByRole('treeitem', { name: 'Scoped note' })).toHaveAttribute(
-        'aria-selected',
-        'false',
+      expect(screen.getByRole('button', { name: 'Scoped note' })).not.toHaveAttribute(
+        'aria-current',
       );
     });
     expect(screen.getByRole('link', { name: 'Homebase' })).toHaveAttribute(

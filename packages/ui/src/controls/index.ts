@@ -26,6 +26,13 @@ export { Table, type TableColumn, type TableRowDrag, type TableSort } from './Ta
 export { Textarea, type TextareaProps } from './Textarea';
 export { Tag, type TagTone } from './Tag';
 export { Tabs, type TabItem, type TabsOrientation } from './Tabs';
-export { Toast } from './Toast';
-export { UNDO_VISIBLE_MS, UndoBar, UndoProvider, useUndo, type UndoApi } from './undo';
+export {
+  StatusLine,
+  StatusMessage,
+  UNDO_VISIBLE_MS,
+  UndoProvider,
+  useUndo,
+  type StatusAction,
+  type UndoApi,
+} from './undo';
 export { useFlash } from './use-flash';

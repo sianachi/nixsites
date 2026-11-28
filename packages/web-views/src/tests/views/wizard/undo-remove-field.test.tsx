@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { UndoBar, UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { useState, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 
@@ -21,7 +21,7 @@ function Step(): ReactNode {
   return (
     <UndoProvider>
       <BasicsStep recipe={FALLBACK_RECIPE} draft={draft} onChange={setDraft} />
-      <UndoBar />
+      <StatusLine />
     </UndoProvider>
   );
 }

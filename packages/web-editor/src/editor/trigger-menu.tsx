@@ -1,6 +1,7 @@
 import { placeFloatingMenu, readViewportBounds, type ListboxController } from '@nix/ui';
 import type { Editor } from '@tiptap/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { announce } from '@nix/web-foundation/a11y/announcer';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** Where a trigger's text sits, so it can be replaced exactly, and where the caret is on screen. */
 export interface TriggerPlace {
@@ -92,7 +93,23 @@ export function useEditorListbox(
   trigger: { readonly from: number } | null,
   open: boolean,
   dismiss: (at: number) => void,
+  count: number,
 ): void {
+  const countRef = useRef(count);
+  useEffect(() => {
+    countRef.current = count;
+  });
+  const hasOptions = count > 0;
+  // Keyed on whether there are options, not on the count, so filtering does not re-announce.
+  useEffect(() => {
+    if (!open) return;
+    announce(
+      hasOptions
+        ? `${String(countRef.current)} options. Up and Down to choose, Enter to insert, Escape to close.`
+        : 'No matches',
+    );
+  }, [open, hasOptions]);
+
   useEffect(() => {
     if (!open || trigger === null) {
       return;

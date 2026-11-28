@@ -37,7 +37,7 @@ const textareaVariants = cva(
   {
     variants: {
       tone: {
-        default: 'border-divider',
+        default: 'border-muted',
         // For a field inside an already-framed surface, where a second hairline would read as a
         // double rule.
         plain: 'border-transparent bg-transparent',

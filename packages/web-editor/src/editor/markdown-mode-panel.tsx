@@ -64,6 +64,7 @@ export function MarkdownModePanel({
   const hintId = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const layerRef = useRef<HTMLPreElement>(null);
+  const tabReleased = useRef(false);
   const highlighted = useHighlighted(text);
   // Where the caret is; null while a range is selected, which never opens the picker.
   const [caret, setCaret] = useState<number | null>(0);
@@ -108,6 +109,11 @@ export function MarkdownModePanel({
     onClose();
   }
 
+  function submit(): void {
+    if (remoteChanged && text !== snapshot.markdown) setConfirmOverwrite(true);
+    else apply();
+  }
+
   return (
     <section aria-label="Markdown editing" className="flex min-h-0 flex-1 flex-col gap-3">
       {remoteChanged ? (
@@ -131,7 +137,8 @@ export function MarkdownModePanel({
         </div>
       ) : null}
       <Text as="p" id={hintId} variant="caption" tone="muted">
-        Nothing is saved until you apply. Closing without applying discards this text.
+        Nothing is saved until you apply. Closing without applying discards this text. Tab indents;
+        press Escape then Tab to leave the text. Ctrl or Command with Enter applies.
       </Text>
       <div className="flex min-h-0 flex-1 flex-col gap-1">
         <div className="relative min-h-96 flex-1 rounded-sm border border-divider bg-surface focus-within:border-foreground">
@@ -180,8 +187,20 @@ export function MarkdownModePanel({
                 listbox.onKeyDown(event);
                 if (event.defaultPrevented) return;
               }
+              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                event.preventDefault();
+                submit();
+                return;
+              }
+              // Escape releases the next Tab so keyboard users can reach Cancel and Apply.
+              if (event.key === 'Escape') {
+                tabReleased.current = true;
+                return;
+              }
+              const releasing = event.key === 'Tab' && tabReleased.current;
+              tabReleased.current = false;
               // Tab indents inside the text, the way a Markdown editor is expected to behave.
-              if (event.key === 'Tab' && !event.shiftKey) {
+              if (event.key === 'Tab' && !event.shiftKey && !releasing) {
                 event.preventDefault();
                 const target = event.currentTarget;
                 const { selectionStart, selectionEnd } = target;
@@ -215,14 +234,7 @@ export function MarkdownModePanel({
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button
-          onClick={() => {
-            if (remoteChanged && text !== snapshot.markdown) setConfirmOverwrite(true);
-            else apply();
-          }}
-        >
-          Apply Markdown
-        </Button>
+        <Button onClick={submit}>Apply Markdown</Button>
       </div>
       {confirmOverwrite ? (
         <Dialog

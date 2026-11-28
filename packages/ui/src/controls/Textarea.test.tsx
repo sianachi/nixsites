@@ -13,7 +13,7 @@ describe('Textarea', () => {
     expect(field.tagName).toBe('TEXTAREA');
     // The frame is the point of the control: a hand-styled copy is what it replaces.
     expect(field.className).toContain('rounded-md');
-    expect(field.className).toContain('border-divider');
+    expect(field.className).toContain('border-muted');
     expect(field.className).toContain('any-pointer-coarse:text-lg');
     expect(field.className).toContain('min-w-0');
   });

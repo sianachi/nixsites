@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { useState } from 'react';
 import type { HabitTracker } from '@nix/api-client';
-import { UndoBar, UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { ItemCommandsProvider } from '@nix/web-collections/items/item-commands-context';
 import type { TreeItem, WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
@@ -112,7 +112,7 @@ const mount = (empty = false, suppliedContainer?: ContainerData) =>
           view={view}
           onOpen={vi.fn()}
         />
-        <UndoBar />
+        <StatusLine />
       </UndoProvider>
     </MemoryRouter>,
   );

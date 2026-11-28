@@ -26,7 +26,7 @@ vi.mock('@nix/web-platform/api/api-client-provider', () => ({
   }),
 }));
 vi.mock('@nix/web-workspaces/workspaces/workspace-context', () => ({
-  useWorkspace: () => ({ workspaceId: 'w1' }),
+  useWorkspace: () => ({ workspaceId: 'w1', workspace: { name: 'Work' } }),
 }));
 
 function renderPage(): void {

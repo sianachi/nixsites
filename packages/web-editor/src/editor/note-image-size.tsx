@@ -1,12 +1,16 @@
-import { Button, Text } from '@nix/ui';
+import { Button, Field, Input, Text } from '@nix/ui';
 import type { ReactNode } from 'react';
 
 export function NoteImageSize({
   width,
+  alt,
   onChange,
+  onAltChange,
 }: {
   readonly width: number | undefined;
+  readonly alt: string;
   readonly onChange: (width: number | undefined) => void;
+  readonly onAltChange: (alt: string) => void;
 }): ReactNode {
   return (
     <div className="flex flex-wrap items-center gap-2 py-2" role="group" aria-label="Image size">
@@ -34,6 +38,21 @@ export function NoteImageSize({
       >
         Reset size
       </Button>
+      <Field
+        label="Description"
+        hint="Read aloud for people who cannot see the image."
+        className="w-full"
+      >
+        {(control) => (
+          <Input
+            {...control}
+            value={alt}
+            onChange={(event) => {
+              onAltChange(event.target.value);
+            }}
+          />
+        )}
+      </Field>
     </div>
   );
 }

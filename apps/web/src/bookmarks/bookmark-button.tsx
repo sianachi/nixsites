@@ -110,7 +110,7 @@ export function BookmarkButton(props: BookmarkButtonProps): ReactNode {
   }
 
   // Inline, next to the star it is about, rather than a shelf-wide banner - there is no shelf-wide
-  // toast reachable from here without threading one through every tree row and every editor's
+  // status line reachable from here without threading one through every tree row and every editor's
   // chrome that renders this button, and the star that flipped back is exactly where the reader is
   // already looking.
   return (

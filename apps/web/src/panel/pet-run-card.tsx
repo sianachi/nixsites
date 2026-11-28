@@ -19,8 +19,8 @@ import {
   Table,
   Tag,
   Text,
+  StatusMessage,
   Textarea,
-  Toast,
   focusRing,
   type TableColumn,
 } from '@nix/ui';
@@ -444,20 +444,21 @@ export function PetRunCard({
           </section>
         );
       })}
-      {appliedDrawing === undefined ? null : (
-        <Toast
-          message="Drawing applied."
-          action={{
-            label: 'Undo',
-            onAction: () => {
-              void apply(appliedDrawing.id, petRuns.undo(run.itemId, run.id, appliedDrawing.id));
-            },
-          }}
-          onDismiss={dismissCanvasNotice}
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- This disables Toast's mount focus.
-          autoFocus={false}
-        />
-      )}
+      <div role="status">
+        {appliedDrawing === undefined ? null : (
+          <StatusMessage
+            id={appliedDrawing.id}
+            text="Drawing applied."
+            action={{
+              label: 'Undo',
+              onAction: () => {
+                void apply(appliedDrawing.id, petRuns.undo(run.itemId, run.id, appliedDrawing.id));
+              },
+            }}
+            onExpire={dismissCanvasNotice}
+          />
+        )}
+      </div>
       {run.results.length > 0 ? (
         <ul aria-label="Job results" className="flex min-w-0 flex-col gap-2">
           {run.results.map((result) => (

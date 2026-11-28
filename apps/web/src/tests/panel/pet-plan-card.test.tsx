@@ -216,7 +216,11 @@ it('reviews two prepared changes with one Continue and reports both observed rec
   );
   expect(await screen.findByText('Renamed Project brief to Release brief.')).toBeVisible();
   expect(screen.getByText('Added checklist to Daily plan.')).toBeVisible();
-  expect(screen.getByRole('status')).toHaveTextContent('2 of 2 changes completed');
+  expect(
+    screen
+      .getAllByRole('status')
+      .some((region) => region.textContent.includes('2 of 2 changes completed')),
+  ).toBe(true);
 });
 
 it('holds approval while supported field edits are prepared as a fresh version', async () => {

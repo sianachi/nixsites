@@ -62,6 +62,9 @@ function themeSnapshot(): string {
   return JSON.stringify(readEpubPalette(document.documentElement));
 }
 
+// aria-disabled keeps focus where it is when a button reaches its limit; <Button> only dims :disabled.
+const AT_LIMIT = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-45';
+
 export function EpubReader({
   fileName,
   blob,
@@ -181,10 +184,10 @@ export function EpubReader({
   // anyone about one; a person reading with focus inside it uses the buttons or clicks out.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.target instanceof Element && event.target.closest('[role="dialog"]') !== null) return;
-    if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+    if (event.key === 'PageUp') {
       event.preventDefault();
       goTo(chapter - 1);
-    } else if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+    } else if (event.key === 'PageDown') {
       event.preventDefault();
       goTo(chapter + 1);
     }
@@ -192,8 +195,9 @@ export function EpubReader({
 
   return (
     <section aria-label={`Book: ${title}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- PageUp/PageDown are a shortcut over real buttons, not a widget. */}
       <div
-        role="toolbar"
+        role="group"
         aria-label="Reader controls"
         onKeyDown={onKeyDown}
         className="flex shrink-0 flex-wrap items-center gap-2 border-b border-divider px-2 py-1.5 sm:px-8"
@@ -256,8 +260,10 @@ export function EpubReader({
         <Button
           variant="icon"
           aria-label="Previous chapter"
-          disabled={chapter === 0}
+          aria-disabled={chapter === 0 || undefined}
+          className={AT_LIMIT}
           onClick={() => {
+            if (chapter === 0) return;
             goTo(chapter - 1);
           }}
         >
@@ -269,8 +275,10 @@ export function EpubReader({
         <Button
           variant="icon"
           aria-label="Next chapter"
-          disabled={chapter === chapterCount - 1}
+          aria-disabled={chapter === chapterCount - 1 || undefined}
+          className={AT_LIMIT}
           onClick={() => {
+            if (chapter === chapterCount - 1) return;
             goTo(chapter + 1);
           }}
         >
@@ -279,8 +287,10 @@ export function EpubReader({
         <Button
           variant="icon"
           aria-label="Smaller text"
-          disabled={sizeStep === 0}
+          aria-disabled={sizeStep === 0 || undefined}
+          className={AT_LIMIT}
           onClick={() => {
+            if (sizeStep === 0) return;
             setSizeStep(sizeStep - 1);
           }}
         >
@@ -289,8 +299,10 @@ export function EpubReader({
         <Button
           variant="icon"
           aria-label="Larger text"
-          disabled={sizeStep === FONT_SCALES.length - 1}
+          aria-disabled={sizeStep === FONT_SCALES.length - 1 || undefined}
+          className={AT_LIMIT}
           onClick={() => {
+            if (sizeStep === FONT_SCALES.length - 1) return;
             setSizeStep(sizeStep + 1);
           }}
         >

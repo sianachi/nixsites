@@ -54,7 +54,6 @@ import { ItemInsertDialog, type ItemInsertKind } from './item-insert-dialog';
 import { Button } from '@nix/ui';
 import { ColumnControls } from './column-controls';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
-import { BubbleMenu } from './bubble-menu';
 import { CommentAnchors, captureAnchor, requestComment, useItemComments } from './comment-anchors';
 import { useCommentSync } from './use-comment-sync';
 import { CollaborationHistoryKeymap, undoWithSelection } from './collaboration-history-keymap';
@@ -494,6 +493,8 @@ function focusAfterDialog(editor: Editor): void {
   requestAnimationFrame(attempt);
 }
 
+const MARKDOWN_BLOCKED = 'Accept or reject the suggestions to use Markdown mode';
+
 export function NoteEditor({
   itemId,
   documentPath,
@@ -559,6 +560,7 @@ export function NoteEditor({
   const readerTextWidth = useTextWidthPreference((state) => state.width);
   const textWidth = fullWidth ? 'full' : readerTextWidth;
   const vimDescriptionId = useId();
+  const markdownBlockedId = useId();
   const ghostSetting = useGhostTextPreference((state) => state.setting);
   const mentionSetting = useMentionPreference((state) => state.setting);
 
@@ -1180,22 +1182,30 @@ export function NoteEditor({
       : suggesting && suggestingAllowed
         ? 'Suggesting'
         : undefined;
+  const markdownBlocked = suggestionsPending && markdownMode === null;
   function reviewControls(closeTools?: () => void): ReactNode {
     return (
       <>
+        {markdownBlocked ? (
+          <span id={markdownBlockedId} className="sr-only">
+            {MARKDOWN_BLOCKED}
+          </span>
+        ) : null}
         <Button
           variant="subtle"
           className={`shrink-0 whitespace-nowrap ${markdownMode?.phase === 'open' ? 'bg-accent/18 text-foreground' : ''}`}
           data-zen-tool={markdownMode === null ? 'advanced' : undefined}
           aria-pressed={markdownMode?.phase === 'open'}
-          // A round trip through Markdown would silently apply every suggestion.
-          disabled={suggestionsPending && markdownMode === null}
-          title={
-            suggestionsPending && markdownMode === null
-              ? 'Accept or reject the suggestions to use Markdown mode'
-              : undefined
-          }
+          // A round trip through Markdown would silently apply every suggestion. aria-disabled, not
+          // disabled, so keyboard and touch users can still reach the reason.
+          aria-disabled={markdownBlocked}
+          aria-describedby={markdownBlocked ? markdownBlockedId : undefined}
+          title={markdownBlocked ? MARKDOWN_BLOCKED : undefined}
           onClick={() => {
+            if (markdownBlocked) {
+              announce(MARKDOWN_BLOCKED);
+              return;
+            }
             closeTools?.();
             if (markdownMode !== null) {
               setMarkdownMode(null);
@@ -1240,8 +1250,25 @@ export function NoteEditor({
     );
   }
 
+  // Opens the comment card at the selection, or for the whole note when nothing is selected.
+  const commentHere =
+    canComment === true
+      ? () => {
+          requestComment(itemId, captureAnchor(editor.view));
+        }
+      : undefined;
+  const readOnlyTools =
+    readOnly && !stale && commentHere !== undefined ? (
+      <div className={narrow ? 'min-w-0' : `${noteColumn} min-w-0 px-8`}>
+        <Button variant="subtle" onClick={commentHere}>
+          Comment
+        </Button>
+      </div>
+    ) : null;
   const formatting =
-    readOnly || stale ? null : (
+    readOnly || stale ? (
+      readOnlyTools
+    ) : (
       <div className={narrow ? 'min-w-0' : 'min-w-0 shrink-0 px-8'}>
         <div
           className={
@@ -1282,6 +1309,14 @@ export function NoteEditor({
               )
             }
             {...insertHandlers}
+            onComment={commentHere}
+            onInlineAi={
+              inlineAi.available
+                ? () => {
+                    inlineAi.start(null);
+                  }
+                : undefined
+            }
             runSeparateEdit={(edit) => {
               runSeparateEdit(editor.view, edit);
             }}
@@ -1328,11 +1363,8 @@ export function NoteEditor({
 
             <PendingReferenceNotice itemId={itemId} editor={editor} />
             {writingMode === 'collaboration' && !hideToolbar ? (
-              <div
-                aria-label="Collaboration status"
-                className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 px-5 py-2 sm:px-8"
-              >
-                <Text variant="caption" tone="muted">
+              <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 px-5 py-2 sm:px-8">
+                <Text variant="caption" tone="muted" role="status">
                   {
                     {
                       connecting: 'Connecting to collaborators',
@@ -1365,19 +1397,15 @@ export function NoteEditor({
                   Drop to add files to this note. Images will appear here; other files become links.
                 </Text>
               ) : null}
-              {uploadingFiles > 0 ? (
-                <Text
-                  variant="note"
-                  tone="muted"
-                  role="status"
-                  aria-live="polite"
-                  aria-atomic="true"
-                  className="mb-4"
-                >
-                  Adding {uploadingFileName ?? 'file'} ({String(uploadingFileIndex)} of{' '}
-                  {String(uploadingFiles)})…
-                </Text>
-              ) : null}
+              {/* Mounted before it has words, so the first upload is announced too. */}
+              <div aria-live="polite" aria-atomic="true">
+                {uploadingFiles > 0 ? (
+                  <Text variant="note" tone="muted" className="mb-4">
+                    Adding {uploadingFileName ?? 'file'} ({String(uploadingFileIndex)} of{' '}
+                    {String(uploadingFiles)})…
+                  </Text>
+                ) : null}
+              </div>
               {readOnly || stale ? null : (
                 <SlashMenu
                   editor={editor}
@@ -1434,6 +1462,8 @@ export function NoteEditor({
                   onClose={() => {
                     setMarkdownMode(null);
                     awareness.setLocalStateField('markdownMode', false);
+                    // The panel held focus; hand it back to the text it replaced.
+                    editor.commands.focus(undefined, { scrollIntoView: false });
                   }}
                 />
               ) : null}
@@ -1501,26 +1531,6 @@ export function NoteEditor({
                   <PageGuides editor={editor} host={surface} />
                 ) : null}
               </div>
-              {/* After the editable region on purpose: Tab from the text is what reaches its buttons. */}
-              {stale || bodyUnavailable ? null : (
-                <BubbleMenu
-                  editor={editor}
-                  onComment={
-                    canComment === true
-                      ? () => {
-                          requestComment(itemId, captureAnchor(editor.view));
-                        }
-                      : undefined
-                  }
-                  onOpenInlineAi={
-                    inlineAi.available
-                      ? () => {
-                          inlineAi.start(null);
-                        }
-                      : undefined
-                  }
-                />
-              )}
               {readOnly || stale ? null : <InlineAiPanel editor={editor} controller={inlineAi} />}
               <MentionBubble editor={editor} />
               {readOnly || stale ? null : <TableMenu editor={editor} />}

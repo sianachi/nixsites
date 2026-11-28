@@ -137,7 +137,8 @@ export function MobileNoteToolbar({
               <Button
                 variant="subtle"
                 className="shrink-0 px-2"
-                aria-label="Item"
+                aria-label="Item actions"
+                aria-haspopup="dialog"
                 onClick={() => {
                   setActionsOpen(true);
                 }}

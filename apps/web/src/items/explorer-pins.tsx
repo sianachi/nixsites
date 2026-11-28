@@ -51,7 +51,9 @@ export function ExplorerPin({
     <div
       className={cn(
         'flex min-w-0 items-center gap-1 rounded-md',
-        selected ? 'bg-accent/14' : 'hover:bg-accent/8',
+        selected
+          ? 'bg-accent/14 shadow-[inset_2px_0_0_0_var(--color-accent-text)]'
+          : 'hover:bg-accent/8',
         className,
       )}
     >

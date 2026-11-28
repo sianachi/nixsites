@@ -30,6 +30,7 @@ import { readerZone, writeTimestampValue } from '@nix/web-collections/core/times
 import { shiftedEnd } from '../calendar/reschedule';
 import { dayFromText, dayLabel, type CalendarDay } from '@nix/web-collections/core/calendar-dates';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
+import { useDocumentTitle } from '@nix/web-foundation/lib/use-document-title';
 import type { ShellContext } from '../shell/shell-context';
 
 /**
@@ -80,6 +81,7 @@ export function CalendarPage(): ReactElement {
   const { tree } = useOutletContext<ShellContext>();
   const visibility = useHiddenItems();
   const { workspaceId, workspace } = useWorkspace();
+  useDocumentTitle('Calendar', workspace.name);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { openPreview } = useOpenItem();
