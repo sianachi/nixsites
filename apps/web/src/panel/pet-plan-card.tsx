@@ -5,7 +5,17 @@ import {
   type NixClient,
   type PetPlanResponse,
 } from '@nix/api-client';
-import { Button, Checkbox, Field, Input, Select, Text, Textarea, Toast, focusRing } from '@nix/ui';
+import {
+  Button,
+  Checkbox,
+  Field,
+  Input,
+  Select,
+  StatusMessage,
+  Text,
+  Textarea,
+  focusRing,
+} from '@nix/ui';
 import { ValueFields } from '@nix/web-pets/pets/approval/value-fields';
 import { READ_ONLY_OPERATION_NAMES } from '@nix/structure-spec';
 import {
@@ -121,7 +131,11 @@ function PlanReview({
   const [feedback, setFeedback] = useState('');
   const [answer, setAnswer] = useState('');
   const [nativeReady, setNativeReady] = useState<Readonly<Record<string, boolean>>>({});
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ readonly id: number; readonly text: string } | null>(null);
+  // A fresh id restarts the line's timer for each new message.
+  const say = (text: string): void => {
+    setNotice((last) => ({ id: (last?.id ?? 0) + 1, text }));
+  };
   const lock = useRef(false);
   const requestIds = useRef(new Map<string, string>());
   const region = useRef<HTMLElement>(null);
@@ -164,7 +178,7 @@ function PlanReview({
         previousStatuses.current.get(step.id) !== 'applied',
     );
     previousStatuses.current = new Map(plan?.steps.map((step) => [step.id, step.status]));
-    if (applied !== undefined) setNotice(`Completed ${applied.effect.description}.`);
+    if (applied !== undefined) say(`Completed ${applied.effect.description}.`);
   });
   useEffect(() => {
     observeReceipts();
@@ -230,7 +244,7 @@ function PlanReview({
       if (typeof command === 'function') await command();
       else {
         onUpdate(await client.execute(command));
-        if (action.startsWith('undo:')) setNotice('Undid the reviewed change.');
+        if (action.startsWith('undo:')) say('Undid the reviewed change.');
       }
     } catch (reason) {
       setError(
@@ -640,33 +654,33 @@ function PlanReview({
           {error}
         </Text>
       ) : null}
-      {notice === null ? null : (
-        <Toast
-          message={notice}
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- This disables Toast's mount focus.
-          autoFocus={false}
-          returnFocusRef={region}
-          onDismiss={() => {
-            setNotice(null);
-          }}
-          {...(undoable === undefined || plan == null
-            ? {}
-            : {
-                action: {
-                  label: 'Undo',
-                  onAction: () => {
-                    void perform(
-                      `undo:${undoable.id}`,
-                      petPlans.undo(run.workspaceId, run.id, plan.id, undoable.id, {
-                        expectedRunRevision: run.revision,
-                        requestId: requestId(`undo:${undoable.id}`),
-                      }),
-                    );
-                  },
-                },
-              })}
-        />
-      )}
+      <div role="status">
+        {notice === null ? null : (
+          <StatusMessage
+            id={notice.id}
+            text={notice.text}
+            onExpire={() => {
+              setNotice(null);
+            }}
+            action={
+              undoable === undefined || plan == null
+                ? undefined
+                : {
+                    label: 'Undo',
+                    onAction: () => {
+                      void perform(
+                        `undo:${undoable.id}`,
+                        petPlans.undo(run.workspaceId, run.id, plan.id, undoable.id, {
+                          expectedRunRevision: run.revision,
+                          requestId: requestId(`undo:${undoable.id}`),
+                        }),
+                      );
+                    },
+                  }
+            }
+          />
+        )}
+      </div>
       {held ? (
         <div>
           <Button variant="ghost" disabled={busy !== null} onClick={() => void refresh()}>

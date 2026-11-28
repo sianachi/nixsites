@@ -71,12 +71,12 @@ it('opens a child over its parent and closes back to the same view', async () =>
   await user.click(await screen.findByRole('menuitem', { name: 'Set as default' }));
   expect(await within(returned).findByRole('region', { name: 'Record detail' })).toBeVisible();
   expect(
-    within(screen.getByRole('tree', { name: 'Items' })).queryByRole('button', { name: 'Plan' }),
+    within(screen.getByRole('list', { name: 'Items' })).queryByRole('button', { name: 'Plan' }),
   ).not.toBeInTheDocument();
   await user.click(within(returned).getByRole('button', { name: 'Item actions' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Bookmark' }));
   expect(
-    await within(screen.getByRole('tree', { name: 'Items' })).findByRole('button', {
+    await within(screen.getByRole('list', { name: 'Items' })).findByRole('button', {
       name: 'Plan',
     }),
   ).toBeInTheDocument();

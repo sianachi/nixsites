@@ -1,5 +1,5 @@
 import { createNixClient } from '@nix/api-client';
-import { UndoBar, UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { onNotice, type Notice } from '@nix/web-foundation/lib/notices';
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -145,7 +145,7 @@ function renderQueryView(
       <ApiClientOverrideProvider client={client}>
         <Subject />
       </ApiClientOverrideProvider>
-      <UndoBar />
+      <StatusLine />
     </UndoProvider>,
     url,
   );

@@ -1,7 +1,7 @@
 import { readLastWorkspaceId } from './last-workspace';
 import { conversations, type Conversation } from '@nix/api-client';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
-import { Button, Text, UndoBar, focusRing } from '@nix/ui';
+import { Button, Text, StatusLine, focusRing } from '@nix/ui';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { paneScroller } from '@nix/web-foundation/layout/regions';
@@ -27,7 +27,7 @@ export function WorkspaceGroupsPage(): ReactNode {
         do not grant access.
       </Text>
       <WorkspaceGroupsSection headingLevel="h2" />
-      <PageUndoBar />
+      <PageStatusLine />
     </main>
   );
 }
@@ -150,7 +150,7 @@ export function WorkspaceGroupPage({
           ) : null}
         </>
       )}
-      <PageUndoBar />
+      <PageStatusLine />
     </main>
   );
 }
@@ -211,10 +211,10 @@ function BackToWorkspace(): ReactNode {
 }
 
 /** These pages sit outside the app shell, which normally hosts the undo bar. */
-function PageUndoBar(): ReactNode {
+function PageStatusLine(): ReactNode {
   return (
     <div className="fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-md justify-center">
-      <UndoBar />
+      <StatusLine />
     </div>
   );
 }

@@ -44,7 +44,7 @@ beforeEach(() => {
 
 describe('keeping an item', () => {
   async function explorerActions(title: string) {
-    const tree = await screen.findByRole('tree', { name: 'Items' });
+    const tree = await screen.findByRole('list', { name: 'Items' });
     await userEvent.click(
       await within(tree).findByRole('button', { name: `Actions for ${title}` }),
     );
@@ -58,7 +58,7 @@ describe('keeping an item', () => {
     const menu = await explorerActions(NOTE.title);
     await userEvent.click(menu.getByRole('menuitem', { name: 'Bookmark' }));
 
-    const rowTitle = within(screen.getByRole('tree', { name: 'Items' })).getByRole('button', {
+    const rowTitle = within(screen.getByRole('list', { name: 'Items' })).getByRole('button', {
       name: NOTE.title,
     });
     expect(rowTitle).toHaveAccessibleDescription('Bookmarked');
@@ -70,7 +70,7 @@ describe('keeping an item', () => {
     stubCoreApi({ items: [NOTE], bookmarks: [KEPT] });
     renderAt(<App />);
 
-    const tree = within(await screen.findByRole('tree', { name: 'Items' }));
+    const tree = within(await screen.findByRole('list', { name: 'Items' }));
     const rowTitle = await tree.findByRole('button', {
       name: NOTE.title,
       description: 'Bookmarked',

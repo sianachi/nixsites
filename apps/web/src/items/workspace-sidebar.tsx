@@ -474,9 +474,9 @@ function TreeBody(props: TreeBodyProps): ReactNode {
   }
 
   return (
-    <ul role="tree" aria-label="Items" className="px-2 pb-3">
+    <ul aria-label="Items" className="px-2 pb-3">
       {shortcuts.map((pin) => (
-        <li key={pin.itemId} role="treeitem" aria-selected={props.selectedId === pin.itemId}>
+        <li key={pin.itemId}>
           <ExplorerPin
             pin={pin}
             tree={tree}
@@ -638,12 +638,7 @@ function TreeNode(props: TreeNodeProps): ReactNode {
   };
 
   return (
-    <li
-      role="treeitem"
-      aria-expanded={expandable ? expanded : undefined}
-      aria-selected={selected || inSelection}
-      data-tree-item-id={item.id}
-    >
+    <li data-tree-item-id={item.id}>
       <ContextMenu
         label={`${title} actions`}
         items={contextItems}
@@ -697,7 +692,7 @@ function TreeNode(props: TreeNodeProps): ReactNode {
       </ContextMenu>
 
       {expanded && !childrenHidden ? (
-        <ul role="group">
+        <ul>
           {tree.isLoadingChildren(item.id) && children.length === 0 ? (
             <Text
               variant="note"

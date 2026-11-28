@@ -57,7 +57,7 @@ export function InteractiveFormEditor({
     onChange(normalizeInteractiveForm(next, schema));
   }
 
-  const { track, notice } = useUndoRemove(form, commit);
+  const { track } = useUndoRemove(form, commit);
 
   function updatePage(
     index: number,
@@ -322,7 +322,6 @@ export function InteractiveFormEditor({
         )}
       </Field>
       {showPublishing ? <PublishingControls itemId={itemId} viewId={viewId} /> : null}
-      {notice}
     </section>
   );
 }

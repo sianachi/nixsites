@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { UndoProvider, UndoBar } from '@nix/ui';
+import { UndoProvider, StatusLine } from '@nix/ui';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ItemHeader } from '../../pages/editor/item-header';
@@ -22,7 +22,7 @@ function setup(titleInBody = false) {
         onNavigate={vi.fn()}
         onCommit={vi.fn()}
       />
-      <UndoBar />
+      <StatusLine />
     </UndoProvider>,
   );
   return { rename };

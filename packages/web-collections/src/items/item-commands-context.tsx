@@ -27,7 +27,7 @@ export interface ItemCommands {
   /** Deletes with the shell's undo window. */
   readonly deleteItem: (item: Pick<TreeItem, 'id' | 'title' | 'hasChildren'>) => void;
   /**
-   * Confirms once, then deletes the top-level selected items with one summary toast. Settles with
+   * Confirms once, then deletes the top-level selected items with one summary line. Settles with
    * the ids that were deleted (empty when cancelled or refused), so a selection can drop them.
    */
   readonly deleteItems: (items: readonly TreeItem[]) => Promise<readonly string[]>;

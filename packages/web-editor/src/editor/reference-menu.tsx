@@ -263,7 +263,7 @@ export function ReferenceMenu({
     }
   });
 
-  useEditorListbox(editor, listbox, trigger, open, dismiss);
+  useEditorListbox(editor, listbox, trigger, open, dismiss, options.length);
 
   if (trigger === null || !open) {
     return null;

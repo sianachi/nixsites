@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { UndoBar, UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { MobileItemMove } from '../../items/mobile-item-move';
 import type { TreeItem, WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
 
@@ -45,7 +45,7 @@ describe('Move to…', () => {
     render(
       <UndoProvider>
         <MobileItemMove itemId={C.id} tree={treeOf(move)} onClose={vi.fn()} />
-        <UndoBar />
+        <StatusLine />
       </UndoProvider>,
     );
 

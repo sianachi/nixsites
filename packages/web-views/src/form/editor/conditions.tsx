@@ -15,7 +15,7 @@ export function PageConditions({
   readonly earlier: readonly FormBlock[];
   readonly onChange: (conditions: FormCondition[]) => void;
 }): ReactNode {
-  const { track, notice } = useUndoRemove(conditions, (next) => {
+  const { track } = useUndoRemove(conditions, (next) => {
     onChange([...next]);
   });
   if (earlier.length === 0) return null;
@@ -101,7 +101,6 @@ export function PageConditions({
       >
         <Icon icon={Plus} size="sm" /> Add page condition
       </Button>
-      {notice}
     </div>
   );
 }
@@ -115,7 +114,7 @@ export function BlockConditions({
   readonly earlier: readonly FormBlock[];
   readonly onChange: (block: FormBlock) => void;
 }): ReactNode {
-  const { track, notice } = useUndoRemove(block, onChange);
+  const { track } = useUndoRemove(block, onChange);
   if (earlier.length === 0) return null;
   return (
     <div className="flex min-w-0 flex-col gap-2 border-t border-divider p-3">
@@ -225,7 +224,6 @@ export function BlockConditions({
       >
         <Icon icon={Plus} size="sm" /> Add condition
       </Button>
-      {notice}
     </div>
   );
 }

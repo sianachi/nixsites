@@ -36,6 +36,7 @@ import { paneScroller } from '@nix/web-foundation/layout/regions';
 import { selectedItemSearch } from '@nix/web-platform/routing/selected-item';
 import { useCapabilities } from '@nix/web-platform/session/capabilities-context';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
+import { useDocumentTitle } from '@nix/web-foundation/lib/use-document-title';
 import { useInRouteDialog } from '@nix/web-foundation/layout/route-dialog-context';
 import { fileIcon } from '@nix/web-views/drive/drive-icons';
 
@@ -52,7 +53,7 @@ function Frame({ children }: { readonly children: ReactNode }): ReactElement {
   const inDialog = useInRouteDialog();
   return (
     <div
-      className={`${paneScroller} flex flex-col gap-4 break-words ${inDialog ? '' : 'p-3 sm:p-4'}`}
+      className={`${paneScroller} scroll-pt-24 flex flex-col gap-4 break-words ${inDialog ? '' : 'p-3 sm:p-4'}`}
     >
       {inDialog ? null : (
         <Text variant="h3" as="h2">
@@ -150,7 +151,8 @@ interface Confirmation {
 
 export function AttachmentsPage(): ReactElement {
   const client = useApiClient();
-  const { workspaceId } = useWorkspace();
+  const { workspaceId, workspace } = useWorkspace();
+  useDocumentTitle('Attachments', workspace.name);
   const [state, setState] = useState<FileVersionState | ''>('');
   const [includeImages, setIncludeImages] = useState(false);
   const [expiring, setExpiring] = useState(false);

@@ -1,4 +1,4 @@
-import { Button, Dialog, Icon, Input, Tag, Text } from '@nix/ui';
+import { Button, Dialog, Field, Icon, Input, Tag, Text } from '@nix/ui';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactElement, type SyntheticEvent } from 'react';
@@ -152,37 +152,32 @@ function NameForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-1" aria-label="Name this version">
-      <div className="flex items-center gap-2">
-        <Input
-          ref={inputRef}
-          value={value}
-          onChange={(event) => {
-            setValue(event.target.value);
-            setError(null);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.stopPropagation();
-              onCancel();
-            }
-          }}
-          placeholder="Version name"
-          aria-invalid={error !== null || undefined}
-          className="flex-1"
-        />
-        <Button type="submit" variant="secondary">
-          Save
-        </Button>
-        <Button type="button" variant="subtle" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-      {error !== null ? (
-        <Text variant="note" tone="muted" role="alert">
-          {error}
-        </Text>
-      ) : null}
+    <form onSubmit={handleSubmit} className="flex items-end gap-2" aria-label="Name this version">
+      <Field label="Version name" error={error} className="flex-1">
+        {(control) => (
+          <Input
+            {...control}
+            ref={inputRef}
+            value={value}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setError(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.stopPropagation();
+                onCancel();
+              }
+            }}
+          />
+        )}
+      </Field>
+      <Button type="submit" variant="secondary">
+        Save
+      </Button>
+      <Button type="button" variant="subtle" onClick={onCancel}>
+        Cancel
+      </Button>
     </form>
   );
 }

@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import type * as apiClient from '@nix/api-client';
-import { UndoBar, UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { createNixClient, type NixClient } from '@nix/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -526,7 +526,7 @@ describe('the drive view', () => {
   it('undoes a move by moving the items back to where they were', async () => {
     render(
       <UndoProvider>
-        <UndoBar />
+        <StatusLine />
         {selectableDriveOf({ items: [FOLDER, NOTE] })}
       </UndoProvider>,
     );

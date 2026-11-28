@@ -84,7 +84,7 @@ export function Segmented<TValue extends string>(props: SegmentedProps<TValue>):
               'any-pointer-coarse:min-h-(--control-lg) any-pointer-coarse:min-w-(--control-lg) any-pointer-coarse:text-md',
               focusRing,
               current
-                ? 'bg-background text-foreground shadow-sm'
+                ? 'bg-background font-semibold text-foreground shadow-[inset_0_-2px_0_var(--color-accent-text),var(--shadow-sm)]'
                 : 'text-muted hover:text-foreground',
             )}
           >

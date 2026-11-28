@@ -126,7 +126,7 @@ it('provides one-level browsing, without the desktop tree and its actions', asyn
   await userEvent.click(screen.getByRole('button', { name: 'Browse children of Project' }));
   expect(await screen.findByRole('button', { name: 'Plan' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Tree and actions' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('tree', { name: 'Items' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('list', { name: 'Items' })).not.toBeInTheDocument();
 });
 
 it('keeps Hide behind item actions and provides an explicit close control', async () => {
@@ -193,7 +193,7 @@ it('moves an item through a destination sheet without dragging', async () => {
   renderAt(<App />, `/?item=${child.id}`);
   await screen.findByRole('textbox', { name: 'Note title' });
   // A note's item actions live in its writing dock on a phone, not in a row under the title.
-  await userEvent.click(await screen.findByRole('button', { name: 'Item' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Item actions' }));
   await userEvent.click(
     within(screen.getByRole('dialog', { name: 'Item actions' })).getByRole('button', {
       name: 'Move item',
@@ -224,7 +224,7 @@ it("keeps a note's details and item actions in its writing dock, not under the t
 
   expect(screen.queryByRole('navigation', { name: 'Item sections' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Details' })).not.toBeInTheDocument();
-  const item = await screen.findByRole('button', { name: 'Item' });
+  const item = await screen.findByRole('button', { name: 'Item actions' });
   await userEvent.click(item);
   const details = screen.getByRole('button', { name: 'Details' });
   expect(details).toHaveAttribute('aria-expanded', 'false');
@@ -251,8 +251,8 @@ it("puts an item's details and actions in its views strip, beside Document, with
   const picker = await screen.findByRole('combobox', { name: 'View' });
   expect(within(picker).getByRole('option', { name: /^Document/ })).toBeInTheDocument();
   expect(screen.getAllByRole('button', { name: 'Item details' })).toHaveLength(1);
-  expect(screen.getByRole('button', { name: 'Item actions' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Item' })).not.toBeInTheDocument();
+  // The strip's actions button only: the note's dock does not add a second one.
+  expect(screen.getAllByRole('button', { name: 'Item actions' })).toHaveLength(1);
 
   await userEvent.selectOptions(picker, 'List');
   expect(screen.getAllByRole('button', { name: 'Item details' })).toHaveLength(1);

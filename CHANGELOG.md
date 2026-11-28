@@ -141,6 +141,21 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- **One status line instead of toasts.** Notices, results and Undo now share one quiet line at the bottom of the window (above the phone's bottom bar): the newest message and at most one button (Undo, Open, Review or View). The next message replaces it; it fades after five seconds, but not while the pointer is over it or the keyboard is on it, and it never takes focus. Undo and Ctrl/Cmd+Z work as before; once there is nothing left to undo, the button stays where it was but does nothing, so keyboard focus is not lost. A notification that arrives while the app is open is said once on the line with Open or Review and stays in the notifications inbox; several at once read "N new notifications" with View. The pet plan and run cards and the website session form show their notices as the same kind of line in place.
+- **Note formatting moved into the toolbar.** Text colour and highlight colour are under More tools (in More on a phone), and Comment (and Write with AI where it is on) sit next to the text styles. A read-only note you may comment on shows a Comment button. Accept and Reject for the suggestion under the caret sit beside Accept all and Reject all.
+- **Accessibility pass (WCAG 2.2 AA).**
+  - Every main screen now sets the browser tab title: the item, page or "Sign in", then the workspace, then Nix.
+  - Text fields, selects and text areas now have a border with at least 3:1 contrast.
+  - The selected Explorer row, the active tab and the current segment also show an accent bar, so the selection no longer depends on a faint tint.
+  - The Explorer tree is a plain nested list. It no longer announces itself as a tree whose arrow keys do nothing. The open row is marked current, and a row picked in a multi-select is announced as selected.
+  - The formatting toolbar is one Tab stop, and the arrow keys, Home and End move between its controls.
+  - Alt+F10 moves from a table into its table tools.
+  - The slash and `[[` pickers announce how many options they show.
+  - Markdown mode no longer traps the keyboard: Escape then Tab leaves the text, and Ctrl/Cmd+Enter applies.
+  - Images get an editable Description (their alt text).
+  - Comment anchors are marked text with an underline on the open thread, not colour alone.
+  - Focus stays in the note after Accept all, Reject all, choosing an Outline heading, removing an embed or page break, and closing Markdown mode.
+  - Buttons in the book reader and the diagram viewer stay focusable at their limits.
 - You can keep up to five pets again, each with its own name, appearance, instructions, provider and model. Settings > Pets lists them, picks which one the floating pet uses, and removing one can be undone; a new chat note picks which pet to talk to. Memory stays shared across your pets. Saving pet settings accepts up to five profiles with unique ids again. Settings saved under the older limit of twelve are read as five (the active pet kept) until the next save.
 - A fact a pet wants to remember from a turn an agent's token started, directly or by a chain it began, always waits for your approval, even when memory is set to always, and so does one from a turn answering another pet's message; your own turns keep your memory mode.
 - A Compose release whose release check is not signed in prints a link to approve in a browser,
@@ -248,6 +263,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Removed
 
+- The floating menu over selected text in notes. It was hard to use on touch screens; its styles, colours, Comment, Write with AI and suggestion decisions are all in the toolbar now.
 - **Breaking:** pets no longer run on a linked ChatGPT account or an OpenAI API key; `anthropic`
   and `openrouter` remain, and a new pet uses `anthropic`. The Codex app-server and its binary are
   gone from the images, installers and release files, `GET /api/v1/me/pets/connection` and the

@@ -27,7 +27,7 @@ export function WorkspaceManagementSection({
   const { mutationNotice, mutationError } = administration;
   const pendingCount = administration.invitations.filter((i) => i.status === 'pending').length;
 
-  // Saves and refusals are said once, by the shell's toasts, not kept in the page.
+  // Saves and refusals are said once, by the shell's status line, not kept in the page.
   useEffect(() => {
     if (mutationNotice !== null) publishNotice({ key: 'workspace-saved', message: mutationNotice });
   }, [mutationNotice]);

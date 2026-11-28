@@ -15,7 +15,7 @@ import {
   Select,
   Text,
   Textarea,
-  UndoBar,
+  StatusLine,
   useUndo,
 } from '@nix/ui';
 import { Check, Pencil, Plus } from 'lucide-react';
@@ -63,7 +63,7 @@ export function PetSettingsSection(): ReactElement {
           onSave={state.save}
         />
       ) : null}
-      {inDialog ? <UndoBar /> : null}
+      {inDialog ? <StatusLine /> : null}
     </SettingsSection>
   );
 }

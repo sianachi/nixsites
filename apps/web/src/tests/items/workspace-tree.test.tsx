@@ -68,7 +68,7 @@ describe('the workspace tree', () => {
     await user.click(await screen.findByRole('button', { name: /expand engineering/i }));
     await screen.findByRole('button', { name: 'Roadmap' });
 
-    await user.click(screen.getByRole('button', { name: /collapse engineering/i }));
+    await user.click(screen.getByRole('button', { name: /expand engineering/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Roadmap' })).not.toBeInTheDocument();
@@ -80,12 +80,12 @@ describe('the workspace tree', () => {
     stubCoreApi({ items: [PARENT, CHILD] });
     renderAt(<App />);
 
-    const treeItem = await screen.findByRole('treeitem', { name: /engineering/i });
-    expect(treeItem).toHaveAttribute('aria-expanded', 'false');
+    const toggle = await screen.findByRole('button', { name: /expand engineering/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
-    await user.click(screen.getByRole('button', { name: /expand engineering/i }));
+    await user.click(toggle);
 
-    expect(treeItem).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('opens a note into the editor and puts it in the URL', async () => {
