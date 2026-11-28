@@ -351,7 +351,7 @@ describe('the sidebar row context menu', () => {
     const user = userEvent.setup();
     renderSidebar(treeOf(vi.fn()));
     const row = (title: string): HTMLElement => {
-      const element = screen.getByRole('button', { name: title }).closest('[role="treeitem"]');
+      const element = screen.getByRole('button', { name: new RegExp(`^${title}`) }).closest('li');
       if (!(element instanceof HTMLElement)) throw new Error(`no row for ${title}`);
       return element;
     };
@@ -362,9 +362,8 @@ describe('the sidebar row context menu', () => {
     await user.click(screen.getByRole('button', { name: 'Third' }));
     await user.keyboard('{/Shift}');
     expect(screen.getByText('3 selected')).toBeVisible();
-    expect(row('Second')).toHaveAttribute('aria-selected', 'true');
 
-    fireEvent.contextMenu(within(row('Second')).getByRole('button', { name: 'Second' }));
+    fireEvent.contextMenu(within(row('Second')).getByRole('button', { name: /^Second/ }));
     await user.click(await screen.findByRole('menuitem', { name: 'Deselect' }));
     expect(screen.getByText('2 selected')).toBeVisible();
 

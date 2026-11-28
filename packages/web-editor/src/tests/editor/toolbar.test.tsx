@@ -63,7 +63,7 @@ function editorStub(
         {},
         {
           get: (_target, property: string) => () =>
-            ['setHardBreak', 'splitBlock'].includes(property)
+            ['setHardBreak', 'splitBlock', 'setTextColor', 'setTextBackground'].includes(property)
               ? true
               : property === 'setTextAlign'
                 ? (overrides.alignmentEnabled ?? true)
@@ -552,5 +552,47 @@ describe('text alignment', () => {
     renderToolbar({ alignmentEnabled: false });
     await userEvent.click(screen.getByRole('button', { name: 'More tools' }));
     expect(screen.getByRole('button', { name: 'Align center' })).toBeDisabled();
+  });
+});
+
+describe('toolbar keyboard and selection actions', () => {
+  it('is one Tab stop whose arrows, Home and End move between controls', async () => {
+    renderToolbar();
+    const toolbar = screen.getByRole('toolbar', { name: 'Formatting' });
+    const stops = within(toolbar)
+      .getAllByRole('button')
+      .filter((button) => button.tabIndex === 0);
+    expect(stops).toHaveLength(1);
+    const [first] = stops;
+    if (first === undefined) throw new Error('Expected a tab stop.');
+    first.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    const second = document.activeElement as HTMLElement;
+    expect(second).not.toBe(first);
+    expect(second.tabIndex).toBe(0);
+    expect(first.tabIndex).toBe(-1);
+    await userEvent.keyboard('{End}');
+    await userEvent.keyboard('{Home}');
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('offers Comment beside the text styles and the colours under More tools', async () => {
+    const { editor, ran } = editorStub();
+    const onComment = vi.fn();
+    render(
+      <EditorToolbar
+        editor={editor}
+        onInsertImage={vi.fn()}
+        onInsertLink={vi.fn()}
+        onUndo={vi.fn()}
+        onRedo={vi.fn()}
+        onComment={onComment}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    expect(onComment).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole('button', { name: 'More tools' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Accent highlight' }));
+    expect(ran).toContain('setTextBackground("accent")');
   });
 });

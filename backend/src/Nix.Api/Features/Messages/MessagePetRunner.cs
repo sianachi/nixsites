@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Nix.Abstractions;
+using Nix.Domain.Identity;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Features.Conversations;
@@ -21,7 +22,8 @@ public sealed record MessageTurnOrigin(string Source, Guid? TokenId);
 /// budget check and usage source, and no new runtime.
 /// </summary>
 /// <remarks>
-/// A reply may address the owner's other pets and people (a last line <c>To: Name, Name</c>); the pets it
+/// A reply may address the owner's other pets, agents and people (a last line <c>To: Name, Name</c>); an agent only
+/// gets it in its inbox. The pets it
 /// names answer in turn only while the thread has started fewer than <see cref="HopLimit"/> pet turns since a
 /// person last wrote from the app, and the launch has <see cref="LaunchBudget"/> turns left, however the pets
 /// address each other. Chained turns of a token's message count against that token's daily cap.
@@ -40,6 +42,9 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         public int Remaining { get; set; } = remaining;
     }
 
+    /// <summary>How long a turn waits for the owner to decide a write; under <see cref="MessagePetTurnStore.MaxRunning"/>, which calls a longer turn failed.</summary>
+    private static readonly TimeSpan ApprovalWait = TimeSpan.FromMinutes(25);
+
     private const int ThreadBudget = 3500;
     private const int PerMessage = 1500;
     private const int ParentBudget = 2000;
@@ -50,7 +55,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
     /// <summary>The companion call; tests replace it.</summary>
     public Func<IServiceProvider, PetRuntimeRequest, Guid, IReadOnlyList<Guid>, string, CancellationToken, Task<Result<PetConnectionResponse>>> Converse { get; init; } =
         (services, request, itemId, workspaces, source, token) =>
-            services.GetRequiredService<PetWorkerClient>().ExecuteConversationAsync(request, itemId, workspaces, null, token, source);
+            services.GetRequiredService<PetWorkerClient>().ExecuteMessageTurnAsync(request, itemId, token, source);
 
     /// <summary>Starts the turns without waiting for them.</summary>
     internal void Launch(NixSessionContext context, Guid messageId, IReadOnlyList<Guid> petIds, MessageTurnOrigin? origin = null) =>
@@ -72,7 +77,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             try
             {
                 deadline.Token.ThrowIfCancellationRequested();
-                await Turn(context, messageId, petId, origin, budget, deadline.Token).ConfigureAwait(false);
+                await Turn(context, messageId, petId, origin, budget, deadline).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -99,8 +104,14 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         }
     }
 
-    private async Task Turn(NixSessionContext context, Guid messageId, Guid petId, MessageTurnOrigin origin, Budget budget, CancellationToken cancellationToken)
+    private async Task Turn(NixSessionContext context, Guid messageId, Guid petId, MessageTurnOrigin origin, Budget budget, CancellationTokenSource deadline)
     {
+        var cancellationToken = deadline.Token;
+        // Writes the pet proposed wait for the owner's card in the Chat view; an owner's own message with the pet's
+        // "apply without asking" on lets the companion apply what its own rules allow. A token's message or a pet's in a chain never does.
+        var autoApply = false;
+        var waiting = false;
+        var tried = new HashSet<string>(StringComparer.Ordinal);
         var requestId = Guid.NewGuid();
         string? prompt = null;
         string? failure = null;
@@ -159,7 +170,10 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                     prompt = addressable.Count == 0 ? built
                         : built + "\nIf someone else should see your reply, end it with one last line \"To: Name, Name\" using only these names, and nothing else on that line: "
                             + Encode(new JsonObject { ["names"] = new JsonArray([.. addressable.Values.Select(entry => (JsonNode?)JsonValue.Create(entry.Name))]) }) + "\n";
-                    if ((await services.GetRequiredService<Nix.Messaging.NixDispatcher>().QueryAsync<GetPetSettings, PetSettingsResponse>(new(), token).ConfigureAwait(false)).Settings.MemoryMode != PetMemoryModes.Off)
+                    var petSettings = (await services.GetRequiredService<Nix.Messaging.NixDispatcher>().QueryAsync<GetPetSettings, PetSettingsResponse>(new(), token).ConfigureAwait(false)).Settings;
+                    // Only a message a person wrote from the app: a token's, or another pet's in a chain, can carry text no owner chose.
+                    autoApply = origin.TokenId is null && Parse(message) is { Author: { Kind: "person", Via: null } } && petSettings.Profiles.FirstOrDefault(profile => profile.Id == petId)?.ApplyWithoutAsking == true;
+                    if (petSettings.MemoryMode != PetMemoryModes.Off)
                     {
                         rememberOffered = true;
                         prompt += RememberInstruction;
@@ -172,11 +186,39 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                 sent = true;
                 if (response.IsFailure)
                 {
+                    if (response.Error.Code == "pets.no_provider_key")
+                    {
+                        // The owner adds a key in Settings; the thread gets no reply.
+                        failure = "";
+                        await services.GetRequiredService<MessagePetTurnStore>().FinishAsync(messageId, petId, "failed", response.Error.Message, token, null, response.Error.Code).ConfigureAwait(false);
+                        return new IsolatedOutcome<bool>(false, true);
+                    }
+
                     failure = response.Error.Message;
                     return new IsolatedOutcome<bool>(false, false);
                 }
 
                 var running = response.Value.State is "working" or "running" or "thinking" or "sending" or "busy";
+                foreach (var tool in running ? response.Value.Tools ?? [] : [])
+                {
+                    if (tool.Status != "pending")
+                    {
+                        continue;
+                    }
+
+                    if (autoApply && response.Value.ServerWrites && tried.Add(tool.Id) && ToolOperation(tool.Arguments) is { Length: > 0 } operation)
+                    {
+                        // Refused or held by the companion's own rules: the tool stays pending and the owner's card decides.
+                        _ = await Converse(services, new("tool_approve", workspaceId, petId, Guid.NewGuid(), ToolId: tool.Id, ApprovedOperation: operation, Automatic: true, Mode: "chat"),
+                            messageId, [workspaceId], origin.Source, token).ConfigureAwait(false);
+                    }
+                    else if (!waiting)
+                    {
+                        waiting = true;
+                        deadline.CancelAfter(ApprovalWait);
+                    }
+                }
+
                 if (!running)
                 {
                     reply = ConversationRunner.ReplyText(response.Value.Messages);
@@ -193,7 +235,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                 break;
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromSeconds(waiting ? 3 : 1), cancellationToken).ConfigureAwait(false);
         }
 
         if (failure is { Length: 0 })
@@ -238,7 +280,9 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
 
             // People are always addressed; pets only while the thread, the launch and the token have room, in the order named.
             var petsLeft = Math.Max(0, room);
-            var addressed = recipients.Where(recipient => recipient.Kind == "person" || petsLeft-- > 0).ToArray();
+            // Agents are named only while the thread has not run 30 agent or pet messages in a row.
+            var agentsOpen = await services.GetRequiredService<MessageHandler>().ThreadAgentRunAsync(message, false, token).ConfigureAwait(false) < MessageHandler.ThreadAgentRunLimit;
+            var addressed = recipients.Where(recipient => recipient.Kind == "person" || recipient.Kind == "agent" && agentsOpen || recipient.Kind == "pet" && petsLeft-- > 0).ToArray();
             var posted = await services.GetRequiredService<MessageHandler>().Post(
                 message, text.Length > MessageItem.MaxTextLength ? text[..MessageItem.MaxTextLength] : text,
                 new MessageAuthor(petId, "pet", pet.Name, null), addressed, token).ConfigureAwait(false);
@@ -265,6 +309,40 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         if (next.Pets.Length > 0)
         {
             await Run(context, next.Reply, next.Pets, origin, budget).ConfigureAwait(false);
+        }
+    }
+
+    private static string ToolOperation(string arguments)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(arguments);
+            return document.RootElement.TryGetProperty("operation", out var operation) && operation.ValueKind == JsonValueKind.String ? operation.GetString() ?? "" : "";
+        }
+        catch (JsonException)
+        {
+            return "";
+        }
+    }
+
+    /// <summary>Every message reply directly under <paramref name="item"/>, paged: a flat thread puts all of them under one message.</summary>
+    public static async Task<IReadOnlyList<Item>> RepliesAsync(IItemTree tree, Item item, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(item);
+        var replies = new List<Item>();
+        long? after = null;
+        while (true)
+        {
+            var page = await tree.ListChildrenAsync(item.WorkspaceId, item.Id, false, after, 100, cancellationToken).ConfigureAwait(false);
+            replies.AddRange(page.Where(child => child.Type == MessageItem.Type));
+            // A short page ends the listing; so does a cursor that would not move forward.
+            if (page.Count < 100 || page[^1].Seq <= after)
+            {
+                return replies;
+            }
+
+            after = page[^1].Seq;
         }
     }
 
@@ -318,12 +396,9 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         {
             var current = pending.Pop();
             ids.Add(current.Id.Value);
-            foreach (var child in await tree.ListChildrenAsync(current.WorkspaceId, current.Id, false, null, 100, cancellationToken).ConfigureAwait(false))
+            foreach (var child in await RepliesAsync(tree, current, cancellationToken).ConfigureAwait(false))
             {
-                if (child.Type == MessageItem.Type)
-                {
-                    pending.Push(child);
-                }
+                pending.Push(child);
             }
         }
 
@@ -342,6 +417,11 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             candidates.AddRange(settings.Settings.Profiles.Where(pet => pet.Id != petId).Select(pet => new MessageRecipient(pet.Id, "pet", Clip(pet.Name, 40))));
         }
 
+        // The owner's agents may be named too: the reply lands in their inbox and nothing starts.
+        var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
+        candidates.AddRange((await services.GetRequiredService<IPersonalAccessTokens>().ListOwnAsync(cancellationToken).ConfigureAwait(false))
+            .Where(token => token.RevokedAt is null && token.ExpiresAt > now && token.Scopes.Contains(AccessTokenScopes.Agents))
+            .Select(token => new MessageRecipient(token.Id.Value, "agent", Clip(token.Name, 40))));
         var people = await dispatcher.QueryAsync<ListWorkspaceAssignablePrincipals, IReadOnlyList<Nix.Persistence.Workspaces.WorkspacePrincipalSnapshot>>(
             new(workspaceId, null, null, 30), cancellationToken).ConfigureAwait(false);
         candidates.AddRange(people.Where(person => person.Kind == "user").Select(person => new MessageRecipient(person.PrincipalId.Value, "person", Clip(person.DisplayName, 40))));
@@ -455,8 +535,8 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         {
             var current = pending.Pop();
             walked.Add(current);
-            var children = await tree.ListChildrenAsync(current.WorkspaceId, current.Id, false, null, 100, cancellationToken).ConfigureAwait(false);
-            foreach (var child in children.Where(child => child.Type == MessageItem.Type).Reverse())
+            var children = await RepliesAsync(tree, current, cancellationToken).ConfigureAwait(false);
+            foreach (var child in Enumerable.Reverse(children))
             {
                 pending.Push(child);
             }

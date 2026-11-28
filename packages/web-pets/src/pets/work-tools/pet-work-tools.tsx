@@ -30,6 +30,9 @@ import {
 import { afterWrite } from '../approval/prepare-write';
 import { PetWorkToolCard } from './tool-card';
 
+const LOCKED_IN_THREAD =
+  'That content is locked. A pet in a chat thread cannot read locked notes, because everyone in the thread would see the reply.';
+
 function PetWorkToolsView({
   runtime,
   workspaceId,
@@ -41,12 +44,15 @@ function PetWorkToolsView({
   applyExemptToolIds = [],
   client,
   noteScope,
+  messageId,
   memorySource,
   memoryMode = 'ask',
 }: {
   /** The owner's memory setting (Settings > Pets > Memory); `ask` when unknown. */
   readonly memoryMode?: PetMemoryMode;
   readonly noteScope?: { readonly rootItemId: string; readonly readOnly: boolean } | undefined;
+  /** A chat message whose thread this pet's turn is in: its tools and approvals belong to that turn's own conversation. */
+  readonly messageId?: string | undefined;
   /** The conversation or message item this chat is in, recorded beside a fact the pet saves. */
   readonly memorySource?:
     { kind: 'conversation' | 'message'; id: string; title: string; author: string } | undefined;
@@ -230,6 +236,7 @@ function PetWorkToolsView({
           workspaceId,
           petId,
           ...(noteScope ? { rootItemId: noteScope.rootItemId } : {}),
+          ...(messageId ? { messageId } : {}),
         };
         try {
           const reply = await client.execute(
@@ -294,6 +301,7 @@ function PetWorkToolsView({
             workspaceId,
             petId,
             ...(noteScope ? { rootItemId: noteScope.rootItemId } : {}),
+            ...(messageId ? { messageId } : {}),
             toolId: tool.id,
             requestId,
           }),
@@ -311,6 +319,7 @@ function PetWorkToolsView({
             workspaceId,
             petId,
             ...(noteScope ? { rootItemId: noteScope.rootItemId } : {}),
+            ...(messageId ? { messageId } : {}),
           }),
           { signal },
         );
@@ -335,6 +344,7 @@ function PetWorkToolsView({
       let notRun: string | undefined;
       // A declined result (its problems) can quote a locked note just as a read can.
       let toolLockedContent = refusalQuotesLockedContent;
+      let toolReadOnly = true;
       if (approved) {
         try {
           const { runWorkspaceTool, createCompanionBodies, defaultClock, defaultIds } =
@@ -372,6 +382,7 @@ function PetWorkToolsView({
           toolImage = outcome.image;
           toolSuccess = true;
           toolLockedContent = outcome.lockedContent;
+          toolReadOnly = outcome.readOnly;
           if (args.operation === 'build_blueprint') {
             const build = buildOutcome(outcome.text);
             if (build?.complete) setBuildLedger(build.ledger);
@@ -389,6 +400,13 @@ function PetWorkToolsView({
           if (reason instanceof WorkspaceToolRefusal) toolLockedContent = reason.lockedContent;
         }
       }
+      // A thread's reply is read by everyone in it, and this browser holds the owner's unlocks, so a turn in a
+      // thread never gets content from under a lock: it learns only that the item is locked.
+      if (messageId && toolLockedContent && !(toolSuccess && !toolReadOnly)) {
+        toolResult = LOCKED_IN_THREAD;
+        toolSuccess = false;
+        toolImage = undefined;
+      }
       // An owner's edit is what ran - or what failed - so the pet hears it with every outcome.
       if (approved && edited) toolResult = `${edited.note}\n${toolResult}`;
       const result = await client.execute(
@@ -397,6 +415,7 @@ function PetWorkToolsView({
           workspaceId,
           petId,
           ...(noteScope ? { rootItemId: noteScope.rootItemId } : {}),
+          ...(messageId ? { messageId } : {}),
           toolId: tool.id,
           requestId,
           toolResult,

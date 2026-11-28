@@ -9,31 +9,52 @@ const REFUSALS: Record<string, string> = {
   'messages.invalid':
     'Someone you addressed cannot read this, or the message is empty or too long.',
   'messages.pets_interactive_only': 'Only the app can address a pet.',
+  'messages.thread_agent_limit':
+    'Agents and pets have written the last 30 messages here. Write a message yourself first.',
+  'messages.token_message_limit': 'This token has posted its 500 messages for today.',
   'pets.budget_exhausted': "This month's pet budget is used up. Raise it in Settings > Pets.",
 };
 
+const kindLabel = (entry: MessageAddressee): string =>
+  entry.kind === 'person' ? entry.name : `${entry.name} (${entry.kind})`;
+
+/** The `@word` the caret is at the end of, when it starts a word: where it starts and what was typed after the @. */
+function mentionAt(text: string, caret: number): { start: number; query: string } | null {
+  const query = /(^|\s)@([^\s@]{0,40})$/.exec(text.slice(0, caret))?.[2];
+  return query === undefined ? null : { start: caret - query.length - 1, query };
+}
+
 /**
- * Writes a message under `parentId`. The @ button picks addressees from the item's directory (people
- * who can read it, and your own pets); the picks, not the text, become `to`. Enter sends.
+ * Writes a message under `parentId`. Typing @ at the caret opens a picker of the item's directory
+ * (people who can read it, your own pets and agents), filtered as you type: arrows move, Enter or Tab
+ * picks, Escape closes. The @ button opens the same list; the picks, not the text, become `to`.
+ * Enter sends when no picker is open.
  */
 export function MessageComposer({
   workspaceId,
   parentId,
   label = 'Message',
   focusOnMount = false,
+  replyTo = [],
   onPosted,
 }: {
   readonly workspaceId: string;
   readonly parentId: string;
   readonly label?: string;
   readonly focusOnMount?: boolean;
+  /** Who a reply goes to unless removed: the chat's other participants. */
+  readonly replyTo?: readonly MessageAddressee[];
   readonly onPosted: (message: Item, addressedPet: boolean) => void;
 }): ReactNode {
   const client = useApiClient();
   const [text, setText] = useState('');
   const [to, setTo] = useState<readonly MessageAddressee[]>([]);
+  const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
+  const replying = replyTo.filter((entry) => !dropped.has(entry.id));
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
+  const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
+  const [active, setActive] = useState(0);
   const [directory, setDirectory] = useState<readonly MessageAddressee[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,18 +65,21 @@ export function MessageComposer({
   }, [focusOnMount]);
 
   useEffect(() => {
-    if (!picking) return;
+    if (!picking && mention === null) return;
+    const search = (mention ? mention.query : query).trim();
     const controller = new AbortController();
     void client
-      .query(messages.directory(parentId, query.trim() || undefined), { signal: controller.signal })
+      .query(messages.directory(parentId, search || undefined), { signal: controller.signal })
       .then((result) => {
-        if (!controller.signal.aborted) setDirectory(result.addressees);
+        if (controller.signal.aborted) return;
+        setDirectory(result.addressees);
+        setActive(0);
       })
       .catch(() => undefined);
     return () => {
       controller.abort();
     };
-  }, [client, parentId, picking, query]);
+  }, [client, parentId, picking, query, mention]);
 
   async function send(): Promise<void> {
     const body = text.trim();
@@ -63,8 +87,14 @@ export function MessageComposer({
     setBusy(true);
     setError(null);
     try {
-      // Only people and pets still named in the text are addressed.
-      const named = to.filter((entry) => body.includes(`@${entry.name}`));
+      // The chat's participants (unless removed), plus anyone picked and still named in the text.
+      const named = [
+        ...replying,
+        ...to.filter(
+          (entry) =>
+            body.includes(`@${entry.name}`) && !replying.some((item) => item.id === entry.id),
+        ),
+      ];
       const posted = await client.execute(
         messages.post(workspaceId, parentId, {
           text: body,
@@ -89,7 +119,50 @@ export function MessageComposer({
     }
   }
 
+  function pick(entry: MessageAddressee): void {
+    setTo((current) =>
+      current.some((item) => item.id === entry.id) ? current : [...current, entry],
+    );
+    if (mention === null) {
+      setText(
+        (current) =>
+          `${current}${current === '' || current.endsWith(' ') ? '' : ' '}@${entry.name} `,
+      );
+      setPicking(false);
+      input.current?.focus();
+      return;
+    }
+    // Replace the typed @word with the name, keeping the text after the caret.
+    const caret = input.current?.selectionStart ?? text.length;
+    const next = `${text.slice(0, mention.start)}@${entry.name} ${text.slice(caret)}`;
+    const place = mention.start + entry.name.length + 2;
+    setText(next);
+    setMention(null);
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange(place, place);
+    });
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (mention !== null && !event.nativeEvent.isComposing) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMention(null);
+        return;
+      }
+      if (directory.length > 0 && ['ArrowDown', 'ArrowUp', 'Enter', 'Tab'].includes(event.key)) {
+        event.preventDefault();
+        if (event.key === 'ArrowDown') setActive((active + 1) % directory.length);
+        else if (event.key === 'ArrowUp')
+          setActive((active + directory.length - 1) % directory.length);
+        else {
+          const chosen = directory[active] ?? directory[0];
+          if (chosen) pick(chosen);
+        }
+        return;
+      }
+    }
     const touch = typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches;
     if (
       event.key === 'Enter' &&
@@ -103,6 +176,31 @@ export function MessageComposer({
 
   return (
     <div className="flex flex-col gap-2">
+      {replying.length === 0 ? null : (
+        <div className="flex flex-wrap items-center gap-1" aria-label="Replying to">
+          <Text as="span" variant="note" tone="muted">
+            To
+          </Text>
+          {replying.map((entry) => (
+            <span
+              key={entry.id}
+              className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-sm"
+            >
+              {kindLabel(entry)}
+              <button
+                type="button"
+                className={`rounded-full px-1 text-muted hover:text-foreground ${focusRing}`}
+                aria-label={`Don't send to ${entry.name}`}
+                onClick={() => {
+                  setDropped((current) => new Set([...current, entry.id]));
+                }}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="flex items-end gap-1">
         <Textarea
           ref={input}
@@ -115,8 +213,21 @@ export function MessageComposer({
           resize="none"
           className="max-h-48 min-h-(--control-md) flex-1 py-1.5"
           onKeyDown={onKeyDown}
+          aria-controls="message-mentions"
+          aria-activedescendant={
+            mention !== null && directory.length > 0
+              ? `message-mention-${String(active)}`
+              : undefined
+          }
           onChange={(event) => {
             setText(event.target.value);
+            setMention(mentionAt(event.target.value, event.target.selectionStart));
+          }}
+          onClick={(event) => {
+            setMention(mentionAt(event.currentTarget.value, event.currentTarget.selectionStart));
+          }}
+          onBlur={() => {
+            setMention(null);
           }}
         />
         <Button
@@ -140,11 +251,43 @@ export function MessageComposer({
           <Icon icon={SendHorizontal} size="sm" />
         </Button>
       </div>
-      {picking ? (
+      {mention !== null ? (
+        <ul
+          id="message-mentions"
+          role="listbox"
+          aria-label="Address someone"
+          className="m-0 flex max-h-40 list-none flex-col overflow-y-auto rounded-md border border-border p-0"
+        >
+          {directory.map((entry, index) => (
+            <li
+              key={`${entry.kind}:${entry.id}`}
+              id={`message-mention-${String(index)}`}
+              role="option"
+              aria-selected={index === active}
+              className={`cursor-pointer px-2 py-2 text-sm transition-colors hover:bg-foreground/7 active:bg-foreground/10 ${index === active ? 'bg-foreground/7' : ''}`}
+              // Before the textarea blurs, so the pick lands.
+              onMouseDown={(event) => {
+                event.preventDefault();
+                pick(entry);
+              }}
+            >
+              {kindLabel(entry)}
+            </li>
+          ))}
+          {directory.length === 0 ? (
+            <li role="presentation">
+              <Text variant="note" tone="muted">
+                No one found.
+              </Text>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+      {picking && mention === null ? (
         <div className="flex flex-col gap-1">
           <Input
-            aria-label="Find a person or pet"
-            placeholder="Find a person or pet…"
+            aria-label="Find a person, pet or agent"
+            placeholder="Find a person, pet or agent…"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -157,19 +300,10 @@ export function MessageComposer({
                   type="button"
                   className={`w-full rounded-sm px-2 py-2 text-left text-sm hover:bg-foreground/7 ${focusRing}`}
                   onClick={() => {
-                    setTo((current) =>
-                      current.some((item) => item.id === entry.id) ? current : [...current, entry],
-                    );
-                    setText(
-                      (current) =>
-                        `${current}${current === '' || current.endsWith(' ') ? '' : ' '}@${entry.name} `,
-                    );
-                    setPicking(false);
-                    input.current?.focus();
+                    pick(entry);
                   }}
                 >
-                  {entry.name}
-                  {entry.kind === 'pet' ? ' (pet)' : ''}
+                  {kindLabel(entry)}
                 </button>
               </li>
             ))}

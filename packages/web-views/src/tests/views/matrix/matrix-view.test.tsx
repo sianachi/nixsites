@@ -13,7 +13,7 @@ import type {
   View,
 } from '@nix/web-collections/core/container-model';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
-import { UndoBar, UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { MatrixView } from '../../../matrix/matrix-view';
 
 const URGENCY: PropertyDefinition = {
@@ -208,7 +208,7 @@ describe('MatrixView', () => {
           view={aView({ kind: 'matrix', groupBy: 'urgency', rowBy: 'important', columns: [] })}
           onOpen={vi.fn()}
         />
-        <UndoBar />
+        <StatusLine />
       </UndoProvider>,
     );
 

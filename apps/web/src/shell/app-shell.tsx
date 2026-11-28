@@ -19,7 +19,7 @@ import { ImportDialog } from './lazy-screens';
 import { PetJobCompanion } from '../pages/pet-page';
 import { PwaControls } from '@nix/web-platform/pwa/pwa-controls';
 import { useRememberLocation } from '@nix/web-platform/pwa/use-remember-location';
-import { focusRing, useUndo } from '@nix/ui';
+import { StatusLine, focusRing, useUndo } from '@nix/ui';
 import {
   Suspense,
   useEffect,
@@ -91,7 +91,6 @@ import { NotificationInboxPanel } from './notifications/notification-inbox-panel
 import { petDecisionNotificationHref } from './notifications/pet-decision-notification-href';
 import { useNotificationsInbox } from './notifications/use-notifications-inbox';
 import { ShellSidebar } from './shell-sidebar';
-import { ShellToasts, useShellToasts } from './shell-toasts';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { WorkspaceInvitationNotice } from '@nix/web-workspaces/workspaces/workspace-invitation-notice';
 import type { LaunchNavigationState } from '@nix/web-workspaces/launch/launch-intent';
@@ -338,10 +337,9 @@ export function AppShell({
     closeWorkspaceDrawer();
   }
 
-  /** A passing refusal or result: a toast for sighted readers and the live region for the rest. */
-  function notify(key: string, message: string): void {
-    announce(message);
-    shellToasts.push({ key, message });
+  /** A passing refusal or result, said on the status line (itself a polite live region). */
+  function notify(message: string): void {
+    undo.notify(message);
   }
 
   const startStructured = (parentId: string | null, recipe: StructuredRecipeId): void => {
@@ -354,97 +352,88 @@ export function AppShell({
     openFlow('templates', parentId);
   };
 
-  // Where focus goes once a delete toast's undo window closes, by any path. The row that opened it
-  // is gone by then - deleted, which is why there is a toast at all - so there is no invoker to
-  // return focus to the way `<Dialog>` does; the tree's own scroll region, inside
-  // `<WorkspaceSidebar>`, is the nearest thing that is still guaranteed to be there. Owned here
-  // rather than by the sidebar because the toast that reads it is rendered here too - see the
-  // toast state below for why.
+  // Where focus goes after a delete: the row that held it is gone, and the tree's own scroll region
+  // inside `<WorkspaceSidebar>` is the nearest thing still guaranteed to be there.
   const treeRegionRef = useRef<HTMLDivElement>(null);
 
-  const shellToasts = useShellToasts();
   const undo = useUndo();
-  // Passing notices from anywhere in the workspace - a copied link, closed tabs - shown once,
-  // here, as a toast for sighted readers and through the live region for everyone else.
-  const pushToast = shellToasts.push;
+  const notifyStatus = undo.notify;
+  // Passing notices from anywhere in the workspace - a copied link, closed tabs - said once, here,
+  // on the status line.
   useEffect(
     () =>
       onNotice((notice) => {
-        announce(notice.message);
-        pushToast(notice);
+        notifyStatus(notice.message, notice.action);
       }),
-    [pushToast],
+    [notifyStatus],
   );
 
-  // A notification that arrives while the app is open surfaces as a toast with its destination.
+  // A notification that arrives while the app is open is said once on the status line with its
+  // destination; it stays in the notifications inbox. Several at once become one line.
   useEffect(
     () =>
       notificationsInbox.onArrived((arrived) => {
-        for (const notification of arrived) {
-          const itemId = notification.itemId;
-          const decisionHref = petDecisionNotificationHref(notification);
-          const action =
-            decisionHref !== null
+        const [notification] = arrived;
+        if (notification === undefined) return;
+        if (arrived.length > 1) {
+          notifyStatus(`${String(arrived.length)} new notifications`, {
+            label: 'View',
+            onAction: () => {
+              setInboxOpen(true);
+            },
+          });
+          return;
+        }
+        const itemId = notification.itemId;
+        const decisionHref = petDecisionNotificationHref(notification);
+        const action =
+          decisionHref !== null
+            ? {
+                label: 'Review',
+                onAction: () => {
+                  if (notification.readAt === null) notificationsInbox.markRead(notification.id);
+                  void navigate(decisionHref);
+                },
+              }
+            : itemId !== null
               ? {
-                  label: 'Review',
+                  label: 'Open',
                   onAction: () => {
-                    if (notification.readAt === null) notificationsInbox.markRead(notification.id);
-                    void navigate(decisionHref);
+                    openPreview(itemId);
                   },
                 }
-              : itemId !== null
-                ? {
-                    label: 'Open',
-                    onAction: () => {
-                      openPreview(itemId);
-                    },
-                  }
-                : undefined;
-          pushToast({
-            key: `notification-${notification.id}`,
-            message: notification.title,
-            autoFocus: false,
-            persistent: true,
-            ...(action === undefined ? {} : { action }),
-          });
-        }
+              : undefined;
+        notifyStatus(notification.title, action);
       }),
-    [navigate, notificationsInbox, openPreview, pushToast],
+    [navigate, notificationsInbox, openPreview, notifyStatus],
   );
 
   // A screen that got torn down mid-import - a session expiring underneath it, chief among the
   // ways that happens - left a short, content-free summary behind for this workspace (see
   // `import-interrupted-notice.ts`). This is where it finally gets read: once, on arrival in the
-  // workspace it names, as an ordinary shell toast rather than a special screen of its own.
+  // workspace it names, as an ordinary status line rather than a special screen of its own.
   useEffect(() => {
     if (subject === null) {
       return;
     }
     const message = consumeInterruptedImportForWorkspace(workspaceId, subject);
     if (message !== null) {
-      shellToasts.push({ key: 'import-interrupted', message, autoFocus: false });
+      notify(message);
     }
     // Only the workspace and the person identify which pending notice, if any, belongs here; re-running this
-    // whenever the toast queue itself changes would re-read storage that consuming it already
-    // cleared.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the workspace and person identify the notice; the toast queue must not re-run this.
+    // whenever anything else changes would re-read storage that consuming it already cleared.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the workspace and person identify the notice.
   }, [workspaceId, subject]);
 
   /**
    * Deletes at once and reports it, rather than asking first: the interface used to gate this
    * behind `globalThis.confirm()`, on the reasoning that deletion read as permanent with no way
    * back. `tree.restore` already existed and had no caller - the honest fix was to give deletion
-   * an undo instead of a better-looking confirmation, which is what the toast below is for.
+   * an undo instead of a better-looking confirmation.
    *
-   * **Awaits `tree.remove` before claiming anything happened.** A toast that appeared the instant
-   * the request was sent, rather than once it actually succeeded, would assert a past-tense fact
-   * ("Deleted") before it was one - and on a failure would go on asserting it while the item sat
-   * unchanged in the tree, its real error rendered at the sidebar's foot, underneath the toast that
-   * was lying about it. No toast at all is the honest response to a refusal; the foot-of-sidebar
-   * alert (`tree.error`, set by `tree.remove` itself) is what explains it.
-   *
-   * Lives here rather than on `<WorkspaceSidebar>` because the toast this shows is a shell-level
-   * overlay, not a sidebar-scoped one - see `shell-toasts.tsx` for why that move mattered.
+   * **Awaits `tree.remove` before claiming anything happened.** A message sent with the request
+   * would say "Deleted" before it was true, and keep saying it on a refusal. No message is the
+   * honest response to a refusal; the foot-of-sidebar alert (`tree.error`) explains it.
    */
   async function requestDelete(
     item: Pick<TreeItem, 'id' | 'title' | 'hasChildren'>,
@@ -457,8 +446,7 @@ export function AppShell({
 
     // Focus goes to the tree region: the row that held it is gone.
     treeRegionRef.current?.focus();
-    // The shared undo history, not a toast of its own: one Undo (button and Ctrl/Cmd+Z) for every
-    // reversible action, newest first.
+    // The shared undo history: one Undo (button and Ctrl/Cmd+Z) for every reversible action.
     undo.push(
       item.hasChildren ? `Deleted "${title}" and everything inside it` : `Deleted "${title}"`,
       () => undoDeletion(item.id, title),
@@ -466,7 +454,7 @@ export function AppShell({
   }
 
   /**
-   * The bulk counterpart of `requestDelete`: one summary toast for the whole batch, and one Undo
+   * The bulk counterpart of `requestDelete`: one summary line for the whole batch, and one Undo
    * that restores every item that was deleted. The confirm dialog and the plan live with the
    * item commands; this only runs the deletes and says what happened.
    */
@@ -475,14 +463,9 @@ export function AppShell({
     if (outcome.deleted.length === 0 && outcome.failed.length === 0) return [];
     treeRegionRef.current?.focus();
     const summary = describeBulkDelete(outcome);
+    // The summary names any failure, so one line says both; with nothing deleted there is no Undo.
     if (outcome.deleted.length > 0) undo.push(summary, () => undoBulkDeletion(outcome.deleted));
-    // A failure is a notice of its own: the undo bar's sentence fades after a few seconds.
-    if (outcome.failed.length > 0) {
-      shellToasts.push({
-        key: `bulk-delete-${items.map((item) => item.id).join('-')}`,
-        message: summary,
-      });
-    }
+    else notify(summary);
     return outcome.deleted.map((item) => item.id);
   }
 
@@ -493,42 +476,17 @@ export function AppShell({
       if (refusal !== null) failed.push(item.title || 'Untitled');
     }
     if (failed.length > 0) {
-      shellToasts.push({
-        key: `bulk-restore-failed-${deleted[0]?.id ?? ''}`,
-        message: `Restored ${String(deleted.length - failed.length)} of ${String(deleted.length)} items. "${failed[0] ?? ''}" could not be restored.`,
-        autoFocus: false,
-      });
+      notify(
+        `Restored ${String(deleted.length - failed.length)} of ${String(deleted.length)} items. "${failed[0] ?? ''}" could not be restored.`,
+      );
     }
   }
 
-  /**
-   * What Undo actually does, and what it says when it fails.
-   *
-   * `<Toast>` dismisses itself the instant its action is pressed, whatever that action does - so by
-   * the time `tree.restore` could possibly fail, the toast that offered Undo is already gone, and a
-   * reader who pressed it has every reason to believe it worked. Saying nothing further would be
-   * the same silent-failure shape `requestDelete` above exists to avoid, just one step later - so a
-   * restore failure pushes its own notice, in the item's own name, rather than leaving the item
-   * gone with only the tree's own foot-of-sidebar alert (`tree.error`) to explain it.
-   *
-   * `autoFocus: false` (see `ShellToast`'s own comment): the round trip to here - Undo pressed, the
-   * request sent, the response awaited - is time enough for the reader to have moved on to
-   * something else entirely, unlike the primary deletion toast this one follows, which mounts while
-   * the row it names is still what just happened. `role="status"` is left as it is rather than
-   * reached past for `role="alert"`, despite this being a genuine failure: `<Toast>` deliberately
-   * has no severity axis (see its own doc), and there is nothing time-critical about the message
-   * that would justify one - it is something to notice and possibly retry, not something that
-   * needs to interrupt whatever the reader is doing right now, and `status`'s `aria-live="polite"`
-   * still gets it announced regardless of not grabbing focus.
-   */
+  /** What Undo does, and what it says when the restore fails: the "Undid" line is already up. */
   async function undoDeletion(itemId: string, title: string): Promise<void> {
     const { refusal } = await tree.restore(itemId);
     if (refusal !== null) {
-      shellToasts.push({
-        key: `${itemId}-restore-failed`,
-        message: `"${title}" could not be restored.`,
-        autoFocus: false,
-      });
+      notify(`"${title}" could not be restored.`);
     }
   }
 
@@ -568,7 +526,7 @@ export function AppShell({
       // Both at once: the live region alone spoke only to a screen reader, and the palette has
       // already closed by the time this lands, so a sighted reader saw a command fire and then
       // nothing - the same silent-failure shape `requestDelete` above exists to avoid.
-      notify('new-note-failed', message);
+      notify(message);
     });
   }
 
@@ -747,7 +705,7 @@ export function AppShell({
           header rather than sitting in the layout.
 
           The full stacking ladder, lowest to highest: pane content and the drawer's own scrim
-          (`z-0`) < the drawer panel (`z-10`) < the profile menu (`z-20`) < the delete-undo toast
+          (`z-0`) < the drawer panel (`z-10`) < the profile menu (`z-20`) < the status line
           (`z-[25]`, below) < the search overlay (`z-30`, `aria-modal="true"`) < this skip link
           (`z-50`). The drawer's own pair sit inside the pane row beside `<main>`, not inside
           `<main>` itself, but `<main>` carries `isolate` (below) precisely so nothing inside a pane
@@ -755,19 +713,9 @@ export function AppShell({
           the root context and outrank the header's popovers the way the drawer used to before it
           got its own numbers put in their place.
 
-          The toast sits *below* the search overlay rather than above it, which used to be
-          backwards: an earlier version of this comment argued the toast should outrank search
-          because its undo window is time-limited, but the overlay it would have outranked is
-          `role="dialog" aria-modal="true"` - telling assistive technology that everything outside
-          it, the toast included, is unavailable for as long as it is open. A toast that visually
-          sat on top of that while being declared unreachable by the platform's own modality
-          contract was the contradiction, not the ordering. The honest trade-off this ladder now
-          encodes: opening search while a toast is showing costs the toast's visibility for as long
-          as search stays open, exactly as it costs every other item behind the dialog - the timer
-          underneath keeps running regardless, so a long search session can still let the window
-          close unseen, which is the correct read of "unavailable while the dialog is open" rather
-          than a difference this ordering tries to paper over. `z-50` clears all of them, being the
-          one control that must never be covered. */}
+          The status line sits *below* the search overlay: the overlay is `aria-modal="true"`, so
+          everything outside it is unavailable while it is open, the status line included. `z-50`
+          clears all of them, being the one control that must never be covered. */}
       {/* One live region for the whole shell, mounted for the session. The things it reads -
           a pane opened, a pane closed, a control refusing - happen in components that come and go,
           and a region that unmounted with them would take the message with it. Polite, because it
@@ -1125,10 +1073,10 @@ export function AppShell({
                     : uploaded === 1
                       ? 'File uploaded.'
                       : `${String(uploaded)} files uploaded.`;
-                notify('structured-upload', message);
+                notify(message);
               },
               (error: unknown) => {
-                notify('structured-upload', uploadErrorText(error));
+                notify(uploadErrorText(error));
               },
             )
             .finally(() => {
@@ -1155,10 +1103,7 @@ export function AppShell({
           }}
           onUpload={(parentId) => {
             if (uploading.current) {
-              shellToasts.push({
-                key: 'structured-upload',
-                message: 'An upload is already in progress.',
-              });
+              notify('An upload is already in progress.');
               return;
             }
             uploadParent.current = parentId;
@@ -1179,7 +1124,7 @@ export function AppShell({
           onCreate={(parentId, title, type) => {
             void tree.create(parentId, title, type).then(({ id, refusal }) => {
               if (id === null) {
-                notify('structured-create', refusal ?? 'The item could not be created.');
+                notify(refusal ?? 'The item could not be created.');
                 return;
               }
               openInNewTab(id);
@@ -1315,14 +1260,11 @@ export function AppShell({
         }}
       />
 
-      <ShellToasts
-        toasts={shellToasts.toasts}
-        treeRegionRef={treeRegionRef}
-        onDismiss={shellToasts.dismiss}
-        onViewReminders={() => {
-          setInboxOpen(true);
-        }}
-      />
+      {/* Above the bottom nav (measured by the shell; unset when there is none), never over it.
+          The frame lets taps through to the page; only the line itself takes them. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[var(--mobile-nav-height,0%)] z-[25] flex justify-center p-3 *:pointer-events-auto">
+        <StatusLine />
+      </div>
     </div>
   );
 }

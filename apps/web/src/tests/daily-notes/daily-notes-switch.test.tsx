@@ -96,7 +96,7 @@ describe('the Today launch shortcut', () => {
     await waitFor(() => {
       expect(screen.getByRole('status', { name: 'Location' }).textContent).toBe(`/w/${OFF.id}`);
     });
-    // Shown as a toast and said through the shell's live region, so the words are there twice.
+    // Said on the shell's status line.
     expect(
       await screen.findAllByText(`Daily notes are switched off in ${OFF.name}.`),
     ).not.toHaveLength(0);
@@ -115,7 +115,7 @@ describe('the Today launch shortcut', () => {
     stubCoreApi({ workspaces: [{ ...OFF, canRename: false }], items: [NOTE] });
     renderAt(<App />, '/launch/today');
 
-    // Shown as a toast and said through the shell's live region, so the words are there twice.
+    // Said on the shell's status line.
     expect(
       await screen.findAllByText(`Daily notes are switched off in ${OFF.name}.`),
     ).not.toHaveLength(0);

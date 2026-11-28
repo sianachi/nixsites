@@ -34,6 +34,9 @@ function downloadDiagram(fileName: string, content: string, extension: 'svg' | '
   });
 }
 
+// aria-disabled keeps focus where it is at a zoom limit; <Button> only dims :disabled.
+const AT_LIMIT = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-45';
+
 export function MermaidViewer({
   fileName,
   source,
@@ -78,21 +81,25 @@ export function MermaidViewer({
       <Button
         variant="icon"
         aria-label="Zoom out"
-        disabled={svg === null || zoom <= 0.25}
+        aria-disabled={svg === null || zoom <= 0.25 || undefined}
+        className={AT_LIMIT}
         onClick={() => {
+          if (svg === null || zoom <= 0.25) return;
           setZoom(Math.max(0.25, zoom - 0.25));
         }}
       >
         <Icon icon={Minus} />
       </Button>
-      <Text variant="caption" tone="muted" aria-label="Diagram zoom">
+      <Text variant="caption" tone="muted">
         {Math.round(zoom * 100)}%
       </Text>
       <Button
         variant="icon"
         aria-label="Zoom in"
-        disabled={svg === null || zoom >= 4}
+        aria-disabled={svg === null || zoom >= 4 || undefined}
+        className={AT_LIMIT}
         onClick={() => {
+          if (svg === null || zoom >= 4) return;
           setZoom(Math.min(4, zoom + 0.25));
         }}
       >

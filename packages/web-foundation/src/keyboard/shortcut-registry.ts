@@ -132,6 +132,12 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     handledBy: 'local',
   },
   {
+    label: 'Go to the table tools while the caret is in a table',
+    group: 'Editor',
+    keys: [{ key: 'F10', code: 'F10', alt: true }],
+    handledBy: 'local',
+  },
+  {
     label: 'Fill the selected spreadsheet cells down as a series',
     group: 'Views',
     keys: [FILL_SERIES_SHORTCUT],

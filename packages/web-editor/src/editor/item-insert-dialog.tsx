@@ -184,6 +184,7 @@ export function ItemInsertDialog({
         ) : (
           <>
             <div
+              role="group"
               className="flex max-h-64 flex-col gap-2 overflow-y-auto"
               aria-label="Matching items"
             >

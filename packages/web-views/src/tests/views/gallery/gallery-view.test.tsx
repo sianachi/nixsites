@@ -14,7 +14,7 @@ import type {
   PropertyDefinition,
   View,
 } from '@nix/web-collections/core/container-model';
-import { UndoBar, UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { GalleryView } from '../../../gallery/gallery-view';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
 
@@ -955,7 +955,7 @@ describe('setting a cover from a card', () => {
     renderAt(
       <UndoProvider>
         {galleryOf({ items: [WITH_COVER], container })}
-        <UndoBar />
+        <StatusLine />
       </UndoProvider>,
     );
 

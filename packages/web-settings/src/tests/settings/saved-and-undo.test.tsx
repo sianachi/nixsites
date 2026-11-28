@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState, type ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { UndoBar, UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { PreferenceToggle } from '../../settings/shared/preference-toggle';
 import { revertChanged } from '../../settings/shared/unsaved';
 
@@ -19,7 +19,7 @@ function Harness(props: { readonly draft?: boolean }): ReactElement {
         unsaved={null}
         {...(props.draft === undefined ? {} : { draft: props.draft })}
       />
-      <UndoBar />
+      <StatusLine />
     </UndoProvider>
   );
 }

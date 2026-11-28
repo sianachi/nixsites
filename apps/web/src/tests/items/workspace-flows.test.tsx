@@ -237,7 +237,7 @@ describe('deleting an item', () => {
 
     await deleteFromExplorer(user, 'Engineering');
 
-    // A refused delete leaves the tree exactly as it was, and no toast asserts a deletion that
+    // A refused delete leaves the tree exactly as it was, and no status line asserts a deletion that
     // never happened - only the tree's own foot-of-sidebar error does, which the tree already
     // renders for every other kind of failure.
     expect(await screen.findByText('The item could not be deleted.')).toBeVisible();
@@ -245,7 +245,7 @@ describe('deleting an item', () => {
     expect(screen.queryByText(/Deleted "Engineering"/)).not.toBeInTheDocument();
   });
 
-  it('says an undo could not be completed, rather than letting the toast disappear as if it had worked', async () => {
+  it('says an undo could not be completed, rather than letting the line disappear as if it had worked', async () => {
     const user = deleteUser();
     stubCoreApi({ items: [PARENT], restoreFails: true });
     renderAt(<App />);
@@ -270,15 +270,11 @@ describe('deleting an item', () => {
     await screen.findByRole('status');
     await user.click(screen.getByRole('button', { name: 'Undo' }));
 
-    // Undo's own toast dismisses the instant it is pressed and correctly returns focus to the
-    // tree - the same "focus, in both directions" contract every other toast here relies on. What
-    // must not happen is the notice that appears moments later, once the restore actually fails,
-    // reaching back in and taking focus again - the exact bug already fixed once for the primary
-    // deletion toast, reproduced one step later if this one also auto-focused on mount.
+    // The status line never takes focus: the failure notice that appears once the restore fails
+    // must leave focus wherever the reader already is.
     const focusedOnceUndoSettled = document.activeElement;
     expect(await screen.findByText('"Engineering" could not be restored.')).toBeInTheDocument();
     expect(document.activeElement).toBe(focusedOnceUndoSettled);
-    expect(screen.getByRole('button', { name: 'Dismiss' })).not.toHaveFocus();
   });
 
   it('brings the item back when Undo is pressed', async () => {
@@ -296,7 +292,7 @@ describe('deleting an item', () => {
     );
 
     expect(await screen.findByRole('button', { name: 'Engineering' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('keeps keyboard Undo available after the message and button fade', async () => {
@@ -339,7 +335,7 @@ describe('deleting an item', () => {
     await user.keyboard('{Control>}z{/Control}');
     expect(await screen.findByRole('button', { name: 'Alpha' })).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /^Undo/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
     });
   });
 });

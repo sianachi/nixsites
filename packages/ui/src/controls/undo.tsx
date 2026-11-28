@@ -1,4 +1,3 @@
-import { X } from 'lucide-react';
 import {
   createContext,
   useCallback,
@@ -11,7 +10,6 @@ import {
 } from 'react';
 
 import { Button } from './Button';
-import { Icon } from '../primitives/Icon';
 import { Text } from '../primitives/Text';
 
 /**
@@ -28,6 +26,8 @@ export interface UndoApi {
   readonly undoLatest: () => Promise<void>;
   /** Steps available. */
   readonly depth: number;
+  /** Say something on the status line that is not an undoable action: "Link copied". */
+  readonly notify: (text: string, action?: StatusAction) => void;
 }
 
 interface Entry {
@@ -38,13 +38,26 @@ interface Entry {
 
 interface UndoState {
   readonly api: UndoApi;
-  /** What the bar says: the newest action, or "Undid ..." right after an undo. */
-  readonly message: { readonly id: number; readonly text: string } | null;
+  /** What the status line says: the newest action or notice, or "Undid ..." right after an undo. */
+  readonly message: {
+    readonly id: number;
+    readonly text: string;
+    /** From the undo history, so the line offers Undo while there is history. */
+    readonly undoable?: true;
+    readonly action?: StatusAction;
+  } | null;
 }
 
 const MAX_DEPTH = 20;
+/** A notice this soon after an undo entry is taken to report the same action. */
+const SAME_ACTION_MS = 1000;
 const idle: UndoState = {
-  api: { push: () => undefined, undoLatest: () => Promise.resolve(), depth: 0 },
+  api: {
+    push: () => undefined,
+    undoLatest: () => Promise.resolve(),
+    depth: 0,
+    notify: () => undefined,
+  },
   message: null,
 };
 const UndoContext = createContext<UndoState>(idle);
@@ -62,12 +75,24 @@ export function UndoProvider({ children }: { readonly children: ReactNode }): Re
   const [depth, setDepth] = useState(0);
   const [message, setMessage] = useState<UndoState['message']>(null);
   const counter = useRef(0);
+  const lastPushAt = useRef(0);
 
   const push = useCallback((label: string, undo: Entry['undo']) => {
     const id = ++counter.current;
     entriesRef.current = [{ id, label, undo }, ...entriesRef.current].slice(0, MAX_DEPTH);
     setDepth(entriesRef.current.length);
-    setMessage({ id, text: label });
+    lastPushAt.current = Date.now();
+    setMessage({ id, text: label, undoable: true });
+  }, []);
+
+  const notify = useCallback((text: string, action?: StatusAction) => {
+    // A "saved" notice from the same action as an undo entry must not take its Undo away.
+    const sameAction = Date.now() - lastPushAt.current < SAME_ACTION_MS;
+    setMessage({
+      id: ++counter.current,
+      text,
+      ...(action === undefined ? (sameAction ? { undoable: true as const } : {}) : { action }),
+    });
   }, []);
 
   const undoLatest = useCallback(async () => {
@@ -78,7 +103,7 @@ export function UndoProvider({ children }: { readonly children: ReactNode }): Re
     // Pop first so a repeat press (or a throwing undo) cannot run the same entry twice.
     entriesRef.current = entriesRef.current.slice(1);
     setDepth(entriesRef.current.length);
-    setMessage({ id: ++counter.current, text: `Undid: ${latest.label}` });
+    setMessage({ id: ++counter.current, text: `Undid: ${latest.label}`, undoable: true });
     await latest.undo();
   }, []);
 
@@ -104,8 +129,8 @@ export function UndoProvider({ children }: { readonly children: ReactNode }): Re
   }, [undoLatest]);
 
   const value = useMemo<UndoState>(
-    () => ({ api: { push, undoLatest, depth }, message }),
-    [push, undoLatest, depth, message],
+    () => ({ api: { push, undoLatest, depth, notify }, message }),
+    [push, undoLatest, depth, notify, message],
   );
   return <UndoContext.Provider value={value}>{children}</UndoContext.Provider>;
 }
@@ -114,81 +139,129 @@ export function useUndo(): UndoApi {
   return useContext(UndoContext).api;
 }
 
-/** How long the undo bar stays; shared with `useUndoRemove`'s notice so both feel the same. */
+/** How long a status message stays; shared by every caller so they all feel the same. */
 export const UNDO_VISIBLE_MS = 5000;
 
+/** The one thing to do about a status message ("Open", "Undo"). */
+export interface StatusAction {
+  readonly label: string;
+  readonly onAction: () => void;
+  /** Shown but inert (`aria-disabled`, so it keeps focus): Undo with nothing left to undo. */
+  readonly unavailable?: true;
+}
+
 /**
- * The visible face of the history: a polite `role="status"` notice saying what happened, with an
- * Undo button and a Dismiss button. It goes away on its own after a few seconds, unless a mouse is
- * over it or the keyboard is on it; the history stays, so Ctrl/Cmd+Z keeps working and the next action or undo
- * brings the bar back. Mount once, inside the fixed toast stack (`ShellToasts`), so it sits with
- * the other notices and above the mobile nav.
+ * One quiet line of text with at most one text button. It calls `onExpire` after a few seconds,
+ * but not while a mouse is over it or the keyboard is on it. It never takes focus. The caller owns
+ * the `role="status"` region around it, kept mounted so a new message is announced.
  */
-export function UndoBar(): ReactNode {
-  const { api, message } = useContext(UndoContext);
-  const [expiredId, setExpiredId] = useState<number | undefined>(undefined);
-  const barRef = useRef<HTMLDivElement>(null);
+export function StatusMessage({
+  id,
+  text,
+  action,
+  onExpire,
+}: {
+  /** A new id restarts the timer without remounting, so a focused button keeps focus. */
+  readonly id: number | string;
+  readonly text: string;
+  readonly action?: StatusAction | undefined;
+  readonly onExpire: () => void;
+}): ReactNode {
+  const lineRef = useRef<HTMLDivElement>(null);
   const mouseOverRef = useRef(false);
-  const messageId = message?.id;
+  const onExpireRef = useRef(onExpire);
+  useEffect(() => {
+    onExpireRef.current = onExpire;
+  });
 
   useEffect(() => {
-    if (messageId === undefined) {
-      return;
-    }
     let timer: ReturnType<typeof setTimeout>;
     function expire(): void {
       // Asked at expiry rather than tracked: focus left by a mouse click or a touch must not hold it.
-      if (mouseOverRef.current || barRef.current?.querySelector(':focus-visible')) {
+      if (mouseOverRef.current || lineRef.current?.querySelector(':focus-visible')) {
         timer = setTimeout(expire, UNDO_VISIBLE_MS);
         return;
       }
-      setExpiredId(messageId);
+      onExpireRef.current();
     }
     timer = setTimeout(expire, UNDO_VISIBLE_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [messageId]);
+  }, [id]);
+
+  return (
+    <div
+      ref={lineRef}
+      data-enter=""
+      onPointerEnter={(event) => {
+        // Touch has no hover: a tap would otherwise count as a mouse that never left.
+        mouseOverRef.current = event.pointerType === 'mouse';
+      }}
+      onPointerLeave={() => {
+        mouseOverRef.current = false;
+      }}
+      className="flex w-fit max-w-full items-center gap-3 rounded-md bg-background px-2"
+    >
+      <Text variant="bodySmall" as="p" className="min-w-0">
+        {text}
+      </Text>
+      {action === undefined ? null : (
+        <Button
+          variant="ghost"
+          {...(action.unavailable === true
+            ? { 'aria-disabled': true, className: 'opacity-50' }
+            : { onClick: action.onAction })}
+        >
+          {action.label}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The app's one status line: the newest message from the undo history or from `notify`, with Undo
+ * (or the notice's own action). The next message replaces it; it goes away on its own and the
+ * history stays, so Ctrl/Cmd+Z keeps working. Mount once per surface that is not inert (the shell,
+ * a dialog that makes the shell inert).
+ */
+export function StatusLine(): ReactNode {
+  const { api, message } = useContext(UndoContext);
+  const [expiredId, setExpiredId] = useState<number | undefined>(undefined);
+  let action: StatusAction | undefined;
+  if (message?.action !== undefined) {
+    const own = message.action;
+    action = {
+      label: own.label,
+      onAction: () => {
+        setExpiredId(message.id);
+        own.onAction();
+      },
+    };
+  } else if (message?.undoable === true) {
+    // Stays (unavailable) once history is empty, so a focused Undo never vanishes under the reader.
+    action = {
+      label: api.depth > 1 ? `Undo (${String(api.depth)})` : 'Undo',
+      ...(api.depth === 0 ? { unavailable: true } : {}),
+      onAction: () => {
+        void api.undoLatest();
+      },
+    };
+  }
 
   // The live region stays mounted so a later message is announced rather than appearing with it.
   return (
     <div role="status" className="contents">
       {message === null || expiredId === message.id ? null : (
-        <div
-          ref={barRef}
-          data-enter=""
-          onPointerEnter={(event) => {
-            // Touch has no hover: a tap would otherwise count as a mouse that never left.
-            mouseOverRef.current = event.pointerType === 'mouse';
+        <StatusMessage
+          id={message.id}
+          text={message.text}
+          action={action}
+          onExpire={() => {
+            setExpiredId(message.id);
           }}
-          onPointerLeave={() => {
-            mouseOverRef.current = false;
-          }}
-          className="flex items-center gap-3 rounded-md border border-divider bg-background px-3 py-1 shadow-md"
-        >
-          <Text variant="bodySmall" as="p" className="min-w-0 flex-1">
-            {message.text}
-          </Text>
-          {api.depth === 0 ? null : (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                void api.undoLatest();
-              }}
-            >
-              {api.depth > 1 ? `Undo (${String(api.depth)})` : 'Undo'}
-            </Button>
-          )}
-          <Button
-            variant="icon"
-            aria-label="Dismiss notice"
-            onClick={() => {
-              setExpiredId(message.id);
-            }}
-          >
-            <Icon icon={X} size="sm" />
-          </Button>
-        </div>
+        />
       )}
     </div>
   );

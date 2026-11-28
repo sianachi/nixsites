@@ -26,11 +26,11 @@ describe('hiding saved notes for yourself', () => {
     stubCoreApi({ items: [NOTE] });
     renderAt(<App />, `/?item=${NOTE.id}`);
     expect(await screen.findByRole('textbox', { name: 'Note title' })).toHaveValue('Meeting notes');
-    const explorer = await screen.findByRole('tree', { name: 'Items' });
+    const explorer = await screen.findByRole('list', { name: 'Items' });
     fireEvent.contextMenu(within(explorer).getByRole('button', { name: 'Meeting notes' }));
     await user.click(screen.getByRole('menuitem', { name: 'Hide for me' }));
     await waitFor(() => {
-      expect(screen.queryByRole('tree', { name: 'Items' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('list', { name: 'Items' })).not.toBeInTheDocument();
     });
     expect(screen.getByRole('textbox', { name: 'Note title' })).toHaveValue('Meeting notes');
     await user.click(screen.getByRole('button', { name: 'Item actions' }));
@@ -42,7 +42,7 @@ describe('hiding saved notes for yourself', () => {
     await user.click(
       await within(manager).findByRole('button', { name: 'Show Meeting notes again' }),
     );
-    expect(await screen.findByRole('tree', { name: 'Items' })).toHaveTextContent('Meeting notes');
+    expect(await screen.findByRole('list', { name: 'Items' })).toHaveTextContent('Meeting notes');
   });
 
   it('keeps direct routes working for a hidden note after reopening the application', async () => {
@@ -67,14 +67,13 @@ describe('children hidden only from the workspace tree', () => {
     renderAt(<App />, `/?item=${NOTE.id}`);
     await screen.findByRole('textbox', { name: 'Note title' });
     await user.click(await screen.findByRole('button', { name: 'Expand Meeting notes' }));
-    const tree = screen.getByRole('tree', { name: 'Items' });
+    const tree = screen.getByRole('list', { name: 'Items' });
     expect(await within(tree).findByRole('button', { name: 'Agenda' })).toBeVisible();
     fireEvent.contextMenu(within(tree).getByRole('button', { name: 'Meeting notes' }));
     await user.click(screen.getByRole('menuitem', { name: 'Hide children from tree' }));
     expect(within(tree).getByRole('button', { name: 'Meeting notes' })).toBeVisible();
     expect(within(tree).queryByRole('button', { name: 'Agenda' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Expand Meeting notes' })).not.toBeInTheDocument();
-    expect(within(tree).getByRole('treeitem')).not.toHaveAttribute('aria-expanded');
     fireEvent.contextMenu(within(tree).getByRole('button', { name: 'Meeting notes' }));
     await user.click(screen.getByRole('menuitem', { name: 'Show children in tree' }));
     expect(await within(tree).findByRole('button', { name: 'Agenda' })).toBeVisible();
@@ -87,7 +86,7 @@ describe('children hidden only from the workspace tree', () => {
     stubCoreApi({ items: [{ ...NOTE, hasChildren: true }, child] });
     renderAt(<App />, `/?item=${child.id}`);
     expect(await screen.findByRole('textbox', { name: 'Note title' })).toHaveValue('Agenda');
-    const tree = await screen.findByRole('tree', { name: 'Items' });
+    const tree = await screen.findByRole('list', { name: 'Items' });
     expect(within(tree).getByRole('button', { name: 'Meeting notes' })).toBeVisible();
     expect(within(tree).queryByRole('button', { name: 'Agenda' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Expand Meeting notes' })).not.toBeInTheDocument();

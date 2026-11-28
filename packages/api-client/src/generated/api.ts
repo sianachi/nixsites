@@ -2265,22 +2265,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/sharing/decision': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['DecidePetPlanSharing'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-handoffs': {
     parameters: {
       query?: never;
@@ -2323,38 +2307,6 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['AuthorizePetPlanDecisionContext'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/workspaces/{workspaceId}/pet-sharing/question': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['GetPetSharingQuestion'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/workspaces/{workspaceId}/pet-sharing/decision': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['DecidePetSharing'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3491,7 +3443,7 @@ export interface paths {
     put?: never;
     /**
      * Post a message under an item, or a reply under a message
-     * @description 'to' lists people and pets by id; the text is never parsed. A token that addresses a pet needs the pets:send scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'.
+     * @description 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.
      */
     post: operations['PostMessage'];
     delete?: never;
@@ -3526,7 +3478,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Start a pet's waiting turn, or save the fact it wants remembered (the app only) */
+    /** Start a pet's waiting turn or save the fact it wants remembered (the app only) */
     post: operations['ApproveMessagePetTurn'];
     delete?: never;
     options?: never;
@@ -3558,10 +3510,47 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description The people who can read the item and, for the app or a token with the pets:send scope, the caller's own pets. A token without pets:send sees people only. */
+    /** @description The people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). A token without the agents scope sees people only. */
     get: operations['GetMessageDirectory'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/message-inbox': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The calling agent token's unread messages
+     * @description Unread messages addressed to the token that makes the call, newest first, each with its thread's first message, the item the thread sits under, its author and text. Only a token with the agents scope has an inbox (403 'messages.agents_only'); nobody else reads it. 'after' is the 'next' of the previous page.
+     */
+    get: operations['GetMessageInbox'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/message-inbox/read': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Mark messages read in the calling agent token's inbox */
+    post: operations['MarkMessagesRead'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3816,7 +3805,7 @@ export interface paths {
     put?: never;
     /**
      * Mint a personal access token
-     * @description Mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'pets:send' (posting a message that addresses one of your pets), and an expiry of 1 to 365 days - both required, neither defaulted. The response is the only place the secret ever appears; store it or lose it. A token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. Fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may.
+     * @description Mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'agents' (posting a message that addresses one of your pets), and an expiry of 1 to 365 days - both required, neither defaulted. The response is the only place the secret ever appears; store it or lose it. A token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. Fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may.
      */
     post: operations['CreateAccessToken'];
     delete?: never;
@@ -5216,20 +5205,6 @@ export interface components {
       requestId: string;
       decisionContext?: null | string;
     };
-    DecidePetPlanSharingRequest: {
-      /** Format: int64 */
-      expectedRunRevision: number | string;
-      recipientRevision: string;
-      scopeDigest: string;
-      approve: boolean;
-      /** Format: uuid */
-      requestId: string;
-      /**
-       * Format: uuid
-       * @default 00000000-0000-0000-0000-000000000000
-       */
-      decisionNonce: string;
-    };
     DecidePetProposalRequest: {
       approve: boolean;
     };
@@ -5820,6 +5795,13 @@ export interface components {
       item: components['schemas']['ItemResponse'];
       trashed: boolean;
     };
+    MarkMessagesReadRequest: {
+      messageIds: string[];
+    };
+    MarkMessagesReadResponse: {
+      /** Format: int32 */
+      marked: number | string;
+    };
     MentionResponse: {
       item: components['schemas']['SearchHitResponse'];
       phrase: string;
@@ -5845,8 +5827,36 @@ export interface components {
       name: string;
       kind: string;
     };
+    MessageAuthor: {
+      /** Format: uuid */
+      id: string;
+      kind: string;
+      name: string;
+      via: null | string;
+      /** Format: uuid */
+      tokenId?: null | string;
+    };
     MessageDirectoryResponse: {
       addressees: components['schemas']['MessageAddressee'][];
+    };
+    MessageInboxEntry: {
+      /** Format: uuid */
+      messageId: string;
+      /** Format: uuid */
+      threadId: string;
+      /** Format: uuid */
+      parentId: null | string;
+      /** Format: uuid */
+      workspaceId: string;
+      author: components['schemas']['MessageAuthor'];
+      text: string;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    MessageInboxResponse: {
+      messages: components['schemas']['MessageInboxEntry'][];
+      /** Format: uuid */
+      next: null | string;
     };
     MessagePetState: {
       /** Format: uuid */
@@ -5857,6 +5867,7 @@ export interface components {
       /** Format: date-time */
       expiresAt: null | string;
       memory?: null | string;
+      code?: null | string;
     };
     MessagePetStatesResponse: {
       pets: components['schemas']['MessagePetState'][];
@@ -6249,12 +6260,6 @@ export interface components {
       details?: unknown;
       text?: null | string;
     };
-    PetPlanRecipientDescriptor: {
-      provider: string;
-      destination: string;
-      routingPolicy: string;
-      connectionRevision: string;
-    };
     PetPlanResponse: {
       /** Format: uuid */
       id: string;
@@ -6269,7 +6274,6 @@ export interface components {
       status: string;
       /** Format: int64 */
       revision: number | string;
-      sharingQuestion: null | components['schemas']['PetPlanSharingQuestion'];
       question: null | components['schemas']['PetRunQuestion'];
       plan: null | components['schemas']['PetPlanReview'];
       results: components['schemas']['PetRunResult'][];
@@ -6293,15 +6297,6 @@ export interface components {
       status: string;
       steps: components['schemas']['PetPlanStepResponse'][];
       decision?: null | components['schemas']['PetPlanDecisionRecord'];
-    };
-    PetPlanSharingQuestion: {
-      scopeDigest: string;
-      recipientRevision: string;
-      sourceScope: components['schemas']['PetPlanSourceScope'];
-      recipient: components['schemas']['PetPlanRecipientDescriptor'];
-      message: string;
-      /** Format: uuid */
-      decisionNonce?: null | string;
     };
     PetPlanSourceScope: {
       kind: string;
@@ -6500,6 +6495,8 @@ export interface components {
       consentMode: string;
       /** @default false */
       thinkHarder: boolean;
+      /** Format: uuid */
+      messageId?: null | string;
     };
     PetSettings: {
       enabled: boolean;
@@ -6518,31 +6515,6 @@ export interface components {
       /** Format: int64 */
       revision: number | string;
       settings: components['schemas']['PetSettings'];
-    };
-    PetSharingDecisionRequest: {
-      /** Format: uuid */
-      petId: string;
-      sourceScope: components['schemas']['PetPlanSourceScope'];
-      recipientRevision: string;
-      scopeDigest: string;
-      approve: boolean;
-      /** Format: uuid */
-      requestId: string;
-      /**
-       * Format: uuid
-       * @default 00000000-0000-0000-0000-000000000000
-       */
-      decisionNonce: string;
-    };
-    PetSharingQuestionRequest: {
-      /** Format: uuid */
-      petId: string;
-      sourceScope: components['schemas']['PetPlanSourceScope'];
-      /** @default false */
-      forDecision: boolean;
-    };
-    PetSharingQuestionResponse: {
-      question: null | components['schemas']['PetPlanSharingQuestion'];
     };
     PetSourceScopeDescriptor: {
       kind: string;
@@ -13918,33 +13890,6 @@ export interface operations {
       };
     };
   };
-  DecidePetPlanSharing: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspaceId: string;
-        runId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['DecidePetPlanSharingRequest'];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PetPlanResponse'];
-        };
-      };
-    };
-  };
   CreatePetPlanDecisionHandoff: {
     parameters: {
       query?: never;
@@ -14043,58 +13988,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PetPlanDecisionHandoffStatus'];
-        };
-      };
-    };
-  };
-  GetPetSharingQuestion: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspaceId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['PetSharingQuestionRequest'];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PetSharingQuestionResponse'];
-        };
-      };
-    };
-  };
-  DecidePetSharing: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspaceId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['PetSharingDecisionRequest'];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PetSharingQuestionResponse'];
         };
       };
     };
@@ -16884,6 +16777,80 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  GetMessageInbox: {
+    parameters: {
+      query?: {
+        after?: string;
+        limit?: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MessageInboxResponse'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  MarkMessagesRead: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MarkMessagesReadRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MarkMessagesReadResponse'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
         headers: {
           [name: string]: unknown;
         };
