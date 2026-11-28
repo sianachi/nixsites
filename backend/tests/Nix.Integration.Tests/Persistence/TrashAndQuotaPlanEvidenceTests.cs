@@ -24,7 +24,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// can prove implies its predicate.
 /// </remarks>
 [Trait("Category", "PlanEvidence")]
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 public sealed class TrashAndQuotaPlanEvidenceTests : IAsyncLifetime
 {
     private const int ActiveItems = 60000;

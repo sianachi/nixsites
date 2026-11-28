@@ -26,7 +26,7 @@ using NpgsqlTypes;
 
 namespace Nix.Integration.Tests.Persistence;
 
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class TemplateStoreIntegrationTests : IAsyncLifetime
 {
     private static readonly Guid RootSource = new("71111111-1111-4111-8111-111111111111");

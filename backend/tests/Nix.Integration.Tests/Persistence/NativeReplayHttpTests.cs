@@ -19,7 +19,7 @@ using Npgsql;
 
 namespace Nix.Integration.Tests.Persistence;
 
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class NativeReplayHttpTests(NixPostgresFixture fixture) : IAsyncLifetime
 {
     private static readonly Guid Viewer = new("7c600000-1111-4111-8111-7c6000000001");
