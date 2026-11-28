@@ -336,7 +336,8 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         {
             var page = await tree.ListChildrenAsync(item.WorkspaceId, item.Id, false, after, 100, cancellationToken).ConfigureAwait(false);
             replies.AddRange(page.Where(child => child.Type == MessageItem.Type));
-            if (page.Count < 100)
+            // A short page ends the listing; so does a cursor that would not move forward.
+            if (page.Count < 100 || page[^1].Seq <= after)
             {
                 return replies;
             }
