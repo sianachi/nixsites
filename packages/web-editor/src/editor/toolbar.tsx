@@ -1,17 +1,18 @@
-import { TEXT_ALIGNMENTS } from '@nix/editor-schema';
+import { TEXT_ALIGNMENTS, type TextColor } from '@nix/editor-schema';
 import { Button, Popover, Text, chromeSurface } from '@nix/ui';
 import type { ItemInsertKind } from './item-insert-dialog';
 import { TableSizePicker } from './table-size-picker';
 import type { WritingMode } from './writing-mode';
-import type {} from './suggesting';
+import { suggestionIdsAt } from './suggesting';
 import { Icon } from '@nix/ui';
-import type { Editor } from '@tiptap/react';
+import { useEditorState, type Editor } from '@tiptap/react';
 import {
   AlignLeft,
   AlignCenter,
   AlignRight,
   AlignJustify,
   ArrowDown,
+  Baseline,
   ArrowUp,
   Bold,
   ChevronDown,
@@ -28,6 +29,7 @@ import {
   List,
   ListChecks,
   ListOrdered,
+  MessageSquarePlus,
   Maximize2,
   Minimize2,
   Minus,
@@ -36,6 +38,7 @@ import {
   Redo2,
   RotateCcw,
   Rows3,
+  Sparkles,
   SquareCode,
   Strikethrough,
   Table as TableIcon,
@@ -45,7 +48,17 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useContext, useRef, useState, type ReactNode } from 'react';
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { announce } from '@nix/web-foundation/a11y/announcer';
 import { ZenPresentationContext } from '@nix/web-foundation/layout/zen-presentation';
 
 /**
@@ -115,6 +128,87 @@ export interface ToolbarProps {
    */
   readonly onUndo: () => void;
   readonly onRedo: () => void;
+
+  /** Opens the comment card at the selection (or for the whole note); absent where comments are off. */
+  readonly onComment?: (() => void) | undefined;
+  /** Opens the writing assistance on the selection; absent where it is not on offer. */
+  readonly onInlineAi?: (() => void) | undefined;
+}
+
+/** The schema's two colour axes, named by role so a stored document stays legible on both grounds. */
+const COLOURS: readonly {
+  readonly axis: 'text' | 'background';
+  readonly color: TextColor;
+  readonly label: string;
+}[] = [
+  { axis: 'text', color: 'default', label: 'Default colour' },
+  { axis: 'text', color: 'accent', label: 'Accent colour' },
+  { axis: 'text', color: 'muted', label: 'Muted colour' },
+  { axis: 'background', color: 'default', label: 'No highlight' },
+  { axis: 'background', color: 'accent', label: 'Accent highlight' },
+  { axis: 'background', color: 'muted', label: 'Muted highlight' },
+];
+
+/** The toolbar's own controls, in order: not the ones inside an open popover panel. */
+function toolbarItems(toolbar: HTMLElement): HTMLElement[] {
+  return [...toolbar.querySelectorAll<HTMLElement>('button, select, input')].filter((element) => {
+    const panel = element.closest('[role="dialog"]');
+    return (panel === null || !toolbar.contains(panel)) && !element.matches(':disabled');
+  });
+}
+
+/** Makes `index` the toolbar's one Tab stop. */
+function setTabStop(items: readonly HTMLElement[], index: number): void {
+  items.forEach((item, at) => {
+    item.tabIndex = at === index ? 0 : -1;
+  });
+}
+
+/**
+ * APG toolbar keys: one Tab stop for the whole row (the control last used), and arrows, Home and
+ * End move between controls. Controls come and go with the selection, so the stop is re-placed
+ * after every render.
+ */
+function useRovingToolbar(): RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current === null) return;
+    const items = toolbarItems(ref.current);
+    setTabStop(
+      items,
+      Math.max(
+        0,
+        items.findIndex((item) => item.getAttribute('tabindex') === '0'),
+      ),
+    );
+  });
+  return ref;
+}
+
+function onRovingFocus(event: FocusEvent<HTMLDivElement>): void {
+  const items = toolbarItems(event.currentTarget);
+  const index = items.indexOf(event.target);
+  if (index >= 0) setTabStop(items, index);
+}
+
+function onRovingKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+  if (!(event.target instanceof HTMLButtonElement)) return;
+  const items = toolbarItems(event.currentTarget);
+  const index = items.indexOf(event.target);
+  if (index < 0) return;
+  const next =
+    event.key === 'ArrowRight'
+      ? (index + 1) % items.length
+      : event.key === 'ArrowLeft'
+        ? (index - 1 + items.length) % items.length
+        : event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? items.length - 1
+            : null;
+  if (next === null) return;
+  event.preventDefault();
+  items[next]?.focus();
 }
 
 export function EditorToolbar({
@@ -132,8 +226,11 @@ export function EditorToolbar({
   onInsertLink,
   onUndo,
   onRedo,
+  onComment,
+  onInlineAi,
 }: ToolbarProps): ReactNode {
   const [moreOpen, setMoreOpen] = useState(false);
+  const rovingRef = useRovingToolbar();
   const presentation = useContext(ZenPresentationContext);
   const showInsert = presentation?.noteInsert !== false;
   const showAdvanced = presentation?.noteAdvanced !== false;
@@ -337,6 +434,29 @@ export function EditorToolbar({
         onInsertLink();
       },
     },
+  ];
+
+  const can = editor.can();
+  const colours: readonly Control[] = COLOURS.map(({ axis, color, label }) => ({
+    id: `${axis}-${color}`,
+    label,
+    icon: axis === 'text' ? Baseline : Highlighter,
+    // "Default" is never shown pressed: a mixed selection is neither default nor coloured.
+    ...(color === 'default' ? {} : { active: editor.isActive('textColor', { [axis]: color }) }),
+    enabled: axis === 'text' ? can.setTextColor(color) : can.setTextBackground(color),
+    run: () => {
+      const chain = editor.chain().focus(undefined, { scrollIntoView: false });
+      void (axis === 'text' ? chain.setTextColor(color) : chain.setTextBackground(color)).run();
+    },
+  }));
+
+  const review: readonly Control[] = [
+    ...(onComment === undefined
+      ? []
+      : [{ id: 'comment', label: 'Comment', icon: MessageSquarePlus, run: onComment }]),
+    ...(onInlineAi === undefined
+      ? []
+      : [{ id: 'inlineAi', label: 'Write with AI', icon: Sparkles, run: onInlineAi }]),
   ];
 
   const inserts: readonly Control[] = [
@@ -613,8 +733,11 @@ export function EditorToolbar({
     const [undo, redo] = history;
     return (
       <div
+        ref={rovingRef}
         role="toolbar"
         aria-label="Formatting"
+        onKeyDown={onRovingKeyDown}
+        onFocus={onRovingFocus}
         className={`flex min-w-0 flex-wrap items-center gap-1 ${chromeSurface}`}
       >
         {showInsert ? insertMenu : null}
@@ -642,8 +765,10 @@ export function EditorToolbar({
                 ? marks
                 : marks.filter(({ id }) => ['bold', 'italic', 'link'].includes(id)),
             },
+            ...(review.length > 0 ? [{ label: 'Comment and AI', controls: review }] : []),
             ...(showAdvanced
               ? [
+                  { label: 'Colour', controls: colours },
                   { label: 'Text alignment', controls: alignment },
                   { label: 'Move block', controls: move },
                 ]
@@ -679,9 +804,12 @@ export function EditorToolbar({
 
   return (
     <div
+      ref={rovingRef}
       role="toolbar"
       aria-label="Formatting"
       aria-orientation="horizontal"
+      onKeyDown={onRovingKeyDown}
+      onFocus={onRovingFocus}
       className={`flex w-full flex-wrap items-center gap-1 py-1.5 ${chromeSurface}`}
     >
       <ControlPopover
@@ -694,6 +822,7 @@ export function EditorToolbar({
         controls={marks.filter((control) => ['bold', 'italic', 'link'].includes(control.id))}
         label="Text formatting"
       />
+      {review.length > 0 ? <Group controls={review} label="Comment and AI" /> : null}
       {writingMode === 'planning' ? (
         <Group
           controls={lists.filter((control) => ['taskList', 'orderedList'].includes(control.id))}
@@ -712,6 +841,7 @@ export function EditorToolbar({
             label: 'Text formatting',
             controls: marks.filter((control) => !['bold', 'italic', 'link'].includes(control.id)),
           },
+          { label: 'Colour', controls: colours },
           { label: 'Text alignment', controls: alignment },
           { label: 'Move block', controls: move },
         ]}
@@ -933,6 +1063,22 @@ export function SuggestingControl({
   readonly pending: boolean;
   readonly onToggle: () => void;
 }): ReactNode {
+  // The suggestions under the caret or selection, decided one at a time from the keyboard too.
+  const here = useEditorState({
+    editor,
+    selector: ({ editor: current }) =>
+      current.isDestroyed ? '' : suggestionIdsAt(current.state).join(' '),
+  });
+  const ids = here === '' ? [] : here.split(' ');
+  function decide(accept: boolean): void {
+    const chain = editor.chain().focus(undefined, { scrollIntoView: false });
+    for (const id of ids) {
+      if (accept) chain.acceptSuggestion(id);
+      else chain.rejectSuggestion(id);
+    }
+    chain.run();
+    announce(accept ? 'Suggestion accepted' : 'Suggestion rejected');
+  }
   return (
     <>
       {canToggle ? (
@@ -945,19 +1091,56 @@ export function SuggestingControl({
           Suggesting
         </Button>
       ) : null}
+      {ids.length > 0 ? (
+        <>
+          <Button
+            variant="subtle"
+            className="shrink-0 whitespace-nowrap"
+            onClick={() => {
+              decide(true);
+            }}
+          >
+            Accept
+          </Button>
+          <Button
+            variant="subtle"
+            className="shrink-0 whitespace-nowrap"
+            onClick={() => {
+              decide(false);
+            }}
+          >
+            Reject
+          </Button>
+        </>
+      ) : null}
       {pending ? (
         <>
           <Button
             variant="subtle"
             className="shrink-0 whitespace-nowrap"
-            onClick={() => void editor.commands.acceptAllSuggestions()}
+            onClick={() => {
+              // The button goes away with the last suggestion: keep focus in the text and say why.
+              editor
+                .chain()
+                .focus(undefined, { scrollIntoView: false })
+                .acceptAllSuggestions()
+                .run();
+              announce('Accepted all suggestions');
+            }}
           >
             Accept all
           </Button>
           <Button
             variant="subtle"
             className="shrink-0 whitespace-nowrap"
-            onClick={() => void editor.commands.rejectAllSuggestions()}
+            onClick={() => {
+              editor
+                .chain()
+                .focus(undefined, { scrollIntoView: false })
+                .rejectAllSuggestions()
+                .run();
+              announce('Rejected all suggestions');
+            }}
           >
             Reject all
           </Button>

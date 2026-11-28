@@ -432,7 +432,7 @@ export function ItemBlockView(
           <Button
             variant="subtle"
             onClick={() => {
-              props.deleteNode();
+              removeAndFocus(props);
             }}
           >
             {embed ? 'Remove embed' : 'Remove link'}
@@ -494,7 +494,7 @@ export function PageBreakView(props: ReactNodeViewProps): ReactNode {
         <Button
           variant="subtle"
           onClick={() => {
-            props.deleteNode();
+            removeAndFocus(props);
           }}
         >
           Remove page break
@@ -502,4 +502,11 @@ export function PageBreakView(props: ReactNodeViewProps): ReactNode {
       ) : null}
     </NodeViewWrapper>
   );
+}
+
+/** Delete the node, then put focus in the editor where it was; the removed button took it with it. */
+function removeAndFocus(props: Pick<ReactNodeViewProps, 'editor' | 'getPos' | 'deleteNode'>): void {
+  const pos = props.getPos();
+  props.deleteNode();
+  props.editor.commands.focus(pos);
 }

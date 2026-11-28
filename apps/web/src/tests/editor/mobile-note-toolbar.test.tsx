@@ -42,7 +42,7 @@ it('opens item actions in a separate sheet', async () => {
     <MobileNoteToolbar formatting={<button>Bold</button>} actions={<button>Children</button>} />,
   );
   expect(screen.queryByRole('button', { name: 'Children' })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Item' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Item actions' }));
   expect(screen.getByRole('dialog', { name: 'Item actions' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Children' })).toBeInTheDocument();
 });

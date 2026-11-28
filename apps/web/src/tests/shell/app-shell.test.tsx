@@ -259,7 +259,7 @@ describe('the shell', () => {
     await user.click(await screen.findByRole('option', { name: /New note/ }));
 
     const created = await screen.findByRole('button', { name: 'Untitled note' });
-    expect(created.closest('ul')).toHaveAttribute('role', 'tree');
+    expect(created.closest('ul')).toHaveAttribute('aria-label', 'Items');
   });
 });
 

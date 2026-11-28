@@ -68,7 +68,7 @@ describe('Select', () => {
 
     const select = screen.getByRole('combobox');
     expect(select.className).toContain('w-40');
-    expect(select.className).toContain('border-divider');
+    expect(select.className).toContain('border-muted');
   });
 
   it('draws focus as one ring flush with the field, not a halo offset from it', () => {

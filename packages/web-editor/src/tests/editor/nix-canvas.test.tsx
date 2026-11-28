@@ -977,10 +977,14 @@ describe('the Excalidraw canvas integration', () => {
     expect(props.UIOptions?.tools?.image).toBe(false);
     expect(props.generateIdForFile).toBeUndefined();
     expect(
-      screen.getByRole('button', { name: 'Import an Excalidraw scene without images' }),
+      screen.getByRole('button', {
+        name: 'Import shapes from an Excalidraw scene (without images)',
+      }),
     ).toHaveTextContent('Import shapes');
     expect(
-      screen.getByRole('button', { name: 'Import an Excalidraw scene without images' }),
+      screen.getByRole('button', {
+        name: 'Import shapes from an Excalidraw scene (without images)',
+      }),
     ).toHaveAttribute('title', 'This canvas can import shapes and text, but not images.');
 
     const input = view.container.querySelector<HTMLInputElement>('input[type="file"]');

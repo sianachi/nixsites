@@ -74,8 +74,12 @@ export function NoteImageView(props: ReactNodeViewProps): ReactNode {
       {props.editor.isEditable && props.selected ? (
         <NoteImageSize
           width={width}
+          alt={alt}
           onChange={(next) => {
             props.updateAttributes({ width: next ?? null, height: null });
+          }}
+          onAltChange={(next) => {
+            props.updateAttributes({ alt: next });
           }}
         />
       ) : null}

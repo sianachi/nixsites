@@ -5,7 +5,8 @@ export default { title: 'Nix/Editor/Image size', parameters: { layout: 'padded' 
 
 function Example({ initialWidth }: { readonly initialWidth?: number }): ReactElement {
   const [width, setWidth] = useState<number | undefined>(initialWidth);
-  return <NoteImageSize width={width} onChange={setWidth} />;
+  const [alt, setAlt] = useState('');
+  return <NoteImageSize width={width} alt={alt} onChange={setWidth} onAltChange={setAlt} />;
 }
 
 export const OriginalSize = { render: (): ReactElement => <Example /> };

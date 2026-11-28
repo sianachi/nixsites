@@ -5,6 +5,8 @@ import { useOutletContext } from 'react-router';
 import { announce } from '@nix/web-foundation/a11y/announcer';
 import { paneColumn } from '@nix/web-foundation/layout/regions';
 import { useZenActive } from '@nix/web-foundation/lib/zen-mode';
+import { useDocumentTitle } from '@nix/web-foundation/lib/use-document-title';
+import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { PaneGroup } from '@nix/web-platform/panes/pane-group';
 import { focusPane, paneElementId } from '@nix/web-platform/panes/pane-params';
 import { PaneSplitControl } from '@nix/web-platform/panes/pane-split-control';
@@ -49,6 +51,11 @@ export function EditorPage(): ReactNode {
   const [draggedTab, setDraggedTab] = useState<TabTransferPayload | null>(null);
 
   const zen = useZenActive();
+  const { workspace } = useWorkspace();
+  useDocumentTitle(
+    panes[0] === undefined ? 'Home' : tree.find(panes[0].itemId)?.title,
+    workspace.name,
+  );
 
   // Which pane Zen keeps: the one that last held focus, which is the one the reader pressed Zen
   // in, or pane zero. Tracked here rather than asked of the DOM at the moment of entry because the

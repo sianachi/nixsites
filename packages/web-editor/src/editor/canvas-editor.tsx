@@ -187,7 +187,7 @@ function CanvasEditorSession({
         <PresenceList awareness={awareness} />
         {itemControls}
       </div>
-      <div className="min-h-0 min-w-0 flex-1" aria-label="Canvas body">
+      <div className="min-h-0 min-w-0 flex-1">
         {narrow && !spatial ? (
           <CanvasBrowser
             elements={elements}

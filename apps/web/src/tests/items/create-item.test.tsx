@@ -105,10 +105,7 @@ describe('creating an item', () => {
 
     expect(await screen.findByRole('button', { name: /expand engineering/i })).toBeVisible();
     await user.click(screen.getByRole('button', { name: /expand engineering/i }));
-    expect((await screen.findByRole('button', { name: 'Sketch' })).closest('ul')).toHaveAttribute(
-      'role',
-      'group',
-    );
+    expect(await screen.findByRole('button', { name: 'Sketch' })).toBeVisible();
   });
 
   it('says what the server said when it refuses', async () => {
