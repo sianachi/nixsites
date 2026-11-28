@@ -21,7 +21,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// Per-item settings against real Postgres: everything starts off, who may change an item's
 /// settings and the workspace defaults, the defaults new items take, and comments refused while off.
 /// </summary>
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 public sealed class ItemSettingsTests(NixPostgresFixture fixture) : IAsyncLifetime
 {
     private static readonly Guid Viewer = new("5e771195-4444-4444-8444-000000000011");

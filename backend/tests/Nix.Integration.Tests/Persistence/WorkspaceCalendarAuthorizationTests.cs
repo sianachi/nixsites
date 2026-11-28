@@ -29,7 +29,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// business being given and finding the policy still returns nothing.
 /// </para>
 /// </remarks>
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class WorkspaceCalendarAuthorizationTests : IAsyncLifetime
 {
     /// <summary>A second workspace in Alpha's tenant, which the acting principal is not a member of.</summary>

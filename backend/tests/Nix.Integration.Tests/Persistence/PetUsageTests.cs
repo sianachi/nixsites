@@ -12,7 +12,7 @@ using Nix.Messaging;
 
 namespace Nix.Integration.Tests.Persistence;
 
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 public sealed class PetUsageTests(NixPostgresFixture fixture) : IAsyncLifetime
 {
     private static readonly Guid Pet = Guid.NewGuid();

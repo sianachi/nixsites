@@ -27,7 +27,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// </para>
 /// </remarks>
 [Trait("Category", "PlanEvidence")]
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 public sealed class SuggestionPlanEvidenceTests : IAsyncLifetime
 {
     private const int CorpusSize = 3_200;

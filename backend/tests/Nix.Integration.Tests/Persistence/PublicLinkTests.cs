@@ -22,7 +22,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// [SEC] Public file links through the real pipeline against Postgres: the fixed version rule, every
 /// way a link dies, the token gate and the Viewer-only service principal.
 /// </summary>
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 public sealed class PublicLinkTests : IAsyncLifetime
 {
     private static readonly M0TenantRows Alpha = M0SchemaSeed.Alpha;

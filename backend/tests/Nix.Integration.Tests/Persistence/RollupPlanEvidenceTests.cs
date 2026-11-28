@@ -37,7 +37,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// </para>
 /// </remarks>
 [Trait("Category", "PlanEvidence")]
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 public sealed class RollupPlanEvidenceTests : IAsyncLifetime
 {
     private const int Containers = 400;

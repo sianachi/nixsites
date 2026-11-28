@@ -20,7 +20,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// Proves ADR-0051 section 4 (lane B1) against real Postgres: the three reminder sources'
 /// plan -&gt; dispatch -&gt; notification path end to end, and their fire-time re-verification skips.
 /// </summary>
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class ReminderSourcesIntegrationTests(NixPostgresFixture fixture) : IAsyncLifetime
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
