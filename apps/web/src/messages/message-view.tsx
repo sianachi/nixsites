@@ -325,11 +325,10 @@ function PetTurn({
             className="flex gap-1 rounded-2xl rounded-bl-sm bg-surface px-3 py-3"
             aria-hidden="true"
           >
-            {[0, 150, 300].map((delay) => (
+            {['', '[animation-delay:150ms]', '[animation-delay:300ms]'].map((delay) => (
               <span
                 key={delay}
-                className="size-1.5 rounded-full bg-muted motion-safe:animate-pulse"
-                style={{ animationDelay: `${String(delay)}ms` }}
+                className={`size-1.5 rounded-full bg-muted motion-safe:animate-pulse ${delay}`}
               />
             ))}
           </span>

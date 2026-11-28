@@ -158,6 +158,6 @@ public sealed class MessagePetRunnerPromptTests
 
         public override ValueTask<IReadOnlyList<Item>> ListChildrenAsync(
             WorkspaceId workspaceId, ItemId? parentId, bool includeDeleted, long? afterSeq, int limit, CancellationToken cancellationToken) =>
-            ValueTask.FromResult<IReadOnlyList<Item>>(items.Where(item => item.ParentId == parentId).OrderBy(item => item.Seq).Take(limit).ToList());
+            ValueTask.FromResult<IReadOnlyList<Item>>(items.Where(item => item.ParentId == parentId && (afterSeq is null || item.Seq > afterSeq)).OrderBy(item => item.Seq).Take(limit).ToList());
     }
 }

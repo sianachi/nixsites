@@ -58,7 +58,7 @@ describe('OAuth authorize page', () => {
       .mockResolvedValueOnce({ redirectTo: 'https://app.test/cb?code=1&state=xyz' });
     mount();
     expect(await screen.findByText(/ChatGPT.*will be able to act in Nix as you/)).toBeVisible();
-    await userEvent.click(screen.getByRole('checkbox', { name: /read/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /^read/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await waitFor(() => {
       expect(assign).toHaveBeenCalledWith('https://app.test/cb?code=1&state=xyz');
@@ -88,7 +88,7 @@ describe('OAuth authorize page', () => {
         }),
       );
     mount();
-    await userEvent.click(await screen.findByRole('checkbox', { name: /read/ }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /^read/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Settings > Access tokens');
     expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
