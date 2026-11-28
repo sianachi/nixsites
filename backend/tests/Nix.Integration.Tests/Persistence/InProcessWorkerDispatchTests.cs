@@ -7,7 +7,7 @@ using Nix.Persistence.Workers;
 namespace Nix.Integration.Tests.Persistence;
 
 /// <summary>The dispatch SQL the in-process hosts rely on: the cleanup delay on the lease and the startup sweep.</summary>
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 public sealed class InProcessWorkerDispatchTests(NixPostgresFixture fixture) : IAsyncLifetime
 {
     private static readonly string[] ImportAndExportKinds = ["import.nix", "export.pdf"];

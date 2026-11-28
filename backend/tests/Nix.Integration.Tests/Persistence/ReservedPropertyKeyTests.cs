@@ -14,7 +14,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// existed. The trusted dispatches keep writing their own prefixes (<c>$habit_</c> and <c>$cal_</c>);
 /// the habit and calendar sync suites exercise those paths end to end.
 /// </summary>
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 public sealed class ReservedPropertyKeyTests(NixPostgresFixture fixture) : IAsyncLifetime
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;

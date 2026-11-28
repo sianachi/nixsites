@@ -24,7 +24,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// handed out two connections.
 /// </para>
 /// </remarks>
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 public sealed class SetLocalScopingTests : IAsyncLifetime
 {
     private readonly NixPostgresFixture _fixture;

@@ -40,7 +40,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// short enough to read.
 /// </para>
 /// </remarks>
-[Collection(PostgresSecondaryCollectionDefinition.Name)]
+[Collection(PostgresCollectionDefinition.Name)]
 [SuppressMessage(
     "Security",
     "CA5394:Do not use insecure randomness",
