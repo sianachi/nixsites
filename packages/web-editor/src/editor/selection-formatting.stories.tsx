@@ -3,7 +3,6 @@ import { Button } from '@nix/ui';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useEffect, type ReactElement } from 'react';
 
-import { BubbleMenu } from './bubble-menu';
 import { MobileNoteToolbar } from './mobile-note-toolbar';
 import { proseRoot } from './prose';
 
@@ -21,7 +20,6 @@ function SelectedText({ mobile = false }: { readonly mobile?: boolean }): ReactE
   return (
     <div className={`relative h-96 min-w-0 pt-20 ${mobile ? 'max-w-xs' : ''}`}>
       <EditorContent editor={editor} />
-      <BubbleMenu editor={editor} />
       {mobile ? (
         <MobileNoteToolbar
           editor={editor}

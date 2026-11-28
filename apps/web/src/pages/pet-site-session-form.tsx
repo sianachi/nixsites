@@ -1,5 +1,5 @@
 import { defineCommand } from '@nix/api-client';
-import { Button, Checkbox, Field, Input, Text, Toast, UNDO_VISIBLE_MS } from '@nix/ui';
+import { Button, Checkbox, Field, Input, StatusMessage, Text } from '@nix/ui';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import {
   useEffect,
@@ -361,26 +361,25 @@ export function PetSiteSessionForm({
             {busy ? 'Connecting…' : 'Connect website session'}
           </Button>
         </div>
-        {notice !== null && notice.id !== dismissedNotice && !busy && !disabled ? (
-          <Toast
-            key={notice.id}
-            message={notice.text}
-            duration={UNDO_VISIBLE_MS}
-            {...{ autoFocus: false }}
-            returnFocusRef={addRef}
-            {...(history.length === 0
-              ? {}
-              : {
-                  action: {
-                    label: history.length > 1 ? `Undo (${String(history.length)})` : 'Undo',
-                    onAction: undoCookie,
-                  },
-                })}
-            onDismiss={() => {
-              setDismissedNotice(notice.id);
-            }}
-          />
-        ) : null}
+        <div role="status">
+          {notice !== null && notice.id !== dismissedNotice && !busy && !disabled ? (
+            <StatusMessage
+              id={notice.id}
+              text={notice.text}
+              action={
+                history.length === 0
+                  ? undefined
+                  : {
+                      label: history.length > 1 ? `Undo (${String(history.length)})` : 'Undo',
+                      onAction: undoCookie,
+                    }
+              }
+              onExpire={() => {
+                setDismissedNotice(notice.id);
+              }}
+            />
+          ) : null}
+        </div>
       </form>
       {message && (
         <Text variant="note" role={message.failed ? 'alert' : 'status'}>

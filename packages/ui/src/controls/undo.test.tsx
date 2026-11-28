@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { UndoBar, UndoProvider, useUndo } from './undo';
+import { StatusLine, UndoProvider, useUndo } from './undo';
 import { useFlash } from './use-flash';
 
 function Harness({ onUndo }: { readonly onUndo: (n: number) => void }): ReactNode {
@@ -23,7 +23,7 @@ function Harness({ onUndo }: { readonly onUndo: (n: number) => void }): ReactNod
         go
       </button>
       <input aria-label="field" />
-      <UndoBar />
+      <StatusLine />
     </>
   );
 }
@@ -45,7 +45,10 @@ describe('undo history', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Undid: Removed B');
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(onUndo).toHaveBeenLastCalledWith(1);
-    expect(screen.queryByRole('button', { name: /undo/i })).toBeNull();
+    // Nothing left: Undo stays where focus may be, but inert.
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(onUndo).toHaveBeenCalledTimes(2);
   });
 
   it('Cmd/Ctrl+Z undoes outside text fields only', async () => {
@@ -91,7 +94,7 @@ describe('undo history', () => {
     vi.useRealTimers();
   });
 
-  it('goes after five seconds, or at once from Dismiss, keeping the history', () => {
+  it('goes after five seconds, keeping the history', () => {
     vi.useFakeTimers();
     const onUndo = vi.fn();
     render(
@@ -110,13 +113,40 @@ describe('undo history', () => {
       vi.advanceTimersByTime(1);
     });
     expect(screen.queryByRole('button', { name: /undo/i })).toBeNull();
-
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
-    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
-    expect(onUndo).toHaveBeenCalledTimes(2);
+    expect(onUndo).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+
+  it('says a notice with its own action, which hides the line, and never takes focus', async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    function Notifier(): ReactNode {
+      const { notify } = useUndo();
+      return (
+        <>
+          <button
+            onClick={() => {
+              notify('Link copied', { label: 'Open', onAction: onOpen });
+            }}
+          >
+            say
+          </button>
+          <StatusLine />
+        </>
+      );
+    }
+    render(
+      <UndoProvider>
+        <Notifier />
+      </UndoProvider>,
+    );
+    await user.click(screen.getByText('say'));
+    expect(screen.getByRole('status')).toHaveTextContent('Link copied');
+    expect(screen.getByText('say')).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('stays while a mouse is over it, then goes once the mouse leaves', () => {
@@ -160,5 +190,48 @@ describe('useFlash', () => {
     expect(result.current).toEqual({ 'data-flash': 'a' });
     rerender({ t: 3 });
     expect(result.current).toEqual({ 'data-flash': 'b' });
+  });
+});
+
+describe('a notice about the same action', () => {
+  it('keeps Undo when it lands right after the undo entry, not when it comes later', () => {
+    vi.useFakeTimers();
+    function Actions(): ReactNode {
+      const { push, notify } = useUndo();
+      return (
+        <>
+          <button
+            onClick={() => {
+              push('Changed Ada to viewer', vi.fn());
+              notify('Member role changed.');
+            }}
+          >
+            change
+          </button>
+          <button
+            onClick={() => {
+              notify('Link copied');
+            }}
+          >
+            copy
+          </button>
+          <StatusLine />
+        </>
+      );
+    }
+    render(
+      <UndoProvider>
+        <Actions />
+      </UndoProvider>,
+    );
+    fireEvent.click(screen.getByText('change'));
+    expect(screen.getByRole('status')).toHaveTextContent('Member role changed.');
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    fireEvent.click(screen.getByText('copy'));
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    vi.useRealTimers();
   });
 });

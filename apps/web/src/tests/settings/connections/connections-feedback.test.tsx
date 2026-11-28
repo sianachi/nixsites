@@ -1,4 +1,4 @@
-import { UndoBar, UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -67,7 +67,7 @@ describe('Pet settings undo', () => {
     render(
       <UndoProvider>
         <PetSettingsEditor initial={saved} saving={false} onSave={() => Promise.resolve(true)} />
-        <UndoBar />
+        <StatusLine />
       </UndoProvider>,
     );
     await user.click(screen.getByRole('button', { name: 'Remove pet' }));

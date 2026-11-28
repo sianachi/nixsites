@@ -17,7 +17,7 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useFloatingPlacement } from './floating-placement';
 import { cellCoordinates, hasHeaderColumn, hasHeaderRow, tableContext } from './table-controls';
@@ -29,8 +29,7 @@ import { cellCoordinates, hasHeaderColumn, hasHeaderRow, tableContext } from './
  * five of them, in a group that appeared at the far end of the toolbar when the caret entered a
  * table and vanished when it left. That is the wrong place for them twice over: the caret is in
  * the table, the eye is on the table, and the toolbar is at the top of the pane - on a long
- * note, off the screen. So this sits just above the table's own top edge, in the same shape as
- * the selection bubble menu (`bubble-menu.tsx`) and for the same reasons: placed in viewport
+ * note, off the screen. So this sits just above the table's own top edge: placed in viewport
  * coordinates, re-read on every transaction and on scroll, one tab stop with the arrows walking
  * the row, Escape back to the text. The toolbar group stays for the narrow layout, where a
  * floating row of fourteen controls would cover the table it belongs to.
@@ -246,6 +245,23 @@ export function TableMenu({ editor }: { readonly editor: Editor }): ReactNode {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const container = useRef<HTMLDivElement | null>(null);
   const placement = useFloatingPlacement(editor, readPlacement, container, true);
+  const open = placement !== null;
+
+  // Tab moves between cells inside a table, so Alt+F10 (the usual "go to the toolbar" key) is
+  // the keyboard way into this menu; Escape goes back to the text.
+  useEffect(() => {
+    if (!open || editor.isDestroyed) return;
+    const dom = editor.view.dom;
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key !== 'F10' || !event.altKey) return;
+      event.preventDefault();
+      (buttons.current.find((button) => button?.tabIndex === 0) ?? buttons.current[0])?.focus();
+    }
+    dom.addEventListener('keydown', onKeyDown);
+    return () => {
+      dom.removeEventListener('keydown', onKeyDown);
+    };
+  }, [editor, open]);
 
   if (editor.isDestroyed || placement === null) {
     return null;
@@ -274,6 +290,7 @@ export function TableMenu({ editor }: { readonly editor: Editor }): ReactNode {
       role="toolbar"
       aria-label="Table tools"
       aria-orientation="horizontal"
+      aria-keyshortcuts="Alt+F10"
       style={{ left, top, maxWidth, maxHeight }} // design-token-exempt: position and size are measured against the visible viewport.
       className={[
         'fixed z-20 flex items-center gap-2 overflow-x-auto overscroll-x-contain rounded-md border border-divider bg-surface p-1 shadow-md',

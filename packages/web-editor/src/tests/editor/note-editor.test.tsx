@@ -85,10 +85,6 @@ vi.mock('../../editor/collab-sync', async () => {
   };
 });
 
-// BubbleMenu has its own real-editor suite. Its only extra work here would be measuring a text
-// selection through `coordsAtPos`, a browser-layout API jsdom cannot implement.
-vi.mock('../../editor/bubble-menu', () => ({ BubbleMenu: () => null }));
-
 // Reference navigation has its own suite and requires a Router. This file inspects the reference
 // node in Yjs, so rendering its routing control would add no coverage here.
 vi.mock('@nix/web-platform/routing/selected-item', () => ({

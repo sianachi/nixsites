@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
-import { UndoBar, UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { ItemCommandsProvider } from '@nix/web-collections/items/item-commands-context';
 import type { WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
 import { describe, expect, it, vi } from 'vitest';
@@ -102,7 +102,7 @@ function Harness(options: HarnessOptions): ReactNode {
         >
           {checklist}
         </ItemCommandsProvider>
-        <UndoBar />
+        <StatusLine />
       </UndoProvider>
     );
   }

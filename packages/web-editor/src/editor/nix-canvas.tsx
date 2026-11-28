@@ -991,7 +991,7 @@ export function NixCanvas({
     parentItemId !== undefined;
   const importLabel = allowFileUploads
     ? 'Import an Excalidraw scene'
-    : 'Import an Excalidraw scene without images';
+    : 'Import shapes from an Excalidraw scene (without images)';
 
   function openItemPicker(): void {
     setItemOptionsStatus('loading');
@@ -1262,17 +1262,20 @@ export function NixCanvas({
         </Excalidraw>
       </div>
 
-      {fileNotice === null && !uploading && !importing ? null : (
-        <div
-          className="pointer-events-none absolute right-3 bottom-12 left-3 z-20 rounded-md border border-divider bg-background px-3 py-2 shadow-sm sm:right-auto sm:left-1/2 sm:w-fit sm:max-w-full sm:-translate-x-1/2"
-          role="status"
-          aria-live="polite"
-        >
-          <Text variant="caption" className="[overflow-wrap:anywhere]">
-            {fileNotice ?? (importing ? 'Importing canvas…' : 'Uploading image…')}
-          </Text>
-        </div>
-      )}
+      {/* The live region stays mounted so a screen reader hears the text change. */}
+      <div
+        className={
+          fileNotice === null && !uploading && !importing
+            ? 'sr-only'
+            : 'pointer-events-none absolute right-3 bottom-12 left-3 z-20 rounded-md border border-divider bg-background px-3 py-2 shadow-sm sm:right-auto sm:left-1/2 sm:w-fit sm:max-w-full sm:-translate-x-1/2'
+        }
+        role="status"
+        aria-live="polite"
+      >
+        <Text variant="caption" className="[overflow-wrap:anywhere]">
+          {fileNotice ?? (importing ? 'Importing canvas…' : uploading ? 'Uploading image…' : '')}
+        </Text>
+      </div>
 
       {readOnly ? <span className="sr-only">Canvas is read only.</span> : null}
 

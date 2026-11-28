@@ -106,7 +106,7 @@ export function ImageValue(props: PropertyInputProps): ReactNode {
   // The address a Remove just cleared, kept until the next edit so the click has a way back.
   // Removing is one click and the address is gone from the panel entirely - nothing else on screen
   // still holds it - so without this the only recovery is remembering a URL nobody reads. Local
-  // rather than the global undo toast: the thing to put back is this control's own previous value,
+  // rather than the global undo line: the thing to put back is this control's own previous value,
   // and it is meaningless anywhere else.
   const [removed, setRemoved] = useState<string | null>(null);
 

@@ -27,9 +27,9 @@ describe('daily notes', () => {
     renderAt(<App />, `/w/${STUB_WORKSPACE.id}/daily/2026-08-30`);
 
     await waitFor(() => {
-      expect(screen.getByRole('treeitem', { name: '2026-08-30' })).toHaveAttribute(
-        'aria-selected',
-        'true',
+      expect(screen.getByRole('button', { name: '2026-08-30' })).toHaveAttribute(
+        'aria-current',
+        'page',
       );
     });
     const calls = vi.mocked(fetch).mock.calls.map(([input, init]) => ({

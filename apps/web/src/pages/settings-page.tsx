@@ -21,6 +21,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { useDocumentTitle } from '@nix/web-foundation/lib/use-document-title';
 import { useContext, useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
@@ -200,6 +201,7 @@ function SectionBody(props: { readonly id: SettingsTab }): ReactElement | null {
  * the section. Phone: the list of sections, and a pushed page per section so system back returns.
  */
 export function SettingsPage(): ReactElement {
+  useDocumentTitle('Settings');
   const { requested } = useSettingsTab();
   const narrow = useNarrowViewport();
   const inDialog = useInRouteDialog();

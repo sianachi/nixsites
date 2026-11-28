@@ -6,7 +6,7 @@ import {
   type ProviderContextProvenance,
 } from './context-provenance.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import { APP_ONLY_OPERATIONS, mayApplyUnasked } from '@nix/companion/auto-apply';
+import { APP_ONLY_OPERATIONS, FENCED_OPERATIONS, mayApplyUnasked } from '@nix/companion/auto-apply';
 import {
   READ_ONLY_OPERATIONS,
   workspaceToolSchema,
@@ -522,7 +522,6 @@ export class Account {
       c.title = str(raw.title);
       c.lockedRead = raw.lockedRead === true;
       c.providerContext = readProviderContext(raw.providerContext);
-      c.disclosureBlocked = raw.disclosureBlocked === true;
       c.state = 'idle';
       if (c.conversationItemId !== '') {
         c.state = c.durableState;
@@ -537,10 +536,6 @@ export class Account {
           t.status = 'interrupted';
           t.result = 'Worker restarted. Check Nix before requesting this change again.';
         }
-      }
-      if (c.disclosureBlocked) {
-        c.state = 'error';
-        c.reason = HISTORY_SHARING_RECOVERY;
       }
     }
     c.revision = Date.now();
@@ -568,7 +563,6 @@ export class Account {
       ...(c.title !== '' ? { title: c.title } : {}),
       ...(c.lockedRead ? { lockedRead: true } : {}),
       ...(c.providerContext === undefined ? {} : { providerContext: c.providerContext }),
-      ...(c.disclosureBlocked ? { disclosureBlocked: true } : {}),
     };
     writeFileAtomic(this.path(key), `${JSON.stringify(persisted)}\n`);
   }
@@ -633,16 +627,10 @@ export class Account {
 
   async canDisclose(r: Request): Promise<boolean> {
     if (this.validateSharing === undefined) return false;
+    // A saved key is the consent to share (owner decision, 28 November): Core's answer decides every turn, and
+    // nothing here blocks a conversation for good, whatever key or provider its earlier turns used.
     const conversation = this.conversations.get(conversationKey(r));
-    if (conversation?.disclosureBlocked === true) return false;
     const context = conversation?.providerContext;
-    if (
-      conversation !== undefined &&
-      conversation.requestId !== r.requestId &&
-      (conversation.threadId !== '' || conversation.messages.length > 0) &&
-      context === undefined
-    )
-      return false;
     const decision = await this.validateSharing(
       {
         tenantId: r.tenantId,
@@ -666,8 +654,6 @@ export class Account {
       AbortSignal.timeout(10_000),
     );
     if (typeof decision === 'boolean' || !decision.allowed || decision.recipientRevision === null)
-      return false;
-    if (context !== undefined && context.recipientRevision !== decision.recipientRevision)
       return false;
     const pinned = this.recipientRevisions.get(r.requestId);
     if (pinned !== undefined && pinned !== decision.recipientRevision) return false;
@@ -862,7 +848,7 @@ export class Account {
       const message =
         current !== undefined && (current.messages.length > 0 || current.threadId !== '')
           ? HISTORY_SHARING_RECOVERY
-          : 'Sharing consent must be reviewed before sending this content.';
+          : 'This content could not be verified for sending. Check your provider key in Settings > Pets.';
       if (current !== undefined) {
         current.state = 'error';
         current.reason = message;
@@ -1057,6 +1043,7 @@ export class Account {
     try {
       if (!(await this.canDisclose(r))) throw new Error(HISTORY_SHARING_RECOVERY);
       disclosureConfirmed = true;
+      c.disclosureBlocked = false;
       this.transport.setDisclosureGuard?.(thread, () => this.canDisclose(c.actor));
       turnParams.consentMode = r.consentMode;
       turnParams.recipientRevision = this.recipientRevisionFor(r);
@@ -1363,17 +1350,17 @@ export class Account {
           id,
           allowed && active
             ? result
-            : toolOutput(false, 'Sharing consent changed. The stored result was not sent.', ''),
+            : toolOutput(
+                false,
+                'The provider key or sources changed. The stored result was not sent.',
+                '',
+              ),
         );
       })
       .catch(() => {
         this.reply(
           id,
-          toolOutput(
-            false,
-            'Sharing consent could not be confirmed. The stored result was not sent.',
-            '',
-          ),
+          toolOutput(false, 'The stored result could not be verified. It was not sent.', ''),
         );
       });
     return true;
@@ -1618,7 +1605,11 @@ export class Account {
     const parsed = workspaceToolSchema.parse(JSON.parse(args));
     if (APP_ONLY_OPERATIONS.has(parsed.operation) || READ_ONLY_OPERATIONS.has(parsed.operation))
       throw new Error('this operation is not approved on the server');
-    if (r.automatic && !mayApplyUnasked(parsed, c.lockedRead)) {
+    if (
+      r.automatic &&
+      (!mayApplyUnasked(parsed, c.lockedRead) ||
+        (r.fingerprint === '' && FENCED_OPERATIONS.has(parsed.operation)))
+    ) {
       // Left pending: the app shows the card. lockedRead here is authoritative.
       this.diag.record(key, 'info', 'tool.approve_held', { tool: operation });
       return;
@@ -2030,7 +2021,9 @@ export class Account {
   private async resolveDisclosedTool(key: string, r: Request): Promise<void> {
     const c = this.conversations.get(key);
     if (r.operation === 'tool_result' && c !== undefined && !(await this.canDisclose(c.actor)))
-      throw new Error('Sharing consent changed. The result was not sent to the provider.');
+      throw new Error(
+        'The provider key or sources changed. The result was not sent to the provider.',
+      );
     this.resolveTool(key, r);
   }
 

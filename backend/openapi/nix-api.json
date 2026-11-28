@@ -8220,56 +8220,6 @@
         }
       }
     },
-    "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/sharing/decision": {
-      "post": {
-        "tags": [
-          "Pet Plans"
-        ],
-        "operationId": "DecidePetPlanSharing",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "runId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DecidePetPlanSharingRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PetPlanResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-handoffs": {
       "post": {
         "tags": [
@@ -8459,88 +8409,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PetPlanDecisionHandoffStatus"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/workspaces/{workspaceId}/pet-sharing/question": {
-      "post": {
-        "tags": [
-          "Pet Sharing"
-        ],
-        "operationId": "GetPetSharingQuestion",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PetSharingQuestionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PetSharingQuestionResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/workspaces/{workspaceId}/pet-sharing/decision": {
-      "post": {
-        "tags": [
-          "Pet Sharing"
-        ],
-        "operationId": "DecidePetSharing",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PetSharingDecisionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PetSharingQuestionResponse"
                 }
               }
             }
@@ -12309,7 +12177,7 @@
           "Messages"
         ],
         "summary": "Post a message under an item, or a reply under a message",
-        "description": "'to' lists people and pets by id; the text is never parsed. A token that addresses a pet needs the pets:send scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'.",
+        "description": "'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.",
         "operationId": "PostMessage",
         "parameters": [
           {
@@ -12443,7 +12311,7 @@
         "tags": [
           "Messages"
         ],
-        "summary": "Start a pet's waiting turn, or save the fact it wants remembered (the app only)",
+        "summary": "Start a pet's waiting turn or save the fact it wants remembered (the app only)",
         "operationId": "ApproveMessagePetTurn",
         "parameters": [
           {
@@ -12575,7 +12443,7 @@
         "tags": [
           "Messages"
         ],
-        "description": "The people who can read the item and, for the app or a token with the pets:send scope, the caller's own pets. A token without pets:send sees people only.",
+        "description": "The people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). A token without the agents scope sees people only.",
         "operationId": "GetMessageDirectory",
         "parameters": [
           {
@@ -12608,6 +12476,111 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/message-inbox": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "The calling agent token's unread messages",
+        "description": "Unread messages addressed to the token that makes the call, newest first, each with its thread's first message, the item the thread sits under, its author and text. Only a token with the agents scope has an inbox (403 'messages.agents_only'); nobody else reads it. 'after' is the 'next' of the previous page.",
+        "operationId": "GetMessageInbox",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageInboxResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/message-inbox/read": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Mark messages read in the calling agent token's inbox",
+        "operationId": "MarkMessagesRead",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkMessagesReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkMessagesReadResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13678,7 +13651,7 @@
           "AccessTokens"
         ],
         "summary": "Mint a personal access token",
-        "description": "Mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'pets:send' (posting a message that addresses one of your pets), and an expiry of 1 to 365 days - both required, neither defaulted. The response is the only place the secret ever appears; store it or lose it. A token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. Fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may.",
+        "description": "Mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'agents' (posting a message that addresses one of your pets), and an expiry of 1 to 365 days - both required, neither defaulted. The response is the only place the secret ever appears; store it or lose it. A token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. Fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may.",
         "operationId": "CreateAccessToken",
         "requestBody": {
           "content": {
@@ -19363,45 +19336,6 @@
           }
         }
       },
-      "DecidePetPlanSharingRequest": {
-        "required": [
-          "expectedRunRevision",
-          "recipientRevision",
-          "scopeDigest",
-          "approve",
-          "requestId",
-          "decisionNonce"
-        ],
-        "type": "object",
-        "properties": {
-          "expectedRunRevision": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "recipientRevision": {
-            "type": "string"
-          },
-          "scopeDigest": {
-            "type": "string"
-          },
-          "approve": {
-            "type": "boolean"
-          },
-          "requestId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "decisionNonce": {
-            "type": "string",
-            "format": "uuid",
-            "default": "00000000-0000-0000-0000-000000000000"
-          }
-        }
-      },
       "DecidePetProposalRequest": {
         "required": [
           "approve"
@@ -21743,6 +21677,37 @@
           }
         }
       },
+      "MarkMessagesReadRequest": {
+        "required": [
+          "messageIds"
+        ],
+        "type": "object",
+        "properties": {
+          "messageIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "MarkMessagesReadResponse": {
+        "required": [
+          "marked"
+        ],
+        "type": "object",
+        "properties": {
+          "marked": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "MentionResponse": {
         "required": [
           "item",
@@ -21845,6 +21810,40 @@
           }
         }
       },
+      "MessageAuthor": {
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "via"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "via": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tokenId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "MessageDirectoryResponse": {
         "required": [
           "addressees"
@@ -21856,6 +21855,71 @@
             "items": {
               "$ref": "#/components/schemas/MessageAddressee"
             }
+          }
+        }
+      },
+      "MessageInboxEntry": {
+        "required": [
+          "messageId",
+          "threadId",
+          "parentId",
+          "workspaceId",
+          "author",
+          "text",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "threadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "author": {
+            "$ref": "#/components/schemas/MessageAuthor"
+          },
+          "text": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MessageInboxResponse": {
+        "required": [
+          "messages",
+          "next"
+        ],
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageInboxEntry"
+            }
+          },
+          "next": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -21893,6 +21957,12 @@
             "format": "date-time"
           },
           "memory": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
             "type": [
               "null",
               "string"
@@ -23472,29 +23542,6 @@
           }
         }
       },
-      "PetPlanRecipientDescriptor": {
-        "required": [
-          "provider",
-          "destination",
-          "routingPolicy",
-          "connectionRevision"
-        ],
-        "type": "object",
-        "properties": {
-          "provider": {
-            "type": "string"
-          },
-          "destination": {
-            "type": "string"
-          },
-          "routingPolicy": {
-            "type": "string"
-          },
-          "connectionRevision": {
-            "type": "string"
-          }
-        }
-      },
       "PetPlanResponse": {
         "required": [
           "id",
@@ -23505,7 +23552,6 @@
           "sourceScope",
           "status",
           "revision",
-          "sharingQuestion",
           "question",
           "plan",
           "results",
@@ -23549,16 +23595,6 @@
               "string"
             ],
             "format": "int64"
-          },
-          "sharingQuestion": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PetPlanSharingQuestion"
-              }
-            ]
           },
           "question": {
             "oneOf": [
@@ -23676,40 +23712,6 @@
                 "$ref": "#/components/schemas/PetPlanDecisionRecord"
               }
             ]
-          }
-        }
-      },
-      "PetPlanSharingQuestion": {
-        "required": [
-          "scopeDigest",
-          "recipientRevision",
-          "sourceScope",
-          "recipient",
-          "message"
-        ],
-        "type": "object",
-        "properties": {
-          "scopeDigest": {
-            "type": "string"
-          },
-          "recipientRevision": {
-            "type": "string"
-          },
-          "sourceScope": {
-            "$ref": "#/components/schemas/PetPlanSourceScope"
-          },
-          "recipient": {
-            "$ref": "#/components/schemas/PetPlanRecipientDescriptor"
-          },
-          "message": {
-            "type": "string"
-          },
-          "decisionNonce": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
           }
         }
       },
@@ -24418,6 +24420,13 @@
           "thinkHarder": {
             "type": "boolean",
             "default": false
+          },
+          "messageId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -24490,83 +24499,6 @@
           },
           "settings": {
             "$ref": "#/components/schemas/PetSettings"
-          }
-        }
-      },
-      "PetSharingDecisionRequest": {
-        "required": [
-          "petId",
-          "sourceScope",
-          "recipientRevision",
-          "scopeDigest",
-          "approve",
-          "requestId",
-          "decisionNonce"
-        ],
-        "type": "object",
-        "properties": {
-          "petId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "sourceScope": {
-            "$ref": "#/components/schemas/PetPlanSourceScope"
-          },
-          "recipientRevision": {
-            "type": "string"
-          },
-          "scopeDigest": {
-            "type": "string"
-          },
-          "approve": {
-            "type": "boolean"
-          },
-          "requestId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "decisionNonce": {
-            "type": "string",
-            "format": "uuid",
-            "default": "00000000-0000-0000-0000-000000000000"
-          }
-        }
-      },
-      "PetSharingQuestionRequest": {
-        "required": [
-          "petId",
-          "sourceScope"
-        ],
-        "type": "object",
-        "properties": {
-          "petId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "sourceScope": {
-            "$ref": "#/components/schemas/PetPlanSourceScope"
-          },
-          "forDecision": {
-            "type": "boolean",
-            "default": false
-          }
-        }
-      },
-      "PetSharingQuestionResponse": {
-        "required": [
-          "question"
-        ],
-        "type": "object",
-        "properties": {
-          "question": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PetPlanSharingQuestion"
-              }
-            ]
           }
         }
       },
@@ -31138,9 +31070,6 @@
     },
     {
       "name": "Pet Plans"
-    },
-    {
-      "name": "Pet Sharing"
     },
     {
       "name": "Pet peers"

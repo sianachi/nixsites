@@ -374,11 +374,6 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/decision"
   },
-  "DecidePetPlanSharing": {
-    "mode": "human",
-    "method": "POST",
-    "path": "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/sharing/decision"
-  },
   "DecidePetRunProposal": {
     "mode": "human",
     "method": "POST",
@@ -388,11 +383,6 @@
     "mode": "human",
     "method": "POST",
     "path": "/api/v1/items/{itemId}/pet-runs/{runId}/scope"
-  },
-  "DecidePetSharing": {
-    "mode": "human",
-    "method": "POST",
-    "path": "/api/v1/workspaces/{workspaceId}/pet-sharing/decision"
   },
   "DeclineWorkspaceInvitation": {
     "mode": "human",
@@ -589,6 +579,11 @@
     "method": "GET",
     "path": "/api/v1/items/{itemId}/message-directory"
   },
+  "GetMessageInbox": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/me/message-inbox"
+  },
   "GetMessagePetTurns": {
     "mode": "read",
     "method": "GET",
@@ -628,11 +623,6 @@
     "mode": "human",
     "method": "GET",
     "path": "/api/v1/me/pets/settings"
-  },
-  "GetPetSharingQuestion": {
-    "mode": "human",
-    "method": "POST",
-    "path": "/api/v1/workspaces/{workspaceId}/pet-sharing/question"
   },
   "GetPetUsage": {
     "mode": "human",
@@ -983,6 +973,11 @@
     "mode": "review",
     "method": "POST",
     "path": "/api/v1/me/notifications/read-all"
+  },
+  "MarkMessagesRead": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/me/message-inbox/read"
   },
   "MarkNotificationRead": {
     "mode": "review",

@@ -134,7 +134,12 @@ const tabVariants = cva(
     },
     compoundVariants: [
       // Obsidian-style: the strip is the sheet and the open tab is the page, raised onto it.
-      { orientation: 'horizontal', active: true, className: 'bg-background shadow-sm' },
+      {
+        orientation: 'horizontal',
+        active: true,
+        className:
+          'bg-background shadow-[inset_0_-2px_0_var(--color-accent-text),var(--shadow-sm)]',
+      },
       { orientation: 'vertical', active: true, className: 'border-accent-text' },
       { orientation: 'vertical', active: false, className: 'border-transparent' },
     ],
