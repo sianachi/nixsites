@@ -30,7 +30,7 @@ using NpgsqlTypes;
 
 namespace Nix.Integration.Tests.Persistence;
 
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixture, ITestOutputHelper output) : IAsyncLifetime
 {
     private const string SigningKey = "a-test-signing-key-that-is-at-least-thirty-two-bytes";

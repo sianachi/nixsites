@@ -32,7 +32,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// has no business being given and finding that the policy still returns nothing.
 /// </para>
 /// </remarks>
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class WorkspaceGraphAuthorizationTests : IAsyncLifetime
 {
     /// <summary>A second workspace in Alpha's tenant, which the acting principal is not a member of.</summary>

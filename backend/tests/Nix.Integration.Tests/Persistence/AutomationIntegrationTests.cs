@@ -22,7 +22,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// their owner; the property feed runs in the writer's transaction; and the loop and blast-radius
 /// guards hold.
 /// </summary>
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class AutomationIntegrationTests(NixPostgresFixture fixture) : IAsyncLifetime
 {
     internal static readonly Guid Colleague = new("1c1c1c1c-1111-4111-8111-1c1c1c1c1c1c");

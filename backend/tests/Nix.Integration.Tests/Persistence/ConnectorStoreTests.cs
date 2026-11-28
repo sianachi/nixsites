@@ -5,7 +5,7 @@ using Nix.Integration.Tests.Harness;
 
 namespace Nix.Integration.Tests.Persistence;
 
-[Collection(PostgresCollectionDefinition.Name)]
+[Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class ConnectorStoreTests(NixPostgresFixture fixture) : IAsyncLifetime
 {
     private static readonly WorkspaceId Workspace = WorkspaceId.From(TestTenants.AlphaWorkspace);
