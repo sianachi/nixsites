@@ -79,7 +79,7 @@ it('sends the existing typed payload from two cookie rows and clears only after 
       },
     }),
   );
-  expect(await screen.findByRole('status')).toHaveTextContent('Website session connected.');
+  expect(await screen.findByText('Website session connected.')).toBeVisible();
   expect(onRegistered).toHaveBeenCalledOnce();
   expect(screen.getAllByRole('group', { name: /Session cookie/ })).toHaveLength(1);
   expect(cookie(1).getByRole('textbox', { name: 'Name' })).toHaveValue('');
@@ -130,7 +130,9 @@ it('restores a removed row in place without losing later edits or exposing its v
   await fillCookie(user, 2, 'second', 'synthetic-second-secret', '/second');
   await user.click(cookie(1).getByRole('button', { name: 'Remove cookie' }));
   expect(screen.getByRole('button', { name: 'Add cookie' })).toHaveFocus();
-  expect(screen.getByRole('status')).not.toHaveTextContent('synthetic-first-secret');
+  for (const region of screen.getAllByRole('status')) {
+    expect(region).not.toHaveTextContent('synthetic-first-secret');
+  }
   await user.clear(cookie(1).getByRole('textbox', { name: 'Name' }));
   await user.type(cookie(1).getByRole('textbox', { name: 'Name' }), 'second edited');
   await user.click(screen.getByRole('button', { name: /^Undo/ }));

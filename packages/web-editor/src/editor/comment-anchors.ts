@@ -275,8 +275,10 @@ export function findQuote(
 
 export const commentAnchorsKey = new PluginKey<Computed | null>('nixCommentAnchors');
 
-const HIGHLIGHT = 'bg-accent/15 rounded-sm cursor-pointer';
-const HIGHLIGHT_ACTIVE = 'bg-accent/35 rounded-sm cursor-pointer';
+// <mark> carries the anchor's meaning without colour; text-inherit drops the browser's black-on-yellow.
+const HIGHLIGHT = 'bg-accent/15 text-inherit rounded-sm cursor-pointer';
+const HIGHLIGHT_ACTIVE =
+  'bg-accent/35 text-inherit rounded-sm cursor-pointer underline decoration-2 underline-offset-2';
 
 export interface Computed {
   readonly threads: readonly CommentThread[];
@@ -310,6 +312,7 @@ function computeFromYjs(
         range.from,
         range.to,
         {
+          nodeName: 'mark',
           class: thread.id === activeThreadId ? HIGHLIGHT_ACTIVE : HIGHLIGHT,
           'data-comment-thread': thread.id,
         },

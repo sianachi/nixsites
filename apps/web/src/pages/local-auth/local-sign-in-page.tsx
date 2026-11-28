@@ -1,4 +1,5 @@
 import { Button, Field, Input, Text } from '@nix/ui';
+import { useDocumentTitle } from '@nix/web-foundation/lib/use-document-title';
 import { useState, type ReactNode, type SyntheticEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 
@@ -15,6 +16,7 @@ import { FormError, LocalAuthCard, describeError, finishSignIn } from './local-a
 type Step = { readonly kind: 'credentials' } | ({ readonly kind: 'second' } & SecondStep);
 
 export function LocalSignInPage(): ReactNode {
+  useDocumentTitle('Sign in');
   const { setupRequired } = useAuth();
   const [params] = useSearchParams();
   const returnTo = params.get('returnTo') ?? undefined;

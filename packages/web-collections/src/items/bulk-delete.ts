@@ -148,7 +148,7 @@ export async function executeBulkDelete(
   return { deleted, failed };
 }
 
-/** The toast sentence a bulk delete ends with, naming the first failure and why. */
+/** The status-line sentence a bulk delete ends with, naming the first failure and why. */
 export function describeBulkDelete(outcome: BulkDeleteOutcome): string {
   const total = outcome.deleted.length + outcome.failed.length;
   const first = outcome.failed[0];

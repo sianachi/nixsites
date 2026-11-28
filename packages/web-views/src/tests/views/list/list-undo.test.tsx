@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { UndoBar, UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 import { item, property, schemaOf } from '@nix/web-collections/testing/view-fixture';
@@ -49,7 +49,7 @@ describe('the list view undo and progress', () => {
     renderAt(
       <UndoProvider>
         {listFor(setProperties)}
-        <UndoBar />
+        <StatusLine />
       </UndoProvider>,
     );
 
@@ -89,7 +89,7 @@ describe('the list view undo and progress', () => {
     renderAt(
       <UndoProvider>
         <Tray />
-        <UndoBar />
+        <StatusLine />
       </UndoProvider>,
     );
 

@@ -98,6 +98,7 @@ export function NoteStatsFooter({
   readonly showWords?: boolean;
 }): ReactNode {
   const stats = useNoteStats(editor);
+  const [outlineOpen, setOutlineOpen] = useState(false);
   const presentation = useContext(ZenPresentationContext);
   const showStats =
     presentation === null ? showWords : presentation.noteInsert && !presentation.statusBar;
@@ -110,6 +111,8 @@ export function NoteStatsFooter({
         </Text>
       ) : null}
       <Popover
+        open={outlineOpen}
+        onOpenChange={setOutlineOpen}
         label="Outline"
         trigger={(trigger) => (
           <Button variant="subtle" className="shrink-0 whitespace-nowrap" {...trigger}>
@@ -117,7 +120,7 @@ export function NoteStatsFooter({
           </Button>
         )}
       >
-        {({ close }) =>
+        {() =>
           stats.outline.length === 0 ? (
             <Text variant="caption" tone="muted">
               No headings yet.
@@ -130,7 +133,8 @@ export function NoteStatsFooter({
                     variant="subtle"
                     className="w-full justify-start"
                     onClick={() => {
-                      close();
+                      // Controlled close: Popover.close would return focus to the trigger after the jump.
+                      setOutlineOpen(false);
                       jumpToHeading(editor, index, entry.pos);
                     }}
                   >

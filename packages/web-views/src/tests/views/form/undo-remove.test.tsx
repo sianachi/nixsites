@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { useState, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 
@@ -50,13 +51,23 @@ function Designer(): ReactNode {
   );
 }
 
+/** Removals go on the shared undo history; its status line holds the Undo button. */
+function withUndo({ children }: { readonly children: ReactNode }): ReactNode {
+  return (
+    <UndoProvider>
+      {children}
+      <StatusLine />
+    </UndoProvider>
+  );
+}
+
 const values = (name: RegExp | string): string[] =>
   screen.getAllByRole('textbox', { name }).map((el) => (el as HTMLInputElement).value);
 
 describe('undoing a removal in the form designer', () => {
   it('puts a removed page back at its index', async () => {
     const user = userEvent.setup();
-    render(<Designer />);
+    render(<Designer />, { wrapper: withUndo });
     await user.click(screen.getByRole('button', { name: 'Remove p2' }));
     expect(values(/^Page \d title$/)).toEqual(['p1', 'p3']);
     await user.click(screen.getByRole('button', { name: 'Undo' }));
@@ -65,7 +76,7 @@ describe('undoing a removal in the form designer', () => {
 
   it('puts a removed block back at its index', async () => {
     const user = userEvent.setup();
-    render(<Designer />);
+    render(<Designer />, { wrapper: withUndo });
     const removers = (): (string | null)[] =>
       screen
         .getAllByRole('button', { name: /^Remove b\d$/ })
@@ -93,7 +104,7 @@ describe('undoing a removal in the form designer', () => {
         />
       );
     }
-    render(<Host />);
+    render(<Host />, { wrapper: withUndo });
     const [, second] = screen.getAllByRole('button', { name: 'Remove page condition' });
     await user.click(second ?? document.body);
     expect(values('Page condition value')).toEqual(['a', 'c']);

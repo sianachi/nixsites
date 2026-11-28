@@ -92,7 +92,11 @@ export function TreeRow(props: TreeRowProps): ReactNode {
         className={[
           'group relative flex cursor-grab items-center gap-1 rounded-md pr-1 active:cursor-grabbing',
           indentAt(ROW_INDENT, depth),
-          selected ? 'bg-accent/14' : inSelection ? 'bg-accent/10' : 'hover:bg-accent/8',
+          selected
+            ? 'bg-accent/14 shadow-[inset_2px_0_0_0_var(--color-accent-text)]'
+            : inSelection
+              ? 'bg-accent/10 shadow-[inset_2px_0_0_0_var(--color-accent-text)]'
+              : 'hover:bg-accent/8',
           dropping && zone === 'inside' ? 'outline-2 -outline-offset-2 outline-accent' : '',
         ].join(' ')}
       >
@@ -123,7 +127,8 @@ export function TreeRow(props: TreeRowProps): ReactNode {
           <button
             type="button"
             data-context-menu-ignore
-            aria-label={expanded ? `Collapse ${item.title}` : `Expand ${item.title}`}
+            aria-label={`Expand ${item.title}`}
+            aria-expanded={expanded}
             onClick={onToggleExpanded}
             className="flex size-5 max-sm:size-(--control-sm) pointer-coarse:size-(--control-sm) in-data-[layout=touch]:size-(--control-md)! items-center justify-center text-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
           >
@@ -147,6 +152,7 @@ export function TreeRow(props: TreeRowProps): ReactNode {
           // focus, so it is the one whose keys mean anything, and a div carrying key handlers is a
           // control that only looks like one.
           onKeyDown={onKeyDown}
+          aria-current={selected ? 'page' : undefined}
           onKeyUp={gestures.onKeyUp}
           aria-describedby={kept ? bookmarkDescriptionId : undefined}
           className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
@@ -178,6 +184,8 @@ export function TreeRow(props: TreeRowProps): ReactNode {
               <span className="sr-only">Does not accept new children</span>
             </>
           ) : null}
+          {/* Multi-select is announced in words now that the row is a plain list item. */}
+          {inSelection && !selected ? <span className="sr-only">Selected</span> : null}
         </button>
 
         {/* The drag handle's picture: the whole row drags, this says so. Shown on hover and focus, and
