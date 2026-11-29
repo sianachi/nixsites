@@ -45,6 +45,7 @@ function GoalBar({
 export function HabitRow({
   itemId,
   title,
+  sourceTitle,
   days,
   tracker,
   onOpen,
@@ -55,6 +56,7 @@ export function HabitRow({
 }: {
   readonly itemId: string;
   readonly title: string;
+  readonly sourceTitle?: string | undefined;
   readonly days: readonly string[];
   readonly tracker: HabitTracker;
   readonly onOpen: (id: string) => void;
@@ -168,6 +170,11 @@ export function HabitRow({
                 >
                   {title || 'Untitled habit'}
                 </Button>
+                {sourceTitle === undefined ? null : (
+                  <Text variant="caption" tone="muted">
+                    {sourceTitle}
+                  </Text>
+                )}
                 {(!essentials || tracker.target !== 1 || tracker.unit !== 'times') && (
                   <Text variant="caption" tone="muted">
                     {tracker.target === 1 && tracker.unit === 'times'

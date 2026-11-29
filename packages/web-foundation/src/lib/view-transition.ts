@@ -26,18 +26,15 @@ export function viewCommitted(): void {
   settle?.();
 }
 
-export function withViewTransition(update: () => void): void {
-  const transitions = document as Document & {
-    startViewTransition?: (callback: () => Promise<void>) => unknown;
-  };
+export function withViewTransition(update: () => void): ViewTransition | undefined {
   const reduced =
     typeof globalThis.matchMedia === 'function' &&
     globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (typeof transitions.startViewTransition !== 'function' || reduced) {
+  if (typeof document.startViewTransition !== 'function' || reduced) {
     update();
     return;
   }
-  transitions.startViewTransition(
+  const transition = document.startViewTransition(
     () =>
       new Promise<void>((resolve) => {
         // A transition still waiting is superseded by this one; let it finish now.
@@ -52,4 +49,7 @@ export function withViewTransition(update: () => void): void {
         update();
       }),
   );
+  // A newer transition can skip the animation while its state change still completes.
+  void transition.ready.catch(() => undefined);
+  return transition;
 }

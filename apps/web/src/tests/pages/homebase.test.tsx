@@ -33,6 +33,10 @@ describe('Homebase', () => {
       'href',
       `${HOME}/daily`,
     );
+    expect(within(start).getByRole('link', { name: /my day/i })).toHaveAttribute(
+      'href',
+      `${HOME}/my-day`,
+    );
     const more = screen.getByRole('region', { name: 'More' });
     expect(
       within(more).getByRole('button', { name: /new list, board or tracker/i }),
@@ -124,6 +128,14 @@ describe('Homebase', () => {
     expect(results.queryByRole('button', { name: 'Budget' })).not.toBeInTheDocument();
     await user.click(results.getByRole('button', { name: 'Launch plan' }));
     expect(await screen.findByRole('textbox', { name: 'Note title' })).toHaveValue('Launch plan');
+  });
+
+  it('opens My Day from the primary Homebase actions', async () => {
+    stubCoreApi();
+    renderAt(<App />, HOME);
+    const start = await screen.findByRole('region', { name: 'Start something' });
+    await userEvent.click(within(start).getByRole('link', { name: /my day/i }));
+    expect(await screen.findByRole('heading', { name: 'My Day', level: 1 })).toBeVisible();
   });
 
   it('numbers weeks the ISO way', () => {

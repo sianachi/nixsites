@@ -6,6 +6,8 @@ import {
   Paperclip,
   CalendarClock,
   CalendarDays,
+  CircleCheck,
+  LayoutDashboard,
   ChevronDown,
   FolderInput,
   House,
@@ -174,8 +176,10 @@ const PET_ITEM = page('workspace', '/pet', 'Companion', PawPrint);
 
 const ITEMS: readonly RailItem[] = [
   page('workspace', '', 'Homebase', House),
+  page('workspace', '/my-day', 'My Day', LayoutDashboard),
   page('workspace', '/daily', 'Daily notes', CalendarClock),
   page('workspace', '/calendar', 'Calendar', CalendarDays),
+  page('workspace', '/habits', 'Habits', CircleCheck),
   page('workspace', '/graph', 'Graph', Network),
   page('workspace', '/bookmarks', 'Bookmarks', Bookmark),
   page('workspace', '/templates', 'Templates', LayoutTemplate, true),

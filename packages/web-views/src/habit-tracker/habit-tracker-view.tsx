@@ -36,8 +36,17 @@ import {
 export { HabitSetup, todayInTimezone, weekWindow };
 
 export interface HabitTrackerViewProps {
-  readonly container: ContainerData;
-  readonly view: View;
+  readonly container: Pick<ContainerData, 'itemId' | 'reload' | 'truncated'> & {
+    readonly children: readonly {
+      readonly id: string;
+      readonly title: string;
+      readonly sourceTitle?: string;
+    }[];
+    readonly views?: ContainerData['views'];
+    readonly setViews?: ContainerData['setViews'];
+  };
+  readonly view?: View;
+  readonly presentation?: 'full' | 'today';
   readonly onOpen: (itemId: string) => void;
 }
 
@@ -64,14 +73,19 @@ function storeTodayOnly(storage: Storage | undefined, value: boolean): void {
   }
 }
 
-export function HabitTrackerView({ container, view, onOpen }: HabitTrackerViewProps): ReactNode {
+export function HabitTrackerView({
+  container,
+  view,
+  onOpen,
+  presentation = 'full',
+}: HabitTrackerViewProps): ReactNode {
   const [weekOffset, setWeekOffset] = useState(0);
   // The day the Day screen shows; `null` is today (each habit in its own timezone).
   const [viewDay, setViewDay] = useState<string | null>(null);
   const [todayOnlyChoice, setTodayOnlyChoice] = useState<boolean | null>(() =>
     readStoredTodayOnly(browserStorage()),
   );
-  const todayOnly = todayOnlyChoice ?? true;
+  const todayOnly = presentation === 'today' || (todayOnlyChoice ?? true);
   const [screen, setScreen] = useState<'checkins' | 'insights'>('checkins');
   const chooseTodayOnly = useCallback((value: boolean) => {
     setScreen('checkins');
@@ -90,13 +104,14 @@ export function HabitTrackerView({ container, view, onOpen }: HabitTrackerViewPr
   const window = weekWindow(weekOffset);
   const [showSetup, setShowSetup] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
-  const [widgets, setWidgets] = useState<readonly HabitWidgetConfig[]>(view.habitWidgets ?? []);
+  const [widgets, setWidgets] = useState<readonly HabitWidgetConfig[]>(view?.habitWidgets ?? []);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [widgetError, setWidgetError] = useState<string | null>(null);
   const [widgetsPending, setWidgetsPending] = useState(false);
   // Stable identity prevents unrelated input edits from reloading every habit.
   const ids = useMemo(() => container.children.map((item) => item.id), [container.children]);
-  const state = useHabits(ids, shiftedDay(window.from, -1), shiftedDay(window.to, 1));
+  // Across UTC-12 to UTC+14, a habit's today can be two dates away, and its yesterday three.
+  const state = useHabits(ids, shiftedDay(window.from, -3), shiftedDay(window.to, 2));
   const localDaySignature = ids
     .map((id) => `${id}:${todayInTimezone(state.trackers.get(id)?.timezone ?? 'UTC')}`)
     .join('|');
@@ -155,6 +170,7 @@ export function HabitTrackerView({ container, view, onOpen }: HabitTrackerViewPr
     viewDay ?? todayInTimezone(item.tracker.timezone);
   const dueToday = activeHabits.filter((item) => habitScheduled(item.tracker, dayOf(item)));
   const dayDone = dueToday.filter((item) => habitDone(item.tracker, dayOf(item))).length;
+  const displayed = presentation === 'today' ? dueToday : habits;
   const missedYesterday =
     viewDay === null
       ? activeHabits.filter((item) => {
@@ -197,56 +213,62 @@ export function HabitTrackerView({ container, view, onOpen }: HabitTrackerViewPr
       className="@container flex min-w-0 flex-col gap-6"
       aria-labelledby="habit-tracker-title"
     >
-      <HabitTrackerHeader
-        screen={screen}
-        todayOnly={todayOnly}
-        dayTitle={
-          viewDay === null
-            ? 'Today'
-            : viewDay === shiftedDay(calendarToday, -1)
-              ? 'Yesterday'
-              : spokenDayName(viewDay)
-        }
-        dayDone={dayDone}
-        dayTotal={dueToday.length}
-        viewingEarlierDay={viewDay !== null}
-        nextDayDisabled={viewDay === null}
-        missedYesterday={missedYesterday}
-        weekOffset={weekOffset}
-        windowFrom={window.from}
-        windowTo={window.to}
-        showSetup={showSetup}
-        showArchived={showArchived}
-        onToday={() => {
-          chooseTodayOnly(true);
-          goToDay(null);
-        }}
-        onShiftDay={(delta) => {
-          const next = shiftedDay(viewDay ?? calendarToday, delta);
-          goToDay(next >= calendarToday ? null : next);
-        }}
-        onReviewYesterday={() => {
-          goToDay(shiftedDay(calendarToday, -1));
-        }}
-        onWeek={() => {
-          chooseTodayOnly(false);
-        }}
-        onInsights={() => {
-          setScreen('insights');
-        }}
-        onToggleSetup={() => {
-          setShowSetup((value) => !value);
-        }}
-        onToggleArchived={() => {
-          setShowArchived((value) => !value);
-        }}
-        onShiftWeek={(delta) => {
-          setWeekOffset((value) => value + delta);
-        }}
-        onThisWeek={() => {
-          setWeekOffset(0);
-        }}
-      />
+      {presentation === 'today' ? (
+        <Text id="habit-tracker-title" variant="bodySmall" tone="muted" role="status">
+          {dayDone} of {dueToday.length} done today
+        </Text>
+      ) : (
+        <HabitTrackerHeader
+          screen={screen}
+          todayOnly={todayOnly}
+          dayTitle={
+            viewDay === null
+              ? 'Today'
+              : viewDay === shiftedDay(calendarToday, -1)
+                ? 'Yesterday'
+                : spokenDayName(viewDay)
+          }
+          dayDone={dayDone}
+          dayTotal={dueToday.length}
+          viewingEarlierDay={viewDay !== null}
+          nextDayDisabled={viewDay === null}
+          missedYesterday={missedYesterday}
+          weekOffset={weekOffset}
+          windowFrom={window.from}
+          windowTo={window.to}
+          showSetup={showSetup}
+          showArchived={showArchived}
+          onToday={() => {
+            chooseTodayOnly(true);
+            goToDay(null);
+          }}
+          onShiftDay={(delta) => {
+            const next = shiftedDay(viewDay ?? calendarToday, delta);
+            goToDay(next >= calendarToday ? null : next);
+          }}
+          onReviewYesterday={() => {
+            goToDay(shiftedDay(calendarToday, -1));
+          }}
+          onWeek={() => {
+            chooseTodayOnly(false);
+          }}
+          onInsights={() => {
+            setScreen('insights');
+          }}
+          onToggleSetup={() => {
+            setShowSetup((value) => !value);
+          }}
+          onToggleArchived={() => {
+            setShowArchived((value) => !value);
+          }}
+          onShiftWeek={(delta) => {
+            setWeekOffset((value) => value + delta);
+          }}
+          onThisWeek={() => {
+            setWeekOffset(0);
+          }}
+        />
+      )}
       <ShownItems ids={shownHabitIds} />
       {showSetup ? (
         <HabitSetup
@@ -389,11 +411,12 @@ export function HabitTrackerView({ container, view, onOpen }: HabitTrackerViewPr
               </tr>
             </thead>
             <tbody className="block @lg:table-row-group">
-              {habits.map((item) => (
+              {displayed.map((item) => (
                 <HabitRow
                   key={item.id}
                   itemId={item.id}
                   title={item.title}
+                  sourceTitle={item.sourceTitle}
                   days={todayOnly ? [dayOf(item)] : window.days}
                   tracker={item.tracker}
                   onOpen={onOpen}
@@ -412,54 +435,61 @@ export function HabitTrackerView({ container, view, onOpen }: HabitTrackerViewPr
       <Text variant="bodySmall" tone="muted" className="sr-only">
         Progress is calculated from saved check-ins. Select a habit name to open its details.
       </Text>
+      {presentation === 'today' && habits.length > 0 && dueToday.length === 0 ? (
+        <Text variant="body" tone="muted">
+          No habits scheduled today.
+        </Text>
+      ) : null}
       {habits.length > 0 && screen === 'insights' ? (
         <>
           <HabitInsights
             habits={habits}
             renderDay={(item, day, tracker) => renderHabitDay(item.id, day, tracker)}
           />
-          <details>
-            <summary
-              className={cn(
-                'flex min-h-6 cursor-pointer items-center rounded-md py-2 text-sm font-medium any-pointer-coarse:min-h-(--control-lg)',
-                focusRing,
-              )}
-            >
-              Custom charts{widgets.length > 0 ? ` (${String(widgets.length)})` : ''}
-            </summary>
-            <fieldset disabled={widgetsPending} className="mt-3">
-              <HabitChartWidgets
-                widgets={widgets}
-                trackers={state.trackers}
-                availableHabits={habits}
-                renderDay={renderHabitDay}
-                onChange={(next) => {
-                  const previous = widgets;
-                  setWidgetError(null);
-                  const saved = container.views?.views.map((candidate) =>
-                    candidate.id === view.id
-                      ? { ...candidate, habitWidgets: [...next] }
-                      : candidate,
-                  );
-                  if (saved === undefined) {
-                    setWidgetError(
-                      'Chart settings are unavailable. Reload this view and try again.',
+          {view !== undefined && container.setViews !== undefined ? (
+            <details>
+              <summary
+                className={cn(
+                  'flex min-h-6 cursor-pointer items-center rounded-md py-2 text-sm font-medium any-pointer-coarse:min-h-(--control-lg)',
+                  focusRing,
+                )}
+              >
+                Custom charts{widgets.length > 0 ? ` (${String(widgets.length)})` : ''}
+              </summary>
+              <fieldset disabled={widgetsPending} className="mt-3">
+                <HabitChartWidgets
+                  widgets={widgets}
+                  trackers={state.trackers}
+                  availableHabits={habits}
+                  renderDay={renderHabitDay}
+                  onChange={(next) => {
+                    const previous = widgets;
+                    setWidgetError(null);
+                    const saved = container.views?.views.map((candidate) =>
+                      candidate.id === view.id
+                        ? { ...candidate, habitWidgets: [...next] }
+                        : candidate,
                     );
-                    return;
-                  }
-                  setWidgets(next);
-                  setWidgetsPending(true);
-                  void container.setViews(saved).then((refusal) => {
-                    if (refusal !== null) {
-                      setWidgets(previous);
-                      setWidgetError(refusal);
+                    if (saved === undefined) {
+                      setWidgetError(
+                        'Chart settings are unavailable. Reload this view and try again.',
+                      );
+                      return;
                     }
-                    setWidgetsPending(false);
-                  });
-                }}
-              />
-            </fieldset>
-          </details>
+                    setWidgets(next);
+                    setWidgetsPending(true);
+                    void container.setViews?.(saved).then((refusal) => {
+                      if (refusal !== null) {
+                        setWidgets(previous);
+                        setWidgetError(refusal);
+                      }
+                      setWidgetsPending(false);
+                    });
+                  }}
+                />
+              </fieldset>
+            </details>
+          ) : null}
         </>
       ) : null}
       {widgetError ? (

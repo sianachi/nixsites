@@ -486,6 +486,13 @@ public static class QuerySql
                     : "item.properties ->> 'completion' IS DISTINCT FROM 'true'");
                 return;
 
+            case QueryFields.Habit:
+                var wantsHabit = string.Equals(rule.Value, "true", StringComparison.Ordinal) != negated;
+                sql.Append(wantsHabit
+                    ? "COALESCE(item.properties ? '$habit_frequency', FALSE)"
+                    : "NOT COALESCE(item.properties ? '$habit_frequency', FALSE)");
+                return;
+
             case QueryFields.Created:
             case QueryFields.Modified:
                 AppendTimestampRange(sql, parameters, rule, name, today, zone);

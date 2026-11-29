@@ -47,4 +47,53 @@ describe('the ui-settings schemas', () => {
       uiSettingsPatchSchema.parse({ 'shell.layout': { ...layout, overrides: { unknown: true } } }),
     ).toThrow();
   });
+
+  it('keeps widget order, permits an empty dashboard and rejects duplicate or unknown widgets', () => {
+    expect(uiSettingsPatchSchema.parse({ 'myDay.widgets': ['habits', 'tasks'] })).toEqual({
+      'myDay.widgets': ['habits', 'tasks'],
+    });
+    const catalog = [
+      'tasks',
+      'habits',
+      'schedule',
+      'daily-note',
+      'capture',
+      'focus',
+      'upcoming',
+      'bookmarks',
+      'recent',
+    ];
+    expect(uiSettingsPatchSchema.parse({ 'myDay.widgets': catalog })).toEqual({
+      'myDay.widgets': catalog,
+    });
+    expect(
+      uiSettingsResponseSchema.parse({ settings: { 'myDay.widgets': catalog }, revision: 3 })
+        .settings['myDay.widgets'],
+    ).toEqual(catalog);
+    expect(uiSettingsPatchSchema.safeParse({ 'myDay.widgets': [] }).success).toBe(true);
+    expect(uiSettingsPatchSchema.safeParse({ 'myDay.widgets': ['habits', 'habits'] }).success).toBe(
+      false,
+    );
+    expect(uiSettingsPatchSchema.safeParse({ 'myDay.widgets': ['iframe'] }).success).toBe(false);
+  });
+  it('preserves widget sizes and refuses invalid names and dimensions', () => {
+    const sizes = { tasks: { columns: 2, height: 96 }, focus: { columns: 1, height: 0 } };
+    expect(uiSettingsPatchSchema.parse({ 'myDay.widgetSizes': sizes })).toEqual({
+      'myDay.widgetSizes': sizes,
+    });
+    expect(
+      uiSettingsResponseSchema.parse({ settings: { 'myDay.widgetSizes': sizes }, revision: 1 })
+        .settings['myDay.widgetSizes'],
+    ).toEqual(sizes);
+    for (const invalid of [
+      [],
+      { unknown: { columns: 1, height: 0 } },
+      { tasks: { columns: 3, height: 0 } },
+      { tasks: { columns: 1, height: 63 } },
+      { tasks: { columns: 1, height: 248 } },
+      { tasks: { columns: 1, height: 65 } },
+      { tasks: { columns: 1, height: 0, extra: true } },
+    ])
+      expect(uiSettingsPatchSchema.safeParse({ 'myDay.widgetSizes': invalid }).success).toBe(false);
+  });
 });

@@ -26,9 +26,11 @@ public static class UiSettingsValidation
 
     private const string LayoutKey = "shell.layout";
     private const string SidebarKey = "shell.sidebarHidden";
+    private const string MyDayKey = "myDay.widgets";
+    private const string MyDaySizesKey = "myDay.widgetSizes";
     private static readonly FrozenSet<string> OptionalDestinations = new[]
     {
-        "daily", "calendar", "graph", "bookmarks", "templates", "queries", "workspaces", "attachments", "import", "pet",
+        "daily", "calendar", "habits", "my-day", "graph", "bookmarks", "templates", "queries", "workspaces", "attachments", "import", "pet",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     // A null value list means a boolean; otherwise the key takes one of the listed strings. The
@@ -76,7 +78,7 @@ public static class UiSettingsValidation
 
         foreach (var (key, value) in patch)
         {
-            if (key is not (LayoutKey or SidebarKey) && !Rules.ContainsKey(key))
+            if (key is not (LayoutKey or SidebarKey or MyDayKey or MyDaySizesKey) && !Rules.ContainsKey(key))
             {
                 // A key retired from the allow-list can still be deleted, so a stored row never becomes unrepairable.
                 if (value.ValueKind == JsonValueKind.Null && KeyShape.IsMatch(key))
@@ -102,10 +104,43 @@ public static class UiSettingsValidation
         {
             LayoutKey => IsValidLayout(value),
             SidebarKey => IsValidSidebar(value),
+            MyDayKey => IsValidWidgets(value),
+            MyDaySizesKey => IsValidWidgetSizes(value),
             _ => Rules.TryGetValue(key, out var allowed) && (allowed is null
                 ? value.ValueKind is JsonValueKind.True or JsonValueKind.False
                 : value.ValueKind == JsonValueKind.String && allowed.Contains(value.GetString(), StringComparer.Ordinal)),
         });
+
+    private static bool IsValidWidgets(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > 9)
+        {
+            return false;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return value.EnumerateArray().All(widget => widget.ValueKind == JsonValueKind.String
+            && widget.GetString() is "tasks" or "habits" or "schedule" or "daily-note" or "capture" or "focus" or "upcoming" or "bookmarks" or "recent"
+            && seen.Add(widget.GetString()!));
+    }
+
+    private static bool IsValidWidgetSizes(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Count() > 9)
+        {
+            return false;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return value.EnumerateObject().All(entry =>
+            entry.Name is "tasks" or "habits" or "schedule" or "daily-note" or "capture" or "focus" or "upcoming" or "bookmarks" or "recent"
+            && seen.Add(entry.Name)
+            && entry.Value.ValueKind == JsonValueKind.Object
+            && entry.Value.EnumerateObject().Count() == 2
+            && entry.Value.TryGetProperty("columns", out var columns) && columns.ValueKind == JsonValueKind.Number && columns.TryGetInt32(out var columnCount) && columnCount is 1 or 2
+            && entry.Value.TryGetProperty("height", out var height) && height.ValueKind == JsonValueKind.Number && height.TryGetInt32(out var heightUnits)
+            && (heightUnits == 0 || heightUnits is >= 64 and <= 240 && heightUnits % 8 == 0));
+    }
 
     private static bool IsValidSidebar(JsonElement value) => value.ValueKind switch
     {

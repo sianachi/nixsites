@@ -38,6 +38,46 @@ public sealed class UiSettingsTests
         Assert.Equal(UiSettingsValidation.InvalidCode, UiSettingsValidation.Check(null)?.Code);
     }
 
+    [Fact]
+    public void My_day_accepts_an_ordered_unique_catalog_and_an_empty_dashboard()
+    {
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgets":["habits","tasks","schedule","daily-note"],"shell.sidebarHidden":{"habits":false,"my-day":false}}""")));
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgets":["tasks","habits","schedule","daily-note","capture","focus","upcoming","bookmarks","recent"]}""")));
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgets":[]}""")));
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgets":null}""")));
+    }
+
+    [Fact]
+    public void My_day_sizes_accept_known_widgets_with_bounded_dimensions()
+    {
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgetSizes":{"tasks":{"columns":2,"height":96},"focus":{"columns":1,"height":0}}}""")));
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgetSizes":{}}""")));
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgetSizes":null}""")));
+    }
+
+    [Theory]
+    [InlineData("""{"myDay.widgetSizes":[]}""")]
+    [InlineData("""{"myDay.widgetSizes":{"unknown":{"columns":1,"height":0}}}""")]
+    [InlineData("""{"myDay.widgetSizes":{"tasks":{"columns":3,"height":0}}}""")]
+    [InlineData("""{"myDay.widgetSizes":{"tasks":{"columns":"1","height":0}}}""")]
+    [InlineData("""{"myDay.widgetSizes":{"tasks":{"columns":1,"height":63}}}""")]
+    [InlineData("""{"myDay.widgetSizes":{"tasks":{"columns":1,"height":248}}}""")]
+    [InlineData("""{"myDay.widgetSizes":{"tasks":{"columns":1,"height":65}}}""")]
+    [InlineData("""{"myDay.widgetSizes":{"tasks":{"columns":1,"height":{}}}}""")]
+    [InlineData("""{"myDay.widgetSizes":{"tasks":{"columns":1,"height":0,"extra":true}}}""")]
+    [InlineData("""{"myDay.widgetSizes":{"tasks":{"columns":1,"height":0},"tasks":{"columns":2,"height":0}}}""")]
+    public void My_day_sizes_refuse_unknown_or_unbounded_dimensions(string json) =>
+        Assert.Equal(UiSettingsValidation.InvalidCode, UiSettingsValidation.Check(Patch(json))?.Code);
+
+    [Theory]
+    [InlineData("""{"myDay.widgets":["tasks","tasks"]}""")]
+    [InlineData("""{"myDay.widgets":["iframe"]}""")]
+    [InlineData("""{"myDay.widgets":"tasks"}""")]
+    [InlineData("""{"myDay.widgets":[null]}""")]
+    [InlineData("""{"myDay.widgets":["tasks","habits","schedule","daily-note","tasks"]}""")]
+    public void My_day_refuses_unknown_duplicate_or_malformed_widgets(string json) =>
+        Assert.Equal(UiSettingsValidation.InvalidCode, UiSettingsValidation.Check(Patch(json))?.Code);
+
     [Theory]
     [InlineData("""{"editor.pageGuides":"true"}""")]
     [InlineData("""{"editor.pageGuides":1}""")]

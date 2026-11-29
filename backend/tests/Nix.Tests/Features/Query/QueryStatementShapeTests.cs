@@ -25,6 +25,19 @@ public sealed class QueryStatementShapeTests
     private static object? Parameter(CompiledQuery compiled, string name) =>
         Assert.Single(compiled.Parameters, parameter => parameter.ParameterName == name).Value;
 
+    [Theory]
+    [InlineData("equals", "true", "AND COALESCE(item.properties ? '$habit_frequency', FALSE)")]
+    [InlineData("equals", "false", "AND NOT COALESCE(item.properties ? '$habit_frequency', FALSE)")]
+    [InlineData("not-equals", "false", "AND COALESCE(item.properties ? '$habit_frequency', FALSE)")]
+    public void Habit_discovery_tests_the_marker_not_the_body_kind(string op, string value, string expected)
+    {
+        var rule = new FilterRule(QueryFields.Habit, op, value);
+        Assert.Null(QueryFields.Refuse(rule));
+        Assert.Contains(expected, Compile(rule).Sql, StringComparison.Ordinal);
+        Assert.NotNull(QueryFields.Refuse(rule with { Value = "yes" }));
+        Assert.NotNull(QueryFields.Refuse(rule with { Operator = "contains" }));
+    }
+
     [Fact]
     public void Contains_is_an_escaped_case_insensitive_match_on_text_and_exact_membership_on_a_list()
     {
