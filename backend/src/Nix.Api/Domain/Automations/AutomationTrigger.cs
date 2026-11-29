@@ -15,6 +15,18 @@ public enum AutomationTriggerType
 
     /// <summary>A property on an item in scope changing.</summary>
     PropertyChanged,
+
+    /// <summary>A new item appearing in scope.</summary>
+    ItemCreated,
+
+    /// <summary>A comment added to a note in scope.</summary>
+    CommentAdded,
+
+    /// <summary>A file or a new file version uploaded to an item in scope.</summary>
+    FileUploaded,
+
+    /// <summary>A message addressed to the rule's owner, in a thread in scope.</summary>
+    MessageReceived,
 }
 
 /// <summary>How often a schedule trigger repeats.</summary>
@@ -81,4 +93,15 @@ public sealed record PropertyChangedTrigger(string Key, AutomationValueMatch? Fr
 {
     /// <inheritdoc />
     public override AutomationTriggerType Type => AutomationTriggerType.PropertyChanged;
+}
+
+/// <summary>
+/// Fires when something is created in scope: an item, a comment, a file version, or a message to the owner.
+/// The triggering item is the new item, the commented note, the file's item, or the message's thread root.
+/// </summary>
+/// <param name="Event">One of <see cref="AutomationTriggerType.ItemCreated"/>, <see cref="AutomationTriggerType.CommentAdded"/>, <see cref="AutomationTriggerType.FileUploaded"/>, <see cref="AutomationTriggerType.MessageReceived"/>.</param>
+public sealed record EventTrigger(AutomationTriggerType Event) : AutomationTrigger
+{
+    /// <inheritdoc />
+    public override AutomationTriggerType Type => Event;
 }

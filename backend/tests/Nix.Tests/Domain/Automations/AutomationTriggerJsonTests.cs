@@ -122,4 +122,19 @@ public sealed class AutomationTriggerJsonTests
         Assert.Equal("done", trigger.To!.Value!.GetValue<string>());
         Assert.Equal(AutomationTriggerType.PropertyChanged, trigger.Type);
     }
+
+    [Theory]
+    [InlineData("item_created", AutomationTriggerType.ItemCreated)]
+    [InlineData("comment_added", AutomationTriggerType.CommentAdded)]
+    [InlineData("file_uploaded", AutomationTriggerType.FileUploaded)]
+    [InlineData("message_received", AutomationTriggerType.MessageReceived)]
+    public void An_event_trigger_is_a_bare_type_and_writes_back_the_same(string name, AutomationTriggerType type)
+    {
+        var parsed = AutomationTriggerJson.Read(JsonNode.Parse($$"""{"type":"{{name}}"}"""));
+
+        Assert.True(parsed.IsValid, string.Join(", ", parsed.Violations));
+        Assert.Equal(type, Assert.IsType<EventTrigger>(parsed.Value).Type);
+        Assert.Equal($$"""{"type":"{{name}}"}""", AutomationTriggerJson.Write(parsed.Value!).ToJsonString());
+        Assert.False(AutomationTriggerJson.Read(JsonNode.Parse($$"""{"type":"{{name}}","key":"status"}""")).IsValid);
+    }
 }

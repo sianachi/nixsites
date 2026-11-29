@@ -150,6 +150,24 @@ public sealed class AutomationRuleValidatorTests
     }
 
     [Theory]
+    [InlineData("item_created")]
+    [InlineData("comment_added")]
+    [InlineData("file_uploaded")]
+    [InlineData("message_received")]
+    public void An_event_trigger_may_start_a_pet_run_but_never_with_an_automatic_rename(string type)
+    {
+        var trigger = $$"""{"type":"{{type}}"}""";
+        const string plain = """[{"type":"start_pet_run","brief":"Prepare"}]""";
+        const string renaming = """[{"type":"start_pet_run","brief":"Prepare","abilities":["task.rename"],"autoRename":{"from":"A","to":"B"}}]""";
+
+        Assert.True(AutomationRuleValidator.Validate(Input(trigger, plain, scope: Scope)).IsSuccess);
+        Assert.True(AutomationRuleValidator.Validate(Input(trigger, "[{\"type\":\"notify\",\"title\":\"x\"}]")).IsSuccess);
+        var refused = AutomationRuleValidator.Validate(Input(trigger, renaming, scope: Scope));
+        Assert.True(refused.IsFailure);
+        Assert.Contains("requires a schedule", refused.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData(false)]
     [InlineData(true)]

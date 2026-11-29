@@ -277,12 +277,16 @@ namespace Nix.Persistence.Migrations.Generated
                         .HasDatabaseName("ix_automation_rule_property_watch")
                         .HasFilter("enabled AND trigger_type = 'property_changed'");
 
+                    b.HasIndex("TenantId", "WorkspaceId")
+                        .HasDatabaseName("ix_automation_rule_event_watch")
+                        .HasFilter("enabled AND trigger_type IN ('item_created', 'comment_added', 'file_uploaded', 'message_received')");
+
                     b.HasIndex("TenantId", "OwnerPrincipalId", "WorkspaceId", "CreatedAt")
                         .HasDatabaseName("ix_automation_rule_owner");
 
                     b.ToTable("automation_rule", null, t =>
                         {
-                            t.HasCheckConstraint("automation_rule_bounded", "trigger_type IN ('schedule', 'date_arrives', 'property_changed') AND char_length(name) BETWEEN 1 AND 200 AND (trigger_type = 'property_changed') = (watch_key IS NOT NULL) AND jsonb_typeof(actions) = 'array' AND jsonb_typeof(conditions) = 'array' AND octet_length(trigger::text) <= 4096 AND octet_length(actions::text) <= 16384 AND octet_length(conditions::text) <= 8192 AND consecutive_failures >= 0");
+                            t.HasCheckConstraint("automation_rule_bounded", "trigger_type IN ('schedule', 'date_arrives', 'property_changed', 'item_created', 'comment_added', 'file_uploaded', 'message_received') AND char_length(name) BETWEEN 1 AND 200 AND (trigger_type = 'property_changed') = (watch_key IS NOT NULL) AND jsonb_typeof(actions) = 'array' AND jsonb_typeof(conditions) = 'array' AND octet_length(trigger::text) <= 4096 AND octet_length(actions::text) <= 16384 AND octet_length(conditions::text) <= 8192 AND consecutive_failures >= 0");
                         });
                 });
 

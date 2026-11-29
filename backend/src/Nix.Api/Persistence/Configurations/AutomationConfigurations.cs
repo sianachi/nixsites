@@ -15,7 +15,7 @@ internal sealed class AutomationRuleConfiguration : IEntityTypeConfiguration<Aut
         ArgumentNullException.ThrowIfNull(builder);
         builder.ToTable(NixTables.AutomationRule, table => table.HasCheckConstraint(
             "automation_rule_bounded",
-            "trigger_type IN ('schedule', 'date_arrives', 'property_changed')"
+            "trigger_type IN ('schedule', 'date_arrives', 'property_changed', 'item_created', 'comment_added', 'file_uploaded', 'message_received')"
                 + " AND char_length(name) BETWEEN 1 AND 200"
                 + " AND (trigger_type = 'property_changed') = (watch_key IS NOT NULL)"
                 + " AND jsonb_typeof(actions) = 'array' AND jsonb_typeof(conditions) = 'array'"
@@ -71,6 +71,11 @@ internal sealed class AutomationRuleConfiguration : IEntityTypeConfiguration<Aut
         builder.HasIndex(row => new { row.TenantId, row.WorkspaceId })
             .HasFilter("enabled AND trigger_type = 'property_changed'")
             .HasDatabaseName("ix_automation_rule_property_watch");
+
+        // The event feeds' one probe per new item, comment, file version or message.
+        builder.HasIndex(row => new { row.TenantId, row.WorkspaceId })
+            .HasFilter("enabled AND trigger_type IN ('item_created', 'comment_added', 'file_uploaded', 'message_received')")
+            .HasDatabaseName("ix_automation_rule_event_watch");
 
         // The scope foreign key's own index, named explicitly rather than left to the convention.
         builder.HasIndex(row => new { row.TenantId, row.ScopeItemId })

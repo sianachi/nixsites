@@ -38,6 +38,10 @@ public static class AutomationTriggerJson
         AutomationTriggerType.Schedule => "schedule",
         AutomationTriggerType.DateArrives => "date_arrives",
         AutomationTriggerType.PropertyChanged => "property_changed",
+        AutomationTriggerType.ItemCreated => "item_created",
+        AutomationTriggerType.CommentAdded => "comment_added",
+        AutomationTriggerType.FileUploaded => "file_uploaded",
+        AutomationTriggerType.MessageReceived => "message_received",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown trigger type."),
     };
 
@@ -112,6 +116,8 @@ public static class AutomationTriggerJson
                 }
 
                 break;
+            case EventTrigger:
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(trigger), trigger.Type, "Unknown trigger.");
         }
@@ -128,8 +134,19 @@ public static class AutomationTriggerJson
             "schedule" => ReadSchedule(document, violations),
             "date_arrives" => ReadDate(document, violations),
             "property_changed" => ReadProperty(document, violations),
+            "item_created" => ReadEvent(document, AutomationTriggerType.ItemCreated, violations),
+            "comment_added" => ReadEvent(document, AutomationTriggerType.CommentAdded, violations),
+            "file_uploaded" => ReadEvent(document, AutomationTriggerType.FileUploaded, violations),
+            "message_received" => ReadEvent(document, AutomationTriggerType.MessageReceived, violations),
             _ => Refuse(violations, "trigger.type", "is not a known trigger"),
         };
+    }
+
+    private static EventTrigger? ReadEvent(JsonObject document, AutomationTriggerType type, List<AutomationViolation> violations)
+    {
+        var before = violations.Count;
+        AutomationJsonRead.RefuseUnknown(document, "trigger", violations, "type");
+        return violations.Count == before ? new EventTrigger(type) : null;
     }
 
     private static ScheduleTrigger? ReadSchedule(JsonObject document, List<AutomationViolation> violations)

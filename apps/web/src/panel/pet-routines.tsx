@@ -2,7 +2,8 @@ import { automations, type AutomationRuleResponse, type NixClient } from '@nix/a
 import { Button, Checkbox, Field, Input, Text, focusRing } from '@nix/ui';
 import { useEffect, useState, type ReactElement } from 'react';
 
-export type RoutineTrigger = 'schedule' | 'date_arrives' | 'property_changed';
+export type RoutineTrigger =
+  'schedule' | 'date_arrives' | 'property_changed' | 'item_created' | 'comment_added';
 
 export interface RoutineDraft {
   readonly name: string;
@@ -57,6 +58,10 @@ export function routineTrigger(draft: RoutineDraft): Record<string, unknown> | n
       ? { type: 'schedule', freq: 'daily', interval: 1, time: draft.time }
       : null;
   }
+  // A pet runs on a note, so only the note-shaped events are offered here.
+  if (draft.trigger === 'item_created' || draft.trigger === 'comment_added') {
+    return { type: draft.trigger };
+  }
   const key = draft.key.trim();
   if (key === '') return null;
   if (draft.trigger === 'property_changed') return { type: 'property_changed', key };
@@ -107,6 +112,8 @@ export function RoutineFields({
             <option value="schedule">On a schedule</option>
             <option value="date_arrives">When a date arrives</option>
             <option value="property_changed">When a property changes</option>
+            <option value="item_created">When an item is created</option>
+            <option value="comment_added">When a comment is added</option>
           </select>
         )}
       </Field>
@@ -125,7 +132,7 @@ export function RoutineFields({
             />
           )}
         </Field>
-      ) : (
+      ) : draft.trigger === 'item_created' || draft.trigger === 'comment_added' ? null : (
         <Field
           label={draft.trigger === 'date_arrives' ? 'Date property' : 'Property'}
           hint="The property key, for example due_date or status."
