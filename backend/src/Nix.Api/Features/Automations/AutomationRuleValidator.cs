@@ -48,10 +48,20 @@ public static class AutomationRuleValidator
             violations.Add(new AutomationViolation("scopeItemId", "must be an item id or null"));
         }
 
-        if (actions.Value.Any(action => action is StartPetRunAction)
-            && (actions.Value.Length != 1 || trigger.Value is not ScheduleTrigger || input.ScopeItemId is null))
+        if (actions.Value.Any(action => action is StartPetRunAction))
         {
-            violations.Add(new AutomationViolation("actions", "a pet routine must be the only action on a schedule with a scoped task"));
+            if (actions.Value.Length != 1 || trigger.Value is null
+                || (trigger.Value is ScheduleTrigger && input.ScopeItemId is null))
+            {
+                violations.Add(new AutomationViolation("actions", "a pet routine must be the only action; on a schedule it needs a scoped task"));
+            }
+
+            // An event-started run must never auto-apply anything: every effect waits for the owner.
+            if (trigger.Value is not null and not ScheduleTrigger
+                && actions.Value.OfType<StartPetRunAction>().Any(action => action.AutoRename is not null))
+            {
+                violations.Add(new AutomationViolation("actions", "an automatic rename requires a schedule"));
+            }
         }
 
         if (actions.Value.OfType<StartPetRunAction>().Any(action =>

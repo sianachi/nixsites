@@ -21,7 +21,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import { isPetJobMessage } from './pet-job-message';
 import { PetPeerSection } from './pet-peer-section';
 import { PetRunCard, PetRunStatusTag } from './pet-run-card';
-import { PetRoutines, RoutineFields, routineDraft } from './pet-routines';
+import { PetRoutines, RoutineFields, routineDraft, routineTrigger } from './pet-routines';
 import { usePetRunFeed } from './use-pet-run-feed';
 import { usePetPlanFeed } from './use-pet-plan-feed';
 import { PetPlanCard } from './pet-plan-card';
@@ -743,8 +743,9 @@ function JobOptions({
     validBrief(message.text) &&
     selectedAbilities.length > 0 &&
     routine.name.trim().length > 0 &&
-    /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(routine.time) &&
+    routineTrigger(routine) !== null &&
     (!routine.autoRename ||
+      routine.trigger !== 'schedule' ||
       !canRename ||
       (routine.from.trim().length > 0 &&
         routine.to.trim().length > 0 &&
@@ -767,7 +768,7 @@ function JobOptions({
         name: routine.name.trim(),
         enabled: true,
         scopeItemId: target.id,
-        trigger: { type: 'schedule', freq: 'daily', interval: 1, time: routine.time },
+        trigger: routineTrigger(routine),
         conditions: [],
         actions: [
           {
@@ -776,7 +777,7 @@ function JobOptions({
             sourceItemIds: scope.sources.map(({ id }) => id),
             includeTargetText: scope.includeTargetText,
             abilities: selectedAbilities.map(({ id }) => id),
-            ...(canRename && routine.autoRename
+            ...(canRename && routine.trigger === 'schedule' && routine.autoRename
               ? { autoRename: { from: routine.from, to: routine.to } }
               : {}),
           },

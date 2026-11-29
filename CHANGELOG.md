@@ -7,6 +7,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Added
 
+- A pet routine can start when a date arrives or a property changes, not only on a schedule. The run targets the note that fired it, always waits for your review, and a rule starts at most 20 a day.
 - `nixctl pet send --max-tool-calls <count>` sets a workspace tool-call limit for one message.
 - Companion chat has a New group chat action. Choose companions and a workspace item, or create a new destination, then open the thread with its first message.
 - `nixctl pet eval --suite workflows` lists 200 scored scenarios for knowledge work, service operations, project planning, business records and workspace structure. Paid Sonnet runs can resume from a checkpoint, retry failing cases and verify that a companion waits for a scripted owner confirmation before changing anything.

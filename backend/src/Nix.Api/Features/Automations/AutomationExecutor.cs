@@ -101,11 +101,14 @@ public sealed class AutomationExecutor(
     /// <summary>The internal reason for the per-rule hourly cap; recorded as <c>throttled</c>.</summary>
     private const string HourlyCapReason = "hourly_cap";
 
+    /// <summary>The pet-run daily cap; recorded as <c>throttled</c>.</summary>
+    private const string PetDailyCapReason = "pet_runs_daily_cap";
+
     /// <summary>Runs a rule.</summary>
     public async Task<AutomationExecutionResult> ExecuteAsync(AutomationExecution execution, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(execution);
-        var evaluation = await EvaluateAsync(execution, cancellationToken).ConfigureAwait(false);
+        var evaluation = await EvaluateAsync(execution, preview: false, cancellationToken).ConfigureAwait(false);
         if (evaluation.Rule is null)
         {
             return new AutomationExecutionResult(TriggerOutcome.Skipped(evaluation.Reason!), null);
@@ -149,7 +152,7 @@ public sealed class AutomationExecutor(
 
         if (evaluation.Reason is { } skipReason)
         {
-            var status = skipReason == "throttled" ? AutomationRunStatus.Throttled : AutomationRunStatus.Skipped;
+            var status = skipReason is "throttled" or PetDailyCapReason ? AutomationRunStatus.Throttled : AutomationRunStatus.Skipped;
             var itemId = UnverifiedItemReasons.Contains(skipReason) ? null : execution.ItemId;
             var skipped = NewRun(rule, execution, status, Detail(skipReason, null, null), now, itemId);
             var recorded = await TryRecordAsync(skipped, cancellationToken).ConfigureAwait(false);
@@ -221,7 +224,7 @@ public sealed class AutomationExecutor(
     public async Task<AutomationPreview> PreviewAsync(AutomationExecution execution, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(execution);
-        var evaluation = await EvaluateAsync(execution, cancellationToken).ConfigureAwait(false);
+        var evaluation = await EvaluateAsync(execution, preview: true, cancellationToken).ConfigureAwait(false);
         if (evaluation.Context is not { } context
             || (evaluation.Reason is { } stopped && (UnverifiedItemReasons.Contains(stopped) || FailingReasons.Contains(stopped))))
         {
@@ -239,7 +242,8 @@ public sealed class AutomationExecutor(
                 NotifyAction notify => new AutomationPreviewAction(index, notify.TypeText, context.Item?.Id.Value, null,
                     RenderTitle(notify.Title, context, AutomationActionJson.MaximumNotifyTitle),
                     AutomationTitleTemplate.Render(notify.Body, context.LocalDate, context.ItemTitle, AutomationActionJson.MaximumNotifyBody)),
-                StartPetRunAction pet => new AutomationPreviewAction(index, pet.TypeText, context.Rule.ScopeItemId?.Value, null,
+                StartPetRunAction pet => new AutomationPreviewAction(index, pet.TypeText,
+                    context.Trigger is ScheduleTrigger ? context.Rule.ScopeItemId?.Value : context.Item?.Id.Value, null,
                     context.Rule.Name, pet.Brief),
                 _ => new AutomationPreviewAction(index, context.Actions[index].TypeText, null, null, null, null),
             });
@@ -272,7 +276,7 @@ public sealed class AutomationExecutor(
         return true;
     }
 
-    private async Task<Evaluation> EvaluateAsync(AutomationExecution execution, CancellationToken cancellationToken)
+    private async Task<Evaluation> EvaluateAsync(AutomationExecution execution, bool preview, CancellationToken cancellationToken)
     {
         // 1. The rule, as its owner sees it.
         var rule = await rules.GetAsync(execution.RuleId, cancellationToken).ConfigureAwait(false);
@@ -290,7 +294,12 @@ public sealed class AutomationExecutor(
         var conditions = AutomationConditionJson.ReadAll(JsonNode.Parse(rule.Conditions)).Value;
         var actions = AutomationActionJson.ReadStored(rule.Actions);
 
-        if (actions.Any(action => action is StartPetRunAction) && execution.Origin != AutomationOrigin.Schedule)
+        // A pet routine starts only from the schedule or, for an event rule, the date and property
+        // sources. A manual run is refused; a dry run writes nothing, so it may render one.
+        var petRule = actions.Any(action => action is StartPetRunAction);
+        var eventPet = petRule && trigger is not ScheduleTrigger;
+        if (petRule && !preview
+            && !(execution.Origin == AutomationOrigin.Schedule || (eventPet && execution.Origin is AutomationOrigin.Date or AutomationOrigin.Property)))
         {
             return Evaluation.Skip(rule, null, "schedule_only");
         }
@@ -383,7 +392,19 @@ public sealed class AutomationExecutor(
             context = context with { Item = item, ItemTitle = ItemProperties.ReadTitle(item.Properties) };
         }
 
-        if (item is null && (!context.Conditions.IsEmpty || actions.Any(UsesTriggeringItem)))
+        if (eventPet && item is not null && item.Type != "note")
+        {
+            return Evaluation.Skip(rule, context, "pet_run.target_not_note");
+        }
+
+        // A note withheld from pets is refused by the run service; skip it here so a teammate's edits
+        // to it cannot fail the rule's runs, trip its failure bound or use up its daily pet cap.
+        if (eventPet && item is not null && ItemSettings.Read(item.Settings).WithholdFromPets)
+        {
+            return Evaluation.Skip(rule, context, "pet_run.target_withheld");
+        }
+
+        if (item is null && (!context.Conditions.IsEmpty || eventPet || actions.Any(UsesTriggeringItem)))
         {
             return Evaluation.Skip(rule, context, "item_required");
         }
@@ -451,6 +472,13 @@ public sealed class AutomationExecutor(
             return Evaluation.Skip(rule, context, HourlyCapReason);
         }
 
+        if (petRule
+            && await runs.CountWorkingRunsSinceAsync(rule.TenantId, rule.Id, now.AddHours(-24), cancellationToken).ConfigureAwait(false)
+                >= AutomationGuards.PetRunsPerRuleDaily)
+        {
+            return Evaluation.Skip(rule, context, PetDailyCapReason);
+        }
+
         return new Evaluation(rule, context, null);
     }
 
@@ -464,7 +492,7 @@ public sealed class AutomationExecutor(
                 SetPropertyAction set => await SetPropertyAsync(context, set, cancellationToken).ConfigureAwait(false),
                 CreateItemAction create => await CreateItemAsync(context, create, cancellationToken).ConfigureAwait(false),
                 NotifyAction notify => await NotifyAsync(context, notify, runId, index, cancellationToken).ConfigureAwait(false),
-                StartPetRunAction => await StartPetAsync(context.Rule, cancellationToken).ConfigureAwait(false),
+                StartPetRunAction => await StartPetAsync(context, cancellationToken).ConfigureAwait(false),
                 _ => ActionStep.Failed("action.unavailable"),
             };
             if (step.FailureCode is { } code)
@@ -478,10 +506,12 @@ public sealed class AutomationExecutor(
         return new ActionsResult(changed, null);
     }
 
-    private async Task<ActionStep> StartPetAsync(AutomationRule rule, CancellationToken cancellationToken)
+    private async Task<ActionStep> StartPetAsync(ExecutionContext context, CancellationToken cancellationToken)
     {
+        var rule = context.Rule;
+        var target = context.Trigger is ScheduleTrigger ? null : context.Item?.Id;
         var result = await dispatcher.SendAsync<StartPetRoutine, PetRunResponse>(
-            new StartPetRoutine(new PetRoutineBinding(rule.Id, rule.Revision)), cancellationToken).ConfigureAwait(false);
+            new StartPetRoutine(new PetRoutineBinding(rule.Id, rule.Revision), target), cancellationToken).ConfigureAwait(false);
         return result.IsSuccess ? ActionStep.Done : ActionStep.Failed(result.Error.Code);
     }
 

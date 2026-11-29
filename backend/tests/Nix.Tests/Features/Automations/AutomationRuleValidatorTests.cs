@@ -179,8 +179,21 @@ public sealed class AutomationRuleValidatorTests
         const string PetAction = """[{"type":"start_pet_run","brief":"Prepare the next shift"}]""";
 
         Assert.Equal(AutomationErrors.InvalidCode, AutomationRuleValidator.Validate(Input(Schedule, PetAction)).Error.Code);
-        Assert.Equal(AutomationErrors.InvalidCode, AutomationRuleValidator.Validate(Input(
-            """{"type":"property_changed","key":"status"}""", PetAction, scope: Scope)).Error.Code);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"property_changed","key":"status"}""")]
+    [InlineData("""{"type":"date_arrives","key":"due","offsetMinutes":-30}""")]
+    public void An_event_pet_routine_may_be_workspace_wide_or_scoped_but_never_auto_renames(string trigger)
+    {
+        const string PetAction = """[{"type":"start_pet_run","brief":"Prepare"}]""";
+        const string Renaming = """[{"type":"start_pet_run","brief":"Prepare","abilities":["task.rename"],"autoRename":{"from":"A","to":"B"}}]""";
+        const string TwoActions = """[{"type":"start_pet_run","brief":"Prepare"},{"type":"notify","title":"Hi"}]""";
+
+        Assert.True(AutomationRuleValidator.Validate(Input(trigger, PetAction)).IsSuccess);
+        Assert.True(AutomationRuleValidator.Validate(Input(trigger, PetAction, scope: Scope)).IsSuccess);
+        Assert.Equal(AutomationErrors.InvalidCode, AutomationRuleValidator.Validate(Input(trigger, Renaming)).Error.Code);
+        Assert.Equal(AutomationErrors.InvalidCode, AutomationRuleValidator.Validate(Input(trigger, TwoActions)).Error.Code);
     }
 
     [Theory]

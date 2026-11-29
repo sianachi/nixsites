@@ -1042,6 +1042,121 @@ public sealed class AutomationIntegrationTests(NixPostgresFixture fixture) : IAs
     internal static AutomationRuleInput Input(string name, string trigger, string actions, string? conditions = null, Guid? scopeItemId = null, bool enabled = true) =>
         new(name, enabled, scopeItemId, JsonNode.Parse(trigger)!.AsObject(), conditions is null ? null : JsonNode.Parse(conditions)!.AsArray(), JsonNode.Parse(actions)!.AsArray());
 
+    private const string PetOnStatus = """[{"type":"start_pet_run","brief":"Prepare"}]""";
+
+    // Saving a pet routine needs a verified browser session, which this harness has none of, so
+    // the rule is saved as a notify and its action swapped in the table.
+    private async Task<Guid> CreatePetRuleAsync(string trigger, string actions, Guid? scopeItemId = null)
+    {
+        var ruleId = await CreateRuleAsync(Alpha, "Pet", trigger, """[{"type":"notify","title":"x"}]""", scopeItemId);
+        await ExecuteAsMigratorAsync($"UPDATE automation_rule SET actions = '{actions}' WHERE id = '{ruleId}'");
+        return ruleId;
+    }
+
+    // The harness has no pet service (no token signer), so a run that reaches the handler cannot be
+    // observed here; these cover every refusal before it.
+    [Fact]
+    public async Task An_event_pet_routine_skips_an_item_that_is_not_a_note()
+    {
+        var task = await CreateItemAsync(Alpha, "A task", null);
+        var ruleId = await CreatePetRuleAsync("""{"type":"property_changed","key":"status"}""", PetOnStatus);
+        await SetAsync(Alpha, task, """{"status":"a"}""");
+        await DispatchAllAsync();
+
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND item_id = '{task}' AND status = 'skipped' AND detail ->> 'reason' = 'pet_run.target_not_note'"));
+    }
+
+    [Fact]
+    public async Task An_event_pet_routine_skips_a_note_withheld_from_pets_without_failing()
+    {
+        var note = await CreateItemAsync(Alpha, "Private", null, type: "note");
+        await ExecuteAsMigratorAsync($"UPDATE item SET settings = '{{\"withholdFromPets\":true}}'::jsonb WHERE id = '{note}'");
+        var ruleId = await CreatePetRuleAsync("""{"type":"property_changed","key":"status"}""", PetOnStatus);
+        await SetAsync(Alpha, note, """{"status":"a"}""");
+        await DispatchAllAsync();
+
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND status = 'skipped' AND detail ->> 'reason' = 'pet_run.target_withheld'"));
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND status = 'failed'"));
+    }
+
+    [Fact]
+    public async Task A_dry_run_of_an_event_pet_routine_targets_the_triggering_note()
+    {
+        var scope = await CreateItemAsync(Alpha, "Scope", null, type: "note");
+        var note = await CreateItemAsync(Alpha, "Fired it", null, scope, type: "note");
+        var ruleId = await CreatePetRuleAsync("""{"type":"property_changed","key":"status"}""", PetOnStatus, scope);
+
+        var work = await fixture.Application.BeginUnitOfWorkAsync(Alpha, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var test = await work.Resolve<NixDispatcher>().SendAsync<TestAutomation, AutomationTestResponse>(new(ruleId, note), Cancellation);
+            Assert.True(test.IsSuccess);
+            Assert.Equal("start_pet_run", test.Value.Actions[0].Type);
+            Assert.Equal(note, test.Value.Actions[0].ItemId);
+        }
+    }
+
+    [Fact]
+    public async Task A_pet_routine_may_be_scoped_to_a_container_on_an_event_but_not_on_a_schedule()
+    {
+        var container = await CreateItemAsync(Alpha, "Folder", null, type: "folder");
+        var work = await fixture.Application.BeginUnitOfWorkAsync(Alpha, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var dispatcher = work.Resolve<NixDispatcher>();
+            var owner = typeof(CreateAutomation).GetProperty("VerifiedBrowserOwner", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            async Task<Result<AutomationRuleResponse>> Save(string trigger)
+            {
+                var command = new CreateAutomation(Alpha.WorkspaceId!.Value, Input("Pet", trigger, PetOnStatus, scopeItemId: container));
+                owner.SetValue(command, true);
+                return await dispatcher.SendAsync<CreateAutomation, AutomationRuleResponse>(command, Cancellation);
+            }
+
+            Assert.True((await Save("""{"type":"property_changed","key":"status"}""")).IsSuccess);
+            var schedule = await Save("""{"type":"schedule","freq":"daily","interval":1,"time":"09:00"}""");
+            Assert.True(schedule.IsFailure);
+            Assert.Equal(AutomationErrors.InvalidCode, schedule.Error.Code);
+        }
+    }
+
+    [Fact]
+    public async Task An_event_pet_routine_ignores_changes_outside_its_scope_and_a_manual_run_is_refused()
+    {
+        var scope = await CreateItemAsync(Alpha, "Scope", null, type: "note");
+        var outside = await CreateItemAsync(Alpha, "Outside", null, type: "note");
+        var ruleId = await CreatePetRuleAsync("""{"type":"property_changed","key":"status"}""", PetOnStatus, scope);
+        await SetAsync(Alpha, outside, """{"status":"a"}""");
+        await DispatchAllAsync();
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}'")); // a change outside the scope never enqueues
+
+        var work = await fixture.Application.BeginUnitOfWorkAsync(Alpha, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var manual = await work.Resolve<NixDispatcher>().SendAsync<RunAutomation, AutomationRunResponse>(new(ruleId, scope), Cancellation);
+            Assert.True(manual.IsSuccess);
+            await work.CommitAsync(Cancellation);
+        }
+
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND status = 'skipped' AND detail ->> 'reason' = 'schedule_only'"));
+    }
+
+    [Fact]
+    public async Task A_pet_routine_stops_at_twenty_runs_a_day()
+    {
+        var note = await CreateItemAsync(Alpha, "Notes", null, type: "note");
+        var ruleId = await CreatePetRuleAsync("""{"type":"property_changed","key":"status"}""", PetOnStatus);
+        await ExecuteAsMigratorAsync($"""
+            INSERT INTO automation_run (id, tenant_id, rule_id, owner_principal_id, workspace_id, item_id, trigger_key, origin, depth, status, created_at)
+            SELECT gen_random_uuid(), '{TestTenants.Alpha}', '{ruleId}', '{TestTenants.AlphaPrincipal}', '{TestTenants.AlphaWorkspace}',
+                   NULL, 'bulk:' || n, 'property', 0, 'succeeded', now() - interval '5 hours'
+              FROM generate_series(1, 20) n;
+            """);
+        await SetAsync(Alpha, note, """{"status":"a"}""");
+        await DispatchAllAsync();
+
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND status = 'throttled' AND detail ->> 'reason' = 'pet_runs_daily_cap'"));
+    }
+
     private async Task<Guid> CreateRuleAsync(NixSessionContext context, string name, string trigger, string actions, Guid? scopeItemId = null)
     {
         var work = await fixture.Application.BeginUnitOfWorkAsync(context, Cancellation);
@@ -1080,13 +1195,13 @@ public sealed class AutomationIntegrationTests(NixPostgresFixture fixture) : IAs
         }
     }
 
-    private async Task<Guid> CreateItemAsync(NixSessionContext context, string title, JsonObject? properties, Guid? parent = null)
+    private async Task<Guid> CreateItemAsync(NixSessionContext context, string title, JsonObject? properties, Guid? parent = null, string type = "task")
     {
         var work = await fixture.Application.BeginUnitOfWorkAsync(context, Cancellation);
         await using (work.ConfigureAwait(false))
         {
             var created = await work.Resolve<NixDispatcher>().SendAsync<CreateItem, Item>(
-                new CreateItem(context.WorkspaceId!.Value, "task", title, parent is { } id ? ItemId.From(id) : null, properties), Cancellation);
+                new CreateItem(context.WorkspaceId!.Value, type, title, parent is { } id ? ItemId.From(id) : null, properties), Cancellation);
             Assert.True(created.IsSuccess, created.IsSuccess ? "" : created.Error.Message);
             await work.CommitAsync(Cancellation);
             return created.Value.Id.Value;

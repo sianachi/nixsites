@@ -1149,3 +1149,51 @@ it('saves a named routine with an exact task rename, then pauses that same rule'
     body: { expectedRevision: 1, rule: { ...rule, enabled: false } },
   });
 }, 30_000);
+
+it('saves a routine that runs when a date arrives and offers no automatic rename there', async () => {
+  const calls = showTask(null);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  const dialog = within(await screen.findByRole('dialog'));
+  const work = within(await dialog.findByRole('region', { name: 'Pet work' }));
+  await user.click(await dialog.findByRole('textbox', { name: 'Message Owl' }));
+  await user.paste('Prepare for the meeting.');
+  await user.click(work.getByText('Job options'));
+  await user.click(await work.findByRole('checkbox', { name: 'Schedule this job daily' }));
+  await user.click(work.getByRole('checkbox', { name: rename.name }));
+  await user.type(work.getByRole('textbox', { name: 'Routine name' }), 'Meeting prep');
+  expect(
+    work.getByRole('checkbox', { name: 'Allow this exact title change without review' }),
+  ).toBeVisible();
+
+  await user.selectOptions(work.getByRole('combobox', { name: 'Run' }), 'date_arrives');
+  expect(
+    work.queryByRole('checkbox', { name: 'Allow this exact title change without review' }),
+  ).toBeNull();
+  expect(work.getByRole('button', { name: 'Save routine' })).toBeDisabled();
+  await user.type(work.getByRole('textbox', { name: 'Date property' }), 'start');
+  await user.clear(work.getByRole('spinbutton', { name: 'Minutes before' }));
+  await user.type(work.getByRole('spinbutton', { name: 'Minutes before' }), '30');
+  await user.click(work.getByRole('button', { name: 'Save routine' }));
+  expect(await work.findByText('Saved routine “Meeting prep”.')).toBeVisible();
+
+  expect(calls[0]).toEqual({
+    path: routinesRoute,
+    body: {
+      name: 'Meeting prep',
+      enabled: true,
+      scopeItemId: task.id,
+      trigger: { type: 'date_arrives', key: 'start', offsetMinutes: -30 },
+      conditions: [],
+      actions: [
+        {
+          type: 'start_pet_run',
+          brief: 'Prepare for the meeting.',
+          sourceItemIds: [],
+          includeTargetText: false,
+          abilities: ['task.rename'],
+        },
+      ],
+    },
+  });
+}, 30_000);
