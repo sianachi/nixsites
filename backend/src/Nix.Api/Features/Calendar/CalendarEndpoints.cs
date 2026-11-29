@@ -86,6 +86,24 @@ internal static class CalendarEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        workspaces.MapGet("/{workspaceId:guid}/calendar/free-slots", FindFreeSlotsEndpoint.Handle)
+            .WithName("GetWorkspaceFreeSlots")
+            .WithSummary("The earliest free working time in a workspace's calendar")
+            .WithDescription(
+                "Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, "
+                + "between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday "
+                + "to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00) in the "
+                + "caller's own time zone from their preferences (UTC when unset). Built on the "
+                + "workspace calendar read, so the same permission and lock rules and entry ceiling "
+                + "apply; 'entriesTruncated' says when busy time may be missing. Only timed entries "
+                + "block: an entry without an end lasts an hour, and all-day entries do not block. "
+                + "Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. "
+                + "Slots start no earlier than the next half hour and are given as RFC 9557 "
+                + "timestamps, the form items store.")
+            .Produces<FreeSlotResults>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return endpoints;
     }
 

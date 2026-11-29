@@ -1,0 +1,54 @@
+{
+  "note": "Replayed through Core (FreeSlotFinderTests) and the calendar view (schedule-slot.test.ts). Times are wall clock; 'zone' is the owner's, a busy entry may name its own. 'expected' is the first slots, earliest first; the view checks the first only. Working hours 09:00-17:00, Monday to Friday, 60 minutes unless 'durationMinutes' says otherwise.",
+  "cases": [
+    {
+      "name": "a meeting, an entry without an end, and an all-day entry that does not block",
+      "zone": "Europe/London",
+      "now": "2026-10-01T08:10",
+      "durationMinutes": 60,
+      "from": "2026-10-01",
+      "to": "2026-10-09",
+      "busy": [
+        { "start": "2026-10-01T09:00", "end": "2026-10-01T10:30" },
+        { "start": "2026-10-01T11:00" }
+      ],
+      "allDay": ["2026-10-01"],
+      "expected": [
+        { "start": "2026-10-01T12:00", "end": "2026-10-01T13:00" },
+        { "start": "2026-10-01T13:00", "end": "2026-10-01T14:00" },
+        { "start": "2026-10-01T14:00", "end": "2026-10-01T15:00" }
+      ]
+    },
+    {
+      "name": "friday late afternoon skips the weekend",
+      "zone": "Europe/London",
+      "now": "2026-10-02T16:10",
+      "durationMinutes": 60,
+      "from": "2026-10-02",
+      "to": "2026-10-09",
+      "busy": [{ "start": "2026-10-05T09:00", "end": "2026-10-05T09:30" }],
+      "allDay": [],
+      "expected": [
+        { "start": "2026-10-05T09:30", "end": "2026-10-05T10:30" },
+        { "start": "2026-10-05T10:30", "end": "2026-10-05T11:30" }
+      ]
+    },
+    {
+      "name": "a busy entry written in another zone blocks the owner's morning",
+      "zone": "America/New_York",
+      "now": "2026-11-02T08:00",
+      "durationMinutes": 30,
+      "from": "2026-11-02",
+      "to": "2026-11-06",
+      "busy": [
+        { "start": "2026-11-02T14:00", "end": "2026-11-02T15:00", "zone": "Europe/London" },
+        { "start": "2026-11-02T10:00", "end": "2026-11-02T10:30" }
+      ],
+      "allDay": [],
+      "expected": [
+        { "start": "2026-11-02T10:30", "end": "2026-11-02T11:00" },
+        { "start": "2026-11-02T11:00", "end": "2026-11-02T11:30" }
+      ]
+    }
+  ]
+}

@@ -42,6 +42,7 @@ export function hasWorkspaceResult(run: ActionRun): boolean {
     'RunWorkspaceQuery',
     'AggregateWorkspaceQuery',
     'GetWorkspaceCalendar',
+    'GetWorkspaceFreeSlots',
     'RunItemChart',
     // A rule is owner-scoped and confineActionRun pins its workspace; the pet must read ids and run reasons.
     'ListAutomations',
