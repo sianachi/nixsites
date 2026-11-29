@@ -353,6 +353,7 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<ICommandHandler<Nix.Features.Automations.DeleteAutomation, bool>, Nix.Features.Automations.DeleteAutomationHandler>();
         services.AddScoped<ICommandHandler<Nix.Features.Automations.ListAutomationRuns, Nix.Features.Automations.AutomationRunsPageResponse>, Nix.Features.Automations.ListAutomationRunsHandler>();
         services.AddScoped<ICommandHandler<Nix.Features.Automations.RunAutomation, Nix.Features.Automations.AutomationRunResponse>, Nix.Features.Automations.RunAutomationHandler>();
+        services.AddScoped<ICommandHandler<Nix.Features.Automations.RunPetFollowUps, bool>, Nix.Features.Automations.RunPetFollowUpsHandler>();
         services.AddScoped<ICommandHandler<Nix.Features.Automations.TestAutomation, Nix.Features.Automations.AutomationTestResponse>, Nix.Features.Automations.TestAutomationHandler>();
 
         // Two-way calendar sync (ADR-0052, lane D2): the owner-private store, the planned and

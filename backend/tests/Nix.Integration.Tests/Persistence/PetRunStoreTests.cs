@@ -10,8 +10,11 @@ using Nix.Domain.Identity;
 using Nix.Domain.Items;
 using Nix.Domain.Pets;
 using Nix.Domain.Tenancy;
+using Nix.Features.Automations;
 using Nix.Features.Items;
+using Nix.Features.PetRuns;
 using Nix.Features.Pets;
+using Nix.Features.Properties;
 using Nix.Integration.Tests.Harness;
 using Nix.Messaging;
 
@@ -554,7 +557,7 @@ public sealed partial class PetRunStoreTests(NixPostgresFixture fixture) : IAsyn
         });
     }
 
-    private SiteHttpHost CreatePetHost(HttpMessageHandler? planner = null, HttpMessageHandler? browser = null, HttpMessageHandler? noteBody = null) =>
+    private SiteHttpHost CreatePetHost(HttpMessageHandler? planner = null, HttpMessageHandler? browser = null, HttpMessageHandler? noteBody = null, bool scheduling = false) =>
         SiteHttpHost.Create(fixture, new Dictionary<string, string?>
         {
             ["Nix:Bff:PublicOrigin"] = PetOrigin,
@@ -564,6 +567,7 @@ public sealed partial class PetRunStoreTests(NixPostgresFixture fixture) : IAsyn
             ["Nix:PetBrowser:Url"] = "https://browser-worker.test/",
             ["Nix:PetBrowser:InternalSecret"] = SiteHttpHost.InternalSecret,
             ["Nix:Workers:Families:0"] = planner is null ? "notify" : "pet",
+            ["Nix:Scheduling:Enabled"] = scheduling ? "true" : "false",
         }, services =>
         {
             services.AddSingleton(PetTestKeys.Protector);
@@ -650,6 +654,120 @@ public sealed partial class PetRunStoreTests(NixPostgresFixture fixture) : IAsyn
                 }),
             });
         }
+    }
+
+    private const string PetThenSet = """
+        [{"type":"start_pet_run","brief":"Prepare","abilities":["task.rename"]},{"type":"set_property","target":"triggering_item","key":"reviewed","value":"yes"}]
+        """;
+
+    // A pet routine on a property change, fired by a real write; the host's scheduler starts the run.
+    // The rule is saved as a notify and its actions swapped, as saving a pet routine needs a verified browser.
+    private async Task<string> StartRoutineRunAsync(SiteHttpHost host, string browser, ItemId note)
+    {
+        await using (var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation))
+        {
+            var dispatcher = work.Resolve<NixDispatcher>();
+            var rule = await dispatcher.SendAsync<CreateAutomation, AutomationRuleResponse>(new(AlphaWorkspace,
+                AutomationIntegrationTests.Input("Pet", """{"type":"property_changed","key":"status"}""", """[{"type":"notify","title":"x"}]""")), Cancellation);
+            Assert.True(rule.IsSuccess);
+            var written = await dispatcher.SendAsync<SetItemProperties, Item>(new(note, """{"status":"a"}"""), Cancellation);
+            Assert.True(written.IsSuccess);
+            await work.CommitAsync(Cancellation);
+            await MigratorSqlAsync($"UPDATE automation_rule SET actions = '{PetThenSet}'::jsonb WHERE id = '{rule.Value.Id}'");
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        while (true)
+        {
+            // A property change fires at the next minute's start; pull it forward.
+            await MigratorSqlAsync("UPDATE scheduled_trigger SET fire_at = now() - interval '1 second' WHERE status = 'pending'");
+            using var response = await host.SendAsync(HttpMethod.Get, $"/api/v1/items/{note.Value:D}/pet-runs", browser);
+            response.EnsureSuccessStatusCode();
+            using var list = await SiteHttpHost.JsonAsync(response);
+            foreach (var run in list.RootElement.GetProperty("runs").EnumerateArray())
+            {
+                return $"/api/v1/items/{note.Value:D}/pet-runs/{run.GetProperty("id").GetGuid():D}";
+            }
+            await Task.Delay(TimeSpan.FromMilliseconds(200), timeout.Token);
+        }
+    }
+
+    private async Task MigratorSqlAsync(string sql)
+    {
+        await using var connection = await fixture.OpenMigratorConnectionAsync();
+        await RawSql.ExecuteAsync(connection, null, sql);
+    }
+
+    private async Task<IReadOnlyList<string>> FollowUpRunsAsync()
+    {
+        await using var connection = await fixture.OpenMigratorConnectionAsync();
+        return await RawSql.TextListAsync(connection, "SELECT status || '|' || depth FROM automation_run WHERE origin = 'pet_run'");
+    }
+
+    private async Task<string?> ReviewedAsync(ItemId note)
+    {
+        await using var connection = await fixture.OpenMigratorConnectionAsync();
+        return await RawSql.TextAsync(connection, null, $"SELECT (properties -> 'reviewed')::text FROM item WHERE id = '{note.Value}'");
+    }
+
+    [Fact]
+    public async Task A_completed_routine_run_runs_its_follow_ups_once_after_the_pet_finishes()
+    {
+        var (note, _) = await CreateNoteWithPetAsync();
+        using var planner = new CompletingPlanner();
+        await using var host = CreatePetHost(planner, scheduling: true);
+        var browser = await SignInAsync(host);
+        var route = await StartRoutineRunAsync(host, browser, note);
+
+        await WaitForRunAsync(host, browser, route, "completed");
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        while ((await FollowUpRunsAsync()).Count == 0)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), timeout.Token);
+        }
+        Assert.Equal(["succeeded|0"], await FollowUpRunsAsync()); // the rule fired at depth 0
+        Assert.Equal("\"yes\"", await ReviewedAsync(note));
+    }
+
+    [Fact]
+    public async Task A_failed_routine_run_runs_no_follow_ups()
+    {
+        var (note, _) = await CreateNoteWithPetAsync();
+        using var planner = new RefusedStepPlanner(false, note.Value);
+        await using var host = CreatePetHost(planner, scheduling: true);
+        var browser = await SignInAsync(host);
+        var route = await StartRoutineRunAsync(host, browser, note);
+
+        await WaitForRunAsync(host, browser, route, "failed");
+        await Task.Delay(TimeSpan.FromSeconds(1), Cancellation);
+
+        Assert.Empty(await FollowUpRunsAsync());
+        Assert.Null(await ReviewedAsync(note));
+    }
+
+    [Fact]
+    public async Task A_routine_run_waiting_for_approval_has_run_no_follow_ups_yet()
+    {
+        var (note, _) = await CreateNoteWithPetAsync();
+        using var planner = new RenameAndCommentPlanner();
+        await using var host = CreatePetHost(planner, scheduling: true);
+        var browser = await SignInAsync(host);
+        var route = await StartRoutineRunAsync(host, browser, note);
+
+        await WaitForRunAsync(host, browser, route, "waiting_for_approval");
+        await Task.Delay(TimeSpan.FromSeconds(1), Cancellation);
+
+        Assert.Empty(await FollowUpRunsAsync()); // the start returned, and its follow-ups wait for the finish
+        Assert.Null(await ReviewedAsync(note));
+    }
+
+    private sealed class CompletingPlanner : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(PlanningResult("""{"kind":"complete","text":"Done."}"""));
     }
 
     private sealed class RefusedStepPlanner(bool invalidPreview, Guid noteId) : HttpMessageHandler

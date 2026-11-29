@@ -451,6 +451,29 @@ public sealed class RunAutomationHandler(AutomationRuleSupport support, Automati
     }
 }
 
+/// <summary>A pet run a rule started has finished: run the rule's actions that follow its start_pet_run.</summary>
+/// <param name="RuleId">The rule.</param>
+/// <param name="Revision">The revision that started the run.</param>
+/// <param name="Depth">The causation depth the rule fired at.</param>
+/// <param name="RunId">The pet run.</param>
+/// <param name="ItemId">The item the run was about.</param>
+public sealed record RunPetFollowUps(Guid RuleId, long Revision, int Depth, Guid RunId, Guid ItemId) : ICommand<bool>;
+
+/// <summary>Runs those follow-ups once per pet run (the run's id is the dedupe key) as a run with its own origin.</summary>
+public sealed class RunPetFollowUpsHandler(AutomationExecutor executor) : ICommandHandler<RunPetFollowUps, bool>
+{
+    /// <inheritdoc />
+    public async ValueTask<Result<bool>> HandleAsync(RunPetFollowUps command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var key = new AutomationKey(AutomationKeyKind.Manual, Guid.Empty, null, command.ItemId, null, command.Depth);
+        var result = await executor.ExecuteAsync(
+            new AutomationExecution(command.RuleId, AutomationOrigin.PetRun, $"pet-run:{command.RunId:N}", command.ItemId, command.Depth, key, command.Revision),
+            cancellationToken).ConfigureAwait(false);
+        return Result.Success(result.RunId is not null);
+    }
+}
+
 /// <summary>Dry-runs one of the caller's rules: verifies and renders, writes nothing.</summary>
 public sealed class TestAutomationHandler(AutomationRuleSupport support, AutomationExecutor executor)
     : ICommandHandler<TestAutomation, AutomationTestResponse>

@@ -25,6 +25,7 @@ import {
   PetRoutines,
   RoutineFields,
   routineDraft,
+  routineFollowUps,
   routinePresets,
   routineTrigger,
 } from './pet-routines';
@@ -787,6 +788,7 @@ function JobOptions({
               ? { autoRename: { from: routine.from, to: routine.to } }
               : {}),
           },
+          ...routineFollowUps(routine, target.id),
         ],
       });
       await client.execute(automations.create(workspaceId, rule));

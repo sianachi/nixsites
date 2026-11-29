@@ -227,7 +227,7 @@ public sealed class AutomationRunStore(NixDbContext database) : IAutomationRunSt
             .AsNoTracking()
             .SingleOrDefaultAsync(run => run.TenantId == tenantId && run.Id == runId, cancellationToken);
 
-    public async Task<int> CountWorkingRunsSinceAsync(TenantId tenantId, Guid ruleId, DateTimeOffset since, CancellationToken cancellationToken)
+    public async Task<int> CountWorkingRunsSinceAsync(TenantId tenantId, Guid ruleId, DateTimeOffset since, CancellationToken cancellationToken, bool petStartsOnly = false)
     {
         // Literal statuses, stated exactly as ix_automation_run_rule_working's predicate states
         // them, so the planner can prove the partial index applies; capped one past the bound,
@@ -240,6 +240,7 @@ public sealed class AutomationRunStore(NixDbContext database) : IAutomationRunSt
                        AND run.rule_id = {ruleId}
                        AND run.created_at >= {since}
                        AND run.status IN ('succeeded', 'noop', 'failed')
+                       AND ({petStartsOnly} = false OR run.origin <> 'pet_run')
                      LIMIT {AutomationGuards.PerRuleHourly + 1}) working
             """).ToListAsync(cancellationToken).ConfigureAwait(false);
         return rows.Count == 0 ? 0 : rows[0];

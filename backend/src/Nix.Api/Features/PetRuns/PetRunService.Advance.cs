@@ -8,6 +8,7 @@ using Nix.Domain.Identity;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Domain.Tenancy;
+using Nix.Features.Automations;
 using Nix.Features.Items;
 using Nix.Features.Pets;
 using Nix.Workers;
@@ -546,7 +547,7 @@ internal sealed partial class PetRunService
         {
             state = state with { Failure = RunFailure("planning", new NixError("pet_runs.plan_unavailable", "The pet could not continue this job.")) };
         }
-        var saved = await StopAsync(current.Run, status == "failed" ? state : FinishRevisionTurn(state with { Failure = null }), status, cancellationToken)
+        var saved = await StopAsync(current.Run, status == "failed" ? state : FinishRevisionTurn(state with { Failure = null }), status, cancellationToken, finished: true)
             .ConfigureAwait(false);
         return new IsolatedOutcome<bool>(saved, saved);
     }
@@ -739,7 +740,7 @@ internal sealed partial class PetRunService
             : Task.FromResult(Result.Failure<string>(new NixError("pet_runs.not_reversible", "This action cannot be undone.")));
     }
 
-    private async Task<bool> StopAsync(PetRunRecord run, PetRunCheckpoint state, string status, CancellationToken cancellationToken)
+    private async Task<bool> StopAsync(PetRunRecord run, PetRunCheckpoint state, string status, CancellationToken cancellationToken, bool finished = false)
     {
         var next = Next(run, state with { ActiveJobId = null }, status);
         if (!await runs.UpdateAsync(next, run.Revision, cancellationToken).ConfigureAwait(false))
@@ -749,6 +750,13 @@ internal sealed partial class PetRunService
         if (status is "waiting_for_input" or "waiting_for_approval")
         {
             await PetRunDecisionNotices.CreateAsync(notifications, next, state, cancellationToken).ConfigureAwait(false);
+        }
+        else if (finished && status == "completed" && state.Routine is { } routine && run.ItemId is { } anchor)
+        {
+            // Only the pet's own finish runs the rule's follow-ups: not failed, cancelled or waiting, and not an
+            // undo that returns a run to completed. shortcut: a plan run finishing elsewhere runs none, add a call there if routines use plans.
+            await dispatcher.SendAsync<RunPetFollowUps, bool>(
+                new RunPetFollowUps(routine.RuleId, routine.Revision, routine.Depth, run.Id, anchor.Value), cancellationToken).ConfigureAwait(false);
         }
         return true;
     }
