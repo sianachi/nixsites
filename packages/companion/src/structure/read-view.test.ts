@@ -177,6 +177,27 @@ describe('pet view result evidence', () => {
     expect(fake.paginate).not.toHaveBeenCalled();
   });
 
+  it('applies the spreadsheet saved filter to the Core child read', async () => {
+    const fake = setup({ kind: 'sheet', groupBy: null, groupOrder: [], aggregates: [] });
+    const result = await readView(
+      fake.ports,
+      workspaceId,
+      itemId,
+      '{"viewId":"work"}',
+      fake.signal,
+    );
+    expect(fake.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: 'workspaceQuery.run',
+        body: expect.objectContaining({
+          filters: [{ property: 'status', operator: 'equals', value: 'Ready', any: null }],
+        }) as unknown,
+      }),
+      { signal: fake.signal },
+    );
+    expect(result).toMatchObject({ source: 'workspace_query', appliedViewRules: true });
+  });
+
   it('runs a saved query on the reader day, scopes model rows, and never exposes a global count', async () => {
     const fake = setup({ kind: 'query' });
     const original = fake.query.getMockImplementation() as
@@ -245,6 +266,27 @@ describe('pet view result evidence', () => {
     expect(result.limits.join(' ')).toContain('does not apply');
     expect(fake.execute).not.toHaveBeenCalled();
   });
+
+  it.each([1, 2])(
+    'withholds opaque chart evidence if protection check %s finds a withheld item',
+    async (blockedCheck) => {
+      const fake = setup({ kind: 'chart' });
+      let checks = 0;
+      let chartReads = 0;
+      const query: ((endpoint: { operation: string }) => unknown) | undefined =
+        fake.query.getMockImplementation();
+      fake.query.mockImplementation((endpoint: { operation: string }) => {
+        if (endpoint.operation === 'items.getWorkspacePetProtection')
+          return Promise.resolve({ hasProtectedItems: ++checks === blockedCheck });
+        if (endpoint.operation === 'chart.run') chartReads++;
+        return query?.(endpoint);
+      });
+      await expect(
+        readView(fake.ports, workspaceId, itemId, '{"viewId":"work"}', fake.signal),
+      ).rejects.toThrow('could not verify that this chart excludes withheld items');
+      expect(chartReads).toBe(blockedCheck - 1);
+    },
+  );
 
   it('caps split series and aligned cells even if a future Core sends a larger chart', async () => {
     const fake = setup({ kind: 'chart', filters: [] });

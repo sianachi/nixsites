@@ -74,6 +74,9 @@ importers:
       '@nix/markdown':
         specifier: workspace:*
         version: link:../../packages/markdown
+      '@nix/sheet':
+        specifier: workspace:*
+        version: link:../../packages/sheet
       '@nix/structure-spec':
         specifier: workspace:*
         version: link:../../packages/structure-spec

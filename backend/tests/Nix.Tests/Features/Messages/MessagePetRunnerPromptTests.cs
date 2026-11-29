@@ -113,6 +113,58 @@ public sealed class MessagePetRunnerPromptTests
     private static async Task<string> Build(Tree tree, Item message) =>
         await TryBuild(tree, message) ?? throw new InvalidOperationException("The prompt was refused.");
 
+    [Fact]
+    public async Task A_message_with_long_JSON_escapes_still_fits_the_companion_send_limit()
+    {
+        var message = Message(1, null, "Please check these notes " + string.Concat(Enumerable.Repeat("\U0001D11E", 750)));
+        var prompt = await Build(new Tree(message), message);
+
+        Assert.InRange(prompt.Length, 1, 8000);
+        var addressed = Assert.Single(prompt.Split('\n'), value => value.StartsWith('{'));
+        using var line = JsonDocument.Parse(addressed);
+        Assert.StartsWith("Please check these notes ", line.RootElement.GetProperty("text").GetString(), StringComparison.Ordinal);
+        Assert.True(line.RootElement.GetProperty("truncated").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_long_question_keeps_its_last_instruction_with_routing_memory_and_workspace_context()
+    {
+        var parent = Plain(100, "note", """{"title":"Project review"}""");
+        var root = Message(1, parent, new string('a', 1500));
+        var question = new string('b', 4500) + " END OF REQUEST";
+        var message = Message(2, root, question);
+        var names = Enumerable.Range(1, 100).Select(i => $"Recipient {i} in the planning group").ToList();
+        var prompt = await MessagePetRunner.BuildPrompt(new Tree(parent, root, message), new OpenLocks(),
+            (under, _, _) => Task.FromResult<IReadOnlyList<NotePassage>>([new(under.Id, "Review", "Schedule", 0, new string('c', 800))]),
+            message, CancellationToken.None, names, offerMemory: true);
+
+        Assert.NotNull(prompt);
+        Assert.InRange(prompt.Length, 1, 8000);
+        Assert.Contains(question, prompt, StringComparison.Ordinal);
+        Assert.Contains(names[0], prompt, StringComparison.Ordinal);
+        Assert.Contains("Remember: <the fact>", prompt, StringComparison.Ordinal);
+        foreach (var line in prompt.Split('\n').Where(value => value.StartsWith('{')))
+        {
+            using var json = JsonDocument.Parse(line);
+            Assert.Equal(JsonValueKind.Object, json.RootElement.ValueKind);
+        }
+    }
+
+    [Fact]
+    public async Task A_group_prompt_identifies_existing_pet_turns_and_explains_what_starts_a_new_one()
+    {
+        var message = Message(1, null, "Each of you, independently check the order total.",
+            [new(Guid.NewGuid(), "pet", "Fox"), new(Guid.NewGuid(), "pet", "Owl"), new(Guid.NewGuid(), "person", "Lee")]);
+        var prompt = await MessagePetRunner.BuildPrompt(new Tree(message), new OpenLocks(),
+            (_, _, _) => Task.FromResult<IReadOnlyList<NotePassage>>([]), message, CancellationToken.None, ["Owl", "Lee"]);
+        Assert.NotNull(prompt);
+        var line = Assert.Single(prompt.Split('\n'), value => value.StartsWith('{'));
+        using var json = JsonDocument.Parse(line);
+        Assert.Equal(2, json.RootElement.GetProperty("petsAlreadyAddressed").GetInt32());
+        Assert.Contains("For an independent answer, acknowledgement or finished task, end with the answer", prompt, StringComparison.Ordinal);
+        Assert.Contains("a concrete new question or task", prompt, StringComparison.Ordinal);
+    }
+
     private static Task<string?> TryBuild(Tree tree, Item message, IItemLocks? locks = null) =>
         MessagePetRunner.BuildPrompt(tree, locks ?? new OpenLocks(), (_, _, _) => Task.FromResult<IReadOnlyList<NotePassage>>([]), message, CancellationToken.None);
 
@@ -132,7 +184,7 @@ public sealed class MessagePetRunnerPromptTests
         LastModifiedAt = DateTimeOffset.UnixEpoch,
     };
 
-    private static Item Message(int n, Item? parent, string text) => new()
+    private static Item Message(int n, Item? parent, string text, IReadOnlyList<MessageRecipient>? to = null) => new()
     {
         Id = ItemId.From(new Guid(n, 0, 0, [0, 0, 0, 0, 0, 0, 0, 1])),
         TenantId = TenantId.From(new Guid("55555555-5555-4555-8555-555555555555")),
@@ -142,7 +194,7 @@ public sealed class MessagePetRunnerPromptTests
         Seq = n * 1000L,
         Properties = JsonSerializer.Serialize(new Dictionary<string, string>
         {
-            [MessageItem.Key] = JsonSerializer.Serialize(new { text, author = new { id = Guid.Empty, kind = "person", name = "Ada" } }),
+            [MessageItem.Key] = JsonSerializer.Serialize(new { text, author = new { id = Guid.Empty, kind = "person", name = "Ada" }, to = to?.Select(entry => new { kind = entry.Kind }) }),
         }),
         LifecycleState = ItemLifecycleState.Active,
         CreatedBy = Actor,

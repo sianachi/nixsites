@@ -41,7 +41,8 @@ export async function checkOpenUi(answer: string, expected: OpenUiExpectation): 
     const result = parser.parse(block.source);
     // A patch names only changed statements, so on its own it has no root; anything else counts.
     const errors = result.meta.errors.filter((error) => !(block.patch && error.code === 'no-root'));
-    for (const error of errors) failures.push(`openui ${error.code}: ${error.message}`);
+    // Parser messages can quote generated content. The stable code identifies the failure.
+    for (const error of errors) failures.push(`openui ${error.code}`);
   }
   if (expected.patch === true && !blocks.some((block) => block.patch))
     failures.push('reply has no openui-lang patch');

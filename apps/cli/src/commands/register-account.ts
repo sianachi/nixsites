@@ -28,6 +28,7 @@ export function registerAccountCommands(program: Command, act: Act): void {
     .option('--title <text>', 'the new conversation title for rename')
     .option('--message <text>', 'message to send')
     .option('--model <id>', 'model from pet models')
+    .option('--max-tool-calls <count>', 'cap workspace tool calls for this send (1 to 20)', Number)
     .option(
       '--workspace-tools',
       'offer workspace tools; approve requests in the Nix companion panel',
@@ -50,6 +51,10 @@ export function registerAccountCommands(program: Command, act: Act): void {
       },
       0,
     )
+    .hook('preAction', (owner, invoked) => {
+      if (invoked !== owner && owner.getOptionValue('maxToolCalls') !== undefined)
+        throw new Error('--max-tool-calls is only available with pet send.');
+    })
     .action((operation: string, options: PetOptions, command: Command) =>
       act(command, (profile, output) => petCommand(profile, operation, options, output)),
     );
@@ -77,18 +82,24 @@ export function registerAccountCommands(program: Command, act: Act): void {
   pet
     .command('eval')
     .description('Run a scripted companion evaluation against the connected provider.')
-    .requiredOption('--suite <name>', 'evaluation suite: design or chat')
+    .requiredOption('--suite <name>', 'evaluation suite: design, chat, or workflows')
+    .option('--live', 'workflows: run the listed cases using real provider credits', false)
+    .option(
+      '--checkpoint <file>',
+      'chat/workflows: save results after each case and resume this run',
+    )
+    .option('--retry-failed', 'chat/workflows: re-run failed cases in the checkpoint', false)
     .option('--scenario <id>', 'design: run one scenario')
-    .option('--case <id>', 'chat: run one case, or a group by prefix such as context-*')
-    .option('--runs <count>', 'chat: repeat the suite this many times', '1')
+    .option('--case <id>', 'chat/workflows: select a case or a group by prefix such as context-*')
+    .option('--runs <count>', 'chat/workflows: repeat each selected case this many times', '1')
     .option(
       '--allow-writes',
-      'chat: run writes the "apply without asking" policy allows, inside the fixture only',
+      'chat/workflows: allow approved writes inside the synthetic fixture',
       false,
     )
-    .option('--keep', 'chat: leave each fixture in place afterwards', false)
-    .option('--baseline <file>', 'chat: fail only on a regression against this baseline')
-    .option('--write-baseline <file>', "chat: record this run's pass counts as a baseline")
+    .option('--keep', 'chat/workflows: leave each fixture in place afterwards', false)
+    .option('--baseline <file>', 'chat/workflows: compare to a recorded baseline')
+    .option('--write-baseline <file>', 'chat/workflows: record the pass counts as a baseline')
     .action((_options: unknown, command: Command) => {
       const options: {
         suite: string;
@@ -99,19 +110,23 @@ export function registerAccountCommands(program: Command, act: Act): void {
         keep: boolean;
         baseline?: string;
         writeBaseline?: string;
+        live?: boolean;
+        checkpoint?: string;
+        retryFailed?: boolean;
         model?: string;
         apiUrl?: string;
         workspace?: string;
         pet?: string;
       } = command.optsWithGlobals();
       return act(command, (profile, output) => {
-        if (options.suite === 'chat') {
+        if (options.suite === 'chat' || options.suite === 'workflows') {
           const runs = Number(options.runs);
           if (!Number.isInteger(runs) || runs < 1 || runs > 10)
             throw new Error('--runs must be a whole number from 1 to 10.');
-          return petEvalChat(profile, { ...options, suite: 'chat', runs }, output);
+          return petEvalChat(profile, { ...options, suite: options.suite, runs }, output);
         }
-        if (options.suite !== 'design') throw new Error('Choose --suite design or --suite chat.');
+        if (options.suite !== 'design')
+          throw new Error('Choose --suite design, chat, or workflows.');
         return petEval(profile, { ...options, suite: 'design' }, output);
       });
     });

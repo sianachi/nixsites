@@ -114,6 +114,12 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
     [InlineData("anthropic", "models_rejected.400", "pets.provider_models_rejected")]
     [InlineData("openrouter", "credit_balance.402", "pets.provider_credit_balance")]
     [InlineData("openrouter", "rate_limited.429", "pets.provider_rate_limited")]
+    [InlineData("anthropic", "overloaded.529", "pets.provider_overloaded")]
+    [InlineData("anthropic", "spend_limit.400", "pets.provider_spend_limit")]
+    [InlineData("anthropic", "spend_limit.429", "pets.provider_spend_limit")]
+    [InlineData("openrouter", "overloaded.503", "pets.provider_overloaded")]
+    [InlineData("openrouter", "model_unavailable", "pets.model_unavailable")]
+    [InlineData("openrouter", "model_tools_unsupported", "pets.model_tools_unsupported")]
     public async Task Known_provider_failures_reach_models_and_send_as_safe_503_problems(string provider, string token, string code)
     {
         using var handler = new ProviderErrorWorker(HttpStatusCode.BadGateway, [$"{provider}.{token}"]);
@@ -411,6 +417,45 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
         Assert.False(body.RootElement.TryGetProperty("usageSource", out _));
         Assert.False(string.IsNullOrEmpty(body.RootElement.GetProperty("usageTicket").GetString()));
         Assert.Equal("Budget: $12.40 of $20.00 used this month, $7.60 left.", body.RootElement.GetProperty("budgetLine").GetString());
+    }
+
+    [Theory]
+    [InlineData("send", null, true)]
+    [InlineData("send", 1, true)]
+    [InlineData("send", 20, true)]
+    [InlineData("send", 0, false)]
+    [InlineData("send", 21, false)]
+    [InlineData("read", 8, false)]
+    public async Task A_turn_tool_limit_is_forwarded_only_for_a_send_within_bounds(string operation, int? limit, bool allowed)
+    {
+        using var handler = new RecordingWorker();
+        using var http = new HttpClient(handler);
+        var gateway = SendGateway(http);
+        using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services => services.AddSingleton(gateway)));
+        using var client = host.CreateClient();
+        using var response = await client.PostAsJsonAsync(new Uri("/api/v1/me/pets/runtime", UriKind.Relative),
+            new PetRuntimeRequest(operation, WorkspaceGuid, PetGuid, Guid.NewGuid(), "Hello", MaxToolCalls: limit), Cancellation);
+
+        if (!allowed)
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+            using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+            Assert.Equal("pets.invalid_request", problem.RootElement.GetProperty("code").GetString());
+            Assert.Equal(0, handler.Calls);
+            return;
+        }
+
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(1, handler.Calls);
+        using var body = JsonDocument.Parse(handler.Body);
+        if (limit is { } expected)
+        {
+            Assert.Equal(expected, body.RootElement.GetProperty("maxToolCalls").GetInt32());
+        }
+        else
+        {
+            Assert.False(body.RootElement.TryGetProperty("maxToolCalls", out _));
+        }
     }
 
     [Fact]

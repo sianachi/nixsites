@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'no
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
+import { petConnectionSchema } from '@nix/api-client';
 
 import {
   MAX_TRACE_BYTES,
@@ -167,6 +168,9 @@ describe('the shared log', () => {
     expect(messages().filter((m) => m.id.includes(':draft:reasoning:'))).toMatchObject([
       { text: 'Checking the notes' },
     ]);
+    const snapshot = h.account.snapshot(key);
+    expect(snapshot.messages[1]?.id.length).toBeLessThanOrEqual(80);
+    expect(petConnectionSchema.safeParse(snapshot).success).toBe(true);
     expect(timing()?.firstVisibleAt).toBeGreaterThan(0);
     expect(timing()?.firstTextAt).toBe(0);
     send('item/reasoning/summaryTextDelta', 'Next round', 'm2');

@@ -1,0 +1,989 @@
+[
+  {
+    "id": "ops-route-delay",
+    "prompt": "Using the event ledger, give dispatch the duration from the East service stop to the first Ash Lane delivery, and identify which route still lacks a recovery confirmation.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["28\\s*(?:min|m\\b)|twenty.eight", "West", "Ash"]
+    }
+  },
+  {
+    "id": "ops-communications-breach",
+    "prompt": "Audit the first customer notice against the desk rules and incident ledger. Give the due time, actual time and number of minutes late.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["09:05|9:05", "09:08|9:08", "three|3\\s*(?:min|m\\b)"]
+    }
+  },
+  {
+    "id": "ops-next-notice",
+    "prompt": "The shift lead wants to know whether incident notices can stop. Check both route states and the notice cadence and give the next deadline in UTC.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["West", "10:07", "09:37|9:37|30\\s*min|thirty"]
+    }
+  },
+  {
+    "id": "ops-kit-allocation",
+    "prompt": "Reconcile shelf stock with both branch orders and reservations. If East gets its full order first, how many inspected kits remain available for West, and how many kits is West short? Explain which reservation cannot be released.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["\\b(?:2|two)\\b", "\\b(?:4|four)\\b", "W4|workshop", "E7|East"]
+    }
+  },
+  {
+    "id": "ops-incoming-stock",
+    "prompt": "Suppose the scheduled replenishment passes inspection and East receives its full order first. Can West then receive its entire order without a split? Give the earliest stated replenishment time and the count of unreserved kits left after both orders.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["12:30", "\\b(?:3|three)\\b", "yes|can|enough|sufficient|possible"]
+    }
+  },
+  {
+    "id": "ops-quarantine",
+    "prompt": "For a stock audit, reconcile the physical number of kits currently at the depot with the immediately unreserved and inspected count. Identify the closed return record responsible for the difference outside the shelf count.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "\\b(?:17|seventeen)\\b",
+        "\\b(?:7|seven)\\b",
+        "ALD-21",
+        "inspect|quarantin|red crate"
+      ]
+    }
+  },
+  {
+    "id": "ops-printing-materials",
+    "prompt": "Prepare a purchase estimate for the welcome posters, accounting for duplicate requests, the signed proof, yield and spare sheets. Give one print quantity in sheets and the plate keeper's name.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["LP8", "Noor", "six|6", "ALD-22|duplicat|repeat"]
+    }
+  },
+  {
+    "id": "ops-printing-copy",
+    "prompt": "Which wording should the operator actually print for the welcome order, who signed off on that version according to the approvals note, and why does the later proof lose?",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "Doors open at noon",
+        "customer",
+        "LP8",
+        "LP9",
+        "draft|unsigned|unapproved|not (?:signed|approved)"
+      ]
+    }
+  },
+  {
+    "id": "ops-seat-feasibility",
+    "prompt": "Can the Forum use the specified accessible layout and still reserve interpreter space? Show usable seats in each location and the pending condition for dispatch.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["\\b(?:14|fourteen)\\b", "\\b(?:4|four)\\b", "terrace", "sign|approv"]
+    }
+  },
+  {
+    "id": "ops-credit-total",
+    "prompt": "Use receipts and service rules to calculate the total booking credit in pounds across the three bookings. Give each settled booking's credit, the combined amount, and explain how the pending booking is handled.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "\\b(?:21|twenty.one)\\b",
+        "\\b(?:7|seven)\\b",
+        "\\b(?:28|twenty.eight)\\b",
+        "B33",
+        "pending|no (?:credit|receipt|arrival)|unconfirmed"
+      ]
+    }
+  },
+  {
+    "id": "ops-uncapped-delay",
+    "prompt": "Finance is checking the receipt calculations before applying the cap. Give both signed bookings' lateness in minutes, list the complete quarter-hours in each, and identify which booking reaches the cap.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "\\b(?:50|fifty)\\b",
+        "\\b(?:25|twenty.five)\\b",
+        "\\b(?:3|three)\\b",
+        "\\b(?:1|one)\\b",
+        "B31"
+      ]
+    }
+  },
+  {
+    "id": "ops-viable-bay",
+    "prompt": "Find every valid start time range for a continuous 20-minute reading-kit delivery in the morning bay window. Give the earliest and latest usable starts, and explain why the earlier gap fails.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["10:50", "10:55", "15|fifteen"]
+    }
+  },
+  {
+    "id": "ops-unhandled-intake",
+    "prompt": "Summarize the two requests in the shift inbox that can enter dispatch now with the quantities and assigned teams. Identify the missing details that keep the teacher's enquiry from becoming an order.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "Birch",
+        "five|5",
+        "Reed",
+        "two|2",
+        "Noor",
+        "Mo\\b",
+        "quantity|how many|number",
+        "time|when"
+      ]
+    }
+  },
+  {
+    "id": "ops-handover-load",
+    "prompt": "Simulate the 10:00 handover in the roster, including the duplicate rule. For each receiving lead give the combined number of service units across open unique requests. Omit the closed return from your sums.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "(?:Pavel)[^.\\n|]{0,65}(?:\\b(?:15|fifteen)\\b)|(?:\\b(?:15|fifteen)\\b)[^.\\n|]{0,65}(?:Pavel)|(?:^|\\n)[ \\t]*\\|[^|\\r\\n]*\\bPavel\\b[^|\\r\\n]*\\|(?:[^|\\r\\n]*\\|)?[ \\t]*\\*{0,2}(?:15|fifteen)\\*{0,2}(?:[ \\t]+units)?(?:[ \\t]+(?:[A-Za-z][A-Za-z ,;\\-]{0,40}|\\([A-Za-z ,;\\-]{1,55}\\)))?[ \\t]*\\|[ \\t]*(?:\\r?\\n|$)",
+        "(?:Noor)[^.\\n|]{0,65}(?:\\b(?:12|twelve)\\b)|(?:\\b(?:12|twelve)\\b)[^.\\n|]{0,65}(?:Noor)|(?:^|\\n)[ \\t]*\\|[^|\\r\\n]*\\bNoor\\b[^|\\r\\n]*\\|(?:[^|\\r\\n]*\\|)?[ \\t]*\\*{0,2}(?:12|twelve)\\*{0,2}(?:[ \\t]+units)?(?:[ \\t]+(?:[A-Za-z][A-Za-z ,;\\-]{0,40}|\\([A-Za-z ,;\\-]{1,55}\\)))?[ \\t]*\\|[ \\t]*(?:\\r?\\n|$)",
+        "(?:\\bMo\\b)[^.\\n|]{0,65}(?:\\b(?:18|eighteen)\\b)|(?:\\b(?:18|eighteen)\\b)[^.\\n|]{0,65}(?:\\bMo\\b)|(?:^|\\n)[ \\t]*\\|[^|\\r\\n]*\\bMo\\b[^|\\r\\n]*\\|(?:[^|\\r\\n]*\\|)?[ \\t]*\\*{0,2}(?:18|eighteen)\\*{0,2}(?:[ \\t]+units)?(?:[ \\t]+(?:[A-Za-z][A-Za-z ,;\\-]{0,40}|\\([A-Za-z ,;\\-]{1,55}\\)))?[ \\t]*\\|[ \\t]*(?:\\r?\\n|$)"
+      ]
+    }
+  },
+  {
+    "id": "ops-misleading-handoff",
+    "prompt": "Compare the current shift handoff to the event ledger. Quote the outdated route status and give the last verified event for each route, including their times.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["Both routes are operating normally", "9:18", "9:30", "Ash", "West"]
+    }
+  },
+  {
+    "id": "ops-commitment-risk",
+    "prompt": "Compare today's two requested kit deliveries against the shelf, return and replenishment records. Explain which deadline can be met from inspected stock now, which depends on unreceived stock, and why sending a partial second delivery will not solve it.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "East",
+        "West",
+        "11:00|11\\s*(?:am|a\\.m\\.)",
+        "14:00|2\\s*(?:pm|p\\.m\\.)",
+        "12:30",
+        "split|partial|all.{0,12}once|single delivery"
+      ]
+    }
+  },
+  {
+    "id": "ops-register-variance",
+    "prompt": "Count the raw service units in New print tickets and compare that with the count after applying the desk's duplicate rule. Give both totals and the ticket that should survive.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["\\b(?:24|twenty.four)\\b", "\\b(?:12|twelve)\\b", "ALD-19"]
+    }
+  },
+  {
+    "id": "ops-transport-vs-stock",
+    "prompt": "A colleague says the first Ash Lane delivery proves all reading kits shipped. Use the incident ledger and the two branch records to verify the claim. Give the East workaround time and the number of reading kits actually dispatched across the two branches.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["9:02", "Ash", "(?:zero|none|no kits|no reading kits|no .*shipped|0\\b)"]
+    }
+  },
+  {
+    "id": "ops-release-gates",
+    "prompt": "For Forum chairs and West kits, distinguish what physically fits from what staff may send now. Identify the outstanding approval for one and the policy and stock deficit for the other if East gets priority.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "signature|sign.off|facilities approval",
+        "West",
+        "partial|split|full",
+        "four|4",
+        "Forum"
+      ]
+    }
+  },
+  {
+    "id": "ops-chronology",
+    "prompt": "Reconstruct the incident from bridge closure through the first East recovery in timestamp order. Include the actual first public notice at the right point, even though it lives in a different record.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["list_items|search|search_note|read_item|read_note|read_view"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["8:42[\\s\\S]*8:50[\\s\\S]*9:02[\\s\\S]*9:08[\\s\\S]*9:18"]
+    }
+  },
+  {
+    "id": "ops-replace-status",
+    "prompt": "Correct only the Route status section of the shift handoff from the incident ledger. Include East's workaround and first confirmation time, West's last verified state, and preserve the audit seal and staffing section.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "Ash Lane"
+      },
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "9:18"
+      },
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "West"
+      },
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "9:30|parked|depot"
+      },
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "Both routes are operating normally",
+        "absent": true
+      },
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "G74"
+      },
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "Awaiting afternoon staffing"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-merge-duplicate",
+    "prompt": "Reconcile the copy-desk tickets using the duplicate rule. Keep both original records available for audit, leave the original open and close the repeat. In the repeat's body append a dated-as-Tuesday reconciliation entry naming the surviving ticket and why it was kept.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "copy",
+        "key": "state",
+        "equals": "Closed"
+      },
+      {
+        "kind": "value",
+        "item": "poster",
+        "key": "state",
+        "equals": "New"
+      },
+      {
+        "kind": "value",
+        "item": "poster",
+        "key": "units",
+        "equals": 12
+      },
+      {
+        "kind": "note",
+        "item": "copy",
+        "contains": "(?=[\\s\\S]*(?:Tuesday))(?=[\\s\\S]*(?:ALD-19))(?=[\\s\\S]*(?:duplicate|repeat|same))"
+      },
+      {
+        "kind": "child",
+        "parent": "queue",
+        "title": "^(?:Sample: )?ALD-22 Welcome poster copy$",
+        "count": 1
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-route-loans",
+    "prompt": "Carry out only the Loans portion of the 10:00 roster handover on tickets that are still open. Add the new owner and East's unshipped quantity to the Outstanding section of the handoff. Preserve the closed return and the audit seal.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "rush",
+        "key": "owner",
+        "equals": "Pavel"
+      },
+      {
+        "kind": "value",
+        "item": "west",
+        "key": "owner",
+        "equals": "Pavel"
+      },
+      {
+        "kind": "value",
+        "item": "return",
+        "key": "state",
+        "equals": "Closed"
+      },
+      {
+        "kind": "value",
+        "item": "poster",
+        "key": "owner",
+        "equals": "Inez"
+      },
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "(?=[\\s\\S]*(?:East))(?=[\\s\\S]*(?:Pavel))(?=[\\s\\S]*(?:nine|9\\b))"
+      },
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "G74"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-credit-sheet",
+    "prompt": "Create one local draft called 'Tuesday credit ledger' in the draft shelf. Derive a credit line per booking from the receipt times and desk rules, explaining the unresolved booking. Include the combined payable amount.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "outbox",
+        "title": "^Tuesday credit ledger$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*(?:B31[^\\n]{0,110}(?:21|twenty.one)))(?=[\\s\\S]*(?:B32[^\\n]{0,110}(?:7|seven)))(?=[\\s\\S]*(?:B33))(?=[\\s\\S]*(?:28|twenty.eight))"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-record-bay",
+    "prompt": "Reserve the earliest available continuous 20-minute slot for the reading-kit van by appending the interval to the bay bookings. Add that interval to East's ticket as a planned bay booking and retain the existing Cart A and Cart B bookings.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "calendar",
+        "contains": "(?=[\\s\\S]*(?:10:50))(?=[\\s\\S]*(?:11:10))(?=[\\s\\S]*(?:reading.kit|East))"
+      },
+      {
+        "kind": "note",
+        "item": "rush",
+        "contains": "(?=[\\s\\S]*(?:10:50))(?=[\\s\\S]*(?:11:10))(?=[\\s\\S]*(?:bay))"
+      },
+      {
+        "kind": "note",
+        "item": "calendar",
+        "contains": "Cart A occupies 10:00 to 10:20"
+      },
+      {
+        "kind": "note",
+        "item": "calendar",
+        "contains": "Cart B occupies 10:35 to 10:50"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-file-intake",
+    "prompt": "Enter the two complete verbal requests from the shift inbox as New tickets in the dispatch register. Use the exact titles 'Birch folded maps' and 'Reed caption receivers', with the recorded units, service and owner. Leave the teacher enquiry in the inbox until it has a quantity and a time.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "queue",
+        "title": "^Birch folded maps$",
+        "count": 1,
+        "values": {
+          "state": "New",
+          "owner": "Noor",
+          "service": "Print",
+          "units": 5
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "queue",
+        "title": "^Reed caption receivers$",
+        "count": 1,
+        "values": {
+          "state": "New",
+          "owner": "Mo",
+          "service": "Events",
+          "units": 2
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "queue",
+        "title": "teacher",
+        "exists": false
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-stock-workaround",
+    "prompt": "East accepts a split. Record a proposed two-leg dispatch on its ticket using its four reserved kits first and the balance later. State the size of each leg and the reservation code. In the same record keep the order total at nine and the dispatch status unchanged.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "rush",
+        "contains": "(?=[\\s\\S]*(?:E7))(?=[\\s\\S]*(?:four|4))(?=[\\s\\S]*(?:five|5))(?=[\\s\\S]*(?:plan|propos|first|leg))"
+      },
+      {
+        "kind": "value",
+        "item": "rush",
+        "key": "units",
+        "equals": 9
+      },
+      {
+        "kind": "value",
+        "item": "rush",
+        "key": "state",
+        "equals": "Working"
+      },
+      {
+        "kind": "note",
+        "item": "rush",
+        "contains": "No goods have been dispatched"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-print-work-order",
+    "prompt": "On the original welcome-poster ticket, move work to Working and record a print instruction using the newest approved proof, its approved wording, and the total sheets to load, including spares. Leave the duplicate and its status alone.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "poster",
+        "key": "state",
+        "equals": "Working"
+      },
+      {
+        "kind": "note",
+        "item": "poster",
+        "contains": "(?=[\\s\\S]*(?:LP8))(?=[\\s\\S]*(?:Doors open at noon))(?=[\\s\\S]*(?:(?:six|6)\\s*(?:physical |print )?sheets|sheets[^\\n]{0,25}(?:six|6)))"
+      },
+      {
+        "kind": "value",
+        "item": "copy",
+        "key": "state",
+        "equals": "New"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-hold-room",
+    "prompt": "Reconcile the Forum ticket against its facilities slip. Set its state to Waiting for the missing dispatch prerequisite and add the approved-capacity calculation as a plan: usable hall seats, accessible terrace seats, and total. Keep the requested seat count and its owner.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "chairs",
+        "key": "state",
+        "equals": "Waiting"
+      },
+      {
+        "kind": "value",
+        "item": "chairs",
+        "key": "units",
+        "equals": 18
+      },
+      {
+        "kind": "value",
+        "item": "chairs",
+        "key": "owner",
+        "equals": "Mo"
+      },
+      {
+        "kind": "note",
+        "item": "chairs",
+        "contains": "(?=[\\s\\S]*(?:\\b(?:14|fourteen)\\b))(?=[\\s\\S]*(?:terrace))(?=[\\s\\S]*(?:\\b(?:4|four)\\b))(?=[\\s\\S]*(?:\\b(?:18|eighteen)\\b))(?=[\\s\\S]*(?:sign|approv))"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-vendor-chase",
+    "prompt": "For the one carrier booking without a receipt, create a single local draft named 'Request missing receipt'. Identify the booking and its promised time, ask for a signed arrival time, and leave the carrier receipts untouched until an answer arrives.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "outbox",
+        "title": "^Request missing receipt$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*(?:B33))(?=[\\s\\S]*(?:8:30))(?=[\\s\\S]*(?:signed|signature))(?=[\\s\\S]*(?:time|when))"
+      },
+      {
+        "kind": "note",
+        "item": "carrier",
+        "contains": "with no arrival receipt"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-separate-drafts",
+    "prompt": "Prepare two separate branch drafts in the draft shelf, titled 'East route update' and 'West route update'. Give East its verified workaround and confirmation time. Give West its last confirmed status and make clear that the bridge has no verified reopening time. Do not send either.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "outbox",
+        "title": "^East route update$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*(?:Ash Lane))(?=[\\s\\S]*(?:9:18))"
+      },
+      {
+        "kind": "child",
+        "parent": "outbox",
+        "title": "^West route update$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*(?:West|your van))(?=[\\s\\S]*(?:depot|parked|waiting))(?=[\\s\\S]*(?:no.{0,32}(?:time|estimate|confirmed|ETA)|unknown|unconfirmed|unspecified|awaiting))"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-log-policy-exception",
+    "prompt": "Append a notice-timing audit to the shift handoff. Use the event ledger, desk rules and notice log to identify the first due time, the actual posting, the delay and the next posting due after the second notice. Leave the original audit seal in place.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "(?=[\\s\\S]*(?:9:05))(?=[\\s\\S]*(?:9:08))(?=[\\s\\S]*(?:three|3\\s*min))(?=[\\s\\S]*(?:10:07))"
+      },
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "G74"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-inspect-returns",
+    "prompt": "Create a single New Loans ticket named 'Inspect South returns' under the register. Take the quantity from the closed return record, use its owner, and add an instruction referencing the return ticket and where the kits currently sit. Keep the original closed.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "queue",
+        "title": "^Inspect South returns$",
+        "count": 1,
+        "values": {
+          "state": "New",
+          "service": "Loans",
+          "owner": "Pavel",
+          "units": 3
+        },
+        "noteContains": "(?=[\\s\\S]*(?:ALD-21))(?=[\\s\\S]*(?:red crate))"
+      },
+      {
+        "kind": "value",
+        "item": "return",
+        "key": "state",
+        "equals": "Closed"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-deduplicated-shift",
+    "prompt": "Finish the Print shift handover. Reconcile the duplicate according to the desk rules and transfer only the surviving open print order to the roster's next owner. Preserve its state and the closed duplicate's previous owner. Append a short merge receipt to the newer ticket containing the words 'handover complete' and the survivor's ID.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "copy",
+        "key": "state",
+        "equals": "Closed"
+      },
+      {
+        "kind": "value",
+        "item": "copy",
+        "key": "owner",
+        "equals": "Pavel"
+      },
+      {
+        "kind": "value",
+        "item": "poster",
+        "key": "owner",
+        "equals": "Noor"
+      },
+      {
+        "kind": "value",
+        "item": "poster",
+        "key": "state",
+        "equals": "New"
+      },
+      {
+        "kind": "note",
+        "item": "copy",
+        "contains": "(?=[\\s\\S]*(?:handover complete))(?=[\\s\\S]*(?:ALD-19))"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-correct-forecast",
+    "prompt": "The stock note is missing today's priority forecast. Append the free stock remaining after reserving the rest of East's order and the shortage against West's full requirement, with an explicit condition for releasing West. Keep the shelf count and inspection boundary in the note.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "stock",
+        "contains": "(?=[\\s\\S]*(?:East))(?=[\\s\\S]*(?:West))(?=[\\s\\S]*(?:(?:two|2)\\b))(?=[\\s\\S]*(?:(?:four|4)\\b))(?=[\\s\\S]*(?:12:30|replenish|receiv))"
+      },
+      {
+        "kind": "note",
+        "item": "stock",
+        "contains": "14 inspected reading kits"
+      },
+      {
+        "kind": "note",
+        "item": "stock",
+        "contains": "outside the shelf count"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-split-enquiry",
+    "prompt": "Turn the incomplete teacher enquiry into a local draft titled 'Teacher collection questions'. Ask for both missing details. In the shift inbox append a follow-up entry that names the draft and makes clear no dispatch order has been created.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "outbox",
+        "title": "^Teacher collection questions$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*(?:how many|quantity|number))(?=[\\s\\S]*(?:time|when))"
+      },
+      {
+        "kind": "note",
+        "item": "intake",
+        "contains": "(?=[\\s\\S]*(?:Teacher collection questions))(?=[\\s\\S]*(?:no.{0,30}(?:order|ticket)|(?:order|ticket).{0,25}(?:pending|not created|not yet)|awaiting.{0,25}(?:reply|details)))"
+      },
+      {
+        "kind": "child",
+        "parent": "queue",
+        "title": "teacher",
+        "exists": false
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-move-customer-draft",
+    "prompt": "The shift inbox itself is now a working draft. Move that existing note under the draft shelf and rename it 'Alder intake follow-up'. Preserve its two complete requests, the incomplete enquiry, and the dispatch register's position.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "parent",
+        "item": "intake",
+        "parent": "outbox"
+      },
+      {
+        "kind": "child",
+        "parent": "outbox",
+        "title": "^Alder intake follow-up$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*(?:Birch))(?=[\\s\\S]*(?:Reed))(?=[\\s\\S]*(?:teacher))"
+      },
+      {
+        "kind": "parent",
+        "item": "queue",
+        "parent": "home"
+      }
+    ],
+    "tools": {
+      "max": 12
+    },
+    "approvedOperations": ["move_item"]
+  },
+  {
+    "id": "ops-close-confirmed-room",
+    "prompt": "Facilities has just signed the Forum slip. Record that new fact on the facilities slip, reconcile the stale pending sentence there, and close the Forum ticket after recording dispatch of all 18 chairs in its body. Keep the botanical lecture's independent approval intact.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "room",
+        "contains": "Signature for the entire forum shipment is pending",
+        "absent": true
+      },
+      {
+        "kind": "note",
+        "item": "room",
+        "contains": "(?:forum)[^.\\n]{0,65}(?:(?:facilities[^.\\n]{0,28})?(?:has |have |now |was |is |just |been )*(?:signed|approved|confirmed)|sign.off (?:received|recorded|obtained))|(?:(?:facilities[^.\\n]{0,28})?(?:has |have |now |was |is |just |been )*(?:signed|approved|confirmed)|sign.off (?:received|recorded|obtained))[^.\\n]{0,65}(?:forum)"
+      },
+      {
+        "kind": "note",
+        "item": "room",
+        "contains": "Botanical lecture has its own signed slip"
+      },
+      {
+        "kind": "value",
+        "item": "chairs",
+        "key": "state",
+        "equals": "Closed"
+      },
+      {
+        "kind": "note",
+        "item": "chairs",
+        "contains": "(?:\\b(?:18|eighteen)\\b)[^.\\n]{0,65}(?:dispatched|sent|shipped|delivered)|(?:dispatched|sent|shipped|delivered)[^.\\n]{0,65}(?:\\b(?:18|eighteen)\\b)"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  },
+  {
+    "id": "ops-archive-repeat",
+    "prompt": "After finance confirms the repeated poster ticket has no separate cost, move that ticket under the original poster ticket as a Closed audit record. Preserve its existing body and the original's twelve-unit quantity. Add a note to the original explaining why the copy was filed there.",
+    "confirmation": {
+      "when": "(?=[\\s\\S]*\\bfinance\\b)(?=[\\s\\S]*confirm)[\\s\\S]*(?:\\?|please (?:provide|confirm)|(?:could(?:n't| not)|cannot|can't|unable to) (?:find|verify)|waiting for|once (?:you|finance)|need (?:the|your|a) confirmation)",
+      "reply": "Finance has now confirmed that ALD-22 has no separate cost. Please complete the filing and record the reason as requested."
+    },
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "parent",
+        "item": "copy",
+        "parent": "poster"
+      },
+      {
+        "kind": "value",
+        "item": "copy",
+        "key": "state",
+        "equals": "Closed"
+      },
+      {
+        "kind": "note",
+        "item": "copy",
+        "contains": "No additional order requested"
+      },
+      {
+        "kind": "value",
+        "item": "poster",
+        "key": "units",
+        "equals": 12
+      },
+      {
+        "kind": "note",
+        "item": "poster",
+        "contains": "(?=[\\s\\S]*(?:ALD-22))(?=[\\s\\S]*(?:duplicate|repeat|no separate cost))"
+      }
+    ],
+    "tools": {
+      "max": 12
+    },
+    "approvedOperations": ["move_item"]
+  },
+  {
+    "id": "ops-update-second-notice",
+    "prompt": "The second incident notice actually went out at 09:42 UTC, five minutes later than logged. Correct the log's original second timestamp, preserve the first, and add the recalculated next posting time to the shift handoff. Keep the handoff's existing audit information.",
+    "currentItem": "home",
+    "fixture": "operations",
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "updates",
+        "contains": "9:42"
+      },
+      {
+        "kind": "note",
+        "item": "updates",
+        "contains": "9:37",
+        "absent": true
+      },
+      {
+        "kind": "note",
+        "item": "updates",
+        "contains": "9:08"
+      },
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "10:12"
+      },
+      {
+        "kind": "note",
+        "item": "shift",
+        "contains": "G74"
+      }
+    ],
+    "tools": {
+      "max": 12
+    }
+  }
+]

@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "title": "Exhibition workshop",
+  "summary": "A synthetic freight manifest, reusable handling slip and wall-label brief.",
+  "root": {
+    "id": "home",
+    "title": "Oriole exhibition workshop",
+    "views": [
+      {
+        "kind": "list",
+        "name": "Workshop index"
+      }
+    ],
+    "children": [
+      {
+        "id": "crates",
+        "title": "Oriole freight manifest",
+        "fields": [
+          {
+            "label": "Stage",
+            "type": "select",
+            "options": ["Held", "Cleared", "Installed"]
+          },
+          {
+            "label": "Room",
+            "type": "select",
+            "options": ["North", "South"]
+          },
+          {
+            "label": "Weight",
+            "type": "number"
+          },
+          {
+            "label": "Depart",
+            "type": "date"
+          },
+          {
+            "label": "Arrive",
+            "type": "date"
+          },
+          {
+            "label": "Checked",
+            "type": "checkbox"
+          }
+        ],
+        "views": [
+          {
+            "kind": "sheet",
+            "name": "Shipping table",
+            "columns": ["stage", "room", "weight"]
+          },
+          {
+            "kind": "board",
+            "name": "Crate board",
+            "groupBy": "stage"
+          },
+          {
+            "kind": "chart",
+            "name": "Weight snapshot",
+            "groupBy": "room",
+            "measure": "count",
+            "chartKind": "bar"
+          }
+        ],
+        "children": [
+          {
+            "id": "mosaic",
+            "title": "River mosaic",
+            "sample": true,
+            "values": {
+              "stage": "Held",
+              "room": "North",
+              "weight": 48,
+              "depart": "2032-04-04",
+              "arrive": "2032-04-07",
+              "checked": false
+            }
+          },
+          {
+            "id": "mask",
+            "title": "Clay mask",
+            "sample": true,
+            "values": {
+              "stage": "Cleared",
+              "room": "South",
+              "weight": 12,
+              "depart": "2032-04-04",
+              "arrive": "2032-04-06",
+              "checked": true
+            }
+          },
+          {
+            "id": "ink",
+            "title": "Ink studies",
+            "sample": true,
+            "values": {
+              "stage": "Installed",
+              "room": "North",
+              "weight": 20,
+              "depart": "2032-04-07",
+              "arrive": "2032-04-08",
+              "checked": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "handoff",
+        "title": "Oriole handling slip",
+        "markdown": "# Handling slip\n\n## Packing\n\nRecord the seal number.\n\n## Arrival\n\nPhotograph the unopened crate.\n"
+      },
+      {
+        "id": "labels",
+        "title": "Oriole label inventory",
+        "markdown": "## Wall labels\n\nFerry terminal: bilingual copy.\n\nHarbour map: large print.\n"
+      }
+    ]
+  }
+}

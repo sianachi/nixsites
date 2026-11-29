@@ -240,7 +240,8 @@
       "label": "Chat",
       "requires": null,
       "optional": [],
-      "description": "Message children using the chat message schema."
+      "description": "Message children using the chat message schema.",
+      "supportsFilters": false
     },
     {
       "kind": "list",
@@ -252,7 +253,8 @@
           "shape": "select, checkbox or $type"
         }
       ],
-      "description": "Rows and columns, one row per child, optionally in sections."
+      "description": "Rows and columns, one row per child, optionally in sections.",
+      "supportsFilters": true
     },
     {
       "kind": "board",
@@ -263,7 +265,8 @@
         "accepts": ["select"]
       },
       "optional": [],
-      "description": "Cards grouped into columns by a single select property."
+      "description": "Cards grouped into columns by a single select property.",
+      "supportsFilters": true
     },
     {
       "kind": "calendar",
@@ -274,7 +277,8 @@
         "accepts": ["date", "timestamp", "datetime", "due_date", "start_date"]
       },
       "optional": [],
-      "description": "Items placed on a day, week or month by a date property."
+      "description": "Items placed on a day, week or month by a date property.",
+      "supportsFilters": true
     },
     {
       "kind": "timeline",
@@ -290,7 +294,8 @@
           "shape": "date-shaped"
         }
       ],
-      "description": "Bars across a time axis; without an end date an item is a milestone."
+      "description": "Bars across a time axis; without an end date an item is a milestone.",
+      "supportsFilters": true
     },
     {
       "kind": "gallery",
@@ -306,14 +311,16 @@
           "shape": "field keys"
         }
       ],
-      "description": "Cards with an optional picture and chosen fields."
+      "description": "Cards with an optional picture and chosen fields.",
+      "supportsFilters": true
     },
     {
       "kind": "sheet",
       "label": "Spreadsheet",
       "requires": null,
       "optional": [],
-      "description": "Children as an editable grid, one row per child and one column per property."
+      "description": "Children as an editable grid, one row per child and one column per property.",
+      "supportsFilters": true
     },
     {
       "kind": "form",
@@ -325,7 +332,8 @@
           "shape": "saved or temporary"
         }
       ],
-      "description": "A single-page form; answers stay temporary or create a child."
+      "description": "A single-page form; answers stay temporary or create a child.",
+      "supportsFilters": false
     },
     {
       "kind": "interactive_form",
@@ -337,14 +345,16 @@
           "shape": "saved or temporary"
         }
       ],
-      "description": "A multi-page, conditional form; answers stay temporary or create a child."
+      "description": "A multi-page, conditional form; answers stay temporary or create a child.",
+      "supportsFilters": false
     },
     {
       "kind": "query",
       "label": "Smart list",
       "requires": null,
       "optional": [],
-      "description": "Saved query rows show filter fields; columns are not configurable."
+      "description": "Saved query rows show filter fields; columns are not configurable.",
+      "supportsFilters": true
     },
     {
       "kind": "chart",
@@ -374,14 +384,16 @@
           "shape": "select-or-checkbox"
         }
       ],
-      "description": "Children counted or totalled per select, priority or checkbox value, or per period of a date (set period). chartKind: bar, column, pie, or line/area/year on a date (a period needs a date groupBy); splitBy makes series."
+      "description": "Children counted or totalled per select, priority or checkbox value, or per period of a date (set period). chartKind: bar, column, pie, or line/area/year on a date (a period needs a date groupBy); splitBy makes series.",
+      "supportsFilters": false
     },
     {
       "kind": "habit_tracker",
       "label": "Habit tracker",
       "requires": null,
       "optional": [],
-      "description": "Child habit settings and dated check-ins, not column mappings."
+      "description": "Child habit settings and dated check-ins, not column mappings.",
+      "supportsFilters": false
     },
     {
       "kind": "checklist",
@@ -393,7 +405,8 @@
           "shape": "checkbox"
         }
       ],
-      "description": "A box to tick per child, with progress; first property column appears beside title."
+      "description": "A box to tick per child, with progress; first property column appears beside title.",
+      "supportsFilters": true
     },
     {
       "kind": "matrix",
@@ -409,14 +422,16 @@
           "shape": "select or checkbox, required"
         }
       ],
-      "description": "Cards in a grid of cells, placed by two properties at once."
+      "description": "Cards in a grid of cells, placed by two properties at once.",
+      "supportsFilters": true
     },
     {
       "kind": "outline",
       "label": "Outline",
       "requires": null,
       "optional": [],
-      "description": "The subtree as a collapsible tree of titles, reshaped by keyboard."
+      "description": "The subtree as a collapsible tree of titles, reshaped by keyboard.",
+      "supportsFilters": false
     },
     {
       "kind": "custom",
@@ -428,7 +443,8 @@
           "shape": "openui-lang, required"
         }
       ],
-      "description": "A program drawn over the children; see Custom views. Only when no kind fits."
+      "description": "A program drawn over the children; see Custom views. Only when no kind fits.",
+      "supportsFilters": false
     }
   ],
   "queryOperators": [

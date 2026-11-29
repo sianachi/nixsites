@@ -19,6 +19,7 @@
     "@nix/companion": "workspace:*",
     "@nix/editor-schema": "workspace:*",
     "@nix/markdown": "workspace:*",
+    "@nix/sheet": "workspace:*",
     "@nix/structure-spec": "workspace:*",
     "@openuidev/lang-core": "1.0.1",
     "commander": "^14.0.2",

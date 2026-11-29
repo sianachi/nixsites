@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { normalizeToolSchema } from '../catalog/tools.js';
-import { updateViewSpecSchema } from '../spec/update-view.js';
+import { updateViewSpecSchema, type UpdateViewPatch } from '../spec/update-view.js';
 import { validateSpec } from '../validate/spec.js';
 import type { ValidationContext } from '../validate/report.js';
 import type { StructureProperty, StructureView } from '../types.js';
@@ -309,6 +309,14 @@ describe('compileUpdateView', () => {
     });
     const { selected } = updated({ viewId: 'intake', patch: { name: 'Project intake' } }, [target]);
     expect(selected).toEqual({ ...target, name: 'Project intake' });
+  });
+
+  it('updates saved filters on a spreadsheet', () => {
+    const filters: UpdateViewPatch['filters'] = [
+      { property: 'status', operator: 'equals', value: 'Done' },
+    ];
+    const { selected } = updated({ viewId: 'list', patch: { filters } }, [view({ kind: 'sheet' })]);
+    expect(selected.filters).toEqual(filters);
   });
 
   it('changes the primary sort while retaining distinct secondary sorts, and can clear sorting', () => {

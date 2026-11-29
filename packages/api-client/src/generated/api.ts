@@ -6497,6 +6497,8 @@ export interface components {
       thinkHarder: boolean;
       /** Format: uuid */
       messageId?: null | string;
+      /** Format: int32 */
+      maxToolCalls?: null | number | string;
     };
     PetSettings: {
       enabled: boolean;

@@ -5,6 +5,9 @@ import { MemoryRouter } from 'react-router';
 import { PetCompanion } from '../../pets/pet-companion';
 import { usePetAttention } from '../../pets/pet-attention';
 import { writeWorkspaceAccess } from '@nix/web-foundation/lib/device-preferences';
+import { clearPetDrafts } from '@nix/web-foundation/lib/pet-drafts';
+// Load the lazy conversation module during collection, before the first interaction is timed.
+import '../../pets/conversation/conversation';
 
 const client = vi.hoisted(() => ({
   execute: vi.fn(),
@@ -68,6 +71,7 @@ async function chooseFromPlus(user: ReturnType<typeof userEvent.setup>, name: st
 describe('companion live wiring', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearPetDrafts();
     sessionStorage.clear();
     writeWorkspaceAccess(
       '33333333-3333-4333-8333-333333333333',
@@ -350,6 +354,48 @@ describe('companion live wiring', () => {
     expect(log).not.toHaveTextContent('Second request');
     expect(log).not.toHaveTextContent('Second reply');
   });
+
+  it.each(['edit', 'regenerate'])(
+    'retries a failed %s without sending the composer draft',
+    async (action) => {
+      const original = 'Compare the two plans';
+      const thread = {
+        ...base,
+        state: 'success',
+        messages: [
+          { id: 'turn-1', role: 'user', text: original },
+          { id: 'turn-1:assistant', role: 'assistant', text: 'Comparison' },
+        ],
+        tools: [],
+      };
+      client.query.mockResolvedValue(thread);
+      client.execute.mockResolvedValue(thread);
+      const user = await openCompanion();
+      const composer = await screen.findByRole('textbox', { name: 'Message Cat' });
+      await user.type(composer, 'Unrelated next question');
+      client.execute.mockRejectedValueOnce(new Error('Connection lost'));
+      if (action === 'edit') {
+        await user.click(screen.getByRole('button', { name: 'Edit message' }));
+        const editor = screen.getByRole('textbox', { name: 'Edit your message' });
+        await user.type(editor, ' by date');
+        await user.click(screen.getByRole('button', { name: 'Resend' }));
+      } else {
+        await user.click(screen.getByRole('button', { name: 'Regenerate' }));
+      }
+      expect(await screen.findByRole('alert')).toHaveTextContent('draft is preserved');
+      const text = action === 'edit' ? original + ' by date' : original;
+      const attempted = client.execute.mock.calls.at(-1)?.[0] as { body: unknown };
+      expect(attempted.body).toMatchObject({ text, replaceFromMessageId: 'turn-1' });
+      if (action === 'edit')
+        expect(screen.queryByRole('textbox', { name: 'Edit your message' })).toHaveValue(text);
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+      expect(client.execute.mock.calls.at(-1)?.[0]).toEqual(attempted);
+      expect(composer).toHaveValue('Unrelated next question');
+    },
+  );
 
   it('lists the attached page once, sends it as the message context, and lets it be removed', async () => {
     const item = '55555555-5555-4555-8555-555555555555';

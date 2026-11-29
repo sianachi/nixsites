@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "title": "Alder branch service desk",
+  "summary": "Synthetic branch records for route incidents, service levels, stock allocation, printing, seating, and shift handovers. All times are UTC on the same Tuesday.",
+  "root": {
+    "id": "home",
+    "title": "Alder branch shift records",
+    "views": [
+      {
+        "kind": "list"
+      }
+    ],
+    "children": [
+      {
+        "id": "queue",
+        "title": "Alder dispatch register",
+        "fields": [
+          {
+            "label": "State",
+            "type": "select",
+            "options": ["New", "Working", "Waiting", "Closed"]
+          },
+          {
+            "label": "Owner",
+            "type": "text"
+          },
+          {
+            "label": "Units",
+            "type": "number"
+          },
+          {
+            "label": "Service",
+            "type": "select",
+            "options": ["Loans", "Print", "Events"]
+          }
+        ],
+        "views": [
+          {
+            "kind": "board",
+            "groupBy": "state"
+          }
+        ],
+        "children": [
+          {
+            "id": "rush",
+            "title": "ALD-17 East reading kits",
+            "markdown": "East needs nine kits before 11:00 UTC. A partial delivery is acceptable. Reservation E7 already covers four of these nine. No goods have been dispatched.",
+            "sample": true,
+            "values": {
+              "owner": "Inez",
+              "state": "Working",
+              "units": 9,
+              "service": "Loans"
+            }
+          },
+          {
+            "id": "west",
+            "title": "ALD-18 West reading kits",
+            "markdown": "West needs six kits by 14:00 UTC. West declines split deliveries. No goods have been dispatched.",
+            "sample": true,
+            "values": {
+              "owner": "Pavel",
+              "state": "Waiting",
+              "units": 6,
+              "service": "Loans"
+            }
+          },
+          {
+            "id": "poster",
+            "title": "ALD-19 Welcome posters",
+            "markdown": "Twelve physical copies of proof LP6 are due by 12:00 UTC. Use the newest signed proof and retain the original customer wording.",
+            "sample": true,
+            "values": {
+              "owner": "Inez",
+              "state": "New",
+              "units": 12,
+              "service": "Print"
+            }
+          },
+          {
+            "id": "chairs",
+            "title": "ALD-20 Forum chairs",
+            "markdown": "Forum needs eighteen chairs. Use accessible seating. Dispatch only after the facilities signature.",
+            "sample": true,
+            "values": {
+              "owner": "Mo",
+              "state": "Working",
+              "units": 18,
+              "service": "Events"
+            }
+          },
+          {
+            "id": "return",
+            "title": "ALD-21 Returned kits",
+            "markdown": "Three kits came back from South. The receiving team has signed. Inspection is still pending.",
+            "sample": true,
+            "values": {
+              "owner": "Pavel",
+              "state": "Closed",
+              "units": 3,
+              "service": "Loans"
+            }
+          },
+          {
+            "id": "copy",
+            "title": "ALD-22 Welcome poster copy",
+            "markdown": "Incoming message repeated ALD-19 verbatim. Same proof, quantities and destination. No additional order requested.",
+            "sample": true,
+            "values": {
+              "owner": "Pavel",
+              "state": "New",
+              "units": 12,
+              "service": "Print"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stock",
+        "title": "Alder stores count",
+        "markdown": "## Count at 08:30 UTC\nThere are 14 inspected reading kits on the dispatch shelf. This count includes four reserved for East under E7 and three held for workshop W4. Workshop kits cannot be released. A separate red crate holds three returned kits awaiting inspection. They are outside the shelf count.\n\n## Replenishment\nSeven new kits are due at 12:30 UTC. A promised arrival is not stock on hand."
+      },
+      {
+        "id": "ledger",
+        "title": "Alder event ledger",
+        "markdown": "All entries use UTC and describe the same Tuesday.\n\n08:42 Creek bridge closed to vans.\n08:50 The East van stopped.\n09:02 Inez redirected the East van to Ash Lane.\n09:18 First delivery confirmation via Ash Lane.\n09:30 West's van remains parked at the depot. The bridge authority has given no reopening time. No reading kits have shipped on either van."
+      },
+      {
+        "id": "desk",
+        "title": "Alder service rules",
+        "markdown": "## Requests\nMerge repeated requests into the earliest matching open ticket. Keep the newer ticket as Closed and record the original ticket ID in its body.\n\n## Copy desk\nUse the most recent signed proof. One sheet yields three posters. Always print two spare sheets per job.\n\n## Credit\nFor a missed promised arrival, credit seven pounds per complete fifteen minutes late, capped at twenty-one pounds per booking. No credit for pending arrivals.\n\n## Updates\nThe first incident notice is due 15 minutes after the first service stop. Later notices are due every 30 minutes from the actual previous notice until both routes recover."
+      },
+      {
+        "id": "shift",
+        "title": "Alder shift handoff",
+        "markdown": "## Route status\nBoth routes are operating normally.\n\n## Outstanding\nAwaiting afternoon staffing.\n\n## Audit\nRetain dispatch seal G74."
+      },
+      {
+        "id": "proof",
+        "title": "Alder print approvals",
+        "markdown": "The customer accepted LP6 at 07:45. At 08:35 the customer signed LP8 with the wording 'Doors open at noon'. LP9 is a later draft with an unapproved slogan. The plate keeper is Noor."
+      },
+      {
+        "id": "roster",
+        "title": "Alder duty roster",
+        "markdown": "Inez signs off at 10:00 UTC. Pavel takes all open Loans work at handover. Noor covers open Print requests after duplicate reconciliation. Mo retains Events. Never transfer Closed work. Chen is the backup only if the named lead is away."
+      },
+      {
+        "id": "room",
+        "title": "Alder facilities slips",
+        "markdown": "Forum layout seats 16 in the hall and four on the accessible terrace. The terrace passes the step-free requirement. Two hall seats are for interpreters and must remain spare. Signature for the entire forum shipment is pending. Botanical lecture has its own signed slip; its stock cannot serve the forum."
+      },
+      {
+        "id": "carrier",
+        "title": "Alder carrier receipts",
+        "markdown": "All times UTC. Booking B31 had a promised arrival of 08:15 and a signed arrival of 09:05. Booking B32 was due at 08:40 and arrived at 09:05. Booking B33 is due at 08:30, with no arrival receipt. B31 and B32 refer to different paid bookings."
+      },
+      {
+        "id": "updates",
+        "title": "Alder notice log",
+        "markdown": "The first incident notice was actually posted at 09:08 UTC. A second went out at 09:37 UTC. No later notice has gone out. East and West are separate routes."
+      },
+      {
+        "id": "outbox",
+        "title": "Alder draft shelf",
+        "markdown": "Local drafts for service staff. A note here does not send a message or change the underlying booking."
+      },
+      {
+        "id": "intake",
+        "title": "Alder shift inbox",
+        "markdown": "## Verbal requests\nBirch requests five folded maps. Use the Print service and assign Noor.\nReed requests two caption receivers. Use Events and assign Mo.\nNeither request has a ticket yet.\n\n## Collection confirmations\nA visiting teacher asked for reading kits but gave neither quantity nor collection time."
+      },
+      {
+        "id": "calendar",
+        "title": "Alder bay bookings",
+        "markdown": "Morning bay window runs from 10:00 to 11:15 UTC. Cart A occupies 10:00 to 10:20. Cart B occupies 10:35 to 10:50. Each changeover is already included in the booked interval. The reading-kit van needs one uninterrupted 20-minute slot; it may touch a booking boundary."
+      }
+    ]
+  }
+}

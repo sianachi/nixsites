@@ -44,6 +44,7 @@ export interface PetOptions {
   readonly pet?: string;
   readonly message?: string;
   readonly model?: string;
+  readonly maxToolCalls?: number;
   readonly workspaceTools?: boolean;
   readonly rootItem?: string;
   readonly allowEdits?: boolean;
@@ -138,6 +139,7 @@ export async function executePetRuntime(
       ...(options.pet ? { petId: options.pet } : {}),
       text: options.message ?? options.title ?? '',
       model: options.model ?? '',
+      ...(options.maxToolCalls === undefined ? {} : { maxToolCalls: options.maxToolCalls }),
       workspaceAccess: options.rootItem !== undefined || (options.workspaceTools ?? false),
       ...(options.rootItem
         ? {
@@ -162,6 +164,15 @@ export async function executePetRuntime(
 function validatePetRuntimeRequest(operation: string, options: PetOptions): void {
   if (!RUNTIME_OPERATIONS.includes(operation as RuntimeOperation))
     throw new Error(`Choose a pet operation: ${RUNTIME_OPERATIONS.join(', ')}.`);
+  if (options.maxToolCalls !== undefined) {
+    if (operation !== 'send') throw new Error('--max-tool-calls is only available with pet send.');
+    if (
+      !Number.isInteger(options.maxToolCalls) ||
+      options.maxToolCalls < 1 ||
+      options.maxToolCalls > 20
+    )
+      throw new Error('--max-tool-calls must be a whole number from 1 to 20.');
+  }
   if (options.rootItem !== undefined && !z.uuid().safeParse(options.rootItem).success)
     throw new Error('--root-item must be an item UUID.');
   if (options.allowEdits && !options.rootItem)
@@ -328,6 +339,7 @@ export async function executePetToolRun(
         tool.arguments,
         AbortSignal.timeout(90000),
         {
+          deferOpaqueViewSharingCheck: true,
           ...(scope ? { scope } : {}),
           toolId,
           claimId: requestId,

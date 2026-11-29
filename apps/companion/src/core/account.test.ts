@@ -279,6 +279,31 @@ describe('conversation protocol', () => {
     expect(h.account.snapshot(keyOf(request())).messages).toEqual([]);
   });
 
+  it('retries a refused replacement with the same request id, even after a restart', async () => {
+    const h = harness();
+    await send(h);
+    for (const [method, params] of completed()) h.notify(method, params);
+    const before = h.account.snapshot(keyOf(request())).messages;
+    const edit = {
+      requestId: IDS.other,
+      replaceFromMessageId: IDS.request,
+      text: 'Revised question',
+    };
+    h.transport.script = (method) =>
+      method === 'turn/start' ? new Error('provider refused turn/start') : undefined;
+    await expect(send(h, edit)).rejects.toThrow('provider refused');
+    const restarted = harness({ home: h.home });
+    const recovered = await send(restarted, { operation: 'read' });
+    expect(recovered.messages).toEqual(before);
+    const accepted = await send(restarted, edit);
+    expect(accepted.state).toBe('thinking');
+    expect(accepted.messages).toEqual([{ id: IDS.other, role: 'user', text: edit.text }]);
+    await send(restarted, edit);
+    expect(restarted.transport.methods().filter((method) => method === 'turn/start')).toHaveLength(
+      1,
+    );
+  });
+
   it('treats a stale consult mode as the one conversation', () => {
     expect(keyOf(request({ mode: 'consult' }))).toBe(keyOf(request({ mode: '' })));
     expect(keyOf(request({ rootItemId: IDS.item }))).toBe(

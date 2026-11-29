@@ -30,6 +30,8 @@ import { LIMITS, WORKSPACE_OPERATIONS, type WorkspaceOperation } from './tables.
 const TASK_KEYS_DESCRIPTION = ` choiceSource:{} learns this field from sibling entries; set itemId for another note and field for a child field or title. Task fields use their type as the key: ${TASK_SEMANTIC_FIELD_TYPES.join(', ')}; omit key or set it to that type, with any label. ${PROPERTY_FORMULA_GUIDANCE}`;
 const FORM_MODE_DESCRIPTION =
   ' For form and interactive_form views, mode:"temporary" keeps answers in memory and creates no entry; mode:"saved" creates entries. Put calculations in formula schema fields, not input blocks.';
+const FORM_SETUP_DESCRIPTION =
+  ' For kind:"form", name fields in order using columns. Use kind:"interactive_form" for form.pages.';
 const HABIT_DESCRIPTION =
   ' Habit configuration belongs on each child node.habit (frequency, weekdays, target, unit); habit_tracker has no column mappings.';
 
@@ -397,7 +399,7 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
     required: ['itemId'],
   }),
   create_structured: () => ({
-    description: `Create a new item with a recipe, fields and up to ${String(LIMITS.viewsPerNode)} views per call, under parentId (omit for the workspace root). Items support at most ${String(LIMITS.viewsPerContainer)} views total. Shown for approval before it runs.${TASK_KEYS_DESCRIPTION}${FORM_MODE_DESCRIPTION}`,
+    description: `Create a new item with a recipe, fields and up to ${String(LIMITS.viewsPerNode)} views per call, under parentId (omit for the workspace root). Items support at most ${String(LIMITS.viewsPerContainer)} views total. Shown for approval before it runs.${TASK_KEYS_DESCRIPTION}${FORM_MODE_DESCRIPTION}${FORM_SETUP_DESCRIPTION}`,
     properties: {
       title: stringProperty(),
       spec: omitCustomViews(jsonSchemaOf(structuredSpecSchema)),
@@ -406,7 +408,7 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
     required: ['title', 'spec'],
   }),
   add_view: () => ({
-    description: `Add fields and up to ${String(LIMITS.viewsPerAddView)} views per call to an item's existing schema, within its ${String(LIMITS.viewsPerContainer)}-view total limit. Read nix_read_structure.viewCapacity first and split batches within remaining capacity. Never removes or retypes a field, never deletes an existing view. A custom view takes program, an openui-lang program (see Custom views).${TASK_KEYS_DESCRIPTION}${FORM_MODE_DESCRIPTION}`,
+    description: `Add fields and up to ${String(LIMITS.viewsPerAddView)} views per call to an item's existing schema, within its ${String(LIMITS.viewsPerContainer)}-view total limit. Read nix_read_structure.viewCapacity first and split batches within remaining capacity. Never removes or retypes a field, never deletes an existing view. A custom view takes program, an openui-lang program (see Custom views).${TASK_KEYS_DESCRIPTION}${FORM_MODE_DESCRIPTION}${FORM_SETUP_DESCRIPTION}`,
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),
       spec: jsonSchemaOf(viewSetupSpecSchema),

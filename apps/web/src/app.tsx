@@ -14,6 +14,7 @@ import { HabitsPage } from './pages/habits-page';
 import { MyDayPage } from './pages/my-day-page';
 import { EditorPage } from './pages/editor-page';
 import { PetPage } from './pages/pet-page';
+import { GroupChatPage } from './pages/group-chat-page';
 import { PetPlanReviewPage } from './pages/pet-plan-review-page';
 import { OAuthAuthorizePage } from './pages/oauth-authorize-page';
 import { NotFoundPage } from './pages/not-found-page';
@@ -245,6 +246,7 @@ export function AppRoutes(): ReactElement {
                   }
                 />
                 <Route path="pet" element={<PetPage />} />
+                <Route path="pet/group/new" element={<GroupChatPage />} />
                 <Route path="pet/plans/:runId/review" element={<PetPlanReviewPage />} />
                 <Route
                   path="pet/activity"

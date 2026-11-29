@@ -137,6 +137,15 @@ describe('request boundary', () => {
     expect(parseRequest(JSON.stringify({ ...base, text: null }))?.text).toBe('');
   });
 
+  it('accepts only the optional integer tool allowance within the worker maximum', () => {
+    expect(parseRequest('{}')?.maxToolCalls).toBe(20);
+    expect(parseRequest('{"maxToolCalls":null}')?.maxToolCalls).toBe(20);
+    expect(parseRequest('{"maxToolCalls":1}')?.maxToolCalls).toBe(1);
+    expect(parseRequest('{"maxToolCalls":20}')?.maxToolCalls).toBe(20);
+    for (const value of [0, -1, 21, 1.5, '2'])
+      expect(parseRequest(JSON.stringify({ maxToolCalls: value }))).toBeNull();
+  });
+
   it('mirrors the saved-conversation rules', () => {
     const chat = request({
       operation: 'send',

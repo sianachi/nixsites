@@ -4,7 +4,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import type { Account } from '../core/account.ts';
 import { logSafeError } from '../shared/diagnostics.ts';
-import { PROVIDER_ERROR_HEADER, providerFailureToken } from '../providers/provider-errors.ts';
+import {
+  ModelSelectionError,
+  PROVIDER_ERROR_HEADER,
+  providerFailureToken,
+} from '../providers/provider-errors.ts';
 import type { Request } from '../shared/types.ts';
 import { aborted, isRecord, str, UUID } from '../shared/util.ts';
 import { TASK_PLAN_INSTRUCTIONS, TASK_PLAN_OPERATION, taskPlanInput } from './task-plan.ts';
@@ -189,11 +193,11 @@ export async function inlineStart(
     ephemeral: true,
   };
   if (r.model !== '' || r.thinkHarder) {
-    await account.listModels(signal);
+    await account.listModels(signal, r.model);
     const model = account.deepModel(r) ?? r.model;
     if (model !== '') {
       if (!account.models.some((candidate) => candidate.id === model))
-        throw new Error('model is unavailable');
+        throw new ModelSelectionError(account.provider, 'model_unavailable');
       params.model = model;
     }
   }

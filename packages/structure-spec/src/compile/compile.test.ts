@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ViewSpec } from '../spec/view.js';
+import { viewSpecSchema, type ViewSpec } from '../spec/view.js';
 import type { StructureProperty } from '../types.js';
 import { compileAddView, compileCreateStructured, compileEntries } from './operations.js';
 import { isWriteStep, STEP_KINDS, type Step } from './steps.js';
@@ -344,6 +344,41 @@ describe('query preset', () => {
     // drifted apart, which `viewSpecSchema` cannot catch by itself since it only polices the enum.
     const drifted = { kind: 'query', preset: 'nonexistent' } as unknown as ViewSpec;
     expect(() => compileView(drifted, [], new Set())).toThrow(/Unknown query preset/);
+  });
+});
+
+describe('saved child-view filters', () => {
+  it('compiles a filtered spreadsheet with its new checkbox field key', () => {
+    const spec = structuredSpecSchema.parse({
+      recipe: 'sheet',
+      fields: [{ label: 'Customs cleared', type: 'checkbox' }],
+      views: [
+        {
+          kind: 'sheet',
+          filters: [{ field: 'Customs cleared', op: 'equals', value: 'true' }],
+        },
+      ],
+    });
+    expect(validateSpec('create_structured', spec, { inheritedFields: [], today: '' }).ok).toBe(
+      true,
+    );
+    const [step] = compileCreateStructured(spec, {
+      title: 'Cargo',
+      parentId: null,
+      inheritedFields: [],
+    });
+    if (step?.kind !== 'createStructuredItem') throw new Error('Expected createStructuredItem.');
+    expect(step.views[0]?.filters).toEqual([
+      { property: 'customs_cleared', operator: 'equals', value: 'true' },
+    ]);
+  });
+
+  it.each(['chart', 'form', 'interactive_form'])('refuses new %s view filters', (kind) => {
+    const result = viewSpecSchema.safeParse({
+      kind,
+      filters: [{ field: 'cleared', op: 'equals', value: 'true' }],
+    });
+    expect(result.error?.issues).toEqual([expect.objectContaining({ path: ['filters'] })]);
   });
 });
 

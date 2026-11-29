@@ -1,8 +1,11 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PetPage } from '../../pages/pet-page';
+import { GroupChatPage } from '../../pages/group-chat-page';
+// Load the lazy page body before the first interaction test starts its DOM wait.
+import '@nix/web-pets/pets/conversation/conversation';
 import { chatTabId, useTabStore } from '@nix/web-foundation/lib/tab-store';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 import { clearPetDrafts } from '@nix/web-foundation/lib/pet-drafts';
@@ -41,6 +44,7 @@ vi.mock('@nix/web-platform/api/use-pet-settings', () => ({
               return petSettings.provider;
             },
           },
+          { id: '55555555-5555-4555-8555-555555555555', name: 'Moss', provider: 'anthropic' },
         ],
       },
     },
@@ -107,6 +111,75 @@ describe('note chat page', () => {
           : { id: ROOT, workspaceId: WORKSPACE, title: 'Nix documentation', type: 'note' },
       ),
     );
+  });
+
+  it('offers a new group chat directly from the companion', async () => {
+    renderNote();
+    const link = await screen.findByRole('link', { name: 'New group chat' });
+    expect(link).toHaveAttribute('href', `/w/${WORKSPACE}/pet/group/new`);
+  });
+
+  it('starts an independent thread for the chosen companions from an empty workspace', async () => {
+    const user = userEvent.setup();
+    const thread = '77777777-7777-4777-8777-777777777777';
+    let firstPost = true;
+    mock.execute.mockImplementation((endpoint: { operation: string }) => {
+      if (endpoint.operation === 'items.create') return Promise.resolve({ id: ROOT });
+      if (endpoint.operation === 'messages.post') {
+        if (firstPost) {
+          firstPost = false;
+          return Promise.reject(new Error('Connection lost'));
+        }
+        return Promise.resolve({ message: { id: thread } });
+      }
+      return Promise.resolve({ history: [] });
+    });
+    render(
+      <MemoryRouter initialEntries={[`/w/${WORKSPACE}/pet`]}>
+        <Routes>
+          <Route path="/w/:workspaceId" element={<Outlet context={{ tree: { items: [] } }} />}>
+            <Route path="pet" element={<PetPage />} />
+            <Route path="pet/group/new" element={<GroupChatPage />} />
+            <Route index element={<Where />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('link', { name: 'New group chat' }));
+    const send = screen.getByRole('button', { name: 'Start group chat' });
+    expect(send).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Moss' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Pip' }));
+    const firstMessage = screen.getByRole('textbox', { name: 'First message' });
+    await user.type(firstMessage, 'Each review the release plan.');
+    await user.click(send);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'first message could not be confirmed',
+    );
+    expect(firstMessage).toHaveValue('Each review the release plan.');
+    expect(screen.getByRole('link', { name: 'Open destination note' })).toHaveAttribute(
+      'href',
+      `/w/${WORKSPACE}?item=${ROOT}`,
+    );
+    expect(screen.getByRole('checkbox', { name: 'Pip' })).toBeChecked();
+    expect(screen.queryByRole('button', { name: 'Start group chat' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'I checked the destination. Send again' }));
+    expect(await screen.findByText(`editor?item=${thread}`)).toBeVisible();
+    expect(
+      mock.execute.mock.calls.filter(
+        ([endpoint]) => (endpoint as { operation: string }).operation === 'items.create',
+      ),
+    ).toHaveLength(1);
+    expect(mock.execute.mock.calls.at(-1)?.[0]).toMatchObject({
+      path: `/api/v1/items/${ROOT}/messages`,
+      body: {
+        text: 'Each review the release plan.',
+        to: [
+          { id: '55555555-5555-4555-8555-555555555555', kind: 'pet' },
+          { id: '44444444-4444-4444-8444-444444444444', kind: 'pet' },
+        ],
+      },
+    });
   });
 
   it('sends the structured creation request once with workspace access and its destination', async () => {

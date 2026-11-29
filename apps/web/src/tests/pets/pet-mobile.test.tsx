@@ -328,7 +328,12 @@ describe('companion on a phone', () => {
     );
     expect(await screen.findByRole('img', { name: 'Cat' })).toHaveClass('size-24');
     const companion = screen.getByRole('complementary', { name: 'Cat companion' });
-    expect(companion.className).toContain('lg:bottom-[calc(var(--status-bar-height,0px)+1rem)]'); // design-token-exempt: asserts the component's exempt class
+    const wideOffset = [...companion.classList].find((name) => name.startsWith('lg:bottom-'));
+    const narrowOffset = [...companion.classList].find((name) => name.startsWith('bottom-'));
+    expect(wideOffset).toContain('--status-bar-height');
+    expect(wideOffset).toContain('--message-composer-clearance');
+    expect(narrowOffset).toContain('--mobile-nav-height');
+    expect(narrowOffset).toContain('--message-composer-clearance');
     expect(companion.className).not.toContain('sm:bottom-4');
   });
 
@@ -588,6 +593,41 @@ describe('companion on a phone', () => {
       });
     } finally {
       document.documentElement.style.removeProperty('--mobile-nav-height');
+    }
+  });
+
+  it('keeps a saved launcher above the current message composer without moving its stored home', async () => {
+    stubViewport(665);
+    vi.stubGlobal('innerWidth', 665);
+    vi.stubGlobal('innerHeight', 854);
+    const property = '--message-composer-clearance';
+    const root = document.documentElement.style;
+    const saved = JSON.stringify({ x: 580, y: 720 });
+    localStorage.setItem('nix.pet.position', saved);
+    try {
+      render(
+        <MemoryRouter>
+          <PetCompanion />
+        </MemoryRouter>,
+      );
+      const launcher = await screen.findByRole('button', { name: 'Talk with Cat' });
+      vi.spyOn(launcher, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ width: 64, height: 64 }),
+      );
+      const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+      act(() => {
+        root.setProperty(property, '140px');
+        window.dispatchEvent(new Event('nix-message-composer-resized'));
+      });
+      expect(companion).toHaveStyle({ left: '580px', top: '642px' });
+      expect(localStorage.getItem('nix.pet.position')).toBe(saved);
+      act(() => {
+        root.removeProperty(property);
+        window.dispatchEvent(new Event('nix-message-composer-resized'));
+      });
+      expect(companion).toHaveStyle({ left: '580px', top: '720px' });
+    } finally {
+      root.removeProperty(property);
     }
   });
 

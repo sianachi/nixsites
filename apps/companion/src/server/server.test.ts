@@ -184,6 +184,59 @@ describe('request handling', () => {
     expect(b.logger.lines.some((l) => l.message === 'companion request.busy')).toBe(true);
   });
 
+  it('accepts a private tool claim while the same pet is starting a saved group chat', async () => {
+    let release: (() => void) | undefined;
+    const b = await up({
+      deps: {
+        validateSharing: async (input) => {
+          if (input.turnId === IDS.other && release === undefined)
+            await new Promise<void>((resolve) => {
+              release = resolve;
+            });
+          return { allowed: true, recipientRevision: 'test-recipient' };
+        },
+      },
+    });
+    b.fake.script = (method) =>
+      method === 'thread/start'
+        ? { thread: { id: release === undefined ? 'private-thread' : 'group-thread' } }
+        : undefined;
+    expect((await b.call({ operation: 'send', workspaceAccess: true })).status).toBe(200);
+    expect(
+      b.fake.toolCall(1, 'read-once', 'nix_read_note', { itemId: IDS.item }, 'private-thread'),
+    ).toBe(true);
+    const group = b.call({
+      operation: 'send',
+      conversationItemId: IDS.item,
+      requestId: IDS.other,
+      workspaceAccess: true,
+      readOnly: true,
+      sourceWorkspaceIds: [IDS.workspace],
+    });
+    try {
+      await eventually(() => release !== undefined);
+      const claiming = b.call({
+        operation: 'tool_claim',
+        toolId: 'read-once',
+        requestId: IDS.item,
+      });
+      expect((await b.call({ operation: 'read' })).status).toBe(200);
+      release?.();
+      const claim = await claiming;
+      expect(claim.status).toBe(200);
+      expect((await json(claim)).tools).toContainEqual(
+        expect.objectContaining({
+          id: 'read-once',
+          status: 'claimed',
+          claimId: IDS.item,
+        }),
+      );
+    } finally {
+      release?.();
+      await group;
+    }
+  });
+
   it('caps open watches per account at 4 with a 429', async () => {
     const b = await up();
     const sent = await json(await b.call({ operation: 'send' }));
@@ -241,6 +294,8 @@ describe('request handling', () => {
       replaceFromMessageId: IDS.item,
     });
     expect(busy.status).toBe(409);
+    expect((await b.call({ operation: 'send', requestId: IDS.other })).status).toBe(409);
+    expect((await b.call({ operation: 'reset' })).status).toBe(409);
     b.notifications[0]?.('turn/completed', {
       threadId: 'provider-thread',
       turn: { status: 'completed' },
@@ -327,7 +382,7 @@ describe('providers over HTTP', () => {
     expect([...b.manager.accounts.keys()][0]).toBe(`${IDS.tenant}-${IDS.principal}-anthropic`);
   });
 
-  it('lets a later request replace the in-memory key, and keeps it out of the logs', async () => {
+  it('uses each request’s key for discovery and keeps it out of the logs', async () => {
     provider = await startServer((seen, res) => {
       if (seen.headers['x-api-key'] === 'sk-good')
         return jsonResponse(res, 200, { data: [{ id: 'claude-x' }] });
@@ -342,6 +397,62 @@ describe('providers over HTTP', () => {
     );
     expect(ok.models.map((m) => m.id)).toEqual(['claude-x']);
     expect(b.logger.text()).not.toContain('sk-');
+  });
+
+  it('keeps a waiting send on its own credential when a read arrives with another key', async () => {
+    let release: (() => void) | undefined;
+    provider = await startServer((seen, res) => {
+      if (seen.url.startsWith('/v1/models'))
+        return jsonResponse(res, 200, { data: [{ id: 'claude-test' }] });
+      return jsonResponse(res, 401, {});
+    });
+    const b = await up({
+      real: true,
+      deps: {
+        providerBaseUrls: { anthropic: provider.url },
+        validateSharing: async () => {
+          if (release === undefined)
+            await new Promise<void>((resolve) => {
+              release = resolve;
+            });
+          return { allowed: true, recipientRevision: 'test-recipient' };
+        },
+      },
+    });
+    const send = b.call({ operation: 'send', apiKey: 'synthetic-original' });
+    try {
+      await eventually(() => release !== undefined);
+      expect((await b.call({ operation: 'read', apiKey: 'synthetic-next' })).status).toBe(200);
+      release?.();
+      expect((await send).status).toBe(200);
+      await eventually(() => provider?.seen.some((entry) => entry.method === 'POST') === true);
+      expect(provider.seen.map((entry) => entry.headers['x-api-key'])).toEqual([
+        'synthetic-original',
+        'synthetic-original',
+      ]);
+    } finally {
+      release?.();
+      await send;
+    }
+  });
+
+  it.each([
+    ['missing', 'model_unavailable'],
+    ['plain', 'model_tools_unsupported'],
+  ])('identifies the selected model problem before starting a turn (%s)', async (model, code) => {
+    const b = await up();
+    b.fake.models = [
+      { model: 'plain', displayName: 'Plain', isDefault: true, supportsTools: false },
+    ];
+    const response = await b.call({
+      operation: 'send',
+      provider: 'openrouter',
+      model,
+      workspaceAccess: true,
+    });
+    expect(response.status).toBe(502);
+    expect(response.headers.get('x-nix-provider-error')).toBe(`openrouter.${code}`);
+    expect(b.fake.methods()).not.toContain('thread/start');
   });
 
   it('reports a key provider without a key as disconnected', async () => {
@@ -402,10 +513,10 @@ describe('idle reaping', () => {
     b.manager.reap();
     expect(b.manager.accounts.size).toBe(1);
     account.last = Date.now() - 5000;
-    account.opBusy = true;
+    expect(await account.acquireOperation('test', new AbortController().signal)).toBe(true);
     b.manager.reap();
     expect(b.manager.accounts.size).toBe(1);
-    account.opBusy = false;
+    account.releaseOperation();
     b.manager.reap();
     expect(b.manager.accounts.size).toBe(0);
     expect(closed).toEqual(['closed']);

@@ -139,7 +139,15 @@ export const petSettingsResponseSchema = z.object({
 /** One conversation message. A change the pet proposes is a tool call (`tools` below) with its
  * own approval card, never something a message carries. */
 export const petMessageSchema = z.object({
-  id: z.string().min(1).max(80),
+  // Older workers encoded a reasoning draft's 128-bit fingerprint as 32 hex digits.
+  // Keep its original id for SSE delta matching across rolling upgrades.
+  id: z.union([
+    z.string().min(1).max(80),
+    z
+      .string()
+      .length(85)
+      .regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}:draft:reasoning:[0-9a-f]{32}$/i),
+  ]),
   role: z.enum(['user', 'assistant', 'system']),
   text: z.string().max(32000),
 });

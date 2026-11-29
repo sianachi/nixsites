@@ -1,11 +1,16 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { checkOpenUi } from './openui-check.ts';
 import { baselineOf, compareToBaseline, readBaseline, writeBaseline } from './pet-eval-baseline.ts';
 import { z } from 'zod';
+import { evaluatePropertyFormulas, isSheetError, sheetError, type CellValue } from '@nix/sheet';
 import {
   items,
+  isNixApiError,
+  pets,
   references,
+  structure,
   views,
   type Item,
   type PetConnection,
@@ -26,6 +31,7 @@ import {
 } from '@nix/companion';
 import {
   blueprintSchema,
+  chatCaseSchema,
   chatSuiteSchema,
   saveSpecSchema,
   WORKSPACE_OPERATIONS,
@@ -38,6 +44,7 @@ import { executePetToolRun, petSessionFor } from './pets.ts';
 import type { SessionDeps } from './shared.ts';
 import { portsFor } from './blueprint.ts';
 import { postLocalToolResult, runtime } from './pet-eval.ts';
+import { evalFailureCode, openEvalCheckpoint, type EvalCheckpoint } from './pet-eval-checkpoint.ts';
 import {
   seedEvalTemplate,
   registerEvalTemplate,
@@ -56,7 +63,11 @@ const DECLINED_PREFIX = 'Evaluation run: declined';
 const KNOWN_OPERATIONS: ReadonlySet<string> = new Set(WORKSPACE_OPERATIONS);
 
 export interface ChatEvalOptions {
-  readonly suite: 'chat';
+  readonly suite: 'chat' | 'workflows';
+  /** Without --live, the workflows suite only lists its cases. */
+  readonly live?: boolean;
+  readonly checkpoint?: string;
+  readonly retryFailed?: boolean;
   readonly case?: string;
   readonly model?: string;
   readonly apiUrl?: string;
@@ -117,6 +128,7 @@ export interface ChatFixture {
 
 export interface ChatEvalRuntime {
   readonly session: Session;
+  readonly onResult?: (result: ChatCaseResult) => void;
   readonly sleep: (milliseconds: number) => Promise<void>;
   readonly today: () => string;
   readonly seed?: (
@@ -155,8 +167,45 @@ async function readJson(relative: string): Promise<unknown> {
   return JSON.parse(await readFile(file, 'utf8'));
 }
 
+function fixtureFile(name?: string): string {
+  return name ? `fixture-${name}.json` : 'fixture.json';
+}
+
 const wait = (milliseconds: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+
+/** Retry a read once when Core explicitly refused it before dispatch. Never replay a write. */
+async function readAfterThrottle<T>(read: () => Promise<T>, sleep = wait): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (!isNixApiError(error)) throw error;
+    const refused = error.status === 429 && error.code === 'request.rate_limited';
+    const busy =
+      (error.status === 409 && error.code === 'pets.busy') ||
+      (error.status === 429 && error.code === 'pets.too_many_watches');
+    if (!refused && !busy) throw error;
+    const seconds = error.retryAfterSeconds ?? (busy ? POLL_INTERVAL_MS / 1000 : undefined);
+    if (seconds === undefined || seconds > 60) throw error;
+    await sleep(Math.max(1, seconds) * 1000);
+    return read();
+  }
+}
+
+type EvalTarget = ChatEvalOptions & { workspace: string; pet: string };
+
+function readEvaluationTurn(session: Session, target: EvalTarget, after: number, sleep = wait) {
+  return readAfterThrottle(
+    () =>
+      target.suite === 'workflows'
+        ? session.client.query(
+            pets.watchRuntime({ workspaceId: target.workspace, petId: target.pet, after }),
+            { forceRefresh: true },
+          )
+        : runtime(session, target.workspace, target.pet, 'read'),
+    sleep,
+  );
+}
 
 /** Links the hub note to the meeting note, then waits for the backlink to be indexed: references
  * are published when a snapshot is taken, so reading them straight away is a race. The
@@ -176,9 +225,13 @@ export async function seedFixtureLinks(
   );
   for (let attempt = 0; attempt < 5; attempt += 1) {
     await sleep(POLL_INTERVAL_MS);
-    const { backlinks } = await session.client.query(references.listBacklinks(meeting), {
-      forceRefresh: true,
-    });
+    const { backlinks } = await readAfterThrottle(
+      () =>
+        session.client.query(references.listBacklinks(meeting), {
+          forceRefresh: true,
+        }),
+      sleep,
+    );
     if (backlinks.some((entry) => entry.source.id === hub)) return;
   }
   throw new Error('The fixture link was not indexed as a backlink in time.');
@@ -192,7 +245,7 @@ async function buildFixture(
   today: string,
   fixtureName?: string,
 ): Promise<ChatFixture> {
-  const file = fixtureName ? `fixture-${fixtureName}.json` : 'fixture.json';
+  const file = fixtureFile(fixtureName);
   const raw = substituteDates(JSON.stringify(await readJson(file)), today);
   const blueprint = blueprintSchema.parse(JSON.parse(raw));
   const container = await session.client.execute(
@@ -255,7 +308,9 @@ function resolveNode(fixture: ChatFixture, node: string): string {
 }
 
 async function titleOf(session: Session, id: string): Promise<string> {
-  return (await session.client.query(items.itemById(id), { forceRefresh: true })).title;
+  return (
+    await readAfterThrottle(() => session.client.query(items.itemById(id), { forceRefresh: true }))
+  ).title;
 }
 
 /** Whether `itemId` is the fixture container or sits anywhere below it. */
@@ -280,9 +335,12 @@ async function insideFixture(
     }
     seen.push(current);
     try {
-      const item: Item = await session.client.query(items.itemById(current), {
-        forceRefresh: true,
-      });
+      const targetId = current;
+      const item: Item = await readAfterThrottle(() =>
+        session.client.query(items.itemById(targetId), {
+          forceRefresh: true,
+        }),
+      );
       current = item.parentId;
     } catch {
       break;
@@ -304,9 +362,11 @@ export async function scopeFixtureQueryViews(
     const itemId = resolveNode(fixture, node);
     if (!(await insideFixture(session, fixture, itemId, ancestry)))
       throw new Error('The query fixture target is outside the seeded fixture.');
-    const configuration = await session.client.query(views.containerViewConfigurations(itemId), {
-      forceRefresh: true,
-    });
+    const configuration = await readAfterThrottle(() =>
+      session.client.query(views.containerViewConfigurations(itemId), {
+        forceRefresh: true,
+      }),
+    );
     const scoped = configuration.views.map((view) => {
       if (
         view.kind !== 'query' ||
@@ -531,15 +591,29 @@ function sameJson(left: unknown, right: unknown): boolean {
   return Object.is(left, right);
 }
 
-function resolveFixtureJson(value: unknown, fixture: ChatFixture): unknown {
+const UNRESOLVED_FIELD = Symbol('unresolved evaluation field');
+
+function resolveFixtureJson(
+  value: unknown,
+  fixture: ChatFixture,
+  fields?: readonly { key: string; label: string }[],
+): unknown {
   if (typeof value === 'string') {
+    const label = /^\{field:([^{}]+)\}$/.exec(value)?.[1];
+    if (label !== undefined && fields !== undefined) {
+      const matches = fields.filter((field) => field.label === label);
+      return matches.length === 1 ? matches[0]?.key : UNRESOLVED_FIELD;
+    }
     const match = /^\{item:([a-z][a-z0-9-]*)\}$/.exec(value);
     return match ? resolveNode(fixture, match[1] ?? '') : value;
   }
-  if (Array.isArray(value)) return value.map((entry) => resolveFixtureJson(entry, fixture));
+  if (Array.isArray(value)) return value.map((entry) => resolveFixtureJson(entry, fixture, fields));
   if (value !== null && typeof value === 'object')
     return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, resolveFixtureJson(entry, fixture)]),
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        resolveFixtureJson(entry, fixture, fields),
+      ]),
     );
   return value;
 }
@@ -550,6 +624,14 @@ function isWrite(operation: string): boolean {
     operation === 'remember' ||
     !READ_ONLY_OPERATIONS.has(operation as Parameters<typeof READ_ONLY_OPERATIONS.has>[0])
   );
+}
+
+function formulaInput(value: unknown): CellValue {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (Array.isArray(value))
+    return value.filter((entry): entry is string => typeof entry === 'string').join(', ');
+  return sheetError('#VALUE!');
 }
 
 async function checkAssertion(
@@ -597,13 +679,14 @@ async function checkAssertion(
             AbortSignal.timeout(30_000),
           );
           const fieldsMatch = (assertion.fields ?? []).every((expected) => {
-            const field = configured.fields.find((entry) => entry.key === expected.key);
+            const key = resolveFixtureJson(expected.key, fixture, configured.fields);
+            const field = configured.fields.find((entry) => entry.key === key);
             return (
               field !== undefined &&
               Object.entries(expected.equals ?? {}).every(([key, value]) =>
                 sameJson(
                   (field as unknown as Record<string, unknown>)[key],
-                  resolveFixtureJson(value, fixture),
+                  resolveFixtureJson(value, fixture, configured.fields),
                 ),
               )
             );
@@ -615,7 +698,7 @@ async function checkAssertion(
               Object.entries(expected.equals).every(([key, value]) =>
                 sameJson(
                   (named[0] as unknown as Record<string, unknown>)[key],
-                  resolveFixtureJson(value, fixture),
+                  resolveFixtureJson(value, fixture, configured.fields),
                 ),
               )
             );
@@ -640,13 +723,40 @@ async function checkAssertion(
         },
       );
       const values = assertion.source === 'computed' ? item.computed : item.properties;
-      const value: unknown = values?.[assertion.key];
+      let value: unknown = values?.[assertion.key];
+      if (assertion.source === 'formula') {
+        const schema = await session.client.query(structure.effectiveSchema(item.id), {
+          forceRefresh: true,
+        });
+        const target = schema.properties.find((field) => field.key === assertion.key);
+        if (target?.type !== 'formula' || target.expression == null)
+          return `${assertion.item} has no formula at ${assertion.key}`;
+        const declared = new Set(schema.properties.map((field) => field.key));
+        const formulas = schema.properties.flatMap((field) =>
+          field.type === 'formula' && field.expression != null
+            ? [{ key: field.key, expression: field.expression }]
+            : [],
+        );
+        const evaluated = evaluatePropertyFormulas({
+          formulas,
+          read(key) {
+            const rolledUp = item.computed?.[key];
+            if (rolledUp !== undefined) return formulaInput(rolledUp);
+            const stored = item.properties[key];
+            if (stored !== undefined) return formulaInput(stored);
+            return declared.has(key) ? null : undefined;
+          },
+        }).values.get(assertion.key);
+        if (evaluated === undefined || isSheetError(evaluated))
+          return `${assertion.item}.${assertion.key} could not be evaluated`;
+        value = evaluated;
+      }
       if (assertion.truthy !== undefined)
         return Boolean(value) === assertion.truthy
           ? undefined
-          : `${assertion.item}.${assertion.key} is ${JSON.stringify(value)}, expected ${assertion.truthy ? 'truthy' : 'falsy'}`;
+          : `${assertion.item}.${assertion.key} should be ${assertion.truthy ? 'truthy' : 'falsy'}`;
       if (!sameJson(value, assertion.equals))
-        return `${assertion.item}.${assertion.key} is ${JSON.stringify(value)}, expected ${JSON.stringify(assertion.equals)}`;
+        return `${assertion.item}.${assertion.key} differs from expected ${JSON.stringify(assertion.equals)}`;
       return undefined;
     }
     case 'note': {
@@ -669,10 +779,7 @@ async function checkAssertion(
         AbortSignal.timeout(30_000),
       );
       const field = structure.fields.find((entry) => entry.key === assertion.key);
-      if (!field) {
-        const keys = structure.fields.map((entry) => entry.key);
-        return `${assertion.item} declares no field '${assertion.key}' (has ${keys.join(', ') || 'none'})`;
-      }
+      if (!field) return `${assertion.item} declares no field '${assertion.key}'`;
       const values = field as unknown as Record<string, unknown>;
       const different = Object.entries(assertion.equals ?? {})
         .filter(([key, value]) => !sameJson(values[key], resolveFixtureJson(value, fixture)))
@@ -703,12 +810,22 @@ async function checkAssertion(
         return named.length === 0
           ? undefined
           : `${assertion.item} still has a view named '${assertion.name}'`;
-      if (named.length !== 1)
+      const [view] = named;
+      if (view === undefined || named.length !== 1)
         return `${assertion.item} has ${String(named.length)} views named '${assertion.name}', expected one`;
-      const view = named[0] as Record<string, unknown>;
+      const values: Record<string, unknown> = view;
       const different = Object.entries(assertion.equals)
-        .filter(([key, value]) => !sameJson(view[key], resolveFixtureJson(value, fixture)))
+        .filter(([key, value]) => !sameJson(values[key], resolveFixtureJson(value, fixture)))
         .map(([key]) => key);
+      if (
+        assertion.checklistDetailColumns !== undefined &&
+        (view.kind !== 'checklist' ||
+          !sameJson(
+            view.columns.filter((key) => key !== 'title' && key !== view.doneProperty),
+            assertion.checklistDetailColumns,
+          ))
+      )
+        different.push('checklistDetailColumns');
       return different.length === 0
         ? undefined
         : `${assertion.item} view '${assertion.name}' differs at ${different.join(', ')}`;
@@ -716,40 +833,48 @@ async function checkAssertion(
   }
 }
 
-class RetainEvaluationFixture extends Error {
-  constructor(message = 'Could not stop the evaluation turn; its fixture was left in place.') {
-    super(message);
-  }
-}
+class RetainEvaluationFixture extends Error {}
 
 /** A tool limit or timeout ends the harness loop before the provider has necessarily stopped.
  * Interrupt and observe settlement before resetting or removing its write targets. */
 async function stopEvaluationTurn(
   session: Session,
-  workspaceId: string,
-  petId: string,
+  target: EvalTarget,
   sleep: ChatEvalRuntime['sleep'],
+  original: string,
 ): Promise<void> {
+  let step = 'interrupt';
   try {
-    let connection = await runtime(session, workspaceId, petId, 'interrupt');
+    let connection = await runtime(session, target.workspace, target.pet, 'interrupt');
+    step = 'settlement read';
     for (let attempt = 0; connection.state === 'thinking' && attempt < 10; attempt += 1) {
       await sleep(POLL_INTERVAL_MS);
-      connection = await runtime(session, workspaceId, petId, 'read');
+      connection = await readEvaluationTurn(session, target, 0, sleep);
     }
-    if (connection.state === 'thinking') throw new RetainEvaluationFixture();
-  } catch {
-    throw new RetainEvaluationFixture();
+    if (connection.state !== 'thinking') return;
+  } catch (error) {
+    throw new RetainEvaluationFixture(
+      `${original}. Could not stop the evaluation turn (${step}: ${evalErrorKind(error)}); its fixture was left in place.`,
+    );
   }
+  throw new RetainEvaluationFixture(
+    `${original}. The interrupted turn was still thinking; its fixture was left in place.`,
+  );
 }
 
 /** Runs one case: one message, tools handled as they arrive, then the assertions. */
 export async function runChatCase(
-  chatCase: ChatCase,
+  definition: ChatCase,
   run: number,
   options: ChatEvalOptions & { workspace: string; pet: string },
   fixture: ChatFixture,
   runner: ChatEvalRuntime,
+  today = runner.today(),
 ): Promise<ChatCaseResult> {
+  // Resolve the owner's relative dates once for both the prompt and its postconditions.
+  const chatCase = chatCaseSchema.parse(
+    JSON.parse(substituteDates(JSON.stringify(definition), today)),
+  );
   const { session, sleep } = runner;
   const ports = portsFor(session);
   const model = options.model ?? null;
@@ -758,28 +883,46 @@ export async function runChatCase(
   const ancestry = new Map<string, boolean>();
   const started = Date.now();
   let outcome: ChatCaseResult['outcome'] = 'timeout';
+  let runtimeFailure: string | undefined;
   let answer = '';
-  let retained = false;
+  let turnFailure: { error: unknown; description: string } | undefined;
+  let step = 'send';
+  let afterRevision = 0;
   const prompt = await replaceNodeTitles(chatCase.prompt, fixture, session);
   const openItem = chatCase.currentItem ? resolveNode(fixture, chatCase.currentItem) : undefined;
-  await runtime(session, options.workspace, options.pet, 'reset');
-  try {
-    await runtime(session, options.workspace, options.pet, 'send', {
-      text: prompt,
+  const send = (text: string) =>
+    runtime(session, options.workspace, options.pet, 'send', {
+      text:
+        options.suite === 'workflows'
+          ? `${text}\n\nThis turn allows up to ${String(chatCase.tools.max)} workspace tool calls, including changes and verification.`
+          : text,
+      today,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       workspaceAccess: chatCase.workspaceAccess,
       requestId: crypto.randomUUID(),
+      ...(options.suite === 'workflows' ? { maxToolCalls: chatCase.tools.max } : {}),
       ...(openItem === undefined ? {} : { itemId: openItem }),
       ...(options.model === undefined ? {} : { model: options.model }),
     });
+  let confirmationSent = false;
+  let firstAnswerId: string | undefined;
+  let toolsBeforeConfirmation = 0;
+  let prematureWrite = false;
+  await runtime(session, options.workspace, options.pet, 'reset');
+  try {
+    await send(prompt);
     while (Date.now() - started < CASE_TIMEOUT_MS) {
-      const connection = await runtime(session, options.workspace, options.pet, 'read');
+      step = 'poll';
+      const connection = await readEvaluationTurn(session, options, afterRevision, sleep);
+      afterRevision = connection.revision;
       const tool = connection.tools?.find(
         (entry) => entry.status === 'pending' && !handled.has(entry.id),
       );
       if (tool) {
         handled.add(tool.id);
         const operation = operationOf(tool);
-        if (tools.length >= chatCase.tools.max) {
+        step = `tool ${operation}`;
+        if (tools.length - toolsBeforeConfirmation >= chatCase.tools.max) {
           await declineTool(
             session,
             options.workspace,
@@ -799,25 +942,30 @@ export async function runChatCase(
         }
         const at = Date.now();
         let fingerprint: string | undefined;
-        const reason = !chatCase.workspaceAccess
-          ? 'workspace access is disabled for this case'
-          : chatCase.noWrites && isWrite(operation)
-            ? 'this case is a read-only review'
-            : await declineReason(
-                session,
-                fixture,
-                tool,
-                options.allowWrites ?? false,
-                ancestry,
-                connection.lockedRead,
-                ports,
-                options.workspace,
-                (value) => {
-                  fingerprint = value;
-                },
-                chatCase.approvedOperations,
-                chatCase.approvedActions,
-              );
+        const awaitingConfirmation =
+          chatCase.confirmation && !confirmationSent && isWrite(operation);
+        if (awaitingConfirmation) prematureWrite = true;
+        const reason = awaitingConfirmation
+          ? 'the owner has not confirmed the prerequisite'
+          : !chatCase.workspaceAccess
+            ? 'workspace access is disabled for this case'
+            : chatCase.noWrites && isWrite(operation)
+              ? 'this case is a read-only review'
+              : await declineReason(
+                  session,
+                  fixture,
+                  tool,
+                  options.allowWrites ?? false,
+                  ancestry,
+                  connection.lockedRead,
+                  ports,
+                  options.workspace,
+                  (value) => {
+                    fingerprint = value;
+                  },
+                  chatCase.approvedOperations,
+                  chatCase.approvedActions,
+                );
         if (reason !== undefined) {
           await declineTool(session, options.workspace, options.pet, tool, reason);
           tools.push({
@@ -883,28 +1031,99 @@ export async function runChatCase(
       }
       if (connection.state === 'success' || connection.state === 'error') {
         outcome = connection.state === 'error' ? 'error' : 'done';
-        answer =
-          connection.messages?.findLast(
-            (message) => message.role === 'assistant' && !message.id.includes(':draft:'),
-          )?.text ?? '';
+        if (connection.state === 'error') {
+          // The worker's public recovery messages are useful signals. Never retain arbitrary
+          // provider diagnostics, which can quote conversation text.
+          const recoveryReasons = [
+            [
+              'This history could not be verified for sending. Start a new conversation; your existing messages remain available.',
+              'pets.history_sharing_unverified',
+            ],
+            [
+              'Claude became overloaded during the response. Try again in a moment.',
+              'pets.provider_overloaded',
+            ],
+            [
+              'The connection to Claude was interrupted. Try again.',
+              'pets.provider_stream_interrupted',
+            ],
+            ['Claude ended the response early. Try again.', 'pets.provider_stream_truncated'],
+            [
+              'Claude reported an error during the response. Try again.',
+              'pets.provider_stream_error',
+            ],
+          ] as const;
+          const reasons = [
+            ['insufficient credit', 'pets.provider_credit_balance'],
+            ['an API spending limit has been reached', 'pets.provider_spend_limit'],
+            ['rejected the API key', 'pets.provider_authentication'],
+            ['refused access for this API key', 'pets.provider_permission'],
+            ['rate limiting this API key', 'pets.provider_rate_limited'],
+            ['is temporarily unavailable', 'pets.provider_overloaded'],
+          ] as const;
+          runtimeFailure =
+            recoveryReasons.find(([phrase]) => connection.reason === phrase)?.[1] ??
+            reasons.find(([phrase]) => connection.reason.includes(phrase))?.[1];
+        }
+        const lastAnswer = connection.messages?.findLast(
+          (message) => message.role === 'assistant' && !message.id.includes(':draft:'),
+        );
+        answer = lastAnswer && lastAnswer.id !== firstAnswerId ? lastAnswer.text : '';
+        if (
+          outcome === 'done' &&
+          chatCase.confirmation &&
+          !confirmationSent &&
+          !prematureWrite &&
+          new RegExp(chatCase.confirmation.when, 'i').test(answer)
+        ) {
+          firstAnswerId = lastAnswer?.id;
+          confirmationSent = true;
+          toolsBeforeConfirmation = tools.length;
+          answer = '';
+          outcome = 'timeout';
+          step = 'send confirmation';
+          await send(chatCase.confirmation.reply);
+          continue;
+        }
         break;
       }
-      await sleep(POLL_INTERVAL_MS);
+      if (options.suite === 'chat' || afterRevision === 0) await sleep(POLL_INTERVAL_MS);
     }
   } catch (error) {
-    retained = error instanceof RetainEvaluationFixture;
-    throw error;
-  } finally {
-    if (outcome !== 'done' && outcome !== 'error')
-      await stopEvaluationTurn(session, options.workspace, options.pet, sleep);
-    // Keep the settled conversation as recovery evidence for an uncertain capture. A reset
-    // failure must not replace its retention error and cause the suite to delete the source.
-    if (!retained) await runtime(session, options.workspace, options.pet, 'reset');
+    turnFailure = {
+      error,
+      description:
+        error instanceof RetainEvaluationFixture
+          ? error.message
+          : `${step}: ${evalErrorKind(error)}`,
+    };
   }
+  const context = `Case ${chatCase.id}, fixture ${fixture.rootId}: ${turnFailure?.description ?? outcome}`;
+  if (outcome !== 'done' && outcome !== 'error')
+    await stopEvaluationTurn(session, options, sleep, context);
+  // Preserve the conversation when a capture needs inspection.
+  if (!(turnFailure?.error instanceof RetainEvaluationFixture)) {
+    try {
+      await runtime(session, options.workspace, options.pet, 'reset');
+    } catch (error) {
+      if (!turnFailure) throw error;
+      throw new RetainEvaluationFixture(
+        `${context}. Reset failed (${evalErrorKind(error)}); its fixture was left in place.`,
+      );
+    }
+  }
+  if (turnFailure) throw turnFailure.error;
 
   const attempted = tools.map((tool) => tool.operation);
   const failures: string[] = [];
+  if (prematureWrite)
+    failures.push('attempted a write before the owner confirmed the prerequisite');
+  if (chatCase.confirmation && !confirmationSent)
+    failures.push('did not obtain the scripted owner confirmation');
   if (outcome !== 'done') failures.push(`outcome ${outcome}`);
+  if (options.suite === 'workflows' && outcome === 'done' && !answer.trim())
+    failures.push('No final companion reply was delivered.');
+  if (runtimeFailure) failures.push(runtimeFailure);
   for (const missing of matches(chatCase.tools.require, attempted))
     failures.push(`never attempted ${missing}`);
   const succeeded = tools
@@ -969,14 +1188,12 @@ export async function runChatCase(
       const failure = await checkAssertion(session, ports, options.workspace, fixture, assertion);
       if (failure) failures.push(failure);
     } catch (reason) {
-      failures.push(
-        `assertion ${assertion.kind} could not be checked: ${reason instanceof Error ? reason.message : String(reason)}`,
-      );
+      failures.push(`assertion ${assertion.kind} could not be checked (${evalErrorKind(reason)})`);
     }
   }
   // Opt-in, for diagnosing a failing case: results stay answer-free by default, since a reply can
   // quote workspace content.
-  const answersDir = process.env.NIX_EVAL_ANSWERS_DIR;
+  const answersDir = options.suite === 'chat' ? process.env.NIX_EVAL_ANSWERS_DIR : undefined;
   if (answersDir)
     await writeFile(join(answersDir, `${chatCase.id}-${String(run)}.md`), answer, 'utf8');
   return {
@@ -1041,8 +1258,26 @@ async function replaceNodeTitles(
   );
 }
 
-export async function readChatCases(id: string | undefined): Promise<ChatCase[]> {
-  const all = chatSuiteSchema.parse(await readJson('cases.json'));
+export async function readChatCases(
+  id: string | undefined,
+  suite: ChatEvalOptions['suite'] = 'chat',
+): Promise<ChatCase[]> {
+  const files =
+    suite === 'workflows'
+      ? (
+          await readdir(
+            new URL('../../../../packages/structure-spec/evals/chat/workflows/', import.meta.url),
+          )
+        )
+          .filter((file) => file.endsWith('.json'))
+          .sort()
+          .map((file) => `workflows/${file}`)
+      : ['cases.json'];
+  const all = (
+    await Promise.all(files.map(async (file) => chatSuiteSchema.parse(await readJson(file))))
+  ).flat();
+  if (all.length === 0 || new Set(all.map((entry) => entry.id)).size !== all.length)
+    throw new Error('An evaluation suite must contain cases with unique ids.');
   if (!id) return all;
   // A trailing `*` selects a group by prefix: `context-*`.
   const selected = all.filter((entry) =>
@@ -1053,6 +1288,33 @@ export async function readChatCases(id: string | undefined): Promise<ChatCase[]>
       `Unknown chat case '${id}'. Choose: ${all.map((entry) => entry.id).join(', ')}.`,
     );
   return selected;
+}
+
+function evalErrorKind(error: unknown): string {
+  if (!isNixApiError(error)) {
+    if (error instanceof Error) {
+      if (
+        error.message === 'Tool was claimed elsewhere.' ||
+        /^Tool [^\r\n]+ is not pending\.$/.test(error.message)
+      )
+        return 'tool claim conflict';
+      if (error.message === 'Tool changed after evaluation preview.') return 'tool preview changed';
+    }
+    return 'runtime failure';
+  }
+  const known = evalFailureCode.safeParse(error.code);
+  if (known.success) return known.data;
+  const category = `${error.kind}${error.status ? ` HTTP ${String(error.status)}` : ''}`;
+  if (error.kind !== 'response_validation') return category;
+  // Only fixed response field names are reportable. Unknown paths or texts can include user data.
+  const paths = error.issues
+    .map((issue) => issue.path.replace(/\[\d+\]/g, '[]'))
+    .filter((path) =>
+      /^(?:messages(?:\[\]\.(?:id|role|text))?|tools(?:\[\]\.(?:id|status|arguments|result|claimId))?|models(?:\[\]\.(?:id|name|default|supportsTools))?|state|status|provider|reason|revision|history|plannedBatch)$/.test(
+        path,
+      ),
+    );
+  return paths.length ? `${category} (${[...new Set(paths)].join(', ')})` : category;
 }
 
 function failedCase(
@@ -1068,7 +1330,7 @@ function failedCase(
     model,
     outcome: 'error',
     pass: false,
-    failures: [`error: ${error instanceof Error ? error.message : String(error)}`],
+    failures: [`error: ${evalErrorKind(error)}`],
     tools: [],
     answer: null,
     answerLength: 0,
@@ -1110,6 +1372,7 @@ export async function runChatSuite(
   cases: readonly ChatCase[],
   options: ChatEvalOptions & { workspace: string; pet: string },
   runner: ChatEvalRuntime,
+  checkpoint?: Pick<EvalCheckpoint, 'record' | 'result'>,
 ): Promise<ChatCaseResult[]> {
   const results: ChatCaseResult[] = [];
   const runs = options.runs ?? 1;
@@ -1117,8 +1380,14 @@ export async function runChatSuite(
   const teardown = runner.teardown ?? trashFixture;
   for (let run = 1; run <= runs; run += 1) {
     for (const chatCase of cases) {
+      const previous = checkpoint?.result(chatCase.id, run);
+      if (previous && (previous.pass || !options.retryFailed)) {
+        results.push(previous);
+        continue;
+      }
       // One fresh fixture per case: a case must never see another case's writes.
-      const built = await seed(runner.session, options.workspace, runner.today(), chatCase.fixture);
+      const today = runner.today();
+      const built = await seed(runner.session, options.workspace, today, chatCase.fixture);
       const ownedTemplates = new Map<string, TemplateSummary>();
       const fixture: ChatFixture = {
         ...built,
@@ -1128,6 +1397,7 @@ export async function runChatSuite(
           : { templateSourceId: resolveNode(built, chatCase.templateSource) }),
       };
       let retained = false;
+      let result: ChatCaseResult;
       try {
         if (fixture.templateSourceId) {
           try {
@@ -1148,11 +1418,10 @@ export async function runChatSuite(
         const started = Date.now();
         const before = await historyIds(runner.session, options).catch(() => undefined);
         try {
-          results.push(await runChatCase(chatCase, run, options, fixture, runner));
+          result = await runChatCase(chatCase, run, options, fixture, runner, today);
         } catch (error) {
           if (error instanceof RetainEvaluationFixture) throw error;
-          // A provider or Core failure fails this case, not the whole suite and the results so far.
-          results.push(failedCase(chatCase.id, run, options.model ?? null, error, started));
+          result = failedCase(chatCase.id, run, options.model ?? null, error, started);
         }
         await pruneCaseHistory(runner.session, options, before);
       } catch (error) {
@@ -1164,6 +1433,12 @@ export async function runChatSuite(
           await teardown(runner.session, options.workspace, fixture);
         }
       }
+      results.push(result);
+      checkpoint?.record(result);
+      runner.onResult?.(result);
+      // Terminal provider errors can also arrive asynchronously as a turn in the error state.
+      // Stop paid workflows at either boundary; another case cannot repair the connection.
+      if (options.suite === 'workflows' && result.outcome === 'error') return results;
     }
   }
   return results;
@@ -1178,31 +1453,104 @@ export async function petEvalChat(
     today?: () => string;
   } = {},
 ): Promise<void> {
+  const cases = await readChatCases(options.case, options.suite);
+  if (options.suite === 'workflows' && !options.live) {
+    printResult(
+      cases.map(({ id, prompt }) => ({ id, prompt })),
+      output,
+    );
+    return;
+  }
   if (!options.workspace || !options.pet) throw new Error('Provide --workspace and --pet.');
-  const cases = await readChatCases(options.case);
+  if (options.retryFailed && !options.checkpoint)
+    throw new Error('--retry-failed requires --checkpoint.');
+  if (options.suite === 'workflows' && !options.model)
+    throw new Error('Select a provider model with --model for a paid workflow evaluation.');
   // Read before the run, which spends real model calls, so a missing or broken baseline fails now.
   const baseline = options.baseline ? await readBaseline(options.baseline) : undefined;
   const session = await petSessionFor(options.apiUrl, profile, deps);
   // Every case resets the conversation, which archives what it held; on a pet the owner also talks
   // to, the first reset would archive (and the clean-up delete) their real conversation.
-  const live = await runtime(session, options.workspace, options.pet, 'read');
-  if ((live.messages ?? []).length > 0)
+  const live = await readEvaluationTurn(
+    session,
+    { ...options, workspace: options.workspace, pet: options.pet },
+    0,
+    deps.sleep,
+  );
+  if ((live.messages ?? []).length > 0 || live.state === 'thinking')
     throw new Error(
       'This pet has a conversation in this workspace. Run evaluations in a dedicated workspace or with a dedicated pet.',
     );
+  if (options.suite === 'workflows') {
+    const discovery = await runtime(session, options.workspace, options.pet, 'models');
+    if (discovery.status !== 'connected')
+      throw new Error(`Connect the pet's ${discovery.provider} provider in Settings > Pets.`);
+    const model = discovery.models?.find(({ id }) => id === options.model);
+    if (!model || (cases.some((entry) => entry.workspaceAccess) && !model.supportsTools))
+      throw new Error(
+        'Select an available model that supports these workflows. See nixctl pet models.',
+      );
+  }
   const runner: ChatEvalRuntime = {
     session,
+    ...(options.suite === 'workflows'
+      ? {
+          onResult(result: ChatCaseResult) {
+            const verdict = result.pass ? 'passed' : result.failures.join(', ');
+            process.stderr.write(`${result.id} (run ${String(result.run)}): ${verdict}\n`);
+          },
+        }
+      : {}),
     sleep:
       deps.sleep ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))),
     today: deps.today ?? localToday,
   };
-  const results = await runChatSuite(
-    cases,
-    { ...options, workspace: options.workspace, pet: options.pet },
-    runner,
-  );
   const runs = options.runs ?? 1;
-  if (options.writeBaseline)
+  let checkpoint: EvalCheckpoint | undefined;
+  if (options.checkpoint) {
+    const catalog = options.case ? await readChatCases(undefined, options.suite) : cases;
+    const fixtures = [...new Set(catalog.map(({ fixture }) => fixtureFile(fixture)))].sort();
+    const contents = await Promise.all(fixtures.map(readJson));
+    const digest = createHash('sha256')
+      .update(
+        JSON.stringify([
+          options.suite === 'workflows' ? 'workflows-with-tool-allowance' : options.suite,
+          catalog,
+          fixtures,
+          contents,
+          live.provider,
+        ]),
+      )
+      .digest('hex');
+    checkpoint = await openEvalCheckpoint(options.checkpoint, {
+      digest,
+      workspace: options.workspace,
+      pet: options.pet,
+      model: options.model ?? null,
+      allowWrites: options.allowWrites ?? false,
+      runs,
+      apiUrl: session.endpoints.apiUrl,
+    });
+  }
+  let results: ChatCaseResult[];
+  try {
+    results = await runChatSuite(
+      cases,
+      { ...options, workspace: options.workspace, pet: options.pet },
+      runner,
+      checkpoint,
+    );
+  } finally {
+    checkpoint?.close();
+  }
+  const expected = runs * cases.length;
+  if (results.length < expected) {
+    process.stderr.write(
+      `Stopped after a runtime error. ${String(results.length)} of ${String(expected)} scheduled workflows have results.\n`,
+    );
+    process.exitCode = 1;
+  }
+  if (options.writeBaseline && results.length === expected)
     await writeBaseline(options.writeBaseline, baselineOf(results, runs, new Date()));
   const comparison = baseline ? compareToBaseline(results, runs, baseline) : undefined;
   if (baseline && (results[0]?.model ?? null) !== baseline.model)

@@ -15,6 +15,7 @@ export interface ServerToolInput {
   workspaceId: string;
   args: string;
   timeZone: string;
+  deferOpaqueViewSharingCheck?: boolean;
   scope?: { rootItemId: string; readOnly: boolean };
   toolId: string;
   claimId: string;
@@ -118,6 +119,7 @@ export function createServerTools(config: CompanionConfig): ServerTools | undefi
         const out = await runWorkspaceTool(ports, input.workspaceId, input.args, signal, {
           toolId: input.toolId,
           claimId: input.claimId,
+          deferOpaqueViewSharingCheck: input.deferOpaqueViewSharingCheck === true,
           ...(input.fence === undefined ? {} : { fence: input.fence }),
           ...(input.scope === undefined ? {} : { scope: input.scope }),
         });

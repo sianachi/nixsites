@@ -368,6 +368,9 @@ function PetWorkToolsView({
             edited?.arguments ?? tool.arguments,
             signal,
             {
+              ...(args.operation === 'read_view' && !messageId
+                ? { deferOpaqueViewSharingCheck: true }
+                : {}),
               ...(noteScope ? { scope: noteScope } : {}),
               ...(source ? { memorySource: source } : {}),
               toolId: tool.id,

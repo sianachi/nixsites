@@ -136,7 +136,7 @@ describe('read_template', () => {
     );
     await expect(readTemplate(ports, workspace, templateId, signal)).rejects.toThrow('outside');
   });
-  it('returns a bounded outline with no bodies or property values', async () => {
+  it('returns body presence in a bounded outline without body content or property values', async () => {
     const { ports, query, signal } = createFakePorts();
     query.mockImplementation(
       queryByOperation({
@@ -152,9 +152,10 @@ describe('read_template', () => {
     expect(outline.tree).toHaveLength(1);
     expect(outline.tree[0]?.fields).toEqual([{ key: 'status', type: 'select' }]);
     expect(outline.tree[0]?.viewKinds).toEqual(['board']);
-    expect(outline.tree[0]?.children[0]?.title).toBe('Sample: Dune');
+    expect(outline.tree[0]?.hasBody).toBe(true);
+    expect(outline.tree[0]?.children[0]).toMatchObject({ title: 'Sample: Dune', hasBody: false });
     expect(JSON.stringify(outline)).not.toContain('Draft');
-    expect(JSON.stringify(outline)).not.toContain('hasBody');
+    expect(JSON.stringify(outline)).not.toContain('sourceId');
   });
 });
 

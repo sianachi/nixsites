@@ -47,16 +47,19 @@ const Conversation = lazy(async () => ({
   default: (await import('./conversation/conversation')).Conversation,
 }));
 
-/** The shell and note dock publish their bottom clearance so every launcher position stays
+/** The shell and bottom composers publish their clearance so every launcher position stays
  * above whichever control reaches further into the viewport. */
-function mobileBottomClearance(): number {
+function bottomClearance(): number {
   return Math.max(
-    ...['--mobile-nav-height', '--mobile-note-toolbar-clearance', '--status-bar-height'].map(
-      (property) => {
-        const parsed = Number.parseFloat(document.documentElement.style.getPropertyValue(property));
-        return Number.isFinite(parsed) ? parsed : 0;
-      },
-    ),
+    ...[
+      '--mobile-nav-height',
+      '--mobile-note-toolbar-clearance',
+      '--message-composer-clearance',
+      '--status-bar-height',
+    ].map((property) => {
+      const parsed = Number.parseFloat(document.documentElement.style.getPropertyValue(property));
+      return Number.isFinite(parsed) ? parsed : 0;
+    }),
   );
 }
 
@@ -276,7 +279,7 @@ function Companion({
         x: Math.min(Math.max(8, saved.x), Math.max(8, window.innerWidth - rect.width - 8)),
         y: Math.min(
           Math.max(8, saved.y),
-          Math.max(8, window.innerHeight - rect.height - 8 - mobileBottomClearance()),
+          Math.max(8, window.innerHeight - rect.height - 8 - bottomClearance()),
         ),
       };
       setPosition((current) => {
@@ -298,12 +301,14 @@ function Companion({
     // next resize.
     window.addEventListener('nix-mobile-nav-resized', recompute);
     window.addEventListener('nix-mobile-note-toolbar-resized', recompute);
+    window.addEventListener('nix-message-composer-resized', recompute);
     return () => {
       window.removeEventListener('resize', recompute);
       window.removeEventListener('orientationchange', recompute);
       window.removeEventListener('nix-pet-device-changed', recompute);
       window.removeEventListener('nix-mobile-nav-resized', recompute);
       window.removeEventListener('nix-mobile-note-toolbar-resized', recompute);
+      window.removeEventListener('nix-message-composer-resized', recompute);
     };
   }, [keyboardVisible, movable]);
   // The launcher is clamped to the viewport at its own small size, so the panel, which is far
@@ -325,7 +330,7 @@ function Companion({
         { width: size.width, height: size.height },
         { width: window.innerWidth, height: window.innerHeight },
         8,
-        mobileBottomClearance(),
+        bottomClearance(),
       );
       setPanelPosition((current) =>
         current !== null && current.left === next.left && current.top === next.top ? current : next,
@@ -350,9 +355,10 @@ function Companion({
   // (`useDrawerNavigation`, below 1024px), a tablet included, not only below the phone breakpoint
   // (`useNarrowViewport`, 640px) that `narrow` itself tracks.
   const narrowOffset =
-    'bottom-[max(var(--mobile-nav-height,calc(3.5rem+env(safe-area-inset-bottom))),var(--mobile-note-toolbar-clearance,0%))]'; // design-token-exempt: navigation and writing toolbar clearance are measured at runtime.
+    'bottom-[max(var(--mobile-nav-height,calc(3.5rem+env(safe-area-inset-bottom))),var(--mobile-note-toolbar-clearance,0%),var(--message-composer-clearance,0%))]'; // design-token-exempt: navigation and composer clearance are measured at runtime.
   // Above the status bar when it is showing, where it has always been when it is not.
-  const wideOffset = 'lg:bottom-[calc(var(--status-bar-height,0px)+1rem)]'; // design-token-exempt: the status bar's height is measured at runtime.
+  const wideOffset =
+    'lg:bottom-[max(calc(var(--status-bar-height,0px)+1rem),var(--message-composer-clearance,0%))]'; // design-token-exempt: status bar and composer clearance are measured at runtime.
   const launcherButton = (
     <Button
       ref={launcher}
@@ -427,7 +433,7 @@ function Companion({
         );
         const y = Math.min(
           Math.max(8, event.clientY - active.offsetY),
-          Math.max(8, window.innerHeight - rect.height - 8 - mobileBottomClearance()),
+          Math.max(8, window.innerHeight - rect.height - 8 - bottomClearance()),
         );
         const next = { x, y };
         setPosition(next);

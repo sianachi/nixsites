@@ -11,6 +11,7 @@ export interface TemplateInputSummary {
 
 export interface TemplateOutlineNode {
   title: string;
+  hasBody: boolean;
   fields: { key: string; type: string }[];
   viewKinds: string[];
   children: TemplateOutlineNode[];
@@ -28,7 +29,7 @@ export interface ReadTemplateResult {
 const MAX_DEPTH = 4;
 const MAX_NODES = 60;
 
-/** No bodies, no property values: only the shape a pet needs to recognise a fit. */
+/** Show whether a body was captured without disclosing its content or stored property values. */
 export async function readTemplate(
   ports: CompanionPorts,
   workspaceId: string,
@@ -61,7 +62,7 @@ export async function readTemplate(
     } else if (item.children.length > 0) {
       truncated = true;
     }
-    return { title: item.title, fields, viewKinds, children };
+    return { title: item.title, hasBody: item.hasBody, fields, viewKinds, children };
   };
 
   return {

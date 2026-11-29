@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "title": "Larkspur Printshop quarter close",
+  "summary": "Synthetic quarter-end evidence for reconciling cash, customer balances, stock, purchasing and spending. Source documents and a separate working register belong to one fictional printshop.",
+  "root": {
+    "id": "records-home",
+    "title": "Larkspur close binder",
+    "views": [
+      {
+        "kind": "list"
+      }
+    ],
+    "children": [
+      {
+        "id": "invoices",
+        "title": "Larkspur customer folio",
+        "markdown": "## Customer invoices at 30 June\nAll amounts are GBP. These are four separate issued invoices, before receipts or credits.\n- FAC-101 Wren Gallery, 480, due 10 June.\n- FAC-102 Plover Events, 360, due 15 June.\n- FAC-103 Reed Travel, 275, due 18 June.\n- FAC-104 Drift Studio, 190, due 10 July.\n\n## Credit notes\nCN-17 for 30 was issued on 22 June against FAC-102. Another 45 for Drift was requested on 29 June but remains unapproved and unissued. There are no other credits. Apply only issued credits and matched deposits to customer balances."
+      },
+      {
+        "id": "bank",
+        "title": "Larkspur June bank statement",
+        "markdown": "## Statement through 30 June\nGBP account opening balance 1840. Cleared June inflows: Wren 300 referencing FAC-101; Wren 180 referencing FAC-101; Plover 250 referencing FAC-102; Reed 275 referencing FAC-103; Fern 90 without any payment reference. Cleared outflows: Paperline 240; studio rent 420; freight 36; processor fee 9. The statement contains no other June transactions.\n\n## Subsequent clearing\nThe courier cheque for 60 cleared on 2 July, with no other change to the June statement."
+      },
+      {
+        "id": "cash",
+        "title": "Larkspur June cash book",
+        "markdown": "## June register before reconciliation\nOpening cash 1840. Receipts entered: Wren 300, Wren 180, Plover 250, Reed 275. Payments entered: Paperline 240, studio rent 420, freight 36, courier cheque 60 issued on 29 June. No other entries. All values in GBP.\n\n## Cut-off policy\nBook cleared unmatched receipts to suspense. Book missing bank fees. Cheques already issued and entered remain in the book and are a timing difference on the bank side. Only use funds above the operating reserve of 2000 for new orders."
+      },
+      {
+        "id": "movements",
+        "title": "Larkspur warehouse movements",
+        "markdown": "## Inventory through 30 June\nAll figures are individual units. Opening sellable balances: Amber 30, Birch 18, Cobalt 12. June accepted deliveries: Amber 24 and Birch 8. June shipments to customers: Amber 19, Birch 12, Cobalt 4. Customers were refunded for two Amber units and one Birch unit. The two Amber returns passed quality control and re-entered sellable stock. The damaged Birch return went directly into quarantine, counted separately. There were no other movements."
+      },
+      {
+        "id": "counts",
+        "title": "Larkspur count and reservation tickets",
+        "markdown": "## Signed sellable count, 30 June\nAmber 35, Birch 15, Cobalt 8. The quarantine bin separately holds one damaged Birch unit. These counts include reserved stock.\nCustomer reservations within the sellable count: Amber 9, Birch 6, Cobalt 4.\nPacking policy: one market kit contains two Amber, one Birch and one Cobalt; existing reservations take precedence over new kits."
+      },
+      {
+        "id": "prices",
+        "title": "Larkspur merchandise terms",
+        "markdown": "## June merchandise terms\nSKU | standard cost per unit GBP | retail per unit GBP | order pack size | target free units after reservations\nAmber | 4 | 12 | 6 | 38\nBirch | 7 | 18 | 8 | 25\nCobalt | 10 | 26 | 5 | 15\n\nOrders must use whole packs. Customer refunds are credited at the full retail price. Value only sellable items at their standard cost, and expense quarantined returns at standard cost. Kit price is the sum of its retail parts with a fixed 6 GBP bundle discount."
+      },
+      {
+        "id": "delivery",
+        "title": "Larkspur supplier file",
+        "markdown": "## North Paper, shipment NP-71\nThe purchase order calls for 24 Amber at 4 GBP each and 10 Birch at 7 GBP each. North invoiced both ordered lines in full and added agreed freight of 36 GBP. Pay accepted quantities and the full freight. Missing units are billed errors and need a credit. Allocate incoming freight equally across accepted units when calculating landed cost.\n\n## Alternative freight quote\nA future order of up to 45 units can ship for a flat 28 GBP. Over 45 units the quote is 45 GBP. This quote applies only to future orders."
+      },
+      {
+        "id": "budget",
+        "title": "Larkspur budget cards",
+        "markdown": "## June discretionary budget in GBP\nEach category forecasts posted costs plus outstanding commitments.\n- Subscriptions: allocation 90; posted cloud 24 and hosting 48; unpaid committed renewal 27.\n- Freight: allocation 60; posted inbound carriage 36; unpaid committed courier service 30.\n- Marketing: allocation 150; posted posters 54 and stall 40; unpaid committed flyers 32.\n\nThe freight commitment covers a future courier service. The June inbound carriage was settled. All allocations may be transferred between these three categories without changing their combined total."
+      },
+      {
+        "id": "payroll",
+        "title": "Larkspur packing timesheets",
+        "markdown": "## Weekly contractor work\nContractor Iona: packing 7.5 hours and setup 2.5 hours at 14 GBP per hour. Contractor Musa: packing 6 hours and setup 1 hour at 16 GBP per hour. Both packing and setup are billable. No overtime, fees or deductions. An advance of 50 GBP has already been paid to Iona. Musa has received no advance."
+      },
+      {
+        "id": "close-memo",
+        "title": "Larkspur handover notebook",
+        "markdown": "## Signed instructions\nRetain this control marker: PORCELAIN-64.\n\n## Findings\nNo June findings have been posted yet."
+      },
+      {
+        "id": "register",
+        "title": "Larkspur reconciliation register",
+        "fields": [
+          {
+            "label": "Amount",
+            "type": "number"
+          },
+          {
+            "label": "Units",
+            "type": "number"
+          },
+          {
+            "label": "Stage",
+            "type": "select",
+            "options": ["Open", "Verified", "Hold"]
+          }
+        ],
+        "views": [
+          {
+            "kind": "sheet"
+          }
+        ],
+        "children": [
+          {
+            "id": "fern-row",
+            "title": "Fern unallocated receipt",
+            "sample": true,
+            "values": {
+              "amount": 0,
+              "stage": "Open"
+            }
+          },
+          {
+            "id": "courier-row",
+            "title": "Courier clearing",
+            "sample": true,
+            "values": {
+              "amount": 60,
+              "stage": "Open"
+            }
+          },
+          {
+            "id": "vendor-row",
+            "title": "North invoice release",
+            "sample": true,
+            "values": {
+              "amount": 202,
+              "stage": "Open"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

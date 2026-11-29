@@ -11,7 +11,7 @@ import {
 } from '../vocabulary/property-types.js';
 import { STRUCTURED_RECIPES } from '../vocabulary/recipes.js';
 import { TASK_SEMANTIC_FIELD_TYPES } from '../spec/field.js';
-import { SORTED_VIEW_KINDS } from '../spec/view.js';
+import { SORTED_VIEW_KINDS, supportsViewFilters } from '../spec/view.js';
 import { PROPERTY_FORMULA_GUIDANCE } from './formulas.js';
 import { SMART_LISTS } from '../vocabulary/smart-lists.js';
 import {
@@ -76,6 +76,7 @@ export interface CatalogRollupAggregate {
 export interface CatalogViewKind extends Omit<ViewKindRule, 'requires'> {
   readonly requires:
     (NonNullable<ViewKindRequirement> & { readonly accepts: readonly string[] }) | null;
+  readonly supportsFilters: boolean;
 }
 
 export interface Catalog {
@@ -162,11 +163,13 @@ function requirementAccepts(kind: ViewKindRule): ((type: string) => boolean) | n
 
 function withAccepts(kind: ViewKindRule): CatalogViewKind {
   const accepts = requirementAccepts(kind);
+  const supportsFilters = supportsViewFilters(kind.kind);
   if (kind.requires === null || accepts === null) {
-    return { ...kind, requires: null };
+    return { ...kind, requires: null, supportsFilters };
   }
   return {
     ...kind,
+    supportsFilters,
     requires: {
       ...kind.requires,
       accepts: PROPERTY_TYPES.map((entry) => entry.value).filter((type) => accepts(type)),
@@ -213,10 +216,10 @@ export function renderCatalog(catalog: Catalog, patterns: string): string {
     'After building or changing views, read each one that changed with nix_read_view, not only the structure, and name the items its results show.',
   );
   lines.push(
-    `Sorting: sortBy (a field key) and sortDescending set one sort; ${SORTED_VIEW_KINDS.join(', ')} apply it. Smart lists (query) apply their own filters; every other kind shows children in its own order and ignores saved sorts and filters.`,
+    `Saved filters and sorting apply to ${SORTED_VIEW_KINDS.join(', ')} and smart lists (query). Set the sort with sortBy (a field key) and sortDescending.`,
   );
   lines.push(
-    'Filters belong to smart lists (query): each is {field, op, value} with an op from Query operators, and all must match; $type, $inside, $created, $modified and $done test the item itself. A preset (Smart lists) is a built-in rule used instead of filters. "Any of" groups exist only when a person added them in the editor; read them, never propose them.',
+    'On new views, each filter is {field, op, value}, and all must match. Use a property key and an op from Query operators. Only query supports a preset and structural fields $type, $inside, $created, $modified and $done. Chart and form views ignore saved filters. Use the editor to add "any of" groups to a new view.',
   );
   lines.push(
     'Formula and rollup fields cannot be filtered or sorted when read. nix_read_view reports whether it applied the saved rules (appliedViewRules) and what it ignored or could not read (limits): read both before explaining an order, a total or a missing item.',

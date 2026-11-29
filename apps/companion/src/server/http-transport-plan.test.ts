@@ -3,8 +3,9 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { isRecord } from '../shared/util.ts';
 import { eventually, tempDir } from '../testing/testing.ts';
-import { HttpTransport } from './http-transport.ts';
+import { HttpTransport, withProviderKey } from './http-transport.ts';
 
 const events = (values: object[]) =>
   new Response(values.map((value) => `data: ${JSON.stringify(value)}\n\n`).join(''), {
@@ -35,7 +36,264 @@ const answer = [
   { type: 'message_stop' },
 ];
 
+const overload = {
+  type: 'error',
+  error: { type: 'overloaded_error', message: 'private provider text' },
+};
+
+describe('Anthropic stream recovery', () => {
+  const started = { type: 'message_start', message: { usage: { input_tokens: 10 } } };
+  const interruptedResponse = (): Response =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(new Error('private provider text'));
+        },
+      }),
+    );
+
+  const run = async (response: (attempt: number) => Response, interrupt = false) => {
+    let attempts = 0;
+    let finished: unknown;
+    let approvals = 0;
+    const output: string[] = [];
+    const transport = new HttpTransport({
+      kind: 'anthropic',
+      apiKey: 'synthetic-key',
+      home: tempDir(),
+      notify: (method, payload) => {
+        if (method === 'turn/completed') finished = payload;
+        if (method === 'item/agentMessage/delta' || method === 'item/reasoning/summaryTextDelta')
+          output.push(method);
+      },
+      fetch: () => Promise.resolve(response(++attempts)),
+    });
+    transport.setRequestHandler(() => {
+      approvals++;
+      return false;
+    });
+    try {
+      const result = await transport.call('thread/start', { model: 'synthetic-model' });
+      if (!isRecord(result) || !isRecord(result.thread) || typeof result.thread.id !== 'string')
+        throw new Error('Expected a thread');
+      const accepted = await transport.call('turn/start', {
+        threadId: result.thread.id,
+        input: [{ type: 'text', text: 'Read my note' }],
+      });
+      if (interrupt) {
+        if (!isRecord(accepted) || !isRecord(accepted.turn) || typeof accepted.turn.id !== 'string')
+          throw new Error('Expected a turn');
+        await eventually(() => attempts === 1);
+        await transport.call('turn/interrupt', { turnId: accepted.turn.id });
+      }
+      await eventually(() => finished !== undefined);
+      return { attempts, approvals, finished, output };
+    } finally {
+      transport.close();
+    }
+  };
+
+  it('retries a truncated tool request before it can execute, counting both attempts', async () => {
+    const result = await run((attempt) =>
+      events(attempt === 1 ? [started, ...tool.slice(0, -1)] : [started, ...answer]),
+    );
+    expect(result).toMatchObject({
+      attempts: 2,
+      approvals: 0,
+      finished: { turn: { status: 'completed', usage: { input_tokens: 20 } } },
+      output: ['item/agentMessage/delta'],
+    });
+  });
+
+  it('stops after one retry for a reader failure and hides its cause text', async () => {
+    const result = await run(interruptedResponse);
+    expect(result).toMatchObject({
+      attempts: 2,
+      finished: {
+        turn: {
+          status: 'failed',
+          error: { nixProviderError: 'anthropic.stream_read_error.200' },
+        },
+      },
+    });
+    expect(JSON.stringify(result.finished)).not.toContain('private provider text');
+  });
+
+  it('shares a single retry between HTTP and stream failures', async () => {
+    const result = await run((attempt) =>
+      attempt === 1
+        ? new Response(null, { status: 529, headers: { 'retry-after': '0' } })
+        : events([overload]),
+    );
+    expect(result).toMatchObject({
+      attempts: 2,
+      finished: {
+        turn: {
+          status: 'failed',
+          error: { nixProviderError: 'anthropic.stream_overloaded.200' },
+        },
+      },
+    });
+    expect(JSON.stringify(result.finished)).not.toContain('private provider text');
+  });
+
+  it('stops without replay if the owner interrupts during the retry delay', async () => {
+    const result = await run(() => {
+      const response = events([overload]);
+      response.headers.set('retry-after', '5');
+      return response;
+    }, true);
+    expect(result).toMatchObject({ attempts: 1, finished: { turn: { status: 'interrupted' } } });
+    expect(JSON.stringify(result.finished)).not.toContain('nixProviderError');
+  });
+
+  it.each([
+    {
+      delta: { type: 'text_delta', text: 'Partial answer' },
+      tail: [],
+      notification: 'item/agentMessage/delta',
+      code: 'stream_truncated',
+    },
+    {
+      delta: { type: 'thinking_delta', thinking: 'Partial reasoning' },
+      tail: [overload],
+      notification: 'item/reasoning/summaryTextDelta',
+      code: 'stream_overloaded',
+    },
+  ])(
+    'does not retry $code after publishing $notification',
+    async ({ delta, tail, notification, code }) => {
+      const result = await run(() =>
+        events([started, { type: 'content_block_delta', delta }, ...tail]),
+      );
+      expect(result).toMatchObject({
+        attempts: 1,
+        finished: {
+          turn: {
+            status: 'failed',
+            error: { nixProviderError: `anthropic.${code}.200` },
+          },
+        },
+        output: [notification],
+      });
+    },
+  );
+
+  it.each([{}, { error: { type: 'private provider text' } }])(
+    'fails an unrecognized error event without replay or upstream detail',
+    async (event) => {
+      const result = await run(() => events([{ type: 'error', ...event }]));
+      expect(result).toMatchObject({
+        attempts: 1,
+        finished: {
+          turn: {
+            status: 'failed',
+            error: { nixProviderError: 'anthropic.stream_error.200' },
+          },
+        },
+      });
+      expect(JSON.stringify(result.finished)).not.toContain('private provider text');
+    },
+  );
+});
+
 describe('plan recipient credential pinning', () => {
+  it('stops after one retry when the provider stays overloaded', async () => {
+    let calls = 0;
+    let finished: unknown;
+    const transport = new HttpTransport({
+      kind: 'anthropic',
+      apiKey: 'synthetic-key',
+      home: tempDir(),
+      notify: (method, payload) => {
+        if (method === 'turn/completed') finished = payload;
+      },
+      fetch: () => {
+        calls++;
+        return Promise.resolve(
+          new Response(null, { status: 503, headers: { 'retry-after': '0' } }),
+        );
+      },
+    });
+    try {
+      const { thread } = (await transport.call('thread/start', { model: 'synthetic-model' })) as {
+        thread: { id: string };
+      };
+      await transport.call('turn/start', {
+        threadId: thread.id,
+        input: [{ type: 'text', text: 'Draft an agenda' }],
+      });
+      await eventually(() => finished !== undefined);
+      expect(finished).toMatchObject({
+        turn: { status: 'failed', error: { nixProviderError: 'anthropic.overloaded.503' } },
+      });
+      expect(calls).toBe(2);
+    } finally {
+      transport.close();
+    }
+  });
+  it.each([
+    { allowed: true, stream: false },
+    { allowed: false, stream: false },
+    { allowed: true, stream: true },
+    { allowed: false, stream: true },
+  ])(
+    'rechecks sharing before retrying an overloaded tool continuation (allowed: $allowed, stream: $stream)',
+    async ({ allowed, stream }) => {
+      let finished: unknown;
+      let approvals = 0;
+      let checks = 0;
+      const bodies: string[] = [];
+      const transport = new HttpTransport({
+        kind: 'anthropic',
+        apiKey: 'synthetic-key',
+        home: tempDir(),
+        notify: (method, payload) => {
+          if (method === 'turn/completed') finished = payload;
+        },
+        fetch: (_url, init) => {
+          if (typeof init?.body !== 'string') throw new Error('Expected JSON request body');
+          bodies.push(init.body);
+          if (bodies.length === 2) {
+            const throttled = stream ? events([overload]) : new Response(null, { status: 529 });
+            throttled.headers.set('retry-after', '0');
+            return Promise.resolve(throttled);
+          }
+          return Promise.resolve(events(bodies.length === 1 ? tool : answer));
+        },
+      });
+      transport.setRequestHandler((id) => {
+        approvals++;
+        transport.reply(id, {
+          success: true,
+          contentItems: [{ type: 'inputText', text: 'Read once' }],
+        });
+        return true;
+      });
+      try {
+        const { thread } = (await transport.call('thread/start', { model: 'synthetic-model' })) as {
+          thread: { id: string };
+        };
+        transport.setDisclosureGuard(thread.id, () => Promise.resolve(++checks <= 2 || allowed));
+        await transport.call('turn/start', {
+          threadId: thread.id,
+          input: [{ type: 'text', text: 'Read my note' }],
+        });
+        await eventually(() => finished !== undefined);
+        expect(finished).toMatchObject({
+          turn: allowed
+            ? { status: 'completed' }
+            : { status: 'failed', error: { nixProviderError: 'nix.sharing_blocked' } },
+        });
+        expect(approvals).toBe(1);
+        expect(checks).toBe(3);
+        expect(bodies).toHaveLength(allowed ? 3 : 2);
+        if (allowed) expect(bodies[2]).toBe(bodies[1]);
+      } finally {
+        transport.close();
+      }
+    },
+  );
   it('ends before provider fetch with a fixed recovery marker when sharing cannot be confirmed', async () => {
     let calls = 0;
     let finished: unknown;
@@ -100,10 +358,11 @@ describe('plan recipient credential pinning', () => {
       },
     });
     transport.setRequestHandler((id) => {
-      transport.setApiKey('synthetic-key-after');
-      transport.reply(id, {
-        success: true,
-        contentItems: [{ type: 'inputText', text: 'Synthetic item' }],
+      withProviderKey('synthetic-key-after', () => {
+        transport.reply(id, {
+          success: true,
+          contentItems: [{ type: 'inputText', text: 'Synthetic item' }],
+        });
       });
       return true;
     });

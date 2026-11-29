@@ -1,5 +1,6 @@
 import { petPlans } from '@nix/api-client';
 import { z } from 'zod';
+import { isRecord } from '../shared/util.ts';
 
 const providerContextSchema = z.strictObject({
   recipientRevision: z.string().min(1).max(256),
@@ -28,4 +29,20 @@ export function addContextSources(
   context.sourceItemIds = distinct.slice(0, 128);
   context.protectedRead ||= protectedRead;
   context.unbounded ||= unbounded || distinct.length > 128;
+}
+
+/** A client view receipt cannot narrow Core's sharing check. The flag only guides write review. */
+export function viewResultNeedsWriteReview(text: string): boolean {
+  try {
+    const evidence: unknown = JSON.parse(text);
+    return (
+      !isRecord(evidence) ||
+      evidence.hasUnboundedProvenance !== false ||
+      (evidence.source !== 'configuration_only' &&
+        evidence.source !== 'workspace_query' &&
+        evidence.source !== 'saved_query')
+    );
+  } catch {
+    return true;
+  }
 }

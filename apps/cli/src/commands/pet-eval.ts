@@ -158,6 +158,7 @@ export async function runtime(
   petId: string,
   operation:
     | 'reset'
+    | 'models'
     | 'send'
     | 'read'
     | 'interrupt'

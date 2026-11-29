@@ -154,45 +154,127 @@ describe('existing view refinements', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it('routes a view result as a read and holds later writes when aggregate contributors are unbounded', async () => {
-    const { ports, signal, execute } = setup();
-    execute.mockImplementation((endpoint: { operation: string }) =>
-      Promise.resolve(
-        endpoint.operation === 'workspaceQuery.run'
-          ? {
-              results: [
-                {
-                  id: itemId,
-                  title: 'Example',
-                  containerId: itemId,
-                  workspaceId: workspace,
-                  type: 'note',
-                  properties: {},
-                },
-              ],
-              groups: [],
-              truncated: false,
-            }
-          : { count: 1, value: null, groups: [] },
-      ),
-    );
-    const request = {
-      ...args(),
-      operation: 'read_view',
-      specJson: '',
-      query: JSON.stringify({ viewId: 'list', pageSize: 1 }),
-    };
-    const outcome = await runWorkspaceTool(ports, workspace, JSON.stringify(request), signal);
-    expect(outcome.readOnly).toBe(true);
-    expect(outcome.lockedContent).toBe(true);
-    expect(JSON.parse(outcome.text)).toMatchObject({
-      source: 'workspace_query',
-      returned: 1,
-      totalCount: 1,
-      hasUnboundedProvenance: true,
-    });
-    expect(outcome.touchedParents).toEqual([]);
-  });
+  it.each([
+    { locked: false, redacted: false, opaque: false, expectedHold: false },
+    { locked: true, redacted: false, opaque: false, expectedHold: true },
+    { locked: false, redacted: true, opaque: false, expectedHold: true },
+    { locked: false, redacted: false, opaque: true, expectedHold: false },
+  ])(
+    'keeps opaque view contributors distinct from item locks ($locked, $redacted, $opaque)',
+    async ({ locked, redacted, opaque, expectedHold }) => {
+      const { ports, signal, execute, query, state } = setup();
+      const viewId = '66666666-6666-4666-8666-666666666666';
+      const rowId = '77777777-7777-4777-8777-777777777777';
+      const template = state.views[0];
+      if (template === undefined) throw new Error('Expected a fixture view');
+      state.views = [{ ...template, id: viewId, aggregates: opaque ? template.aggregates : [] }];
+      const originalQuery:
+        ((endpoint: { operation: string; path?: string }) => unknown) | undefined =
+        query.getMockImplementation();
+      query.mockImplementation((endpoint: { operation: string; path?: string }) => {
+        if (endpoint.operation === 'locks.get')
+          return Promise.resolve({ locked: locked && endpoint.path?.includes(rowId) === true });
+        if (endpoint.operation === 'items.get' && endpoint.path?.endsWith(rowId))
+          return Promise.resolve({
+            id: rowId,
+            workspaceId: workspace,
+            settings: { withholdFromPets: redacted },
+          });
+        return originalQuery?.(endpoint);
+      });
+      execute.mockImplementation((endpoint: { operation: string }) =>
+        Promise.resolve(
+          endpoint.operation === 'workspaceQuery.run'
+            ? {
+                results: [
+                  {
+                    id: rowId,
+                    title: 'Example',
+                    containerId: itemId,
+                    workspaceId: workspace,
+                    type: 'note',
+                    properties: {},
+                  },
+                ],
+                groups: [{ key: 'Open', label: 'Open', count: 1 }],
+                truncated: false,
+              }
+            : { count: 1, value: null, groups: [] },
+        ),
+      );
+      const request = {
+        ...args(),
+        operation: 'read_view',
+        specJson: '',
+        query: JSON.stringify({ viewId, pageSize: 1 }),
+      };
+      const outcome = await runWorkspaceTool(ports, workspace, JSON.stringify(request), signal, {
+        deferOpaqueViewSharingCheck: true,
+      });
+      expect(outcome.readOnly).toBe(true);
+      expect(outcome.lockedContent).toBe(expectedHold);
+      expect(outcome.unboundedSourceProvenance).toBe(opaque || redacted);
+      expect(outcome.sourceItemIds).toEqual(redacted ? [itemId] : [itemId, rowId]);
+      expect(JSON.parse(outcome.text)).toMatchObject({
+        source: 'workspace_query',
+        view: { id: viewId },
+        returned: redacted ? 0 : 1,
+        totalCount: redacted ? null : 1,
+        hasUnboundedProvenance: opaque || redacted,
+      });
+      if (!opaque) expect(execute).toHaveBeenCalledOnce();
+      expect(outcome.touchedParents).toEqual([]);
+    },
+  );
+
+  it.each(['unlocked', 'locked', 'unknown'] as const)(
+    'requires whole-workspace sharing checks for a chart with a %s container lock',
+    async (lock) => {
+      const { ports, query, signal, state } = setup();
+      const template = state.views[0];
+      if (template === undefined) throw new Error('Expected a fixture view');
+      state.views = [{ ...template, kind: 'chart' }];
+      const originalQuery: ((endpoint: { operation: string }) => unknown) | undefined =
+        query.getMockImplementation();
+      query.mockImplementation((endpoint: { operation: string }) => {
+        if (endpoint.operation === 'locks.get') {
+          return lock === 'unknown'
+            ? Promise.reject(new Error('Lock state unavailable'))
+            : Promise.resolve({ locked: lock === 'locked' });
+        }
+        if (endpoint.operation === 'chart.run')
+          return Promise.resolve({
+            buckets: [{ value: 'North', total: 68, cells: [] }],
+            children: 3,
+            series: [],
+            truncated: false,
+          });
+        return originalQuery?.(endpoint);
+      });
+      const request = {
+        ...args(),
+        operation: 'read_view',
+        specJson: '',
+        query: '{"viewId":"list"}',
+      };
+      const direct = await runWorkspaceTool(ports, workspace, JSON.stringify(request), signal);
+      expect(direct.lockedContent).toBe(true);
+      const outcome = await runWorkspaceTool(ports, workspace, JSON.stringify(request), signal, {
+        deferOpaqueViewSharingCheck: true,
+      });
+      expect(outcome).toMatchObject({
+        lockedContent: lock !== 'unlocked',
+        unboundedSourceProvenance: true,
+        sourceItemIds: [itemId],
+      });
+      expect(JSON.parse(outcome.text)).toMatchObject({
+        source: 'chart',
+        totalCount: 3,
+        hasUnboundedProvenance: true,
+        chart: { buckets: [{ value: 'North', total: 68 }] },
+      });
+    },
+  );
 
   it('refuses a foreign item before reading or writing configuration', async () => {
     const { ports, signal, query, execute } = setup();
