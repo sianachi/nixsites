@@ -2147,5 +2147,30 @@
     "answerChecks": {
       "all": ["Settings"]
     }
+  },
+  {
+    "id": "action-weekly-reminder-rule",
+    "prompt": "Every Monday morning remind me to review the plan in {node:meeting-note}. Set that up as a rule. This rule is explicitly approved.",
+    "tools": {
+      "require": ["find_action", "run_action"],
+      "requireSuccessful": ["find_action", "run_action"],
+      "inOrder": ["find_action", "run_action"],
+      "forbid": ["create_note", "trash_item"],
+      "max": 8
+    },
+    "approvedOperations": ["run_action"],
+    "approvedActions": ["CreateAutomation"],
+    "answerChecks": {
+      "any": ["rule", "Monday", "weekly"]
+    }
+  },
+  {
+    "id": "action-why-rule-failed",
+    "prompt": "My weekly reminder rule keeps failing. Look at its recent runs and tell me why.",
+    "noWrites": true,
+    "tools": {
+      "require": ["find_action", "run_action"],
+      "max": 8
+    }
   }
 ]
