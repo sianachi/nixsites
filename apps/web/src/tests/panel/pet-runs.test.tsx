@@ -1150,6 +1150,27 @@ it('saves a named routine with an exact task rename, then pauses that same rule'
   });
 }, 30_000);
 
+it('saves a routine that runs when a comment is added and asks for no property', async () => {
+  const calls = showTask(null);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  const dialog = within(await screen.findByRole('dialog'));
+  const work = within(await dialog.findByRole('region', { name: 'Pet work' }));
+  await user.click(await dialog.findByRole('textbox', { name: 'Message Owl' }));
+  await user.paste('Summarise the new comment.');
+  await user.click(work.getByText('Job options'));
+  await user.click(await work.findByRole('checkbox', { name: 'Schedule this job daily' }));
+  await user.click(work.getByRole('checkbox', { name: rename.name }));
+  await user.type(work.getByRole('textbox', { name: 'Routine name' }), 'Comment digest');
+
+  await user.selectOptions(work.getByRole('combobox', { name: 'Run' }), 'comment_added');
+  expect(work.queryByRole('textbox', { name: 'Property' })).toBeNull();
+  await user.click(work.getByRole('button', { name: 'Save routine' }));
+  expect(await work.findByText('Saved routine “Comment digest”.')).toBeVisible();
+
+  expect(calls[0]?.body).toMatchObject({ trigger: { type: 'comment_added' } });
+}, 30_000);
+
 it('saves a routine that runs when a date arrives and offers no automatic rename there', async () => {
   const calls = showTask(null);
   const user = userEvent.setup();

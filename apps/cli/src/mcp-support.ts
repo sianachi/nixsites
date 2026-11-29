@@ -28,7 +28,8 @@ export const ruleDocumentInput = {
 };
 export const RULE_GRAMMAR =
   'trigger: {type:"schedule",freq:"daily"|"weekly"|"monthly",interval,time:"HH:mm",weekdays?:["mo".."su"],timeZone?,startDate?} ' +
-  '| {type:"date_arrives",key,offsetMinutes?,time?} | {type:"property_changed",key,from?:{value},to?:{value}}. ' +
+  '| {type:"date_arrives",key,offsetMinutes?,time?} | {type:"property_changed",key,from?:{value},to?:{value}} ' +
+  '| {type:"item_created"|"comment_added"|"file_uploaded"|"message_received"} (the triggering item is the new item, the commented note, the item a file is attached to, the thread root; message_received only for messages to you). ' +
   'conditions (<=5, on the triggering item): {key,op:"equals"|"not_equals"|"is_empty"|"is_not_empty",value?}. ' +
   'actions (1-5): {type:"notify",title,body?} | {type:"set_property",target:"triggering_item"|{itemId},key,value} ' +
   '| {type:"create_item",parent:"triggering_item"|"scope"|{itemId},itemType,title,properties?}. ' +

@@ -112,8 +112,10 @@ describe('the automation schemas', () => {
     expect(petRoutineRuleInputSchema.parse(renameRoutine)).toEqual(renameRoutine);
   });
 
-  it('accepts a pet run on a date or property trigger', () => {
+  it('accepts a pet run on a date, property or event trigger', () => {
     for (const trigger of [
+      { type: 'item_created' },
+      { type: 'comment_added' },
       { type: 'property_changed', key: 'status' },
       { type: 'date_arrives', key: 'due', offsetMinutes: -30 },
     ]) {
@@ -123,7 +125,7 @@ describe('the automation schemas', () => {
 
   it.each([
     { ...petRoutine, scopeItemId: null },
-    { ...petRoutine, trigger: { type: 'item_created' } },
+    { ...petRoutine, trigger: { type: 'item_deleted' } },
     {
       ...petRoutine,
       trigger: { type: 'property_changed', key: 'status' },

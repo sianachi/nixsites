@@ -1157,6 +1157,275 @@ public sealed class AutomationIntegrationTests(NixPostgresFixture fixture) : IAs
         Assert.Equal(1, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND status = 'throttled' AND detail ->> 'reason' = 'pet_runs_daily_cap'"));
     }
 
+    private const string NotifyOnEvent = """[{"type":"notify","title":"Event {item.title}"}]""";
+
+    [Fact]
+    public async Task An_item_created_rule_fires_for_new_items_in_scope_only_and_never_for_template_rows()
+    {
+        var scope = await CreateItemAsync(Alpha, "Project", null);
+        var scoped = await CreateRuleAsync(Alpha, "New in project", """{"type":"item_created"}""", NotifyOnEvent, scopeItemId: scope);
+        var everywhere = await CreateRuleAsync(Alpha, "New anywhere", """{"type":"item_created"}""", NotifyOnEvent);
+        await ExecuteAsMigratorAsync("DELETE FROM scheduled_trigger");
+
+        var outside = await CreateItemAsync(Alpha, "Outside", null);
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{scoped}'"));
+        var inside = await CreateItemAsync(Alpha, "Inside", null, scope);
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{scoped}' AND source_item_id = '{inside}'"));
+        Assert.Equal(2, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{everywhere}'"));
+
+        // A template-owned row never feeds a rule.
+        var before = await CountAsync("SELECT count(*) FROM scheduled_trigger");
+        await ExecuteAsMigratorAsync($$"""
+            INSERT INTO item (id, tenant_id, workspace_id, type, parent_id, seq, properties, lifecycle_state, template_id, template_source_id,
+                              created_by, last_modified_by, created_at, last_modified_at)
+            VALUES (gen_random_uuid(), '{{TestTenants.Alpha}}', '{{TestTenants.AlphaWorkspace}}', 'task', NULL, 200001,
+                    '{"title":"Template row"}', 'active', '{{M0SchemaSeed.Alpha.TemplateId}}', gen_random_uuid(),
+                    '{{TestTenants.AlphaPrincipal}}', '{{TestTenants.AlphaPrincipal}}', now(), now())
+            """);
+        Assert.Equal(before, await CountAsync("SELECT count(*) FROM scheduled_trigger"));
+
+        await DispatchAllAsync();
+        Assert.Equal(["succeeded|property|0"], await RunsAsync(scoped));
+        Assert.Equal(2, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{everywhere}' AND status = 'succeeded'"));
+        Assert.Equal(2, await CountAsync("SELECT count(*) FROM notification WHERE title = 'Event Inside'"));
+        Assert.NotEqual(outside, inside);
+    }
+
+    [Fact]
+    public async Task A_rule_creating_items_on_item_created_chains_two_deep_then_is_suppressed()
+    {
+        var folder = await CreateItemAsync(Alpha, "Inbox", null);
+        var ruleId = await CreateRuleAsync(Alpha, "Spawn", """{"type":"item_created"}""",
+            """[{"type":"create_item","parent":"scope","itemType":"task","title":"Spawned"}]""", scopeItemId: folder);
+
+        await CreateItemAsync(Alpha, "Seed", null, folder);
+        await DispatchAllAsync();
+        await DispatchAllAsync();
+
+        // The person's item, then one by the rule at depth 0 and one at depth 1; the third is only noted.
+        Assert.Equal(2, await CountAsync("SELECT count(*) FROM item WHERE properties ->> 'title' = 'Spawned'"));
+        Assert.Equal(["succeeded|property|0", "succeeded|property|1", "suppressed|property|2"], await RunsAsync(ruleId));
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM scheduled_trigger WHERE status IN ('pending', 'leased')"));
+    }
+
+    [Fact]
+    public async Task An_item_created_rule_of_an_owner_who_lost_the_workspace_creates_and_notifies_nothing()
+    {
+        await SeedColleagueAsync("editor");
+        var colleague = TestTenants.ContextFor(TestTenants.Alpha, TestTenants.AlphaWorkspace, Colleague);
+        var ruleId = await CreateRuleAsync(colleague, "Theirs", """{"type":"item_created"}""", NotifyOnEvent);
+        await ExecuteAsMigratorAsync($"DELETE FROM workspace_member WHERE subject_id = '{Colleague}'");
+
+        await CreateItemAsync(Alpha, "Private plans", null);
+        await DispatchAllAsync();
+
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM notification WHERE kind = 'automation'"));
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND item_id IS NOT NULL"));
+    }
+
+    [Fact]
+    public async Task An_item_created_rule_skips_a_new_item_under_a_lock()
+    {
+        var folder = await CreateItemAsync(Alpha, "Locked folder", null);
+        var ruleId = await CreateRuleAsync(Alpha, "Watch", """{"type":"item_created"}""", NotifyOnEvent);
+        await LockAsync(folder);
+        await ExecuteAsMigratorAsync("DELETE FROM scheduled_trigger");
+
+        var secret = await CreateItemAsync(Alpha, "Secret", null, folder);
+        await DispatchAllAsync();
+
+        Assert.Empty(await RunsAsync(ruleId));
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM notification WHERE kind = 'automation'"));
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM automation_run WHERE item_id = '{secret}'"));
+    }
+
+    [Fact]
+    public async Task A_comment_added_rule_fires_for_comments_on_notes_in_scope_not_imported_ones()
+    {
+        await SeedColleagueAsync("editor");
+        var scope = await CreateItemAsync(Alpha, "Project", null);
+        var inside = await CreateItemAsync(Alpha, "Inside note", null, scope, "note");
+        var outside = await CreateItemAsync(Alpha, "Outside note", null, null, "note");
+        var ruleId = await CreateRuleAsync(Alpha, "Comments", """{"type":"comment_added"}""", NotifyOnEvent, scopeItemId: scope);
+
+        await AddCommentAsync(outside, "x");
+        await AddCommentAsync(inside, "Original Author");
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{ruleId}'"));
+        await AddCommentAsync(inside, null, Colleague);
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{ruleId}' AND source_item_id = '{inside}'"));
+
+        await DispatchAllAsync();
+        Assert.Equal(["succeeded|property|0"], await RunsAsync(ruleId));
+        Assert.Equal("Event Inside note", (await SingleNotificationAsync(Alpha, "Event Inside")).Title);
+    }
+
+    [Fact]
+    public async Task A_file_uploaded_rule_fires_for_a_file_version_in_scope_only()
+    {
+        var scope = await CreateItemAsync(Alpha, "Project", null);
+        var inside = await CreateItemAsync(Alpha, "Inside.pdf", null, scope, "file");
+        var outside = await CreateItemAsync(Alpha, "Outside.pdf", null, null, "file");
+        var ruleId = await CreateRuleAsync(Alpha, "Uploads", """{"type":"file_uploaded"}""", NotifyOnEvent, scopeItemId: scope);
+
+        await AddFileVersionAsync(outside, 1);
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{ruleId}'"));
+        await AddFileVersionAsync(inside, 1);
+        // The triggering item is the item the file is attached to, not the file item.
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{ruleId}' AND source_item_id = '{scope}'"));
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{ruleId}' AND source_item_id = '{inside}'"));
+
+        await DispatchAllAsync();
+        Assert.Equal(["succeeded|property|0"], await RunsAsync(ruleId));
+        Assert.Equal("Event Project", (await SingleNotificationAsync(Alpha, "Event Project")).Title);
+    }
+
+    [Fact]
+    public async Task A_message_received_rule_fires_only_for_messages_to_its_owner_on_the_thread_root()
+    {
+        await SeedColleagueAsync("editor");
+        var colleague = TestTenants.ContextFor(TestTenants.Alpha, TestTenants.AlphaWorkspace, Colleague);
+        var scope = await CreateItemAsync(Alpha, "Project", null);
+        var note = await CreateItemAsync(Alpha, "Planning", null, scope, "note");
+        var elsewhere = await CreateItemAsync(Alpha, "Elsewhere", null, null, "note");
+        var mine = await CreateRuleAsync(Alpha, "Inbox", """{"type":"message_received"}""", NotifyOnEvent, scopeItemId: scope);
+        var theirs = await CreateRuleAsync(colleague, "Their inbox", """{"type":"message_received"}""", NotifyOnEvent);
+
+        // To the colleague only, and from the owner to the owner: not the owner's news.
+        await PostMessageAsync(Alpha, note, Colleague);
+        await PostMessageAsync(Alpha, note, TestTenants.AlphaPrincipal);
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{mine}'"));
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{theirs}'"));
+
+        // Out of scope: addressed to the owner but under a note outside the rule's subtree.
+        await PostMessageAsync(colleague, elsewhere, TestTenants.AlphaPrincipal);
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{mine}'"));
+
+        var root = await PostMessageAsync(colleague, note, TestTenants.AlphaPrincipal);
+        await ExecuteAsMigratorAsync("UPDATE scheduled_trigger SET dedupe_key = dedupe_key || 'x' WHERE rule_id = '" + mine + "'");
+        var reply = await PostMessageAsync(colleague, root, TestTenants.AlphaPrincipal);
+        Assert.NotEqual(root, reply);
+        Assert.Equal(2, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{mine}' AND source_item_id = '{root}'"));
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{mine}' AND source_item_id = '{reply}'"));
+
+        await DispatchAllAsync();
+        Assert.True(await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{mine}' AND status = 'succeeded' AND item_id = '{root}'") > 0);
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{mine}' AND item_id IS NOT NULL AND item_id <> '{root}'"));
+    }
+
+    [Fact]
+    public async Task A_comment_added_rule_ignores_its_owners_own_comments_but_not_a_colleagues()
+    {
+        await SeedColleagueAsync("editor");
+        var colleague = TestTenants.ContextFor(TestTenants.Alpha, TestTenants.AlphaWorkspace, Colleague);
+        var note = await CreateItemAsync(Alpha, "Note", null, null, "note");
+        var mine = await CreateRuleAsync(Alpha, "Mine", """{"type":"comment_added"}""", NotifyOnEvent);
+        var theirs = await CreateRuleAsync(colleague, "Theirs", """{"type":"comment_added"}""", NotifyOnEvent);
+
+        await AddCommentAsync(note, null);
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{mine}'"));
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{theirs}'"));
+        await AddCommentAsync(note, null, Colleague);
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{mine}'"));
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{theirs}'"));
+    }
+
+    [Theory]
+    [InlineData("comment_added")]
+    [InlineData("file_uploaded")]
+    [InlineData("message_received")]
+    public async Task An_event_rule_does_nothing_for_an_item_under_a_lock_or_once_its_owner_left_the_workspace(string type)
+    {
+        await SeedColleagueAsync("editor");
+        var colleague = TestTenants.ContextFor(TestTenants.Alpha, TestTenants.AlphaWorkspace, Colleague);
+        var folder = await CreateItemAsync(Alpha, "Folder", null);
+        var note = await CreateItemAsync(Alpha, "Note", null, folder, "note");
+        var file = await CreateItemAsync(Alpha, "a.pdf", null, note, "file");
+        var trigger = $$"""{"type":"{{type}}"}""";
+        var locked = await CreateRuleAsync(Alpha, "Locked", trigger, NotifyOnEvent);
+        var left = await CreateRuleAsync(colleague, "Left", trigger, NotifyOnEvent);
+        switch (type)
+        {
+            case "comment_added": await AddCommentAsync(note, null, Guid.NewGuid()); break;
+            case "file_uploaded": await AddFileVersionAsync(file, 1); break;
+            default:
+                await PostMessageAsync(colleague, note, TestTenants.AlphaPrincipal);
+                await PostMessageAsync(Alpha, note, Colleague);
+                break;
+        }
+
+        Assert.True(await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id IN ('{locked}', '{left}')") >= 2);
+        await LockAsync(folder);
+        await ExecuteAsMigratorAsync($"DELETE FROM workspace_member WHERE subject_id = '{Colleague}'");
+        await DispatchAllAsync();
+
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM notification WHERE kind = 'automation'"));
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id IN ('{locked}', '{left}') AND item_id IS NOT NULL"));
+    }
+
+    [Fact]
+    public async Task A_bulk_write_spending_the_budget_on_new_items_still_notes_the_property_rule()
+    {
+        var created = await CreateRuleAsync(Alpha, "Created", """{"type":"item_created"}""", NotifyOnEvent);
+        var property = await CreateRuleAsync(Alpha, "Status", """{"type":"property_changed","key":"status"}""", NotifyOnEvent);
+
+        await ExecuteAsMigratorAsync($$"""
+            BEGIN;
+            INSERT INTO item (id, tenant_id, workspace_id, type, parent_id, seq, properties, lifecycle_state,
+                              created_by, last_modified_by, created_at, last_modified_at)
+            SELECT gen_random_uuid(), '{{TestTenants.Alpha}}', '{{TestTenants.AlphaWorkspace}}', 'task', NULL, 100000 + n,
+                   jsonb_build_object('title', 'Bulk ' || n, 'bulk', true), 'active',
+                   '{{TestTenants.AlphaPrincipal}}', '{{TestTenants.AlphaPrincipal}}', now(), now()
+              FROM generate_series(1, 1005) n;
+            UPDATE item SET properties = properties || '{"status":"done"}' WHERE properties ? 'bulk' AND seq = 100001;
+            COMMIT;
+            """);
+
+        foreach (var ruleId in new[] { created, property })
+        {
+            Assert.Equal(1, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND status = 'throttled' AND detail ->> 'reason' = 'bulk_write'"));
+        }
+    }
+
+
+    [Fact]
+    public async Task An_event_trigger_with_extra_members_or_an_unknown_name_is_refused()
+    {
+        foreach (var trigger in new[] { """{"type":"item_created","key":"status"}""", """{"type":"item_deleted"}""" })
+        {
+            var work = await fixture.Application.BeginUnitOfWorkAsync(Alpha, Cancellation);
+            await using (work.ConfigureAwait(false))
+            {
+                var created = await work.Resolve<NixDispatcher>().SendAsync<CreateAutomation, AutomationRuleResponse>(
+                    new(Alpha.WorkspaceId!.Value, Input("Bad", trigger, NotifyOnEvent)), Cancellation);
+                Assert.True(created.IsFailure);
+            }
+        }
+    }
+
+    private async Task AddCommentAsync(Guid itemId, string? importedAuthor, Guid? author = null) => await ExecuteAsMigratorAsync($"""
+        INSERT INTO note_comment (id, tenant_id, item_id, thread_id, author_principal_id, imported_author, body, mention_ids, created_at)
+        SELECT c.id, '{TestTenants.Alpha}', '{itemId}', c.id, '{author ?? TestTenants.AlphaPrincipal}', {(importedAuthor is null ? "NULL" : $"'{importedAuthor}'")}, 'hello', ARRAY[]::uuid[], now()
+          FROM (SELECT gen_random_uuid() AS id) c;
+        """);
+
+    private async Task AddFileVersionAsync(Guid itemId, int version) => await ExecuteAsMigratorAsync($"""
+        INSERT INTO file_version (file_version_id, tenant_id, workspace_id, item_id, version, object_key, file_name, media_type, byte_length, sha256, previewable, created_by, created_at, state)
+        VALUES (gen_random_uuid(), '{TestTenants.Alpha}', '{TestTenants.AlphaWorkspace}', '{itemId}', {version}, 'files/auto/{itemId}/{version}', 'a.pdf', 'application/pdf', 4, repeat('c', 64), false, '{TestTenants.AlphaPrincipal}', now(), 'draft');
+        """);
+
+    private async Task<Guid> PostMessageAsync(NixSessionContext context, Guid parent, Guid to)
+    {
+        var work = await fixture.Application.BeginUnitOfWorkAsync(context, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var posted = await work.Resolve<NixDispatcher>().SendAsync<Nix.Features.Messages.PostMessage, Nix.Features.Messages.PostedMessage>(
+                new(ItemId.From(parent), new Nix.Features.Messages.PostMessageRequest("hello", [new Nix.Features.Messages.MessageAddress(to, "person")])), Cancellation);
+            Assert.True(posted.IsSuccess, posted.IsSuccess ? "" : posted.Error.Message);
+            await work.CommitAsync(Cancellation);
+            return posted.Value.Message.Id.Value;
+        }
+    }
+
     private async Task<Guid> CreateRuleAsync(NixSessionContext context, string name, string trigger, string actions, Guid? scopeItemId = null)
     {
         var work = await fixture.Application.BeginUnitOfWorkAsync(context, Cancellation);

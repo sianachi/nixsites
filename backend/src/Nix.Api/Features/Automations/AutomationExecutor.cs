@@ -448,6 +448,9 @@ public sealed class AutomationExecutor(
                 }
 
                 break;
+            case AutomationOrigin.Property when trigger is EventTrigger:
+                // The database trigger already matched the event; nothing to re-check on current data.
+                break;
             case AutomationOrigin.Manual:
                 break;
             default:

@@ -49,7 +49,17 @@ const routineTitleSchema = z
 // Core still validates every rule and target.
 const scheduledPetRuleInputSchema = automationRuleInputSchema.extend({
   scopeItemId: nonNilUuidSchema,
-  trigger: z.looseObject({ type: z.enum(['schedule', 'date_arrives', 'property_changed']) }),
+  trigger: z.looseObject({
+    type: z.enum([
+      'schedule',
+      'date_arrives',
+      'property_changed',
+      'item_created',
+      'comment_added',
+      'file_uploaded',
+      'message_received',
+    ]),
+  }),
   conditions: z.tuple([]).nullable(),
 });
 

@@ -11,8 +11,9 @@ namespace Nix.Features.Automations;
 /// <param name="Trigger">
 /// The trigger document: <c>schedule</c> (<c>freq</c>, <c>interval</c>, <c>weekdays</c>, <c>time</c>,
 /// <c>timeZone</c>, <c>startDate</c>), <c>date_arrives</c> (<c>key</c>, <c>offsetMinutes</c>,
-/// <c>time</c>) or <c>property_changed</c> (<c>key</c>, optional <c>from</c>/<c>to</c> as
-/// <c>{"value": ...}</c>).
+/// <c>time</c>), <c>property_changed</c> (<c>key</c>, optional <c>from</c>/<c>to</c> as
+/// <c>{"value": ...}</c>), or one of <c>item_created</c>, <c>comment_added</c>, <c>file_uploaded</c>
+/// and <c>message_received</c> (no other members).
 /// </param>
 /// <param name="Conditions">Up to five <c>{key, op, value?}</c> checks on the triggering item.</param>
 /// <param name="Actions">
