@@ -21,7 +21,8 @@ export interface ConversationJobEntry {
 export interface ConversationJobDraft {
   readonly text: string;
   readonly onStarted: () => void;
-  readonly restore?: ((text: string) => void) | undefined;
+  /** Fills an empty box; `replaces` lists texts that may be overwritten too. */
+  readonly restore?: ((text: string, replaces?: readonly string[]) => void) | undefined;
 }
 
 export interface ConversationJobMessage extends ConversationJobDraft {

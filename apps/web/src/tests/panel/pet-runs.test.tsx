@@ -1197,3 +1197,36 @@ it('saves a routine that runs when a date arrives and offers no automatic rename
     },
   });
 }, 30_000);
+
+it('fills the routine form from a meeting preset and keeps it editable', async () => {
+  const calls = showTask(null);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  const dialog = within(await screen.findByRole('dialog'));
+  const work = within(await dialog.findByRole('region', { name: 'Pet work' }));
+  await user.click(work.getByText('Job options'));
+  await user.click(await work.findByRole('checkbox', { name: 'Schedule this job daily' }));
+  await user.click(work.getByRole('button', { name: 'Prepare me before a meeting' }));
+
+  expect(work.getByRole('combobox', { name: 'Run' })).toHaveValue('date_arrives');
+  expect(work.getByRole('textbox', { name: 'Date property' })).toHaveValue('start');
+  expect(work.getByRole('spinbutton', { name: 'Minutes before' })).toHaveValue(30);
+  expect(
+    (dialog.getByRole('textbox', { name: 'Message Owl' }) as HTMLTextAreaElement).value,
+  ).toContain('open questions');
+  await user.click(work.getByRole('button', { name: 'Check what is missing before a due date' }));
+  expect(work.getByRole('textbox', { name: 'Date property' })).toHaveValue('due_date');
+  expect(work.getByRole('spinbutton', { name: 'Minutes before' })).toHaveValue(1440);
+  expect(
+    (dialog.getByRole('textbox', { name: 'Message Owl' }) as HTMLTextAreaElement).value,
+  ).toContain('still missing');
+
+  await user.click(work.getByRole('button', { name: 'Save routine' }));
+  expect(await work.findByText('Saved routine “Due date check”.')).toBeVisible();
+  expect(calls[0]?.body).toMatchObject({
+    trigger: { type: 'date_arrives', key: 'due_date', offsetMinutes: -1440 },
+  });
+  expect(calls[0]?.body).toMatchObject({
+    actions: [{ brief: expect.stringContaining('still missing') }],
+  });
+}, 30_000);
