@@ -55,6 +55,9 @@ public static class QueryFields
     /// </summary>
     public const string Done = "$done";
 
+    /// <summary>Whether the item carries habit settings, independently of its body kind.</summary>
+    public const string Habit = "$habit";
+
     /// <summary>
     /// Reserved for "has tag". Refused until the product has a tag model to read - there is no
     /// tag storage today, and a field that silently matched nothing would read as "no tagged items".
@@ -65,7 +68,7 @@ public static class QueryFields
     public const int MaximumTypeLength = 64;
 
     /// <summary>The fields a rule may test today.</summary>
-    public static readonly ImmutableArray<string> Filterable = [Type, Inside, Created, Modified, Done];
+    public static readonly ImmutableArray<string> Filterable = [Type, Inside, Created, Modified, Done, Habit];
 
     /// <summary>The fields a query may be ordered by, beside any property key.</summary>
     public static readonly ImmutableArray<string> Sortable = [Type, Created, Modified];
@@ -125,14 +128,15 @@ public static class QueryFields
                     : $"'{rule.Property}' is a day, so it compares with the day operators";
 
             case Done:
+            case Habit:
                 if (rule.Operator is not (QueryOperators.EqualTo or QueryOperators.NotEqualTo))
                 {
-                    return $"'{Done}' compares with '{QueryOperators.EqualTo}' or '{QueryOperators.NotEqualTo}'";
+                    return $"'{rule.Property}' compares with '{QueryOperators.EqualTo}' or '{QueryOperators.NotEqualTo}'";
                 }
 
                 return rule.Value is "true" or "false"
                     ? null
-                    : $"'{Done}' reads true or false";
+                    : $"'{rule.Property}' reads true or false";
 
             case Tag:
                 return $"'{Tag}' is reserved and cannot be filtered on yet";

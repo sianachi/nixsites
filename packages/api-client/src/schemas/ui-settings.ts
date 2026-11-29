@@ -15,6 +15,8 @@ export type WorkspaceLayout = z.infer<typeof workspaceLayoutSchema>;
 export const sidebarDestinationSchema = z.enum([
   'daily',
   'calendar',
+  'habits',
+  'my-day',
   'graph',
   'bookmarks',
   'templates',
@@ -35,8 +37,29 @@ const sidebarHiddenSchema = z.union([
     .transform((ids): SidebarOverrides => Object.fromEntries(ids.map((id) => [id, true]))),
 ]);
 
+export const dayWidgetSchema = z.enum([
+  'tasks',
+  'habits',
+  'schedule',
+  'daily-note',
+  'capture',
+  'focus',
+  'upcoming',
+  'bookmarks',
+  'recent',
+]);
+export const dayWidgetSizeSchema = z.strictObject({
+  columns: z.union([z.literal(1), z.literal(2)]),
+  height: z.union([z.literal(0), z.number().int().min(64).max(240).multipleOf(8)]),
+});
+
 /** The allow-list the server enforces; a key outside it is refused with 422. */
 const settingShapes = {
+  'myDay.widgets': z
+    .array(dayWidgetSchema)
+    .max(9)
+    .refine((widgets) => new Set(widgets).size === widgets.length, 'Widgets must be unique'),
+  'myDay.widgetSizes': z.partialRecord(dayWidgetSchema, dayWidgetSizeSchema),
   'editor.keyboardMode': z.enum(['standard', 'vim', 'emacs']),
   'editor.textWidth': z.enum(['reading', 'full']),
   'editor.pageGuides': z.boolean(),
@@ -59,6 +82,8 @@ const uiSettingsSchema = z.object(settingShapes).partial();
 
 /** A patch: a value sets the key, `null` deletes it, an absent key is left alone. */
 export const uiSettingsPatchSchema = z.object({
+  'myDay.widgets': settingShapes['myDay.widgets'].nullable().optional(),
+  'myDay.widgetSizes': settingShapes['myDay.widgetSizes'].nullable().optional(),
   'editor.keyboardMode': settingShapes['editor.keyboardMode'].nullable().optional(),
   'editor.textWidth': settingShapes['editor.textWidth'].nullable().optional(),
   'editor.pageGuides': settingShapes['editor.pageGuides'].nullable().optional(),

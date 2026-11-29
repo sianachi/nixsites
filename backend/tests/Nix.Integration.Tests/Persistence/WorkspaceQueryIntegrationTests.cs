@@ -103,6 +103,15 @@ public sealed class WorkspaceQueryIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Habits_across_containers_and_at_root_use_the_same_permission_and_lifecycle_filters()
+    {
+        await ExecuteAsMigratorAsync($"UPDATE item SET properties = properties || '{{\"$habit_frequency\":\"daily\"}}'::jsonb WHERE id IN ({string.Join(",", new[] { TaskA, Loose, Deleted, PrivateTask, BetaTask }.Select(RawSql.Literal))})");
+        Assert.Equal(Set(TaskA, Loose), await Ids(Rule("$habit", "equals", "true")));
+        Assert.Equal(Set(TaskA, Loose), await Ids(Rule("$habit", "not-equals", "false")));
+        Assert.Equal(Set(Seed, Work, TaskB, Sub, TaskC), await Ids(Rule("$habit", "equals", "false")));
+    }
+
+    [Fact]
     public async Task Not_contains_admits_an_absent_property()
     {
         Assert.Equal(Set(Seed, Work, TaskB, Sub, Loose), await Ids(Rule("title", "not-contains", "plan")));

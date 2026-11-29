@@ -110,7 +110,7 @@ internal static class QueryEndpoints
                 + "level of 'any' groups, at most eight with the preset's), optionally beneath "
                 + "'scope.parentId' (its whole subtree unless 'descendants' is false). Rules may "
                 + "test properties or the structural fields $type, $inside, $created, $modified and "
-                + "$done. Rows the caller may not read are excluded while the query runs, so the "
+                + "$done, $habit. Rows the caller may not read are excluded while the query runs, so the "
                 + "limit (100 by default, at most "
                 + Ceiling
                 + ") is spent only on rows that are returned; 'truncated' says when more matched. "

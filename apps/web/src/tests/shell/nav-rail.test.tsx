@@ -57,8 +57,10 @@ describe('the navigation rail', () => {
     const items = within(rail()).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
       'Homebase',
+      'My Day',
       'Daily notes',
       'Calendar',
+      'Habits',
       'Graph',
       'Bookmarks',
       'Templates',
@@ -125,6 +127,8 @@ describe('the navigation rail', () => {
     expect(graph).not.toHaveAttribute('aria-current');
 
     calendar.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(within(rail()).getByRole('link', { name: 'Habits' })).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(graph).toHaveFocus();
   });
@@ -193,6 +197,9 @@ describe('the navigation rail', () => {
     expect(daily).toHaveFocus();
 
     await user.keyboard('{ArrowUp}');
+    expect(within(rail()).getByRole('link', { name: 'My Day' })).toHaveFocus();
+
+    await user.keyboard('{ArrowUp}');
     expect(notes).toHaveFocus();
 
     // Nothing wraps: the ends of the rail are meant to be findable by feel.
@@ -200,10 +207,16 @@ describe('the navigation rail', () => {
     expect(notes).toHaveFocus();
 
     await user.keyboard('{ArrowDown}');
+    expect(within(rail()).getByRole('link', { name: 'My Day' })).toHaveFocus();
+
+    await user.keyboard('{ArrowDown}');
     expect(daily).toHaveFocus();
 
     await user.keyboard('{ArrowDown}');
     expect(calendar).toHaveFocus();
+
+    await user.keyboard('{ArrowDown}');
+    expect(within(rail()).getByRole('link', { name: 'Habits' })).toHaveFocus();
 
     await user.keyboard('{ArrowDown}');
     expect(graph).toHaveFocus();
@@ -247,6 +260,7 @@ describe('the navigation rail', () => {
 
     const graph = within(rail()).getByRole('link', { name: 'Graph' });
     within(rail()).getByRole('link', { name: 'Calendar' }).focus();
+    await user.keyboard('{ArrowDown}');
     await user.keyboard('{ArrowDown}');
 
     expect(graph).toHaveAttribute('tabindex', '0');
@@ -412,8 +426,8 @@ describe('workspace pages on a phone', () => {
     const explorer = screen.getByRole('complementary', { name: 'Explorer' });
     expect(within(explorer).queryByRole('navigation', { name: 'Destinations' })).toBeNull();
     await userEvent.click(menuButton());
-    // Ten destinations and "New smart list", which the Smart lists section folds into this one menu.
-    expect(screen.getByRole('menu', { name: 'Menu' }).querySelectorAll('a')).toHaveLength(11);
+    // Workspace destinations and "New smart list" share this menu on a phone.
+    expect(screen.getByRole('menu', { name: 'Menu' }).querySelectorAll('a')).toHaveLength(13);
     expect(screen.getByRole('menuitem', { name: 'New smart list' })).toHaveAttribute(
       'href',
       '/w/00000000-0000-4000-8000-000000000001/new/query',

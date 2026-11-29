@@ -10,6 +10,8 @@ import { DailyNotePage } from './daily-notes/daily-note-page';
 import { NewChatNote } from '@nix/web-pets/pets/chat/new-chat-note';
 import { BookmarksPage } from './pages/bookmarks-page';
 import { CalendarPage } from './pages/calendar-page';
+import { HabitsPage } from './pages/habits-page';
+import { MyDayPage } from './pages/my-day-page';
 import { EditorPage } from './pages/editor-page';
 import { PetPage } from './pages/pet-page';
 import { PetPlanReviewPage } from './pages/pet-plan-review-page';
@@ -230,6 +232,8 @@ export function AppRoutes(): ReactElement {
             are small, and a Suspense boundary around nothing is a fallback that can only
             ever flash. */}
                 <Route path="calendar" element={<CalendarPage />} />
+                <Route path="habits" element={<HabitsPage />} />
+                <Route path="my-day" element={<MyDayPage />} />
                 <Route path="daily" element={<DailyNotePage />} />
                 <Route path="daily/:date" element={<DailyNotePage />} />
                 <Route

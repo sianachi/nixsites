@@ -95,6 +95,23 @@ public sealed class WorkspaceQueryPlanEvidenceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Workspace_habit_discovery_is_bounded_over_ten_thousand_items_under_rls()
+    {
+        var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, transaction: null,
+                "UPDATE item SET properties = properties || '{\"$habit_frequency\":\"daily\"}'::jsonb WHERE seq % 50 = 0");
+        }
+        var compiled = QuerySql.Compile(new QuerySpec([new FilterRule("$habit", "equals", "true")], QueryOrder.Recency, Today));
+        var plan = await ExplainAsync(compiled, ("limit", 501));
+        _output.WriteLine("Workspace habits, 10,000 items, runtime role:");
+        _output.WriteLine(plan);
+        Assert.Contains("actual", plan, StringComparison.Ordinal);
+        Assert.Contains("Limit", plan, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_workspace_wide_query_with_inside_and_numbers_completes_with_a_bounded_sort()
     {
         var spec = new QuerySpec(

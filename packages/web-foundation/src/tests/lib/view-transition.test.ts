@@ -24,11 +24,27 @@ function browserTransitions(): { settled: () => boolean } {
     void callback().then(() => {
       done = true;
     });
+    return { ready: Promise.resolve() };
   };
   return { settled: () => done };
 }
 
 describe('view transitions', () => {
+  it('keeps the change when a newer transition skips the animation without an unhandled rejection', async () => {
+    reducedMotion(false);
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: (callback: () => Promise<void>) => {
+        void callback();
+        return { ready: Promise.reject(new DOMException('Transition was skipped', 'AbortError')) };
+      },
+    });
+    const update = vi.fn();
+    withViewTransition(update);
+    viewCommitted();
+    await Promise.resolve();
+    expect(update).toHaveBeenCalledOnce();
+  });
   it('takes the new snapshot only once the new location has committed', async () => {
     reducedMotion(false);
     const browser = browserTransitions();

@@ -91,6 +91,8 @@ function presetLabel(preset: Preset): string {
 const workspaceDestinations = new Set<SidebarDestination>([
   'daily',
   'calendar',
+  'habits',
+  'my-day',
   'bookmarks',
   'queries',
   'pet',

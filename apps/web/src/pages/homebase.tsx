@@ -2,6 +2,8 @@ import { Blueprint, Button, Icon, Text, cn, focusRing, useUndo } from '@nix/ui';
 import {
   CalendarClock,
   CalendarDays,
+  CircleCheck,
+  LayoutDashboard,
   Columns2,
   FilePlus,
   FileText,
@@ -95,6 +97,14 @@ export function Homebase({
 
   const quick: Action[] = [
     {
+      key: 'my-day',
+      label: 'My Day',
+      detail: 'Your widgets, habits and plan for today',
+      icon: LayoutDashboard,
+      to: `${home}/my-day`,
+    },
+
+    {
       key: 'note',
       label: tree.isCreating ? 'Creating…' : 'New note',
       detail: 'A blank page, opened at once',
@@ -114,6 +124,13 @@ export function Homebase({
       : []),
   ];
   const more: Action[] = [
+    {
+      key: 'habits',
+      label: 'Habits',
+      detail: 'Track and complete habits from every source',
+      icon: CircleCheck,
+      to: `${home}/habits`,
+    },
     {
       key: 'structured',
       label: 'New list, board or tracker',
@@ -203,7 +220,7 @@ export function Homebase({
             <ActionTile
               action={action}
               primary={index === 0}
-              disabled={index === 0 && (tree.status !== 'ready' || tree.isCreating)}
+              disabled={action.key === 'note' && (tree.status !== 'ready' || tree.isCreating)}
             />
           </li>
         ))}
