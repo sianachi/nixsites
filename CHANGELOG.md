@@ -10,6 +10,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - A pet routine can start when a date arrives or a property changes, not only on a schedule. The run targets the note that fired it, always waits for your review, and a rule starts at most 20 a day.
 - A pet can list, create, update, test and delete plain automation rules, each behind an approval card, and explain a failing rule from its run history. Rules that start a pet run are still saved from the web app only.
 - A pet, an access token or `nixctl` can ask Core for free time (`GET /workspaces/{id}/calendar/free-slots`): up to 20 slots of a given length on weekdays, in your time zone, clear of timed calendar entries.
+- The routine form on a note has two starting points, "Prepare me before a meeting" (30 minutes before the start date) and "Check what is missing before a due date" (a day before), which fill the trigger and the message and stay editable.
 - `nixctl pet send --max-tool-calls <count>` sets a workspace tool-call limit for one message.
 - Companion chat has a New group chat action. Choose companions and a workspace item, or create a new destination, then open the thread with its first message.
 - `nixctl pet eval --suite workflows` lists 200 scored scenarios for knowledge work, service operations, project planning, business records and workspace structure. Paid Sonnet runs can resume from a checkpoint, retry failing cases and verify that a companion waits for a scripted owner confirmation before changing anything.

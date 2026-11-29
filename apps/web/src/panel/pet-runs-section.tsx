@@ -21,7 +21,13 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import { isPetJobMessage } from './pet-job-message';
 import { PetPeerSection } from './pet-peer-section';
 import { PetRunCard, PetRunStatusTag } from './pet-run-card';
-import { PetRoutines, RoutineFields, routineDraft, routineTrigger } from './pet-routines';
+import {
+  PetRoutines,
+  RoutineFields,
+  routineDraft,
+  routinePresets,
+  routineTrigger,
+} from './pet-routines';
 import { usePetRunFeed } from './use-pet-run-feed';
 import { usePetPlanFeed } from './use-pet-plan-feed';
 import { PetPlanCard } from './pet-plan-card';
@@ -888,6 +894,32 @@ function JobOptions({
                           />
                         ))}
                       </fieldset>
+                      <div className="flex flex-wrap gap-2">
+                        {routinePresets.map((preset) => (
+                          <Button
+                            key={preset.label}
+                            type="button"
+                            variant="secondary"
+                            disabled={disabled}
+                            onClick={() => {
+                              setRoutine({ ...routine, ...preset.draft, autoRename: false });
+                              message.restore?.(
+                                preset.brief,
+                                routinePresets.map((entry) => entry.brief),
+                              );
+                              // Both briefs ask the pet to report back, which is a comment.
+                              if (abilities.some(({ id }) => id === 'task.comment'))
+                                setSelected((prior) =>
+                                  prior.includes('task.comment')
+                                    ? prior
+                                    : [...prior, 'task.comment'],
+                                );
+                            }}
+                          >
+                            {preset.label}
+                          </Button>
+                        ))}
+                      </div>
                       <RoutineFields
                         draft={routine}
                         onChange={setRoutine}

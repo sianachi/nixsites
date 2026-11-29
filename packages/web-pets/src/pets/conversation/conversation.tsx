@@ -305,8 +305,10 @@ export function Conversation({
 
   const jobDraft: ConversationJobDraft = {
     text: draft,
-    restore: (text) => {
-      setDraft((current) => (current.trim() === '' ? text : current));
+    restore: (text, replaces = []) => {
+      setDraft((current) =>
+        current.trim() === '' || replaces.includes(current.trim()) ? text : current,
+      );
       setDraftRestorations((current) => current + 1);
     },
     onStarted: () => {

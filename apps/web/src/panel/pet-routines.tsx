@@ -30,6 +30,26 @@ export function routineDraft(title: string): RoutineDraft {
   };
 }
 
+/** Starting points for the form; every field stays editable. The brief goes to the message box. */
+export const routinePresets = [
+  {
+    label: 'Prepare me before a meeting',
+    draft: { name: 'Meeting prep', trigger: 'date_arrives', key: 'start', minutesBefore: '30' },
+    brief:
+      'Gather the notes linked to this item and list the open questions I should settle before it starts.',
+  },
+  {
+    label: 'Check what is missing before a due date',
+    draft: {
+      name: 'Due date check',
+      trigger: 'date_arrives',
+      key: 'due_date',
+      minutesBefore: '1440',
+    },
+    brief: 'Check what is still missing on this item before it is due and list what to finish.',
+  },
+] as const;
+
 /** The trigger document Core stores for the draft, or null while its fields are incomplete. */
 export function routineTrigger(draft: RoutineDraft): Record<string, unknown> | null {
   if (draft.trigger === 'schedule') {
@@ -108,7 +128,7 @@ export function RoutineFields({
       ) : (
         <Field
           label={draft.trigger === 'date_arrives' ? 'Date property' : 'Property'}
-          hint="The property key, for example due or status."
+          hint="The property key, for example due_date or status."
         >
           {(control) => (
             <Input
