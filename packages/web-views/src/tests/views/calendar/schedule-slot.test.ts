@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { DateTime } from 'luxon';
 import { describe, expect, it } from 'vitest';
 
@@ -64,5 +67,54 @@ describe('the calendar free slot', () => {
     const item = anItem('Late');
     const slot = suggestSlot(item, [], 'start', null, at('2026-10-02T18:00'), ZONE);
     expect(slot?.start).toBe('2026-10-05T09:00');
+  });
+});
+
+interface FreeSlotCase {
+  name: string;
+  zone: string;
+  now: string;
+  durationMinutes: number;
+  allDay?: string[];
+  busy: { start: string; end?: string; zone?: string }[];
+  expected: { start: string; end: string }[];
+}
+
+// The same cases Core's FindFreeSlotsTests replays, so the view and the server agree.
+const cases = (
+  JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, '../../../../../view-compute/fixtures/free-slots/cases.json'),
+      'utf8',
+    ),
+  ) as { cases: FreeSlotCase[] }
+).cases;
+
+describe('the shared free-slot fixtures', () => {
+  it.each(cases)('$name', (fixture) => {
+    const stampIn = (local: string, zone: string) => {
+      const moment = DateTime.fromISO(local, { zone }).toISO({ suppressMilliseconds: true });
+      return `${moment ?? ''}[${zone}]`;
+    };
+    const siblings = fixture.busy.map((entry) =>
+      anItem('busy', {
+        start: stampIn(entry.start, entry.zone ?? fixture.zone),
+        ...(entry.end === undefined ? {} : { end: stampIn(entry.end, entry.zone ?? fixture.zone) }),
+      }),
+    );
+    // All-day entries must not block, on this side as in Core.
+    siblings.push(...(fixture.allDay ?? []).map((day) => anItem('all-day', { start: day })));
+    const start = DateTime.fromISO(fixture.now, { zone: fixture.zone });
+    const wanted = anItem('new', {
+      start: stampIn(fixture.now, fixture.zone),
+      end: stampIn(
+        start.plus({ minutes: fixture.durationMinutes }).toFormat("yyyy-MM-dd'T'HH:mm"),
+        fixture.zone,
+      ),
+    });
+
+    const slot = suggestSlot(wanted, siblings, 'start', 'end', start.toMillis(), fixture.zone);
+
+    expect(slot).toMatchObject(fixture.expected[0] ?? {});
   });
 });
