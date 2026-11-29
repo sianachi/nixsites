@@ -1129,6 +1129,29 @@ describe('pet eval chat', () => {
         ['trash_item'],
       ),
     ).toBe("earlier reads need the owner's review before changes");
+    const ws = '22222222-2222-4222-8222-222222222222';
+    const rule = (query: string, specJson: string) => ({
+      ...toolCall('rule', { operation: 'run_action', query, specJson }),
+      status: 'pending' as const,
+    });
+    expect(
+      await declineReason(session, fixture, rule('ListAutomations', '{}'), false, new Map()),
+    ).toBeUndefined();
+    expect(
+      await declineReason(
+        session,
+        fixture,
+        rule('CreateAutomation', JSON.stringify({ path: { workspaceId: ws } })),
+        true,
+        new Map(),
+        false,
+        undefined,
+        ws,
+        undefined,
+        ['run_action'],
+        ['CreateAutomation'],
+      ),
+    ).toBeUndefined();
     const move = {
       ...toolCall('move', { operation: 'move_item', itemId: DENTIST, parentId: OUTSIDE }),
       status: 'pending' as const,

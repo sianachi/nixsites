@@ -54,7 +54,7 @@ public sealed record AutomationRuleResponse(
 public sealed record AutomationListResponse(IReadOnlyList<AutomationRuleResponse> Items);
 
 /// <summary>One run of a rule.</summary>
-/// <param name="Reason">A reason code (such as <c>throttled</c> or <c>set_property.not_found</c>), never a message.</param>
+/// <param name="Reason">A reason code (such as <c>throttled</c> or <c>set_property.target_not_found</c>), never a message.</param>
 public sealed record AutomationRunResponse(
     Guid Id,
     Guid RuleId,

@@ -107,6 +107,18 @@ describe('operation catalog', () => {
     expect(operationRisk(entry('SetFileVersionState'))).toBeUndefined();
   });
 
+  it('leaves every plain automation operation to assistants', () => {
+    for (const id of [
+      'ListAutomations',
+      'CreateAutomation',
+      'UpdateAutomation',
+      'TestAutomation',
+      'DeleteAutomation',
+      'ListAutomationRuns',
+    ])
+      expect(isHumanOnlyOperation(entry(id)), id).toBe(false);
+  });
+
   it('builds the request from the template and refuses anything outside it', () => {
     const id = '01a18c5b-3b64-70bf-8468-b159e5454a52';
     expect(

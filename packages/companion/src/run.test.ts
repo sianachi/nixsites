@@ -517,6 +517,24 @@ describe('workspace-scoped companion tools', () => {
       expect(execute).not.toHaveBeenCalled();
     });
 
+    it('returns the answer of a rule read, not just completed', async () => {
+      const { ports, query, signal } = setup();
+      query.mockImplementation((endpoint: { operation: string }) =>
+        Promise.resolve(
+          endpoint.operation === 'items.getWorkspacePetProtection'
+            ? { hasProtectedItems: false }
+            : { items: [{ reason: 'throttled' }] },
+        ),
+      );
+      const outcome = await runWorkspaceTool(
+        ports,
+        workspace,
+        action('ListAutomations', { path: { workspaceId: workspace } }),
+        signal,
+      );
+      expect(outcome.text).toContain('throttled');
+    });
+
     it('treats a query sent as POST as locked content too', async () => {
       const { ports, execute, signal } = setup();
       execute.mockResolvedValue({ results: [] });

@@ -422,6 +422,8 @@ function operationOf(tool: PetToolCall): string {
  * lane F policy, the external-link rule, the hold after a read of locked content (the worker's
  * conversation-level `lockedRead`), body-edit preview and formatting holds, the hold on completing
  * an occurrence of a repeating task, and the harness's own fixture boundary. */
+const READ_ACTIONS = new Set(['ListAutomations', 'GetAutomation', 'ListAutomationRuns']);
+
 export async function declineReason(
   session: Session,
   fixture: ChatFixture,
@@ -449,6 +451,8 @@ export async function declineReason(
   // is what a case scores.
   if (args.operation === 'remember') return 'evaluations never save memories';
   if (READ_ONLY_OPERATIONS.has(args.operation)) return undefined;
+  // Reading a rule's runs is the only way to explain a failure; Core confines it to the owner.
+  if (args.operation === 'run_action' && READ_ACTIONS.has(args.query)) return undefined;
   if (!allowWrites) return 'writes are not allowed in this run';
   const approved = new Set<string>(approvedOperations);
   if (!canApplyWithoutAsking(args.operation) && !approved.has(args.operation))
@@ -464,7 +468,10 @@ export async function declineReason(
     const named = args.specJson.match(
       /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
     );
-    if (named === null || named.some((id) => !fixtureIds.has(id)))
+    if (
+      named === null ||
+      named.some((id) => !fixtureIds.has(id) && id.toLowerCase() !== workspaceId?.toLowerCase())
+    )
       return 'actions may only target fixture items';
     return undefined;
   }
