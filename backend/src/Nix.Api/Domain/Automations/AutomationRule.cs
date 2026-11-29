@@ -98,6 +98,9 @@ public enum AutomationOrigin
 
     /// <summary>A person pressed "run now".</summary>
     Manual,
+
+    /// <summary>The pet run the rule started finished, and the rule's follow-up actions ran.</summary>
+    PetRun,
 }
 
 /// <summary>How a run ended.</summary>
@@ -194,6 +197,7 @@ public static class AutomationStorage
         AutomationOrigin.Date => "date",
         AutomationOrigin.Property => "property",
         AutomationOrigin.Manual => "manual",
+        AutomationOrigin.PetRun => "pet_run",
         _ => throw new ArgumentOutOfRangeException(nameof(origin), origin, "Unknown origin."),
     };
 
@@ -204,6 +208,7 @@ public static class AutomationStorage
         "date" => AutomationOrigin.Date,
         "property" => AutomationOrigin.Property,
         "manual" => AutomationOrigin.Manual,
+        "pet_run" => AutomationOrigin.PetRun,
         _ => throw new InvalidOperationException($"Unknown stored automation origin '{text}'."),
     };
 

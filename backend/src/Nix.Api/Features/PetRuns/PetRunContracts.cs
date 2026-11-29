@@ -89,7 +89,11 @@ internal sealed record PetRunRevisionFeedback(Guid ProposalId, string? Feedback)
 
 internal sealed record PetRunJobPayload(Guid RunId);
 
-internal sealed record PetRoutineBinding(Guid RuleId, long Revision);
+internal sealed record PetRoutineBinding(Guid RuleId, long Revision)
+{
+    /// <summary>The causation depth the rule fired at; its follow-ups continue from it.</summary>
+    public int Depth { get; init; }
+}
 
 internal interface IPetRunRoutineAuthorization
 {

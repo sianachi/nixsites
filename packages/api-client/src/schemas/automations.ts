@@ -45,8 +45,23 @@ const routineTitleSchema = z
     'Enter a title without control characters.',
   );
 
-// A pet routine has one pet action, on a schedule or when a date arrives or a property changes.
+// A pet routine starts with one pet action, on a schedule or when a date arrives or a property
+// changes. Only set_property and notify may follow it; they run when the pet run finishes.
 // Core still validates every rule and target.
+const afterPetRunSchema = z.union([
+  z.strictObject({
+    type: z.literal('set_property'),
+    target: z.union([z.literal('triggering_item'), z.strictObject({ itemId: nonNilUuidSchema })]),
+    key: z.string().min(1).max(100),
+    value: z.json(),
+  }),
+  z.strictObject({
+    type: z.literal('notify'),
+    title: z.string().min(1).max(200),
+    body: z.string().max(1_000).optional(),
+  }),
+]);
+
 const scheduledPetRuleInputSchema = automationRuleInputSchema.extend({
   scopeItemId: nonNilUuidSchema,
   trigger: z.looseObject({
@@ -65,38 +80,44 @@ const scheduledPetRuleInputSchema = automationRuleInputSchema.extend({
 
 export const petRoutineRuleInputSchema = scheduledPetRuleInputSchema
   .extend({
-    actions: z.tuple([
-      z
-        .strictObject({
-          type: z.literal('start_pet_run'),
-          brief: petRunBriefSchema,
-          includeTargetText: z.boolean().optional(),
-          sourceItemIds: z
-            .array(nonNilUuidSchema)
-            .max(24)
-            .refine(
-              (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
-              'Select each source once.',
-            )
-            .optional(),
-          abilities: z
-            .array(petAbilityIdSchema)
-            .max(32)
-            .refine((ids) => new Set(ids).size === ids.length, 'Select each ability once.')
-            .optional(),
-          autoRename: z
-            .strictObject({ from: routineTitleSchema, to: routineTitleSchema })
-            .refine(
-              ({ from, to }) => from !== to,
-              'The new title must differ from the current one.',
-            )
-            .optional(),
-        })
-        .refine(({ autoRename, abilities }) => !autoRename || abilities?.includes('task.rename'), {
-          path: ['abilities'],
-          message: 'Enable the task rename ability to use an automatic rename.',
-        }),
-    ]),
+    actions: z.tuple(
+      [
+        z
+          .strictObject({
+            type: z.literal('start_pet_run'),
+            brief: petRunBriefSchema,
+            includeTargetText: z.boolean().optional(),
+            sourceItemIds: z
+              .array(nonNilUuidSchema)
+              .max(24)
+              .refine(
+                (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
+                'Select each source once.',
+              )
+              .optional(),
+            abilities: z
+              .array(petAbilityIdSchema)
+              .max(32)
+              .refine((ids) => new Set(ids).size === ids.length, 'Select each ability once.')
+              .optional(),
+            autoRename: z
+              .strictObject({ from: routineTitleSchema, to: routineTitleSchema })
+              .refine(
+                ({ from, to }) => from !== to,
+                'The new title must differ from the current one.',
+              )
+              .optional(),
+          })
+          .refine(
+            ({ autoRename, abilities }) => !autoRename || abilities?.includes('task.rename'),
+            {
+              path: ['abilities'],
+              message: 'Enable the task rename ability to use an automatic rename.',
+            },
+          ),
+      ],
+      afterPetRunSchema,
+    ),
   })
   .refine(({ trigger, actions }) => trigger.type === 'schedule' || !actions[0].autoRename, {
     path: ['actions'],

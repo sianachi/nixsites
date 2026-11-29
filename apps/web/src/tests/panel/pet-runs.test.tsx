@@ -1171,6 +1171,35 @@ it('saves a routine that runs when a comment is added and asks for no property',
   expect(calls[0]?.body).toMatchObject({ trigger: { type: 'comment_added' } });
 }, 30_000);
 
+it('saves a routine with a notice and a property to set after the job finishes', async () => {
+  const calls = showTask(null);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  const dialog = within(await screen.findByRole('dialog'));
+  const work = within(await dialog.findByRole('region', { name: 'Pet work' }));
+  await user.click(await dialog.findByRole('textbox', { name: 'Message Owl' }));
+  await user.paste('Summarise the new comment.');
+  await user.click(work.getByText('Job options'));
+  await user.click(await work.findByRole('checkbox', { name: 'Schedule this job daily' }));
+  await user.click(work.getByRole('checkbox', { name: rename.name }));
+  await user.type(work.getByRole('textbox', { name: 'Routine name' }), 'Comment digest');
+  await user.selectOptions(work.getByRole('combobox', { name: 'Run' }), 'comment_added');
+  await user.click(work.getByRole('checkbox', { name: 'Notify me when the job finishes' }));
+  await user.type(work.getByRole('textbox', { name: 'When it finishes, set property' }), 'status');
+  await user.type(work.getByRole('textbox', { name: 'Value' }), 'summarised');
+  await user.click(work.getByRole('button', { name: 'Save routine' }));
+  expect(await work.findByText('Saved routine “Comment digest”.')).toBeVisible();
+
+  const actions = (calls[0]?.body as { actions: Record<string, unknown>[] }).actions;
+  expect(actions.map((action) => action.type)).toEqual(['start_pet_run', 'set_property', 'notify']);
+  expect(actions[1]).toEqual({
+    type: 'set_property',
+    target: 'triggering_item',
+    key: 'status',
+    value: 'summarised',
+  });
+}, 30_000);
+
 it('saves a routine that runs when a date arrives and offers no automatic rename there', async () => {
   const calls = showTask(null);
   const user = userEvent.setup();

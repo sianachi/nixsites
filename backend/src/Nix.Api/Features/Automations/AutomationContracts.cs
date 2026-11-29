@@ -17,8 +17,9 @@ namespace Nix.Features.Automations;
 /// </param>
 /// <param name="Conditions">Up to five <c>{key, op, value?}</c> checks on the triggering item.</param>
 /// <param name="Actions">
-/// One to five of <c>set_property</c>, <c>create_item</c> and <c>notify</c>. Pet routines use a
-/// sole <c>start_pet_run</c> action on a schedule with an exact task scope.
+/// One to five of <c>set_property</c>, <c>create_item</c> and <c>notify</c>. A pet routine starts with
+/// one <c>start_pet_run</c> (on a schedule it needs an exact task scope); only <c>set_property</c> and
+/// <c>notify</c> may follow it, and they run when the pet run finishes.
 /// </param>
 public sealed record AutomationRuleInput(
     string Name,

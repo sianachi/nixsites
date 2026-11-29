@@ -1157,6 +1157,98 @@ public sealed class AutomationIntegrationTests(NixPostgresFixture fixture) : IAs
         Assert.Equal(1, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND status = 'throttled' AND detail ->> 'reason' = 'pet_runs_daily_cap'"));
     }
 
+    [Fact]
+    public async Task Follow_up_runs_do_not_count_toward_the_twenty_pet_runs_a_day()
+    {
+        var note = await CreateItemAsync(Alpha, "Notes", null, type: "note");
+        var ruleId = await CreatePetRuleAsync("""{"type":"property_changed","key":"status"}""", PetOnStatus);
+        await ExecuteAsMigratorAsync($"""
+            INSERT INTO automation_run (id, tenant_id, rule_id, owner_principal_id, workspace_id, item_id, trigger_key, origin, depth, status, created_at)
+            SELECT gen_random_uuid(), '{TestTenants.Alpha}', '{ruleId}', '{TestTenants.AlphaPrincipal}', '{TestTenants.AlphaWorkspace}',
+                   NULL, 'pet-run:' || n, 'pet_run', 0, 'succeeded', now() - interval '5 hours'
+              FROM generate_series(1, 20) n;
+            """);
+        await SetAsync(Alpha, note, """{"status":"a"}""");
+        await DispatchAllAsync();
+
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND detail ->> 'reason' = 'pet_runs_daily_cap'"));
+    }
+
+    private const string PetThenSet = """
+        [{"type":"start_pet_run","brief":"Prepare"},
+         {"type":"set_property","target":"triggering_item","key":"reviewed","value":"yes"},
+         {"type":"notify","title":"Prepared {item.title}"}]
+        """;
+
+    // The pet service is not in this harness, so the finish of a run is stood in for by the command
+    // the run service sends when a run reaches "completed".
+    private async Task<bool> FollowUpAsync(Guid ruleId, long revision, int depth, Guid runId, Guid itemId)
+    {
+        var work = await fixture.Application.BeginUnitOfWorkAsync(Alpha, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var ran = await work.Resolve<NixDispatcher>().SendAsync<RunPetFollowUps, bool>(
+                new RunPetFollowUps(ruleId, revision, depth, runId, itemId), Cancellation);
+            Assert.True(ran.IsSuccess);
+            await work.CommitAsync(Cancellation);
+            return ran.Value;
+        }
+    }
+
+    [Fact]
+    public async Task Actions_after_a_pet_run_run_once_when_it_finishes_as_a_run_with_its_own_origin()
+    {
+        var note = await CreateItemAsync(Alpha, "Ready", null, type: "note");
+        var ruleId = await CreatePetRuleAsync("""{"type":"property_changed","key":"status"}""", PetThenSet);
+        var revision = long.Parse((await TextAsync($"SELECT revision::text FROM automation_rule WHERE id = '{ruleId}'"))!, CultureInfo.InvariantCulture);
+        var petRun = Guid.NewGuid();
+
+        Assert.True(await FollowUpAsync(ruleId, revision, 0, petRun, note));
+        Assert.False(await FollowUpAsync(ruleId, revision, 0, petRun, note)); // an undo that completes the run again changes nothing
+
+        Assert.Equal(["succeeded|pet_run|0"], await RunsAsync(ruleId));
+        Assert.Equal("\"yes\"", await PropertyAsync(note, "reviewed"));
+        Assert.Equal(1, await CountAsync("SELECT count(*) FROM notification WHERE title = 'Prepared Ready'"));
+    }
+
+    [Fact]
+    public async Task Actions_after_a_pet_run_are_dropped_when_the_rule_was_edited_or_turned_off_meanwhile()
+    {
+        var note = await CreateItemAsync(Alpha, "Ready", null, type: "note");
+        var ruleId = await CreatePetRuleAsync("""{"type":"property_changed","key":"status"}""", PetThenSet);
+        var revision = long.Parse((await TextAsync($"SELECT revision::text FROM automation_rule WHERE id = '{ruleId}'"))!, CultureInfo.InvariantCulture);
+
+        await ExecuteAsMigratorAsync($"UPDATE automation_rule SET revision = revision + 1 WHERE id = '{ruleId}'");
+        Assert.False(await FollowUpAsync(ruleId, revision, 0, Guid.NewGuid(), note));
+
+        await ExecuteAsMigratorAsync($"UPDATE automation_rule SET revision = {revision}, enabled = false WHERE id = '{ruleId}'");
+        Assert.True(await FollowUpAsync(ruleId, revision, 0, Guid.NewGuid(), note)); // recorded as skipped, like any disabled rule
+
+        Assert.Equal(["skipped|pet_run|0"], await RunsAsync(ruleId));
+        Assert.Null(await PropertyAsync(note, "reviewed"));
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND status = 'succeeded'"));
+    }
+
+    [Fact]
+    public async Task Actions_after_a_pet_run_continue_the_depth_the_rule_fired_at_so_a_loop_through_them_is_cut_off()
+    {
+        var note = await CreateItemAsync(Alpha, "Ready", null, type: "note");
+        var ruleId = await CreatePetRuleAsync("""{"type":"property_changed","key":"status"}""",
+            """[{"type":"start_pet_run","brief":"Prepare"},{"type":"set_property","target":"triggering_item","key":"status","value":"again"}]""");
+        var revision = long.Parse((await TextAsync($"SELECT revision::text FROM automation_rule WHERE id = '{ruleId}'"))!, CultureInfo.InvariantCulture);
+        await ExecuteAsMigratorAsync("DELETE FROM scheduled_trigger");
+
+        // Fired by a person (depth 0): the write it makes queues the rule once more, at depth 1.
+        Assert.True(await FollowUpAsync(ruleId, revision, 0, Guid.NewGuid(), note));
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM scheduled_trigger WHERE rule_id = '{ruleId}'"));
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND status = 'suppressed'"));
+
+        // Fired at depth 1 (by its own earlier follow-up): the same write is now recorded as suppressed.
+        await SetAsync(Alpha, note, """{"status":"reset"}""");
+        Assert.True(await FollowUpAsync(ruleId, revision, 1, Guid.NewGuid(), note));
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM automation_run WHERE rule_id = '{ruleId}' AND status = 'suppressed' AND depth = 2"));
+    }
+
     private const string NotifyOnEvent = """[{"type":"notify","title":"Event {item.title}"}]""";
 
     [Fact]

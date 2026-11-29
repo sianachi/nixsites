@@ -135,7 +135,7 @@ public interface IAutomationRunStore
     public Task<AutomationRun?> GetAsync(TenantId tenantId, Guid runId, CancellationToken cancellationToken);
 
     /// <summary>Counts runs that did work (succeeded, noop, failed) since an instant.</summary>
-    public Task<int> CountWorkingRunsSinceAsync(TenantId tenantId, Guid ruleId, DateTimeOffset since, CancellationToken cancellationToken);
+    public Task<int> CountWorkingRunsSinceAsync(TenantId tenantId, Guid ruleId, DateTimeOffset since, CancellationToken cancellationToken, bool petStartsOnly = false);
 
     /// <summary>Deletes every run of a rule beyond the newest <paramref name="keep"/>.</summary>
     public Task<int> TrimAsync(TenantId tenantId, Guid ruleId, int keep, CancellationToken cancellationToken);

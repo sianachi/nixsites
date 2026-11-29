@@ -206,12 +206,10 @@ public sealed class AutomationRuleValidatorTests
     {
         const string PetAction = """[{"type":"start_pet_run","brief":"Prepare"}]""";
         const string Renaming = """[{"type":"start_pet_run","brief":"Prepare","abilities":["task.rename"],"autoRename":{"from":"A","to":"B"}}]""";
-        const string TwoActions = """[{"type":"start_pet_run","brief":"Prepare"},{"type":"notify","title":"Hi"}]""";
 
         Assert.True(AutomationRuleValidator.Validate(Input(trigger, PetAction)).IsSuccess);
         Assert.True(AutomationRuleValidator.Validate(Input(trigger, PetAction, scope: Scope)).IsSuccess);
         Assert.Equal(AutomationErrors.InvalidCode, AutomationRuleValidator.Validate(Input(trigger, Renaming)).Error.Code);
-        Assert.Equal(AutomationErrors.InvalidCode, AutomationRuleValidator.Validate(Input(trigger, TwoActions)).Error.Code);
     }
 
     [Theory]
@@ -220,7 +218,26 @@ public sealed class AutomationRuleValidatorTests
     [InlineData("""[{"type":"start_pet_run","brief":"Prepare","autoRename":{"from":"Today","to":"Later"}}]""")]
     [InlineData("""[{"type":"start_pet_run","brief":"Prepare","abilities":["task.rename"],"autoRename":{"from":"Today","to":"Today"}}]""")]
     [InlineData("""[{"type":"start_pet_run","brief":"Prepare","abilities":["task.rename"],"autoRename":{"from":"Today","to":"Later","target":"somewhere else"}}]""")]
-    [InlineData("""[{"type":"start_pet_run","brief":"Prepare"},{"type":"notify","title":"Also notify"}]""")]
+    [InlineData("""[{"type":"start_pet_run","brief":"Prepare"},{"type":"create_item","parent":"scope","itemType":"task","title":"Later"}]""")]
+    [InlineData("""[{"type":"start_pet_run","brief":"Prepare"},{"type":"start_pet_run","brief":"Again"}]""")]
+    [InlineData("""[{"type":"notify","title":"First"},{"type":"start_pet_run","brief":"Prepare"}]""")]
     public void A_pet_routine_rejects_more_scope_or_automatic_authority_than_was_bound(string actions) =>
         Assert.Equal(AutomationErrors.InvalidCode, AutomationRuleValidator.Validate(Input(Schedule, actions, scope: Scope)).Error.Code);
+
+    [Theory]
+    [InlineData("""{"type":"property_changed","key":"status"}""")]
+    [InlineData("""{"type":"item_created"}""")]
+    public void A_pet_routine_may_list_set_property_and_notify_after_the_pet_run(string trigger)
+    {
+        const string Actions = """
+            [{"type":"start_pet_run","brief":"Prepare"},
+             {"type":"set_property","target":"triggering_item","key":"status","value":"done"},
+             {"type":"notify","title":"Prepared {item.title}"}]
+            """;
+
+        var checkedRule = AutomationRuleValidator.Validate(Input(trigger, Actions));
+
+        Assert.True(checkedRule.IsSuccess, checkedRule.IsFailure ? checkedRule.Error.Message : null);
+        Assert.Equal(["start_pet_run", "set_property", "notify"], checkedRule.Value.Actions.Select(action => action.TypeText));
+    }
 }

@@ -88,7 +88,7 @@ internal sealed class PetRoutinePolicy(IAutomationRuleStore rules, IStructuralLo
     {
         routine = null;
         if (rule is not { Enabled: true } || rule.Revision != binding.Revision || rule.Id != binding.RuleId
-            || AutomationActionJson.ReadStored(rule.Actions) is not [{ } action] || action is not StartPetRunAction start)
+            || AutomationActionJson.ReadStored(rule.Actions) is not [StartPetRunAction start, ..])
         {
             return false;
         }

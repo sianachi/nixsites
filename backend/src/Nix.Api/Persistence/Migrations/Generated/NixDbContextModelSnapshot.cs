@@ -367,7 +367,7 @@ namespace Nix.Persistence.Migrations.Generated
 
                     b.ToTable("automation_run", null, t =>
                         {
-                            t.HasCheckConstraint("automation_run_bounded", "origin IN ('schedule', 'date', 'property', 'manual') AND status IN ('succeeded', 'noop', 'skipped', 'failed', 'throttled', 'suppressed') AND depth >= 0 AND char_length(trigger_key) <= 200 AND (detail IS NULL OR octet_length(detail::text) <= 2048)");
+                            t.HasCheckConstraint("automation_run_bounded", "origin IN ('schedule', 'date', 'property', 'manual', 'pet_run') AND status IN ('succeeded', 'noop', 'skipped', 'failed', 'throttled', 'suppressed') AND depth >= 0 AND char_length(trigger_key) <= 200 AND (detail IS NULL OR octet_length(detail::text) <= 2048)");
                         });
                 });
 

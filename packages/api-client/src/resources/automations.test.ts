@@ -112,6 +112,16 @@ describe('the automation schemas', () => {
     expect(petRoutineRuleInputSchema.parse(renameRoutine)).toEqual(renameRoutine);
   });
 
+  it('lets set_property and notify follow the pet run and keeps them when stored', () => {
+    const then = [
+      { type: 'set_property', target: 'triggering_item', key: 'status', value: 'reviewed' },
+      { type: 'set_property', target: { itemId: ITEM }, key: 'done', value: true },
+      { type: 'notify', title: 'Pet job finished: {item.title}' },
+    ];
+    const routine = { ...petRoutine, actions: [petAction, ...then] };
+    expect(petRoutineRuleInputSchema.parse(routine)).toEqual(routine);
+  });
+
   it('accepts a pet run on a date, property or event trigger', () => {
     for (const trigger of [
       { type: 'item_created' },
@@ -132,7 +142,12 @@ describe('the automation schemas', () => {
       actions: [{ ...petAction, abilities: ['task.rename'], autoRename: { from: 'A', to: 'B' } }],
     },
     { ...petRoutine, conditions: [{ key: 'status', operator: 'equals', value: 'ready' }] },
-    { ...petRoutine, actions: [petAction, ...input.actions] },
+    { ...petRoutine, actions: [...input.actions, petAction] },
+    { ...petRoutine, actions: [petAction, petAction] },
+    {
+      ...petRoutine,
+      actions: [petAction, { type: 'create_item', parent: 'scope', itemType: 'task', title: 'x' }],
+    },
     { ...petRoutine, actions: [{ ...petAction, sourceItemIds: Array(25).fill(RULE) }] },
     { ...petRoutine, actions: [{ ...petAction, abilities: Array(33).fill('nix.action') }] },
     { ...petRoutine, actions: [{ ...petAction, sourceItemIds: [RULE, RULE] }] },

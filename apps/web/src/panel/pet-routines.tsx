@@ -16,6 +16,11 @@ export interface RoutineDraft {
   readonly autoRename: boolean;
   readonly from: string;
   readonly to: string;
+  /** Notify the owner when the pet run finishes. */
+  readonly thenNotify: boolean;
+  /** A property to set on the item when the pet run finishes; empty for none. */
+  readonly thenKey: string;
+  readonly thenValue: string;
 }
 
 export function routineDraft(title: string): RoutineDraft {
@@ -28,7 +33,31 @@ export function routineDraft(title: string): RoutineDraft {
     autoRename: false,
     from: title,
     to: '',
+    thenNotify: false,
+    thenKey: '',
+    thenValue: '',
   };
+}
+
+/**
+ * The actions that run after the pet run finishes (never when it fails, is cancelled or waits for
+ * review). A schedule has no triggering item, so it names the scoped task.
+ */
+export function routineFollowUps(draft: RoutineDraft, taskId: string): Record<string, unknown>[] {
+  const key = draft.thenKey.trim();
+  return [
+    ...(key === ''
+      ? []
+      : [
+          {
+            type: 'set_property',
+            target: draft.trigger === 'schedule' ? { itemId: taskId } : 'triggering_item',
+            key,
+            value: draft.thenValue,
+          },
+        ]),
+    ...(draft.thenNotify ? [{ type: 'notify', title: 'Pet job finished: {item.title}' }] : []),
+  ];
 }
 
 /** Starting points for the form; every field stays editable. The brief goes to the message box. */
@@ -211,6 +240,43 @@ export function RoutineFields({
           </Field>
         </>
       ) : null}
+      <Checkbox
+        label="Notify me when the job finishes"
+        checked={draft.thenNotify}
+        disabled={disabled}
+        onChange={(event) => {
+          onChange({ ...draft, thenNotify: event.target.checked });
+        }}
+      />
+      <Field label="When it finishes, set property" hint="Optional. Leave empty to set nothing.">
+        {(control) => (
+          <Input
+            {...control}
+            value={draft.thenKey}
+            maxLength={100}
+            placeholder="Property key, for example status"
+            disabled={disabled}
+            onChange={(event) => {
+              onChange({ ...draft, thenKey: event.target.value });
+            }}
+          />
+        )}
+      </Field>
+      {draft.thenKey.trim() === '' ? null : (
+        <Field label="Value">
+          {(control) => (
+            <Input
+              {...control}
+              value={draft.thenValue}
+              maxLength={500}
+              disabled={disabled}
+              onChange={(event) => {
+                onChange({ ...draft, thenValue: event.target.value });
+              }}
+            />
+          )}
+        </Field>
+      )}
       <Text variant="note" tone="muted">
         {draft.trigger === 'schedule'
           ? 'Nix will ask you to review other changes on this task.'

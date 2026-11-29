@@ -24,13 +24,15 @@ namespace Nix.Features.Automations;
 /// <param name="ItemId">The triggering item, when there is one.</param>
 /// <param name="Depth">The causation depth the key carries.</param>
 /// <param name="Key">The parsed key, whose occurrence re-verification compares against.</param>
+/// <param name="Revision">For a pet-run follow-up, the rule revision that started the run; a rule edited since drops it.</param>
 public sealed record AutomationExecution(
     Guid RuleId,
     AutomationOrigin Origin,
     string TriggerKey,
     Guid? ItemId,
     int Depth,
-    AutomationKey Key);
+    AutomationKey Key,
+    long Revision = 0);
 
 /// <summary>What running (or dry-running) a rule decided.</summary>
 /// <param name="Outcome">The trigger outcome to record.</param>
@@ -168,7 +170,7 @@ public sealed class AutomationExecutor(
 
         await actionScope.BeginAsync(execution.Depth + 1, cancellationToken).ConfigureAwait(false);
 
-        var result = await RunActionsAsync(context, run.Id, cancellationToken).ConfigureAwait(false);
+        var result = await RunActionsAsync(context, run.Id, execution.Depth, cancellationToken).ConfigureAwait(false);
         if (result.Failure is { } failure)
         {
             // Everything the actions wrote goes; the run, the failure count and the notice stay.
@@ -294,12 +296,20 @@ public sealed class AutomationExecutor(
         var conditions = AutomationConditionJson.ReadAll(JsonNode.Parse(rule.Conditions)).Value;
         var actions = AutomationActionJson.ReadStored(rule.Actions);
 
+        // Follow-ups belong to the revision that started the run: an edited rule drops them, and
+        // what runs is only what follows its start_pet_run.
+        var afterPetRun = execution.Origin == AutomationOrigin.PetRun;
+        if (afterPetRun && (rule.Revision != execution.Revision || actions is not [StartPetRunAction, ..]))
+        {
+            return Evaluation.Stop("rule_changed");
+        }
+
         // A pet routine starts only from the schedule or, for an event rule, the date and property
         // sources. A manual run is refused; a dry run writes nothing, so it may render one.
         var petRule = actions.Any(action => action is StartPetRunAction);
         var eventPet = petRule && trigger is not ScheduleTrigger;
         if (petRule && !preview
-            && !(execution.Origin == AutomationOrigin.Schedule || (eventPet && execution.Origin is AutomationOrigin.Date or AutomationOrigin.Property)))
+            && !(execution.Origin is AutomationOrigin.Schedule or AutomationOrigin.PetRun || (eventPet && execution.Origin is AutomationOrigin.Date or AutomationOrigin.Property)))
         {
             return Evaluation.Skip(rule, null, "schedule_only");
         }
@@ -316,7 +326,7 @@ public sealed class AutomationExecutor(
         var ownerZone = ownerPreferences.Count > 0 ? ownerPreferences[0].TimeZone : "Etc/UTC";
         var now = clock.GetUtcNow();
         var zone = trigger is ScheduleTrigger schedule ? AutomationSchedule.EffectiveZone(schedule, ownerZone) : ownerZone;
-        var context = new ExecutionContext(rule, trigger, conditions.IsDefault ? [] : conditions, actions, null, null,
+        var context = new ExecutionContext(rule, trigger, conditions.IsDefault ? [] : conditions, afterPetRun ? actions.RemoveAt(0) : actions, null, null,
             ownerZone, AutomationSchedule.LocalDate(now, zone));
 
         if (!await permissions.CanReadWorkspaceAsync(rule.WorkspaceId, cancellationToken).ConfigureAwait(false))
@@ -452,6 +462,8 @@ public sealed class AutomationExecutor(
                 // The database trigger already matched the event; nothing to re-check on current data.
                 break;
             case AutomationOrigin.Manual:
+            case AutomationOrigin.PetRun:
+                // The trigger held when the pet run started; the conditions below still apply.
                 break;
             default:
                 return Evaluation.Skip(rule, context, "trigger_changed");
@@ -464,7 +476,7 @@ public sealed class AutomationExecutor(
         }
 
         // 6. Throttles.
-        if (state is not null && state.LastFiredAt > now - AutomationGuards.PerItemMinInterval)
+        if (!afterPetRun && state is not null && state.LastFiredAt > now - AutomationGuards.PerItemMinInterval)
         {
             return Evaluation.Skip(rule, context, "throttled");
         }
@@ -475,8 +487,8 @@ public sealed class AutomationExecutor(
             return Evaluation.Skip(rule, context, HourlyCapReason);
         }
 
-        if (petRule
-            && await runs.CountWorkingRunsSinceAsync(rule.TenantId, rule.Id, now.AddHours(-24), cancellationToken).ConfigureAwait(false)
+        if (petRule && !afterPetRun
+            && await runs.CountWorkingRunsSinceAsync(rule.TenantId, rule.Id, now.AddHours(-24), cancellationToken, petStartsOnly: true).ConfigureAwait(false)
                 >= AutomationGuards.PetRunsPerRuleDaily)
         {
             return Evaluation.Skip(rule, context, PetDailyCapReason);
@@ -485,7 +497,7 @@ public sealed class AutomationExecutor(
         return new Evaluation(rule, context, null);
     }
 
-    private async Task<ActionsResult> RunActionsAsync(ExecutionContext context, Guid runId, CancellationToken cancellationToken)
+    private async Task<ActionsResult> RunActionsAsync(ExecutionContext context, Guid runId, int depth, CancellationToken cancellationToken)
     {
         var changed = false;
         for (var index = 0; index < context.Actions.Length; index++)
@@ -495,7 +507,7 @@ public sealed class AutomationExecutor(
                 SetPropertyAction set => await SetPropertyAsync(context, set, cancellationToken).ConfigureAwait(false),
                 CreateItemAction create => await CreateItemAsync(context, create, cancellationToken).ConfigureAwait(false),
                 NotifyAction notify => await NotifyAsync(context, notify, runId, index, cancellationToken).ConfigureAwait(false),
-                StartPetRunAction => await StartPetAsync(context, cancellationToken).ConfigureAwait(false),
+                StartPetRunAction => await StartPetAsync(context, depth, cancellationToken).ConfigureAwait(false),
                 _ => ActionStep.Failed("action.unavailable"),
             };
             if (step.FailureCode is { } code)
@@ -504,17 +516,22 @@ public sealed class AutomationExecutor(
             }
 
             changed |= step.Changed;
+            if (context.Actions[index] is StartPetRunAction)
+            {
+                // What follows it runs when the pet run finishes (RunPetFollowUps), not now.
+                break;
+            }
         }
 
         return new ActionsResult(changed, null);
     }
 
-    private async Task<ActionStep> StartPetAsync(ExecutionContext context, CancellationToken cancellationToken)
+    private async Task<ActionStep> StartPetAsync(ExecutionContext context, int depth, CancellationToken cancellationToken)
     {
         var rule = context.Rule;
         var target = context.Trigger is ScheduleTrigger ? null : context.Item?.Id;
         var result = await dispatcher.SendAsync<StartPetRoutine, PetRunResponse>(
-            new StartPetRoutine(new PetRoutineBinding(rule.Id, rule.Revision), target), cancellationToken).ConfigureAwait(false);
+            new StartPetRoutine(new PetRoutineBinding(rule.Id, rule.Revision) { Depth = depth }, target), cancellationToken).ConfigureAwait(false);
         return result.IsSuccess ? ActionStep.Done : ActionStep.Failed(result.Error.Code);
     }
 
