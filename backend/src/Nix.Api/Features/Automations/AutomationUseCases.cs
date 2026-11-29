@@ -95,7 +95,7 @@ public sealed class AutomationRuleSupport(
         {
             var item = await tree.FindAsync(ItemId.From(id), cancellationToken).ConfigureAwait(false);
             if (item is null || item.WorkspaceId != workspaceId || item.LifecycleState != ItemLifecycleState.Active
-                || (id == definition.ScopeItemId && definition.Actions.Any(action => action is StartPetRunAction) && item.Type != "note"))
+                || (id == definition.ScopeItemId && definition.Trigger is ScheduleTrigger && definition.Actions.Any(action => action is StartPetRunAction) && item.Type != "note"))
             {
                 return AutomationErrors.Invalid(id == definition.ScopeItemId
                     ? "scopeItemId: must name a visible item in this workspace"

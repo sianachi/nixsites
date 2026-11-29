@@ -15,6 +15,12 @@ public static class AutomationGuards
     /// <summary>A rule runs at most this many times per rolling hour; later ones are throttled.</summary>
     public const int PerRuleHourly = 200;
 
+    /// <summary>Only a schedule routine may auto-apply a pet effect; an event-started run always waits for the owner.</summary>
+    public static bool MayAutoApplyPetEffect(string triggerType) => triggerType == "schedule";
+
+    /// <summary>A rule starts at most this many pet runs per rolling 24 hours.</summary>
+    public const int PetRunsPerRuleDaily = 20;
+
     /// <summary>After this many consecutive failed runs a rule disables itself.</summary>
     public const int DisableAfterFailures = 5;
 

@@ -2,8 +2,15 @@ import { automations, type AutomationRuleResponse, type NixClient } from '@nix/a
 import { Button, Checkbox, Field, Input, Text, focusRing } from '@nix/ui';
 import { useEffect, useState, type ReactElement } from 'react';
 
+export type RoutineTrigger = 'schedule' | 'date_arrives' | 'property_changed';
+
 export interface RoutineDraft {
   readonly name: string;
+  readonly trigger: RoutineTrigger;
+  /** The date or property the event trigger watches. */
+  readonly key: string;
+  /** Minutes before the date, for `date_arrives`. */
+  readonly minutesBefore: string;
   readonly time: string;
   readonly autoRename: boolean;
   readonly from: string;
@@ -11,7 +18,32 @@ export interface RoutineDraft {
 }
 
 export function routineDraft(title: string): RoutineDraft {
-  return { name: '', time: '09:00', autoRename: false, from: title, to: '' };
+  return {
+    name: '',
+    trigger: 'schedule',
+    key: '',
+    minutesBefore: '0',
+    time: '09:00',
+    autoRename: false,
+    from: title,
+    to: '',
+  };
+}
+
+/** The trigger document Core stores for the draft, or null while its fields are incomplete. */
+export function routineTrigger(draft: RoutineDraft): Record<string, unknown> | null {
+  if (draft.trigger === 'schedule') {
+    return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(draft.time)
+      ? { type: 'schedule', freq: 'daily', interval: 1, time: draft.time }
+      : null;
+  }
+  const key = draft.key.trim();
+  if (key === '') return null;
+  if (draft.trigger === 'property_changed') return { type: 'property_changed', key };
+  const minutes = Number(draft.minutesBefore);
+  return Number.isInteger(minutes) && minutes >= 0 && minutes <= 10_080
+    ? { type: 'date_arrives', key, offsetMinutes: -minutes }
+    : null;
 }
 
 export function RoutineFields({
@@ -41,21 +73,76 @@ export function RoutineFields({
           />
         )}
       </Field>
-      <Field label="Daily time" hint="Uses the time zone in your Nix settings.">
+      <Field label="Run">
         {(control) => (
-          <Input
+          <select
             {...control}
-            type="time"
-            value={draft.time}
-            required
+            className="min-h-11 rounded-md border border-divider bg-transparent px-2"
+            value={draft.trigger}
             disabled={disabled}
             onChange={(event) => {
-              onChange({ ...draft, time: event.target.value });
+              onChange({ ...draft, trigger: event.target.value as RoutineTrigger });
             }}
-          />
+          >
+            <option value="schedule">On a schedule</option>
+            <option value="date_arrives">When a date arrives</option>
+            <option value="property_changed">When a property changes</option>
+          </select>
         )}
       </Field>
-      {canRename ? (
+      {draft.trigger === 'schedule' ? (
+        <Field label="Daily time" hint="Uses the time zone in your Nix settings.">
+          {(control) => (
+            <Input
+              {...control}
+              type="time"
+              value={draft.time}
+              required
+              disabled={disabled}
+              onChange={(event) => {
+                onChange({ ...draft, time: event.target.value });
+              }}
+            />
+          )}
+        </Field>
+      ) : (
+        <Field
+          label={draft.trigger === 'date_arrives' ? 'Date property' : 'Property'}
+          hint="The property key, for example due or status."
+        >
+          {(control) => (
+            <Input
+              {...control}
+              value={draft.key}
+              maxLength={100}
+              required
+              disabled={disabled}
+              onChange={(event) => {
+                onChange({ ...draft, key: event.target.value });
+              }}
+            />
+          )}
+        </Field>
+      )}
+      {draft.trigger === 'date_arrives' ? (
+        <Field label="Minutes before">
+          {(control) => (
+            <Input
+              {...control}
+              type="number"
+              min={0}
+              max={10_080}
+              value={draft.minutesBefore}
+              required
+              disabled={disabled}
+              onChange={(event) => {
+                onChange({ ...draft, minutesBefore: event.target.value });
+              }}
+            />
+          )}
+        </Field>
+      ) : null}
+      {canRename && draft.trigger === 'schedule' ? (
         <Checkbox
           label="Allow this exact title change without review"
           checked={draft.autoRename}
@@ -65,7 +152,7 @@ export function RoutineFields({
           }}
         />
       ) : null}
-      {canRename && draft.autoRename ? (
+      {canRename && draft.trigger === 'schedule' && draft.autoRename ? (
         <>
           <Field label="Current title">
             {(control) => (
@@ -98,7 +185,9 @@ export function RoutineFields({
         </>
       ) : null}
       <Text variant="note" tone="muted">
-        Nix will ask you to review other changes on this task.
+        {draft.trigger === 'schedule'
+          ? 'Nix will ask you to review other changes on this task.'
+          : 'Each run starts on the item that changed and waits for your review.'}
       </Text>
     </fieldset>
   );

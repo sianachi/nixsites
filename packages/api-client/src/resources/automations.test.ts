@@ -112,9 +112,23 @@ describe('the automation schemas', () => {
     expect(petRoutineRuleInputSchema.parse(renameRoutine)).toEqual(renameRoutine);
   });
 
+  it('accepts a pet run on a date or property trigger', () => {
+    for (const trigger of [
+      { type: 'property_changed', key: 'status' },
+      { type: 'date_arrives', key: 'due', offsetMinutes: -30 },
+    ]) {
+      expect(petRoutineRuleInputSchema.safeParse({ ...petRoutine, trigger }).success).toBe(true);
+    }
+  });
+
   it.each([
     { ...petRoutine, scopeItemId: null },
-    { ...petRoutine, trigger: { type: 'property_changed', key: 'status' } },
+    { ...petRoutine, trigger: { type: 'item_created' } },
+    {
+      ...petRoutine,
+      trigger: { type: 'property_changed', key: 'status' },
+      actions: [{ ...petAction, abilities: ['task.rename'], autoRename: { from: 'A', to: 'B' } }],
+    },
     { ...petRoutine, conditions: [{ key: 'status', operator: 'equals', value: 'ready' }] },
     { ...petRoutine, actions: [petAction, ...input.actions] },
     { ...petRoutine, actions: [{ ...petAction, sourceItemIds: Array(25).fill(RULE) }] },

@@ -12,7 +12,7 @@ using Nix.Messaging;
 
 namespace Nix.Features.PetRuns;
 
-internal sealed record StartPetRoutine(PetRoutineBinding Binding) : ICommand<PetRunResponse>;
+internal sealed record StartPetRoutine(PetRoutineBinding Binding, ItemId? TargetItemId = null) : ICommand<PetRunResponse>;
 
 internal static class PetRoutineServices
 {
@@ -34,13 +34,26 @@ internal sealed class StartPetRoutineHandler(
         var rule = await rules.GetForUpdateAsync(command.Binding.RuleId, cancellationToken).ConfigureAwait(false);
         if (!PetRoutinePolicy.TryRead(rule, command.Binding, out var routine)
             || session.Current is not { } caller || rule.OwnerPrincipalId != caller.PrincipalId || rule.TenantId != caller.TenantId
-            || rule.ScopeItemId is not { } taskId
-            || !await permissions.CanWriteWorkspaceAsync(rule.WorkspaceId, cancellationToken).ConfigureAwait(false)
-            || await items.FindAsync(taskId, cancellationToken).ConfigureAwait(false) is not { Type: "note" } task
-            || task.WorkspaceId != rule.WorkspaceId)
+            || !await permissions.CanWriteWorkspaceAsync(rule.WorkspaceId, cancellationToken).ConfigureAwait(false))
         {
-            return Result.Failure<PetRunResponse>(new NixError("pet_runs.routine_unavailable", "This scheduled pet job is no longer available."));
+            return Unavailable();
         }
+
+        // A schedule runs on its scoped task; an event rule on the item that fired it, which must
+        // sit inside the scope (when there is one).
+        var isEvent = rule.TriggerType != "schedule";
+        if ((isEvent ? command.TargetItemId : rule.ScopeItemId) is not { } taskId
+            || await items.FindAsync(taskId, cancellationToken).ConfigureAwait(false) is not
+            { Type: "note", LifecycleState: ItemLifecycleState.Active } task
+            || task.WorkspaceId != rule.WorkspaceId
+            || (isEvent && rule.ScopeItemId is { } scope && task.Id != scope
+                && !await items.IsVisibleSubtreeMemberAsync(rule.WorkspaceId, scope, task.Id, cancellationToken).ConfigureAwait(false)))
+        {
+            return Unavailable();
+        }
+
+        static Result<PetRunResponse> Unavailable() =>
+            Result.Failure<PetRunResponse>(new NixError("pet_runs.routine_unavailable", "This scheduled pet job is no longer available."));
 
         return await runs.StartRoutineAsync(taskId,
             new StartPetRunRequest(routine.Brief, routine.SourceItemIds, Abilities: routine.Abilities, IncludeTargetText: routine.IncludeTargetText),
@@ -62,6 +75,7 @@ internal sealed class PetRoutinePolicy(IAutomationRuleStore rules, IStructuralLo
         await topology.AcquireWorkspaceTopologyAsync(run.WorkspaceId, cancellationToken).ConfigureAwait(false);
         var rule = await rules.GetForUpdateAsync(binding.RuleId, cancellationToken).ConfigureAwait(false);
         return TryRead(rule, binding, out var routine)
+            && AutomationGuards.MayAutoApplyPetEffect(rule.TriggerType)
             && rule.TenantId == run.TenantId && rule.OwnerPrincipalId == run.ActorId && rule.WorkspaceId == run.WorkspaceId
             && rule.ScopeItemId == run.ItemId && routine.Abilities.Contains(capability, StringComparer.Ordinal)
             && routine.AutoRename is { } rename
@@ -73,7 +87,7 @@ internal sealed class PetRoutinePolicy(IAutomationRuleStore rules, IStructuralLo
     internal static bool TryRead([NotNullWhen(true)] AutomationRule? rule, PetRoutineBinding binding, [NotNullWhen(true)] out StartPetRunAction? routine)
     {
         routine = null;
-        if (rule is not { Enabled: true, TriggerType: "schedule" } || rule.Revision != binding.Revision || rule.Id != binding.RuleId
+        if (rule is not { Enabled: true } || rule.Revision != binding.Revision || rule.Id != binding.RuleId
             || AutomationActionJson.ReadStored(rule.Actions) is not [{ } action] || action is not StartPetRunAction start)
         {
             return false;

@@ -45,44 +45,53 @@ const routineTitleSchema = z
     'Enter a title without control characters.',
   );
 
-// A pet routine has one scheduled action. Core still validates every rule and target.
+// A pet routine has one pet action, on a schedule or when a date arrives or a property changes.
+// Core still validates every rule and target.
 const scheduledPetRuleInputSchema = automationRuleInputSchema.extend({
   scopeItemId: nonNilUuidSchema,
-  trigger: z.looseObject({ type: z.literal('schedule') }),
+  trigger: z.looseObject({ type: z.enum(['schedule', 'date_arrives', 'property_changed']) }),
   conditions: z.tuple([]).nullable(),
 });
 
-export const petRoutineRuleInputSchema = scheduledPetRuleInputSchema.extend({
-  actions: z.tuple([
-    z
-      .strictObject({
-        type: z.literal('start_pet_run'),
-        brief: petRunBriefSchema,
-        includeTargetText: z.boolean().optional(),
-        sourceItemIds: z
-          .array(nonNilUuidSchema)
-          .max(24)
-          .refine(
-            (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
-            'Select each source once.',
-          )
-          .optional(),
-        abilities: z
-          .array(petAbilityIdSchema)
-          .max(32)
-          .refine((ids) => new Set(ids).size === ids.length, 'Select each ability once.')
-          .optional(),
-        autoRename: z
-          .strictObject({ from: routineTitleSchema, to: routineTitleSchema })
-          .refine(({ from, to }) => from !== to, 'The new title must differ from the current one.')
-          .optional(),
-      })
-      .refine(({ autoRename, abilities }) => !autoRename || abilities?.includes('task.rename'), {
-        path: ['abilities'],
-        message: 'Enable the task rename ability to use an automatic rename.',
-      }),
-  ]),
-});
+export const petRoutineRuleInputSchema = scheduledPetRuleInputSchema
+  .extend({
+    actions: z.tuple([
+      z
+        .strictObject({
+          type: z.literal('start_pet_run'),
+          brief: petRunBriefSchema,
+          includeTargetText: z.boolean().optional(),
+          sourceItemIds: z
+            .array(nonNilUuidSchema)
+            .max(24)
+            .refine(
+              (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
+              'Select each source once.',
+            )
+            .optional(),
+          abilities: z
+            .array(petAbilityIdSchema)
+            .max(32)
+            .refine((ids) => new Set(ids).size === ids.length, 'Select each ability once.')
+            .optional(),
+          autoRename: z
+            .strictObject({ from: routineTitleSchema, to: routineTitleSchema })
+            .refine(
+              ({ from, to }) => from !== to,
+              'The new title must differ from the current one.',
+            )
+            .optional(),
+        })
+        .refine(({ autoRename, abilities }) => !autoRename || abilities?.includes('task.rename'), {
+          path: ['abilities'],
+          message: 'Enable the task rename ability to use an automatic rename.',
+        }),
+    ]),
+  })
+  .refine(({ trigger, actions }) => trigger.type === 'schedule' || !actions[0].autoRename, {
+    path: ['actions'],
+    message: 'An automatic rename needs a schedule.',
+  });
 
 export const automationRuleResponseSchema = z.object({
   id: z.uuid(),
