@@ -261,6 +261,9 @@ export async function runWorkspacePlanDiscovery(input: {
     input.workspaceId,
     prepared.arguments,
     input.signal,
-    input.scope === undefined ? {} : { scope: input.scope },
+    {
+      deferOpaqueViewSharingCheck: true,
+      ...(input.scope === undefined ? {} : { scope: input.scope }),
+    },
   );
 }

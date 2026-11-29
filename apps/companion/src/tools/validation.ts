@@ -1,5 +1,6 @@
 import {
   emptyRequest,
+  isToolCallAllowance,
   type Message,
   type Request,
   type SharedItem,
@@ -15,6 +16,7 @@ const FIELDS: Readonly<Record<keyof Request, Kind>> = {
   workspaceId: 'string',
   petId: 'string',
   operation: 'string',
+  maxToolCalls: 'int',
   consentMode: 'string',
   sharingAttestation: 'string',
   planPayload: 'string',
@@ -156,7 +158,7 @@ export function parseRequest(body: string): Request | null {
     if (decoded === null) return null;
     target[key] = decoded;
   }
-  return request;
+  return isToolCallAllowance(request.maxToolCalls) ? request : null;
 }
 
 export const MAX_TOOL_IMAGE_LENGTH = 1_000_000;

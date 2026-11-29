@@ -3,6 +3,7 @@ import { Button, ContextMenu, Icon, Menu, Text, type MenuEntry } from '@nix/ui';
 import { ChevronDown, MoreHorizontal, X } from 'lucide-react';
 import { type ReactElement, type RefObject } from 'react';
 import { Link } from 'react-router';
+import { NewGroupChatLink } from '../../chat/new-group-chat-link';
 import { PetAvatar, type PetAnimationState } from '../../pet-avatar';
 import { TitleEditor } from '../../pet-history';
 import { statusIsQuiet } from '../state/status-text';
@@ -85,6 +86,7 @@ function NoteAccessChip({
 }
 
 export function ConversationHeader({
+  workspaceId,
   layout,
   zen,
   petName,
@@ -103,6 +105,7 @@ export function ConversationHeader({
   noteScope,
   locked,
 }: {
+  readonly workspaceId: string;
   readonly layout: string;
   readonly zen: boolean;
   readonly petName: string;
@@ -163,6 +166,7 @@ export function ConversationHeader({
             </div>
             <div className="flex shrink-0 items-center gap-1">
               {noteScope ? <NoteAccessChip noteScope={noteScope} locked={locked} /> : null}
+              <NewGroupChatLink workspaceId={workspaceId} />
               <Menu label="Conversation actions" items={menuItems} renderLink={renderMenuLink}>
                 {(trigger) => {
                   menuTrigger.current = trigger.ref;

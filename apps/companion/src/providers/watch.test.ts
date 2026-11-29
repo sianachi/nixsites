@@ -13,6 +13,21 @@ async function started() {
 }
 
 describe('watch', () => {
+  it('cancels a waiting mutation without consuming another conversation’s place', async () => {
+    const { account, signal } = harness();
+    const cancelled = new AbortController();
+    expect(await account.acquireOperation('running', signal)).toBe(true);
+    const waiting = account.acquireOperation('cancelled', cancelled.signal);
+    const next = account.acquireOperation('next', signal);
+    expect(await account.acquireOperation('next', signal)).toBe(false);
+    cancelled.abort();
+    expect(await waiting).toBe(false);
+    account.releaseOperation();
+    expect(await next).toBe(true);
+    expect(await account.acquireOperation('next', signal)).toBe(false);
+    account.releaseOperation();
+    expect(account.opBusy).toBe(false);
+  });
   it('returns at once when the revision is already past after', async () => {
     const { h, revision } = await started();
     const t0 = Date.now();
@@ -81,7 +96,7 @@ describe('watch', () => {
 
   it('is not blocked while a send holds the operation lock', async () => {
     const { h, revision } = await started();
-    h.account.opBusy = true;
+    expect(await h.account.acquireOperation(key, h.signal)).toBe(true);
     const r = await h.account.handle(
       h.signal,
       request({ operation: 'watch', after: revision - 1 }),

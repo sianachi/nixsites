@@ -34,7 +34,8 @@ export const chatToolExpectationsSchema = z
   .strict();
 
 export const chatAssertionSchema = z.discriminatedUnion('kind', [
-  /** A child of `parent` whose title matches `title` exists (or not), with these property values. */
+  /** Matches a child by title, then verifies its stored values and configuration.
+   * Within fields and views, `{field:Label}` binds to the unique effective field with that label. */
   z
     .object({
       kind: z.literal('child'),
@@ -62,13 +63,13 @@ export const chatAssertionSchema = z.discriminatedUnion('kind', [
       noteContains: pattern.optional(),
     })
     .strict(),
-  /** A property of `item` equals `equals`, or is truthy when `truthy` is set. */
+  /** A stored property, Core rollup, or locally evaluated property formula of `item` equals `equals`, or is truthy when `truthy` is set. */
   z
     .object({
       kind: z.literal('value'),
       item: nodeRef,
       key: z.string().min(1),
-      source: z.enum(['properties', 'computed']).default('properties'),
+      source: z.enum(['properties', 'computed', 'formula']).default('properties'),
       equals: jsonValue.optional(),
       truthy: z.boolean().optional(),
     })
@@ -103,6 +104,8 @@ export const chatAssertionSchema = z.discriminatedUnion('kind', [
       name: z.string().min(1).max(60),
       exists: z.boolean().default(true),
       equals: z.record(z.string(), jsonValue).default({}),
+      /** Compare checklist columns after dropping the implicit title and checkbox. */
+      checklistDetailColumns: z.array(z.string().min(1)).max(24).optional(),
     })
     .strict(),
 ]);
@@ -113,6 +116,11 @@ export const chatCaseSchema = z
     id: z.string().regex(/^[a-z][a-z0-9-]*$/),
     /** Sent as the owner's message. `{node:<id>}` is replaced by that fixture item's title. */
     prompt: z.string().min(1),
+    /** One scripted owner confirmation, sent only after the companion asks about the prerequisite. */
+    confirmation: z
+      .object({ when: pattern, reply: z.string().trim().min(1).max(4000) })
+      .strict()
+      .optional(),
     /** The note the owner has open: sent as `itemId` with the message, which is what the web does
      * with the "This page" chip. Nothing in the prompt names it, so passing needs context use. */
     currentItem: nodeRef.optional(),
@@ -219,6 +227,7 @@ export const chatCaseSchema = z
     const expressions: [PropertyKey[], string | undefined][] = [
       [['answer'], item.answer],
       [['answerNot'], item.answerNot],
+      [['confirmation', 'when'], item.confirmation?.when],
       ...(['all', 'any', 'absent'] as const).flatMap((key) =>
         (item.answerChecks?.[key] ?? []).map((value, index): [PropertyKey[], string] => [
           ['answerChecks', key, index],

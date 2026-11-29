@@ -87,7 +87,10 @@ describe('note-scoped workspace tools', () => {
       fake.signal,
       { scope },
     );
-    expect(JSON.parse(outcome.text)).toEqual({ markdown: 'Scoped note content' });
+    expect(JSON.parse(outcome.text)).toEqual({
+      markdown: 'Scoped note content',
+      href: '/w/11111111-1111-4111-8111-111111111111?item=33333333-3333-4333-8333-333333333333',
+    });
     expect(fake.bodies.read).toHaveBeenCalledWith(childId, fake.signal);
     for (const [endpoint, options] of fake.query.mock.calls) {
       expect(options).toMatchObject({ signal: fake.signal, forceRefresh: true });

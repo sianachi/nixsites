@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { UsageReport } from '../shared/types.ts';
 
@@ -550,22 +550,31 @@ describe('pumpInline', () => {
   it('sends a keep-alive comment when the stream has been silent, then a timeout error and an interrupt', async () => {
     const h = harness();
     const { res, written } = fakeResponse();
-    const outcome = await pumpInline(
-      h.account,
-      res,
-      new InlineRun(),
-      'thread',
-      'turn',
-      Date.now(),
-      new AbortController().signal,
-      { keepAliveMs: 20, timeoutMs: 90 },
-    );
-    expect(outcome.outcome).toBe('timeout');
-    expect(written.filter((w) => w === ': keep-alive\n\n').length).toBeGreaterThanOrEqual(2);
-    expect(written.at(-1)).toBe(
-      'event: error\ndata: {"code":"inline.timeout","message":"The writing request took too long and was stopped."}\n\n',
-    );
-    expect(h.transport.last('turn/interrupt')).toEqual({ threadId: 'thread', turnId: 'turn' });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      const pumping = pumpInline(
+        h.account,
+        res,
+        new InlineRun(),
+        'thread',
+        'turn',
+        Date.now(),
+        new AbortController().signal,
+        { keepAliveMs: 20, timeoutMs: 90 },
+      );
+      await vi.advanceTimersByTimeAsync(19);
+      expect(written).toEqual([]);
+      await vi.advanceTimersByTimeAsync(70);
+      expect(written).toEqual(Array<string>(4).fill(': keep-alive\n\n'));
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await pumping).outcome).toBe('timeout');
+      expect(written.at(-1)).toBe(
+        'event: error\ndata: {"code":"inline.timeout","message":"The writing request took too long and was stopped."}\n\n',
+      );
+      expect(h.transport.last('turn/interrupt')).toEqual({ threadId: 'thread', turnId: 'turn' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports a cancelled turn without interrupting again', async () => {

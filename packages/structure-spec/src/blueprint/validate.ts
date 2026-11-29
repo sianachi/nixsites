@@ -258,11 +258,13 @@ function compileViewForValidation(
     (ref, index) => resolveRef(ref, scope, `${path}.columns[${String(index)}]`, problems) ?? ref,
   );
 
-  // A filter's property is never resolved against the schema, matching Core's own `FilterRule`
-  // comment (`view-rules.ts`'s `refuseFilter` doc comment carries the same reasoning): a query view
-  // spans containers, and a rule naming a property nothing declares simply matches nothing.
-  const filters = (view.filters ?? []).map((filter) => ({
-    property: filter.field,
+  // A smart list can query properties from other containers. Child views use this node's schema.
+  const filters = (view.filters ?? []).map((filter, index) => ({
+    property:
+      view.kind === 'query' || filter.field.startsWith('$')
+        ? filter.field
+        : (resolveRef(filter.field, scope, `${path}.filters[${String(index)}].field`, problems) ??
+          filter.field),
     operator: filter.op,
     value: filter.value,
   }));

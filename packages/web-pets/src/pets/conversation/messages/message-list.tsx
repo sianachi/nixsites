@@ -222,7 +222,6 @@ export function MessageList({
                           setEditing({ id: message.id, text });
                         }}
                         onSend={() => {
-                          setEditing(null);
                           void resendTurn(edit.text, message.id);
                         }}
                         onCancel={() => {

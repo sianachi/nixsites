@@ -1,9 +1,10 @@
 import { Dialog } from '@nix/ui';
 import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router';
 
 import { MessageComposer } from './message-composer';
 
-/** Starts a message thread under an item. Sending closes it; the thread appears among the item's children. */
+/** Starts a thread under an item. A thread addressed to a companion opens to show its reply. */
 export function MessageDialog({
   workspaceId,
   itemId,
@@ -15,13 +16,17 @@ export function MessageDialog({
   readonly title: string;
   readonly onClose: () => void;
 }): ReactNode {
+  const navigate = useNavigate();
   return (
     <Dialog open title={`Message about ${title.length > 0 ? title : 'Untitled'}`} onClose={onClose}>
       <MessageComposer
         workspaceId={workspaceId}
         parentId={itemId}
         focusOnMount
-        onPosted={onClose}
+        onPosted={(message, addressedPet) => {
+          onClose();
+          if (addressedPet) void navigate(`/w/${workspaceId}?item=${message.id}`);
+        }}
       />
     </Dialog>
   );

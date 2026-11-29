@@ -3,6 +3,7 @@ import {
   addContextSources,
   HISTORY_SHARING_RECOVERY,
   readProviderContext,
+  viewResultNeedsWriteReview,
   type ProviderContextProvenance,
 } from './context-provenance.ts';
 import { createHash, randomUUID } from 'node:crypto';
@@ -56,6 +57,7 @@ import {
 import { instructions, conversationScopeRules, noteScopeRules } from '../tools/instructions.ts';
 import { isToolItem, type InlineRun } from '../tools/inline.ts';
 import {
+  ModelSelectionError,
   ProviderThreadUnavailableError,
   providerFailureMessage,
 } from '../providers/provider-errors.ts';
@@ -108,7 +110,6 @@ import { toolNamesChat } from '../tools/catalog.ts';
 /** Older provider threads restart on their next send to receive the current catalog and rules.
  * The replacement thread receives the visible history and inherits its protected-read hold. */
 export const TOOL_VERSION = 15;
-export const MAX_TOOL_CALLS_PER_TURN = 20;
 export const MAX_CONCURRENT_WATCHERS = 4;
 export const MIN_WATCH_DWELL_MS = 120;
 export const MAX_CONVERSATIONS_PER_ACCOUNT = 128;
@@ -123,9 +124,9 @@ export class ReplaceTargetError extends Error {
     super('replace target is not a user message');
   }
 }
-export class ReplaceBusyError extends Error {
-  constructor() {
-    super('turn already running');
+export class TurnBusyError extends Error {
+  constructor(message = 'turn already running') {
+    super(message);
   }
 }
 
@@ -352,8 +353,9 @@ export class Account {
   status = 'disconnected';
   reason = '';
   last = Date.now();
-  /** Serialises state transitions: a second mutating request is refused as busy, not queued. */
-  opBusy = false;
+  private operationKey: string | undefined;
+  /** One waiting mutation per conversation, up to four requests per provider account. */
+  private readonly waitingOperations = new Map<string, () => void>();
   watchers = 0;
   inlineStreams = 0;
   private readonly inline = new Map<string, InlineRun>();
@@ -382,6 +384,45 @@ export class Account {
   }
 
   // ---- watchers and inline slots ----
+
+  get opBusy(): boolean {
+    return this.operationKey !== undefined;
+  }
+
+  private tryAcquireOperation(key: string): boolean {
+    if (this.opBusy) return false;
+    this.operationKey = key;
+    return true;
+  }
+
+  async acquireOperation(key: string, signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted) return false;
+    if (this.tryAcquireOperation(key)) return true;
+    if (
+      this.operationKey === key ||
+      this.waitingOperations.has(key) ||
+      this.waitingOperations.size >= 4
+    )
+      return false;
+    return await new Promise<boolean>((resolve) => {
+      const abort = () => {
+        this.waitingOperations.delete(key);
+        resolve(false);
+      };
+      signal.addEventListener('abort', abort, { once: true });
+      this.waitingOperations.set(key, () => {
+        signal.removeEventListener('abort', abort);
+        this.waitingOperations.delete(key);
+        this.operationKey = key;
+        resolve(true);
+      });
+    });
+  }
+
+  releaseOperation(): void {
+    this.operationKey = undefined;
+    this.waitingOperations.values().next().value?.();
+  }
 
   tryAcquireWatcher(): boolean {
     if (this.watchers + 1 > MAX_CONCURRENT_WATCHERS) return false;
@@ -467,8 +508,7 @@ export class Account {
    */
   async expireStaleThinking(signal: AbortSignal, key: string, c: Conversation): Promise<void> {
     const expired = c.state === 'thinking' && Date.now() - c.timing.started > STUCK_TURN_MS;
-    if (!expired || this.opBusy) return;
-    this.opBusy = true;
+    if (!expired || !this.tryAcquireOperation(key)) return;
     try {
       this.cancelTools(key);
       await this.transport
@@ -478,7 +518,7 @@ export class Account {
       c.reason = 'The response timed out. You can send another message.';
       this.bump(c);
     } finally {
-      this.opBusy = false;
+      this.releaseOperation();
     }
   }
 
@@ -679,7 +719,7 @@ export class Account {
   async handle(signal: AbortSignal, r: Request): Promise<Response> {
     const op = r.operation;
     if (op === 'models') {
-      await this.listModels(signal);
+      await this.listModels(signal, r.model);
     } else if (op === 'status') {
       const result = await this.transport.call('account/read', { refreshToken: false }, signal);
       if (!isRecord(result)) throw new Error('invalid account status');
@@ -718,10 +758,7 @@ export class Account {
       await this.resolveDisclosedTool(key, r);
     } else if (op === 'send') {
       const duplicate = c.requestId === r.requestId;
-      if (state === 'thinking' && !duplicate) {
-        if (r.replaceFromMessageId !== '') throw new ReplaceBusyError();
-        throw new Error('turn already running');
-      }
+      if (state === 'thinking' && !duplicate) throw new TurnBusyError();
       if (
         !duplicate &&
         r.replaceFromMessageId !== '' &&
@@ -739,7 +776,7 @@ export class Account {
           signal,
         );
     } else if (op === 'reset') {
-      if (state === 'thinking') throw new Error('stop the running turn first');
+      if (state === 'thinking') throw new TurnBusyError('stop the running turn first');
       this.archive(key);
       this.conversations.set(key, newConversation());
       this.save(key);
@@ -768,10 +805,10 @@ export class Account {
       : undefined;
   }
 
-  async listModels(signal: AbortSignal): Promise<void> {
+  async listModels(signal: AbortSignal, selectedModel?: string): Promise<void> {
     const page = await this.transport.call(
       'model/list',
-      { limit: 100, includeHidden: false },
+      { limit: 100, includeHidden: false, selectedModel },
       signal,
     );
     const data = isRecord(page) && Array.isArray(page.data) ? (page.data as unknown[]) : undefined;
@@ -807,7 +844,11 @@ export class Account {
   }
 
   /** The cached list unless it is empty, older than MODEL_CACHE_MS or listed under another key. */
-  private async freshModels(signal: AbortSignal, apiKey: string): Promise<boolean> {
+  private async freshModels(
+    signal: AbortSignal,
+    apiKey: string,
+    selectedModel: string,
+  ): Promise<boolean> {
     const key = createHash('sha256').update(apiKey).digest('hex');
     if (
       this.models.length > 0 &&
@@ -815,7 +856,7 @@ export class Account {
       Date.now() - this.modelsListedAt < MODEL_CACHE_MS
     )
       return false;
-    await this.listModels(signal);
+    await this.listModels(signal, selectedModel);
     this.modelsKey = key;
     return true;
   }
@@ -858,19 +899,16 @@ export class Account {
     }
     const c = this.conversations.get(key);
     if (c === undefined) return;
-    let thread = c.threadId;
+    const messages = r.conversationItemId === '' ? c.messages : r.earlierMessages;
+    let thread = r.conversationItemId === '' ? c.threadId : '';
     let earlier = '';
-    if (r.conversationItemId !== '') {
-      thread = '';
-      c.messages = r.earlierMessages.map((m) => ({ ...m }));
-    }
     if (c.toolVersion !== TOOL_VERSION || c.readOnly !== r.readOnly) thread = '';
     if (r.replaceFromMessageId !== '') {
       // The provider thread still holds the replaced turn, so the model starts a fresh one and is
       // given the visible messages that stay.
       thread = '';
       earlier = earlierTranscript(
-        c.messages.slice(0, Math.max(replaceIndex(c.messages, r.replaceFromMessageId), 0)),
+        messages.slice(0, Math.max(replaceIndex(messages, r.replaceFromMessageId), 0)),
       );
     } else if (
       r.conversationItemId === '' &&
@@ -888,7 +926,7 @@ export class Account {
       developerInstructions: r.instructions,
     };
     let supportsTools = true;
-    const fetched = await this.freshModels(signal, r.apiKey);
+    const fetched = await this.freshModels(signal, r.apiKey, r.model);
     const pick = () => {
       const selected =
         this.deepModel(r) ??
@@ -900,10 +938,10 @@ export class Account {
     let found = pick();
     if (found === undefined && !fetched) {
       // The cached list may be stale: list once more before refusing.
-      await this.listModels(signal);
+      await this.listModels(signal, r.model);
       found = pick();
     }
-    if (found === undefined) throw new Error('model is unavailable');
+    if (found === undefined) throw new ModelSelectionError(this.provider, 'model_unavailable');
     supportsTools = found.supportsTools;
     if (!supportsTools && r.workspaceAccess) {
       // Said rather than silently dropping the tools: a reply that never reads or writes anything
@@ -912,7 +950,7 @@ export class Account {
       c.reason =
         'This model cannot use tools. Pick another model, or turn Workspace access off for this message.';
       this.bump(c);
-      throw new Error('model does not support tools');
+      throw new ModelSelectionError(this.provider, 'model_tools_unsupported');
     }
     params.model = found.id;
     let method = thread === '' ? 'thread/start' : 'thread/resume';
@@ -941,6 +979,11 @@ export class Account {
     thread = isRecord(started) && isRecord(started.thread) ? str(started.thread.id) : '';
     if (thread === '') throw new Error('invalid thread response');
     const prompt = goJson(turnPrompt(r, earlier, method === 'thread/start'));
+    // Keep the last accepted turn intact until the new one starts. The client retries a
+    // refused draft with its original request id, including when editing an earlier message.
+    const previous = { ...c };
+    c.messages = [...messages];
+    c.timing = new TurnTiming();
     // A stale, previously used conversation that is only now catching up to the current tool
     // version had its thread dropped above; tell the user before replacing their state below.
     if (
@@ -981,7 +1024,7 @@ export class Account {
         turnId: r.requestId,
         sourceScope,
         sourceItemIds: c.providerContext?.sourceItemIds ?? [],
-        protectedRead: c.lockedRead || (c.providerContext?.protectedRead ?? false),
+        protectedRead: c.providerContext?.protectedRead ?? c.lockedRead,
         unbounded: c.providerContext?.unbounded ?? false,
       };
       addContextSources(
@@ -992,7 +1035,7 @@ export class Account {
           ...(sourceScope.itemIds ?? []),
           ...[r.itemId, r.rootItemId, r.conversationItemId].filter((id) => id !== ''),
         ],
-        c.lockedRead,
+        false,
         false,
       );
     }
@@ -1013,10 +1056,10 @@ export class Account {
     c.messages.push({ id: r.requestId, role: 'user', text: r.text });
     c.messages = trimMessages(c.messages, 16);
     if (c.title === '') c.title = defaultTitle(c.messages);
-    this.save(key);
     const turnParams: Record<string, unknown> = {
       threadId: thread,
       input: [{ type: 'text', text: prompt }],
+      maxToolCalls: r.maxToolCalls,
     };
     const effort = await this.effortFor(signal, r.model);
     if (effort !== '') {
@@ -1044,6 +1087,7 @@ export class Account {
       if (!(await this.canDisclose(r))) throw new Error(HISTORY_SHARING_RECOVERY);
       disclosureConfirmed = true;
       c.disclosureBlocked = false;
+      this.save(key);
       this.transport.setDisclosureGuard?.(thread, () => this.canDisclose(c.actor));
       turnParams.consentMode = r.consentMode;
       turnParams.recipientRevision = this.recipientRevisionFor(r);
@@ -1053,6 +1097,7 @@ export class Account {
         step: 'turn/start',
         error: logSafeError(error),
       });
+      Object.assign(c, previous, { revision: c.revision });
       c.actor.turnToken = '';
       c.turnId = '';
       c.state = 'error';
@@ -1499,16 +1544,16 @@ export class Account {
         // A read after a write needs fresh data, not a cached pre-write result.
         if (!previous.readOnly) readMayBeStale = true;
       }
-      if (c.tools.length >= MAX_TOOL_CALLS_PER_TURN) {
+      if (c.tools.length >= c.actor.maxToolCalls) {
         this.diag.record(key, 'warn', 'tool.rejected', {
           tool,
-          reason: '20 tool calls per turn reached',
+          reason: 'tool call allowance reached',
         });
         return this.reply(
           id,
           toolOutput(
             false,
-            'This turn reached its limit of 20 tool calls. No action ran for this request. Stop calling tools in this turn, report what completed and what remains unverified, and continue the remaining work in a later user turn. Do not repeat completed or uncertain writes.',
+            `This turn reached its limit of ${String(c.actor.maxToolCalls)} tool calls. No action ran for this request. Report what completed and what remains unverified without repeating completed or uncertain writes.`,
             '',
           ),
         );
@@ -1526,7 +1571,7 @@ export class Account {
           typeof p.planBatchSize === 'number' &&
           Number.isInteger(p.planBatchSize) &&
           p.planBatchSize > 0 &&
-          p.planBatchSize <= 20
+          p.planBatchSize <= c.actor.maxToolCalls
             ? p.planBatchSize
             : 1;
       }
@@ -1706,6 +1751,7 @@ export class Account {
           workspaceId: actor.workspaceId,
           args,
           timeZone: actor.timeZone,
+          deferOpaqueViewSharingCheck: actor.messageId === '',
           ...(c0 !== undefined && c0.rootItemId !== ''
             ? { scope: { rootItemId: c0.rootItemId, readOnly: c0.readOnly } }
             : {}),
@@ -1829,7 +1875,7 @@ export class Account {
         turnId: c.requestId,
         sourceScope,
         contextSourceItemIds: context?.sourceItemIds ?? [],
-        contextProtected: c.lockedRead || (context?.protectedRead ?? false),
+        contextProtected: context?.protectedRead ?? c.lockedRead,
         contextUnbounded: context?.unbounded ?? true,
         timeZone: c.actor.timeZone,
         today: c.actor.today,
@@ -2010,7 +2056,13 @@ export class Account {
     }
     tool.status = value.success ? 'completed' : 'failed';
     tool.result = value.result;
-    if (value.lockedContent) c.lockedRead = true;
+    if (
+      value.lockedContent ||
+      (value.success &&
+        toolOperation(tool.arguments) === 'read_view' &&
+        value.unboundedSourceProvenance !== false)
+    )
+      c.lockedRead = true;
     this.save(key);
     for (const id of [tool.rpcId, ...tool.waiters])
       this.reply(id, toolOutput(value.success, value.result, ''));
@@ -2064,8 +2116,14 @@ export class Account {
     t.status = r.toolSuccess ? 'completed' : 'failed';
     if (c.providerContext !== undefined)
       addContextSources(c.providerContext, [], r.toolLockedContent, true);
-    // Sticky for the thread's life: the result is now in the model's context.
-    if (r.toolLockedContent) c.lockedRead = true;
+    // Opaque view evidence still holds automatic writes after Core permits provider disclosure.
+    if (
+      r.toolLockedContent ||
+      (r.toolSuccess &&
+        toolOperation(t.arguments) === 'read_view' &&
+        viewResultNeedsWriteReview(t.result))
+    )
+      c.lockedRead = true;
     const kind = resultKind(r.toolSuccess, t.result);
     const rawSyntax = rawSyntaxKinds(t.result);
     this.diag.record(
@@ -2209,7 +2267,7 @@ export class Account {
     const path = join(dir, `${r.historyId}.json`);
     const old = this.conversations.get(key);
     if (old === undefined) return;
-    if (old.state === 'thinking') throw new Error('stop the running turn first');
+    if (old.state === 'thinking') throw new TurnBusyError('stop the running turn first');
     const value = readArchive(path);
     if (old.messages.length > 0) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -2232,7 +2290,7 @@ export class Account {
   private renameLive(key: string, r: Request): void {
     const c = this.conversations.get(key);
     if (c === undefined) return;
-    if (c.state === 'thinking') throw new Error('stop the running turn first');
+    if (c.state === 'thinking') throw new TurnBusyError('stop the running turn first');
     c.title = r.text.trim();
     this.save(key);
   }

@@ -90,7 +90,7 @@ describe('cached provider context disclosure', () => {
       expect(app.account.conversations.get(keyOf(start))?.actor.turnToken).toBe('');
       expect(app.account.conversations.get(keyOf(start))?.turnId).toBe('');
       expect(app.transport.methods()).not.toContain('turn/start');
-      expect((await app.account.handle(app.signal, start)).state).toBe('error');
+      await expect(app.account.handle(app.signal, start)).rejects.toThrow();
       // Not blocked for good: the next turn asks Core again, which still refuses here.
       await expect(
         app.account.handle(app.signal, { ...start, requestId: IDS.other }),
@@ -419,4 +419,60 @@ describe('cached provider context disclosure', () => {
       expect.any(AbortSignal),
     );
   });
+
+  it.each([
+    { receiptLocked: false, workspaceAllowed: true, allowed: true },
+    { receiptLocked: false, workspaceAllowed: false, allowed: false },
+    { receiptLocked: true, workspaceAllowed: true, allowed: false },
+  ])(
+    'keeps chart write review independent of Core sharing ($receiptLocked, $workspaceAllowed)',
+    async ({ receiptLocked, workspaceAllowed, allowed }) => {
+      const validateSharing = vi.fn((input: SharingValidation) =>
+        Promise.resolve({
+          allowed: !input.contextProtected && (!input.contextUnbounded || workspaceAllowed),
+          recipientRevision: 'recipient-one',
+          sourceScope: { kind: 'workspace' as const, itemIds: [] },
+        }),
+      );
+      const app = harness({ validateSharing });
+      const start = request({ workspaceAccess: true });
+      await app.account.handle(app.signal, start);
+      app.transport.toolCall(1, 'chart-read', 'nix_read_view', {
+        itemId: IDS.item,
+        query: { viewId: IDS.other },
+      });
+      await app.account.handle(app.signal, {
+        ...start,
+        operation: 'tool_claim',
+        toolId: 'chart-read',
+      });
+      await app.account.handle(app.signal, {
+        ...start,
+        operation: 'tool_result',
+        toolId: 'chart-read',
+        toolSuccess: true,
+        toolLockedContent: receiptLocked,
+        // An incorrect client flag cannot clear chart review or narrow sharing scope.
+        toolResult: '{"source":"chart","hasUnboundedProvenance":false,"chart":{"children":3}}',
+      });
+      expect(app.account.snapshot(keyOf(start)).lockedRead).toBe(true);
+      await expect(app.account.canDisclose(start)).resolves.toBe(allowed);
+      expect(validateSharing).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          contextUnbounded: true,
+          contextProtected: receiptLocked,
+        }),
+        expect.any(AbortSignal),
+      );
+      if (allowed) {
+        for (const [method, payload] of completed()) app.notify(method, payload);
+        await app.account.handle(app.signal, { ...start, requestId: IDS.item, text: 'Follow up' });
+        expect(validateSharing).toHaveBeenLastCalledWith(
+          expect.objectContaining({ contextUnbounded: true, contextProtected: false }),
+          expect.any(AbortSignal),
+        );
+        expect(app.account.snapshot(keyOf(start)).lockedRead).toBe(true);
+      }
+    },
+  );
 });

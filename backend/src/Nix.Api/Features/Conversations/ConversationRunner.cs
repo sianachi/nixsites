@@ -9,9 +9,24 @@ namespace Nix.Features.Conversations;
 /// <summary>Turn work owns independent transactions and survives browser disconnects.</summary>
 public sealed class ConversationRunner(IIsolatedUnitOfWork units, IHostApplicationLifetime? lifetime = null)
 {
-    /// <summary>The companion's reasoning drafts are transient display lines; they are never the saved reply.</summary>
-    public static string ReplyText(IReadOnlyList<PetMessage>? messages) =>
-        messages?.LastOrDefault(message => message.Role == "assistant" && !message.Id.Contains(":draft:reasoning:", StringComparison.Ordinal))?.Text ?? "";
+    /// <summary>The current answer begins after the last user message and excludes reasoning drafts.</summary>
+    public static string ReplyText(IReadOnlyList<PetMessage>? messages)
+    {
+        messages ??= [];
+        for (var index = messages.Count - 1; index >= 0; index--)
+        {
+            var message = messages[index];
+            if (message.Role == "user")
+            {
+                break;
+            }
+            if (message.Role == "assistant" && !message.Id.Contains(":draft:reasoning:", StringComparison.Ordinal))
+            {
+                return message.Text;
+            }
+        }
+        return "";
+    }
 
     internal async Task<Result<ConversationResponse>> Send(NixSessionContext context, Guid id, SendConversationRequest request, CancellationToken cancellationToken)
     {
@@ -134,7 +149,13 @@ public sealed class ConversationRunner(IIsolatedUnitOfWork units, IHostApplicati
                     var text = ReplyText(value.Messages);
                     var running = value.State is "working" or "running" or "thinking" or "sending" or "busy";
                     var status = running ? "running" : value.State == "success" ? "completed" : value.State == "idle" ? "interrupted" : "failed";
-                    await service.UpdateTurn(id, request.RequestId, status, text, status == "failed" ? value.Reason : null, token).ConfigureAwait(false);
+                    var error = status == "failed" ? value.Reason : null;
+                    if (status == "completed" && string.IsNullOrWhiteSpace(text))
+                    {
+                        status = "failed";
+                        error = "The companion finished without a reply. Try sending the request again.";
+                    }
+                    await service.UpdateTurn(id, request.RequestId, status, text, error, token).ConfigureAwait(false);
                     return new IsolatedOutcome<bool>(running, true);
                 }, deadline.Token).ConfigureAwait(false);
                 if (!again)

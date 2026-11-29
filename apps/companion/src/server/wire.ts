@@ -1,4 +1,9 @@
-import { providerResponseError, readBounded } from '../providers/provider-errors.ts';
+import {
+  ProviderFailure,
+  providerResponseError,
+  readBounded,
+  retryDelay,
+} from '../providers/provider-errors.ts';
 import { ANTHROPIC_CHAT_MODEL, THINKING } from '../shared/models.ts';
 import { claudeModelId, estimateCostUsd } from '../shared/pricing.ts';
 import type { ModelInfo, ProviderUsage } from '../shared/types.ts';
@@ -57,14 +62,35 @@ export interface WireContext {
   signal: AbortSignal;
 }
 
+interface ToolAllowance {
+  readonly limit: number;
+  readonly remaining: number;
+}
+
 export interface ProviderWire {
-  listModels(context: WireContext): Promise<ModelInfo[]>;
+  listModels(context: WireContext, selectedModel?: string): Promise<ModelInfo[]>;
   stream(
     context: WireContext,
     thread: HttpThread,
     onDelta: (delta: string) => void,
     onReasoning?: (delta: string) => void,
+    toolAllowance?: ToolAllowance,
   ): Promise<ProviderStreamResult>;
+}
+
+function toolAllowanceNotice(thread: HttpThread, allowance: ToolAllowance | undefined): string {
+  if (thread.tools.length === 0 || allowance === undefined) return '';
+  const { limit, remaining } = allowance;
+  const count = `Nix tool allowance for this turn: used ${String(limit - remaining)} of ${String(limit)}. Additional calls available now: ${String(remaining)}.`;
+  if (remaining === 0)
+    return `${count} Give your final answer using the receipts already available. Distinguish read-only evidence from confirmed changes. State what failed or remains unverified. Do not imply an action ran when its receipt says it did not.`;
+  return [
+    count,
+    'Each read and write counts, including every call in a batch. Reserve enough remaining calls for each requested write that still needs to happen. Size parallel read batches using only the calls left after those reservations.',
+    'Use focused searches or read the specific notes named in the request. Stop looking through nearby notes once the necessary facts are established.',
+    'For independent writes, submit each through the normal approval process as soon as its own evidence and prerequisites are met. Respect any condition or instruction to make changes together.',
+    'Do not say the allowance is exhausted while calls remain.',
+  ].join(' ');
 }
 
 export interface ProviderStreamResult {
@@ -86,6 +112,12 @@ export class ResponseTooLongError extends Error {
   }
 }
 
+class SseReadError extends Error {
+  constructor() {
+    super('The provider connection was interrupted');
+  }
+}
+
 /** Calls onData for each `data:` line of an event stream until it ends; `[DONE]` ends it early. */
 export async function readSse(
   signal: AbortSignal,
@@ -101,6 +133,7 @@ export async function readSse(
   };
   signal.addEventListener('abort', abort, { once: true });
   const handle = (line: string): boolean => {
+    if (line.length > 1 << 20) throw new Error('provider stream line too long');
     if (line.startsWith('data:') && line.length > 5) {
       const data = line.slice(5).replace(/^[ \t]+|[ \t\r]+$/g, '');
       if (data === '[DONE]') return true;
@@ -111,7 +144,10 @@ export async function readSse(
   try {
     for (;;) {
       signal.throwIfAborted();
-      const { done, value } = await reader.read();
+      const { done, value } = await reader.read().catch(() => {
+        signal.throwIfAborted();
+        throw new SseReadError();
+      });
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
       for (let end = buffer.indexOf('\n'); end !== -1; end = buffer.indexOf('\n')) {
@@ -254,7 +290,13 @@ export const anthropicWire: ProviderWire = {
     return models.length === 0 ? ANTHROPIC_MODELS.map((m) => ({ ...m })) : models;
   },
 
-  async stream({ fetch: doFetch, base, apiKey, signal }, thread, onDelta, onReasoning) {
+  async stream(
+    { fetch: doFetch, base, apiKey, signal },
+    thread,
+    onDelta,
+    onReasoning,
+    toolAllowance,
+  ) {
     const ctx = AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)]);
     const messages: { role: string; content: string | Block[] }[] = [];
     for (const message of thread.messages) {
@@ -311,9 +353,17 @@ export const anthropicWire: ProviderWire = {
     };
     const thinkingSetting = THINKING[thread.model];
     if (thinkingSetting !== undefined) body.thinking = thinkingSetting;
+    const system: Block[] = [];
     if (thread.system !== '')
-      body.system = [{ type: 'text', text: thread.system, cache_control: EPHEMERAL }];
-    if (tools.length > 0) body.tools = tools;
+      system.push({ type: 'text', text: thread.system, cache_control: EPHEMERAL });
+    const allowance = toolAllowanceNotice(thread, toolAllowance);
+    if (allowance !== '') system.push({ type: 'text', text: allowance });
+    if (system.length > 0) body.system = system;
+    if (tools.length > 0) {
+      body.tools = tools;
+      // Prior tool_use and tool_result blocks need their definitions for this continuation.
+      if (toolAllowance?.remaining === 0) body.tool_choice = { type: 'none' };
+    }
     let response: Response;
     try {
       response = await doFetch(
@@ -344,10 +394,15 @@ export const anthropicWire: ProviderWire = {
       const index = typeof event.index === 'number' ? event.index : 0;
       const delta = isRecord(event.delta) ? event.delta : undefined;
       switch (event.type) {
-        case 'error':
-          if (isRecord(event.error))
-            throw new Error('Anthropic reported an error during the response');
-          break;
+        case 'error': {
+          const overloaded = isRecord(event.error) && event.error.type === 'overloaded_error';
+          throw new ProviderFailure(
+            'anthropic',
+            response.status,
+            overloaded ? 'stream_overloaded' : 'stream_error',
+            overloaded ? retryDelay(response, true) : undefined,
+          );
+        }
         case 'message_start': {
           const usage =
             isRecord(event.message) && isRecord(event.message.usage)
@@ -370,7 +425,7 @@ export const anthropicWire: ProviderWire = {
           break;
         case 'message_stop':
           end.stopped = true;
-          break;
+          return true;
         case 'content_block_start':
           if (isRecord(event.content_block)) {
             const block = event.content_block;
@@ -422,13 +477,17 @@ export const anthropicWire: ProviderWire = {
         default:
           break;
       }
+    }).catch((error: unknown) => {
+      if (!(error instanceof SseReadError)) throw error;
+      throw new ProviderFailure('anthropic', response.status, 'stream_read_error', 250);
     });
+    ctx.throwIfAborted();
     // Only a stream that reached message_stop is a whole answer.
     if (end.stopReason === 'max_tokens') throw new ResponseTooLongError();
     if (end.stopReason === 'refusal')
       throw new Error('Claude declined this request. Rephrase it or pick another model');
     if (!end.stopped)
-      throw new Error('Anthropic ended the response early, so nothing was changed. Try again');
+      throw new ProviderFailure('anthropic', response.status, 'stream_truncated', 250);
     return { text, calls, thinking };
   },
 };
@@ -452,7 +511,7 @@ function openrouterInit(apiKey: string, signal: AbortSignal, body?: unknown): Re
 }
 
 export const openrouterWire: ProviderWire = {
-  async listModels({ fetch: doFetch, base, apiKey, signal }) {
+  async listModels({ fetch: doFetch, base, apiKey, signal }, selectedModel) {
     const timed = AbortSignal.any([signal, AbortSignal.timeout(LIST_TIMEOUT_MS)]);
     let response: Response;
     try {
@@ -475,7 +534,11 @@ export const openrouterWire: ProviderWire = {
     for (const entry of data) {
       if (!isRecord(entry)) continue;
       const id = str(entry.id);
-      if (id === '' || Buffer.byteLength(id) > 160 || models.length === 100) continue;
+      if (id === '' || Buffer.byteLength(id) > 160) continue;
+      if (models.length === 100) {
+        if (id !== selectedModel || models.some((model) => model.id === id)) continue;
+        models.pop();
+      }
       const parameters = Array.isArray(entry.supported_parameters)
         ? (entry.supported_parameters as unknown[])
         : [];
@@ -501,14 +564,22 @@ export const openrouterWire: ProviderWire = {
     return models;
   },
 
-  async stream({ fetch: doFetch, base, apiKey, signal }, thread, onDelta, onReasoning) {
+  async stream(
+    { fetch: doFetch, base, apiKey, signal },
+    thread,
+    onDelta,
+    onReasoning,
+    toolAllowance,
+  ) {
     const ctx = AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)]);
-    const system: Block = { role: 'system', content: thread.system };
+    const allowance = toolAllowanceNotice(thread, toolAllowance);
+    let systemContent: string | Block[] = [thread.system, allowance].filter(Boolean).join('\n\n');
     // OpenRouter passes Anthropic's cache breakpoints through, and only Claude models need one.
     if (thread.model.startsWith('anthropic/') && thread.system !== '') {
-      system.content = [{ type: 'text', text: thread.system, cache_control: EPHEMERAL }];
+      systemContent = [{ type: 'text', text: thread.system, cache_control: EPHEMERAL }];
+      if (allowance !== '') systemContent.push({ type: 'text', text: allowance });
     }
-    const messages: Block[] = [system];
+    const messages: Block[] = [{ role: 'system', content: systemContent }];
     for (const message of thread.messages) {
       if (message.role === 'user' && (message.toolResults?.length ?? 0) > 0) {
         const images: Block[] = [];
@@ -552,7 +623,10 @@ export const openrouterWire: ProviderWire = {
       stream: true,
       usage: { include: true },
     };
-    if (tools.length > 0) body.tools = tools;
+    if (tools.length > 0) {
+      body.tools = tools;
+      if (toolAllowance?.remaining === 0) body.tool_choice = 'none';
+    }
     let response: Response;
     try {
       response = await doFetch(

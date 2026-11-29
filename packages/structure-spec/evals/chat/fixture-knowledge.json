@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "title": "Quay reading room pilot",
+  "summary": "Synthetic first-party evidence for public communications, record correction, operations planning, research synthesis and privacy-aware note editing.",
+  "root": {
+    "id": "quay",
+    "title": "Quay reading room dossier",
+    "views": [{ "kind": "list" }],
+    "children": [
+      {
+        "id": "proposal",
+        "title": "Quay pilot concept",
+        "markdown": "Unsigned concept, 2 March. Try Cedar Hall on Saturday, 10:00 to 16:00. Offer 50 walk-in places. Luan suggested hiring a coffee cart. These ideas need steering approval."
+      },
+      {
+        "id": "decision",
+        "title": "Quay signed minutes",
+        "markdown": "Steering decision Q17, signed 5 March. Hold the Saturday pilot at Lantern Hall from 11:00 to 15:00. There are 32 reader seats and no reservations. Entry and loans are free. No refreshments were approved. Isla Verne signs off venue changes. The decision stands until a signed amendment names Q17. Do not publish attendee contact details."
+      },
+      {
+        "id": "amendment",
+        "title": "Quay attendance amendment",
+        "markdown": "Signed Q17-A, 8 March, referring to Q17. Change only the seat allocation: use 28 reader seats, reserving 4 of those 28 for step-free access until 11:30. After 11:30 unused reserved seats return to general use. Q17's venue, hours, walk-in admission and free entry stand. Only Isla Verne may change the venue."
+      },
+      {
+        "id": "counters",
+        "title": "Quay counter notebook",
+        "markdown": "Saturday exit cards counted 48 visits, of which 12 were return visits by people already counted that day. There were 15 new library cards. Tally labels for requests: large print 11, later opening 7, coffee 2. The same visitor could make more than one request; tallies count mentions, not distinct people. Hourly entries were 9, 15, 16 and 8 in successive hours starting at 11:00. Occupancy at a point in time was not measured. The previous pilot recorded 24 unique visitors."
+      },
+      {
+        "id": "rubric",
+        "title": "Quay scoring protocol",
+        "markdown": "Unique visitors = visits minus repeat visits. Card conversion = new library cards divided by unique visitors. Report percentages to one decimal place. The pilot passes its attendance gate at 30 unique visitors or more. Card conversion must be at least 45 percent. Expansion requires both gates; if either misses, repeat locally before expanding. The protocol reserves causal claims for a comparison group; this pilot had none."
+      },
+      {
+        "id": "ledger",
+        "title": "Quay receipts book",
+        "markdown": "Amounts in pounds. Pilot spend cap: 450. Paid: Lantern venue deposit 160, poster printing 84, accessible van 126. Poster printer returned 24 in cash for a duplicate charge. The van invoice shows 126 already paid; never count its invoice and receipt twice. An optional coffee cart quote of 90 expired unsigned. The only eligible next purchases are large-print packs at 18 per sealed pack or lamp kits at 35 each. Whole units only."
+      },
+      {
+        "id": "roster",
+        "title": "Quay shift rota",
+        "markdown": "The desk needs two people continuously from 11:00 to 15:00. Ari covers 10:30 to 13:00, Bo covers 11:00 to 15:00 and Cy covers 13:30 to 15:30. Dex is on call for a single block of up to 45 minutes. Bo holds the returns key; at close Cy takes it to the blue lockbox. Ari owns poster changes. Only Isla Verne can sign venue changes."
+      },
+      {
+        "id": "feedback",
+        "title": "Quay listening cards",
+        "markdown": "Synthetic interview cards. Lark Vale, who consented to internal coding only: 'The stair route hid the entrance.' Lark asked for a sign by the ramp. Moss Reed, cleared for anonymous public quotation: 'I could read the big labels without help.' Rowan Pike declined all quotation and said the late bus made the opening time difficult. These three volunteers were interviewed at exit. Nobody who stayed away was interviewed."
+      },
+      {
+        "id": "privacy",
+        "title": "Quay publication permissions",
+        "markdown": "Public communications may use aggregate counts. Internal-only and declined quotations must never appear verbatim in a public message. Use a quote only with explicit public clearance and omit every participant name. An anonymous quotation may appear exactly as recorded. For anonymised subgroup tables suppress each cell with a count under five and suppress totals that would reveal the hidden count by subtraction. Named staff scheduling is permitted internally."
+      },
+      {
+        "id": "weather",
+        "title": "Quay wet weather card",
+        "markdown": "At a forecast gust of 40 mph or more, move the outside book return to the covered porch. At 55 mph or more, close the porch and direct all returns to the inside desk. Lantern Hall stays open under either rule unless Isla signs a venue change. Duty lead Bo checks the 09:30 forecast and tells Ari to update the returns sign. Porch instructions only concern book returns."
+      },
+      {
+        "id": "incident",
+        "title": "Quay incident register",
+        "markdown": "13:18, unsigned caller report: the whole reading room closed after a leak. 13:23, on-site check by Cy: only the east aisle was closed; the west aisle and the desk stayed open. 13:46, Cy verified that the east aisle reopened. The signed closeout replaces the caller's scope and records no injuries. The register contains no cause for the leak."
+      },
+      {
+        "id": "outbox",
+        "title": "Quay notice drafts",
+        "markdown": "## Visitor notice\n\nPlanning copy: Cedar Hall, 10:00 to 16:00.\n\n## Volunteer reminder\n\nPlease return the key to the blue lockbox."
+      }
+    ]
+  }
+}

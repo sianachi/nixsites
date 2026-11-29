@@ -1,7 +1,7 @@
 import { createNixClient, type NixClient } from '@nix/api-client';
 import { UndoProvider } from '@nix/ui';
 import { requestUrl } from '@nix/web-foundation/testing/request-url';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
@@ -25,7 +25,7 @@ vi.mock('@nix/web-workspaces/workspaces/workspace-context', () => ({
   }),
 }));
 
-function setup() {
+function setup(firstTurnFailure?: Response) {
   let chat = {
     itemId,
     workspaceId,
@@ -50,6 +50,11 @@ function setup() {
         const body: unknown =
           typeof init.body === 'string' ? await new Response(init.body).json() : undefined;
         calls.push({ path, body });
+        if (path.endsWith('/turns') && firstTurnFailure) {
+          const failure = firstTurnFailure;
+          firstTurnFailure = undefined;
+          return failure;
+        }
         if (
           path.endsWith('/sources') &&
           typeof body === 'object' &&
@@ -110,4 +115,31 @@ it('sends a saved read-only analysis turn without a sharing prompt, also after t
   await waitFor(() => {
     expect(calls.filter((call) => call.path.endsWith('/turns'))).toHaveLength(2);
   });
+});
+
+it('retains the send refusal across a successful poll and retries the draft with the same ID', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const detail = 'Remove or replace unavailable source workspaces before sending.';
+    const { calls, user } = setup(
+      Response.json(
+        { code: 'conversations.sources_unavailable', detail },
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+      ),
+    );
+    const draft = await screen.findByRole('textbox', { name: 'Message' });
+    await user.type(draft, 'Compare both launch plans');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByRole('alert');
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(screen.getByRole('alert')).toHaveTextContent(detail);
+    expect(draft).toHaveValue('Compare both launch plans');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(draft).toHaveValue(''));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.body).toEqual(calls[0]?.body);
+  } finally {
+    vi.useRealTimers();
+  }
 });

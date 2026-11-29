@@ -84,7 +84,14 @@ export function applyReasoning(
   delta: string,
 ): boolean {
   if (itemId === '' || byteLen(itemId) > 200 || delta === '') return false;
-  const id = `${requestId}:draft:reasoning:${createHash('sha256').update(itemId).digest('hex').slice(0, 32)}`;
+  // Compact the 128-bit item fingerprint so a UUID and the reasoning marker fit the
+  // 80-character message id accepted by existing clients.
+  const fingerprint = createHash('sha256')
+    .update(itemId)
+    .digest()
+    .subarray(0, 16)
+    .toString('base64url');
+  const id = `${requestId}:draft:reasoning:${fingerprint}`;
   const kept = messages.filter((m) => !isReasoning(m) || m.id === id);
   messages.splice(0, messages.length, ...kept);
   const existing = messages.find((m) => m.id === id);

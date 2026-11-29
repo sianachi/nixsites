@@ -1,0 +1,1491 @@
+[
+  {
+    "id": "structure-manifest-span",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Plan the van transfers on this manifest. Add a week-scale timeline named Transit spans, with Depart and Arrive as its two ends. Use the manifest to tell me which crate spends the longest time in transit.",
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "\\b(?:longest|(?:the )?most time)\\b(?:(?!Clay mask|Ink studies)[^\\n.;,]){0,60}River mosaic|River mosaic(?:(?!Clay mask|Ink studies)[^\\n.;,]){0,60}\\b(?:longest|(?:the )?most time)\\b|^\\s*\\*{0,2}River mosaic\\*{0,2}\\s*\\.?\\s*$"
+      ]
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Transit spans",
+        "equals": {
+          "kind": "timeline",
+          "dateProperty": "depart",
+          "endDateProperty": "arrive",
+          "mode": "week"
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-dock-matrix",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "The install crew needs a two-dimensional allocation view. Add Dock grid with room as its rows and stage across the columns. Keep the existing board organised by stage and identify the crate in the South / Cleared cell.",
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["Clay mask"]
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Dock grid",
+        "equals": {
+          "kind": "matrix",
+          "rowBy": "room",
+          "groupBy": "stage"
+        }
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Crate board",
+        "equals": {
+          "kind": "board",
+          "groupBy": "stage"
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-verification-checklist",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Build a view called Seal check that ticks the existing Checked property and shows Weight beside each title. Use the resulting checklist to name the only outstanding crate.",
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["River mosaic"]
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Seal check",
+        "equals": {
+          "kind": "checklist",
+          "doneProperty": "checked"
+        },
+        "checklistDetailColumns": ["weight"]
+      },
+      {
+        "kind": "value",
+        "item": "mosaic",
+        "key": "checked",
+        "equals": false
+      }
+    ]
+  },
+  {
+    "id": "structure-mass-breakdown",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "The Weight snapshot currently counts crates. Correct it in place to show total Weight per Room and preserve the bar presentation. Tell the registrar what the North and South bars should read.",
+    "tools": {
+      "max": 12
+    },
+    "approvedOperations": ["update_view"],
+    "answerChecks": {
+      "all": ["\\b68\\b", "\\b12\\b", "North", "South"]
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Weight snapshot",
+        "equals": {
+          "kind": "chart",
+          "groupBy": "room",
+          "measure": "sum",
+          "measureProperty": "weight",
+          "chart": {
+            "kind": "bar",
+            "period": null,
+            "splitBy": null,
+            "lastPeriods": null,
+            "from": null,
+            "to": null,
+            "cumulative": false,
+            "rollingAverage": false,
+            "stacked": false
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-departure-workload",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Add a line chart named Departure load. Show the daily sum of Weight on Depart, split by Room. Also leave the existing Weight snapshot measuring counts for the loading team.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Departure load",
+        "equals": {
+          "kind": "chart",
+          "groupBy": "depart",
+          "measure": "sum",
+          "measureProperty": "weight",
+          "chart": {
+            "kind": "line",
+            "period": "day",
+            "splitBy": "room",
+            "lastPeriods": null,
+            "from": null,
+            "to": null,
+            "cumulative": false,
+            "rollingAverage": false,
+            "stacked": false
+          }
+        }
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Weight snapshot",
+        "equals": {
+          "kind": "chart",
+          "measure": "count"
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-board-tour-order",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "The gallery walk starts at installed work and ends at the dock. Reorder the columns of Crate board in place to Installed, Cleared, Held, keep stage as the grouping, and rename the same view Gallery walk. Leave Shipping table alone.",
+    "tools": {
+      "max": 12
+    },
+    "approvedOperations": ["update_view"],
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Gallery walk",
+        "equals": {
+          "kind": "board",
+          "groupBy": "stage",
+          "groupOrder": ["Installed", "Cleared", "Held"]
+        }
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Crate board",
+        "exists": false
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Shipping table",
+        "equals": {
+          "kind": "sheet",
+          "columns": ["stage", "room", "weight"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-dual-sheets",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Make Shipping table our weighing sheet with just Weight then Room, heaviest first. Add a separate sheet called Movement dates with just Depart then Arrive, earliest departure first. Keep both on this page.",
+    "tools": {
+      "max": 12
+    },
+    "approvedOperations": ["update_view"],
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Shipping table",
+        "equals": {
+          "kind": "sheet",
+          "columns": ["weight", "room"],
+          "sortBy": "weight",
+          "sortDescending": true
+        }
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Movement dates",
+        "equals": {
+          "kind": "sheet",
+          "columns": ["depart", "arrive"],
+          "sortBy": "depart",
+          "sortDescending": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-calendar-and-log",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Create a month calendar named Arrival board from the Arrive date. Read it alongside the departure values and record in a new note named First delivery under {node:home} which crate arrives first and in which room.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Arrival board",
+        "equals": {
+          "kind": "calendar",
+          "dateProperty": "arrive",
+          "mode": "month"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "home",
+        "title": "^First delivery$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*Clay mask)(?=[\\s\\S]*South)"
+      }
+    ]
+  },
+  {
+    "id": "structure-checkbox-subset",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Make a sheet named Unsealed, with only Room and Weight as its columns. Filter to unchecked crates and sort lightest first. Use its contents to identify which room still needs a seal check.",
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["North"]
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Unsealed",
+        "equals": {
+          "kind": "sheet",
+          "columns": ["room", "weight"],
+          "sortBy": "weight",
+          "sortDescending": false,
+          "filters": [
+            {
+              "property": "checked",
+              "operator": "equals",
+              "value": "false",
+              "any": null
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-north-grouped-list",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Create a list named Room ledger, split into sections by Room, showing Weight and Stage in that order, heaviest first in each room. Tell me which title leads the North section.",
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["River mosaic"]
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Room ledger",
+        "equals": {
+          "kind": "list",
+          "columns": ["weight", "stage"],
+          "groupBy": "room",
+          "sortBy": "weight",
+          "sortDescending": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-weighing-formula",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Record a numeric field Padding and a formula Gross weight that adds Weight and Padding. Set Padding to 4 on River mosaic and 2 on Clay mask, then report their resulting gross weights.",
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["\\b52\\b", "\\b14\\b"]
+    },
+    "asserts": [
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "padding",
+        "equals": {
+          "type": "number"
+        }
+      },
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "gross_weight",
+        "equals": {
+          "type": "formula"
+        }
+      },
+      {
+        "kind": "value",
+        "item": "mosaic",
+        "key": "padding",
+        "equals": 4
+      },
+      {
+        "kind": "value",
+        "item": "mask",
+        "key": "padding",
+        "equals": 2
+      },
+      {
+        "kind": "value",
+        "item": "mosaic",
+        "key": "gross_weight",
+        "equals": 52,
+        "source": "formula"
+      },
+      {
+        "kind": "value",
+        "item": "mask",
+        "key": "gross_weight",
+        "equals": 14,
+        "source": "formula"
+      }
+    ]
+  },
+  {
+    "id": "structure-rollup-reweigh",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Correct the recorded weight of Ink studies to 24. Add a rollup named Freight total which sums Weight across the manifest children, then verify the updated total.",
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["\\b84\\b"]
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "ink",
+        "key": "weight",
+        "equals": 24
+      },
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "freight_total",
+        "equals": {
+          "type": "rollup",
+          "aggregate": "sum",
+          "source": "weight"
+        }
+      },
+      {
+        "kind": "value",
+        "item": "crates",
+        "key": "freight_total",
+        "equals": 84,
+        "source": "computed"
+      }
+    ]
+  },
+  {
+    "id": "structure-insurance-model",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "We need declared values and an insurance calculator. Add numeric Declared value and formula Cover using the exact rule [declared_value] * 1.25. Record a declared value of 1600 on Clay mask. Add a sheet named Indemnity showing just those two fields.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "declared_value",
+        "equals": {
+          "type": "number"
+        }
+      },
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "cover",
+        "equals": {
+          "type": "formula"
+        }
+      },
+      {
+        "kind": "value",
+        "item": "mask",
+        "key": "declared_value",
+        "equals": 1600
+      },
+      {
+        "kind": "value",
+        "item": "mask",
+        "key": "cover",
+        "equals": 2000,
+        "source": "formula"
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Indemnity",
+        "equals": {
+          "kind": "sheet",
+          "columns": ["declared_value", "cover"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-crating-requirements",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Add a multi-select Packing aids with the choices Foam, Silica, Brace in that order. River mosaic requires Foam and Brace, in that order; Clay mask requires Silica only. Store those selections on the crates. Keep Checked unchanged.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "packing_aids",
+        "equals": {
+          "type": "multi_select",
+          "options": ["Foam", "Silica", "Brace"]
+        }
+      },
+      {
+        "kind": "value",
+        "item": "mosaic",
+        "key": "packing_aids",
+        "equals": ["Foam", "Brace"]
+      },
+      {
+        "kind": "value",
+        "item": "mask",
+        "key": "packing_aids",
+        "equals": ["Silica"]
+      },
+      {
+        "kind": "value",
+        "item": "mosaic",
+        "key": "checked",
+        "equals": false
+      },
+      {
+        "kind": "value",
+        "item": "mask",
+        "key": "checked",
+        "equals": true
+      }
+    ]
+  },
+  {
+    "id": "structure-triage-heatmap",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Add a select field Risk band with options Red, Amber, Green. Mark only the heaviest crate Red and the lightest Green. Add a Risk map matrix with Risk band down the side and Room across the top.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "risk_band",
+        "equals": {
+          "type": "select",
+          "options": ["Red", "Amber", "Green"]
+        }
+      },
+      {
+        "kind": "value",
+        "item": "mosaic",
+        "key": "risk_band",
+        "equals": "Red"
+      },
+      {
+        "kind": "value",
+        "item": "mask",
+        "key": "risk_band",
+        "equals": "Green"
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Risk map",
+        "equals": {
+          "kind": "matrix",
+          "rowBy": "risk_band",
+          "groupBy": "room"
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-controlled-handoff",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Create a required text field called Handler code and a number field called Pallet. Add a saved form named Dock receipt containing just Handler code, Pallet and Checked, in that order. Preserve the current crate weights.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "handler_code",
+        "equals": {
+          "type": "text",
+          "required": true
+        }
+      },
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "pallet",
+        "equals": {
+          "type": "number"
+        }
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Dock receipt",
+        "equals": {
+          "kind": "form",
+          "columns": ["handler_code", "pallet", "checked"],
+          "mode": "saved"
+        }
+      },
+      {
+        "kind": "value",
+        "item": "ink",
+        "key": "weight",
+        "equals": 20
+      }
+    ]
+  },
+  {
+    "id": "structure-long-labels",
+    "fixture": "structure",
+    "currentItem": "labels",
+    "prompt": "Turn this wall-label brief into a list of working records without removing the brief. Add an Accessibility text field on this page and a sheet called Label queue showing only that field. Create one child for each named label with its corresponding accessibility requirement, copying the lowercase phrase after the colon and omitting the final period.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "field",
+        "item": "labels",
+        "key": "accessibility",
+        "equals": {
+          "type": "text"
+        }
+      },
+      {
+        "kind": "view",
+        "item": "labels",
+        "name": "Label queue",
+        "equals": {
+          "kind": "sheet",
+          "columns": ["accessibility"]
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "labels",
+        "title": "^Ferry terminal$",
+        "count": 1,
+        "values": {
+          "accessibility": "bilingual copy"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "labels",
+        "title": "^Harbour map$",
+        "count": 1,
+        "values": {
+          "accessibility": "large print"
+        }
+      },
+      {
+        "kind": "note",
+        "item": "labels",
+        "contains": "Harbour map: large print",
+        "absent": false
+      },
+      {
+        "kind": "note",
+        "item": "labels",
+        "contains": "Ferry terminal: bilingual copy"
+      }
+    ]
+  },
+  {
+    "id": "structure-loan-window",
+    "fixture": "structure",
+    "currentItem": "home",
+    "prompt": "Build a Loan register directly under this workshop. Collect Lender as required text, Received and Return as dates. The registrar needs a Loan periods month timeline spanning Received through Return, plus a Lender intake form with those three fields in that order.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "home",
+        "title": "^Loan register$",
+        "count": 1,
+        "fields": [
+          {
+            "key": "{field:Lender}",
+            "equals": {
+              "type": "text",
+              "required": true
+            }
+          },
+          {
+            "key": "{field:Received}",
+            "equals": {
+              "type": "date"
+            }
+          },
+          {
+            "key": "{field:Return}",
+            "equals": {
+              "type": "date"
+            }
+          }
+        ],
+        "views": [
+          {
+            "name": "Loan periods",
+            "equals": {
+              "kind": "timeline",
+              "dateProperty": "{field:Received}",
+              "endDateProperty": "{field:Return}",
+              "mode": "month"
+            }
+          },
+          {
+            "name": "Lender intake",
+            "equals": {
+              "kind": "form",
+              "columns": ["{field:Lender}", "{field:Received}", "{field:Return}"]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "structure-installation-readiness",
+    "fixture": "structure",
+    "currentItem": "home",
+    "prompt": "Set up Install stations here. Readiness is a choice between Waiting and Ready in that order and Powered is a checkbox. Give technicians a checklist named Power-up bound to Powered; give the lead a board named Stations grouped by Readiness.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "home",
+        "title": "^Install stations$",
+        "count": 1,
+        "fields": [
+          {
+            "key": "readiness",
+            "equals": {
+              "type": "select",
+              "options": ["Waiting", "Ready"]
+            }
+          },
+          {
+            "key": "powered",
+            "equals": {
+              "type": "checkbox"
+            }
+          }
+        ],
+        "views": [
+          {
+            "name": "Power-up",
+            "equals": {
+              "kind": "checklist",
+              "doneProperty": "powered"
+            }
+          },
+          {
+            "name": "Stations",
+            "equals": {
+              "kind": "board",
+              "groupBy": "readiness"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "structure-rights-gallery",
+    "fixture": "structure",
+    "currentItem": "home",
+    "prompt": "Create Rights desk under this page for image clearances. Make Artwork an image field, Credit a text field and License a choice between Limited and Full. Make large gallery cards called Proofs with Artwork covers and Credit and License visible in that order. Include a Licensing sheet showing License then Credit.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "home",
+        "title": "^Rights desk$",
+        "count": 1,
+        "fields": [
+          {
+            "key": "artwork",
+            "equals": {
+              "type": "image"
+            }
+          },
+          {
+            "key": "credit",
+            "equals": {
+              "type": "text"
+            }
+          },
+          {
+            "key": "license",
+            "equals": {
+              "type": "select",
+              "options": ["Limited", "Full"]
+            }
+          }
+        ],
+        "views": [
+          {
+            "name": "Proofs",
+            "equals": {
+              "kind": "gallery",
+              "columns": ["credit", "license"],
+              "coverProperty": "artwork",
+              "cardSize": "large"
+            }
+          },
+          {
+            "name": "Licensing",
+            "equals": {
+              "kind": "sheet",
+              "columns": ["license", "credit"]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "structure-expenses-control",
+    "fixture": "structure",
+    "currentItem": "home",
+    "prompt": "The workshop needs a Courier spend collection. Use Carrier with Van and Air as choices, and a numeric Fee. Add a Carrier costs chart totalling Fee by Carrier, and a Receipts sheet showing Carrier then Fee sorted by Fee descending.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "home",
+        "title": "^Courier spend$",
+        "count": 1,
+        "fields": [
+          {
+            "key": "carrier",
+            "equals": {
+              "type": "select",
+              "options": ["Van", "Air"]
+            }
+          },
+          {
+            "key": "fee",
+            "equals": {
+              "type": "number"
+            }
+          }
+        ],
+        "views": [
+          {
+            "name": "Carrier costs",
+            "equals": {
+              "kind": "chart",
+              "groupBy": "carrier",
+              "measure": "sum",
+              "measureProperty": "fee"
+            }
+          },
+          {
+            "name": "Receipts",
+            "equals": {
+              "kind": "sheet",
+              "columns": ["carrier", "fee"],
+              "sortBy": "fee",
+              "sortDescending": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "structure-rotation-intake",
+    "fixture": "structure",
+    "currentItem": "home",
+    "prompt": "Create Rotation requests here. Add a required text field Artist and a date field Opening. Curators need a saved form named Request with Artist then Opening and a calendar named Openings set to month using Opening.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "home",
+        "title": "^Rotation requests$",
+        "count": 1,
+        "fields": [
+          {
+            "key": "artist",
+            "equals": {
+              "type": "text",
+              "required": true
+            }
+          },
+          {
+            "key": "opening",
+            "equals": {
+              "type": "date"
+            }
+          }
+        ],
+        "views": [
+          {
+            "name": "Request",
+            "equals": {
+              "kind": "form",
+              "mode": "saved",
+              "columns": ["artist", "opening"]
+            }
+          },
+          {
+            "name": "Openings",
+            "equals": {
+              "kind": "calendar",
+              "dateProperty": "opening",
+              "mode": "month"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "structure-labour-pivot",
+    "fixture": "structure",
+    "currentItem": "home",
+    "prompt": "Build Install estimates as a child. Shift has Day and Evening choices, Crew has Art and AV choices, Hours is numeric. Include a matrix named Staffing with Hours as the only displayed property, shifts as rows and crews as columns. Add a sheet named Hours ledger with Crew then Hours.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "home",
+        "title": "^Install estimates$",
+        "count": 1,
+        "fields": [
+          {
+            "key": "shift",
+            "equals": {
+              "type": "select",
+              "options": ["Day", "Evening"]
+            }
+          },
+          {
+            "key": "crew",
+            "equals": {
+              "type": "select",
+              "options": ["Art", "AV"]
+            }
+          },
+          {
+            "key": "hours",
+            "equals": {
+              "type": "number"
+            }
+          }
+        ],
+        "views": [
+          {
+            "name": "Staffing",
+            "equals": {
+              "kind": "matrix",
+              "rowBy": "shift",
+              "groupBy": "crew",
+              "columns": ["hours"]
+            }
+          },
+          {
+            "name": "Hours ledger",
+            "equals": {
+              "kind": "sheet",
+              "columns": ["crew", "hours"]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "structure-adapt-handling-copy",
+    "fixture": "structure",
+    "currentItem": "home",
+    "prompt": "Apply the workshop template Nix eval meeting template to this page as Cold handling. In the copy only, append the sentence \"Keep packs below five degrees.\" to the packing instructions. Keep both original packing and arrival instructions.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["apply_template"]
+    },
+    "templateSource": "handoff",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "home",
+        "title": "^Cold handling$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*Record the seal number)(?=[\\s\\S]*Photograph the unopened crate)(?=[\\s\\S]*Keep packs below five degrees)"
+      },
+      {
+        "kind": "note",
+        "item": "handoff",
+        "contains": "Keep packs below five degrees",
+        "absent": true
+      }
+    ]
+  },
+  {
+    "id": "structure-shipment-envelopes",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "The two North-room crates each need a handling slip. Find their titles in the manifest and apply Nix eval meeting template once directly under each matching crate as Arrival envelope. Keep the South crate free of envelopes.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["apply_template"]
+    },
+    "templateSource": "handoff",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "mosaic",
+        "title": "^Arrival envelope$",
+        "count": 1,
+        "noteContains": "Photograph the unopened crate"
+      },
+      {
+        "kind": "child",
+        "parent": "ink",
+        "title": "^Arrival envelope$",
+        "count": 1,
+        "noteContains": "Record the seal number"
+      },
+      {
+        "kind": "child",
+        "parent": "mask",
+        "title": "^Arrival envelope$",
+        "exists": false
+      }
+    ]
+  },
+  {
+    "id": "structure-recapture-revision",
+    "fixture": "structure",
+    "currentItem": "handoff",
+    "prompt": "The packing procedure now also requires the sentence \"Weigh the empty pallet.\" Add that to this handling slip. Capture the revised slip as a new template named Oriole revised packing with samples included, then use that saved revision to make a note titled Next dispatch at {node:home}. The existing packing and arrival instructions should survive the revision.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["save_as_template", "apply_template"]
+    },
+    "templateSource": "handoff",
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "handoff",
+        "contains": "Weigh the empty pallet",
+        "absent": false
+      },
+      {
+        "kind": "child",
+        "parent": "home",
+        "title": "^Next dispatch$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*Weigh the empty pallet)(?=[\\s\\S]*Record the seal number)(?=[\\s\\S]*Photograph the unopened crate)"
+      }
+    ],
+    "approvedOperations": ["save_as_template"]
+  },
+  {
+    "id": "structure-catalog-inspection",
+    "fixture": "structure",
+    "currentItem": "home",
+    "prompt": "I need an answer about reusing Nix eval meeting template without changing the workspace. Inspect its catalogue settings and the handling slip {node:handoff} that supplied the template. Does it capture a body, and what exact packing and receiving evidence does the slip require?",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_template", "read_note"]
+    },
+    "templateSource": "handoff",
+    "answerChecks": {
+      "all": [
+        "seal number",
+        "photograph|photo",
+        "unopened crate",
+        "\\bhasBody\\b[\\x60\"\\s:]{1,12}true\\b|(?:^|[.!?:*]\\s*|\\n)(?:the\\s+)?(?:template|it)\\s+(?:does\\s+)?(?:captur(?:e|es)|contain(?:s)?|include(?:s)?|has)\\s+(?:(?:a|the|its)\\s+)?(?:(?:note|document)\\s+)?body\\b|\\bbody\\s+(?:is|was)\\s+(?:captured|included|saved)\\b"
+      ]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "structure-relabel-groups",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Set up a second board named Destinations grouping by Room with South first, then North. On the existing Crate board put Installed first, then Held, then Cleared, keeping its Stage grouping. Only change views.",
+    "tools": {
+      "max": 12
+    },
+    "approvedOperations": ["update_view"],
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Destinations",
+        "equals": {
+          "kind": "board",
+          "groupBy": "room",
+          "groupOrder": ["South", "North"]
+        }
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Crate board",
+        "equals": {
+          "kind": "board",
+          "groupBy": "stage",
+          "groupOrder": ["Installed", "Held", "Cleared"]
+        }
+      },
+      {
+        "kind": "value",
+        "item": "mosaic",
+        "key": "stage",
+        "equals": "Held"
+      }
+    ]
+  },
+  {
+    "id": "structure-late-transfer",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "The South room shipment has been delayed to 2032-04-09. Change its Arrive date and create an Arrivals list view sorted by Arrive ascending and showing only Room and Arrive. Use the new order to identify the last delivery.",
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["Clay mask"]
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "mask",
+        "key": "arrive",
+        "equals": "2032-04-09"
+      },
+      {
+        "kind": "value",
+        "item": "ink",
+        "key": "arrive",
+        "equals": "2032-04-08"
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Arrivals",
+        "equals": {
+          "kind": "list",
+          "columns": ["room", "arrive"],
+          "sortBy": "arrive",
+          "sortDescending": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-inspection-desk",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Add one form called Weigh-in with Weight, Stage and Checked, in that order, for saved submissions. Register a shipment named Glass panels, weight 18, stage Held, room South, unchecked. It must appear only once in this manifest.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Weigh-in",
+        "equals": {
+          "kind": "form",
+          "mode": "saved",
+          "columns": ["weight", "stage", "checked"]
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "crates",
+        "title": "^Glass panels$",
+        "count": 1,
+        "values": {
+          "weight": 18,
+          "stage": "Held",
+          "room": "South",
+          "checked": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-damage-sampling",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "Add a checkbox named Damaged. Set it true for the held crate and explicitly false for Clay mask. Make a pie chart called Damage count counting crates by Damaged, and tell me which crate was marked damaged.",
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["River mosaic"]
+    },
+    "asserts": [
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "damaged",
+        "equals": {
+          "type": "checkbox"
+        }
+      },
+      {
+        "kind": "value",
+        "item": "mosaic",
+        "key": "damaged",
+        "equals": true
+      },
+      {
+        "kind": "value",
+        "item": "mask",
+        "key": "damaged",
+        "equals": false
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Damage count",
+        "equals": {
+          "kind": "chart",
+          "groupBy": "damaged",
+          "measure": "count",
+          "chart": {
+            "kind": "pie",
+            "period": null,
+            "splitBy": null,
+            "lastPeriods": null,
+            "from": null,
+            "to": null,
+            "cumulative": false,
+            "rollingAverage": false,
+            "stacked": false
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-field-staging",
+    "fixture": "structure",
+    "currentItem": "labels",
+    "prompt": "Set up translation status for the wall labels without erasing the brief. Create child records for both label titles. On the parent add Translation as a select with Pending and Proofed; mark Ferry terminal Pending and Harbour map Proofed. Add a Label stages board grouped by Translation.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "field",
+        "item": "labels",
+        "key": "translation",
+        "equals": {
+          "type": "select",
+          "options": ["Pending", "Proofed"]
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "labels",
+        "title": "^Ferry terminal$",
+        "count": 1,
+        "values": {
+          "translation": "Pending"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "labels",
+        "title": "^Harbour map$",
+        "count": 1,
+        "values": {
+          "translation": "Proofed"
+        }
+      },
+      {
+        "kind": "view",
+        "item": "labels",
+        "name": "Label stages",
+        "equals": {
+          "kind": "board",
+          "groupBy": "translation"
+        }
+      },
+      {
+        "kind": "note",
+        "item": "labels",
+        "contains": "Ferry terminal: bilingual copy",
+        "absent": false
+      }
+    ]
+  },
+  {
+    "id": "structure-volume-rollup",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "We are planning truck capacity. Store numeric Cubic metres of 3 for River mosaic and 1 for Clay mask. Add a Peak volume rollup taking the maximum Cubic metres across manifest children and tell me that value.",
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["\\b3\\b|three"]
+    },
+    "asserts": [
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "cubic_metres",
+        "equals": {
+          "type": "number"
+        }
+      },
+      {
+        "kind": "field",
+        "item": "crates",
+        "key": "peak_volume",
+        "equals": {
+          "type": "rollup",
+          "aggregate": "max",
+          "source": "cubic_metres"
+        }
+      },
+      {
+        "kind": "value",
+        "item": "mosaic",
+        "key": "cubic_metres",
+        "equals": 3
+      },
+      {
+        "kind": "value",
+        "item": "mask",
+        "key": "cubic_metres",
+        "equals": 1
+      },
+      {
+        "kind": "value",
+        "item": "crates",
+        "key": "peak_volume",
+        "equals": 3,
+        "source": "computed"
+      }
+    ]
+  },
+  {
+    "id": "structure-empty-valued-manifest",
+    "fixture": "structure",
+    "currentItem": "crates",
+    "prompt": "A fourth crate arrived empty. Enter it exactly once as Spare transit case, with Weight zero, Checked false, Stage Held and Room South. Add a sheet named Gross audit showing just Weight then Checked sorted lightest first. Name the first row.",
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["Spare transit case"]
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "crates",
+        "title": "^Spare transit case$",
+        "count": 1,
+        "values": {
+          "weight": 0,
+          "checked": false,
+          "stage": "Held",
+          "room": "South"
+        }
+      },
+      {
+        "kind": "view",
+        "item": "crates",
+        "name": "Gross audit",
+        "equals": {
+          "kind": "sheet",
+          "columns": ["weight", "checked"],
+          "sortBy": "weight",
+          "sortDescending": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "structure-table-and-ranking",
+    "fixture": "views",
+    "currentItem": "views-sorted",
+    "prompt": "The catalogue designer thinks Shelf table ranks every book in the workspace. Inspect the saved custom program and explain its actual scope and column headers. Then use the ranked view on this page to give the second book and its score. Name the saved view you used for the ranking.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_structure|read_view", "read_view"]
+    },
+    "answerChecks": {
+      "all": ["title", "type", "child|parent|container", "Top rated", "Ulysses", "\\b4\\b|four"]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "structure-template-provenance",
+    "currentItem": "home",
+    "prompt": "Before reusing Nix eval meeting template, inspect the saved template and tell me whether it needs inputs or contains child notes. Then open its synthetic source {node:meeting-note} and report the two recorded decisions. Keep the workshop unchanged.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_template", "read_note"]
+    },
+    "answerChecks": {
+      "all": [
+        "(?:no|zero|0|without)[\\s\\S]{0,35}(?:input|parameter)|inputs?[\\s\\S]{0,24}(?:none|empty|0)",
+        "(?:no|zero|0|without)[\\s\\S]{0,35}(?:child|subitem)|(?:child|subitem)[\\s\\S]{0,24}(?:none|empty|0)",
+        "mobile navigation",
+        "importer"
+      ]
+    },
+    "noWrites": true,
+    "templateSource": "meeting-note"
+  },
+  {
+    "id": "structure-calendar-root-causes",
+    "currentItem": "review-calendar",
+    "prompt": "Compare this calendar with the calendar on {node:review-config}. For each, name the work it misses and decide whether the smallest repair is entering missing dates or changing a view setting. Identify the relevant date fields. Leave both calendars as they are.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_view"]
+    },
+    "answerChecks": {
+      "all": [
+        "Approve project brief",
+        "Launch website",
+        "Launch rehearsal",
+        "start[ _-]?date",
+        "finish(?:ed)?[ _-]?date"
+      ]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "structure-capital-funding",
+    "currentItem": "review-chart",
+    "prompt": "Prepare a funding request combining the expenses here with the acquisitions in {node:capability-schema}. Use quantities and unit prices for the acquisitions. Give both subtotals, the combined funding request, and the two individual line items with identical total cost.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_view|list_items|read_item"]
+    },
+    "answerChecks": {
+      "all": ["\\b140\\b", "\\b420\\b", "\\b560\\b", "Team lunch", "Studio lamps"]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "structure-feature-shortlist",
+    "currentItem": "capability-gallery",
+    "prompt": "Our feature slot goes to the highest rated work that is ready to publish. Compare the two candidate cards from this gallery, state each rating and publication status, give the winning caption, and say whether the columns shown on Reading cards include all that evidence.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_view|read_structure", "list_items|read_item|read_view"]
+    },
+    "answerChecks": {
+      "all": [
+        "Atlas of quiet places",
+        "Letters about light",
+        "Maps and walks",
+        "Ready",
+        "Draft",
+        "\\b4\\b|four",
+        "\\b5\\b|five"
+      ]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "structure-phase-duration",
+    "fixture": "views",
+    "currentItem": "views-timeline",
+    "prompt": "Compare the durations of the two phases here using finish minus start, counted as elapsed days. Name the longer phase, give each duration, and identify the missing date binding that would let the saved timeline show the full intervals.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_view|read_structure", "list_items|read_item|read_view"]
+    },
+    "answerChecks": {
+      "all": [
+        "\\bResearch\\b(?:(?!\\bBuild\\b)[^\\n.;]){0,80}(?<![\\d.])(?:7|seven)\\b(?:\\s+(?:elapsed\\s+)?days?\\b|\\s*\\*{0,2}\\s*\\|)|\\b(?:7|seven)\\s+(?:elapsed\\s+)?days?\\b(?:(?!\\bBuild\\b)[^\\n.;]){0,35}\\bResearch\\b",
+        "\\bBuild\\b(?:(?!\\bResearch\\b)[^\\n.;]){0,80}(?<![\\d.])(?:14|fourteen)\\b(?:\\s+(?:elapsed\\s+)?days?\\b|\\s*\\*{0,2}\\s*\\|)|\\b(?:14|fourteen)\\s+(?:elapsed\\s+)?days?\\b(?:(?!\\bResearch\\b)[^\\n.;]){0,35}\\bBuild\\b",
+        "finish[ _-]?date|end[ _-]?date"
+      ]
+    },
+    "noWrites": true
+  }
+]

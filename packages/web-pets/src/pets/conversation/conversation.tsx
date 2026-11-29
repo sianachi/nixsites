@@ -550,6 +550,7 @@ export function Conversation({
           />
         ) : null}
         <ConversationHeader
+          workspaceId={workspaceId}
           layout={layout}
           zen={zen}
           petName={pet.name}
@@ -692,7 +693,12 @@ export function Conversation({
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-divider px-3 py-2 @sm:px-4">
                 <Text role="alert">{errorKind === 'load' ? loadErrorMessage : error}</Text>
                 {error && retryLabel() && !(creationRequest != null && errorKind === 'send') ? (
-                  <Button variant="ghost" onClick={retryError}>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      retryError(editing);
+                    }}
+                  >
                     {retryLabel()}
                   </Button>
                 ) : null}

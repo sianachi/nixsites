@@ -111,6 +111,27 @@ describe('pet --after validation', () => {
   });
 });
 
+describe('pet --max-tool-calls', () => {
+  afterEach(() => {
+    petCommand.mockClear();
+  });
+
+  it('passes the parsed numeric limit to a send', async () => {
+    const program = buildProgram();
+    await program.parseAsync(['pet', 'send', '--max-tool-calls', '20'], { from: 'user' });
+    expect(petCommand.mock.calls[0]?.[2].maxToolCalls).toBe(20);
+  });
+
+  it('rejects the limit on eval, which uses each case’s own limit', async () => {
+    const program = buildProgram();
+    await expect(
+      program.parseAsync(['pet', 'eval', '--suite', 'workflows', '--max-tool-calls', '1'], {
+        from: 'user',
+      }),
+    ).rejects.toThrow('--max-tool-calls is only available with pet send.');
+  });
+});
+
 describe('auth login flag collection', () => {
   it('defaults to browser login and accepts a manual approval URL', async () => {
     const authModule = await import('./commands/auth.ts');

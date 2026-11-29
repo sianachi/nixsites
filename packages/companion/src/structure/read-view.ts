@@ -243,20 +243,34 @@ export async function readView(
     limit: request.pageSize,
   };
   const summariesPermitted = await canReadOpaqueWorkspaceData(ports, workspaceId, signal);
-  const [result, count] = await Promise.all([
-    ports.core.execute(workspaceQuery.runWorkspaceQuery(workspaceId, queryMatch), { signal }),
-    summariesPermitted
-      ? ports.core.execute(
-          workspaceQuery.aggregateWorkspaceQuery(workspaceId, {
-            ...match,
-            aggregate: { function: 'count' },
-          }),
-          { signal },
-        )
-      : null,
-  ]);
+  const result = await ports.core.execute(
+    workspaceQuery.runWorkspaceQuery(workspaceId, queryMatch),
+    { signal },
+  );
+  const sample = result.results.slice(0, request.pageSize);
+  const visible = await visibleRows(ports, workspaceId, sample, signal);
+  const configuredAggregates = appliesSavedRules ? view.aggregates : [];
+  const noRedactions =
+    visible.length === sample.length && visible.every((row, index) => row === sample[index]);
+  // Core's row query returns group counts from the same SQL result. When all contributors
+  // are available, use their count instead of an aggregate from a separate snapshot.
+  const complete =
+    !result.truncated &&
+    result.results.length === sample.length &&
+    noRedactions &&
+    configuredAggregates.length === 0;
+  const readOpaqueSummaries = !complete && noRedactions && summariesPermitted;
+  const count = readOpaqueSummaries
+    ? await ports.core.execute(
+        workspaceQuery.aggregateWorkspaceQuery(workspaceId, {
+          ...match,
+          aggregate: { function: 'count' },
+        }),
+        { signal },
+      )
+    : null;
   const aggregates: WorkspaceAggregate[] = [];
-  for (const aggregate of (appliesSavedRules && summariesPermitted ? view.aggregates : []).slice(
+  for (const aggregate of (readOpaqueSummaries ? configuredAggregates : []).slice(
     0,
     MAX_AGGREGATES,
   )) {
@@ -282,15 +296,8 @@ export async function readView(
   }
   if (view.aggregates.length > MAX_AGGREGATES)
     base.limits.push(`At most ${String(MAX_AGGREGATES)} configured summaries are read per call.`);
-  if (result.groups.length > request.pageSize)
-    base.limits.push(
-      'Only the first groups fit in this bounded sample. Group counts come from Core, and more groups may exist.',
-    );
   base.limits.push(
     'The sample uses Core stored-value filter semantics and query ordering. It does not reproduce type-aware UI ordering, computed columns, per-group display limits or nested outline descendants.',
-  );
-  base.limits.push(
-    'Rows, counts and configured summaries are separate Core reads; concurrent changes can make their snapshots differ.',
   );
   if (view.sorts.length > 1)
     base.limits.push('Core currently accepts one sort key; only the first saved sort key is used.');
@@ -306,13 +313,20 @@ export async function readView(
     base.limits.push(
       'This renderer does not apply saved filters or sorting. The read ignores those settings and samples direct children in Core default query order; its count describes children, not the specialized display.',
     );
-  const sample = result.results.slice(0, request.pageSize);
-  const visible = await visibleRows(ports, workspaceId, sample, signal);
   const summariesAllowed =
-    summariesPermitted && (await canReadOpaqueWorkspaceData(ports, workspaceId, signal));
+    complete ||
+    (readOpaqueSummaries && (await canReadOpaqueWorkspaceData(ports, workspaceId, signal)));
   if (!summariesAllowed)
     base.limits.push(
       'Counts, groups and summaries are unavailable because their contributing items could not be verified.',
+    );
+  if (summariesAllowed && !complete)
+    base.limits.push(
+      'Rows, counts and configured summaries are separate Core reads; concurrent changes can make their snapshots differ.',
+    );
+  if (summariesAllowed && result.groups.length > request.pageSize)
+    base.limits.push(
+      'Only the first groups fit in this bounded sample. Group counts come from Core, and more groups may exist.',
     );
   return {
     ...base,
@@ -320,9 +334,9 @@ export async function readView(
     appliedViewRules: appliesSavedRules,
     results: summariesAllowed ? visible : visible.map((row) => ({ ...row, group: null })),
     returned: visible.length,
-    totalCount: summariesAllowed ? (count?.count ?? null) : null,
+    totalCount: complete ? visible.length : summariesAllowed ? (count?.count ?? null) : null,
     truncated: result.truncated || result.results.length > visible.length,
     ...(summariesAllowed ? { groups: result.groups.slice(0, request.pageSize), aggregates } : {}),
-    hasUnboundedProvenance: true,
+    hasUnboundedProvenance: !complete,
   };
 }

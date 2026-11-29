@@ -2,11 +2,11 @@ import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { Account, ReplaceBusyError, ReplaceTargetError, STUCK_TURN_MS } from '../core/account.ts';
+import { Account, ReplaceTargetError, STUCK_TURN_MS, TurnBusyError } from '../core/account.ts';
 import type { CompanionConfig } from '../core/config.ts';
 import { conversationKey, logSafeError, stdoutLogger } from '../shared/diagnostics.ts';
 import { readBody } from '../shared/http.ts';
-import { HttpTransport } from '../server/http-transport.ts';
+import { HttpTransport, withProviderKey } from '../server/http-transport.ts';
 import { sendError, serveInline, writeProviderFailure } from '../tools/inline.ts';
 import { privatePlanToolOperations } from '../tools/plan-rpc.ts';
 import { TASK_PLAN_OPERATION } from '../tools/task-plan.ts';
@@ -77,11 +77,10 @@ export class Manager {
     removeChatGptCredentials(config.dataDir);
     this.launch =
       deps.launch ??
-      ((provider, home, apiKey, notify) =>
+      ((provider, home, _apiKey, notify) =>
         Promise.resolve(
           new HttpTransport({
             kind: provider,
-            apiKey,
             home,
             notify,
             baseUrl: deps.providerBaseUrls?.[provider as 'anthropic' | 'openrouter'],
@@ -136,7 +135,6 @@ export class Manager {
     }
     const existing = this.accounts.get(key);
     if (existing !== undefined) {
-      existing.transport.setApiKey?.(r.apiKey);
       if (existing.transport.alive?.() === false) {
         this.accounts.delete(key);
       } else {
@@ -199,6 +197,14 @@ export class Manager {
       sendError(res, 400, 'Invalid companion request');
       return;
     }
+    return withProviderKey(request.apiKey, () => this.dispatch(request, res, client.signal));
+  }
+
+  private async dispatch(
+    request: Request,
+    res: ServerResponse,
+    client: AbortSignal,
+  ): Promise<void> {
     if (privatePlanToolOperations.has(request.operation)) {
       if (
         ![
@@ -244,16 +250,16 @@ export class Manager {
         sendError(res, 400, 'Invalid companion request');
         return;
       }
-      return serveInline(runtime, res, request, client.signal);
+      return serveInline(runtime, res, request, client);
     }
     if (!validRequest(request)) {
       sendError(res, 400, 'Invalid companion request');
       return;
     }
     if (request.operation === 'watch_stream') {
-      return serveWatchStream(runtime, res, request, client.signal);
+      return serveWatchStream(runtime, res, request, client);
     }
-    const signal = AbortSignal.any([client.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+    const signal = AbortSignal.any([client, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
     let account: Account;
     try {
       account = await this.account(signal, request);
@@ -283,13 +289,12 @@ export class Manager {
         watching = true;
       }
       if (request.operation !== 'read' && request.operation !== 'watch') {
-        if (account.opBusy) {
+        locked = await account.acquireOperation(key, signal);
+        if (!locked || signal.aborted) {
           account.diag.record(key, 'warn', 'request.busy', { operation: request.operation });
           sendError(res, 409, 'Companion is busy');
           return;
         }
-        account.opBusy = true;
-        locked = true;
       }
       account.last = Date.now();
       let response;
@@ -304,7 +309,7 @@ export class Manager {
           sendError(res, 400, 'Invalid companion request');
           return;
         }
-        if (error instanceof ReplaceBusyError) {
+        if (error instanceof TurnBusyError) {
           sendError(res, 409, 'Companion is busy');
           return;
         }
@@ -314,7 +319,7 @@ export class Manager {
       res.end(`${JSON.stringify(response)}\n`);
     } finally {
       if (watching) account.releaseWatcher();
-      if (locked) account.opBusy = false;
+      if (locked) account.releaseOperation();
     }
   }
 }

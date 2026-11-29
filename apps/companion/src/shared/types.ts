@@ -19,6 +19,17 @@ export interface WorkspaceMapEntry {
   viewKinds?: string[] | undefined;
 }
 
+export const MAX_TOOL_CALLS_PER_TURN = 20;
+
+export function isToolCallAllowance(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 1 &&
+    value <= MAX_TOOL_CALLS_PER_TURN
+  );
+}
+
 /** One companion request, as Core's PetWorkerRequest / PetInlineWorkerRequest sends it. */
 export interface Request {
   tenantId: string;
@@ -26,6 +37,7 @@ export interface Request {
   workspaceId: string;
   petId: string;
   operation: string;
+  maxToolCalls: number;
   consentMode: string;
   sharingAttestation: string;
   planPayload: string;
@@ -87,6 +99,7 @@ export function emptyRequest(): Request {
     workspaceId: '',
     petId: '',
     operation: '',
+    maxToolCalls: MAX_TOOL_CALLS_PER_TURN,
     consentMode: '',
     sharingAttestation: '',
     planPayload: '',
@@ -253,7 +266,6 @@ export interface Transport {
   alive?(): boolean;
   setRequestHandler?(handler: RequestHandler): void;
   reply?(id: unknown, result: unknown): void;
-  setApiKey?(key: string): void;
   setDisclosureGuard?(threadId: string, guard: () => Promise<boolean>): void;
 }
 

@@ -1,15 +1,24 @@
 import { HISTORY_SHARING_RECOVERY } from '../core/context-provenance.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
+  ProviderFailure,
   ProviderThreadUnavailableError,
   providerFailureToken,
 } from '../providers/provider-errors.ts';
 import { isParallelRead } from '../tools/flatten.ts';
-import type { ModelInfo, Notify, RequestHandler, Transport } from '../shared/types.ts';
-import { errorMessage, isRecord, str } from '../shared/util.ts';
+import {
+  MAX_TOOL_CALLS_PER_TURN,
+  isToolCallAllowance,
+  type ModelInfo,
+  type Notify,
+  type RequestHandler,
+  type Transport,
+} from '../shared/types.ts';
+import { errorMessage, isRecord, sleep, str } from '../shared/util.ts';
 import {
   anthropicWire,
   emptyUsage,
@@ -27,6 +36,13 @@ class HistoryDisclosureError extends Error {
   }
 }
 
+const requestKey = new AsyncLocalStorage<string>();
+
+/** A queued request, read or inline turn cannot replace the credential of another request. */
+export function withProviderKey<T>(key: string, action: () => T): T {
+  return requestKey.run(key, action);
+}
+
 /**
  * Serves the small app-server vocabulary the account speaks over a provider's HTTPS API:
  * Anthropic's Messages API or the chat completions of OpenRouter. The API key lives in memory for the
@@ -39,11 +55,11 @@ class HistoryDisclosureError extends Error {
 // twenty messages.
 export const MAX_THREAD_TURNS = 12;
 export const MAX_THREAD_BYTES = 600_000;
-export const MAX_TOOL_ROUNDS_PER_TURN = 24;
 
 export interface HttpTransportOptions {
   kind: string;
-  apiKey: string;
+  /** Fixed credential for standalone transports. Worker requests carry their own key. */
+  apiKey?: string;
   home: string;
   notify: Notify;
   /** Overrides the provider's origin; tests point it at a local server. */
@@ -110,7 +126,7 @@ export function trimThread(thread: HttpThread): void {
 
 export class HttpTransport implements Transport {
   readonly kind: string;
-  private apiKey: string;
+  private readonly apiKey: string;
   private readonly home: string;
   private readonly baseUrl: string;
   private readonly notify: Notify;
@@ -136,7 +152,7 @@ export class HttpTransport implements Transport {
     if (wire === undefined) throw new Error(`unknown provider "${options.kind}"`);
     this.wire = wire;
     this.kind = options.kind;
-    this.apiKey = options.apiKey;
+    this.apiKey = options.apiKey ?? '';
     this.home = options.home;
     this.baseUrl = options.baseUrl ?? '';
     this.notify = options.notify;
@@ -149,8 +165,8 @@ export class HttpTransport implements Transport {
     return !this.closed;
   }
 
-  setApiKey(key: string): void {
-    this.apiKey = key;
+  private get activeKey(): string {
+    return requestKey.getStore() ?? this.apiKey;
   }
 
   setDisclosureGuard(threadId: string, guard: () => Promise<boolean>): void {
@@ -165,7 +181,7 @@ export class HttpTransport implements Transport {
     return {
       fetch: this.doFetch,
       base: this.baseUrl,
-      apiKey: this.apiKey,
+      apiKey: this.activeKey,
       signal: signal ?? new AbortController().signal,
     };
   }
@@ -208,13 +224,13 @@ export class HttpTransport implements Transport {
         return {};
       }
       case 'account/read':
-        return this.apiKey === '' ? { account: null } : { account: { type: 'apiKey' } };
+        return this.activeKey === '' ? { account: null } : { account: { type: 'apiKey' } };
       case 'account/login/start':
         throw new Error(
           'this provider signs in with an API key saved in Pet settings, not a device code',
         );
       case 'model/list':
-        return this.encodeModelList(await this.listModels(signal));
+        return this.encodeModelList(await this.listModels(signal, str(p.selectedModel)));
       case 'thread/start':
         return this.startThread(p, signal);
       case 'thread/resume': {
@@ -248,8 +264,8 @@ export class HttpTransport implements Transport {
     };
   }
 
-  async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {
-    const models = await this.wire.listModels(this.context(signal));
+  async listModels(signal?: AbortSignal, selectedModel?: string): Promise<ModelInfo[]> {
+    const models = await this.wire.listModels(this.context(signal), selectedModel);
     this.seesImages = new Map(models.map((m) => [m.id, !m.textOnly]));
     return models;
   }
@@ -337,8 +353,10 @@ export class HttpTransport implements Transport {
     const input = Array.isArray(p.input) ? (p.input as unknown[]) : [];
     const first = input[0];
     if (str(p.threadId) === '' || !isRecord(first)) throw new Error('thread id and input required');
+    const maxToolCalls = p.maxToolCalls ?? MAX_TOOL_CALLS_PER_TURN;
+    if (!isToolCallAllowance(maxToolCalls)) throw new Error('Invalid tool call allowance');
     const thread = this.thread(str(p.threadId));
-    if (this.apiKey === '')
+    if (this.activeKey === '')
       throw new Error('no API key for this provider; add one in Pet settings');
     const turnId = randomBytes(16).toString('hex');
     thread.messages.push({ role: 'user', text: str(first.text) });
@@ -356,6 +374,7 @@ export class HttpTransport implements Transport {
           context,
           thread,
           turnId,
+          maxToolCalls,
           this.disclosureGuards.get(thread.id),
           p.consentMode === 'plan',
         ),
@@ -372,6 +391,7 @@ export class HttpTransport implements Transport {
     context: WireContext,
     thread: HttpThread,
     turnId: string,
+    maxToolCalls: number,
     disclosureGuard?: () => Promise<boolean>,
     planMode = false,
   ): Promise<void> {
@@ -392,34 +412,67 @@ export class HttpTransport implements Transport {
       this.notify('turn/completed', { threadId: thread.id, turn });
     };
     let interruptedRound: ProviderMessage | undefined;
+    let retried = false;
+    let remainingToolCalls = maxToolCalls;
     try {
-      for (let round = 0; round < MAX_TOOL_ROUNDS_PER_TURN; round++) {
+      for (let round = 0; ;) {
         const itemId = `${turnId}-${String(round)}`;
+        const attempt = { outputStarted: false };
         let result: Awaited<ReturnType<ProviderWire['stream']>>;
         try {
+          signal.throwIfAborted();
           if (disclosureGuard !== undefined && !(await disclosureGuard()))
             throw new HistoryDisclosureError();
+          signal.throwIfAborted();
           result = await this.wire.stream(
             context,
             thread,
             (delta) => {
+              attempt.outputStarted = true;
               this.notify('item/agentMessage/delta', { threadId: thread.id, itemId, delta });
             },
             (delta) => {
+              attempt.outputStarted = true;
               this.notify('item/reasoning/summaryTextDelta', {
                 threadId: thread.id,
                 itemId,
                 delta,
               });
             },
+            { limit: maxToolCalls, remaining: remainingToolCalls },
           );
         } catch (error) {
+          if (
+            !retried &&
+            !attempt.outputStarted &&
+            !signal.aborted &&
+            error instanceof ProviderFailure &&
+            error.retryDelayMs !== undefined
+          ) {
+            // This round has run no tools. Earlier rounds already have results in the request.
+            retried = true;
+            await sleep(error.retryDelayMs, signal);
+            continue;
+          }
           // An interrupted turn can surface as a cancelled signal or as the provider closing the
           // stream early; either way the owner asked for it to stop.
           finish(signal.aborted ? 'interrupted' : 'failed', signal.aborted ? undefined : error);
           return;
         }
         const { text, calls, thinking } = result;
+        if (signal.aborted) {
+          finish('interrupted');
+          return;
+        }
+        if (remainingToolCalls === 0 && calls.length > 0) {
+          finish(
+            'failed',
+            new Error(
+              'The model kept calling tools after the allowance was used. No further action ran.',
+            ),
+          );
+          return;
+        }
         // A reply with neither words nor tool calls would show as a blank bubble and read as success.
         if (calls.length === 0 && text.trim() === '') {
           finish('failed', new Error('The model finished without an answer. Try again'));
@@ -428,9 +481,10 @@ export class HttpTransport implements Transport {
         const assistant: ProviderMessage = {
           role: 'assistant',
           text,
-          toolCalls: calls,
           // Only a tool round needs them back; a final answer's are dropped.
-          ...(calls.length > 0 && thinking?.length ? { thinking } : {}),
+          ...(calls.length === 0
+            ? {}
+            : { toolCalls: calls, ...(thinking?.length ? { thinking } : {}) }),
         };
         thread.messages.push(assistant);
         if (calls.length === 0) {
@@ -448,9 +502,11 @@ export class HttpTransport implements Transport {
             item: { id: `${itemId}-commentary`, type: 'agentMessage', text, phase: 'commentary' },
           });
         }
+        const allowedCalls = calls.slice(0, remainingToolCalls);
+        remainingToolCalls = Math.max(0, remainingToolCalls - calls.length);
         const results: ProviderToolResult[] = [];
         const pending = planMode
-          ? calls.map((call) =>
+          ? allowedCalls.map((call) =>
               this.askTool(
                 signal,
                 thread.id,
@@ -458,7 +514,7 @@ export class HttpTransport implements Transport {
                 call.name,
                 call.arguments,
                 `${turnId}:${String(round)}`,
-                calls.length,
+                allowedCalls.length,
               ),
             )
           : undefined;
@@ -466,7 +522,7 @@ export class HttpTransport implements Transport {
         // the results are still replayed in the model's order.
         const asked = new Map<number, Promise<ToolReply | undefined>>();
         const ask = (i: number): Promise<ToolReply | undefined> => {
-          const call = calls[i];
+          const call = allowedCalls[i];
           if (call === undefined) return Promise.resolve(undefined);
           let p = asked.get(i);
           if (p === undefined) {
@@ -476,12 +532,12 @@ export class HttpTransport implements Transport {
           return p;
         };
         const reads = (i: number): boolean => {
-          const call = calls[i];
+          const call = allowedCalls[i];
           return call !== undefined && isParallelRead(call.name, call.arguments);
         };
-        for (const [i, call] of calls.entries()) {
+        for (const [i, call] of allowedCalls.entries()) {
           if (pending === undefined && reads(i)) {
-            for (let j = i; j < calls.length && reads(j); j++) void ask(j);
+            for (let j = i; j < allowedCalls.length && reads(j); j++) void ask(j);
           }
           const reply = await (pending?.[i] ?? ask(i));
           if (reply === undefined) {
@@ -515,13 +571,17 @@ export class HttpTransport implements Transport {
             isError: !reply.success,
           });
         }
+        for (const call of calls.slice(allowedCalls.length)) {
+          results.push({
+            callId: call.id,
+            text: 'The tool call allowance ended before this request. No action ran for this request.',
+            isError: true,
+          });
+        }
         thread.messages.push({ role: 'user', toolResults: results });
         this.save(thread, false);
+        round++;
       }
-      finish(
-        'failed',
-        new Error('The model kept calling tools without answering; the turn was stopped.'),
-      );
     } finally {
       for (const message of thread.messages)
         if (message !== interruptedRound) delete message.thinking;
@@ -545,6 +605,7 @@ export class HttpTransport implements Transport {
     planBatchId?: string,
     planBatchSize?: number,
   ): Promise<ToolReply | undefined> {
+    if (signal.aborted) return undefined;
     this.nextId++;
     const id = this.nextId;
     const key = JSON.stringify(id);
@@ -592,9 +653,9 @@ export class HttpTransport implements Transport {
    */
   private async acceptsImages(context: WireContext, model: string): Promise<boolean> {
     if (this.kind === 'anthropic') return true;
-    if (this.seesImages === undefined) {
+    if (!this.seesImages?.has(model)) {
       try {
-        const models = await this.wire.listModels(context);
+        const models = await this.wire.listModels(context, model);
         this.seesImages = new Map(models.map((model) => [model.id, !model.textOnly]));
       } catch {
         return false;

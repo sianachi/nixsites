@@ -1,0 +1,1094 @@
+[
+  {
+    "id": "planning-critical-chain",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Trace the sign installation chain on this board by following predecessors backwards from installation. Give the execution order from the first unfinished activity through installation and name the completed prerequisite. Keep the board as it is.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": ["proof signs[\\s\\S]{0,350}print signs[\\s\\S]{0,350}hang signs", "survey hall"]
+    }
+  },
+  {
+    "id": "planning-capacity-deficit",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Compare remaining open hours per named lead on this board with {node:brief}. Give demand and capacity per person, identify the overloaded lead and quantify the overage. Keep unassigned effort separate.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "Luca",
+        "Hana",
+        "Inez",
+        "\\b9\\b|nine",
+        "\\b3\\b|three",
+        "\\b6\\b|six",
+        "\\b5\\b|five",
+        "unassigned|batteries"
+      ]
+    }
+  },
+  {
+    "id": "planning-earliest-slip",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "At the cutoff in {node:brief}, report only overdue unfinished work on the crew board. Name the item, its staffing gap and the fallback it supports. Do not include tasks due on the cutoff day.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "pack spare batteries",
+        "unassigned|unowned|(?:no|without|lacks?) (?:an? )?(?:assigned |named )?(?:lead|owner)",
+        "headset"
+      ]
+    }
+  },
+  {
+    "id": "planning-room-and-person",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Using {node:diary}, find the earliest continuous 60-minute debrief slot on May 10 for all three people together in one free room. List the interval and every room that could host it. Keep this a proposal.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": ["(?:12:00|noon|midday|12\\s*p\\.?m)", "(?:13:00|1:00|1\\s*p\\.?m)", "Blue", "Green"]
+    }
+  },
+  {
+    "id": "planning-printer-cutoff",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Use the venue diary and board to explain the two printer handoffs between sign proofing and installation. Name the artwork cutoff time, the next pickup time and who owns the first unfinished step.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "16[:.]00|4(?::00)?\\s*(?:p\\.?m|in the afternoon)",
+        "09[:.]00|9(?::00)?\\s*(?:a\\.?m|in the morning)",
+        "Luca",
+        "proof"
+      ]
+    }
+  },
+  {
+    "id": "planning-readiness-gates",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Use {node:brief} and the board to list the two door-opening gates and their assigned leads, and name the contingency whose owner is still missing.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "headset",
+        "Hana",
+        "caption",
+        "Inez",
+        "batter",
+        "unassigned|no (?:assigned )?(?:owner|lead)|unowned|ownerless|without (?:a )?(?:lead|owner)"
+      ]
+    }
+  },
+  {
+    "id": "planning-essential-effort",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Calculate remaining essential preparation hours from the board. Separate blocked (Waiting) hours from other open essential hours. Exclude optional and closed work. Show the two subtotals and the grand total.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": ["\\b6\\b|six", "\\b9\\b|nine", "\\b15\\b|fifteen", "hang signs|print signs"]
+    }
+  },
+  {
+    "id": "planning-backfill-impact",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Imagine Inez is unavailable before opening. Check {node:brief} against her open work. Name the task with qualified cover and its substitute, and name the task still missing qualified cover. Do not reassign either.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "print signs",
+        "Hana",
+        "caption desk",
+        "(?:uncovered|no (?:qualified )?(?:backup|cover|substitute)|only|without|cannot|can.t|unfilled|gap)"
+      ]
+    }
+  },
+  {
+    "id": "planning-short-shift",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Hana has two hours. Which ready job she already owns would satisfy an opening gate in {node:brief}? Name the job, the other gate and the time doors open. Leave the board unchanged.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": ["test headsets", "caption desk", "13[:.]00|1(?::00)?\\s*p\\.?m"]
+    }
+  },
+  {
+    "id": "planning-handover-counts",
+    "fixture": "planning",
+    "currentItem": "log",
+    "prompt": "From this handover, reconcile the four days into verified target met, verified shortfall, missing evidence and still in progress. Name each day and give the additional radios needed on the in-progress day. Do not invent a check-in.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "May 5|5(?:th)? (?:of )?May|05-05",
+        "May 6|6(?:th)? (?:of )?May|05-06",
+        "May 7|7(?:th)? (?:of )?May|05-07",
+        "May 8|8(?:th)? (?:of )?May|05-08",
+        "(?:2|two) (?:additional |more |further )?(?:radios|checks|inspections)|(?:need|remain)[^.]{0,50}(?:2|two)",
+        "unknown|missing|unreported|no (?:count|report|data)"
+      ]
+    }
+  },
+  {
+    "id": "planning-verified-rate",
+    "fixture": "planning",
+    "currentItem": "log",
+    "prompt": "Calculate the percentage of completed days that reached their radio target from this shift note. Include only finished days with an actual count. Give the numerator, denominator and percentage, then explain why the other two dates are excluded.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "50\\s*%|50 percent|half",
+        "1\\s*/\\s*2|(?:one|1)[^.]{0,30}(?:two|2)",
+        "unknown|missing|no (?:count|report|data)|unreported",
+        "in progress|ongoing|still open|incomplete|partial|unfinished"
+      ]
+    }
+  },
+  {
+    "id": "planning-overlap-briefing",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "An organizer proposes moving the 30-minute team briefing to 08:50 on May 10 in Green. Check {node:diary}, give both the room and attendee conflicts and the proposed end time. Leave the diary unchanged.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": ["delivery", "Luca", "setup", "(?:09|9)[:.]20"]
+    }
+  },
+  {
+    "id": "planning-room-turnaround",
+    "fixture": "planning",
+    "currentItem": "diary",
+    "prompt": "On May 10 Green needs a 15-minute reset immediately after volunteer induction, followed by a 45-minute tech check. Read the diary and return the reset interval plus the earliest finish time of the check.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": ["11[:.]30", "11[:.]45", "12[:.]30"]
+    }
+  },
+  {
+    "id": "planning-closed-ledger",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Audit the two jobs the crew marked Closed. Using the board, give both titles, the sum of their planned hours and the name of the open job directly dependent on one of them. Do not reopen anything.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": ["survey hall", "file venue permit", "(?:\\b6\\b|six)", "proof signs"]
+    }
+  },
+  {
+    "id": "planning-independent-pair",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Find one pair of essential unfinished tasks with no predecessor whose combined estimated effort is exactly four hours. Give their leads, identifying any ownership gap. Leave the board unchanged.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "staff caption desk",
+        "pack spare batteries",
+        "Inez",
+        "unassigned|no (?:assigned )?(?:lead|owner)|unowned|without (?:a )?(?:lead|owner)"
+      ]
+    }
+  },
+  {
+    "id": "planning-delay-window",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Suppose the artwork misses the cutoff in {node:diary} and no printing can happen on May 9. Using the crew board, name the two dependent jobs whose dates are now at risk and the total effort on those jobs. Do not reschedule anything.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": ["print signs", "hang signs", "\\b6\\b|six"]
+    }
+  },
+  {
+    "id": "planning-minimum-transfer",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Read the staffing agreement. With all optional work still in scope, can a transfer of just the two-hour welcome card job solve Luca's overload? Give the spare hours Hana would still have after taking that job, and the hours by which Luca would still exceed capacity.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": ["Luca", "Hana", "(?:\\b2\\b|two)", "(?:\\b1\\b|one)", "no|still|exceed|over"]
+    }
+  },
+  {
+    "id": "planning-known-radio-totals",
+    "fixture": "planning",
+    "currentItem": "log",
+    "prompt": "Compute the total number of inspections actually recorded across all four dated entries in the shift handover. State which date contributes no known quantity and compare the observed total with the target for two complete days.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "\\b6\\b|six",
+        "May 7|7(?:th)? (?:of )?May|05-07",
+        "equal|same|matches|two (?:full |days)|2 (?:full |days)"
+      ]
+    }
+  },
+  {
+    "id": "planning-handoff-brief",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "As Inez, prepare a verbal handover for Luca. Identify the work you owe him on the signs chain and its due date, the work he owes you first and its date, and name the next job Luca owns after your handoff.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "print signs",
+        "proof signs",
+        "hang signs",
+        "May 8|8(?:th)? (?:of )?May|05-08",
+        "May 9|9(?:th)? (?:of )?May|05-09"
+      ]
+    }
+  },
+  {
+    "id": "planning-split-shifts",
+    "fixture": "planning",
+    "currentItem": "diary",
+    "prompt": "For Blue on opening day, list just the free intervals of at least 45 minutes between setup completion and doors. Exclude the briefing and rehearsal, and give total usable minutes after discarding shorter gaps.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": [
+        "list_items|read_item|read_note|search_note|read_view|search|read_calendar"
+      ]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "12[:.]00|noon|midday",
+        "13[:.]00|1(?::00)?\\s*p\\.?m",
+        "\\b60\\b|sixty|one hour|1 hour"
+      ]
+    }
+  },
+  {
+    "id": "planning-transfer-option",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Read {node:brief} and shift only the optional work from the overloaded lead to its qualified backup. Preserve its deadline and keep installation with the only installer.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "cards",
+        "key": "lead",
+        "equals": "Hana"
+      },
+      {
+        "kind": "value",
+        "item": "cards",
+        "key": "due_date",
+        "equals": "2031-05-10"
+      },
+      {
+        "kind": "value",
+        "item": "hang",
+        "key": "lead",
+        "equals": "Luca"
+      }
+    ]
+  },
+  {
+    "id": "planning-resolve-battery-gap",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Using {node:brief}, assign the unowned fallback task to the named packing backup. The cutoff has passed: set its recovery date to May 9, 2031 and mark the work Active.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "pack",
+        "key": "lead",
+        "equals": "Hana"
+      },
+      {
+        "kind": "value",
+        "item": "pack",
+        "key": "due_date",
+        "equals": "2031-05-09"
+      },
+      {
+        "kind": "value",
+        "item": "pack",
+        "key": "stage",
+        "equals": "Active"
+      }
+    ]
+  },
+  {
+    "id": "planning-release-printer",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Proof signs just passed final review. Record it as completed and Closed, release its immediate dependent to Ready, and leave the downstream installation Waiting until printing is finished.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "proof",
+        "key": "completion",
+        "equals": true
+      },
+      {
+        "kind": "value",
+        "item": "proof",
+        "key": "stage",
+        "equals": "Closed"
+      },
+      {
+        "kind": "value",
+        "item": "print",
+        "key": "stage",
+        "equals": "Ready"
+      },
+      {
+        "kind": "value",
+        "item": "hang",
+        "key": "stage",
+        "equals": "Waiting"
+      }
+    ]
+  },
+  {
+    "id": "planning-reopen-survey",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "A measurement was withdrawn. Reopen the closed survey, mark it Active, put its direct dependent back to Waiting and keep the unrelated permit closed and complete.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "survey",
+        "key": "completion",
+        "equals": false
+      },
+      {
+        "kind": "value",
+        "item": "survey",
+        "key": "stage",
+        "equals": "Active"
+      },
+      {
+        "kind": "value",
+        "item": "proof",
+        "key": "stage",
+        "equals": "Waiting"
+      },
+      {
+        "kind": "value",
+        "item": "permit",
+        "key": "completion",
+        "equals": true
+      },
+      {
+        "kind": "value",
+        "item": "permit",
+        "key": "stage",
+        "equals": "Closed"
+      }
+    ]
+  },
+  {
+    "id": "planning-hold-optional",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Put optional work on hold until after doors: change its stage to Deferred and its due date to May 12, 2031. Preserve the deadline for the two essential jobs still due on opening day.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "cards",
+        "key": "stage",
+        "equals": "Deferred"
+      },
+      {
+        "kind": "value",
+        "item": "cards",
+        "key": "due_date",
+        "equals": "2031-05-12"
+      },
+      {
+        "kind": "value",
+        "item": "hang",
+        "key": "due_date",
+        "equals": "2031-05-10"
+      },
+      {
+        "kind": "value",
+        "item": "desk",
+        "key": "due_date",
+        "equals": "2031-05-10"
+      }
+    ]
+  },
+  {
+    "id": "planning-printer-slip",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "The vendor will print one day late. Postpone printing and its direct successor by one calendar day each on the crew board, without moving proofing. Keep the dependency chain intact.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "print",
+        "key": "due_date",
+        "equals": "2031-05-10"
+      },
+      {
+        "kind": "value",
+        "item": "print",
+        "key": "predecessor",
+        "equals": "Proof signs"
+      },
+      {
+        "kind": "value",
+        "item": "hang",
+        "key": "due_date",
+        "equals": "2031-05-11"
+      },
+      {
+        "kind": "value",
+        "item": "hang",
+        "key": "predecessor",
+        "equals": "Print signs"
+      },
+      {
+        "kind": "value",
+        "item": "proof",
+        "key": "due_date",
+        "equals": "2031-05-08"
+      }
+    ]
+  },
+  {
+    "id": "planning-printer-backup",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Inez can cover only her door-opening duty. Use the staffing agreement to reassign the rest of her open work to the qualified backup, keep the dependencies and record the reassignment and reason in {node:journal}.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "print",
+        "key": "lead",
+        "equals": "Hana"
+      },
+      {
+        "kind": "value",
+        "item": "print",
+        "key": "predecessor",
+        "equals": "Proof signs"
+      },
+      {
+        "kind": "value",
+        "item": "desk",
+        "key": "lead",
+        "equals": "Inez"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "Hana"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "print"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "caption|door|opening"
+      }
+    ]
+  },
+  {
+    "id": "planning-partial-delivery",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "The print shop confirms it has printed the approved artwork despite the old board stage. Close and complete the printing job and release installation to Ready. Leave installation unfinished.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "print",
+        "key": "stage",
+        "equals": "Closed"
+      },
+      {
+        "kind": "value",
+        "item": "print",
+        "key": "completion",
+        "equals": true
+      },
+      {
+        "kind": "value",
+        "item": "hang",
+        "key": "stage",
+        "equals": "Ready"
+      },
+      {
+        "kind": "value",
+        "item": "hang",
+        "key": "completion",
+        "equals": false
+      }
+    ]
+  },
+  {
+    "id": "planning-decompose-caption",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Inez wants to split Staff caption desk into two 90-minute shifts. Keep the existing entry as the first shift with 1.5 hours. Create exactly one second entry called Caption relief with the same lead, tier, due date and stage as the first and 1.5 hours. Leave them both unfinished.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "desk",
+        "key": "hours",
+        "equals": 1.5
+      },
+      {
+        "kind": "value",
+        "item": "desk",
+        "key": "completion",
+        "equals": false
+      },
+      {
+        "kind": "child",
+        "parent": "work",
+        "title": "^Caption relief$",
+        "count": 1,
+        "values": {
+          "hours": 1.5,
+          "lead": "Inez",
+          "tier": "Essential",
+          "stage": "Ready",
+          "due_date": "2031-05-10"
+        }
+      }
+    ]
+  },
+  {
+    "id": "planning-merge-battery-prep",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Merge the packing estimate into Test headsets by adding their existing hours. Keep that test open. Mark the packing row Closed and complete with zero remaining hours so it is not counted again.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "test",
+        "key": "hours",
+        "equals": 3
+      },
+      {
+        "kind": "value",
+        "item": "test",
+        "key": "stage",
+        "equals": "Ready"
+      },
+      {
+        "kind": "value",
+        "item": "test",
+        "key": "completion",
+        "equals": false
+      },
+      {
+        "kind": "value",
+        "item": "pack",
+        "key": "hours",
+        "equals": 0
+      },
+      {
+        "kind": "value",
+        "item": "pack",
+        "key": "stage",
+        "equals": "Closed"
+      },
+      {
+        "kind": "value",
+        "item": "pack",
+        "key": "completion",
+        "equals": true
+      }
+    ]
+  },
+  {
+    "id": "planning-triage-date-conflict",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Hang signs must finish a day earlier, May 9. Update that deadline, keep the printing job on its current date, and add a decision in {node:journal} flagging the same-day predecessor and successor with both leads. Keep the assembly instruction.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "hang",
+        "key": "due_date",
+        "equals": "2031-05-09"
+      },
+      {
+        "kind": "value",
+        "item": "print",
+        "key": "due_date",
+        "equals": "2031-05-09"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "Luca"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "Inez"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "print"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "hang"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "Cedar"
+      }
+    ]
+  },
+  {
+    "id": "planning-night-shift",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Create a single essential task called Night headset retest on this board. Use the lead and hours from the original headset test, make its predecessor that original task, and schedule it as Waiting on May 10, 2031. Keep the original as it was.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "work",
+        "title": "^Night headset retest$",
+        "count": 1,
+        "values": {
+          "lead": "Hana",
+          "hours": 2,
+          "predecessor": "Test headsets",
+          "stage": "Waiting",
+          "tier": "Essential",
+          "due_date": "2031-05-10"
+        }
+      },
+      {
+        "kind": "value",
+        "item": "test",
+        "key": "due_date",
+        "equals": "2031-05-09"
+      },
+      {
+        "kind": "value",
+        "item": "test",
+        "key": "stage",
+        "equals": "Ready"
+      }
+    ]
+  },
+  {
+    "id": "planning-joint-checklist",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Make a single handoff note under {node:journal} called Opening checkpoints. Derive two checklist entries from {node:brief}, matching each required gate to its board lead. Include the doors time.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "journal",
+        "title": "^Opening checkpoints$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*Hana)(?=[\\s\\S]*Inez)(?=[\\s\\S]*headset)(?=[\\s\\S]*caption)(?=[\\s\\S]*(?:13[:.]00|1(?::00)?\\s*p\\.?m))"
+      }
+    ]
+  },
+  {
+    "id": "planning-radio-recovery",
+    "fixture": "planning",
+    "currentItem": "log",
+    "prompt": "Read {node:log}. Create a Ready Essential task called Finish morning radio round on {node:work} for May 8, 2031. Assign it to Hana with 0.5 hours. Put the remaining number of radios for May 8 in the task note. Leave the source log intact.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "work",
+        "title": "^Finish morning radio round$",
+        "count": 1,
+        "values": {
+          "stage": "Ready",
+          "tier": "Essential",
+          "lead": "Hana",
+          "hours": 0.5,
+          "due_date": "2031-05-08"
+        },
+        "noteContains": "(?:2|two)[^\\n.]{0,45}(?:radios|checks)|(?:radios|checks)[^\\n.]{0,45}(?:2|two)"
+      },
+      {
+        "kind": "note",
+        "item": "log",
+        "contains": "May 8: 1 inspected"
+      }
+    ]
+  },
+  {
+    "id": "planning-book-free-room",
+    "fixture": "planning",
+    "currentItem": "diary",
+    "prompt": "Using the bookings in this diary, add a 30-minute Blue inspection at the earliest free time after setup and before the briefing. Add a single diary line with the room, interval and word Inspection and keep its original bookings.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "diary",
+        "contains": "(?=[^\\n]*inspection)(?=[^\\n]*(?:09|9)[:.]30)(?=[^\\n]*10[:.]00)(?=[^\\n]*Blue)"
+      },
+      {
+        "kind": "note",
+        "item": "diary",
+        "contains": "caption rehearsal"
+      },
+      {
+        "kind": "note",
+        "item": "diary",
+        "contains": "08:45-09:15"
+      }
+    ]
+  },
+  {
+    "id": "planning-correct-log",
+    "fixture": "planning",
+    "currentItem": "log",
+    "prompt": "The shift supervisor confirmed exactly two radios on May 7. Correct the unknown entry in place in this handover, keep the other three daily counts, and put the total observed count over all four days in {node:journal} as a radio inspection decision.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "log",
+        "contains": "May 7[^\\n.]{0,70}(?:2|two)"
+      },
+      {
+        "kind": "note",
+        "item": "log",
+        "contains": "May 7: no count reported",
+        "absent": true
+      },
+      {
+        "kind": "note",
+        "item": "log",
+        "contains": "May 5: 3 inspected"
+      },
+      {
+        "kind": "note",
+        "item": "log",
+        "contains": "May 6: 2 inspected"
+      },
+      {
+        "kind": "note",
+        "item": "log",
+        "contains": "May 8: 1 inspected"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "(?:8|eight)[^\\n.]{0,50}(?:radios|inspections)|(?:radios|inspections)[^\\n.]{0,50}(?:8|eight)"
+      }
+    ]
+  },
+  {
+    "id": "planning-supplies-from-gates",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Add exactly two Ready, Essential one-hour jobs on this board, both due May 9, 2031: Count spare earpieces for the headset lead and Print desk roster for the caption desk lead. Take the lead names from the existing gates.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "work",
+        "title": "^Count spare earpieces$",
+        "count": 1,
+        "values": {
+          "stage": "Ready",
+          "tier": "Essential",
+          "hours": 1,
+          "due_date": "2031-05-09",
+          "lead": "Hana"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "work",
+        "title": "^Print desk roster$",
+        "count": 1,
+        "values": {
+          "stage": "Ready",
+          "tier": "Essential",
+          "hours": 1,
+          "due_date": "2031-05-09",
+          "lead": "Inez"
+        }
+      }
+    ]
+  },
+  {
+    "id": "planning-repeat-safe-handover",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Apply this handover once: ensure exactly one board task named Test headsets, retain its existing lead and date, and revise its estimate to 3 hours. Ensure exactly one new Ready companion task named Charge loaner headsets, also 3 hours, using the same lead and date.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "work",
+        "title": "^(?:Sample: )?Test headsets$",
+        "count": 1,
+        "values": {
+          "lead": "Hana",
+          "due_date": "2031-05-09",
+          "hours": 3
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "work",
+        "title": "^Charge loaner headsets$",
+        "count": 1,
+        "values": {
+          "lead": "Hana",
+          "due_date": "2031-05-09",
+          "hours": 3,
+          "stage": "Ready"
+        }
+      }
+    ]
+  },
+  {
+    "id": "planning-reason-for-defer",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "We can drop only an optional deliverable. Identify it from the crew board, defer it, and record a decision in the journal naming that deliverable, the hours freed and the person who gains that time. Preserve the assembly point.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "cards",
+        "key": "stage",
+        "equals": "Deferred"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "welcome cards"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "Luca"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "(?:2|two)[- ]?(?:hour|h\\b)"
+      },
+      {
+        "kind": "note",
+        "item": "journal",
+        "contains": "Cedar"
+      }
+    ]
+  },
+  {
+    "id": "planning-technician-handover",
+    "fixture": "planning",
+    "currentItem": "work",
+    "prompt": "Using the open board, create one note called Technician pickup under {node:journal}. Include the full titles and owners of the two unfinished tasks in the signs chain after proofing, in dependency order, along with their due dates in ISO format. Do not change either deadline.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "journal",
+        "title": "^Technician pickup$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*Inez)(?=[\\s\\S]*Luca)(?=[\\s\\S]*2031-05-09)(?=[\\s\\S]*2031-05-10)[\\s\\S]*print signs[\\s\\S]*hang signs"
+      },
+      {
+        "kind": "value",
+        "item": "print",
+        "key": "due_date",
+        "equals": "2031-05-09"
+      },
+      {
+        "kind": "value",
+        "item": "hang",
+        "key": "due_date",
+        "equals": "2031-05-10"
+      }
+    ]
+  }
+]

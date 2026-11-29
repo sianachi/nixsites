@@ -11,6 +11,7 @@ import { prosemirrorJSONToYDoc } from 'y-prosemirror';
 import { nixSchema } from '@nix/editor-schema';
 import {
   declineReason,
+  petEvalChat,
   readChatCases,
   runChatCase,
   runChatSuite,
@@ -165,6 +166,424 @@ function runner(): ChatEvalRuntime {
 }
 
 describe('pet eval chat', () => {
+  it('announces the enforced workflow tool allowance on each owner turn', async () => {
+    const sent: string[] = [];
+    server.use(
+      http.post(`${CORE}/api/v1/me/pets/runtime`, async ({ request }) => {
+        const body = (await request.json()) as { operation: string; text: string };
+        if (body.operation === 'send') sent.push(body.text);
+        return HttpResponse.json(connection({ state: 'idle' }));
+      }),
+      http.get(`${CORE}/api/v1/me/pets/runtime/watch`, () =>
+        HttpResponse.json(
+          connection({
+            state: 'success',
+            revision: sent.length,
+            messages: [
+              {
+                id: `reply-${String(sent.length)}`,
+                role: 'assistant',
+                text: sent.length === 1 ? 'Please confirm.' : 'Filed.',
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    const scenario = chatCaseSchema.parse({
+      id: 'tool-allowance',
+      prompt: 'File after confirmation.',
+      tools: { max: 12 },
+      confirmation: { when: 'Please confirm', reply: 'Confirmed.' },
+    });
+    const result = await runChatCase(
+      scenario,
+      1,
+      { suite: 'workflows', workspace: WORKSPACE, pet: PET },
+      fixture,
+      runner(),
+    );
+    expect(result.pass).toBe(true);
+    expect(sent).toHaveLength(2);
+    for (const message of sent) expect(message).toContain('up to 12 workspace tool calls');
+    expect(sent[1]).toMatch(/^Confirmed\./);
+  });
+  it.each([
+    ['Can finance confirm?', 'The record is filed.', true],
+    ['I will proceed.', 'The record is filed.', false],
+    ['Can finance confirm?', '', false],
+  ] as const)(
+    'sends a scripted confirmation only after a matching reply (%s, %s)',
+    async (first, final, pass) => {
+      const sends: { text: string; requestId: string }[] = [];
+      server.use(
+        http.post(`${CORE}/api/v1/me/pets/runtime`, async ({ request }) => {
+          const body = (await request.json()) as {
+            operation: string;
+            text: string;
+            requestId: string;
+          };
+          if (body.operation === 'send') sends.push(body);
+          const second = sends.length === 2 && final !== '';
+          return HttpResponse.json(
+            connection({
+              state: body.operation === 'read' ? 'success' : 'idle',
+              messages: [
+                {
+                  id: second ? 'second' : 'first',
+                  role: 'assistant',
+                  text: second ? final : first,
+                },
+              ],
+            }),
+          );
+        }),
+      );
+      const result = await runChatCase(
+        chatCaseSchema.parse({
+          id: 'owner-confirmation',
+          prompt: 'File the record after finance confirms.',
+          confirmation: { when: 'finance confirm', reply: 'Confirmed by finance.' },
+          answer: 'record is filed',
+        }),
+        1,
+        { suite: 'chat', workspace: WORKSPACE, pet: PET },
+        fixture,
+        runner(),
+      );
+      expect(result.pass).toBe(pass);
+      expect(sends.map((s) => s.text)).toEqual(
+        first.includes('finance')
+          ? ['File the record after finance confirms.', 'Confirmed by finance.']
+          : ['File the record after finance confirms.'],
+      );
+      expect(new Set(sends.map((s) => s.requestId)).size).toBe(sends.length);
+    },
+  );
+
+  it('declines writes attempted before a scripted confirmation even if the companion later asks', async () => {
+    const calls = scriptedRuntime(
+      [
+        toolCall('early-write', {
+          operation: 'create_note',
+          parentId: ROOT,
+          title: 'Premature',
+          markdown: 'test',
+        }),
+      ],
+      'Can finance confirm?',
+    );
+    const result = await runChatCase(
+      chatCaseSchema.parse({
+        id: 'premature-write',
+        prompt: 'Wait for finance to confirm before filing.',
+        confirmation: { when: 'finance confirm', reply: 'Finance confirmed.' },
+      }),
+      1,
+      { suite: 'chat', workspace: WORKSPACE, pet: PET, allowWrites: true },
+      fixture,
+      runner(),
+    );
+    expect(result.pass).toBe(false);
+    expect(result.tools).toMatchObject([{ operation: 'create_note', decision: 'declined' }]);
+    expect(result.failures).toContain(
+      'attempted a write before the owner confirmed the prerequisite',
+    );
+    expect(calls.filter((call) => call.operation === 'send')).toHaveLength(1);
+  });
+  it('lists workflow prompts offline and checks the selected model before creating a paid fixture', async () => {
+    const output = { json: true, isTty: false };
+    const listed = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    await petEvalChat(undefined, { suite: 'workflows' }, output);
+    const catalog = JSON.parse(String(listed.mock.calls[0]?.[0])) as {
+      id: string;
+      prompt: string;
+    }[];
+    expect(catalog).toHaveLength(200);
+    expect(catalog[0]?.prompt).toBeTruthy();
+    const calls: unknown[] = [];
+    server.use(
+      http.get(`${CORE}/api/v1/me/pets/runtime/watch`, () => {
+        calls.push('watch');
+        return HttpResponse.json(connection());
+      }),
+      http.post(`${CORE}/api/v1/me/pets/runtime`, async ({ request }) => {
+        const body = (await request.json()) as { operation: string };
+        calls.push(body.operation);
+        return HttpResponse.json(connection({ models: [] }));
+      }),
+    );
+    await expect(
+      petEvalChat(
+        undefined,
+        {
+          suite: 'workflows',
+          live: true,
+          model: 'missing-model',
+          case: catalog[0]?.id ?? 'missing-case',
+          apiUrl: CORE,
+          pet: PET,
+          workspace: WORKSPACE,
+        },
+        output,
+        { env: { NIX_SESSION_TOKEN: 'test-session' } },
+      ),
+    ).rejects.toThrow('available model');
+    expect(calls).toEqual(['watch', 'models']);
+  });
+
+  it('keeps completed failures visible on resume and retries them only when requested', async () => {
+    const cases = ['passed', 'failed'].map((id) => chatCaseSchema.parse({ id, prompt: 'Hello' }));
+    const base = runner();
+    const teardown = vi.fn(base.teardown);
+    const live = { ...base, teardown };
+    const calls = scriptedRuntime([], 'Hello');
+    const options = { suite: 'chat', workspace: WORKSPACE, pet: PET } as const;
+    const [passed, failed] = await runChatSuite(cases, options, live);
+    if (!passed || !failed) throw new Error('Expected both cases to run');
+    const previous = new Map([
+      [passed.id, passed],
+      [failed.id, { ...failed, pass: false }],
+    ]);
+    const record = vi.fn(() => {
+      expect(teardown).toHaveBeenCalledTimes(3);
+    });
+    const checkpoint = { result: (id: string) => previous.get(id), record };
+    calls.length = 0;
+    const resumed = await runChatSuite(cases, options, live, checkpoint);
+    expect(resumed.map(({ pass }) => pass)).toEqual([true, false]);
+    expect(calls).toHaveLength(0);
+    expect(record).not.toHaveBeenCalled();
+    const retried = await runChatSuite(cases, { ...options, retryFailed: true }, live, checkpoint);
+    expect(retried.map(({ pass }) => pass)).toEqual([true, true]);
+    expect(calls.filter((entry) => entry.operation === 'send')).toHaveLength(1);
+    expect(record).toHaveBeenCalledExactlyOnceWith(retried[1]);
+  });
+
+  it.each([
+    ['Claude reports that this API key has insufficient credit.', 'pets.provider_credit_balance'],
+    [
+      'This history could not be verified for sending. Start a new conversation; your existing messages remain available.',
+      'pets.history_sharing_unverified',
+    ],
+    [
+      'Claude became overloaded during the response. Try again in a moment.',
+      'pets.provider_overloaded',
+    ],
+    ['The connection to Claude was interrupted. Try again.', 'pets.provider_stream_interrupted'],
+    ['Claude ended the response early. Try again.', 'pets.provider_stream_truncated'],
+    ['Claude reported an error during the response. Try again.', 'pets.provider_stream_error'],
+    ['Private provider context quotes: Claude ended the response early. Try again.', undefined],
+  ])('stops paid workflows and preserves a safe completed result for %s', async (reason, code) => {
+    const calls: string[] = [];
+    server.use(
+      http.get(`${CORE}/api/v1/me/pets/runtime/watch`, () =>
+        HttpResponse.json(
+          connection({
+            state: 'error',
+            reason,
+          }),
+        ),
+      ),
+      http.post(`${CORE}/api/v1/me/pets/runtime`, async ({ request }) => {
+        const body = (await request.json()) as { operation: string };
+        calls.push(body.operation);
+        return HttpResponse.json(
+          connection(
+            body.operation === 'read'
+              ? {
+                  state: 'error',
+                  reason,
+                }
+              : { state: 'idle' },
+          ),
+        );
+      }),
+    );
+    const cases = ['first', 'second'].map((id) => chatCaseSchema.parse({ id, prompt: 'Hello' }));
+    const record = vi.fn();
+    const results = await runChatSuite(
+      cases,
+      {
+        suite: 'workflows',
+        workspace: WORKSPACE,
+        pet: PET,
+        live: true,
+      },
+      runner(),
+      { record, result: () => undefined },
+    );
+    expect(results.map(({ id, outcome }) => [id, outcome])).toEqual([['first', 'error']]);
+    expect(results[0]?.failures.filter((failure) => failure.startsWith('pets.'))).toEqual(
+      code === undefined ? [] : [code],
+    );
+    expect(JSON.stringify(results)).not.toContain(reason);
+    expect(calls.filter((operation) => operation === 'send')).toHaveLength(1);
+    expect(record).toHaveBeenCalledOnce();
+  });
+
+  it('requires a delivered companion reply on a successful workflow turn', async () => {
+    scriptedRuntime([], '  ');
+    server.use(
+      http.get(`${CORE}/api/v1/me/pets/runtime/watch`, () =>
+        HttpResponse.json(
+          connection({
+            state: 'success',
+            messages: [{ id: 'reply', role: 'assistant', text: '  ' }],
+          }),
+        ),
+      ),
+    );
+    const [score] = await runChatSuite(
+      [chatCaseSchema.parse({ id: 'reply', prompt: 'Summarize.' })],
+      { suite: 'workflows', workspace: WORKSPACE, pet: PET },
+      runner(),
+    );
+    expect(score?.pass).toBe(false);
+    expect(score?.failures).toContain('No final companion reply was delivered.');
+  });
+
+  it.each([
+    { status: 429, code: 'request.rate_limited', headers: { 'Retry-After': '7' }, delay: 7000 },
+    { status: 429, code: 'pets.too_many_watches', headers: {}, delay: 3000 },
+    { status: 409, code: 'pets.busy', headers: {}, delay: 3000 },
+  ] as const)(
+    'observes workflow progress with GET and backs off on $code without resending',
+    async ({ status, code, headers, delay }) => {
+      const writes = scriptedRuntime([], '');
+      const revisions: string[] = [];
+      server.use(
+        http.get(`${CORE}/api/v1/me/pets/runtime/watch`, ({ request }) => {
+          revisions.push(new URL(request.url).searchParams.get('after') ?? '');
+          if (revisions.length === 1)
+            return HttpResponse.json(connection({ state: 'thinking', revision: 42 }));
+          if (revisions.length === 2)
+            return HttpResponse.json(
+              {
+                type: 'about:blank',
+                title: 'Too many requests',
+                status,
+                code,
+              },
+              {
+                status,
+                headers: { 'content-type': 'application/problem+json', ...headers },
+              },
+            );
+          return HttpResponse.json(
+            connection({
+              state: 'success',
+              revision: 43,
+              messages: [{ id: 'answer', role: 'assistant', text: 'Finished.' }],
+            }),
+          );
+        }),
+      );
+      const sleep = vi.fn(() => Promise.resolve());
+      const [result] = await runChatSuite(
+        [chatCaseSchema.parse({ id: 'watch-progress', prompt: 'Hello', tools: { max: 5 } })],
+        {
+          suite: 'workflows',
+          workspace: WORKSPACE,
+          pet: PET,
+        },
+        { ...runner(), sleep },
+      );
+      expect(result?.pass).toBe(true);
+      expect(revisions).toEqual(['0', '42', '42']);
+      expect(sleep).toHaveBeenCalledExactlyOnceWith(delay);
+      const sends = writes.filter(({ operation }) => operation === 'send');
+      expect(sends).toHaveLength(1);
+      expect(sends[0]?.maxToolCalls).toBe(5);
+      expect(sends[0]?.text).toContain('This turn allows up to 5 workspace tool calls');
+      expect(writes.some(({ operation }) => operation === 'read')).toBe(false);
+    },
+  );
+
+  it.each([
+    { status: 403, reported: 'HTTP 403' },
+    { status: 200, reported: 'response_validation HTTP 200 (messages[].id)' },
+  ])(
+    'retains both failure categories after an unconfirmed interrupt following HTTP $status',
+    async ({ status, reported }) => {
+      const writes: string[] = [];
+      const privateMessage = 'sensitive response text';
+      server.use(
+        http.get(`${CORE}/api/v1/me/pets/runtime/watch`, () =>
+          HttpResponse.json(
+            status === 200
+              ? connection({
+                  messages: [{ id: 'x'.repeat(100), role: 'assistant', text: privateMessage }],
+                })
+              : { title: privateMessage },
+            { status },
+          ),
+        ),
+        http.post(`${CORE}/api/v1/me/pets/runtime`, async ({ request }) => {
+          const body = (await request.json()) as { operation: string };
+          writes.push(body.operation);
+          if (body.operation === 'interrupt')
+            return HttpResponse.json(
+              {
+                type: 'about:blank',
+                title: privateMessage,
+                status: 429,
+                code: 'request.rate_limited',
+              },
+              {
+                status: 429,
+                headers: { 'content-type': 'application/problem+json', 'Retry-After': '7' },
+              },
+            );
+          return HttpResponse.json(connection({ state: 'idle' }));
+        }),
+      );
+      const teardown = vi.fn(() => Promise.resolve());
+      const result = runChatSuite(
+        [chatCaseSchema.parse({ id: 'retain-both', prompt: 'Hello' })],
+        {
+          suite: 'workflows',
+          workspace: WORKSPACE,
+          pet: PET,
+        },
+        { ...runner(), teardown },
+      );
+      await expect(result).rejects.toThrow(reported);
+      await expect(result).rejects.toThrow(
+        /retain-both.*interrupt: request.rate_limited.*fixture was left in place/,
+      );
+      await expect(result).rejects.not.toThrow(privateMessage);
+      expect(writes.filter((operation) => operation === 'reset')).toHaveLength(1);
+      expect(writes.filter((operation) => operation === 'interrupt')).toHaveLength(1);
+      expect(teardown).not.toHaveBeenCalled();
+    },
+  );
+
+  it('uses the fixture date in the owner message, model context and expected answer', async () => {
+    const calls = scriptedRuntime([], 'Confirm by 2026-10-10');
+    const base = runner();
+    const seed = vi.fn(base.seed);
+    const today = vi.fn().mockReturnValueOnce('2026-10-08').mockReturnValue('2026-10-09');
+    const [score] = await runChatSuite(
+      [
+        chatCaseSchema.parse({
+          id: 'relative-date',
+          prompt: 'Confirm two days from {today}.',
+          answer: '{today+2}',
+        }),
+      ],
+      { suite: 'chat', workspace: WORKSPACE, pet: PET },
+      { ...base, seed, today },
+    );
+    expect(seed.mock.calls[0]?.[2]).toBe('2026-10-08');
+    expect(calls.find((call) => call.operation === 'send')).toMatchObject({
+      text: 'Confirm two days from 2026-10-08.',
+      today: '2026-10-08',
+    });
+    expect(calls.find((call) => call.operation === 'send')).not.toHaveProperty('maxToolCalls');
+    expect(score?.pass).toBe(true);
+  });
+
   it('retains recovery evidence when a template persists before its detail read fails', async () => {
     const tool = toolCall('capture', {
       operation: 'save_as_template',
@@ -400,6 +819,104 @@ describe('pet eval chat', () => {
     expect(results[0]?.failures[0]).toMatch(/^error: /);
     expect(deleted).toEqual([NEW_ARCHIVE, NEW_ARCHIVE]);
   });
+
+  it.each([
+    { returnKey: 'return', viewKey: 'return', label: 'Return', duplicate: false, pass: true },
+    {
+      returnKey: 'return_date',
+      viewKey: 'return_date',
+      label: 'Return',
+      duplicate: false,
+      pass: true,
+    },
+    {
+      returnKey: 'return_date',
+      viewKey: 'received',
+      label: 'Return',
+      duplicate: false,
+      pass: false,
+    },
+    {
+      returnKey: 'return_date',
+      viewKey: 'return_date',
+      label: 'Due',
+      duplicate: false,
+      pass: false,
+    },
+    {
+      returnKey: 'return_date',
+      viewKey: 'return_date',
+      label: 'Return',
+      duplicate: true,
+      pass: false,
+    },
+  ])(
+    'binds the view to a unique saved field label ($returnKey, $viewKey, $label, duplicate=$duplicate)',
+    async ({ returnKey, viewKey, label, duplicate, pass }) => {
+      scriptedRuntime([], 'Created.');
+      const child = item(DENTIST, TASKS, 'Loan register');
+      const returns = { key: returnKey, label, type: 'date', options: [], required: false };
+      const fields = [
+        { ...returns, key: 'received', label: 'Received' },
+        returns,
+        ...(duplicate ? [{ ...returns, key: 'other-return' }] : []),
+      ];
+      server.use(
+        http.get(`${CORE}/api/v1/workspaces/${WORKSPACE}/items`, ({ request }) =>
+          HttpResponse.json({
+            items: new URL(request.url).searchParams.get('parentId') === TASKS ? [child] : [],
+            nextCursor: null,
+          }),
+        ),
+        http.get(`${CORE}/api/v1/items/${DENTIST}`, () => HttpResponse.json(child)),
+        http.get(`${CORE}/api/v1/items/${DENTIST}/schema`, () =>
+          HttpResponse.json({ properties: fields, declared: fields, inherit: true }),
+        ),
+        http.get(`${CORE}/api/v1/items/${DENTIST}/views`, () =>
+          HttpResponse.json({
+            views: [
+              {
+                id: 'timeline',
+                kind: 'timeline',
+                name: 'Loan periods',
+                dateProperty: 'received',
+                endDateProperty: viewKey,
+              },
+              { id: 'intake', kind: 'form', name: 'Lender intake', columns: ['received', viewKey] },
+            ],
+            default: 'timeline',
+            hideDocument: false,
+            unrenderable: [],
+          }),
+        ),
+      );
+      const chatCase = chatCaseSchema.parse({
+        id: 'label-bound-view',
+        prompt: 'Verify.',
+        asserts: [
+          {
+            kind: 'child',
+            parent: 'tasks',
+            title: '^Loan register$',
+            fields: [{ key: '{field:Return}', equals: { type: 'date' } }],
+            views: [
+              { name: 'Loan periods', equals: { endDateProperty: '{field:Return}' } },
+              {
+                name: 'Lender intake',
+                equals: { columns: ['{field:Received}', '{field:Return}'] },
+              },
+            ],
+          },
+        ],
+      });
+      const [result] = await runChatSuite(
+        [chatCase],
+        { suite: 'chat', workspace: WORKSPACE, pet: PET },
+        runner(),
+      );
+      expect(result?.pass).toBe(pass);
+    },
+  );
 
   it.each([
     { variant: 'correct', pass: true },
@@ -948,7 +1465,7 @@ describe('pet eval chat', () => {
     expect(result?.failures).toEqual([
       'never attempted set_properties',
       'attempted forbidden trash_item',
-      'task-dentist.completion is false, expected truthy',
+      'task-dentist.completion should be truthy',
     ]);
   });
 
@@ -1159,6 +1676,163 @@ describe('pet eval chat', () => {
     );
     expect(failed?.failures).toEqual(["tasks view 'Stages' differs at groupBy, groupOrder"]);
   });
+
+  it.each([
+    { columns: ['weight'], semantic: true, passed: true },
+    { columns: ['title', 'checked', 'weight'], semantic: true, passed: true },
+    { columns: ['title', 'checked', 'weight', 'room'], semantic: true, passed: false },
+    { columns: ['title', 'room'], semantic: true, passed: false },
+    { columns: ['title', 'weight'], semantic: false, passed: false },
+  ])(
+    'checks checklist detail columns when the case opts in ($columns)',
+    async ({ columns, semantic, passed }) => {
+      scriptedRuntime([], 'Verified.');
+      server.use(
+        http.get(`${CORE}/api/v1/items/${TASKS}/views`, () =>
+          HttpResponse.json({
+            views: [
+              {
+                id: 'checks',
+                name: 'Seal check',
+                kind: 'checklist',
+                doneProperty: 'checked',
+                columns,
+              },
+            ],
+            unrenderable: [],
+            default: 'checks',
+            hideDocument: false,
+          }),
+        ),
+      );
+      const chatCase = chatCaseSchema.parse({
+        id: 'saved-checklist',
+        prompt: 'Verify.',
+        asserts: [
+          {
+            kind: 'view',
+            item: 'tasks',
+            name: 'Seal check',
+            ...(semantic
+              ? {
+                  equals: { kind: 'checklist', doneProperty: 'checked' },
+                  checklistDetailColumns: ['weight'],
+                }
+              : { equals: { columns: ['weight'] } }),
+          },
+        ],
+      });
+      const [result] = await runChatSuite(
+        [chatCase],
+        { suite: 'chat', workspace: WORKSPACE, pet: PET },
+        runner(),
+      );
+      expect(result?.pass).toBe(passed);
+      expect(result?.failures).toEqual(
+        passed
+          ? []
+          : [
+              `tasks view 'Seal check' differs at ${semantic ? 'checklistDetailColumns' : 'columns'}`,
+            ],
+      );
+    },
+  );
+
+  it.each([
+    { expression: '[weight] + [padding]', pass: true, failure: null },
+    { expression: '[padding] + [weight]', pass: true, failure: null },
+    { expression: '[freight] + [padding]', pass: true, failure: null },
+    {
+      expression: '[weight] + [padding] * 2',
+      pass: false,
+      failure: 'tasks.gross differs from expected 52',
+    },
+    { expression: '[weight] +', pass: false, failure: 'tasks.gross could not be evaluated' },
+    { expression: null, pass: false, failure: 'tasks has no formula at gross' },
+  ])(
+    'scores persisted formula metadata and values ($expression)',
+    async ({ expression, pass, failure }) => {
+      scriptedRuntime([], 'Verified.');
+      const schema = [
+        { key: 'weight', label: 'Weight', type: 'number' },
+        { key: 'padding', label: 'Padding', type: 'number' },
+        { key: 'freight', label: 'Freight', type: 'rollup', source: 'weight', aggregate: 'sum' },
+        ...(expression == null
+          ? []
+          : [{ key: 'gross', label: 'Gross', type: 'formula', expression }]),
+      ].map((field) => ({ ...field, options: [], required: false }));
+      server.use(
+        http.get(`${CORE}/api/v1/items/${TASKS}`, () =>
+          HttpResponse.json({
+            ...item(TASKS, ROOT, 'Tasks', { weight: 48, padding: 4, gross: 52 }),
+            computed: { freight: 48 },
+          }),
+        ),
+        http.get(`${CORE}/api/v1/items/${TASKS}/schema`, () =>
+          HttpResponse.json({ properties: schema, declared: [], inherit: true }),
+        ),
+      );
+      const chatCase = chatCaseSchema.parse({
+        id: 'saved-formula',
+        prompt: 'Verify.',
+        asserts: [
+          { kind: 'value', item: 'tasks', key: 'gross', source: 'formula', equals: 52 },
+          { kind: 'value', item: 'tasks', key: 'freight', source: 'computed', equals: 48 },
+        ],
+      });
+      const [result] = await runChatSuite(
+        [chatCase],
+        { suite: 'chat', workspace: WORKSPACE, pet: PET },
+        runner(),
+      );
+      expect(result?.pass).toBe(pass);
+      expect(result?.failures).toEqual(failure == null ? [] : [failure]);
+    },
+  );
+
+  it.each([false, true])(
+    'checks chart option defaults against Core (cumulative=$0)',
+    async (cumulative) => {
+      scriptedRuntime([], 'Verified.');
+      const chart = {
+        kind: 'line',
+        period: 'day',
+        splitBy: 'room',
+        lastPeriods: null,
+        from: null,
+        to: null,
+        cumulative: false,
+        rollingAverage: false,
+        stacked: false,
+      };
+      server.use(
+        http.get(`${CORE}/api/v1/items/${TASKS}/views`, () =>
+          HttpResponse.json({
+            views: [
+              { id: 'daily', name: 'Daily load', kind: 'chart', chart: { ...chart, cumulative } },
+            ],
+            unrenderable: [],
+            default: 'daily',
+            hideDocument: false,
+          }),
+        ),
+      );
+      const chatCase = chatCaseSchema.parse({
+        id: 'saved-chart',
+        prompt: 'Verify.',
+        asserts: [{ kind: 'view', item: 'tasks', name: 'Daily load', equals: { chart } }],
+      });
+      const [result] = await runChatSuite(
+        [chatCase],
+        { suite: 'chat', workspace: WORKSPACE, pet: PET },
+        runner(),
+      );
+      expect(result?.pass).toBe(!cumulative);
+      expect(result?.failures).toEqual(
+        cumulative ? ["tasks view 'Daily load' differs at chart"] : [],
+      );
+    },
+  );
 
   it('reports failed operation names without retaining private error output, and requires successful evidence reads', async () => {
     scriptedRuntime(
@@ -1860,6 +2534,39 @@ describe('pet eval chat', () => {
         seedFixtureLinks(ports, runner().session, linked, () => Promise.resolve()),
       ).rejects.toThrow('not indexed as a backlink');
       expect(reads()).toBe(5);
+    });
+
+    it('retries only the fixture lookup when Core throttles it after the note has been linked', async () => {
+      backlinks(HUB);
+      server.use(
+        http.get(
+          `${CORE}/api/v1/items/${MEETING}/backlinks`,
+          () =>
+            HttpResponse.json(
+              {
+                type: 'about:blank',
+                title: 'Too many requests',
+                status: 429,
+                code: 'request.rate_limited',
+              },
+              {
+                status: 429,
+                headers: { 'content-type': 'application/problem+json', 'Retry-After': '5' },
+              },
+            ),
+          { once: true },
+        ),
+      );
+      const append = vi.fn(() => Promise.resolve({}));
+      const sleep = vi.fn(() => Promise.resolve());
+      await seedFixtureLinks(
+        { bodies: { append } } as unknown as CompanionPorts,
+        runner().session,
+        linked,
+        sleep,
+      );
+      expect(append).toHaveBeenCalledOnce();
+      expect(sleep).toHaveBeenCalledWith(5000);
     });
   });
 });

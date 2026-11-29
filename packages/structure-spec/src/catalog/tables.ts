@@ -177,7 +177,7 @@ export interface QueryOperatorRule {
 const DAY_GRAMMAR =
   '"today", "start-of-week", "start-of-month", "same-day-last-week", "same-day-last-month" or a yyyy-MM-dd date';
 
-/** The operators a query view's filters may use, and the value each one reads. */
+/** The operators for saved view filters, and the value each one reads. */
 export const QUERY_OPERATORS = [
   { op: 'equals', grammar: 'a literal value, or "me" for the calling principal' },
   { op: 'not-equals', grammar: 'a literal value, or "me" for the calling principal' },

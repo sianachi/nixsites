@@ -3,11 +3,10 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { MAX_TOOL_CALLS_PER_TURN } from '../core/account.ts';
+import { MAX_TOOL_CALLS_PER_TURN, type ConversationToolExecutor } from '../shared/types.ts';
 import { workspaceTools } from './catalog.ts';
 import { workspaceToolsForRequest } from './scope.ts';
 import { eventually, FakeTransport, harness, IDS, keyOf, request } from '../testing/testing.ts';
-import type { ConversationToolExecutor } from '../shared/types.ts';
 
 const ID = IDS.item;
 
@@ -201,6 +200,15 @@ describe('deduplication and limits', () => {
     expect(JSON.stringify(h.transport.replies.at(-1))).toContain(
       'reached its limit of 20 tool calls',
     );
+  });
+
+  it('keeps the turn allowance as a backstop for out-of-band tool requests', async () => {
+    const { h, tools } = await start({ maxToolCalls: 1 });
+    expect(h.transport.last('turn/start').maxToolCalls).toBe(1);
+    h.transport.toolCall(1, 'first', 'nix_read_note', { itemId: ID });
+    h.transport.toolCall(2, 'excess', 'nix_trash_item', { itemId: ID });
+    expect(tools().map((tool) => tool.id)).toEqual(['first']);
+    expect(JSON.stringify(h.transport.replies.at(-1))).toContain('No action ran for this request');
   });
 });
 

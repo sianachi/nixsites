@@ -8,7 +8,6 @@ import {
   HttpTransport,
   MAX_THREAD_BYTES,
   MAX_THREAD_TURNS,
-  MAX_TOOL_ROUNDS_PER_TURN,
   trimThread,
 } from '../server/http-transport.ts';
 import { providerFailureMessage, providerResponseError } from './provider-errors.ts';
@@ -23,7 +22,12 @@ import {
   tempDir,
   type FakeServer,
 } from '../testing/testing.ts';
-import type { Notify, UsageReport } from '../shared/types.ts';
+import {
+  MAX_TOOL_CALLS_PER_TURN,
+  type Notify,
+  type UsageReport,
+  type ValidateSharing,
+} from '../shared/types.ts';
 import type { HttpThread, ProviderMessage } from '../server/wire.ts';
 
 const servers: FakeServer[] = [];
@@ -80,7 +84,7 @@ function keyAccount(
   server: FakeServer,
   home = tempDir(),
   apiKey = 'sk-test',
-  authorizeSharing = true,
+  authorizeSharing: boolean | ValidateSharing = true,
   reportUsage?: (report: UsageReport) => void,
 ) {
   const events: { method: string; params: Record<string, unknown> }[] = [];
@@ -100,12 +104,15 @@ function keyAccount(
     ...(reportUsage === undefined ? {} : { reportUsage }),
     ...(authorizeSharing
       ? {
-          validateSharing: () =>
-            Promise.resolve({
-              allowed: true,
-              recipientRevision: 'synthetic-recipient',
-              sourceScope: { kind: 'workspace', itemIds: [], readOnlyWorkspaceIds: [] },
-            }),
+          validateSharing:
+            typeof authorizeSharing === 'function'
+              ? authorizeSharing
+              : () =>
+                  Promise.resolve({
+                    allowed: true,
+                    recipientRevision: 'synthetic-recipient',
+                    sourceScope: { kind: 'workspace', itemIds: [], readOnlyWorkspaceIds: [] },
+                  }),
         }
       : {}),
   });
@@ -437,6 +444,60 @@ describe('Anthropic', () => {
     expect(failure(k.events)).toContain('ended the response early');
   });
 
+  it.each([true, false])(
+    'only sends aggregate evidence after Core verifies all possible sources (allowed: %s)',
+    async (workspaceAllowed) => {
+      let providerRequests = 0;
+      const server = await track(
+        startServer((seen, res) => {
+          if (seen.url.startsWith('/v1/models'))
+            return jsonResponse(res, 200, { data: [{ id: 'claude-x' }] });
+          providerRequests++;
+          sse(
+            res,
+            providerRequests === 1
+              ? anthropicTool(
+                  'chart-read',
+                  'nix_read_view',
+                  JSON.stringify({ itemId: IDS.item, query: { viewId: IDS.other } }),
+                )
+              : anthropicTurn('A chart answer'),
+          );
+        }),
+      );
+      const k = keyAccount('anthropic', server, tempDir(), 'sk-test', (context) =>
+        Promise.resolve({
+          allowed: !context.contextProtected && (!context.contextUnbounded || workspaceAllowed),
+          recipientRevision: 'verified-recipient',
+          sourceScope: { kind: 'workspace' },
+        }),
+      );
+      const start = request({ workspaceAccess: true });
+      try {
+        await k.account.handle(k.signal, start);
+        await eventually(() => k.account.snapshot(key).tools[0]?.id === 'chart-read');
+        const claim = request({ operation: 'tool_claim', toolId: 'chart-read' });
+        await k.account.handle(k.signal, claim);
+        await k.account.handle(k.signal, {
+          ...claim,
+          operation: 'tool_result',
+          toolSuccess: true,
+          toolResult:
+            '{"source":"chart","hasUnboundedProvenance":true,"chart":{"group":"West Atrium"}}',
+        });
+        await eventually(() => k.events.some(({ method }) => method === 'turn/completed'));
+        expect(providerRequests).toBe(workspaceAllowed ? 2 : 1);
+        expect(server.seen.some(({ body }) => body.includes('West Atrium'))).toBe(workspaceAllowed);
+        expect(k.account.snapshot(key)).toMatchObject({
+          state: workspaceAllowed ? 'success' : 'error',
+          lockedRead: true,
+        });
+      } finally {
+        k.transport.close();
+      }
+    },
+  );
+
   it('refuses a truncated reply and a model refusal', async () => {
     for (const [stop, expected] of [
       ['max_tokens', 'length limit'],
@@ -582,8 +643,8 @@ describe('Anthropic', () => {
         if (seen.url.startsWith('/v1/models'))
           return jsonResponse(res, 200, { data: [{ id: 'claude-x' }] });
         if (++posts === 1)
-          return jsonResponse(res, 503, {
-            error: { type: 'overloaded_error', message: 'Temporary fixture failure' },
+          return jsonResponse(res, 400, {
+            error: { type: 'invalid_request_error', message: 'Rejected fixture request' },
           });
         sse(res, anthropicTurn('Recovered answer'));
       }),
@@ -638,7 +699,7 @@ describe('Anthropic', () => {
     ).rejects.toThrow('no longer available');
   });
 
-  it('stops a model that keeps calling tools after 24 rounds', async () => {
+  it('stops a model that ignores the final text-only round after the default allowance', async () => {
     const server = await track(
       startServer((seen, res) => {
         if (seen.url.startsWith('/v1/models'))
@@ -649,7 +710,9 @@ describe('Anthropic', () => {
     const k = keyAccount('anthropic', server);
     await k.send({ workspaceAccess: true });
     await eventually(() => k.account.snapshot(key).state === 'error');
-    expect(server.seen.filter((s) => s.method === 'POST')).toHaveLength(MAX_TOOL_ROUNDS_PER_TURN);
+    const posts = server.seen.filter((s) => s.method === 'POST');
+    expect(posts).toHaveLength(MAX_TOOL_CALLS_PER_TURN + 1);
+    expect(JSON.parse(posts.at(-1)?.body ?? '{}')).toHaveProperty('tool_choice', { type: 'none' });
     expect(failure(k.events)).toContain('kept calling tools');
   });
 
@@ -780,6 +843,31 @@ describe('OpenRouter', () => {
     expect(server.seen[0]?.headers.authorization).toBe('Bearer sk-test');
   });
 
+  it('uses the saved model even after newer entries push it out of the first 100', async () => {
+    const selected = 'vendor/saved';
+    const entries = Array.from({ length: 104 }, (_, i) => ({ id: `vendor/${String(i)}` }));
+    const server = await track(
+      startServer((seen, res) => {
+        if (seen.url === '/models')
+          return jsonResponse(res, 200, {
+            data: [...entries, { id: selected, supported_parameters: ['tools'] }],
+          });
+        sse(res, [chunk({ content: 'Ready.' }), chunk({}, 'stop'), '[DONE]']);
+      }),
+    );
+    const k = keyAccount('openrouter', server);
+    await k.send({ model: selected, workspaceAccess: true });
+    await eventually(() => k.account.snapshot(key).state === 'success');
+    expect(k.account.snapshot(key).models).toHaveLength(100);
+    expect(k.account.snapshot(key).models.at(-1)).toMatchObject({
+      id: selected,
+      supportsTools: true,
+    });
+    expect(JSON.parse(server.seen.find((s) => s.method === 'POST')?.body ?? '{}')).toMatchObject({
+      model: selected,
+    });
+  });
+
   it('streams text and tool calls in chat-completions shape, marking the system prompt cached only for Claude', async () => {
     let round = 0;
     const server = await track(
@@ -836,6 +924,7 @@ describe('OpenRouter', () => {
       );
     expect(posts[0]?.messages[0]?.content).toMatchObject([
       { type: 'text', cache_control: { type: 'ephemeral' } },
+      { type: 'text' },
     ]);
     expect(posts[0]?.tools[0]).toMatchObject({
       type: 'function',
@@ -997,9 +1086,203 @@ describe('OpenRouter', () => {
   });
 });
 
+describe('tool call allowance', () => {
+  const read = { id: 'read-first', name: 'nix_read_note', args: { itemId: IDS.item } };
+  const write = {
+    id: 'write-approved',
+    name: 'nix_append_note',
+    args: { itemId: IDS.item, markdown: 'Approved content' },
+  };
+  const excess = [
+    { id: 'extra-read', name: 'nix_read_note', args: { itemId: IDS.other } },
+    { id: 'extra-write', name: 'nix_trash_item', args: { itemId: IDS.other } },
+  ];
+  const scenarios = [
+    { provider: 'anthropic', over: false },
+    { provider: 'anthropic', over: true },
+    { provider: 'openrouter', over: false },
+    { provider: 'openrouter', over: true },
+  ] as const;
+  it.each(scenarios)(
+    'preserves receipts and disables further tool calls at the allowance ($provider, over: $over)',
+    async ({ provider, over }) => {
+      const finalAnswer = 'The note was updated. Nothing else was verified.';
+      let round = 0;
+      const server = await track(
+        startServer((seen, res) => {
+          if (seen.url.startsWith('/v1/models'))
+            return jsonResponse(res, 200, { data: [{ id: 'claude-x' }] });
+          if (seen.url === '/models')
+            return jsonResponse(res, 200, {
+              data: [{ id: 'vendor/tools', supported_parameters: ['tools'] }],
+            });
+          const calls =
+            ++round === 1 ? [read] : round === 2 ? [write, ...(over ? excess : [])] : [];
+          if (provider === 'anthropic') {
+            return sse(
+              res,
+              calls.length === 0
+                ? anthropicTurn(finalAnswer)
+                : [
+                    ...calls.flatMap(({ id, name, args }, index) =>
+                      anthropicTool(id, name, JSON.stringify(args))
+                        .slice(0, -2)
+                        .map((event) => ({
+                          ...event,
+                          index,
+                        })),
+                    ),
+                    { type: 'message_delta', delta: { stop_reason: 'tool_use' } },
+                    { type: 'message_stop' },
+                  ],
+            );
+          }
+          const delta =
+            calls.length === 0
+              ? { content: finalAnswer }
+              : {
+                  tool_calls: calls.map(({ id, name, args }, index) => ({
+                    index,
+                    id,
+                    function: { name, arguments: JSON.stringify(args) },
+                  })),
+                };
+          return sse(res, [
+            { choices: [{ delta, finish_reason: null }] },
+            { choices: [{ delta: {}, finish_reason: calls.length === 0 ? 'stop' : 'tool_calls' }] },
+            '[DONE]',
+          ]);
+        }),
+      );
+      const k = keyAccount(provider, server);
+      try {
+        await k.send({ workspaceAccess: true, maxToolCalls: 2 });
+        const settle = async (toolId: string, toolResult: string): Promise<void> => {
+          await eventually(() => k.account.snapshot(key).tools.some((call) => call.id === toolId));
+          const claim = request({ operation: 'tool_claim', toolId, requestId: IDS.other });
+          await k.account.handle(k.signal, claim);
+          await k.account.handle(k.signal, {
+            ...claim,
+            operation: 'tool_result',
+            toolSuccess: true,
+            toolResult,
+          });
+        };
+        await settle(read.id, 'Read-only evidence: original note.');
+        await settle(write.id, 'Confirmed write: appended approved content.');
+        await eventually(() => k.account.snapshot(key).state === 'success');
+        const { tools, messages } = k.account.snapshot(key);
+        expect(tools.map((call) => call.id)).toEqual([read.id, write.id]);
+        expect(messages.at(-1)?.text).toBe(finalAnswer);
+        const posts = server.seen.filter((entry) => entry.method === 'POST');
+        expect(posts).toHaveLength(3);
+        for (const [index, post] of posts.entries()) {
+          expect(post.body).toContain(
+            `Nix tool allowance for this turn: used ${String(index)} of 2. Additional calls available now: ${String(2 - index)}.`,
+          );
+          const payload: unknown = JSON.parse(post.body);
+          expect(payload).toHaveProperty('tools');
+          if (index < 2) {
+            expect(payload).not.toHaveProperty('tool_choice');
+            expect(post.body).toContain(
+              'Reserve enough remaining calls for each requested write that still needs to happen.',
+            );
+            expect(post.body).toContain(
+              'Size parallel read batches using only the calls left after those reservations.',
+            );
+            expect(post.body).toContain('Use focused searches or read the specific notes');
+            expect(post.body).toContain(
+              'For independent writes, submit each through the normal approval process as soon as its own evidence and prerequisites are met.',
+            );
+            expect(post.body).toContain(
+              'Respect any condition or instruction to make changes together.',
+            );
+            expect(post.body).toContain(
+              'Do not say the allowance is exhausted while calls remain.',
+            );
+          } else {
+            expect(payload).toHaveProperty(
+              'tool_choice',
+              provider === 'anthropic' ? { type: 'none' } : 'none',
+            );
+            expect(post.body).not.toContain('Reserve enough remaining calls');
+          }
+        }
+        const last = posts.at(-1)?.body;
+        expect(last).toContain('Read-only evidence: original note.');
+        expect(last).toContain('Confirmed write: appended approved content.');
+        expect(last).toContain('Distinguish read-only evidence from confirmed changes.');
+        if (over) {
+          expect(last).toContain('extra-read');
+          expect(last).toContain('extra-write');
+          expect(last).toContain('No action ran for this request.');
+        } else {
+          expect(last).not.toContain('The tool call allowance ended');
+        }
+      } finally {
+        k.transport.close();
+      }
+    },
+  );
+});
+
 describe('provider failures', () => {
   const fake = (status: number, body: unknown): Response =>
     new Response(JSON.stringify(body), { status });
+
+  it.each([
+    [
+      400,
+      {
+        type: 'invalid_request_error',
+        message: 'You have reached your specified API usage limits: private details',
+      },
+    ],
+    [
+      400,
+      {
+        type: 'invalid_request_error',
+        message: 'You have reached your specified workspace API usage limits: private details',
+      },
+    ],
+    [
+      429,
+      {
+        type: 'rate_limit_error',
+        details: { error_code: 'enforced_spend_limit_reached' },
+        message: 'private details',
+      },
+    ],
+  ] as const)(
+    'identifies an Anthropic spending limit on HTTP %s without scheduling a retry',
+    async (status, error) => {
+      const response = fake(status, { error });
+      response.headers.set('retry-after', '0');
+      const failure = await providerResponseError('anthropic', response, false);
+      expect(failure.code).toBe('spend_limit');
+      expect(failure.retryDelayMs).toBeUndefined();
+      expect(providerFailureMessage('anthropic', failure.token())).toContain('API spending limit');
+      expect(failure.message).not.toContain('private details');
+    },
+  );
+
+  it.each([
+    [429, '2', 2000],
+    [429, null, undefined],
+    [529, '60', undefined],
+    [529, 'invalid', undefined],
+    [503, null, 1000],
+    [400, '2', undefined],
+  ] as const)('bounds retries for HTTP %s with Retry-After %s', async (status, retry, delay) => {
+    const headers = new Headers();
+    if (retry !== null) headers.set('retry-after', retry);
+    const failure = await providerResponseError(
+      'anthropic',
+      new Response(null, { status, headers }),
+      false,
+    );
+    expect(failure.retryDelayMs).toBe(delay);
+  });
 
   it('classify only bounded known failures without echoing text', async () => {
     expect((await providerResponseError('anthropic', fake(401, {}), false)).token()).toBe(

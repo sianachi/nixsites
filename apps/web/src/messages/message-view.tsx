@@ -18,6 +18,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -28,6 +29,7 @@ import { Link } from 'react-router';
 import { formatRelativeTime } from '@nix/web-foundation/lib/date-format';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { PetAvatar } from '@nix/web-pets/pets/pet-avatar';
+import { NewGroupChatLink } from '@nix/web-pets/pets/chat/new-group-chat-link';
 import { PetMessageText } from '@nix/web-pets/pets/pet-message-text';
 
 import { MessageComposer } from './message-composer';
@@ -45,6 +47,24 @@ const MAX_MESSAGES = 300;
 /** Safety bound on one walk of the thread; the newest MAX_MESSAGES of what it finds are shown. */
 const MAX_WALK = 3000;
 const MAX_DEPTH = 50;
+
+const replyFooters = new Set<HTMLElement>();
+
+function publishReplyClearance(): void {
+  let clearance = 0;
+  for (const footer of replyFooters) {
+    const rect = footer.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0 && rect.bottom > 0)
+      clearance = Math.max(clearance, window.innerHeight - rect.top);
+  }
+  const style = document.documentElement.style;
+  const property = '--message-composer-clearance';
+  const next = clearance > 0 ? `${String(clearance)}px` : '';
+  if (style.getPropertyValue(property) === next) return;
+  if (next === '') style.removeProperty(property);
+  else style.setProperty(property, next);
+  window.dispatchEvent(new Event('nix-message-composer-resized'));
+}
 
 /** Every message under `rootId` (the root first), oldest first. Re-read while `shouldPoll` says so. */
 function useThread(
@@ -92,9 +112,7 @@ function useThread(
       controller.abort();
       clearInterval(timer);
     };
-    // shouldPoll reads refs, so it is stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, workspaceId, rootId, version]);
+  }, [client, workspaceId, rootId, version, shouldPoll]);
   return rows;
 }
 
@@ -175,6 +193,7 @@ function PetTurns({
 }): ReactNode {
   const client = useApiClient();
   const [rows, setRows] = useState<readonly MessagePetState[]>([]);
+  const [statusUnavailable, setStatusUnavailable] = useState(false);
   const [tick, setTick] = useState(0);
   // Only a turn still running (or a pending one right after a post) is re-read; settled turns are read once.
   const latest = useRef<readonly MessagePetState[]>([]);
@@ -197,9 +216,14 @@ function PetTurns({
       client
         .query(messages.petTurns(item.id), { signal: controller.signal, forceRefresh: true })
         .then((loaded) => {
-          if (!controller.signal.aborted) setRows(loaded.pets);
+          if (!controller.signal.aborted) {
+            setRows(loaded.pets);
+            setStatusUnavailable(false);
+          }
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!controller.signal.aborted) setStatusUnavailable(true);
+        });
     };
     load();
     const timer = setInterval(() => {
@@ -230,6 +254,21 @@ function PetTurns({
 
   return (
     <>
+      {statusUnavailable ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Text variant="note" role="status">
+            Companion status could not be loaded.
+          </Text>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setTick((current) => current + 1);
+            }}
+          >
+            Retry companion status
+          </Button>
+        </div>
+      ) : null}
       {rows.map((row) => (
         <PetTurn
           key={row.petId}
@@ -513,6 +552,33 @@ function Chat({
     [thread, viewerId, pets],
   );
   const end = useRef<HTMLDivElement>(null);
+  const footer = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const node = footer.current;
+    if (!node) return;
+    replyFooters.add(node);
+    const measure = (): void => {
+      publishReplyClearance();
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(node);
+    if (node.parentElement) observer?.observe(node.parentElement);
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', measure);
+    viewport?.addEventListener('scroll', measure);
+    window.addEventListener('resize', measure);
+    window.addEventListener('nix-mobile-nav-resized', measure);
+    measure();
+    return () => {
+      replyFooters.delete(node);
+      observer?.disconnect();
+      viewport?.removeEventListener('resize', measure);
+      viewport?.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('nix-mobile-nav-resized', measure);
+      measure();
+    };
+  }, []);
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
   }, [thread.length]);
@@ -522,7 +588,12 @@ function Chat({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="@container flex min-h-0 flex-1 flex-col">
+      {pets.length > 0 ? (
+        <div className="flex justify-end border-b border-divider px-3">
+          <NewGroupChatLink workspaceId={root.workspaceId} />
+        </div>
+      ) : null}
       <div
         role="log"
         aria-label="Conversation"
@@ -562,7 +633,7 @@ function Chat({
           <div ref={end} />
         </div>
       </div>
-      <div className="shrink-0 border-t border-divider px-4 py-3 md:px-8">
+      <footer ref={footer} className="shrink-0 border-t border-divider px-4 py-3 md:px-8">
         <div className="mx-auto w-full max-w-3xl">
           <MessageComposer
             workspaceId={root.workspaceId}
@@ -575,7 +646,7 @@ function Chat({
             }}
           />
         </div>
-      </div>
+      </footer>
     </div>
   );
 }

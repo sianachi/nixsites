@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,6 +90,52 @@ describe('a message that addressed a pet', () => {
     expect(execute.mock.calls[1]?.[0]).toMatchObject({
       path: `/api/v1/items/${ITEM}/pet-turns/${PET}/dismiss`,
     });
+  });
+
+  it('reserves the taller reply footer across panes and clears it on exit', async () => {
+    const property = '--message-composer-clearance';
+    const clearance = () => document.documentElement.style.getPropertyValue(property);
+    const first = render(<MessageView itemId={ITEM} />);
+    const second = render(<MessageView itemId={ITEM} />);
+    const firstButton = await within(first.container).findByRole('button', { name: 'Send' });
+    const secondButton = await within(second.container).findByRole('button', { name: 'Send' });
+    const firstFooter = firstButton.closest('footer');
+    const secondFooter = secondButton.closest('footer');
+    if (!firstFooter || !secondFooter) throw new Error('Expected both reply footers');
+    const measure = (inset: number) =>
+      DOMRect.fromRect({ y: window.innerHeight - inset, height: 64, width: 600 });
+    vi.spyOn(firstFooter, 'getBoundingClientRect').mockReturnValue(measure(160));
+    const secondRect = vi
+      .spyOn(secondFooter, 'getBoundingClientRect')
+      .mockReturnValue(measure(120));
+    window.dispatchEvent(new Event('resize'));
+    expect(clearance()).toBe('160px');
+    first.unmount();
+    expect(clearance()).toBe('120px');
+    secondRect.mockReturnValue(measure(96));
+    window.dispatchEvent(new Event('nix-mobile-nav-resized'));
+    expect(clearance()).toBe('96px');
+    second.unmount();
+    expect(clearance()).toBe('');
+  });
+
+  it('recovers the participants’ turn status when the first read fails', async () => {
+    let firstRead = true;
+    query.mockImplementation((endpoint: { path: string }) => {
+      if (endpoint.path.endsWith('/pet-turns')) {
+        if (firstRead) {
+          firstRead = false;
+          return Promise.reject(new Error('Disconnected'));
+        }
+        return Promise.resolve({ pets: [{ petId: PET, name: 'Pip', status: 'answered' }] });
+      }
+      return Promise.resolve(endpoint.path.endsWith('/notifications') ? { items: [] } : message);
+    });
+    const user = userEvent.setup();
+    render(<MessageView itemId={ITEM} />);
+    await user.click(await screen.findByRole('button', { name: 'Retry companion status' }));
+    expect(await screen.findByText('Pip answered')).toBeVisible();
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('offers a fact the pet wants to remember with Remember and Dismiss', async () => {

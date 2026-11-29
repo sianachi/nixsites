@@ -26,6 +26,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
     ILogger<PetWorkerClient>? logger = null, SelfIssuedTokenService? tokens = null,
     IPetDisclosureConsentGuard? disclosure = null, PetUsageService? usage = null)
 {
+    internal const int MaxRuntimeMessageLength = 8000;
     private readonly ILogger _log = logger ?? NullLogger<PetWorkerClient>.Instance;
 
     /// <summary>
@@ -85,6 +86,10 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             "authentication.401" => new("pets.provider_authentication", $"{name} rejected the API key. Update it in Settings > Pets."),
             "permission.403" => new("pets.provider_permission", $"{name} refused access for this API key. Check the key's permissions and API access."),
             "rate_limited.429" => new("pets.provider_rate_limited", $"{name} is rate limiting this API key. Wait briefly, then try again."),
+            "spend_limit.400" or "spend_limit.429" when provider == PetProviders.Anthropic => new("pets.provider_spend_limit", "Claude reports that an API spending limit has been reached. Check spend limits in the Claude Console and retry when access resumes."),
+            "overloaded.503" or "overloaded.529" => new("pets.provider_overloaded", $"{name} is temporarily unavailable. Try again in a moment."),
+            "model_unavailable" => new("pets.model_unavailable", $"{name} does not list the selected model for this key. Choose an available model in Settings > Pets."),
+            "model_tools_unsupported" => new("pets.model_tools_unsupported", $"{name} does not support workspace tools with the selected model. Choose a model that supports tools or turn off workspace access for this message."),
             "models_rejected.400" when provider == PetProviders.Anthropic => new("pets.provider_models_rejected", $"{name} rejected model discovery for this API key. Check its API access and billing, then try again."),
             _ => null,
         };
@@ -146,7 +151,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
     {
         var context = session.Current ?? throw new InvalidOperationException("A session is required.");
         if (request.Operation is not ("status" or "models" or "read" or "watch" or "watch_stream" or "send" or "interrupt" or "reset" or "tool_claim" or "tool_result" or "tool_approve" or "history" or "read_history" or "delete_history" or "rename" or "resume_history")
-            || request.Text is null || request.SharedText is null || request.Text.Length > 8000 || request.SharedText.Length > 16000
+            || request.Text is null || request.SharedText is null || request.Text.Length > MaxRuntimeMessageLength || request.SharedText.Length > 16000
             || request.Model is null || request.Model.Length > 160 || request.ToolId is null || request.ToolId.Length > 200
             || request.ToolResult is null || request.ToolResult.Length > 32000
             || request.ToolImage is null || request.ToolImage.Length > 0 && (request.Operation != "tool_result" || !IsValidToolImage(request.ToolImage))
@@ -158,6 +163,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             || request.Operation == "resume_history" && (request.HistoryId is null || request.HistoryId == Guid.Empty)
             || !IsValidSharedItems(request, out _)
             || request.ReplaceFromMessageId is { } replaced && (replaced == Guid.Empty || request.Operation != "send")
+            || request.MaxToolCalls is { } maxToolCalls && (request.Operation != "send" || maxToolCalls is < 1 or > 20)
             || !IsValidTurnContext(request))
         {
             return Result.Failure<PetConnectionResponse>(new("pets.invalid_request", "Check the message and try again."));
@@ -404,7 +410,8 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             request.ToolImage.Length > 0 ? request.ToolImage : null, turnToken,
             request.Operation == "send" && (request.ConsentMode == "plan" ? request.ReadWithoutAsking : turnToken is not null),
             NullIfEmpty(request.Fingerprint), NullIfEmpty(request.EditedArguments), NullIfEmpty(request.EditNote), request.Automatic,
-            NullIfEmpty(request.ApprovedOperation), sharingAttestation, NullIfEmpty(request.ConsentMode), request.ThinkHarder, pet is null ? null : usage?.Ticket(pet.Id, usageSource), budgetLine, request.MessageId?.ToString()), PetJsonContext.Default.PetWorkerRequest);
+            NullIfEmpty(request.ApprovedOperation), sharingAttestation, NullIfEmpty(request.ConsentMode), request.ThinkHarder, pet is null ? null : usage?.Ticket(pet.Id, usageSource), budgetLine, request.MessageId?.ToString(),
+            request.MaxToolCalls), PetJsonContext.Default.PetWorkerRequest);
         try
         {
             if (slot is not null)

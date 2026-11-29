@@ -1,4 +1,5 @@
 import { NewChatNote } from './new-chat-note';
+import { NewGroupChatLink } from './new-group-chat-link';
 import { ChatMessage } from './chat-message';
 import { SaveInsightNote, type SavedInsight } from './save-insight-note';
 import {
@@ -37,6 +38,7 @@ export function ChatView({
   const piecesBefore = useMemo(() => earlierPieces(messages), [messages]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [sendError, setSendError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [editingSources, setEditingSources] = useState(false);
@@ -60,6 +62,7 @@ export function ChatView({
         setCursor(null);
         setNeedsSetup(false);
         setDraft('');
+        setSendError('');
         setError('');
         setEditingSources(false);
         setSources(null);
@@ -110,7 +113,7 @@ export function ChatView({
   async function send() {
     if (!draft.trim() || running || busy || chat === null) return;
     setBusy(true);
-    setError('');
+    setSendError('');
     try {
       const submittedDraft = draft;
       const text = draft.trim();
@@ -131,8 +134,15 @@ export function ChatView({
       );
       pending.current = null;
       setDraft((current) => (current === submittedDraft ? '' : current));
-    } catch {
-      setError('The message could not be sent. Check source access and your pet connection.');
+    } catch (cause) {
+      setSendError(
+        isNixApiError(cause) &&
+          cause.kind === 'problem' &&
+          cause.code.startsWith('conversations.') &&
+          cause.detail?.trim()
+          ? cause.detail
+          : 'The send could not be confirmed. Your draft is ready to send again.',
+      );
     } finally {
       setBusy(false);
     }
@@ -228,6 +238,7 @@ export function ChatView({
                 <Text variant="note" tone="muted" className="min-w-0 flex-1 truncate">
                   Sources: {chat.sourceWorkspaceIds.map(nameOf).join(', ')}
                 </Text>
+                <NewGroupChatLink workspaceId={workspaceId} />
                 {chat.canEdit ? (
                   <Button
                     variant="ghost"
@@ -368,6 +379,7 @@ export function ChatView({
                 ) : null}
               </PetChatViewport>
               {chat.turn?.error ? <Text role="alert">{chat.turn.error}</Text> : null}
+              {sendError ? <Text role="alert">{sendError}</Text> : null}
               {running ? (
                 <div className="mx-auto flex w-full max-w-2xl items-center gap-2 px-3 @sm:px-4">
                   <Text role="status" tone="muted" className="flex-1">

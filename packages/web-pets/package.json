@@ -85,6 +85,10 @@
       "types": "./src/pets/chat/new-chat-note.tsx",
       "default": "./src/pets/chat/new-chat-note.tsx"
     },
+    "./pets/chat/new-group-chat-link": {
+      "types": "./src/pets/chat/new-group-chat-link.tsx",
+      "default": "./src/pets/chat/new-group-chat-link.tsx"
+    },
     "./pets/chat/save-insight-note": {
       "types": "./src/pets/chat/save-insight-note.tsx",
       "default": "./src/pets/chat/save-insight-note.tsx"

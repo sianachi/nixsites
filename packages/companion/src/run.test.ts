@@ -91,20 +91,48 @@ describe('workspace-scoped companion tools', () => {
     );
   });
   it.each(['read_note', 'append_note'])(
-    'uses bounded note-body access for %s',
+    'uses note-body access and links the item within its workspace for %s',
     async (operation) => {
-      const { ports, bodies, signal } = setup();
+      const { ports, bodies, query, signal } = setup();
+      query.mockResolvedValue({
+        id: itemId,
+        workspaceId: workspace,
+        parentId: '33333333-3333-4333-8333-333333333333',
+        type: 'note',
+      });
       bodies.read.mockResolvedValue({ markdown: 'Existing', truncated: false });
       bodies.append.mockResolvedValue({ appended: true });
-      await runWorkspaceTool(
+      const outcome = await runWorkspaceTool(
         ports,
         workspace,
         input(operation, { itemId, markdown: 'Append only' }),
         signal,
       );
       expect(operation === 'read_note' ? bodies.read : bodies.append).toHaveBeenCalledOnce();
+      expect(JSON.parse(outcome.text)).toEqual({
+        ...(operation === 'read_note'
+          ? { markdown: 'Existing', truncated: false }
+          : { appended: true }),
+        href: '/w/11111111-1111-4111-8111-111111111111?item=22222222-2222-4222-8222-222222222222',
+      });
     },
   );
+  it('keeps the link outside a bounded note preview when the Markdown needs JSON escaping', async () => {
+    const { ports, bodies, signal } = setup();
+    bodies.read.mockResolvedValue({ markdown: '"'.repeat(14000), truncated: false });
+    const { text } = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('read_note', { itemId }),
+      signal,
+    );
+    expect(text.length).toBeLessThanOrEqual(16000);
+    expect(JSON.parse(text)).toMatchObject({
+      href: '/w/11111111-1111-4111-8111-111111111111?item=22222222-2222-4222-8222-222222222222',
+      truncated: true,
+    });
+    expect(text).toContain('"preview":"{\\"markdown\\"');
+  });
   it('reads a file item through the files port and sends its picture beside the text', async () => {
     const { ports, query, bodies, signal } = setup();
     query.mockResolvedValue({ id: itemId, workspaceId: workspace, title: 'Shot', type: 'file' });
@@ -127,6 +155,7 @@ describe('workspace-scoped companion tools', () => {
       id: itemId,
       title: 'Shot',
       type: 'file',
+      href: '/w/11111111-1111-4111-8111-111111111111?item=22222222-2222-4222-8222-222222222222',
       fileName: 'shot.png',
       mediaType: 'image/png',
       truncated: false,
@@ -992,6 +1021,81 @@ describe('workspace-scoped companion tools', () => {
       body: { publishInteractiveFormViewId: null },
     });
     expect(outcome.touchedParents).toEqual([null]);
+  });
+
+  it.each(['create_structured', 'add_view'] as const)(
+    'reports the invalid simple form configuration in %s before writing',
+    async (operation) => {
+      const { ports, execute, signal } = setup();
+      const args = input(operation, {
+        itemId: operation === 'add_view' ? itemId : '',
+        title: 'Rotation requests',
+        specJson: JSON.stringify({
+          ...(operation === 'create_structured' ? { recipe: 'form' } : {}),
+          fields: [{ type: 'text', key: 'artist', label: 'Artist', required: true }],
+          views: [
+            {
+              kind: 'form',
+              name: 'Request',
+              mode: 'saved',
+              form: { pages: [{ title: 'Request', blocks: [{ field: 'artist' }] }] },
+            },
+          ],
+        }),
+      });
+      const preview = await loadPreviewContext(
+        ports,
+        workspace,
+        workspaceToolSchema.parse(JSON.parse(args)),
+        signal,
+      );
+      const outcome = runWorkspaceTool(ports, workspace, args, signal, {
+        fence: preview.fingerprint,
+      });
+      await expect(outcome).rejects.toThrow(WorkspaceToolRefusal);
+      await expect(outcome).rejects.toThrow('views[0].form: form is not valid on a form view.');
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
+
+  it('creates the saved form with ordered fields beside the monthly calendar', async () => {
+    const { ports, execute, signal } = setup();
+    execute.mockResolvedValue({
+      item: { id: itemId, title: 'Rotation requests' },
+      publicForm: null,
+    });
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('create_structured', {
+        title: 'Rotation requests',
+        specJson: JSON.stringify({
+          recipe: 'form',
+          fields: [
+            { key: 'artist', label: 'Artist', type: 'text', required: true },
+            { key: 'opening', label: 'Opening', type: 'date' },
+          ],
+          views: [
+            { kind: 'form', name: 'Request', mode: 'saved', columns: ['artist', 'opening'] },
+            { kind: 'calendar', name: 'Openings', mode: 'month', date: 'opening' },
+          ],
+        }),
+      }),
+      signal,
+      { fence: structureFingerprint({ declared: [] }, []) },
+    );
+    expect(JSON.parse(outcome.text)).toMatchObject({ id: itemId, created: true });
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({
+      operation: 'items.createStructured',
+      body: {
+        views: {
+          views: [
+            { kind: 'form', name: 'Request', mode: 'saved', columns: ['artist', 'opening'] },
+            { kind: 'calendar', name: 'Openings', mode: 'month', dateProperty: 'opening' },
+          ],
+        },
+      },
+    });
   });
 
   it.each(['create_structured', 'add_view', 'add_fields'] as const)(

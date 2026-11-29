@@ -1,0 +1,232 @@
+{
+  "version": 1,
+  "title": "Solstice opening plan",
+  "summary": "Synthetic fixed-date team plan, room bookings, and radio inspection handover.",
+  "root": {
+    "id": "home",
+    "title": "Solstice opening plan",
+    "children": [
+      {
+        "id": "work",
+        "title": "Solstice crew board",
+        "children": [
+          {
+            "id": "survey",
+            "title": "Survey hall",
+            "values": {
+              "stage": "Closed",
+              "lead": "Hana",
+              "hours": 4,
+              "due_date": "2031-05-06",
+              "tier": "Essential",
+              "completion": true
+            },
+            "sample": true
+          },
+          {
+            "id": "proof",
+            "title": "Proof signs",
+            "values": {
+              "stage": "Active",
+              "lead": "Luca",
+              "hours": 3,
+              "due_date": "2031-05-08",
+              "tier": "Essential",
+              "completion": false,
+              "predecessor": "Survey hall"
+            },
+            "sample": true
+          },
+          {
+            "id": "print",
+            "title": "Print signs",
+            "values": {
+              "stage": "Waiting",
+              "lead": "Inez",
+              "hours": 2,
+              "due_date": "2031-05-09",
+              "tier": "Essential",
+              "completion": false,
+              "predecessor": "Proof signs"
+            },
+            "sample": true
+          },
+          {
+            "id": "hang",
+            "title": "Hang signs",
+            "values": {
+              "stage": "Waiting",
+              "lead": "Luca",
+              "hours": 4,
+              "due_date": "2031-05-10",
+              "tier": "Essential",
+              "completion": false,
+              "predecessor": "Print signs"
+            },
+            "sample": true
+          },
+          {
+            "id": "test",
+            "title": "Test headsets",
+            "values": {
+              "stage": "Ready",
+              "lead": "Hana",
+              "hours": 2,
+              "due_date": "2031-05-09",
+              "tier": "Essential",
+              "completion": false
+            },
+            "sample": true
+          },
+          {
+            "id": "desk",
+            "title": "Staff caption desk",
+            "values": {
+              "stage": "Ready",
+              "lead": "Inez",
+              "hours": 3,
+              "due_date": "2031-05-10",
+              "tier": "Essential",
+              "completion": false
+            },
+            "sample": true
+          },
+          {
+            "id": "pack",
+            "title": "Pack spare batteries",
+            "values": {
+              "stage": "Ready",
+              "lead": "Unassigned",
+              "hours": 1,
+              "due_date": "2031-05-07",
+              "tier": "Essential",
+              "completion": false
+            },
+            "sample": true
+          },
+          {
+            "id": "permit",
+            "title": "File venue permit",
+            "values": {
+              "stage": "Closed",
+              "lead": "Hana",
+              "hours": 2,
+              "due_date": "2031-05-07",
+              "tier": "Essential",
+              "completion": true
+            },
+            "sample": true
+          },
+          {
+            "id": "cards",
+            "title": "Prepare welcome cards",
+            "values": {
+              "stage": "Ready",
+              "lead": "Luca",
+              "hours": 2,
+              "due_date": "2031-05-10",
+              "tier": "Optional",
+              "completion": false
+            },
+            "sample": true
+          }
+        ],
+        "fields": [
+          {
+            "label": "Stage",
+            "type": "select",
+            "options": ["Ready", "Waiting", "Active", "Closed", "Deferred"]
+          },
+          {
+            "label": "Lead",
+            "type": "text"
+          },
+          {
+            "label": "Hours",
+            "type": "number"
+          },
+          {
+            "label": "Due date",
+            "type": "due_date"
+          },
+          {
+            "label": "Tier",
+            "type": "select",
+            "options": ["Essential", "Optional"]
+          },
+          {
+            "label": "Completion",
+            "type": "completion"
+          },
+          {
+            "label": "Predecessor",
+            "type": "text"
+          }
+        ],
+        "views": [
+          {
+            "kind": "board",
+            "name": "Crew stages",
+            "groupBy": "stage"
+          },
+          {
+            "kind": "calendar",
+            "name": "Crew deadlines",
+            "date": "due_date"
+          }
+        ]
+      },
+      {
+        "id": "brief",
+        "title": "Solstice operations brief",
+        "markdown": "## Staffing agreement\n\nThe planning cutoff is 2031-05-08 at noon. Across the remaining preparation period, Hana can work 6 hours, Luca 6 hours and Inez 5 hours. Capacity is total remaining time through opening, including active work. Remaining effort is the board Hours value for each open task.\n\nHana is the qualified backup for printing and can pack batteries. Luca is the only installer and sign proofreader. Inez is the only caption desk lead. Hana can also prepare welcome cards. A predecessor must be closed before work on its successor starts. Tier Essential outranks Optional.\n\n## Opening\n\nDoors open on 2031-05-10 at 13:00. Headsets need a passing test and the caption desk must be staffed before doors. Battery packing is the fallback for a headset failure.\n",
+        "sample": true
+      },
+      {
+        "id": "diary",
+        "title": "Solstice venue diary",
+        "markdown": "## Local time on May 10, 2031\n\nBlue: setup 08:00-09:30; team briefing 10:00-10:30; caption rehearsal 11:00-12:00. Green: delivery 08:45-09:15; volunteer induction 10:30-11:30. These two rooms are open from 08:00 through 13:00 and have equal equipment. Setup and delivery start times are fixed. Luca attends setup and the team briefing. Inez attends delivery and volunteer induction. Hana attends the caption rehearsal.\n\n## Prior evening\n\nThe printer accepts artwork until 16:00 on May 8. Next pickup is May 9 at 09:00.\n",
+        "sample": true
+      },
+      {
+        "id": "routine",
+        "title": "Solstice daily checks",
+        "children": [
+          {
+            "id": "daily-check",
+            "title": "Radio checks",
+            "habit": {
+              "frequency": "daily",
+              "target": 3,
+              "unit": "radios"
+            },
+            "sample": true
+          },
+          {
+            "id": "log",
+            "title": "Solstice radio handover",
+            "markdown": "## Inspection log\n\nTarget is 3 radios inspected each day. May 5: 3 inspected. May 6: 2 inspected. May 7: no count reported. May 8: 1 inspected by 09:00. May 8 is still in progress. Blank days mean unknown, not zero. These are shift notes.\n",
+            "sample": true
+          }
+        ],
+        "views": [
+          {
+            "kind": "habit_tracker",
+            "name": "Opening routine"
+          }
+        ]
+      },
+      {
+        "id": "journal",
+        "title": "Solstice decisions",
+        "markdown": "## Decisions\n\nCedar is the assembly point.\n",
+        "sample": true
+      }
+    ],
+    "views": [
+      {
+        "kind": "list"
+      }
+    ]
+  }
+}

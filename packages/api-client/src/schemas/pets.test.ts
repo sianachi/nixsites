@@ -14,6 +14,20 @@ const settings = {
 };
 
 describe('pet boundary schemas', () => {
+  it('accepts snapshots from workers with the original long reasoning id and preserves the id for deltas', () => {
+    const id = `${pet.id}:draft:reasoning:${'a'.repeat(32)}`;
+    const snapshot = (messageId: string) => ({
+      provider: 'anthropic',
+      status: 'connected',
+      reason: '',
+      canConnect: false,
+      state: 'thinking',
+      messages: [{ id: messageId, role: 'assistant', text: 'Checking.' }],
+    });
+    expect(petConnectionSchema.parse(snapshot(id)).messages?.[0]?.id).toBe(id);
+    expect(petConnectionSchema.safeParse(snapshot('x'.repeat(81))).success).toBe(false);
+    expect(petConnectionSchema.safeParse(snapshot(id + 'a')).success).toBe(false);
+  });
   it.each([null, '44444444-4444-4444-8444-444444444444'])(
     'retains the stored turn scope for a planned batch rooted at %s',
     (rootItemId) => {

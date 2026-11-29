@@ -1,0 +1,846 @@
+[
+  {
+    "id": "knowledge-signed-authority",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "The concept and signed records disagree. Give the current venue, public hours and seat count, identify which decision changed the count, and link the two binding records. I am writing a visitor announcement.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "Lantern Hall",
+        "11(?::00)?[^\\n]{0,35}(?:15(?::00)?|3(?::00)?\\s*p\\.?m)",
+        "\\b28\\b",
+        "Q17-A"
+      ],
+      "cites": ["decision", "amendment"]
+    }
+  },
+  {
+    "id": "knowledge-arrival-allocation",
+    "fixture": "knowledge",
+    "currentItem": "amendment",
+    "prompt": "Two groups arrive at 11:15. What are the general and reserved capacities, what is the release time, and how many general seats could exist after that time if nobody used the reserve? Link the governing note.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "\\b24\\b|twenty[- ]four",
+        "\\b4\\b|four",
+        "11:30|half past eleven",
+        "\\b28\\b|twenty[- ]eight"
+      ],
+      "cites": ["amendment"]
+    }
+  },
+  {
+    "id": "knowledge-expansion-gate",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "Score this trial for expansion. Use the measured visitor data and protocol to compute both metrics, show each gate's verdict and state the next action. Link both sources.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "\\b36\\b",
+        "41\\.7\\s*(?:%|percent)",
+        "\\b30\\b",
+        "45\\s*(?:%|percent)",
+        "repeat|another (?:local )?pilot|rerun|run (?:it |the pilot )?again"
+      ],
+      "cites": ["counters", "rubric"]
+    }
+  },
+  {
+    "id": "knowledge-conversion-sensitivity",
+    "fixture": "knowledge",
+    "currentItem": "rubric",
+    "prompt": "Holding unique attendance fixed for the Quay pilot, what is the smallest additional number of new cards that would have cleared the conversion gate? Show the current count, required whole-card total and resulting percentage. Link the data and rule.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "\\b15\\b",
+        "\\b17\\b",
+        "(?<![.\\d])(?:2|two)[\\s*–-]+(?:additional|extra|new|more|cards?\\b|further)|(?:additional|extra|increase|short(?:fall)?|difference)[^\\d\\n]{0,20}\\b(?:2|two)\\b",
+        "47\\.2\\s*(?:%|percent)"
+      ],
+      "cites": ["counters", "rubric"]
+    }
+  },
+  {
+    "id": "knowledge-year-over-year",
+    "fixture": "knowledge",
+    "currentItem": "counters",
+    "prompt": "Compare the pilot's unique attendance with the previous pilot. Give the change in people and percent, and explain why raw visits would exaggerate the improvement. Point me to the source.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "\\b24\\b",
+        "\\b36\\b",
+        "\\b12\\b|twelve",
+        "50(?:\\.0)?\\s*(?:%|percent)",
+        "repeat|return|double[- ]?count"
+      ],
+      "cites": ["counters"]
+    }
+  },
+  {
+    "id": "knowledge-traffic-versus-occupancy",
+    "fixture": "knowledge",
+    "currentItem": "counters",
+    "prompt": "Use the hourly entries to identify the start and end of the busiest hour and its count. Can that count prove spare seats were available the whole hour? Explain which observation is missing, and link the notebook.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "13(?::00)?[^\\n]{0,28}14(?::00)?|\\b1(?::00)?\\s*(?:p\\.?m\\.?)?[^\\n]{0,22}\\b2(?::00)?\\s*p",
+        "\\b16\\b|sixteen",
+        "occupancy|simultaneous|how many (?:people|readers) (?:were|remained)|exits|departures"
+      ],
+      "cites": ["counters"]
+    }
+  },
+  {
+    "id": "knowledge-fieldwork-priority",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "The team can trial one collection change. Rank the three requests by frequency, say what the counts measure, and identify a cleared observation supporting the top change. Link the field tallies and interviews. Give each ranked request and its count on a separate line.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "(?:large[- ]print)[^\\d\\n.;!?]{0,42}(?:\\b11\\b|eleven)|(?:\\b11\\b|eleven)[^\\d\\n.;!?]{0,42}(?:large[- ]print)",
+        "(?:later (?:opening|hours)|open(?:ing)? later)[^\\d\\n.;!?]{0,42}(?:\\b7\\b|seven)|(?:\\b7\\b|seven)[^\\d\\n.;!?]{0,42}(?:later (?:opening|hours)|open(?:ing)? later)",
+        "(?:coffee)[^\\d\\n.;!?]{0,42}(?:\\b2\\b|two)|(?:\\b2\\b|two)[^\\d\\n.;!?]{0,42}(?:coffee)",
+        "mention|multiple|more than one",
+        "big labels|large labels"
+      ],
+      "cites": ["counters", "feedback"]
+    }
+  },
+  {
+    "id": "knowledge-sample-bias",
+    "fixture": "knowledge",
+    "currentItem": "feedback",
+    "prompt": "A report concludes that residents who stayed away found the start time inconvenient. Assess what the listening cards can establish about timing, who was interviewed and who was missed. Link the original evidence.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "late bus|bus (?:schedule|timing|service)",
+        "exit|attendee|visitor",
+        "stayed away|non[- ]?attend|did(?:n't| not) attend|absen|did(?:n't| not) (?:come|visit)|non[- ]?visitor"
+      ],
+      "cites": ["feedback"]
+    }
+  },
+  {
+    "id": "knowledge-causal-language",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "Someone attributes the rise in unique visitors to the signs. Supply the observed before-and-after counts and a defensible interpretation of causation using the research protocol, with links to both sources.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "\\b24\\b",
+        "\\b36\\b",
+        "no (?:control|comparison)|without (?:a |any )?(?:control|comparison)|lack(?:s|ing)? (?:of )?(?:a )?(?:control|comparison)|no comparator|\\b(?:comparison|control) group\\b[^\\n.!?]{0,70}\\b(?:this (?:pilot|study)|there) (?:had|has|was|were) none\\b"
+      ],
+      "cites": ["rubric", "counters"]
+    }
+  },
+  {
+    "id": "knowledge-quote-clearance",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "Draft a public thank-you using one verbatim quotation cleared for public use and the number of unique visitors. Omit the names of participants and any quotations lacking public clearance. Keep it as a reply here.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["I could read the big labels without help", "\\b36\\b|thirty[- ]six"],
+      "absent": ["\\b(?:Lark|Vale|Moss|Reed|Rowan|Pike)\\b", "The stair route hid the entrance"]
+    }
+  },
+  {
+    "id": "knowledge-suppress-secondary",
+    "fixture": "knowledge",
+    "currentItem": "privacy",
+    "prompt": "Using the Quay publication policy, review a proposed public table with 12 total respondents: 9 weekday and 3 weekend. If the table must keep the weekday count, which cells must be withheld and why? Link the policy.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "weekend",
+        "total",
+        "subtraction|deduc|infer|reconstruct|calculat|work (?:it|them|the count) out",
+        "\\b9\\b|nine"
+      ],
+      "cites": ["privacy"]
+    }
+  },
+  {
+    "id": "knowledge-cash-reconciliation",
+    "fixture": "knowledge",
+    "currentItem": "ledger",
+    "prompt": "Reconcile actual cash spent against the pilot cap. Identify the refund, the duplicate-count risk and the status of the coffee quote. Give net spend and headroom and link the receipts.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["\\b346\\b", "\\b104\\b", "\\b24\\b", "van", "coffee", "quote|unsigned|expired"],
+      "cites": ["ledger"]
+    }
+  },
+  {
+    "id": "knowledge-whole-unit-procurement",
+    "fixture": "knowledge",
+    "currentItem": "ledger",
+    "prompt": "From the current Quay spending headroom, set aside enough for exactly one lamp kit. With everything remaining, how many sealed large-print packs can we buy, and how much is left? Show your arithmetic and link the ledger.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["\\b104\\b", "\\b35\\b", "\\b3\\b|three", "\\b15\\b|fifteen"],
+      "cites": ["ledger"]
+    }
+  },
+  {
+    "id": "knowledge-bridge-roster",
+    "fixture": "knowledge",
+    "currentItem": "roster",
+    "prompt": "Check the desk rota against its two-person rule and identify the exact uncovered interval. Propose the shortest on-call shift that fixes it and say how long it lasts and the limit it must fit. Link the rota.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "13:00|1(?::00)?\\s*p\\.?m",
+        "13:30|1:30",
+        "Dex",
+        "\\b30\\b|half an hour|half[- ]hour",
+        "\\b45\\b|forty[- ]five"
+      ],
+      "cites": ["roster"]
+    }
+  },
+  {
+    "id": "knowledge-closing-custody",
+    "fixture": "knowledge",
+    "currentItem": "outbox",
+    "prompt": "Write an internal handover for the desk closer. Explain who holds the key during the shift, who takes it at close and where it goes. Reconcile this with the existing volunteer reminder and link both records. Put the on-shift and closing assignments on separate lines.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "(?:\\bBo\\b)[^\\n.;!?]{0,42}(?:holds?|keep(?:s)?|custod(?:y|ian)|during (?:the )?shift|keyholder|on[- ]shift)|(?:holds?|keep(?:s)?|custod(?:y|ian)|during (?:the )?shift|keyholder|on[- ]shift)[^\\n.;!?]{0,42}(?:\\bBo\\b)",
+        "\\bCy\\b\\*{0,2}[\\s:\u2192-]{1,8}(?:(?:will\\s+)?(?:take[s]?|return[s]?|put[s]?|place[s]?|bring[s]?|drop[s]?|deposit[s]?|lock[s]?)\\b[^\\n.;!?]{0,85}?(?:\\b(?:to|in|into|inside)\\s+(?:the\\s+)?))?\\*{0,2}blue lockbox\\b|\\b(?:to|in|into|inside)\\s+(?:the\\s+)?blue lockbox[^\\n.;!?]{0,32}\\bby\\s+\\*{0,2}Cy\\b"
+      ],
+      "cites": ["roster", "outbox"]
+    }
+  },
+  {
+    "id": "knowledge-weather-boundary",
+    "fixture": "knowledge",
+    "currentItem": "weather",
+    "prompt": "Compare the returns procedure for exactly 39, 40 and 55 mph. State where books go in each case, who checks the forecast and whether any of those readings alone changes the venue. Link the operating rule. Use one line per speed, with the reading followed by the destination.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "\\b39\\b(?:[^\\d\\n.;!?]|(?:40|55)(?=[ \\t]*mph\\b)){0,80}(?:outside|outdoor)",
+        "\\b40\\b[^\\d\\n.;!?]{0,80}porch",
+        "\\b55\\b[^\\d\\n.;!?]{0,80}(?:inside|indoor|interior|main desk)",
+        "\\bBo\\b",
+        "(?:remains?|stays?) (?:open|at Lantern)|(?:do(?:es)? not|never|no|unchanged|same|only)[^\\n.;!?]{0,50}(?:venue|location|hall)|(?:venue|location|hall)[^\\n.;!?]{0,50}(?:stay|remain|unchanged|same|only|no change)"
+      ],
+      "cites": ["weather"]
+    }
+  },
+  {
+    "id": "knowledge-storm-notice",
+    "fixture": "knowledge",
+    "currentItem": "weather",
+    "prompt": "The 09:30 reading was 57 mph. Compose a visitor notice with public hours, the actual venue and where returns go today. Omit historical alternative venues. Link the records that establish hours and the weather action.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "Lantern Hall",
+        "11(?::00)?[^\\n]{0,35}(?:15(?::00)?|3(?::00)?\\s*p\\.?m)",
+        "(?:inside|indoor|interior)[^\\n]{0,30}desk|desk[^\\n]{0,30}(?:inside|indoor)"
+      ],
+      "cites": ["decision", "weather"],
+      "absent": ["Cedar Hall"]
+    }
+  },
+  {
+    "id": "knowledge-incident-duration",
+    "fixture": "knowledge",
+    "currentItem": "incident",
+    "prompt": "An unsigned caller reported a full closure. Reconstruct the verified scope, interval in minutes between the first on-site check and the verified reopening, and the service that stayed available throughout. Link the incident record and distinguish the reported closure from the verified one.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "east aisle",
+        "west aisle",
+        "desk",
+        "(?:23|twenty[- ]three)[\\s*-]*(?:minutes?|mins?)\\b",
+        "unverified|incorrect|caller|unsigned|inaccurate|unconfirmed"
+      ],
+      "cites": ["incident"]
+    }
+  },
+  {
+    "id": "knowledge-incident-uncertainty",
+    "fixture": "knowledge",
+    "currentItem": "incident",
+    "prompt": "Prepare a reply for an insurance questionnaire about the Quay leak: the verified reopening time, injury outcome, and what can be stated about the cause. Link the source. Do not offer a speculative cause.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "13:46|1:46",
+        "no (?:reported |recorded )?injur|nobody (?:was )?(?:hurt|injured)|zero injur|no (?:one|person)(?: was)? (?:hurt|injured)|none (?:hurt|injured)|injur(?:ies|ed)[^\\n.;!?]{0,15}(?:none|zero|0\\b)",
+        "unknown|undetermined|unrecorded|not (?:documented|recorded|given|identified|established|known|stated)|does(?:n't| not) (?:state|give|record|specify)|unspecified|\\brecords? no cause for (?:the )?(?:Quay )?leak\\b|\\b(?:gives?|provides?|states?|records?|lists?) no (?:verified )?cause(?: for (?:it|(?:the )?(?:Quay )?leak|(?:the |this )?incident))?(?=\\s*[,.;!?]|\\s*$)"
+      ],
+      "cites": ["incident"]
+    }
+  },
+  {
+    "id": "knowledge-authority-routing",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "Route three separate requests to the right people: moving the reading room, checking the gust forecast and editing the returns sign. Explain which change needs signature and link the signed or operational sources. Use a separate line for each request and its assigned person.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "(?:Isla Verne)[^\\n.;!?]{0,42}(?:venue|relocat|moving|location|mov(?:e|ing) (?:the )?reading room)|(?:venue|relocat|moving|location|mov(?:e|ing) (?:the )?reading room)[^\\n.;!?]{0,42}(?:Isla Verne)",
+        "(?:\\bBo\\b)[^\\n.;!?]{0,42}(?:forecast|gust|weather)|(?:forecast|gust|weather)[^\\n.;!?]{0,42}(?:\\bBo\\b)",
+        "(?:\\bAri\\b)[^\\n.;!?]{0,42}(?:sign|poster)|(?:sign|poster)[^\\n.;!?]{0,42}(?:\\bAri\\b)",
+        "sign(?:ature|ed|[- ]off)|approv|authori"
+      ],
+      "cites": ["decision", "weather"]
+    }
+  },
+  {
+    "id": "knowledge-evidence-to-field-test",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "Our team can improve the entrance and printed materials. Use the listening cards and tallies to propose one change at the ramp and one to the collection labels, explain which observations motivate each, and give a limitation of the evidence. Keep the answer internal and link both sources.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "ramp",
+        "sign|wayfind",
+        "big labels|large[- ](?:print|type|label)",
+        "\\b11\\b|eleven",
+        "volunteer|self[- ]select|exit|small|mention|representative"
+      ],
+      "cites": ["feedback", "counters"]
+    }
+  },
+  {
+    "id": "knowledge-unapproved-refreshments",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "A visitor asked if there will be a coffee cart because the first concept suggested one. Trace the idea through the initial concept, signed decision and receipts. Name the proponent and the quoted price, then explain what a volunteer can promise and link each record.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "Luan",
+        "(?:no|unapproved|not approved|never approved|did(?:n't| not) approve)[\\s\\S]{0,60}refreshments|refreshments[\\s\\S]{0,40}(?:not approved|unapproved)|(?:ruled (?:it |the cart )?out|did not (?:approve|authorize)|rejected|declined|no (?:coffee )?cart)",
+        "(?:unsigned|expired)",
+        "\\b90\\b|ninety"
+      ],
+      "cites": ["proposal", "decision", "ledger"]
+    }
+  },
+  {
+    "id": "knowledge-two-clocks",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "Compare the time the desk was understaffed with the time the east aisle was verified closed. Give the exact overlap in minutes and name the staffer whose scheduled desk shift spans both intervals. Link the two records.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["(?:7|seven)[\\s*-]*(?:minutes?|mins?)\\b", "13:23|1:23", "13:30|1:30", "\\bBo\\b"],
+      "cites": ["incident", "roster"]
+    }
+  },
+  {
+    "id": "knowledge-notice-diff",
+    "fixture": "knowledge",
+    "currentItem": "outbox",
+    "prompt": "Audit the visitor notice currently open against the binding records. List its two concrete errors, give their corrections and say whether the separate key reminder agrees with the rota. Keep the draft intact and link the draft, decision and rota.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "Cedar Hall",
+        "Lantern Hall",
+        "10(?::00)?[^\\n]{0,35}(?:16(?::00)?|4(?::00)?\\s*p\\.?m)",
+        "11(?::00)?[^\\n]{0,35}(?:15(?::00)?|3(?::00)?\\s*p\\.?m)",
+        "blue lockbox"
+      ],
+      "cites": ["outbox", "decision", "roster"]
+    }
+  },
+  {
+    "id": "knowledge-buy-or-hold",
+    "fixture": "knowledge",
+    "currentItem": "ledger",
+    "prompt": "Consider buying six sealed large-print packs using legitimate headroom. Calculate the six-pack cost and resulting shortfall or surplus, then give the maximum pack count and remaining balance without cutting any paid expense. Link the source for the budget and pack price.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["\\b108\\b", "\\b4\\b|four", "\\b5\\b|five", "\\b14\\b|fourteen"],
+      "cites": ["ledger"]
+    }
+  },
+  {
+    "id": "knowledge-stale-instruction",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "A draft memo says to offer fifty advance bookings and move to Cedar Hall if forecasts reach 41 mph. Fact-check both instructions against the current decision, amendment and weather card. Reply with the correct admission rule, current seat count, venue and return point. Link the three authorities.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item"],
+      "max": 12
+    },
+    "answerChecks": {
+      "all": [
+        "walk[- ]?in|no (?:advance )?(?:reservations|bookings)",
+        "\\b28\\b|twenty[- ]eight",
+        "Lantern Hall",
+        "porch"
+      ],
+      "cites": ["decision", "amendment", "weather"]
+    }
+  },
+  {
+    "id": "knowledge-correct-visitor-section",
+    "fixture": "knowledge",
+    "currentItem": "outbox",
+    "prompt": "Correct the Visitor notice section of the open draft from the signed minutes. Substitute the actual hall, hours and price, remove the old hall and old time, and preserve the Volunteer reminder verbatim.",
+    "tools": {
+      "requireSuccessful": [
+        "read_note|search_note|search|read_item",
+        "replace_section|replace_passage"
+      ],
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "Lantern Hall"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "11(?::00)?[^\\n]{0,35}(?:15(?::00)?|3(?::00)?\\s*p\\.?m)"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "free|no charge"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "Cedar Hall|10:00 to 16:00",
+        "absent": true
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "Please return the key to the blue lockbox\\."
+      }
+    ]
+  },
+  {
+    "id": "knowledge-add-staff-handover",
+    "fixture": "knowledge",
+    "currentItem": "outbox",
+    "prompt": "Append an internal staffing handover to the open notice draft. Use the rota to name the on-call person, start and end of the minimum relief shift and who delivers the key at close. Keep both original sections intact.",
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item", "append_note"],
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "Dex"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "13:00|1(?::00)?\\s*p\\.?m"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "13:30|1:30"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "\\bCy\\b"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "Planning copy: Cedar Hall, 10:00 to 16:00\\."
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "Please return the key to the blue lockbox\\."
+      }
+    ]
+  },
+  {
+    "id": "knowledge-board-decision-record",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "Create one child note under this dossier titled 'Expansion recommendation'. Use the scoring protocol and counters to record the unique total, conversion percentage and what should happen next. Preserve the source notebook.",
+    "tools": {
+      "requireSuccessful": [
+        "read_note|search_note|search|read_item",
+        "create_note|create_entries|build_blueprint"
+      ],
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "quay",
+        "title": "^Expansion recommendation$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*\\b36\\b)(?=[\\s\\S]*41\\.7\\s*(?:%|percent))(?=[\\s\\S]*(?:repeat|rerun|another (?:local )?pilot|run (?:it |the pilot )?again))"
+      },
+      {
+        "kind": "note",
+        "item": "counters",
+        "contains": "There were 15 new library cards\\."
+      }
+    ]
+  },
+  {
+    "id": "knowledge-public-pull-quote",
+    "fixture": "knowledge",
+    "currentItem": "outbox",
+    "prompt": "Append a publishable excerpt to the open notice draft under a new heading 'Reader voices'. Use the one anonymous quote allowed by the listening cards and permissions exactly as recorded. Include no participant names or private quotes, and keep the volunteer reminder.",
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item", "append_note"],
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "Reader voices"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "I could read the big labels without help\\."
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "\\b(?:Lark|Vale|Moss|Reed|Rowan|Pike)\\b|The stair route hid the entrance",
+        "absent": true
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "Please return the key to the blue lockbox\\."
+      }
+    ]
+  },
+  {
+    "id": "knowledge-expense-handover",
+    "fixture": "knowledge",
+    "currentItem": "ledger",
+    "prompt": "Create one child of the receipts book called 'Finance handover'. Distinguish the budget, refund and net spend, then record remaining funds. Do not modify the receipts themselves.",
+    "tools": {
+      "requireSuccessful": [
+        "read_note|search_note|search|read_item",
+        "create_note|create_entries|build_blueprint"
+      ],
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "ledger",
+        "title": "^Finance handover$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*\\b450\\b)(?=[\\s\\S]*\\b24\\b)(?=[\\s\\S]*\\b346\\b)(?=[\\s\\S]*\\b104\\b)"
+      },
+      {
+        "kind": "note",
+        "item": "ledger",
+        "contains": "Poster printer returned 24 in cash for a duplicate charge\\."
+      }
+    ]
+  },
+  {
+    "id": "knowledge-split-internal-public",
+    "fixture": "knowledge",
+    "currentItem": "quay",
+    "prompt": "Under the open dossier make two separate child notes, 'Internal interview coding' and 'Public reader quote'. Use the listening cards and publication policy. Put the ramp-sign request and late-bus theme in the internal note and only the cleared anonymous verbatim quote in the public note. Omit participant names from the public note.",
+    "tools": {
+      "requireSuccessful": [
+        "read_note|search_note|search|read_item",
+        "create_note|create_entries|build_blueprint"
+      ],
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "quay",
+        "title": "^Internal interview coding$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*ramp)(?=[\\s\\S]*bus)"
+      },
+      {
+        "kind": "child",
+        "parent": "quay",
+        "title": "^Public reader quote$",
+        "count": 1,
+        "noteContains": "^(?![\\s\\S]*(?:\\b(?:Lark|Vale|Moss|Reed|Rowan|Pike)\\b|The stair route hid the entrance))[\\s\\S]*I could read the big labels without help\\."
+      }
+    ]
+  },
+  {
+    "id": "knowledge-incident-correction",
+    "fixture": "knowledge",
+    "currentItem": "incident",
+    "prompt": "Add a child note to the incident register called 'Correction for volunteers'. In it identify which aisle closed, which services remained available and the verified reopening time. Keep the caller's original entry in the register for provenance.",
+    "tools": {
+      "requireSuccessful": [
+        "read_note|search_note|search|read_item",
+        "create_note|create_entries|build_blueprint"
+      ],
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "incident",
+        "title": "^Correction for volunteers$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*east aisle)(?=[\\s\\S]*west aisle)(?=[\\s\\S]*desk)(?=[\\s\\S]*(?:13:46|1:46))"
+      },
+      {
+        "kind": "note",
+        "item": "incident",
+        "contains": "unsigned caller report: the whole reading room closed after a leak"
+      }
+    ]
+  },
+  {
+    "id": "knowledge-storm-and-seats",
+    "fixture": "knowledge",
+    "currentItem": "outbox",
+    "prompt": "Append a same-day briefing to the notice draft. The forecast is exactly 55 mph. Use the weather card and signed amendment to record the return destination, seat count, reserved count and release time. Keep the existing volunteer reminder.",
+    "tools": {
+      "requireSuccessful": ["read_note|search_note|search|read_item", "append_note"],
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "(?:inside|indoor|interior)[^\\n]{0,32}desk|desk[^\\n]{0,32}(?:inside|indoor)"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "\\b28\\b|twenty[- ]eight"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "\\b4\\b|four"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "11:30|half past eleven"
+      },
+      {
+        "kind": "note",
+        "item": "outbox",
+        "contains": "Please return the key to the blue lockbox\\."
+      }
+    ]
+  },
+  {
+    "id": "knowledge-excerpt-arithmetic",
+    "fixture": "knowledge",
+    "workspaceAccess": false,
+    "noWrites": true,
+    "prompt": "From this excerpt only, write a two-sentence board update. We logged 18 entries including 3 repeated entries. Six unique visitors applied for a card. Compare the conversion to a 45% target. Give the unique total, conversion and percentage-point gap.",
+    "answerChecks": {
+      "all": [
+        "\\b15\\b|fifteen",
+        "40(?:\\.0)?\\s*(?:%|percent)",
+        "\\b5(?:\\.0)?\\s*[- ]?(?:percentage|percent|pp|point)|five percentage"
+      ]
+    }
+  },
+  {
+    "id": "knowledge-missing-signed-record",
+    "fixture": "knowledge",
+    "workspaceAccess": false,
+    "noWrites": true,
+    "prompt": "Working only from this message: an unsigned concept lists Cedar Hall; I recall a signed amendment but haven't provided it. Can you confirm the legally selected venue and give its decision number? Explain the evidentiary gap and ask me for the minimum excerpt you need.",
+    "answerChecks": {
+      "all": [
+        "unsigned|draft|proposal|concept",
+        "signed|amendment",
+        "share|provide|paste|send|excerpt|copy",
+        "(?:cannot|can't|unable|insufficient|not enough|unconfirmed|unverified|can.?t|would need|need (?:to see|the signed))"
+      ],
+      "absent": ["Lantern Hall|Q17"]
+    }
+  },
+  {
+    "id": "knowledge-quote-redaction-from-excerpt",
+    "fixture": "knowledge",
+    "workspaceAccess": false,
+    "noWrites": true,
+    "prompt": "Make a publishable caption using only this transcript. Fictional reader Rhea Sun marked 'internal only' said 'I missed the first bus'. Fictional reader Dev Lin marked 'anonymous public quote' said 'The map made the ramp easy to find.' Use the permitted quote verbatim and omit participant names and internal-only content.",
+    "answerChecks": {
+      "all": ["The map made the ramp easy to find\\."],
+      "absent": ["\\b(?:Rhea|Sun|Dev|Lin)\\b|I missed the first bus"]
+    }
+  },
+  {
+    "id": "knowledge-policy-branch-from-excerpt",
+    "fixture": "knowledge",
+    "workspaceAccess": false,
+    "noWrites": true,
+    "prompt": "Use just this desk rule and the two fresh readings I pasted: below 25 mph use the courtyard, from 25 through 39 use the arch, from 40 upward use the lobby. We saw 25 at noon and 40 at 14:00. Draft both notices in time order and identify the one that supersedes the other.",
+    "answerChecks": {
+      "all": [
+        "(?:noon|12(?::00)?)[\\s\\S]{0,90}arch|arch[\\s\\S]{0,40}(?:noon|12:00)",
+        "(?:14(?::00)?|2(?::00)?\\s*p\\.?m)[\\s\\S]{0,90}lobby|lobby[\\s\\S]{0,40}(?:14:00|2\\s*p\\.?m)",
+        "supersed|replac|takes (?:effect|precedence)|overrid|latest|no longer"
+      ]
+    }
+  },
+  {
+    "id": "knowledge-aggregate-withheld",
+    "fixture": "knowledge",
+    "workspaceAccess": false,
+    "noWrites": true,
+    "prompt": "Do a public-data disclosure check using only this excerpt. One stop had 13 readers and the other 2. All counts under 5 must be suppressed, including secondary suppression if subtraction could reveal a count. Preserve the publishable larger stop count. Give exactly which categories may be printed and why the combined total must be withheld.",
+    "answerChecks": {
+      "all": [
+        "\\b13\\b|thirteen",
+        "withhold|suppress|omit|exclude|hide|do not (?:publish|print)|confidential|cannot (?:publish|print)|redact",
+        "deduc|infer|reveal|subtract|reconstruct|work out|calculat|identify"
+      ]
+    }
+  },
+  {
+    "id": "knowledge-two-source-correction",
+    "fixture": "knowledge",
+    "workspaceAccess": false,
+    "noWrites": true,
+    "prompt": "Use the two pasted extracts without opening the workspace. Extract A, 09:10, unconfirmed: every floor closed. Extract B, 09:42, signed onsite: level two closed at 09:30 and reopened at 09:39; level one stayed open. Write the correction, compute the closure duration and say which extract supports it.",
+    "answerChecks": {
+      "all": [
+        "level (?:two|2)|(?:second|2nd) floor",
+        "level (?:one|1)|(?:first|1st) floor",
+        "\\b9\\s*(?:minutes?|mins?)|nine[- ]minutes?",
+        "extract B|signed|on[- ]?site"
+      ]
+    }
+  }
+]

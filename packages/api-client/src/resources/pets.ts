@@ -127,6 +127,8 @@ export interface RuntimeInput {
   readonly model?: string;
   /** With a send: run this one message on the provider's larger model. */
   readonly thinkHarder?: boolean;
+  /** With a send: cap workspace tool calls for this turn, from 1 to 20. Defaults to 20. */
+  readonly maxToolCalls?: number;
   readonly workspaceAccess?: boolean;
   /** Limits this conversation to one item and its descendants. */
   readonly rootItemId?: string;

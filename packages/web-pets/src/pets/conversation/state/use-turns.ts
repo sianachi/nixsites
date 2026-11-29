@@ -50,7 +50,7 @@ export function useTurns({
   readonly resendTurn: (text: string, replaceFromMessageId: string) => Promise<boolean>;
   readonly retryLastTurn: () => void;
   readonly retryLabel: () => string | null;
-  readonly retryError: () => void;
+  readonly retryError: (editing: { readonly id: string; readonly text: string } | null) => void;
   readonly loadErrorMessage: string;
   readonly preparing: boolean;
 } {
@@ -116,7 +116,6 @@ export function useTurns({
     const creation = text === lastCreation.current;
     const context = creation ? {} : contextFields();
     try {
-      regenerateRequestId();
       const accepted = await send({
         text,
         model,
@@ -151,12 +150,15 @@ export function useTurns({
     if (errorKind === 'load') return 'Retry now';
     return null;
   }
-  /** The action behind that label - `send` resubmits the same request (the request id stays
-   * fixed since a failed `send` never regenerates it), `load` wakes the watch loop, and
-   * `command` retries whatever one-off request (interrupt, reset, an explicit reload) failed. */
-  function retryError() {
-    if (errorKind === 'send') void submit(lastCreation.current);
-    else if (errorKind === 'load') retryWatch();
+  /** Retry the draft that failed. An edit and the main composer may hold different text. */
+  function retryError(editing: { readonly id: string; readonly text: string } | null) {
+    if (errorKind === 'send') {
+      const replacement = runtimeApi.failedReplacement;
+      if (replacement) {
+        const text = editing?.id === replacement.messageId ? editing.text : replacement.text;
+        if (text.trim()) void resendTurn(text, replacement.messageId);
+      } else void submit(lastCreation.current);
+    } else if (errorKind === 'load') retryWatch();
     else if (errorKind === 'command') void reload();
   }
   const loadErrorMessage = runtimeApi.error || `Lost connection to ${petName}. Retrying…`;

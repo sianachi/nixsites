@@ -65,11 +65,19 @@ export interface PetSendInput {
  * whatever one-off request (interrupt, reset, an explicit reload) failed. */
 export type PetRuntimeErrorKind = 'send' | 'load' | 'command';
 
+interface ReplacementAttempt {
+  readonly text: string;
+  readonly messageId: string;
+  readonly requestId: string;
+  readonly inputKey: string;
+}
+
 export interface UsePetRuntimeResult {
   readonly runtime: PetConnection | null;
   readonly models: NonNullable<PetConnection['models']>;
   readonly error: string;
   readonly errorKind: PetRuntimeErrorKind | null;
+  readonly failedReplacement?: Pick<ReplacementAttempt, 'text' | 'messageId'> | undefined;
   readonly busy: boolean;
   /** The text of a message being sent, until the server answers: shown at once, before the round trip. */
   readonly sending: string;
@@ -139,6 +147,15 @@ function hasPendingTool(runtime: PetConnection | null): boolean {
   return (runtime?.tools ?? []).some((tool) => tool.status === 'pending');
 }
 
+function noteScopeRefused(cause: unknown): boolean {
+  if (!isNixApiError(cause)) return false;
+  // Core also uses 403 for the spend limit and 409 for a concurrent turn. Both allow
+  // the existing note conversation to be read and the refused command to be retried.
+  if (cause.status === 403) return cause.code !== 'pets.budget_exhausted';
+  if (cause.status === 409) return cause.code !== 'pets.busy';
+  return cause.status === 404;
+}
+
 /**
  * Owns the companion runtime's connection: the watch loop, model discovery, and every mutation
  * against it (`send`, `interrupt`, `reset`, `reload`). Components use this hook for watches
@@ -170,15 +187,20 @@ export function usePetRuntime(
   const client = useApiClient();
   const [runtime, setRuntimeState] = useState<PetConnection | null>(null);
   const [models, setModels] = useState<NonNullable<PetConnection['models']>>([]);
-  const [error, setError] = useState('');
-  const [errorKind, setErrorKind] = useState<PetRuntimeErrorKind | null>(null);
+  const [failure, setFailure] = useState<{
+    message: string;
+    kind: PetRuntimeErrorKind | null;
+    replacement?: ReplacementAttempt | undefined;
+  }>({ message: '', kind: null });
   // Keeps model failures separate from other commands so only model recovery clears them.
   const errorKindRef = useRef<PetRuntimeErrorKind | 'models' | null>(null);
-  const reportError = useCallback((message: string, kind: PetRuntimeErrorKind | null) => {
-    errorKindRef.current = kind;
-    setError(message);
-    setErrorKind(kind);
-  }, []);
+  const reportError = useCallback(
+    (message: string, kind: PetRuntimeErrorKind | null, replacement?: ReplacementAttempt) => {
+      errorKindRef.current = kind;
+      setFailure({ message, kind, replacement });
+    },
+    [],
+  );
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState('');
   const requestId = useRef(crypto.randomUUID());
@@ -308,6 +330,7 @@ export function usePetRuntime(
       if (cancelled || myGeneration !== generation.current) return;
       setRuntimeState(null);
       setModels([]);
+      setBusy(false);
       setSending('');
       reportError('', null);
       setExposedGeneration(myGeneration);
@@ -450,7 +473,7 @@ export function usePetRuntime(
           if (streamDropped()) continue; // a dropped stream, not a failure
           if (isCanceledError(cause)) break;
           if (watchGeneration !== generation.current) continue;
-          if (rootItemId && isNixApiError(cause) && [403, 404, 409].includes(cause.status ?? 0)) {
+          if (rootItemId && noteScopeRefused(cause)) {
             refuseNoteScope();
             break;
           }
@@ -493,7 +516,7 @@ export function usePetRuntime(
           requestGeneration !== generation.current
         )
           return;
-        if (rootItemId && isNixApiError(cause) && [403, 404, 409].includes(cause.status ?? 0)) {
+        if (rootItemId && noteScopeRefused(cause)) {
           refuseNoteScope();
           return;
         }
@@ -537,6 +560,22 @@ export function usePetRuntime(
       const controller = lifetime.current;
       const myGeneration = generation.current;
       if (busy || !controller || isAborted(controller.signal)) return false;
+      const readWithoutAsking = operation === 'send' && readReadWithoutAsking();
+      // A replacement and the composer can both have a draft. Their request ids must be
+      // independent, including when an uncertain replacement is retried after the panel reopens.
+      let replacement: ReplacementAttempt | undefined;
+      if (operation === 'send' && input?.replaceFromMessageId) {
+        const inputKey = JSON.stringify([input, readWithoutAsking]);
+        replacement =
+          failure.replacement?.inputKey === inputKey
+            ? failure.replacement
+            : {
+                text: input.text,
+                messageId: input.replaceFromMessageId,
+                requestId: crypto.randomUUID(),
+                inputKey,
+              };
+      }
       setBusy(true);
       if (operation === 'send' && input && !input.replaceFromMessageId) setSending(input.text);
       reportError('', null);
@@ -549,13 +588,13 @@ export function usePetRuntime(
             ...(rootItemId ? { rootItemId } : {}),
             ...(operation === 'send' && input
               ? {
-                  requestId: input.requestId ?? requestId.current,
+                  requestId: input.requestId ?? replacement?.requestId ?? requestId.current,
                   text: input.text,
                   model: input.model,
                   ...(input.thinkHarder ? { thinkHarder: true } : {}),
                   workspaceAccess: input.workspaceAccess,
                   ...(input.consentMode === undefined ? {} : { consentMode: input.consentMode }),
-                  readWithoutAsking: readReadWithoutAsking(),
+                  readWithoutAsking,
                   ...(rootItemId ? { readOnly: input.readOnly ?? true } : {}),
                   ...ownerTurnContext(),
                   ...(input.workspaceMap ? { workspaceMap: input.workspaceMap } : {}),
@@ -577,7 +616,7 @@ export function usePetRuntime(
         const wasConnected = runtimeRef.current?.status === 'connected';
         applyRaw(result);
         if (operation === 'read' && wasConnected && result.status === 'connected') discoverModels();
-        if (operation === 'send') requestId.current = crypto.randomUUID();
+        if (operation === 'send' && !replacement) requestId.current = crypto.randomUUID();
         return true;
       } catch (cause) {
         if (
@@ -585,7 +624,7 @@ export function usePetRuntime(
           !isAborted(controller.signal) &&
           myGeneration === generation.current
         ) {
-          if (rootItemId && isNixApiError(cause) && [403, 404, 409].includes(cause.status ?? 0)) {
+          if (rootItemId && noteScopeRefused(cause)) {
             refuseNoteScope();
             return false;
           }
@@ -600,6 +639,7 @@ export function usePetRuntime(
                 ? 'The request could not be confirmed. Try again; your draft is preserved.'
                 : 'The request could not be confirmed. Try again.',
             operation === 'send' ? 'send' : 'command',
+            replacement,
           );
         }
         return false;
@@ -612,6 +652,7 @@ export function usePetRuntime(
     },
     [
       busy,
+      failure.replacement,
       client,
       workspaceId,
       petId,
@@ -626,8 +667,9 @@ export function usePetRuntime(
   return {
     runtime,
     models,
-    error,
-    errorKind,
+    error: failure.message,
+    errorKind: failure.kind,
+    failedReplacement: failure.replacement,
     busy,
     sending,
     setRuntime,

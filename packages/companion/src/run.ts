@@ -77,6 +77,8 @@ export interface RunOptions {
   fence?: StructureFingerprint;
   onProgress?: (completed: number, total: number) => void;
   scope?: NoteToolScope;
+  /** The caller rechecks unbounded chart and aggregate contributors in Core before disclosure. */
+  deferOpaqueViewSharingCheck?: boolean;
   /** Where a fact `remember` saves was learned, shown beside it in Settings > Pets > Memory. */
   memorySource?: { kind: 'conversation' | 'message'; id: string; title: string; author: string };
 }
@@ -171,9 +173,11 @@ export async function runWorkspaceTool(
   let result: unknown;
   // The items a read returned content from, checked for a covering lock once the read is done.
   let unboundedReadProvenance = false;
+  let opaqueViewRead = false;
   let readSourceIds: string[] = [];
   let contentSources: (string | null | undefined)[] = [];
   let image: string | undefined;
+  let noteHref: string | undefined;
   let actionRead = false;
   let actionItemIds: string[] = [];
   const check = (id: string) =>
@@ -272,8 +276,7 @@ export async function runWorkspaceTool(
     if (context.problems.length > 0)
       throw new WorkspaceToolRefusal(context.problems.map((problem) => problem.message).join('\n'));
     if (args.operation === 'create_structured') {
-      const spec = structuredSpecSchema.parse(rawSpec);
-      const report = validateSpec('create_structured', spec, {
+      const report = validateSpec('create_structured', rawSpec, {
         inheritedFields: context.inheritedFields,
         today: ports.clock.today(),
       });
@@ -284,7 +287,7 @@ export async function runWorkspaceTool(
       result = await createStructured.execute(
         ports,
         workspaceId,
-        createStructured.compile(spec, {
+        createStructured.compile(structuredSpecSchema.parse(rawSpec), {
           parentId: args.parentId || null,
           title: args.title,
           inheritedFields: context.inheritedFields,
@@ -292,10 +295,9 @@ export async function runWorkspaceTool(
         signal,
       );
     } else if (args.operation === 'add_view') {
-      const spec = viewSetupSpecSchema.parse(rawSpec);
       const existing = context.existing;
       if (existing === undefined) throw new Error('add_view preview context is missing.');
-      const report = validateSpec('add_view', spec, {
+      const report = validateSpec('add_view', rawSpec, {
         inheritedFields: context.inheritedFields,
         existing,
         today: ports.clock.today(),
@@ -304,7 +306,7 @@ export async function runWorkspaceTool(
         throw new WorkspaceToolRefusal(
           report.problems.map((problem) => `${problem.path}: ${problem.message}`).join('\n'),
         );
-      const steps = addView.compile(spec, {
+      const steps = addView.compile(viewSetupSpecSchema.parse(rawSpec), {
         itemId: args.itemId,
         existing: {
           declared: existing.declared,
@@ -675,8 +677,13 @@ export async function runWorkspaceTool(
             item.id,
             ...evidence.results.flatMap((row) => [row.id, row.containerId]),
           ];
-          // Aggregate matches have no bounded lock provenance; hold later writes conservatively.
           unboundedReadProvenance = evidence.hasUnboundedProvenance;
+          // Core must revalidate the unbounded workspace before external disclosure.
+          // The result still carries the provenance flag so later writes need review.
+          opaqueViewRead =
+            options.deferOpaqueViewSharingCheck === true &&
+            unboundedReadProvenance &&
+            (evidence.source === 'chart' || evidence.totalCount !== null);
           break;
         }
         case 'search_note': {
@@ -697,7 +704,8 @@ export async function runWorkspaceTool(
           break;
         }
         case 'read_note':
-        case 'append_note':
+        case 'append_note': {
+          noteHref = `/w/${workspaceId}?item=${item.id}`;
           if (args.operation === 'read_note' && item.type === 'file') {
             if (!ports.files)
               throw new WorkspaceToolRefusal(
@@ -721,6 +729,7 @@ export async function runWorkspaceTool(
             contentSources = [item.id];
           }
           break;
+        }
         case 'replace_section':
         case 'replace_passage': {
           if (!hasProseBody(item.type))
@@ -784,11 +793,17 @@ export async function runWorkspaceTool(
   const text =
     args.operation === 'read_structure' || args.operation === 'read_view'
       ? boundedStructureRead(args.operation, result)
-      : JSON.stringify(result);
+      : JSON.stringify(
+          noteHref && typeof result === 'object' && result !== null
+            ? { ...result, href: noteHref }
+            : result,
+        );
   const readOnly = READ_ONLY_OPERATIONS.has(args.operation);
   const lockedContent =
     actionRead ||
-    (readOnly && (unboundedReadProvenance || (await anyUnderLock(ports, contentSources, signal))));
+    (readOnly &&
+      ((unboundedReadProvenance && !opaqueViewRead) ||
+        (await anyUnderLock(ports, contentSources, signal))));
   const sourceItemIds = [
     ...new Set([
       ...readSourceIds,
@@ -803,7 +818,12 @@ export async function runWorkspaceTool(
     text:
       text.length <= 16000
         ? text
-        : JSON.stringify({ truncated: true, preview: text.slice(0, 15000) }),
+        : JSON.stringify({
+            ...(noteHref === undefined ? {} : { href: noteHref }),
+            truncated: true,
+            // Quoting an already serialized receipt can double the preview's length.
+            preview: text.slice(0, noteHref === undefined ? 15000 : 7500),
+          }),
     ...(image === undefined ? {} : { image }),
     readOnly,
     touchedParents: [

@@ -51,6 +51,26 @@ describe('the capability catalog', () => {
     expect(text).toContain('requested refinements use nix_update_view, then read back');
   });
 
+  it('advertises saved filters only on views that apply them', () => {
+    const catalog = buildCatalog();
+    expect(
+      catalog.viewKinds.filter((kind) => kind.supportsFilters).map((kind) => kind.kind),
+    ).toEqual([
+      'list',
+      'board',
+      'calendar',
+      'timeline',
+      'gallery',
+      'sheet',
+      'query',
+      'checklist',
+      'matrix',
+    ]);
+    expect(renderCatalog(catalog, readPatterns())).toContain(
+      'Saved filters and sorting apply to list, board, calendar, timeline, gallery, sheet',
+    );
+  });
+
   it('names every property type in PROPERTY_TYPES except assignee', () => {
     const catalog = buildCatalog();
     const names = catalog.propertyTypes.map((type) => type.type);

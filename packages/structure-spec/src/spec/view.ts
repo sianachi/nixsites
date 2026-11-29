@@ -57,8 +57,7 @@ const VIEW_KINDS = [
 ] as const;
 type ViewKind = (typeof VIEW_KINDS)[number];
 
-/** The renderers that apply a view's saved filters and sort. Every other kind shows its children in
- * its own order; the pet's catalog says so and nix_read_view samples those without the rules. */
+/** The container renderers that apply saved filters and sorts to their own children. */
 export const SORTED_VIEW_KINDS = [
   'list',
   'board',
@@ -69,6 +68,10 @@ export const SORTED_VIEW_KINDS = [
   'checklist',
   'matrix',
 ] as const satisfies readonly ViewKind[];
+
+export function supportsViewFilters(kind: string): boolean {
+  return kind === 'query' || SORTED_VIEW_KINDS.some((renderer) => renderer === kind);
+}
 
 /**
  * A field this package's `ViewSpec` allows only on some view kinds, gated by the `superRefine`
@@ -87,7 +90,7 @@ const KIND_EXTRA_FIELDS: Record<ViewKind, readonly string[]> = {
   calendar: ['date', 'endDate', 'mode'],
   timeline: ['date', 'endDate', 'mode'],
   gallery: ['columns', 'cover', 'cardSize'],
-  query: ['preset', 'filters'],
+  query: ['preset'],
   interactive_form: ['form', 'mode'],
   habit_tracker: [],
   checklist: ['columns', 'doneProperty'],
@@ -97,7 +100,10 @@ const KIND_EXTRA_FIELDS: Record<ViewKind, readonly string[]> = {
   custom: ['program'],
 };
 
-const ALL_KIND_GATED_FIELDS = [...new Set(Object.values(KIND_EXTRA_FIELDS).flat())] as const;
+const ALL_KIND_GATED_FIELDS = [
+  'filters',
+  ...new Set(Object.values(KIND_EXTRA_FIELDS).flat()),
+] as const;
 
 /** These renderers already show the item title separately and accept its marker among columns.
  * This is a column reference only; form blocks and other field references still need a property. */
@@ -156,6 +162,7 @@ export const viewSpecSchema = z
   .strict()
   .superRefine((view, context) => {
     const allowed = new Set(KIND_EXTRA_FIELDS[view.kind]);
+    if (supportsViewFilters(view.kind)) allowed.add('filters');
     for (const field of ALL_KIND_GATED_FIELDS) {
       const present = (view as Record<string, unknown>)[field] !== undefined;
       if (present && !allowed.has(field)) {

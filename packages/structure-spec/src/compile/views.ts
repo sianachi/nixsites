@@ -31,7 +31,7 @@ function nextViewId(kind: string, usedIds: ReadonlySet<string>): string {
 }
 
 /**
- * A query view's filters: the preset's filters (`../vocabulary/smart-lists.js`) when `preset` is
+ * A view's filters: the smart-list preset's filters when `preset` is
  * given, followed by the view spec's own explicit filters, each resolved to a property key. An
  * unrecognised preset id throws, the same way an unknown recipe does in `operations.ts` - `preset`
  * is a closed enum in `viewSpecSchema`, so reaching one `findSmartList` does not know is itself a

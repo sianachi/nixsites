@@ -1,4 +1,5 @@
 import { updateViewSpecSchema, type UpdateViewPatch } from '../spec/update-view.js';
+import { supportsViewFilters } from '../spec/view.js';
 import { applyViewPatch } from '../compile/view-patch.js';
 import { mergeProperties } from '../vocabulary/merge-properties.js';
 import { isDateShaped, TYPE_GROUP_KEY } from '../vocabulary/property-types.js';
@@ -8,19 +9,6 @@ import { refuseViews } from './view-rules.js';
 import { isRealCalendarDay } from './values.js';
 
 const common = ['name'];
-// Mirrors the web registry's saved row rules. Tree, intake and independently queried views do
-// not apply those rules, so storing a requested filter or sort there would imply a false fix.
-const appliesRowRules = new Set([
-  'list',
-  'board',
-  'calendar',
-  'timeline',
-  'gallery',
-  'sheet',
-  'query',
-  'checklist',
-  'matrix',
-]);
 const perKind: Readonly<Record<string, readonly string[]>> = {
   list: ['columns', 'groupBy', 'groupOrder'],
   board: ['groupBy', 'groupOrder'],
@@ -156,7 +144,7 @@ export function validateUpdateView(raw: unknown, context: ValidationContext): Va
   }
   const allowed = new Set([
     ...common,
-    ...(appliesRowRules.has(target.kind) ? ['filters', 'sortBy', 'sortDescending'] : []),
+    ...(supportsViewFilters(target.kind) ? ['filters', 'sortBy', 'sortDescending'] : []),
     ...(perKind[target.kind] ?? []),
   ]);
   if (perKind[target.kind] === undefined)

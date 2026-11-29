@@ -8,20 +8,33 @@ export class ProviderThreadUnavailableError extends Error {
   }
 }
 
+export class ModelSelectionError extends Error {
+  readonly token: string;
+
+  constructor(provider: string, issue: 'model_unavailable' | 'model_tools_unsupported') {
+    super(issue === 'model_unavailable' ? 'model is unavailable' : 'model does not support tools');
+    this.token = `${provider}.${issue}`;
+  }
+}
+
 export class ProviderFailure extends Error {
   readonly provider: string;
   readonly status: number;
   readonly code: string;
+  readonly retryDelayMs: number | undefined;
 
-  constructor(provider: string, status: number, code: string) {
+  constructor(provider: string, status: number, code: string, retryDelayMs?: number) {
     super('');
     this.provider = provider;
     this.status = status;
     this.code = code;
+    this.retryDelayMs = retryDelayMs;
     const message = providerFailureMessage(provider, this.token());
     this.message =
       message !== ''
-        ? `${message} (HTTP ${String(status)})`
+        ? status === 200
+          ? message
+          : `${message} (HTTP ${String(status)})`
         : `${provider} answered HTTP ${String(status)}`;
   }
 
@@ -31,6 +44,7 @@ export class ProviderFailure extends Error {
 }
 
 export function providerFailureToken(error: unknown): string {
+  if (error instanceof ModelSelectionError) return error.token;
   return error instanceof ProviderFailure ? error.token() : '';
 }
 
@@ -51,6 +65,26 @@ export function providerFailureMessage(provider: string, token: string): string 
       return `${name} refused access for this API key. Check the key's permissions and API access.`;
     case 'rate_limited.429':
       return `${name} is rate limiting this API key. Wait briefly, then try again.`;
+    case 'spend_limit.400':
+    case 'spend_limit.429':
+      return provider === 'anthropic'
+        ? 'Claude reports that an API spending limit has been reached. Check spend limits in the Claude Console and retry when access resumes.'
+        : '';
+    case 'overloaded.503':
+    case 'overloaded.529':
+      return `${name} is temporarily unavailable. Try again in a moment.`;
+    case 'stream_overloaded.200':
+      return provider === 'anthropic'
+        ? 'Claude became overloaded during the response. Try again in a moment.'
+        : '';
+    case 'stream_truncated.200':
+      return provider === 'anthropic' ? 'Claude ended the response early. Try again.' : '';
+    case 'stream_read_error.200':
+      return provider === 'anthropic' ? 'The connection to Claude was interrupted. Try again.' : '';
+    case 'stream_error.200':
+      return provider === 'anthropic'
+        ? 'Claude reported an error during the response. Try again.'
+        : '';
     case 'models_rejected.400':
       return provider === 'anthropic'
         ? `${name} rejected model discovery for this API key. Check its API access and billing, then try again.`
@@ -95,36 +129,70 @@ export async function providerResponseError(
     case 402:
       code = 'credit_balance';
       break;
-    case 429:
-      code = 'rate_limited';
+    case 503:
+    case 529:
+      code = 'overloaded';
       break;
     case 400:
-      if (provider === 'anthropic') {
-        try {
-          const envelope: unknown = JSON.parse(await readBounded(response, 4 << 10));
-          const error = isRecord(envelope) ? envelope.error : undefined;
-          if (
-            isRecord(error) &&
-            error.type === 'invalid_request_error' &&
-            typeof error.message === 'string' &&
-            error.message !== ''
-          ) {
-            const message = error.message.toLowerCase();
-            if (
-              message.includes('credit balance') &&
-              (message.includes('too low') || message.includes('insufficient'))
-            ) {
-              code = 'credit_balance';
-            } else if (models) code = 'models_rejected';
-          }
-        } catch {
-          // an unreadable body classifies as no code
-        }
-      }
+    case 429:
+      if (provider === 'anthropic') code = await anthropicRequestErrorCode(response, models);
+      if (code === '' && response.status === 429) code = 'rate_limited';
       break;
     default:
       break;
   }
   void response.body?.cancel().catch(() => undefined);
-  return new ProviderFailure(provider, response.status, code);
+  return new ProviderFailure(
+    provider,
+    response.status,
+    code,
+    code === 'spend_limit' ? undefined : retryDelay(response),
+  );
+}
+
+async function anthropicRequestErrorCode(response: Response, models: boolean): Promise<string> {
+  try {
+    const envelope: unknown = JSON.parse(await readBounded(response, 4 << 10));
+    const error = isRecord(envelope) ? envelope.error : undefined;
+    if (!isRecord(error)) return '';
+    if (response.status === 429) {
+      return error.type === 'rate_limit_error' &&
+        isRecord(error.details) &&
+        error.details.error_code === 'enforced_spend_limit_reached'
+        ? 'spend_limit'
+        : '';
+    }
+    if (
+      error.type !== 'invalid_request_error' ||
+      typeof error.message !== 'string' ||
+      error.message === ''
+    )
+      return '';
+    const message = error.message.toLowerCase();
+    if (
+      message.startsWith('you have reached your specified api usage limits') ||
+      message.startsWith('you have reached your specified workspace api usage limits')
+    )
+      return 'spend_limit';
+    if (
+      message.includes('credit balance') &&
+      (message.includes('too low') || message.includes('insufficient'))
+    )
+      return 'credit_balance';
+    return models ? 'models_rejected' : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Honor a short Retry-After, with a default delay for overload. */
+export function retryDelay(
+  response: Response,
+  overloaded = response.status === 503 || response.status === 529,
+): number | undefined {
+  if (!overloaded && response.status !== 429) return;
+  const header = response.headers.get('retry-after');
+  if (header === null) return overloaded ? 1000 : undefined;
+  const delayMs = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return Number.isFinite(delayMs) && delayMs <= 5000 ? Math.max(0, delayMs) : undefined;
 }

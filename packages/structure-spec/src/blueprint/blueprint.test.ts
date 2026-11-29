@@ -34,6 +34,27 @@ function findProblem(problems: readonly Problem[], code: string): Problem | unde
 }
 
 describe('validateBlueprint', () => {
+  it('resolves child-view filter fields against the blueprint node', () => {
+    const root = {
+      id: 'root',
+      title: 'Cargo',
+      fields: [{ label: 'Customs cleared', type: 'checkbox' }],
+    } satisfies Node;
+    const report = (field: string) =>
+      validateBlueprint(
+        blueprint({
+          ...root,
+          views: [{ kind: 'sheet', filters: [{ field, op: 'equals', value: 'true' }] }],
+        }),
+        context(),
+      );
+
+    expect(report('Customs cleared').ok).toBe(true);
+    expect(report('missing').problems).toEqual([
+      expect.objectContaining({ path: 'root.views[0].filters[0].field' }),
+    ]);
+  });
+
   it('unknown formula reference is explained with the NAME help', () => {
     const report = validateBlueprint(
       blueprint({

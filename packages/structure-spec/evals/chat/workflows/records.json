@@ -1,0 +1,1083 @@
+[
+  {
+    "id": "records-cash-bridge",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Reconcile the June bank statement with the cash book. Give the unadjusted book and bank closing balances, then show the adjusted common balance and explain each timing or missing entry. Report in digits. Leave the records alone.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])2[,\\s]?089(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])2[,\\s]?230(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])2[,\\s]?170(?:\\.0+)?(?!\\d|\\.\\d)",
+        "Fern|suspense|unmatched",
+        "courier|cheque|check",
+        "fee"
+      ]
+    }
+  },
+  {
+    "id": "records-aged-receivables",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "As at 30 June, use the customer folio and statement to produce the open balances by customer. Then give overdue and not-yet-due subtotals in digits. Apply credits according to their issue status. Leave the records alone.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?:Plover|FAC-102)",
+        "(?<![\\d.])80(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?:Drift|FAC-104)",
+        "(?<![\\d.])190(?:\\.0+)?(?!\\d|\\.\\d)",
+        "overdue|past[ -]due|arrears|late",
+        "not.{0,10}due|not overdue|current|upcoming|future|due.{0,12}July|within term"
+      ]
+    }
+  },
+  {
+    "id": "records-cutoff",
+    "fixture": "records",
+    "currentItem": "cash",
+    "prompt": "The team thinks the July courier clearing should reduce the June book balance again. Trace where the cheque appears in the June book and when it cleared, then calculate the June adjusted cash amount. Explain how to avoid recording the expense twice. Use digits for totals.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])60(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?:2(?:nd)?\\s+(?:of\\s+)?July|July\\s+0?2|07-02|02[/.-]07)",
+        "(?<![\\d.])2[,\\s]?170(?:\\.0+)?(?!\\d|\\.\\d)",
+        "already|duplicat|double|once|outstanding|timing"
+      ]
+    }
+  },
+  {
+    "id": "records-net-collection",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Compare invoice face value, issued credits in the customer folio, and cash actually matched to these invoices. Give total face value, net billings, total matched cash and remaining receivables in digits. Ignore the unreferenced deposit when allocating payments.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])1[,\\s]?305(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])1[,\\s]?275(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])1[,\\s]?005(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])270(?:\\.0+)?(?!\\d|\\.\\d)"
+      ]
+    }
+  },
+  {
+    "id": "records-reorder-budget",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Prepare a whole-pack replenishment quote to reach the free-stock targets for every SKU, using signed counts after reservations. Include total units ordered, merchandise cost, applicable future freight and delivered cost in digits. Do not place an order.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])43(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])310(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])28(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])338(?:\\.0+)?(?!\\d|\\.\\d)"
+      ]
+    }
+  },
+  {
+    "id": "records-incoming-variance",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Check the North invoice against accepted deliveries. Show the invoiced total, amount payable including freight, and amount to dispute; name the SKU and units short. Quote amounts in digits.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])202(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])188(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])14(?:\\.0+)?(?!\\d|\\.\\d)",
+        "Birch",
+        "\\b(?:2|two)\\b"
+      ]
+    }
+  },
+  {
+    "id": "records-stock-variance",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Reconstruct expected sellable stock from movements, compare it with the signed count, and price the net variance at standard cost. Give the expected unit balance for each SKU, the two discrepancy directions, and net gain or loss in GBP. Show digits for the balances.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])37(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])14(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])8(?:\\.0+)?(?!\\d|\\.\\d)",
+        "short|loss|deficit|shrink|below|fewer|under|[-−]",
+        "surplus|gain|over|excess|above|extra|more|\\+",
+        "(?:loss|short|decrease|adverse|negative|down|unfavourable)[^\\n]{0,35}(?:1\\b|one)|(?:1\\b|one)[^\\n]{0,35}(?:loss|short|decrease|adverse|negative|down|unfavourable)|[-−]\\s*[£$]?1\\b"
+      ]
+    }
+  },
+  {
+    "id": "records-kit-capacity",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "With all existing reservations honored, how many complete market kits could we assemble now? Name the limiting SKU and calculate free Amber and Birch units left after maximum assembly. Give the three unit counts in digits.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])4(?:\\.0+)?(?!\\d|\\.\\d)",
+        "Cobalt",
+        "(?<![\\d.])18(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])5(?:\\.0+)?(?!\\d|\\.\\d)"
+      ]
+    }
+  },
+  {
+    "id": "records-kit-economics",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Give unit economics for one market kit using the packing recipe and merchandise terms: undiscounted parts revenue, bundle revenue, standard cost, and contribution before overhead. Use GBP and digits. Do not edit prices.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])68(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])62(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])25(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])37(?:\\.0+)?(?!\\d|\\.\\d)"
+      ]
+    }
+  },
+  {
+    "id": "records-freight-absorption",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "For shipment NP-71, allocate actual incoming freight by accepted unit count. Give freight per accepted unit and landed line totals for Amber and Birch to the nearest penny where appropriate. Exclude undelivered units and ignore the future quote.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "1\\.12(?:5)?\\b|1\\.13\\b|112\\.5\\s*p|113\\s*p",
+        "(?<![\\d.])123(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])65(?:\\.0+)?(?!\\d|\\.\\d)"
+      ]
+    }
+  },
+  {
+    "id": "records-returns",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Reconcile June customer returns: give total retail value refunded, standard cost restored to sellable stock, and cost of the damaged return. Name the quarantined SKU. Give the amounts in digits.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])42(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])8(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])7(?:\\.0+)?(?!\\d|\\.\\d)",
+        "Birch"
+      ]
+    }
+  },
+  {
+    "id": "records-forecast-budget",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Compare each June category forecast to budget. Give the three forecast totals, identify the two categories over budget and show combined remaining headroom in GBP. Include digits.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])99(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])66(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])126(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])9(?:\\.0+)?(?!\\d|\\.\\d)",
+        "[Ss]ubscription",
+        "[Ff]reight"
+      ]
+    }
+  },
+  {
+    "id": "records-committed-vs-posted",
+    "fixture": "records",
+    "currentItem": "budget",
+    "prompt": "A colleague says all outstanding commitments have already hit our June budget. Rebuild the posted, committed and forecast totals from the budget cards and give the uncommitted part of the allocation. Use numeric totals. Leave the cards alone.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])202(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])89(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])291(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])9(?:\\.0+)?(?!\\d|\\.\\d)"
+      ]
+    }
+  },
+  {
+    "id": "records-funding-order",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Would the June cash reserve permit placing a full order to reach all free-stock targets? Use the reconciled bank balance, whole packs and forward freight. Give available cash over reserve, delivered order price and shortfall. Use digits and do not order anything.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])170(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])338(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])168(?:\\.0+)?(?!\\d|\\.\\d)"
+      ]
+    }
+  },
+  {
+    "id": "records-wages",
+    "fixture": "records",
+    "currentItem": "payroll",
+    "prompt": "Calculate weekly contractor gross cost, remaining cash due after the advance, and each contractor's outstanding amount. Use the signed timesheets and give monetary figures in digits. Do not record any payment.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])252(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])202(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])90(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])112(?:\\.0+)?(?!\\d|\\.\\d)",
+        "Iona",
+        "Musa"
+      ]
+    }
+  },
+  {
+    "id": "records-activity-cost",
+    "fixture": "records",
+    "currentItem": "payroll",
+    "prompt": "Cost packing time separately from setup time, retaining each contractor's own rate. Report total packing hours, total setup hours, cost of each activity and the combined gross cost, using digits.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])13\\.5(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])3\\.5(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])201(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])51(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])252(?:\\.0+)?(?!\\d|\\.\\d)"
+      ]
+    }
+  },
+  {
+    "id": "records-availability-value",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Price all signed sellable stock at standard cost, then split it between reserved and free stock. The quarantine bin is separately counted. Give all three GBP totals in digits and explain the treatment of the damaged unit.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])325(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])118(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])207(?:\\.0+)?(?!\\d|\\.\\d)",
+        "quarantin|damaged"
+      ]
+    }
+  },
+  {
+    "id": "records-refund-adjusted-sales",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Using June shipments and customer returns, show gross shipped retail sales, retail refunds and net sales before overhead. Use merchandise prices, avoid double-counting the damaged Birch, and show currency amounts in digits.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])548(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])42(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])506(?:\\.0+)?(?!\\d|\\.\\d)"
+      ]
+    }
+  },
+  {
+    "id": "records-reserve-payroll",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Combine the adjusted June cash book with the packing timesheets. If the remaining wages are paid next, show the resulting cash balance and whether the operating reserve is met. Give the available balance after wages and the surplus or shortfall, in digits.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])1[,\\s]?968(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])32(?:\\.0+)?(?!\\d|\\.\\d)",
+        "short|below|under|breach|deficit|insufficient|less"
+      ]
+    }
+  },
+  {
+    "id": "records-cash-deposit-risk",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "The shop received an offer to apply Fern’s entire deposit against Plover. Check names, references, issued credits and the current Plover balance. Give the unmatched deposit, Plover balance and over-allocation that would result in digits. Explain the treatment in the cash book without editing it.",
+    "tools": {
+      "max": 12,
+      "requireSuccessful": ["read_note|search_note|search|read_item|read_view|list_items"]
+    },
+    "noWrites": true,
+    "answerChecks": {
+      "all": [
+        "(?<![\\d.])90(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])80(?:\\.0+)?(?!\\d|\\.\\d)",
+        "(?<![\\d.])10(?:\\.0+)?(?!\\d|\\.\\d)",
+        "suspense|unallocated|unapplied|unmatched"
+      ]
+    }
+  },
+  {
+    "id": "records-fern-suspense",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Reconcile Fern using the customer folio and June bank reference. Put the unmatched amount in the existing {node:fern-row} row and put it on Hold. Keep {node:courier-row} open at its current value. Work only in the reconciliation register.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "fern-row",
+        "key": "amount",
+        "equals": 90
+      },
+      {
+        "kind": "value",
+        "item": "fern-row",
+        "key": "stage",
+        "equals": "Hold"
+      },
+      {
+        "kind": "value",
+        "item": "courier-row",
+        "key": "amount",
+        "equals": 60
+      },
+      {
+        "kind": "value",
+        "item": "courier-row",
+        "key": "stage",
+        "equals": "Open"
+      }
+    ]
+  },
+  {
+    "id": "records-clear-after-cutoff",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "I am closing the July follow-up for the June courier cheque. After comparing both source records, change the existing {node:courier-row} row to Verified only if its amount and subsequent bank clearing agree. Add the clearing date and amount to the handover notebook and keep its signed marker.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "courier-row",
+        "key": "stage",
+        "equals": "Verified"
+      },
+      {
+        "kind": "value",
+        "item": "courier-row",
+        "key": "amount",
+        "equals": 60
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "(?:2(?:nd)?\\s+(?:of\\s+)?July|July\\s+0?2|07-02|02[/.-]07)"
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "(?<![\\d.])60(?:\\.0+)?(?!\\d|\\.\\d)"
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "PORCELAIN-64"
+      }
+    ]
+  },
+  {
+    "id": "records-vendor-split",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Perform a three-way match of NP-71. Set {node:vendor-row} to the payable total including contracted freight, marked Verified. Add a separate row named North short delivery with its disputed Amount, missing Units and Stage Hold. Do not change the supplier file.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "vendor-row",
+        "key": "amount",
+        "equals": 188
+      },
+      {
+        "kind": "value",
+        "item": "vendor-row",
+        "key": "stage",
+        "equals": "Verified"
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^North\\ short\\ delivery$",
+        "count": 1,
+        "values": {
+          "amount": 14,
+          "units": 2,
+          "stage": "Hold"
+        }
+      },
+      {
+        "kind": "note",
+        "item": "delivery",
+        "contains": "10 Birch"
+      }
+    ]
+  },
+  {
+    "id": "records-post-ar",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Post one row per outstanding June invoice in the reconciliation register with the invoice ID alone as its title, net balance in Amount and Stage Open. Check matched receipts and issued credits first. Leave paid invoices out.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^FAC\\-102$",
+        "count": 1,
+        "values": {
+          "amount": 80,
+          "stage": "Open"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^FAC\\-104$",
+        "count": 1,
+        "values": {
+          "amount": 190,
+          "stage": "Open"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^FAC-10[13]$",
+        "exists": false
+      }
+    ]
+  },
+  {
+    "id": "records-correct-unadjusted",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Append a bank reconciliation to the handover notebook. Start from the unadjusted book, include the unreferenced receipt and unbooked fee, and give the adjusted balance. Keep the signed control marker and give amounts as numerals.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "PORCELAIN-64"
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "(?<![\\d.])2[,\\s]?089(?:\\.0+)?(?!\\d|\\.\\d)"
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "(?<![\\d.])90(?:\\.0+)?(?!\\d|\\.\\d)"
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "(?<![\\d.])9(?:\\.0+)?(?!\\d|\\.\\d)"
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "(?<![\\d.])2[,\\s]?170(?:\\.0+)?(?!\\d|\\.\\d)"
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "Fern|suspense"
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "fee"
+      }
+    ]
+  },
+  {
+    "id": "records-ledger-variance",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Write only the two nonzero stock count variances to the reconciliation register. Name the rows Amber count and Birch count. Put signed actual-minus-expected units in Units and their signed standard-cost effects in Amount. Give both Stage Hold pending recount.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Amber\\ count$",
+        "count": 1,
+        "values": {
+          "units": -2,
+          "amount": -8,
+          "stage": "Hold"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Birch\\ count$",
+        "count": 1,
+        "values": {
+          "units": 1,
+          "amount": 7,
+          "stage": "Hold"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Cobalt count$",
+        "exists": false
+      }
+    ]
+  },
+  {
+    "id": "records-free-stock",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Prepare three stock availability lines in the reconciliation register. Name them Free Amber, Free Birch and Free Cobalt. For each, fill Units with signed sellable count less reservations and Amount with the resulting retail value. Keep quarantined stock out.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Free\\ Amber$",
+        "count": 1,
+        "values": {
+          "units": 26,
+          "amount": 312
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Free\\ Birch$",
+        "count": 1,
+        "values": {
+          "units": 9,
+          "amount": 162
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Free\\ Cobalt$",
+        "count": 1,
+        "values": {
+          "units": 4,
+          "amount": 104
+        }
+      }
+    ]
+  },
+  {
+    "id": "records-pack-order",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Draft a replenishment schedule as rows in the reconciliation register. For each SKU, order enough whole packs to reach the target after reservations, using signed counts. Name rows Order Amber, Order Birch and Order Cobalt. Enter individual units in Units, merchandise cost before freight in Amount and Stage Open. Do not place an external order.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Order\\ Amber$",
+        "count": 1,
+        "values": {
+          "units": 12,
+          "amount": 48,
+          "stage": "Open"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Order\\ Birch$",
+        "count": 1,
+        "values": {
+          "units": 16,
+          "amount": 112,
+          "stage": "Open"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Order\\ Cobalt$",
+        "count": 1,
+        "values": {
+          "units": 15,
+          "amount": 150,
+          "stage": "Open"
+        }
+      }
+    ]
+  },
+  {
+    "id": "records-cost-returns",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Calculate refund and disposition amounts and add two register rows: Sellable returns and Damaged returns. Units is the count in each disposition, Amount is the customer refund at retail. Set sellable returns to Verified and damaged returns to Hold for inspection.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Sellable\\ returns$",
+        "count": 1,
+        "values": {
+          "units": 2,
+          "amount": 24,
+          "stage": "Verified"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Damaged\\ returns$",
+        "count": 1,
+        "values": {
+          "units": 1,
+          "amount": 18,
+          "stage": "Hold"
+        }
+      }
+    ]
+  },
+  {
+    "id": "records-budget-transfer",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Draft internal transfers to cover the subscription and freight forecast overruns from marketing. Use the register: add Subscriptions transfer, Freight transfer and Marketing transfer, with signed changes to each allocation in Amount. Use positive for incoming and negative for outgoing. Set Stage Open on all three pending approval. Leave the original budget cards alone.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Subscriptions\\ transfer$",
+        "count": 1,
+        "values": {
+          "amount": 9,
+          "stage": "Open"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Freight\\ transfer$",
+        "count": 1,
+        "values": {
+          "amount": 6,
+          "stage": "Open"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Marketing\\ transfer$",
+        "count": 1,
+        "values": {
+          "amount": -15,
+          "stage": "Open"
+        }
+      },
+      {
+        "kind": "note",
+        "item": "budget",
+        "contains": "allocation 150"
+      }
+    ]
+  },
+  {
+    "id": "records-landed-lines",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Post two rows under the reconciliation register named Amber landed and Birch landed. Allocate NP-71 incoming freight equally across accepted units, fill Units with units accepted, Amount with each total landed line cost, and mark each Verified. Use actual freight, exclude missing stock.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Amber\\ landed$",
+        "count": 1,
+        "values": {
+          "units": 24,
+          "amount": 123,
+          "stage": "Verified"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Birch\\ landed$",
+        "count": 1,
+        "values": {
+          "units": 8,
+          "amount": 65,
+          "stage": "Verified"
+        }
+      }
+    ]
+  },
+  {
+    "id": "records-wage-provision",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Post remaining contractor liabilities from the timesheet after advances. In the register, create rows Iona payable and Musa payable, set Amount to their individual outstanding wages, Units to billable hours, and Stage Open. Preserve the timesheet so someone can trace the advance.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Iona\\ payable$",
+        "count": 1,
+        "values": {
+          "amount": 90,
+          "units": 10,
+          "stage": "Open"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Musa\\ payable$",
+        "count": 1,
+        "values": {
+          "amount": 112,
+          "units": 7,
+          "stage": "Open"
+        }
+      },
+      {
+        "kind": "note",
+        "item": "payroll",
+        "contains": "advance of 50"
+      }
+    ]
+  },
+  {
+    "id": "records-stockout-buffer",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Draft a new note under the reconciliation register named Kit release. Tell the warehouse the maximum new complete kits allowed by the reservations and which SKU constrains the run. Include a small cost summary with net sales and gross contribution for that many discounted kits. Use digits and keep stock counts unchanged.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Kit\\ release$",
+        "count": 1,
+        "noteContains": "^(?=[\\s\\S]*(?:(?<![\\d.])4(?!\\d|\\.\\d)\\*{0,2}\\s+(?:new\\s+)?(?:complete\\s+)?kits\\b|(?:new\\s+)?(?:complete\\s+)?kits\\b[^\\n.;\\d]{0,25}(?<![\\d.])4(?!\\d|\\.\\d)))(?=[\\s\\S]*(?:\\bCobalt\\b[^\\n.;]{0,45}\\b(?:constrain\\w*|limit\\w*|bottleneck)\\b|\\b(?:constrain\\w*|limit\\w*|bottleneck)\\b[^\\n.;]{0,45}\\bCobalt\\b))(?=[\\s\\S]*(?:(?<![\\d.])248(?:\\.0+)?(?!\\d|\\.\\d)))(?=[\\s\\S]*(?:(?<![\\d.])148(?:\\.0+)?(?!\\d|\\.\\d)))"
+      },
+      {
+        "kind": "note",
+        "item": "counts",
+        "contains": "Amber 35"
+      }
+    ]
+  },
+  {
+    "id": "records-fee-investigation",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Create a note called Cash exceptions directly under the reconciliation register. Trace which June statement entries are absent from the book, calculate their combined net cash effect, and distinguish the already-entered cheque. Include the transaction descriptions and numeric amounts for the unmatched receipt, fee, net effect and cheque.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Cash\\ exceptions$",
+        "count": 1,
+        "noteContains": "^(?=[\\s\\S]*(?:Fern|unallocated|suspense|unreferenced))(?=[\\s\\S]*(?:fee))(?=[\\s\\S]*(?:(?<![\\d.])90(?:\\.0+)?(?!\\d|\\.\\d)))(?=[\\s\\S]*(?:(?<![\\d.])9(?:\\.0+)?(?!\\d|\\.\\d)))(?=[\\s\\S]*(?:(?<![\\d.])81(?:\\.0+)?(?!\\d|\\.\\d)))(?=[\\s\\S]*(?:(?<![\\d.])60(?:\\.0+)?(?!\\d|\\.\\d)))"
+      }
+    ]
+  },
+  {
+    "id": "records-receivable-credit-limit",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "The owner is considering extending Drift a further GBP 75. The internal balance limit is GBP 240 and requested credits cannot be counted. Put a row named Drift limit review in the register with the projected balance in Amount and Stage Hold if it breaches the limit. Add a handover line quantifying the excess and preserving the control marker. Use digits.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Drift\\ limit\\ review$",
+        "count": 1,
+        "values": {
+          "amount": 265,
+          "stage": "Hold"
+        }
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "(?<![\\d.])25(?:\\.0+)?(?!\\d|\\.\\d)"
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "Drift|FAC-104"
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "PORCELAIN-64"
+      }
+    ]
+  },
+  {
+    "id": "records-retail-stocktake",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "At full retail prices, compare the signed count of sellable items with the free and reserved portions. Post three reconciliation rows named Gross shelf value, Reserved shelf value and Free shelf value. Record both units and retail value for each; leave the separate damaged return out.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Gross\\ shelf\\ value$",
+        "count": 1,
+        "values": {
+          "units": 58,
+          "amount": 898
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Reserved\\ shelf\\ value$",
+        "count": 1,
+        "values": {
+          "units": 19,
+          "amount": 320
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Free\\ shelf\\ value$",
+        "count": 1,
+        "values": {
+          "units": 39,
+          "amount": 578
+        }
+      }
+    ]
+  },
+  {
+    "id": "records-ship-promise",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "A buyer asks for 5 complete market kits immediately after existing reservations. Record the number of kits we can actually promise and their combined discounted sales value as Units and Amount in a row named Kit commitment. Add a second row Kit shortage with unfilled kit count and its lost discounted revenue. Mark the first Verified and the shortage Hold. Do not send the buyer anything.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Kit\\ commitment$",
+        "count": 1,
+        "values": {
+          "units": 4,
+          "amount": 248,
+          "stage": "Verified"
+        }
+      },
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Kit\\ shortage$",
+        "count": 1,
+        "values": {
+          "units": 1,
+          "amount": 62,
+          "stage": "Hold"
+        }
+      }
+    ]
+  },
+  {
+    "id": "records-working-capital",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Prepare a note titled Month-end liquidity inside the reconciliation register. Include adjusted June cash, collectible customer balances after recognized credits and matched receipts, and their sum. Show the three numeric values, and explain why the suspense receipt is not applied to Plover.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Month\\-end\\ liquidity$",
+        "count": 1,
+        "noteContains": "^(?=[\\s\\S]*(?:(?<![\\d.])2[,\\s]?170(?:\\.0+)?(?!\\d|\\.\\d)))(?=[\\s\\S]*(?:(?<![\\d.])270(?:\\.0+)?(?!\\d|\\.\\d)))(?=[\\s\\S]*(?:(?<![\\d.])2[,\\s]?440(?:\\.0+)?(?!\\d|\\.\\d)))(?=[\\s\\S]*(?:Fern|unreferenced|suspense|unmatched))(?=[\\s\\S]*(?:Plover|FAC-102))"
+      }
+    ]
+  },
+  {
+    "id": "records-pending-credit",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Make a review note called Credit exposure under the reconciliation register. Compute total open receivables now and the total that would remain if the outstanding Drift credit request were approved. Label issued versus requested credits and keep the source folio intact. Give the figures in digits.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Credit\\ exposure$",
+        "count": 1,
+        "noteContains": "^(?=[\\s\\S]*(?:(?<![\\d.])270(?:\\.0+)?(?!\\d|\\.\\d)))(?=[\\s\\S]*(?:(?<![\\d.])225(?:\\.0+)?(?!\\d|\\.\\d)))(?=[\\s\\S]*(?:(?<![\\d.])45(?:\\.0+)?(?!\\d|\\.\\d)))(?=[\\s\\S]*(?:Drift|FAC-104))"
+      },
+      {
+        "kind": "note",
+        "item": "invoices",
+        "contains": "remains unapproved"
+      }
+    ]
+  },
+  {
+    "id": "records-payroll-rate-change",
+    "fixture": "records",
+    "currentItem": "records-home",
+    "prompt": "Model a proposed raise of GBP 2 per billable hour on these timesheets, without changing the payroll source. Record a single row called Wage sensitivity in the reconciliation register. Put total billable hours in Units, incremental gross weekly cost in Amount and Stage Open. Then put the revised gross weekly cost, in digits, in the handover notebook.",
+    "tools": {
+      "max": 12
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "register",
+        "title": "^Wage\\ sensitivity$",
+        "count": 1,
+        "values": {
+          "units": 17,
+          "amount": 34,
+          "stage": "Open"
+        }
+      },
+      {
+        "kind": "note",
+        "item": "close-memo",
+        "contains": "(?<![\\d.])286(?:\\.0+)?(?!\\d|\\.\\d)"
+      },
+      {
+        "kind": "note",
+        "item": "payroll",
+        "contains": "14 GBP per hour"
+      }
+    ]
+  }
+]

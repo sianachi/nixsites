@@ -54,6 +54,7 @@ describe('pet commands', () => {
         message: 'Make a plan',
         workspaceTools: true,
         model: 'account-model',
+        maxToolCalls: 1,
       },
       { json: true, isTty: false },
       { env: { NIX_SESSION_TOKEN: 'ephemeral-session' } },
@@ -63,6 +64,7 @@ describe('pet commands', () => {
       text: 'Make a plan',
       workspaceAccess: true,
       model: 'account-model',
+      maxToolCalls: 1,
     });
     expect(output).toHaveBeenCalled();
   });
@@ -70,6 +72,19 @@ describe('pet commands', () => {
     await expect(petCommand(undefined, 'exec', {}, { json: true, isTty: false })).rejects.toThrow(
       'Choose a pet operation',
     );
+  });
+  it.each([0, 21, 1.5, Number.NaN])(
+    'rejects invalid send tool limit %s before opening a session',
+    async (maxToolCalls) => {
+      await expect(
+        petCommand(undefined, 'send', { maxToolCalls }, outputOptions(true)),
+      ).rejects.toThrow('--max-tool-calls must be a whole number from 1 to 20.');
+    },
+  );
+  it('rejects a tool limit on another runtime operation', async () => {
+    await expect(
+      petCommand(undefined, 'status', { maxToolCalls: 1 }, outputOptions(true)),
+    ).rejects.toThrow('--max-tool-calls is only available with pet send.');
   });
   it('forwards a pending tool_claim/tool_result pair without a conversation mode', async () => {
     const calls: Record<string, unknown>[] = [];

@@ -536,6 +536,7 @@ describe('usePetRuntime errorKind and retryWatch', () => {
     client.query.mockReset();
     client.execute.mockReset();
     client.execute.mockResolvedValue(connection());
+    client.stream.mockImplementation(() => Promise.resolve(new Response(null, { status: 501 })));
   });
 
   afterEach(() => {
@@ -585,30 +586,39 @@ describe('usePetRuntime errorKind and retryWatch', () => {
     expect(result.current.errorKind).toBe('send');
   });
 
-  it('clears the sending line when the generation changes while a send is in flight', async () => {
-    client.query.mockImplementation(() => new Promise<never>(() => undefined));
-    client.execute.mockImplementation((endpoint: unknown) => {
-      const operation = (endpoint as { body?: { operation?: string } }).body?.operation;
-      return operation === 'send'
-        ? new Promise<never>(() => undefined)
-        : Promise.resolve(connection());
-    });
-    const { result } = renderHook(() => usePetRuntime(WORKSPACE_ID, PET_ID, true));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0); // the mount's deferred reset runs first
-    });
-    await act(async () => {
-      void result.current.send({ text: 'hi there', model: '', workspaceAccess: false });
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(result.current.sending).toBe('hi there');
-    await act(async () => {
-      window.dispatchEvent(new Event('nix-pet-provider-keys-changed'));
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(result.current.sending).toBe('');
-    expect(result.current.busy).toBe(false);
-  });
+  it.each(['provider key', 'active pet'])(
+    'clears in-flight send state after changing the %s',
+    async (changed) => {
+      client.query.mockImplementation(() => new Promise<never>(() => undefined));
+      client.execute.mockImplementation((endpoint: unknown) => {
+        const operation = (endpoint as { body?: { operation?: string } }).body?.operation;
+        return operation === 'send'
+          ? new Promise<never>(() => undefined)
+          : Promise.resolve(connection());
+      });
+      const { result, rerender } = renderHook(({ id }) => usePetRuntime(WORKSPACE_ID, id, true), {
+        initialProps: { id: PET_ID },
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0); // the mount's deferred reset runs first
+      });
+      await act(async () => {
+        void result.current.send({ text: 'hi there', model: '', workspaceAccess: false });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.sending).toBe('hi there');
+      act(() => {
+        if (changed === 'provider key')
+          window.dispatchEvent(new Event('nix-pet-provider-keys-changed'));
+        else rerender({ id: '99999999-9999-4999-8999-999999999999' });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.sending).toBe('');
+      expect(result.current.busy).toBe(false);
+    },
+  );
 
   it('keeps a safe provider credit problem visible and retries the untouched request', async () => {
     const problem = NixApiError.fromProblemDetails(402, {
@@ -957,42 +967,79 @@ describe('usePetRuntime errorKind and retryWatch', () => {
     expect(client.execute.mock.calls.at(-1)?.[0]).toHaveProperty('body.readOnly', false);
   });
 
-  it('removes exposed note history when Core refuses its root', async () => {
-    client.query
-      .mockResolvedValueOnce(
-        connection({
-          revision: 1,
-          messages: [{ id: 'private', role: 'assistant', text: 'Private material' }],
-        }),
-      )
-      .mockRejectedValue(NixApiError.fromStatus(404));
-    const { result } = renderHook(() =>
-      usePetRuntime(WORKSPACE_ID, PET_ID, true, '66666666-6666-4666-8666-666666666666'),
-    );
+  it.each([
+    {
+      status: 409,
+      code: 'pets.busy',
+      detail: 'The companion is already handling another request.',
+    },
+    { status: 403, code: 'pets.budget_exhausted', detail: "This month's pet budget is used up." },
+  ])('keeps the note chat available for retry after $code', async ({ status, code, detail }) => {
+    const root = '66666666-6666-4666-8666-666666666666';
+    const snapshot = connection({
+      revision: 1,
+      messages: [{ id: 'previous', role: 'user', text: 'An earlier question' }],
+    });
+    client.query.mockResolvedValue(snapshot);
+    const { result } = renderHook(() => usePetRuntime(WORKSPACE_ID, PET_ID, true, root));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(result.current.runtime?.messages).toHaveLength(1);
-    const staleSetRuntime = result.current.setRuntime;
+    client.execute
+      .mockRejectedValueOnce(NixApiError.fromProblemDetails(status, { code, detail }))
+      .mockResolvedValueOnce(snapshot);
+    const input = { text: 'Summarize the note', model: '', workspaceAccess: true };
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
+      expect(await result.current.send(input)).toBe(false);
     });
-    expect(result.current.runtime).toBeNull();
-    expect(result.current.error).toContain('no longer available');
-    act(() => {
-      staleSetRuntime(
-        petConnectionSchema.parse(connection({ revision: 999, reason: 'Late private snapshot' })),
-      );
-    });
-    expect(result.current.runtime).toBeNull();
-    const sentBefore = client.execute.mock.calls.length;
+    expect(result.current.errorKind).toBe('send');
+    expect(result.current.error).toContain(detail);
+    expect(result.current.runtime?.messages).toEqual(snapshot.messages);
     await act(async () => {
-      expect(
-        await result.current.send({ text: 'Try again', model: '', workspaceAccess: true }),
-      ).toBe(false);
+      expect(await result.current.send(input)).toBe(true);
     });
-    expect(client.execute.mock.calls).toHaveLength(sentBefore);
+    expect(client.execute.mock.calls.at(-1)?.[0]).toEqual(client.execute.mock.calls.at(-2)?.[0]);
   });
+
+  it.each([403, 404, 409])(
+    'removes exposed note history when Core refuses its root (%i)',
+    async (status) => {
+      client.query
+        .mockResolvedValueOnce(
+          connection({
+            revision: 1,
+            messages: [{ id: 'private', role: 'assistant', text: 'Private material' }],
+          }),
+        )
+        .mockRejectedValue(NixApiError.fromStatus(status));
+      const { result } = renderHook(() =>
+        usePetRuntime(WORKSPACE_ID, PET_ID, true, '66666666-6666-4666-8666-666666666666'),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.runtime?.messages).toHaveLength(1);
+      const staleSetRuntime = result.current.setRuntime;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1500);
+      });
+      expect(result.current.runtime).toBeNull();
+      expect(result.current.error).toContain('no longer available');
+      act(() => {
+        staleSetRuntime(
+          petConnectionSchema.parse(connection({ revision: 999, reason: 'Late private snapshot' })),
+        );
+      });
+      expect(result.current.runtime).toBeNull();
+      const sentBefore = client.execute.mock.calls.length;
+      await act(async () => {
+        expect(
+          await result.current.send({ text: 'Try again', model: '', workspaceAccess: true }),
+        ).toBe(false);
+      });
+      expect(client.execute.mock.calls).toHaveLength(sentBefore);
+    },
+  );
 });
 
 function sseResponse(
@@ -1153,6 +1200,32 @@ describe('usePetRuntime stream', () => {
     expect(result.current.runtime?.messages?.[0]?.text).toBe('Hello');
     expect(result.current.runtime?.tools?.[0]?.status).toBe('pending');
     expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it('receives a reasoning draft from an older worker and applies its next delta without dropping the stream', async () => {
+    const id = `${PET_ID}:draft:reasoning:${'a'.repeat(32)}`;
+    const snapshot = connection({
+      revision: 1,
+      state: 'thinking',
+      messages: [{ id, role: 'assistant', text: 'Checking' }],
+    });
+    client.stream.mockResolvedValueOnce(
+      sseResponse(
+        [
+          ['snapshot', snapshot],
+          ['delta', { revision: 2, base: 1, id, append: ' the records' }],
+        ],
+        true,
+      ),
+    );
+    const { result } = renderHook(() => usePetRuntime(WORKSPACE_ID, PET_ID, true));
+    await settle(50);
+    expect(result.current.runtime?.messages?.[0]).toMatchObject({
+      id,
+      text: 'Checking the records',
+    });
+    expect(result.current.runtime?.revision).toBe(2);
+    expect(client.stream).toHaveBeenCalledOnce();
   });
 
   it('opens the stream with the note endpoint for a note scope', async () => {

@@ -50,6 +50,7 @@ describe('instructions', () => {
     expect(text).toContain('nix_replace_section');
     expect(text).toContain('You cannot administer workspaces, replace a whole note body');
     expect(text).toContain('Each user turn has a limit of 20 distinct tool calls');
+    expect(text).toContain('Honor a smaller allowance in the request.');
     expect(text).toContain('call nix_search_note on it');
     expect(text.endsWith(openUiCatalog())).toBe(true);
     expect(text).toContain(`Nix capabilities: ${chatCatalog()}`);
@@ -65,6 +66,23 @@ describe('instructions', () => {
     const scope = noteScopeRules(request({ rootItemId: 'x', readOnly: true }));
     expect(scope).toContain('Workspace tools in this conversation are limited to rootItemId');
     expect(scope).toContain('use the tool that supports its item type');
+  });
+
+  it('guides workspace-backed drafts and comparisons without extra tool calls', () => {
+    const text = instructions();
+    expect(text).toContain(
+      'When a successful tool result provides the item href, copy it exactly.',
+    );
+    expect(text).toContain(
+      'Otherwise, for the current workspace use /w/{workspaceId}?item={itemId}',
+    );
+    expect(text).toContain('requested writing belong in the chat unless the owner asks');
+    expect(text).toContain(
+      'use the structured values already returned by nix_list_items or nix_read_view',
+    );
+    expect(text).toContain('Select relevant records by title and fields before opening bodies');
+    expect(text).toContain('only for specific evidence still missing');
+    expect(text).toContain('Refer to templates by title without generating item links for them');
   });
 
   it('explains enabled pet jobs while preserving direct chat scope and approvals', () => {

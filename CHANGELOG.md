@@ -7,6 +7,10 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Added
 
+- `nixctl pet send --max-tool-calls <count>` sets a workspace tool-call limit for one message.
+- Companion chat has a New group chat action. Choose companions and a workspace item, or create a new destination, then open the thread with its first message.
+- `nixctl pet eval --suite workflows` lists 200 scored scenarios for knowledge work, service operations, project planning, business records and workspace structure. Paid Sonnet runs can resume from a checkpoint, retry failing cases and verify that a companion waits for a scripted owner confirmation before changing anything.
+
 - My Day widgets can be dragged into order and resized by width and height, with keyboard controls, Undo and account-saved sizes. My Day is now a primary Homebase shortcut.
 
 - My Day now offers Quick capture, Focus timer, Upcoming tasks, Bookmarks and Recently opened widgets alongside its original four. Existing layouts stay as configured; add the new widgets from the catalog.
@@ -283,6 +287,23 @@ follows semantic versioning (`0.x` pre-1.0).
   preserving their identity, custom name, instructions and conversation history.
 
 ### Fixed
+
+- Workflow evaluations enforce each case’s tool-call limit in the companion worker, tell it how many calls are used and remain, and leave room for a final answer after the last tool call.
+
+- The floating companion stays above a message composer so Send remains reachable on narrow screens.
+- Companions can save filters on spreadsheets and other views that apply them, including when building a blueprint.
+- Note reads and append receipts give companions the exact workspace link to cite.
+- Companions distinguish saved forms from interactive form pages and report invalid view settings before attempting a write.
+- Companions can continue after reading a complete view whose rows and locks Nix can verify. After reading a chart or aggregate, they can continue when Core verifies every workspace that could have contributed. Later writes still require review.
+- `nixctl pet eval` records distinct codes for unverified sharing history and interrupted, truncated, or failed Claude streams.
+- Companions show whether a saved template captured a body without reading its content.
+- Companions keep drafts in chat unless asked to save or post them, and reuse returned record values when comparing or totaling workspace data.
+
+- Retrying a failed edit or regeneration sends the intended message and preserves a separate composer draft. Saved chat notes keep send errors visible while the conversation refreshes.
+- Companions can retry an explicitly refused provider request once after a short delay, retaining previous tool results. The same retry covers overloaded or interrupted Claude streams before they show any text or reasoning. Busy conversations and unavailable or incompatible model selections now give specific recovery advice. A rejected start can be retried with its original request ID.
+- Group chat prompts account for escaped text, recipients and memory instructions within Core's message size limit, preserving the addressed message before trimming supporting context.
+- Sonnet's live reasoning updates now fit the message identifier limit. Browsers and the CLI can also read updates from older companion workers. Separate conversations briefly wait for each other's active requests, so starting a group chat need not interrupt a private chat's tool call.
+- An addressed companion now has clearer guidance about when a peer needs a new turn. Saved chats wait for the current answer before recording a reply.
 
 - A message turn that failed under the retired sharing review can be tried again from the message, and plans left waiting on that question are queued again by a migration. Inline writing without a provider key points to Settings > Pets instead of offering a retry.
 - A pet addressed in a message that has no provider key no longer leaves "I could not answer" in the thread. The turn links to Settings > Pets. The turn state carries the stable code (`code`: `pets.no_provider_key`).
