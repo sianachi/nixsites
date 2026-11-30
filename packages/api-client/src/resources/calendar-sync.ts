@@ -16,6 +16,7 @@ import type { components } from '../generated/api.js';
 import {
   authorizeCalendarSchema,
   calendarConnectionsSchema,
+  calendarFeedSchema,
   calendarLinkSchema,
   calendarLinksSchema,
   calendarSyncLogPageSchema,
@@ -23,6 +24,7 @@ import {
   syncCalendarLinkSchema,
   workspaceCalendarLinksSchema,
   type WorkspaceCalendarLinks,
+  type CalendarFeed,
   type AuthorizeCalendar,
   type CalendarConnections,
   type CalendarLink,
@@ -219,4 +221,41 @@ export const unlinkWorkspaceLink = (
     path: `${workspaceLinksPath(workspaceId)}/${encodeURIComponent(containerItemId)}?items=${items}`,
     schema: noContentSchema,
     invalidates: [linksKey, ['workspace-tree', workspaceId]],
+  });
+
+const feedPath = (workspaceId: string): string =>
+  `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/calendar-feed`;
+const feedKey = (workspaceId: string): readonly string[] => [
+  'workspaces',
+  workspaceId,
+  'calendar-feed',
+];
+
+/** Whether the caller has a live read-only calendar feed address for the workspace. Interactive sessions only. */
+export const getFeed = (workspaceId: string): QueryEndpoint<CalendarFeed> =>
+  defineQuery<CalendarFeed>({
+    operation: 'calendarSync.getFeed',
+    path: feedPath(workspaceId),
+    schema: calendarFeedSchema,
+    cacheKey: feedKey(workspaceId),
+  });
+
+/** Makes the caller's feed address, replacing any earlier one. The answer holds the address once. */
+export const createFeed = (workspaceId: string): CommandEndpoint<CalendarFeed> =>
+  defineCommand<CalendarFeed>({
+    operation: 'calendarSync.createFeed',
+    method: 'POST',
+    path: feedPath(workspaceId),
+    schema: calendarFeedSchema,
+    invalidates: [feedKey(workspaceId)],
+  });
+
+/** Revokes the caller's feed address; anyone holding it gets nothing from then on. */
+export const revokeFeed = (workspaceId: string): CommandEndpoint<undefined> =>
+  defineCommand<undefined>({
+    operation: 'calendarSync.revokeFeed',
+    method: 'DELETE',
+    path: feedPath(workspaceId),
+    schema: noContentSchema,
+    invalidates: [feedKey(workspaceId)],
   });

@@ -90,6 +90,13 @@ public static class AccessTokenScopePolicy
             return Requirement.InteractiveOnly;
         }
 
+        // A calendar feed URL is a standing bearer secret that outlives the token that made it.
+        if (value.StartsWith("/api/v1/workspaces/", StringComparison.OrdinalIgnoreCase)
+            && value.EndsWith("/calendar-feed", StringComparison.OrdinalIgnoreCase))
+        {
+            return Requirement.InteractiveOnly;
+        }
+
         // Task work can contain private excerpts, and decisions can spend the owner's authority.
         // Registered peers use their own task-grant boundary.
         if ((value.StartsWith("/api/v1/items/", StringComparison.OrdinalIgnoreCase)

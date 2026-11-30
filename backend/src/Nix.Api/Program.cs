@@ -754,6 +754,7 @@ app.MapAutomationEndpoints();
 Nix.Features.CalendarSync.CalendarSyncEndpoints.MapCalendarSyncEndpoints(app);
 app.MapGraphEndpoints();
 app.MapCalendarEndpoints();
+app.MapCalendarFeedEndpoints();
 app.MapRecurrenceEndpoints();
 app.MapHabitTrackerEndpoints();
 app.MapQueryEndpoints();

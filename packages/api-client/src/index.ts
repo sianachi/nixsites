@@ -200,6 +200,7 @@ export type {
 export * as calendarSync from './resources/calendar-sync.js';
 export type {
   CalendarConnection,
+  CalendarFeed,
   CalendarLink,
   CalendarSyncLogEntry,
   ExternalCalendar,

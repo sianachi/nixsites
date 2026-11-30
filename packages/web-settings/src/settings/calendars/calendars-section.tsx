@@ -25,6 +25,7 @@ import {
   providerName,
   RETURN_NOTICES,
 } from './calendar-labels';
+import { CalendarFeedPanel } from './calendar-feed-panel';
 import { ConnectionCards, LinkCards, OthersCards } from './calendar-cards';
 import { ConfirmDisconnectDialog } from './disconnect-dialog';
 import { LinkCalendarDialog } from './link-calendar-dialog';
@@ -501,6 +502,7 @@ export function CalendarsSection(): ReactElement {
               )}
             </>
           )}
+          <CalendarFeedPanel />
         </>
       )}
 

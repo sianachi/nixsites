@@ -33,6 +33,9 @@ public sealed class AccessTokenScopePolicyTests
     {
         // How a person signs in, and who else may: a person at a browser only, never a token.
         ["GetLocalSecurity"] = Requirement.InteractiveOnly,
+        ["GetCalendarFeed"] = Requirement.InteractiveOnly,
+        ["CreateCalendarFeed"] = Requirement.InteractiveOnly,
+        ["RevokeCalendarFeed"] = Requirement.InteractiveOnly,
         ["SetLocalPassword"] = Requirement.InteractiveOnly,
         ["RemoveLocalPassword"] = Requirement.InteractiveOnly,
         ["SignOutEverywhere"] = Requirement.InteractiveOnly,

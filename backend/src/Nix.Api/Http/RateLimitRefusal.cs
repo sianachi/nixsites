@@ -92,7 +92,7 @@ public static class RateLimitRefusal
         if (logger.IsEnabled(level))
         {
             var clientKey = ClientKey.For(context);
-            var requestPath = context.Request.Path.Value ?? string.Empty;
+            var requestPath = LoggablePath(context.Request.Path);
             ApiLog.RateLimitRefused(
                 logger,
                 level,
@@ -117,5 +117,21 @@ public static class RateLimitRefusal
         await context.Response
             .WriteAsJsonAsync(problem, options: null, "application/problem+json", cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The path as it may be logged: a public route's tail (a link or calendar feed token, a bearer
+    /// secret) is replaced, so a throttled client never writes a working address to the log.
+    /// </summary>
+    public static string LoggablePath(PathString path)
+    {
+        var value = path.Value ?? string.Empty;
+        if (!path.StartsWithSegments("/public/v1", StringComparison.OrdinalIgnoreCase))
+        {
+            return value;
+        }
+
+        var parts = value.Split('/');
+        return parts.Length <= 4 ? value : string.Join('/', parts.Take(4)) + "/{redacted}";
     }
 }

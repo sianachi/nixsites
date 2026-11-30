@@ -308,6 +308,11 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/automations"
   },
+  "CreateCalendarFeed": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/calendar-feed"
+  },
   "CreateCalendarLink": {
     "mode": "review",
     "method": "POST",
@@ -483,6 +488,11 @@
     "mode": "read",
     "method": "GET",
     "path": "/api/v1/me/bookmarks"
+  },
+  "GetCalendarFeed": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/calendar-feed"
   },
   "GetCanvasLibrary": {
     "mode": "read",
@@ -1455,6 +1465,11 @@
     "mode": "human",
     "method": "DELETE",
     "path": "/api/v1/me/tokens/{tokenId}"
+  },
+  "RevokeCalendarFeed": {
+    "mode": "human",
+    "method": "DELETE",
+    "path": "/api/v1/workspaces/{workspaceId}/calendar-feed"
   },
   "RevokePetPeer": {
     "mode": "human",
