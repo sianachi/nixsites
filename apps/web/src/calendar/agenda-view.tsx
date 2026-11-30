@@ -31,9 +31,12 @@ export interface AgendaViewProps {
   readonly anchor: CalendarDay;
   readonly today: CalendarDay;
   readonly onOpen: (itemId: string, entry?: CalendarEntry) => void;
-  readonly onReschedule: (itemId: string) => void;
+  /** Left out, an entry shows no Move control: the My calendar page is read-only. */
+  readonly onReschedule?: ((itemId: string) => void) | undefined;
   readonly onAdd?: ((day: string) => void) | undefined;
   readonly onComplete?: ((entry: CalendarEntry, occurredOn: string) => void) | undefined;
+  /** Show each entry's container on its own line below the title at every width. */
+  readonly stackContainer?: boolean | undefined;
 }
 
 /**
@@ -42,7 +45,7 @@ export interface AgendaViewProps {
  * Repeating occurrences and daily notes cannot be moved, and say so in place of the control.
  */
 export function AgendaView(props: AgendaViewProps): ReactNode {
-  const { byDay, anchor, today, onOpen, onReschedule, onAdd, onComplete } = props;
+  const { byDay, anchor, today, onOpen, onReschedule, onAdd, onComplete, stackContainer } = props;
   const todayText = dayText(today);
   const tomorrowText = dayText(addDays(today, 1));
 
@@ -103,6 +106,7 @@ export function AgendaView(props: AgendaViewProps): ReactNode {
                     onOpen={onOpen}
                     onReschedule={onReschedule}
                     onComplete={onComplete}
+                    stackContainer={stackContainer}
                   />
                 ))}
               </ul>
@@ -117,10 +121,11 @@ export function AgendaView(props: AgendaViewProps): ReactNode {
 function AgendaRow(props: {
   readonly entry: CalendarEntry;
   readonly onOpen: (itemId: string, entry?: CalendarEntry) => void;
-  readonly onReschedule: (itemId: string) => void;
+  readonly onReschedule?: ((itemId: string) => void) | undefined;
   readonly onComplete?: ((entry: CalendarEntry, occurredOn: string) => void) | undefined;
+  readonly stackContainer?: boolean | undefined;
 }): ReactNode {
-  const { entry, onOpen, onReschedule, onComplete } = props;
+  const { entry, onOpen, onReschedule, onComplete, stackContainer } = props;
   const title = entry.title ?? '';
   const container = entry.containerTitle ?? 'Untitled';
   const done = entry.completed === true;
@@ -135,7 +140,8 @@ function AgendaRow(props: {
         aria-label={`${title}, in ${container}`}
         className={cn(
           focusRing,
-          'flex min-w-0 flex-1 items-baseline gap-2 rounded-sm px-1.5 py-1.5 text-left hover:bg-accent/15 pointer-coarse:min-h-11',
+          'flex min-w-0 flex-1 items-baseline gap-x-2 rounded-sm px-1.5 py-1.5 text-left hover:bg-accent/15 pointer-coarse:min-h-11',
+          stackContainer === true && 'flex-wrap',
         )}
       >
         <Text as="span" variant="caption" tone="muted" className="w-12 shrink-0">
@@ -144,7 +150,15 @@ function AgendaRow(props: {
         <span className={cn('min-w-0 flex-1 break-words', done ? 'text-muted line-through' : '')}>
           {title}
         </span>
-        <Text as="span" variant="caption" tone="muted" className="hidden truncate sm:inline">
+        <Text
+          as="span"
+          variant="caption"
+          tone="muted"
+          className={cn(
+            'truncate',
+            stackContainer === true ? 'basis-full pl-14 sm:basis-auto sm:pl-0' : 'hidden sm:inline',
+          )}
+        >
           {container}
         </Text>
       </button>
@@ -168,7 +182,7 @@ function AgendaRow(props: {
             Done
           </Button>
         )
-      ) : isDailyNote(entry) ? null : (
+      ) : isDailyNote(entry) || onReschedule === undefined ? null : (
         <Button
           variant="secondary"
           className="py-0.5 text-sm pointer-coarse:min-h-11"

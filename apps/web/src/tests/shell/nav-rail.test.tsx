@@ -60,6 +60,7 @@ describe('the navigation rail', () => {
       'My Day',
       'Daily notes',
       'Calendar',
+      'My calendar',
       'Habits',
       'Graph',
       'Bookmarks',
@@ -127,6 +128,8 @@ describe('the navigation rail', () => {
     expect(graph).not.toHaveAttribute('aria-current');
 
     calendar.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(within(rail()).getByRole('link', { name: 'My calendar' })).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(within(rail()).getByRole('link', { name: 'Habits' })).toHaveFocus();
     await user.keyboard('{ArrowDown}');
@@ -216,6 +219,9 @@ describe('the navigation rail', () => {
     expect(calendar).toHaveFocus();
 
     await user.keyboard('{ArrowDown}');
+    expect(within(rail()).getByRole('link', { name: 'My calendar' })).toHaveFocus();
+
+    await user.keyboard('{ArrowDown}');
     expect(within(rail()).getByRole('link', { name: 'Habits' })).toHaveFocus();
 
     await user.keyboard('{ArrowDown}');
@@ -260,6 +266,7 @@ describe('the navigation rail', () => {
 
     const graph = within(rail()).getByRole('link', { name: 'Graph' });
     within(rail()).getByRole('link', { name: 'Calendar' }).focus();
+    await user.keyboard('{ArrowDown}');
     await user.keyboard('{ArrowDown}');
     await user.keyboard('{ArrowDown}');
 
@@ -427,7 +434,7 @@ describe('workspace pages on a phone', () => {
     expect(within(explorer).queryByRole('navigation', { name: 'Destinations' })).toBeNull();
     await userEvent.click(menuButton());
     // Workspace destinations and "New smart list" share this menu on a phone.
-    expect(screen.getByRole('menu', { name: 'Menu' }).querySelectorAll('a')).toHaveLength(13);
+    expect(screen.getByRole('menu', { name: 'Menu' }).querySelectorAll('a')).toHaveLength(14);
     expect(screen.getByRole('menuitem', { name: 'New smart list' })).toHaveAttribute(
       'href',
       '/w/00000000-0000-4000-8000-000000000001/new/query',

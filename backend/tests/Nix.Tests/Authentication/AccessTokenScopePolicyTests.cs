@@ -170,6 +170,7 @@ public sealed class AccessTokenScopePolicyTests
         ["GetWorkspace"] = Requirement.Read,
         ["GetWorkspaceCalendar"] = Requirement.Read,
         ["GetWorkspaceFreeSlots"] = Requirement.Read,
+        ["GetMyCalendar"] = Requirement.Read,
         ["GetWorkspaceGraph"] = Requirement.Read,
         ["ListItems"] = Requirement.Read,
         ["ListTrash"] = Requirement.Read,

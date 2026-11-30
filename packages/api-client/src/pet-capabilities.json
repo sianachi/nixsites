@@ -589,6 +589,11 @@
     "method": "GET",
     "path": "/api/v1/items/{itemId}/pet-turns"
   },
+  "GetMyCalendar": {
+    "mode": "read",
+    "method": "GET",
+    "path": "/api/v1/me/calendar"
+  },
   "GetOperation": {
     "mode": "read",
     "method": "GET",

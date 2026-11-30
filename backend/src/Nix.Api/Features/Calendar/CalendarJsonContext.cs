@@ -11,5 +11,6 @@ namespace Nix.Serialization;
 /// </remarks>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(WorkspaceCalendarResponse))]
+[JsonSerializable(typeof(MyCalendarResponse))]
 [JsonSerializable(typeof(FreeSlotResults))]
 internal sealed partial class CalendarJsonContext : JsonSerializerContext;

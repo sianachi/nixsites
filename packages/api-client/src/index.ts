@@ -108,6 +108,8 @@ export type {
   TemplatePreflight,
   TemplateSummary,
   WorkspaceCalendar,
+  MyCalendar,
+  MyCalendarEntry,
   WorkspaceGraph,
   RecurrenceFreq,
   RecurrenceWeekday,

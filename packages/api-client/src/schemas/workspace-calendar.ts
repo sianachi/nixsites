@@ -147,3 +147,30 @@ const _workspaceCalendarContract = workspaceCalendarSchema satisfies z.ZodType<
   components['schemas']['WorkspaceCalendarResponse']
 >;
 void _workspaceCalendarContract;
+
+/** One entry of the cross-workspace calendar: the workspace read's entry and where it came from. */
+const myCalendarEntrySchema = z.object({
+  workspaceId: z.uuid(),
+  workspaceName: z.string(),
+  entry: calendarEntrySchema,
+});
+
+export type MyCalendarEntry = z.infer<typeof myCalendarEntrySchema>;
+
+/** The caller's calendars across every workspace they belong to, merged into one window. */
+export const myCalendarSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  entries: z.array(myCalendarEntrySchema),
+  entryLimit: calendarLimitSchema,
+  /** True when the ceiling, a workspace's own ceiling or the workspace bound cut the answer short. */
+  entriesTruncated: z.boolean(),
+  seriesTruncated: z.boolean(),
+});
+
+export type MyCalendar = z.infer<typeof myCalendarSchema>;
+
+const _myCalendarContract = myCalendarSchema satisfies z.ZodType<
+  components['schemas']['MyCalendarResponse']
+>;
+void _myCalendarContract;

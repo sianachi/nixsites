@@ -12,7 +12,12 @@
  */
 
 import { defineQuery, type QueryEndpoint } from '../endpoints.js';
-import { workspaceCalendarSchema, type WorkspaceCalendar } from '../schemas/index.js';
+import {
+  myCalendarSchema,
+  workspaceCalendarSchema,
+  type MyCalendar,
+  type WorkspaceCalendar,
+} from '../schemas/index.js';
 
 /**
  * Cache key for one window of one workspace's calendar.
@@ -51,4 +56,16 @@ export const workspaceCalendar = (
     path: `/api/v1/workspaces/${workspaceId}/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
     schema: workspaceCalendarSchema,
     cacheKey: workspaceCalendarKey(workspaceId, from, to),
+  });
+
+/**
+ * The caller's calendars across every workspace they belong to, in one window. Each entry names
+ * its workspace. Workspaces closed by a password that is not unlocked contribute nothing.
+ */
+export const myCalendar = (from: string, to: string): QueryEndpoint<MyCalendar> =>
+  defineQuery<MyCalendar>({
+    operation: 'myCalendar.get',
+    path: `/api/v1/me/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+    schema: myCalendarSchema,
+    cacheKey: ['me', 'calendar', from, to],
   });

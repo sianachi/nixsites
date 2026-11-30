@@ -29,8 +29,11 @@ export {
   type WorkspaceGraph,
 } from './workspace-graph.js';
 export {
+  myCalendarSchema,
   workspaceCalendarSchema,
   type CalendarEntry,
+  type MyCalendar,
+  type MyCalendarEntry,
   type WorkspaceCalendar,
 } from './workspace-calendar.js';
 export { shelfSchema, type KeptItem, type Shelf } from './bookmarks.js';
