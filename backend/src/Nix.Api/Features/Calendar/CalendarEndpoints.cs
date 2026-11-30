@@ -104,6 +104,25 @@ internal static class CalendarEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        endpoints.MapGet("/api/v1/me/calendar", GetMyCalendarEndpoint.Handle)
+            .WithTags("Calendar")
+            .WithName("GetMyCalendar")
+            .WithSummary("The calendars of every workspace the caller belongs to, merged into one window")
+            .WithDescription(
+                "Merges the workspace calendar read across the caller's workspaces, between 'from' and "
+                + "'to' inclusive (yyyy-MM-dd, both required, same window bound as the workspace read). "
+                + "Each workspace is read through the workspace read itself, so the same permission, lock "
+                + "and sharing rules apply; a workspace closed by a password that is not unlocked "
+                + "contributes nothing. Every entry carries its workspace id and name. Entries are "
+                + "bounded at "
+                + EntryCeiling
+                + " overall, earliest first; 'entriesTruncated' is true when the ceiling was reached, "
+                + "when a workspace's own read was truncated, or when the caller belongs to more than "
+                + GetMyCalendarHandler.MaximumWorkspaces
+                + " workspaces (only the first are read).")
+            .Produces<MyCalendarResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest);
+
         return endpoints;
     }
 

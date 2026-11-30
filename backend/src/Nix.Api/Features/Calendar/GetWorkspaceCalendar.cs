@@ -319,7 +319,7 @@ public sealed class GetWorkspaceCalendarHandler(
     /// disagree about what the window means.
     /// </para>
     /// </remarks>
-    private static bool TryReadWindow(string from, string to, out DateOnly first, out DateOnly last, out string problem)
+    internal static bool TryReadWindow(string from, string to, out DateOnly first, out DateOnly last, out string problem)
     {
         if (!DateOnly.TryParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out first))
         {
