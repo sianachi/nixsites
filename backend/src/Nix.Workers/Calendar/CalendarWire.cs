@@ -107,7 +107,16 @@ internal sealed record GoogleEvent(
     GoogleDateTime? End,
     DateTimeOffset? Updated,
     GoogleOrganizer? Organizer,
-    bool GuestsCanModify);
+    bool GuestsCanModify,
+    IReadOnlyList<GoogleAttendee>? Attendees = null,
+    string? HangoutLink = null,
+    GoogleConferenceData? ConferenceData = null);
+
+internal sealed record GoogleAttendee(string? Email, string? DisplayName);
+
+internal sealed record GoogleEntryPoint(string? EntryPointType, string? Uri);
+
+internal sealed record GoogleConferenceData(IReadOnlyList<GoogleEntryPoint>? EntryPoints);
 
 internal sealed record GoogleEventsResponse(string? NextPageToken, string? NextSyncToken, IReadOnlyList<GoogleEvent>? Items);
 
@@ -151,7 +160,15 @@ internal sealed record GraphEvent(
     bool? IsOrganizer,
     string? TransactionId,
     IReadOnlyList<GraphProperty>? SingleValueExtendedProperties,
-    [property: JsonPropertyName("@removed")] GraphRemoved? Removed);
+    [property: JsonPropertyName("@removed")] GraphRemoved? Removed,
+    IReadOnlyList<GraphAttendee>? Attendees = null,
+    GraphOnlineMeeting? OnlineMeeting = null);
+
+internal sealed record GraphEmailAddress(string? Name, string? Address);
+
+internal sealed record GraphAttendee(GraphEmailAddress? EmailAddress);
+
+internal sealed record GraphOnlineMeeting(string? JoinUrl);
 
 internal sealed record GraphDeltaResponse(
     [property: JsonPropertyName("@odata.nextLink")] string? NextLink,

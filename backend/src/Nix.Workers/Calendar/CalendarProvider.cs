@@ -15,7 +15,24 @@ public sealed record ProviderEvent(
     CalendarBound? End,
     bool ReadOnly,
     DateTimeOffset UpdatedAt,
-    string? NixItemId);
+    string? NixItemId,
+    IReadOnlyList<ProviderAttendee>? Attendees = null,
+    string? MeetingLink = null);
+
+/// <summary>One invitee of a pulled event; read-only, Nix never sends invitations.</summary>
+public sealed record ProviderAttendee(string Name, string Email);
+
+/// <summary>Bounds on what is read from an event's guest list and meeting link; Core bounds it again.</summary>
+internal static class ProviderGuests
+{
+    internal const int MaxAttendees = 100;
+
+    /// <summary>The first 100 invitees that have an address.</summary>
+    internal static IReadOnlyList<ProviderAttendee>? Attendees(IEnumerable<(string? Name, string? Email)>? guests) =>
+        guests is null
+            ? null
+            : [.. guests.Where(guest => !string.IsNullOrWhiteSpace(guest.Email)).Take(MaxAttendees).Select(guest => new ProviderAttendee(guest.Name ?? string.Empty, guest.Email!))];
+}
 
 /// <summary>
 /// What the worker sends upstream when creating or updating a provider event from an item change.

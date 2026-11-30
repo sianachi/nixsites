@@ -37,7 +37,12 @@ public sealed record CalendarPullEvent(
     bool ReadOnly,
     DateTimeOffset UpdatedAt,
     string? End = null,
-    Guid? NixItemId = null);
+    Guid? NixItemId = null,
+    IReadOnlyList<CalendarAttendee>? Attendees = null,
+    string? MeetingLink = null);
+
+/// <summary>One invitee of a pulled event (inbound only; Nix never sends invitations).</summary>
+public sealed record CalendarAttendee(string Name, string Email);
 
 /// <summary>C2 response.</summary>
 public sealed record CalendarPullResponse(int Applied, int Conflicts);

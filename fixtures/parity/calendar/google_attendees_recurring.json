@@ -1,0 +1,199 @@
+{
+  "payload": {
+    "linkId": "33333333-3333-3333-3333-333333333333",
+    "full": false
+  },
+  "session": {
+    "provider": "google",
+    "externalCalendarId": "primary",
+    "direction": "import_only",
+    "cursor": null,
+    "windowStart": "2026-10-01T00:00:00Z",
+    "windowEnd": "2026-10-31T00:00:00Z",
+    "accessToken": "parity-token",
+    "accessTokenExpiresAt": "2099-01-01T00:00:00Z"
+  },
+  "sessionStatus": 0,
+  "sessionCode": "",
+  "pull": {
+    "applied": 2,
+    "conflicts": 0
+  },
+  "pullStatus": 0,
+  "pullCode": "",
+  "changes": {
+    "changes": null
+  },
+  "name": "google_attendees_recurring",
+  "provider": [
+    {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "series_20261002T140000Z",
+            "recurringEventId": "series",
+            "etag": "\"r1\"",
+            "status": "confirmed",
+            "summary": "Weekly sync",
+            "start": {
+              "dateTime": "2026-10-02T10:00:00-04:00",
+              "timeZone": "America/New_York"
+            },
+            "end": {
+              "dateTime": "2026-10-02T10:30:00-04:00",
+              "timeZone": "America/New_York"
+            },
+            "updated": "2026-09-28T00:00:00Z",
+            "organizer": {
+              "self": false
+            },
+            "guestsCanModify": false,
+            "attendees": [
+              {
+                "email": "ada@example.com",
+                "displayName": "Ada"
+              },
+              {
+                "email": "bob@example.com"
+              },
+              {
+                "displayName": "No address"
+              }
+            ],
+            "hangoutLink": "https://meet.example.com/abc-defg"
+          },
+          {
+            "id": "series_20261009T140000Z",
+            "recurringEventId": "series",
+            "etag": "\"r2\"",
+            "status": "confirmed",
+            "summary": "Weekly sync",
+            "start": {
+              "dateTime": "2026-10-09T10:00:00-04:00",
+              "timeZone": "America/New_York"
+            },
+            "end": {
+              "dateTime": "2026-10-09T10:30:00-04:00",
+              "timeZone": "America/New_York"
+            },
+            "updated": "2026-09-28T00:00:00Z",
+            "organizer": {
+              "self": false
+            },
+            "guestsCanModify": false,
+            "conferenceData": {
+              "entryPoints": [
+                {
+                  "entryPointType": "phone",
+                  "uri": "tel:+15550100"
+                },
+                {
+                  "entryPointType": "video",
+                  "uri": "https://meet.example.com/xyz"
+                }
+              ]
+            }
+          }
+        ],
+        "nextSyncToken": "sync-final"
+      }
+    }
+  ],
+  "expected": {
+    "requests": [
+      {
+        "to": "core",
+        "method": "POST",
+        "path": "/internal/worker-executions/calendar/links/33333333-3333-3333-3333-333333333333/session",
+        "headers": {
+          "X-Nix-Worker-Execution-Id": "nix-parity:execution",
+          "X-Nix-Worker-Job-Id": "44444444-4444-4444-4444-444444444444"
+        },
+        "body": null
+      },
+      {
+        "to": "provider",
+        "method": "GET",
+        "path": "/calendar/v3/calendars/primary/events?maxResults=100&showDeleted=true&singleEvents=true&timeMax=2026-10-31T00%3A00%3A00Z&timeMin=2026-10-01T00%3A00%3A00Z",
+        "headers": {
+          "Authorization": "Bearer parity-token"
+        },
+        "body": null
+      },
+      {
+        "to": "core",
+        "method": "POST",
+        "path": "/internal/worker-executions/calendar/links/33333333-3333-3333-3333-333333333333/pull",
+        "headers": {
+          "X-Nix-Worker-Execution-Id": "nix-parity:execution",
+          "X-Nix-Worker-Job-Id": "44444444-4444-4444-4444-444444444444"
+        },
+        "body": {
+          "events": [
+            {
+              "details": "",
+              "end": "2026-10-02T10:30:00-04:00[America/New_York]",
+              "externalId": "series_20261002T140000Z",
+              "location": "",
+              "readOnly": true,
+              "start": "2026-10-02T10:00:00-04:00[America/New_York]",
+              "status": "confirmed",
+              "title": "Weekly sync",
+              "updatedAt": "2026-09-28T00:00:00Z",
+              "version": "\"r1\"",
+              "attendees": [
+                {
+                  "name": "Ada",
+                  "email": "ada@example.com"
+                },
+                {
+                  "name": "",
+                  "email": "bob@example.com"
+                }
+              ],
+              "meetingLink": "https://meet.example.com/abc-defg"
+            },
+            {
+              "details": "",
+              "end": "2026-10-09T10:30:00-04:00[America/New_York]",
+              "externalId": "series_20261009T140000Z",
+              "location": "",
+              "readOnly": true,
+              "start": "2026-10-09T10:00:00-04:00[America/New_York]",
+              "status": "confirmed",
+              "title": "Weekly sync",
+              "updatedAt": "2026-09-28T00:00:00Z",
+              "version": "\"r2\"",
+              "meetingLink": "https://meet.example.com/xyz"
+            }
+          ],
+          "full": true
+        }
+      },
+      {
+        "to": "core",
+        "method": "POST",
+        "path": "/internal/worker-executions/calendar/links/33333333-3333-3333-3333-333333333333/cursor",
+        "headers": {
+          "X-Nix-Worker-Execution-Id": "nix-parity:execution",
+          "X-Nix-Worker-Job-Id": "44444444-4444-4444-4444-444444444444"
+        },
+        "body": {
+          "cursor": "sync-final",
+          "full": true,
+          "windowEnd": "2026-10-31T00:00:00Z",
+          "windowStart": "2026-10-01T00:00:00Z"
+        }
+      }
+    ],
+    "result": {
+      "applied": 2,
+      "conflicts": 0,
+      "fullSync": true,
+      "provider": "google",
+      "pushed": 0
+    },
+    "error": null
+  }
+}

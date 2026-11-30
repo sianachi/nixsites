@@ -31,6 +31,21 @@ public sealed class CalendarSyncRulesTests
         Assert.Equal(expected, CalendarSyncRules.Decide(readOnly, nixChanged, providerUpdated, ItemUpdated));
     }
 
+    [Theory]
+    [InlineData("https://meet.example.com/abc", "https://meet.example.com/abc")]
+    [InlineData("  https://meet.example.com/a\u0007b ", "https://meet.example.com/ab")]
+    [InlineData("http://meet.example.com/abc", null)]
+    [InlineData("javascript:alert(1)", null)]
+    [InlineData("https://user:pass@meet.example.com/abc", null)]
+    [InlineData("https://meet.example.com/a b", null)]
+    [InlineData("", null)]
+    public void Only_a_clean_https_meeting_link_is_kept(string link, string? expected) =>
+        Assert.Equal(expected, CalendarSyncRules.MeetingLink(link));
+
+    [Fact]
+    public void An_overlong_meeting_link_is_dropped_not_cut() =>
+        Assert.Null(CalendarSyncRules.MeetingLink("https://meet.example.com/" + new string('a', CalendarSyncRules.MaxMeetingUrlLength)));
+
     [Fact]
     public void The_hash_is_stable_and_covers_every_synced_field()
     {

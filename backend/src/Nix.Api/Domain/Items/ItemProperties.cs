@@ -183,6 +183,12 @@ public static class ItemProperties
     /// <summary>The calendar sync key marking an event the owner cannot edit upstream.</summary>
     public const string CalendarReadOnlyKey = "$cal_readonly";
 
+    /// <summary>The calendar sync key holding an event's invitees, as an array of name/email objects; inbound only.</summary>
+    public const string CalendarAttendeesKey = "$cal_attendees";
+
+    /// <summary>The calendar sync key holding an event's https meeting link; inbound only.</summary>
+    public const string CalendarMeetingUrlKey = "$cal_meeting_url";
+
     /// <summary>Each scheduled key paired with the system key that records who set it.</summary>
     private static readonly (string Key, string SetByKey)[] SetByPairs =
     [

@@ -1,0 +1,172 @@
+{
+  "name": "microsoft_attendees_occurrence",
+  "payload": {
+    "linkId": "33333333-3333-3333-3333-333333333333",
+    "full": false
+  },
+  "session": {
+    "provider": "microsoft",
+    "externalCalendarId": "primary",
+    "direction": "import_only",
+    "cursor": null,
+    "windowStart": "2026-10-01T00:00:00Z",
+    "windowEnd": "2026-10-31T00:00:00Z",
+    "accessToken": "parity-token",
+    "accessTokenExpiresAt": "2099-01-01T00:00:00Z"
+  },
+  "sessionStatus": 0,
+  "sessionCode": "",
+  "pull": {
+    "applied": 1,
+    "conflicts": 0
+  },
+  "pullStatus": 0,
+  "pullCode": "",
+  "changes": {
+    "changes": null
+  },
+  "provider": [
+    {
+      "status": 200,
+      "body": {
+        "@odata.deltaLink": "{provider}/v1.0/me/calendars/primary/calendarView/delta?$deltatoken=final",
+        "value": [
+          {
+            "id": "AAMk-occ1",
+            "type": "occurrence",
+            "seriesMasterId": "AAMk-master",
+            "changeKey": "ck-9",
+            "subject": "Weekly sync",
+            "isAllDay": false,
+            "isOrganizer": false,
+            "lastModifiedDateTime": "2026-09-28T00:00:00Z",
+            "start": {
+              "dateTime": "2026-10-02T14:00:00.0000000",
+              "timeZone": "UTC"
+            },
+            "end": {
+              "dateTime": "2026-10-02T14:30:00.0000000",
+              "timeZone": "UTC"
+            },
+            "originalStartTimeZone": "Eastern Standard Time",
+            "originalEndTimeZone": "Eastern Standard Time",
+            "attendees": [
+              {
+                "type": "required",
+                "emailAddress": {
+                  "name": "Ada",
+                  "address": "ada@example.com"
+                }
+              },
+              {
+                "type": "optional",
+                "emailAddress": {
+                  "address": "bob@example.com"
+                }
+              },
+              {
+                "emailAddress": {
+                  "name": "Nobody"
+                }
+              }
+            ],
+            "onlineMeeting": {
+              "joinUrl": "https://teams.example.com/l/meetup-join/1"
+            },
+            "body": {
+              "contentType": "text",
+              "content": ""
+            },
+            "location": {
+              "displayName": ""
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "requests": [
+      {
+        "to": "core",
+        "method": "POST",
+        "path": "/internal/worker-executions/calendar/links/33333333-3333-3333-3333-333333333333/session",
+        "headers": {
+          "X-Nix-Worker-Execution-Id": "nix-parity:execution",
+          "X-Nix-Worker-Job-Id": "44444444-4444-4444-4444-444444444444"
+        },
+        "body": null
+      },
+      {
+        "to": "provider",
+        "method": "GET",
+        "path": "/v1.0/me/calendars/primary/calendarView/delta?endDateTime=2026-10-31T00%3A00%3A00Z&startDateTime=2026-10-01T00%3A00%3A00Z",
+        "headers": {
+          "Authorization": "Bearer parity-token",
+          "Prefer": "odata.maxpagesize=50, outlook.timezone=\"UTC\", outlook.body-content-type=\"text\""
+        },
+        "body": null
+      },
+      {
+        "to": "core",
+        "method": "POST",
+        "path": "/internal/worker-executions/calendar/links/33333333-3333-3333-3333-333333333333/pull",
+        "headers": {
+          "X-Nix-Worker-Execution-Id": "nix-parity:execution",
+          "X-Nix-Worker-Job-Id": "44444444-4444-4444-4444-444444444444"
+        },
+        "body": {
+          "events": [
+            {
+              "details": "",
+              "end": "2026-10-02T10:30:00-04:00[America/New_York]",
+              "externalId": "AAMk-occ1",
+              "location": "",
+              "readOnly": true,
+              "start": "2026-10-02T10:00:00-04:00[America/New_York]",
+              "status": "confirmed",
+              "title": "Weekly sync",
+              "updatedAt": "2026-09-28T00:00:00Z",
+              "version": "ck-9",
+              "attendees": [
+                {
+                  "name": "Ada",
+                  "email": "ada@example.com"
+                },
+                {
+                  "name": "",
+                  "email": "bob@example.com"
+                }
+              ],
+              "meetingLink": "https://teams.example.com/l/meetup-join/1"
+            }
+          ],
+          "full": true
+        }
+      },
+      {
+        "to": "core",
+        "method": "POST",
+        "path": "/internal/worker-executions/calendar/links/33333333-3333-3333-3333-333333333333/cursor",
+        "headers": {
+          "X-Nix-Worker-Execution-Id": "nix-parity:execution",
+          "X-Nix-Worker-Job-Id": "44444444-4444-4444-4444-444444444444"
+        },
+        "body": {
+          "cursor": "{provider}/v1.0/me/calendars/primary/calendarView/delta?$deltatoken=final",
+          "full": true,
+          "windowEnd": "2026-10-31T00:00:00Z",
+          "windowStart": "2026-10-01T00:00:00Z"
+        }
+      }
+    ],
+    "result": {
+      "applied": 1,
+      "conflicts": 0,
+      "fullSync": true,
+      "provider": "microsoft",
+      "pushed": 0
+    },
+    "error": null
+  }
+}

@@ -82,7 +82,9 @@ public sealed class GraphCalendarClient(CalendarTransport transport, Action<stri
             end,
             item.IsOrganizer is false,
             item.LastModifiedDateTime ?? default,
-            ItemStamp(item));
+            ItemStamp(item),
+            ProviderGuests.Attendees(item.Attendees?.Select(guest => (guest.EmailAddress?.Name, guest.EmailAddress?.Address))),
+            item.OnlineMeeting?.JoinUrl);
     }
 
     private string Zone(string? windowsName)

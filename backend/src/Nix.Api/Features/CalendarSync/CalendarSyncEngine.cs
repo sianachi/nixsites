@@ -86,6 +86,7 @@ public sealed class CalendarSyncEngine(
                 || entry.Title.Length > CalendarSyncRules.MaxTextLength
                 || entry.Location.Length > CalendarSyncRules.MaxTextLength
                 || entry.Details.Length > CalendarSyncRules.MaxDetailsLength
+                || entry.Attendees?.Any(guest => guest is null) == true
                 || entry.Start.Length > 100 || entry.End is { Length: > 100 }
                 || entry.UpdatedAt == default)
             {
@@ -298,6 +299,8 @@ public sealed class CalendarSyncEngine(
             return (false, false);
         }
 
+        // shortcut: an unchanged provider version is skipped even on a Full round, so events mirrored before guests
+        // existed get them on their next upstream change; upgrade by comparing stored guests on a Full round.
         if (string.Equals(EmptyToNull(pulled.Version), map.ExternalVersion, StringComparison.Ordinal))
         {
             if (seenExecution is not null)
@@ -316,6 +319,20 @@ public sealed class CalendarSyncEngine(
         var readOnly = pulled.ReadOnly || current.ReadOnly;
         if (CalendarSyncRules.Decide(readOnly, nixChanged, pulled.UpdatedAt, item.LastModifiedAt) == CalendarSyncWinner.Nix)
         {
+            // Guests and the link are inbound only and outside the hash: keep them current without a push.
+            var inbound = await dispatcher.SendAsync<SetItemProperties, Item>(
+                new SetItemProperties(item.Id, new JsonObject
+                {
+                    [ItemProperties.CalendarAttendeesKey] = fields.Attendees?.DeepClone(),
+                    [ItemProperties.CalendarMeetingUrlKey] = fields.MeetingUrl,
+                }.ToJsonString())
+                { CalendarWrite = true },
+                cancellationToken).ConfigureAwait(false);
+            if (inbound.IsFailure)
+            {
+                log.Add(Log(link, "pull", "error", map.ItemId, pulled.ExternalId, inbound.Error.Code));
+            }
+
             await store.SaveMapAsync(
                 map with
                 {
@@ -819,7 +836,41 @@ public sealed class CalendarSyncEngine(
             string.IsNullOrEmpty(pulled.End) ? null : pulled.End,
             CalendarSyncRules.Bound(CalendarSyncRules.Sanitize(pulled.Location), CalendarSyncRules.MaxTextLength),
             CalendarSyncRules.Bound(CalendarSyncRules.Sanitize(pulled.Details), CalendarSyncRules.MaxDetailsLength),
-            pulled.ReadOnly);
+            pulled.ReadOnly)
+        {
+            Attendees = Guests(pulled.Attendees),
+            MeetingUrl = CalendarSyncRules.MeetingLink(pulled.MeetingLink),
+        };
+    }
+
+    // Inbound only and not part of the synced hash: a local edit is refused (reserved keys), never pushed, and replaced by the next pull.
+    private static JsonArray? Guests(IReadOnlyList<CalendarAttendee>? guests)
+    {
+        // shortcut: the list is cut at a byte budget (long guest lists lose their tail), so details of the maximum
+        // size still fit item_properties_bounded (32 KB); upgrade by storing guests outside item properties.
+        var kept = new JsonArray();
+        var bytes = 0;
+        foreach (var guest in guests?.Take(CalendarSyncRules.MaxAttendees) ?? [])
+        {
+            var email = CalendarSyncRules.Bound(CalendarSyncRules.Sanitize(guest.Email).Trim(), CalendarSyncRules.MaxEmailLength);
+            if (email.Length > 0)
+            {
+                var entry = new JsonObject
+                {
+                    ["name"] = CalendarSyncRules.Bound(CalendarSyncRules.Sanitize(guest.Name).Replace('\n', ' ').Trim(), CalendarSyncRules.MaxGuestNameLength),
+                    ["email"] = email,
+                };
+                bytes += System.Text.Encoding.UTF8.GetByteCount(entry.ToJsonString()) + 1;
+                if (bytes > CalendarSyncRules.MaxAttendeesBytes)
+                {
+                    break;
+                }
+
+                kept.Add(entry);
+            }
+        }
+
+        return kept.Count == 0 ? null : kept;
     }
 
     private static string BoundsJson(string start, string? end)
@@ -861,6 +912,16 @@ public sealed class CalendarSyncEngine(
             properties[ItemProperties.CalendarReadOnlyKey] = true;
         }
 
+        if (fields.Attendees is not null)
+        {
+            properties[ItemProperties.CalendarAttendeesKey] = fields.Attendees;
+        }
+
+        if (fields.MeetingUrl is not null)
+        {
+            properties[ItemProperties.CalendarMeetingUrlKey] = fields.MeetingUrl;
+        }
+
         return properties;
     }
 
@@ -871,9 +932,16 @@ public sealed class CalendarSyncEngine(
         [CalendarContainerSchema.LocationKey] = fields.Location.Length > 0 ? fields.Location : null,
         [CalendarContainerSchema.DetailsKey] = fields.Details.Length > 0 ? fields.Details : null,
         [ItemProperties.CalendarReadOnlyKey] = readOnly ? true : null,
+        [ItemProperties.CalendarAttendeesKey] = fields.Attendees?.DeepClone(),
+        [ItemProperties.CalendarMeetingUrlKey] = fields.MeetingUrl,
     };
 
-    private sealed record EventFields(string Title, string Start, string? End, string Location, string Details, bool ReadOnly);
+    private sealed record EventFields(string Title, string Start, string? End, string Location, string Details, bool ReadOnly)
+    {
+        internal JsonArray? Attendees { get; init; }
+
+        internal string? MeetingUrl { get; init; }
+    }
 
     /// <summary>The synced fields as an item currently holds them, read the way they are hashed.</summary>
     private sealed record ItemFields(string Title, string Start, string? End, string Location, string Details, bool ReadOnly)

@@ -76,7 +76,9 @@ public sealed class GoogleCalendarClient(CalendarTransport transport) : ICalenda
             end,
             readOnly,
             item.Updated ?? default,
-            ItemStamp(item.Id));
+            ItemStamp(item.Id),
+            ProviderGuests.Attendees(item.Attendees?.Select(guest => (guest.DisplayName, guest.Email))),
+            item.HangoutLink ?? item.ConferenceData?.EntryPoints?.FirstOrDefault(point => point.EntryPointType == "video")?.Uri);
     }
 
     private static CalendarBound Bound(GoogleDateTime value, bool isEnd)
