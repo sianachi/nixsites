@@ -300,7 +300,9 @@ public sealed class CalendarSyncHandler(
         e.ReadOnly,
         e.UpdatedAt,
         e.Status == "cancelled" ? null : e.End?.Wire(),
-        CalendarWire.IsCanonicalUuid(e.NixItemId) ? Guid.Parse(e.NixItemId!) : null);
+        CalendarWire.IsCanonicalUuid(e.NixItemId) ? Guid.Parse(e.NixItemId!) : null,
+        e.Status == "cancelled" || e.Attendees is not { Count: > 0 } ? null : [.. e.Attendees.Select(guest => new CalendarAttendee(CalendarWire.TruncateUtf8(guest.Name, MaxTitleBytes), CalendarWire.TruncateUtf8(guest.Email, MaxTitleBytes)))],
+        string.IsNullOrEmpty(e.MeetingLink) ? null : e.MeetingLink);
 
     private static string? Validate(CalendarPullEvent e)
     {

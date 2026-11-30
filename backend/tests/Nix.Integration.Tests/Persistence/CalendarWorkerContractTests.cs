@@ -297,6 +297,69 @@ public sealed class CalendarWorkerContractTests(NixPostgresFixture fixture) : IA
     }
 
     [Fact]
+    public async Task Attendees_and_the_meeting_link_are_stored_read_only_never_pushed_and_replaced_by_the_next_pull()
+    {
+        var link = await _host.LinkAsync(Alpha, await _host.ConnectAsync(Alpha));
+        var (job, execution) = await _host.ClaimJobAsync(Alpha, link);
+        const string guests = ""","attendees":[{"name":"Ada","email":"ada@example.com"},{"name":"No\u0007Bell","email":" bob@example.com "},{"name":"Empty","email":""}],"meetingLink":"https://meet.example.com/abc" """;
+        Assert.Equal((1, 0), await PullAsync(link, job, execution, Event("evt-g", "v1", "Sync", "2026-10-01T09:00:00-04:00[America/New_York]", DateTimeOffset.UtcNow.AddMinutes(-10), extra: guests)));
+        var itemId = await GuidAsync($"SELECT item_id FROM calendar_event_map WHERE external_event_id = 'evt-g'");
+        Assert.Equal("https://meet.example.com/abc", await TextAsync($"SELECT properties ->> '$cal_meeting_url' FROM item WHERE id = '{itemId}'"));
+        Assert.Equal("""[{"name":"Ada","email":"ada@example.com"},{"name":"NoBell","email":"bob@example.com"}]""", Compact(await TextAsync($"SELECT properties -> '$cal_attendees' FROM item WHERE id = '{itemId}'")));
+
+        // A client cannot write them: the keys are reserved for the sync.
+        await using (var work = await _host.BeginAsync(Alpha))
+        {
+            var refused = await work.Resolve<NixDispatcher>().SendAsync<SetItemProperties, Item>(
+                new SetItemProperties(ItemId.From(itemId), """{"$cal_attendees":[{"name":"X","email":"x@example.com"}]}"""), Cancellation);
+            Assert.True(refused.IsFailure);
+        }
+
+        // Not part of the synced hash: nothing to push after the pull, and a pull that changes only
+        // the guests (new version) is not a conflict and replaces the stored list.
+        Assert.Empty(await ChangesAsync(link, job, execution));
+        Assert.Equal((1, 0), await PullAsync(link, job, execution, Event("evt-g", "v2", "Sync", "2026-10-01T09:00:00-04:00[America/New_York]", DateTimeOffset.UtcNow.AddMinutes(-5), extra: ""","attendees":[{"name":"Cy","email":"cy@example.com"}],"meetingLink":"http://insecure.example.com/x" """)));
+        Assert.Equal("""[{"name":"Cy","email":"cy@example.com"}]""", Compact(await TextAsync($"SELECT properties -> '$cal_attendees' FROM item WHERE id = '{itemId}'")));
+        Assert.Null(await TextAsync($"SELECT properties ->> '$cal_meeting_url' FROM item WHERE id = '{itemId}'"));
+
+        // Guests that leave the event leave the item.
+        Assert.Equal((1, 0), await PullAsync(link, job, execution, Event("evt-g", "v3", "Sync", "2026-10-01T09:00:00-04:00[America/New_York]", DateTimeOffset.UtcNow.AddMinutes(-4))));
+        Assert.Null(await TextAsync($"SELECT properties -> '$cal_attendees' FROM item WHERE id = '{itemId}'"));
+    }
+
+    [Fact]
+    public async Task A_maximum_guest_list_with_maximum_details_still_syncs()
+    {
+        var link = await _host.LinkAsync(Alpha, await _host.ConnectAsync(Alpha));
+        var (job, execution) = await _host.ClaimJobAsync(Alpha, link);
+        var guests = string.Join(",", Enumerable.Range(0, 100).Select(n => $$"""{"name":"{{new string('n', 400)}}","email":"{{new string('a', 300)}}{{n}}@example.com"}"""));
+        var details = new string('d', 8000);
+        var big = new CalendarPullEventText($$"""{"externalId":"evt-big","version":"v1","status":"confirmed","title":"{{new string('t', 500)}}","start":"2026-10-01T09:00:00-04:00[America/New_York]","location":"{{new string('t', 500)}}","details":"{{details}}","readOnly":false,"updatedAt":"2026-09-30T12:00:00Z","attendees":[{{guests}}],"meetingLink":"https://meet.example.com/{{new string('a', 1900)}}"}""");
+
+        Assert.Equal((1, 0), await PullAsync(link, job, execution, big));
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM calendar_event_map WHERE link_id = '{link.Id}' AND external_event_id = 'evt-big'"));
+        var kept = await CountAsync("SELECT jsonb_array_length(properties -> '$cal_attendees')::bigint FROM item WHERE properties ->> 'title' = '" + new string('t', 500) + "'");
+        Assert.InRange(kept, 1, 10);
+    }
+
+    [Fact]
+    public async Task Guests_and_the_link_follow_the_provider_even_when_the_nix_edit_wins()
+    {
+        var link = await _host.LinkAsync(Alpha, await _host.ConnectAsync(Alpha));
+        var (job, execution) = await _host.ClaimJobAsync(Alpha, link);
+        Assert.Equal((1, 0), await PullAsync(link, job, execution, Event("evt-n", "v1", "Standup", "2026-10-01T09:00:00-04:00[America/New_York]", DateTimeOffset.UtcNow.AddMinutes(-10))));
+        var itemId = await GuidAsync("SELECT item_id FROM calendar_event_map WHERE external_event_id = 'evt-n'");
+        await SetPropertiesAsync(itemId, """{"location":"Room 9"}""");
+
+        Assert.Equal((0, 1), await PullAsync(link, job, execution, Event("evt-n", "v2", "Standup", "2026-10-01T09:00:00-04:00[America/New_York]", DateTimeOffset.UtcNow.AddMinutes(-5), extra: ""","attendees":[{"name":"Cy","email":"cy@example.com"}],"meetingLink":"https://meet.example.com/n" """)));
+        Assert.Equal("Room 9", await TextAsync($"SELECT properties ->> 'location' FROM item WHERE id = '{itemId}'"));
+        Assert.Equal("""[{"name":"Cy","email":"cy@example.com"}]""", Compact(await TextAsync($"SELECT properties -> '$cal_attendees' FROM item WHERE id = '{itemId}'")));
+        Assert.Equal("https://meet.example.com/n", await TextAsync($"SELECT properties ->> '$cal_meeting_url' FROM item WHERE id = '{itemId}'"));
+    }
+
+    private static string? Compact(string? json) => json is null ? null : System.Text.Json.Nodes.JsonNode.Parse(json)!.ToJsonString();
+
+    [Fact]
     public async Task A_read_only_event_always_takes_the_provider_version_and_is_never_pushed()
     {
         var link = await _host.LinkAsync(Alpha, await _host.ConnectAsync(Alpha));
@@ -884,8 +947,8 @@ public sealed class CalendarWorkerContractTests(NixPostgresFixture fixture) : IA
     }
 
     private static CalendarPullEventText Event(
-        string id, string version, string title, string start, DateTimeOffset updatedAt, bool readOnly = false, Guid? nixItemId = null) =>
-        new($$"""{"externalId":"{{id}}","version":"{{version}}","status":"confirmed","title":"{{title}}","start":"{{start}}","location":"","details":"","readOnly":{{(readOnly ? "true" : "false")}},"updatedAt":"{{updatedAt.UtcDateTime:yyyy-MM-ddTHH:mm:ss.fffZ}}"{{(nixItemId is { } stamp ? $",\"nixItemId\":\"{stamp:D}\"" : string.Empty)}}}""");
+        string id, string version, string title, string start, DateTimeOffset updatedAt, bool readOnly = false, Guid? nixItemId = null, string extra = "") =>
+        new($$"""{"externalId":"{{id}}","version":"{{version}}","status":"confirmed","title":"{{title}}","start":"{{start}}","location":"","details":"","readOnly":{{(readOnly ? "true" : "false")}},"updatedAt":"{{updatedAt.UtcDateTime:yyyy-MM-ddTHH:mm:ss.fffZ}}"{{(nixItemId is { } stamp ? $",\"nixItemId\":\"{stamp:D}\"" : string.Empty)}}{{extra}}}""");
 
     private Task LockAsync(Guid itemId) => ExecuteAsync($"""
         INSERT INTO item_lock (item_id, tenant_id, password_hash, locked_by, locked_at)

@@ -53,6 +53,21 @@ public static class CalendarSyncRules
     /// <summary>Bound on an event's details.</summary>
     public const int MaxDetailsLength = 8000;
 
+    /// <summary>Bound on the invitees kept per event.</summary>
+    public const int MaxAttendees = 100;
+
+    /// <summary>Bound on an invitee's display name.</summary>
+    public const int MaxGuestNameLength = 100;
+
+    /// <summary>Bound on the stored guest list, in UTF-8 bytes, so an event stays under the 32 KB item properties limit.</summary>
+    public const int MaxAttendeesBytes = 3000;
+
+    /// <summary>Bound on an invitee's address.</summary>
+    public const int MaxEmailLength = 320;
+
+    /// <summary>Bound on an event's meeting link.</summary>
+    public const int MaxMeetingUrlLength = 2000;
+
     /// <summary>Bound on an external id.</summary>
     public const int MaxExternalIdLength = 500;
 
@@ -110,6 +125,19 @@ public static class CalendarSyncRules
         }
 
         return SHA256.HashData(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+    }
+
+    /// <summary>The meeting link when it is an absolute https URL within bounds, otherwise null; nothing else is ever stored or opened.</summary>
+    public static string? MeetingLink(string? link)
+    {
+        var cleaned = Sanitize(link).Trim();
+        return cleaned.Length is > 0 and <= MaxMeetingUrlLength
+            && Uri.TryCreate(cleaned, UriKind.Absolute, out var parsed)
+            && parsed.Scheme == Uri.UriSchemeHttps
+            && string.IsNullOrEmpty(parsed.UserInfo)
+            && !cleaned.Any(char.IsWhiteSpace)
+                ? cleaned
+                : null;
     }
 
     /// <summary>Drops every control character except newline and tab; provider text is plain.</summary>

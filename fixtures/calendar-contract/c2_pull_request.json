@@ -12,7 +12,9 @@
       "details": "Agenda\nNotes",
       "readOnly": false,
       "updatedAt": "2026-09-30T12:00:00Z",
-      "nixItemId": "66666666-6666-4666-8666-666666666666"
+      "nixItemId": "66666666-6666-4666-8666-666666666666",
+      "attendees": [{ "name": "Ada", "email": "ada@example.com" }],
+      "meetingLink": "https://meet.example.com/standup"
     },
     {
       "externalId": "evt-allday",
