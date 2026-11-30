@@ -39,6 +39,8 @@ public static class PetTurnPolicy
         (Rule(@"^/api/v1/workspaces/[^/]+/sync(/|$)"), true),
         // An item lock password is typed by a person too; a leaked write token must not lock owners out.
         (Rule(@"^/api/v1/items/[^/]+/(lock|unlock|protection|pet-protection)(/|$)"), true),
+        // A calendar feed URL is a secret a person hands to their own calendar app, not to a pet.
+        (Rule(@"^/api/v1/workspaces/[^/]+/calendar-feed$"), true),
     ];
 
     /// <summary>Whether the executor's human-only list covers this request.</summary>

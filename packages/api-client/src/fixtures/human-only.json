@@ -142,5 +142,13 @@
   {
     "method": "POST",
     "path": "/api/v1/workspaces/22222222-2222-4222-8222-222222222222/pet-sharing/question"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workspaces/22222222-2222-4222-8222-222222222222/calendar-feed"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workspaces/22222222-2222-4222-8222-222222222222/calendar-feed"
   }
 ]

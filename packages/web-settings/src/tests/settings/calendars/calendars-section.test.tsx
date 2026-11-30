@@ -9,6 +9,9 @@ import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 
 vi.mock('../../../settings/calendars/use-calendar-sync');
+vi.mock('../../../settings/calendars/calendar-feed-panel', () => ({
+  CalendarFeedPanel: () => null,
+}));
 
 const CONNECTION: CalendarConnection = {
   id: 'account',

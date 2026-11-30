@@ -50,6 +50,9 @@ public static class NixTables
     /// <summary>Pending OAuth authorization codes for remote MCP sign-in; reachable only through exact functions.</summary>
     public const string OAuthAuthorizationCode = "oauth_authorization_code";
 
+    /// <summary>Secret-URL calendar feeds; only a hash of the secret is stored, reachable only through exact functions.</summary>
+    public const string CalendarFeed = "calendar_feed";
+
     /// <summary>A person's local sign-in: email, password hash and the failure window.</summary>
     public const string LocalAccount = "local_account";
 
@@ -430,7 +433,7 @@ public static class NixTables
     /// browser. Exact security-definer functions derive identity from a standing source session;
     /// they never accept a caller-supplied tenant or principal. Both tables force RLS with no policies.
     /// </remarks>
-    public static ImmutableArray<string> CapabilityOnly { get; } = [CliLoginPairing, CliSessionLink, BackupRuns, NativeLoginHandoff, OAuthAuthorizationCode, LocalAccount, LocalPasskey, LocalTotp, LocalAccountLink, LocalSecondStep];
+    public static ImmutableArray<string> CapabilityOnly { get; } = [CliLoginPairing, CliSessionLink, BackupRuns, NativeLoginHandoff, OAuthAuthorizationCode, CalendarFeed, LocalAccount, LocalPasskey, LocalTotp, LocalAccountLink, LocalSecondStep];
 
     /// <summary>
     /// Read and write, sorted the way <c>information_schema.table_privileges</c> reports them.
@@ -483,6 +486,7 @@ public static class NixTables
             [CliLoginPairing] = [],
             [NativeLoginHandoff] = [],
             [OAuthAuthorizationCode] = [],
+            [CalendarFeed] = [],
             [LocalAccount] = [],
             [LocalPasskey] = [],
             [LocalTotp] = [],

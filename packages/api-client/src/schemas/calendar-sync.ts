@@ -164,3 +164,15 @@ const _logContract = calendarSyncLogPageSchema satisfies z.ZodType<
   components['schemas']['CalendarSyncLogPageResponse']
 >;
 void _logContract;
+
+/**
+ * A person's calendar feed for one workspace. `url` is present only in the answer to creating it:
+ * Core keeps a hash of the secret, so there is no second read.
+ */
+export const calendarFeedSchema = z.object({
+  active: z.boolean(),
+  createdAt: z.string().nullable(),
+  url: z.string().nullable(),
+});
+
+export type CalendarFeed = z.infer<typeof calendarFeedSchema>;

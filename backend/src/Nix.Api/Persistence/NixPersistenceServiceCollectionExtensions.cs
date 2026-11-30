@@ -219,6 +219,7 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<ICliLoginSessions, CliLoginSessionStore>();
         services.AddScoped<INativeHandoffs, NativeHandoffStore>();
         services.AddScoped<IOAuthCodes, OAuthCodeStore>();
+        services.AddScoped<Nix.Persistence.Calendar.CalendarFeedStore>();
         services.AddScoped<ILocalAccounts, LocalAccountStore>();
         services.AddScoped<ILocalCredentials, LocalCredentialStore>();
         services.AddScoped<LocalAccountLinkStore>();

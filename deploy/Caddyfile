@@ -33,7 +33,7 @@
 	}
 
 	# Anonymous public links and public forms.
-	@public_anonymous path /public/v1/links/* /public/v1/forms/*
+	@public_anonymous path /public/v1/links/* /public/v1/forms/* /public/v1/calendar/*
 	handle @public_anonymous {
 		reverse_proxy localhost:5014
 	}

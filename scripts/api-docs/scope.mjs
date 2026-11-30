@@ -70,6 +70,7 @@ export function classify(method, path) {
   if (/^\/api\/v1\/workspaces\/[^/]+\/pet-connections(\/|$)/.test(value)) return 'interactive';
 
   if (/^\/api\/v1\/(items|workspaces)\/[^/]+\/pet-runs(\/|$)/.test(value)) return 'interactive';
+  if (/^\/api\/v1\/workspaces\/[^/]+\/calendar-feed$/.test(value)) return 'interactive';
 
   if (/^\/api\/v1\/items\/[^/]+\/pet-peers(\/|$)/.test(value)) return 'interactive';
   if (/^\/api\/v1\/items\/[^/]+\/pet-turns\//.test(value)) return 'interactive';

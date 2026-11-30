@@ -67,6 +67,8 @@ export const HUMAN_ONLY: readonly [RegExp, 'any' | 'write'][] = [
   [/^\/api\/v1\/workspaces\/[^/]+\/sync(\/|$)/, 'any'],
   // Item lock passwords and protections are set by a person, for the same reason.
   [/^\/api\/v1\/items\/[^/]+\/(lock|unlock|protection|pet-protection)(\/|$)/, 'any'],
+  // A calendar feed URL is a secret a person hands to their own calendar app, not to a pet.
+  [/^\/api\/v1\/workspaces\/[^/]+\/calendar-feed$/, 'any'],
 ];
 
 export function isHumanOnlyOperation(entry: OperationEntry): boolean {

@@ -13,4 +13,5 @@ namespace Nix.Serialization;
 [JsonSerializable(typeof(WorkspaceCalendarResponse))]
 [JsonSerializable(typeof(MyCalendarResponse))]
 [JsonSerializable(typeof(FreeSlotResults))]
+[JsonSerializable(typeof(CalendarFeedResponse))]
 internal sealed partial class CalendarJsonContext : JsonSerializerContext;
