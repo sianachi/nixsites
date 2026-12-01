@@ -314,11 +314,17 @@ describe('conversation protocol', () => {
     );
   });
 
-  it('limits an account to 128 conversations', () => {
+  it('keeps 128 conversations in memory and drops the oldest one outside a turn', () => {
     const h = harness();
     for (let i = 0; i < 128; i++) h.account.load(`k${String(i)}`);
+    h.account.conversations.get('k0')!.state = 'thinking';
+    h.account.load('one-more');
+    expect(h.account.conversations.size).toBe(128);
+    expect(h.account.conversations.has('k0')).toBe(true);
+    expect(h.account.conversations.has('k1')).toBe(false);
+    for (const c of h.account.conversations.values()) c.state = 'thinking';
     expect(() => {
-      h.account.load('one-more');
+      h.account.load('another');
     }).toThrow('conversation capacity reached');
   });
 });

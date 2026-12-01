@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { parseActionRun } from './action.js';
+import { describe, expect, it, vi } from 'vitest';
+import { confineActionRun, findActions, parseActionRun } from './action.js';
 import {
   describeToolCall,
   planBlueprintPreview,
@@ -569,5 +569,134 @@ describe('describeToolCall - run_action', () => {
     expect(model.warnings.map((warning) => warning.message)).toEqual(['This can’t be undone.']);
     expect(model.notes).toContain(`DELETE /api/v1/items/${id}/purge`);
     expect(model.neverDoes).toEqual([]);
+  });
+
+  it('lists every row of a batch write with its new start and end on one card', () => {
+    const a = '33333333-3333-4333-8333-333333333333';
+    const b = '44444444-4444-4444-8444-444444444444';
+    const parent = '55555555-5555-4555-8555-555555555555';
+    const row = (itemId: string, start: string, end: string) => ({
+      parentId: parent,
+      itemId,
+      properties: { start, end },
+    });
+    const specJson = JSON.stringify({
+      path: { workspaceId: workspace },
+      body: {
+        rows: [
+          row(
+            a,
+            '2026-12-01T09:00:00+01:00[Europe/Paris]',
+            '2026-12-01T10:00:00+01:00[Europe/Paris]',
+          ),
+          row(
+            b,
+            '2026-12-01T10:30:00+01:00[Europe/Paris]',
+            '2026-12-01T11:00:00+01:00[Europe/Paris]',
+          ),
+        ],
+      },
+    });
+    const model = describeToolCall(
+      args({ operation: 'run_action', query: 'BatchRecords', specJson }),
+      context({ actionRun: parseActionRun('BatchRecords', specJson, workspace) }),
+    );
+    expect(model.notes).toContain(
+      `1. ${a}: start 2026-12-01T09:00:00+01:00[Europe/Paris], end 2026-12-01T10:00:00+01:00[Europe/Paris]`,
+    );
+    expect(model.notes).toContain(
+      `2. ${b}: start 2026-12-01T10:30:00+01:00[Europe/Paris], end 2026-12-01T11:00:00+01:00[Europe/Paris]`,
+    );
+    expect(model.counts.writes).toBe(1);
+  });
+
+  it('names each batch row by its item title and shows a title or type the row sets', () => {
+    const a = '33333333-3333-4333-8333-333333333333';
+    const specJson = JSON.stringify({
+      path: { workspaceId: workspace },
+      body: { rows: [{ itemId: a, title: 'Call dentist', properties: { start: 'x' } }] },
+    });
+    const actionRun = {
+      ...parseActionRun('BatchRecords', specJson, workspace),
+      titles: { [a]: 'Pay rent' },
+    };
+    const model = describeToolCall(
+      args({ operation: 'run_action', query: 'BatchRecords', specJson }),
+      context({ actionRun }),
+    );
+    expect(model.notes).toContain(`1. “Pay rent” ${a}: title Call dentist, start x`);
+  });
+});
+
+describe('CreateAutomation by a pet', () => {
+  it('drops unattended writes and web domains from an event-started pet run only', () => {
+    const run = (trigger: object) =>
+      parseActionRun(
+        'CreateAutomation',
+        JSON.stringify({
+          body: {
+            trigger,
+            actions: [
+              {
+                type: 'start_pet_run',
+                brief: 'b',
+                autoWrites: ['records.upsert'],
+                webDomains: ['a.test'],
+              },
+              { type: 'notify', title: 't' },
+            ],
+          },
+        }),
+        '11111111-1111-4111-8111-111111111111',
+      ).call.body as { actions: Record<string, unknown>[] };
+    expect(run({ type: 'message_received' }).actions[0]).toEqual({
+      type: 'start_pet_run',
+      brief: 'b',
+    });
+    expect(run({ type: 'schedule', freq: 'daily' }).actions[0]).toHaveProperty('autoWrites');
+  });
+});
+
+describe('BeginExport by a pet', () => {
+  const workspace = '11111111-1111-4111-8111-111111111111';
+  const itemId = '0198aaaa-0000-7000-8000-000000000001';
+  const body = { itemId, format: 'docx', scope: 'item', idempotencyKey: 'k1' };
+
+  it('is offered and always exports to a file item', () => {
+    expect(findActions('export docx').actions.map((a) => a.id)).toContain('BeginExport');
+    const run = parseActionRun('BeginExport', JSON.stringify({ body }), workspace);
+    expect(run.call.body).toMatchObject({ itemId, toFile: true });
+  });
+
+  it('fills the conversation workspace into a path that needs one, and refuses another', () => {
+    const body = { trigger: { type: 'date_arrives' } };
+    const run = parseActionRun('CreateAutomation', JSON.stringify({ body }), workspace);
+    expect(run.call.path).toEqual({ workspaceId: workspace });
+    expect(() =>
+      parseActionRun(
+        'CreateAutomation',
+        JSON.stringify({ path: { workspaceId: 'other' }, body }),
+        workspace,
+      ),
+    ).toThrow();
+  });
+
+  it('checks an item key whatever its case', async () => {
+    const run = parseActionRun(
+      'BeginExport',
+      JSON.stringify({ body: { ...body, itemId: undefined, ITEMID: itemId } }),
+      workspace,
+    );
+    const check = vi.fn(() => Promise.resolve());
+    await confineActionRun({} as never, run, workspace, check, AbortSignal.timeout(1000));
+    expect(check).toHaveBeenCalledWith(itemId);
+  });
+
+  it('refuses an item the workspace check rejects', async () => {
+    const run = parseActionRun('BeginExport', JSON.stringify({ body }), workspace);
+    const check = () => Promise.reject(new Error('other workspace'));
+    await expect(
+      confineActionRun({} as never, run, workspace, check, AbortSignal.timeout(1000)),
+    ).rejects.toThrow('other workspace');
   });
 });

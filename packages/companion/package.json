@@ -14,6 +14,10 @@
       "types": "./dist/tool-args.d.ts",
       "default": "./dist/tool-args.js"
     },
+    "./web-urls": {
+      "types": "./dist/web-urls.d.ts",
+      "default": "./dist/web-urls.js"
+    },
     "./auto-apply": {
       "types": "./dist/auto-apply.d.ts",
       "default": "./dist/auto-apply.js"
@@ -27,6 +31,10 @@
       "default": "./dist/guarded-body.js"
     },
     "./package.json": "./package.json",
+    "./xlsx-text": {
+      "types": "./dist/xlsx-text.d.ts",
+      "default": "./dist/xlsx-text.js"
+    },
     "./plan-tools": {
       "types": "./dist/plan-tools.d.ts",
       "default": "./dist/plan-tools.js"

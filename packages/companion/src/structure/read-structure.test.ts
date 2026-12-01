@@ -6,6 +6,26 @@ const workspaceId = '11111111-1111-4111-8111-111111111111';
 const itemId = '22222222-2222-4222-8222-222222222222';
 
 describe('pet structure evidence', () => {
+  it('reports counts of list and task lines in the body, never the text', async () => {
+    const fake = createFakePorts();
+    fake.query.mockImplementation((endpoint: { operation: string }) => {
+      if (endpoint.operation === 'items.get')
+        return Promise.resolve({ id: itemId, workspaceId, title: 'Go-live', type: 'note' });
+      if (endpoint.operation === 'schema.get')
+        return Promise.resolve({ inherit: false, declared: [], properties: [] });
+      return Promise.resolve({ views: [], default: '', hideDocument: false, unrenderable: [] });
+    });
+    fake.bodies.read.mockResolvedValue({
+      markdown:
+        '# Go-live\n\n' +
+        '- [x] DNS\n- [x] TLS\n- [ ] Backups\n- [ ] Smoke\n- [ ] Comms\n- [ ] Rollback\n',
+      truncated: false,
+    });
+    const out = await readStructure(fake.ports, workspaceId, itemId, fake.signal);
+    expect(out.body).toMatchObject({ listLines: 6, taskLines: { total: 6, done: 2 } });
+    expect(JSON.stringify(out.body)).not.toContain('DNS');
+  });
+
   it('returns full view configuration, computed definitions and Core decisions', async () => {
     const fake = createFakePorts();
     fake.query.mockImplementation((endpoint: { operation: string }) => {

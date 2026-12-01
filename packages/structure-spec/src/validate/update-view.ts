@@ -24,6 +24,7 @@ const perKind: Readonly<Record<string, readonly string[]>> = {
   checklist: ['columns', 'doneProperty'],
   matrix: ['columns', 'groupBy', 'groupOrder', 'rowBy'],
   outline: [],
+  properties: [],
   chat: [],
   custom: ['program'],
   drive: ['layout'],

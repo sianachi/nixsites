@@ -298,6 +298,10 @@ function legacyHeadline(args: PreviewToolArgs): string {
       return 'I will change whether the linked task is done.';
     case 'find_action':
       return `I will look for an action matching “${args.query}”.`;
+    case 'web_search':
+      return `I will search the web for “${args.query}”.`;
+    case 'web_read':
+      return `I will read the web page ${args.query}.`;
     case 'run_action':
       return `I will run the action “${args.query}”.`;
     case 'create_structured':

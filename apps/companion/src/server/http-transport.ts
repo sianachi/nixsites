@@ -240,6 +240,7 @@ export class HttpTransport implements Transport {
         const model = str(p.model);
         if (model !== '') thread.model = model;
         if (Array.isArray(p.dynamicTools)) thread.tools = p.dynamicTools;
+        if (typeof p.skills === 'string') thread.skills = p.skills;
         return { thread: { id } };
       }
       case 'turn/start':
@@ -286,6 +287,7 @@ export class HttpTransport implements Transport {
       id,
       model,
       system: `${str(p.baseInstructions)}\n\n${str(p.developerInstructions)}`,
+      skills: str(p.skills),
       tools: Array.isArray(p.dynamicTools) ? (p.dynamicTools as unknown[]) : [],
       messages: [],
       ephemeral: p.ephemeral === true,
@@ -321,6 +323,7 @@ export class HttpTransport implements Transport {
       id,
       model: str(parsed.model),
       system: str(parsed.system),
+      skills: str(parsed.skills),
       tools: Array.isArray(parsed.tools) ? (parsed.tools as unknown[]) : [],
       messages: Array.isArray(parsed.messages) ? (parsed.messages as ProviderMessage[]) : [],
       ...(typeof parsed.opening === 'string' ? { opening: parsed.opening } : {}),
@@ -339,6 +342,7 @@ export class HttpTransport implements Transport {
         id: thread.id,
         model: thread.model,
         system: thread.system,
+        skills: thread.skills,
         tools: thread.tools,
         messages: thread.messages.map((m) => ({ ...m, thinking: undefined })),
         ...(thread.opening === undefined ? {} : { opening: thread.opening }),

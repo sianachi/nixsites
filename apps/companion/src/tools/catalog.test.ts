@@ -14,7 +14,11 @@ import {
   instructions,
   noteScopeRules,
 } from './instructions.ts';
+import { builtInSkills } from './skills.ts';
 import { request } from '../testing/testing.ts';
+
+const skill = (name: string): string =>
+  builtInSkills().find((entry) => entry.name === name)?.body ?? '';
 
 describe('catalog built at run time', () => {
   it('offers one typed function tool per operation', () => {
@@ -35,6 +39,30 @@ describe('catalog built at run time', () => {
 });
 
 describe('instructions', () => {
+  it('keeps "track" out of the saved-structure words and builds a stated design without questions', () => {
+    const text = instructions();
+    expect(text).not.toMatch(/"(set up|add)", "track"/);
+    expect(text).toContain('do not ask questions');
+  });
+
+  it('proposes routines with event triggers and keeps keep-vs-look and note-means-note rules', () => {
+    const text = instructions();
+    expect(text).not.toContain('needs a schedule trigger');
+    expect(text).toContain('means nix_create_note with that content');
+    // Rules and views guidance ships as built-in skills, loaded by the conversation's subject.
+    expect(text).not.toContain('CreateAutomation enabled:false');
+    expect(skill('jobs')).toContain('with run_action CreateAutomation enabled:false');
+    expect(skill('jobs')).toContain('{type:"message_received"}');
+    expect(skill('views')).toContain('never make a new container for rows that already exist');
+  });
+
+  it('tells the pet how to extract rows in bulk and convert documents and views', () => {
+    const text = instructions();
+    expect(text).toContain('nextSkip');
+    expect(skill('views')).toContain('ONE run_action BatchRecords, up to 100 rows');
+    expect(skill('views')).toContain('A table or board into a document');
+  });
+
   it('name every structure operation in the capability sentence', () => {
     const operations = structureOperations();
     expect(operations.length).toBeGreaterThan(5);
@@ -45,8 +73,8 @@ describe('instructions', () => {
   it('keep the approval, evidence and read-hold boundaries', () => {
     const text = instructions();
     expect(text).toContain('the Nix approval card is the only permission request');
-    expect(text).toContain('Review with reads only');
-    expect(text).toContain('A read of lock-protected content keeps later writes held');
+    expect(skill('views')).toContain('Review with reads only');
+    expect(skill('views')).toContain('A read of lock-protected content keeps later writes held');
     expect(text).toContain('nix_replace_section');
     expect(text).toContain('You cannot administer workspaces, replace a whole note body');
     expect(text).toContain('Each user turn has a limit of 20 distinct tool calls');
@@ -54,6 +82,14 @@ describe('instructions', () => {
     expect(text).toContain('call nix_search_note on it');
     expect(text.endsWith(openUiCatalog())).toBe(true);
     expect(text).toContain(`Nix capabilities: ${chatCatalog()}`);
+  });
+
+  it('guides keyed upserts, reminders and view replacement', () => {
+    const text = instructions();
+    expect(text).toContain('make that field unique');
+    expect(text).toContain('set its reminder property to a zoned timestamp');
+    expect(text).toContain('run_action SetContainerViews');
+    expect(text).not.toContain('or delete views');
   });
 
   it('keeps general questions out of workspace reads and respects item types', () => {

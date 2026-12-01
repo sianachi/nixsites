@@ -206,6 +206,12 @@
       "viewKind": "outline"
     },
     {
+      "id": "properties",
+      "label": "Properties",
+      "detail": "Show each item inside as a card with all of its properties, editable in place.",
+      "viewKind": "properties"
+    },
+    {
       "id": "habit-tracker",
       "label": "Habit tracker",
       "detail": "Track daily or weekday habits with a simple weekly check-in grid.",
@@ -431,6 +437,14 @@
       "requires": null,
       "optional": [],
       "description": "The subtree as a collapsible tree of titles, reshaped by keyboard.",
+      "supportsFilters": false
+    },
+    {
+      "kind": "properties",
+      "label": "Properties",
+      "requires": null,
+      "optional": [],
+      "description": "One card per child with every property as an editable field.",
       "supportsFilters": false
     },
     {

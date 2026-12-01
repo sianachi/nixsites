@@ -40,6 +40,8 @@ export const workspaceToolSchema = z
       'remember',
       'find_action',
       'run_action',
+      'web_search',
+      'web_read',
     ];
     if (!NO_ITEM_ID_REQUIRED.includes(args.operation)) required('itemId');
     if (
@@ -64,6 +66,9 @@ export const workspaceToolSchema = z
       args.operation === 'find_action' ||
       args.operation === 'run_action' ||
       args.operation === 'search_note' ||
+      args.operation === 'web_search' ||
+      // shortcut: the address travels in the 240-character query field, so a longer one is refused, upgrade with a url field when real pages need it.
+      args.operation === 'web_read' ||
       args.operation === 'read_view'
     )
       required('query');
@@ -199,9 +204,45 @@ export class WorkspaceToolRefusal extends Error {
   }
 }
 
+/** A web read the workspace allows only with the owner's approval: the app shows a card with the query or address, then runs it with `webApproved`. */
+export class WebApprovalRequired extends WorkspaceToolRefusal {
+  constructor() {
+    super(
+      'The owner must approve this web read first (a card in the app), because the workspace asks before reads or the address was not in the conversation. Tell the owner you need to read it and wait for them to approve the card.',
+    );
+  }
+}
+
 /** The operations the executor never writes through. `runWorkspaceTool`'s
  * `WorkspaceToolOutcome.readOnly` is derived from this set. Sourced from @nix/structure-spec's
  * READ_ONLY_OPERATION_NAMES, the same list `buildPetTools`' tool descriptions read. */
 export const READ_ONLY_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = new Set(
   READ_ONLY_OPERATION_NAMES,
 );
+
+/** Catalog actions a `run_action` may run without an approval card: GET-only reads whose answers
+ * are bound to the conversation's workspace (`hasWorkspaceResult`). Ids only, so the web bundle
+ * stays free of the operation catalog; a test pins each one to a GET entry. The model supplies
+ * nothing but the id, so no argument can turn one into a write. */
+export const READ_ACTIONS: ReadonlySet<string> = new Set([
+  'GetItem',
+  'GetWorkspace',
+  'ListItems',
+  'ListTrash',
+  'GetWorkspaceCalendar',
+  'GetWorkspaceFreeSlots',
+  'RunItemChart',
+  'ListAutomations',
+  'GetAutomation',
+  'ListAutomationRuns',
+]);
+
+/** Whether a call never writes: a read operation, or a `run_action` of a `READ_ACTIONS` id. */
+export function isReadCall(operation: string, actionId: unknown): boolean {
+  return (
+    READ_ONLY_OPERATIONS.has(operation as WorkspaceToolArgs['operation']) ||
+    (operation === 'run_action' &&
+      typeof actionId === 'string' &&
+      READ_ACTIONS.has(actionId.trim()))
+  );
+}

@@ -60,5 +60,5 @@ export { designScenarioSchema } from './evals/schema.js';
 export type { DesignScenario, Predicate } from './evals/schema.js';
 export { scoreBlueprint } from './evals/score.js';
 export { chatCaseSchema, chatSuiteSchema } from './evals/chat-schema.js';
-export type { ChatAssertion, ChatCase } from './evals/chat-schema.js';
+export type { ChatAssertion, ChatCase, ChatGroup } from './evals/chat-schema.js';
 export type { EvalScore } from './evals/score.js';

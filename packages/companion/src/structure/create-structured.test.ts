@@ -1,7 +1,15 @@
 import type { StructureView } from '@nix/structure-spec';
 import { describe, expect, it } from 'vitest';
 
-import { toViewRequest } from './create-structured.js';
+import { toPropertyDefinitionRequest, toViewRequest } from './create-structured.js';
+
+describe('toPropertyDefinitionRequest', () => {
+  it('sends unique only when the field is unique', () => {
+    const base = { key: 'url', label: 'URL', type: 'url', options: [], required: false };
+    expect(toPropertyDefinitionRequest({ ...base, unique: true }).unique).toBe(true);
+    expect(toPropertyDefinitionRequest(base)).not.toHaveProperty('unique');
+  });
+});
 
 describe('toViewRequest', () => {
   it('carries the type, time axis and series of a chart view to Core', () => {

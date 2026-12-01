@@ -18,7 +18,7 @@ import {
 } from '@nix/api-client';
 import type { Problem } from '@nix/structure-spec';
 import { z } from 'zod';
-import { WorkspaceToolRefusal } from './tool-args.js';
+import { READ_ACTIONS, WorkspaceToolRefusal } from './tool-args.js';
 
 /** Path parameters that name an item: each is checked to be in this workspace before a run. */
 const ITEM_PARAMS = ['itemId', 'sourceItemId', 'containerItemId'];
@@ -28,26 +28,19 @@ function canUseAction(entry: OperationEntry): boolean {
   return (
     !isHumanOnlyOperation(entry) &&
     entry.id !== 'GetWorkspacePetProtection' &&
-    SCOPED_ACTION_PARAMS.some((param) => entry.path.includes(`{${param}}`))
+    // BeginExport names its item in the body; `confineActionRun` checks body item ids like path ones.
+    (entry.id === 'BeginExport' ||
+      SCOPED_ACTION_PARAMS.some((param) => entry.path.includes(`{${param}}`)))
   );
 }
 
 /** These response shapes are bound to the workspace checked by the caller. */
 export function hasWorkspaceResult(run: ActionRun): boolean {
   return [
-    'GetItem',
-    'GetWorkspace',
-    'ListItems',
-    'ListTrash',
+    ...READ_ACTIONS,
+    // POST queries and rule writes: the pet must see their answers, but they still need approval.
     'RunWorkspaceQuery',
     'AggregateWorkspaceQuery',
-    'GetWorkspaceCalendar',
-    'GetWorkspaceFreeSlots',
-    'RunItemChart',
-    // A rule is owner-scoped and confineActionRun pins its workspace; the pet must read ids and run reasons.
-    'ListAutomations',
-    'GetAutomation',
-    'ListAutomationRuns',
     'TestAutomation',
     'CreateAutomation',
     'UpdateAutomation',
@@ -60,6 +53,8 @@ export interface ActionRun {
   risk: OperationRisk;
   /** The items the path names, to check for workspace and lock before the run. */
   itemIds: string[];
+  /** Titles of the checked items by id, filled in by `confineActionRun` for the card. */
+  titles?: Record<string, string>;
 }
 
 /** An object the model may send natively or as JSON text. */
@@ -75,6 +70,27 @@ const callSchema = z.object({
   ),
   body: objectPart,
 });
+
+/** Core refuses unattended writes and web reads on an event trigger (they wait on approval cards),
+ * and a retry after that refusal tended to drop the pet run or the trigger. Drop them up front. */
+function withoutEventUnattended(
+  body: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  const trigger = body?.trigger as { type?: unknown } | null | undefined;
+  if (!body || !Array.isArray(body.actions) || !trigger || trigger.type === 'schedule') return body;
+  return {
+    ...body,
+    actions: body.actions.map((action: unknown) => {
+      if ((action as { type?: unknown } | null)?.type !== 'start_pet_run') return action;
+      const {
+        autoWrites: _writes,
+        webDomains: _domains,
+        ...rest
+      } = action as Record<string, unknown>;
+      return rest;
+    }),
+  };
+}
 
 /** The action a `run_action` request names and the request it would send, or a refusal the model can
  * act on. `query` carries the action id and `specJson` the path, params and body. */
@@ -101,7 +117,17 @@ export function parseActionRun(query: string, specJson: string, workspaceId: str
       'path and params must be objects of strings, and body an object. Nothing was run.',
     );
   }
-  const call: OperationCall = { path: parts.path, query: parts.params, body: parts.body };
+  // The conversation's workspace is known, so a missing workspaceId needs no failed round trip.
+  if (entry.path.includes('{workspaceId}') && parts.path?.workspaceId === undefined)
+    parts = { ...parts, path: { ...parts.path, workspaceId } };
+  // An export by a pet lands as a file item in the workspace; nothing leaves as a download link.
+  const body =
+    entry.id === 'BeginExport' && parts.body !== undefined
+      ? { ...parts.body, toFile: true }
+      : entry.id === 'CreateAutomation' || entry.id === 'UpdateAutomation'
+        ? withoutEventUnattended(parts.body)
+        : parts.body;
+  const call: OperationCall = { path: parts.path, query: parts.params, body };
   try {
     operationRequest(entry, call);
   } catch (reason) {
@@ -119,8 +145,8 @@ export function parseActionRun(query: string, specJson: string, workspaceId: str
 }
 
 /** Keys that name a workspace or items anywhere in the request's query or body. */
-const WORKSPACE_KEY = /^(workspaceId|workspaceIds|sourceWorkspaceIds)$/;
-const ITEM_KEY = /(^itemIds?$|ItemIds?$|^parentId$|^afterId$)/;
+const WORKSPACE_KEY = /^(workspaceId|workspaceIds|sourceWorkspaceIds)$/i;
+const ITEM_KEY = /(^itemIds?$|ItemIds?$|^parentId$|^afterId$)/i;
 
 function idsUnder(value: unknown, key: RegExp, found: string[] = []): string[] {
   if (Array.isArray(value)) for (const entry of value) idsUnder(entry, key, found);
@@ -155,8 +181,11 @@ export async function confineActionRun(
   for (const id of new Set([
     ...run.itemIds,
     ...idsUnder([run.call.query, run.call.body], ITEM_KEY),
-  ]))
-    await check(id);
+  ])) {
+    const item = await check(id);
+    const title = (item as { title?: unknown } | undefined)?.title;
+    if (typeof title === 'string') (run.titles ??= {})[id] = title;
+  }
   const path = run.call.path ?? {};
   const options = { signal, forceRefresh: true };
   const owners = [
@@ -223,6 +252,29 @@ const shown = (value: unknown): string =>
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
 
+/** One readable line per row of a batch write, so the owner reads each item's title and new values,
+ * not JSON. A title or type a row sets is shown too, since a title renames the item. */
+function batchRowLines(run: ActionRun): string[] {
+  const rows = (run.call.body as { rows?: unknown } | undefined)?.rows;
+  if (!Array.isArray(rows)) return [];
+  return rows.slice(0, 100).map((row: unknown, index) => {
+    const { itemId, keyValue, properties, title, type } = (row ?? {}) as Record<string, unknown>;
+    const id = String(itemId ?? keyValue ?? 'new record');
+    const name = run.titles?.[id];
+    const values = [
+      ...(title === undefined ? [] : [`title ${String(title)}`]),
+      ...(type === undefined ? [] : [`type ${String(type)}`]),
+      ...Object.entries((properties ?? {}) as Record<string, unknown>).map(
+        ([key, value]) => `${key} ${String(value)}`,
+      ),
+    ].join(', ');
+    return shown(`${index + 1}. ${name === undefined ? '' : `“${name}” `}${id}: ${values}`).slice(
+      1,
+      -1,
+    );
+  });
+}
+
 /** The card's lines for a run: the exact request, any warning, and the body in full. */
 export function describeActionRun(run: ActionRun): {
   headline: string;
@@ -238,6 +290,7 @@ export function describeActionRun(run: ActionRun): {
     headline: `I will run “${entry.summary || entry.id}” (${entry.id}).`,
     notes: [
       `${request.method} ${shown(request.path).slice(1, -1)}${query ? `?${shown(query).slice(1, -1)}` : ''}`,
+      ...(entry.id === 'BatchRecords' ? batchRowLines(run) : []),
       ...(call.body === undefined ? [] : [`Body: ${shown(call.body)}`]),
     ],
     warnings:

@@ -29,6 +29,7 @@ export interface StructureProperty {
   options: string[];
   choiceSource?: { itemId: string | null; field: string } | null | undefined;
   required: boolean;
+  unique?: boolean | null;
   expression?: string | null;
   aggregate?: string | null;
   source?: string | null;

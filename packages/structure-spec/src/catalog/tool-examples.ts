@@ -31,6 +31,8 @@ export const TOOL_EXAMPLES: Readonly<
 > = {
   list_items: {},
   search: { query: 'reading' },
+  web_search: { query: 'best city e-bikes 2027' },
+  web_read: { url: 'https://example.com/ebikes' },
   read_item: { itemId: EXAMPLE_ITEM_ID },
   read_note: { itemId: EXAMPLE_ITEM_ID },
   search_note: { itemId: EXAMPLE_ITEM_ID, query: 'What does it say about the deadline?' },
@@ -174,6 +176,7 @@ export function flattenToolExample(
       case 'heading':
       case 'find':
       case 'actionId':
+      case 'url':
         flat.query = String(value);
         break;
       case 'replace':

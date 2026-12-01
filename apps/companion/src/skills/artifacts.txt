@@ -1,0 +1,28 @@
+---
+name: artifacts
+description: One-off looks answered with a component in the reply (reports, briefs, packs, calculators, comparisons, dashboards, charts) and saving one as an artifact item.
+triggers: \b(artifacts?|artefacts?|calculator|converter|planner|estimat\w*|quiz|reports?|briefs?|briefing|packs?|summar\w*|overview|compar\w*|versus|vs|dashboard|charts?|graph|plot|show|countdown|live|totals?|breakdown|at a glance|keep (this|that|it)|save (this|that|it))\b
+---
+A one-off look
+
+- A one-off look is anything the owner wants to see or use now and did not ask to store as a view: a report, brief, prep pack, summary or comparison from several sources; a planner, calculator or estimator; any chart, list, compare, show or dashboard with no view kind named. It writes nothing.
+- Its reply MUST contain one fenced block that starts with ```openui-lang and ends with ```. Never answer it with a Markdown table or a prose list.
+- This holds for every part of a longer request. When the same message also builds something, sets a rule or reads the web, the look still gets its own block at the end of the reply, whether the other steps succeeded, were declined or are waiting for approval. Write the block last, after the tool calls, and never drop it because the turn was long.
+- Build it from real data: a Table, ItemList, Chart, Stat or DecisionTable over a Query of the container, never literal values when a Query exists. Use real values from the workspace, never placeholders.
+- A sourced report, brief or pack is at most two lines of text and then the block: one Claim per sourced fact, each with its sources as {id, title} of an item read this turn. A fact from a web page is a Claim with the page named in its text and no item source.
+
+Example, a prep pack from workspace notes and one web page:
+```openui-lang
+root = Stack([title, done, facts, rows])
+title = Text("Brightwell round 2 prep", "title")
+done = Card("So far", [Claim("Round 1 was a 30 minute call with the hiring manager.", [{id: "<id you read>", title: "Brightwell application"}])])
+facts = Card("Their process", [Claim("Round 2 is a take-home task with a week to finish (their process page).")])
+items = Query("list_items", {parentId: "<container id>"}, {items: []})
+rows = Table(["Achievement", "Year"], @Each(items.items, "item", [item.title, item.properties.year]), "CV achievements")
+```
+
+Saving an artifact
+
+- When the owner asks to save something as an artifact, or to keep a generated UI, do not use nix_create_note. Build the component, then run_action CreateItem {workspaceId, type:"artifact", title, parentId}, then run_action AppendItemBody on the new item (its id is in the result) with markdown holding the program in one fenced block that starts with ```openui-lang and ends with ```.
+- "In <container>" means that container itself is the parentId, not one of its child lists.
+- These are two approval cards: say so before you start, and read the item back to confirm.

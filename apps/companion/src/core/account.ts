@@ -1,3 +1,4 @@
+import { fixItemLinks, seenIds } from './item-links.ts';
 import type { PetPlanSourceScope } from '@nix/api-client';
 import {
   addContextSources,
@@ -7,6 +8,7 @@ import {
   type ProviderContextProvenance,
 } from './context-provenance.ts';
 import { createHash, randomUUID } from 'node:crypto';
+import { webGateContext } from '@nix/companion/web-urls';
 import { APP_ONLY_OPERATIONS, FENCED_OPERATIONS, mayApplyUnasked } from '@nix/companion/auto-apply';
 import {
   READ_ONLY_OPERATIONS,
@@ -55,6 +57,7 @@ import {
   validateToolArguments,
 } from '../tools/flatten.ts';
 import { instructions, conversationScopeRules, noteScopeRules } from '../tools/instructions.ts';
+import { skillsFor } from '../tools/skills.ts';
 import { isToolItem, type InlineRun } from '../tools/inline.ts';
 import {
   ModelSelectionError,
@@ -109,7 +112,7 @@ import { toolNamesChat } from '../tools/catalog.ts';
 
 /** Older provider threads restart on their next send to receive the current catalog and rules.
  * The replacement thread receives the visible history and inherits its protected-read hold. */
-export const TOOL_VERSION = 16;
+export const TOOL_VERSION = 39;
 export const MAX_CONCURRENT_WATCHERS = 4;
 export const MIN_WATCH_DWELL_MS = 120;
 export const MAX_CONVERSATIONS_PER_ACCOUNT = 128;
@@ -156,6 +159,16 @@ export interface Conversation {
   /** Never persisted: every load gets a clock-seeded one, monotonic across restarts. */
   revision: number;
   timing: TurnTiming;
+}
+
+/** What the web gate needs from a conversation: addresses it holds and the page reads already run. */
+function webContext(c: Conversation): { webKnownUrls: string[]; webReadsWithoutCard: number } {
+  const ctx = webGateContext(
+    c.tools,
+    c.messages.filter((m) => m.role === 'user').map((m) => m.text),
+    (raw) => toolIdentity(raw).readOnly,
+  );
+  return { webKnownUrls: [...ctx.webKnownUrls], webReadsWithoutCard: ctx.webReadsWithoutCard };
 }
 
 export function newConversation(): Conversation {
@@ -531,8 +544,13 @@ export class Account {
   /** Restores key's conversation from disk (or starts an empty one), once. */
   load(key: string): void {
     if (this.conversations.has(key)) return;
-    if (this.conversations.size >= MAX_CONVERSATIONS_PER_ACCOUNT)
-      throw new Error('conversation capacity reached');
+    if (this.conversations.size >= MAX_CONVERSATIONS_PER_ACCOUNT) {
+      // A conversation outside a turn is on disk and load() restores it, so the oldest one gives
+      // up its place; without this the 129th conversation failed until the service restarted.
+      const idle = [...this.conversations].find(([, c]) => c.state !== 'thinking')?.[0];
+      if (idle === undefined) throw new Error('conversation capacity reached');
+      this.conversations.delete(idle);
+    }
     const c = newConversation();
     let raw: unknown;
     let exists = true;
@@ -924,6 +942,8 @@ export class Account {
       approvalPolicy: 'on-request',
       baseInstructions: instructions() + noteScopeRules(r) + conversationScopeRules(r),
       developerInstructions: r.instructions,
+      // Sent on every start and resume: the set only grows with the conversation.
+      skills: skillsFor([...messages.map((m) => m.text), r.text]),
     };
     let supportsTools = true;
     const fetched = await this.freshModels(signal, r.apiKey, r.model);
@@ -1213,7 +1233,20 @@ export class Account {
         c.messages.push({
           id: `${c.requestId}:assistant`,
           role: 'assistant',
-          text: truncateUtf8(str(item.text), 32000),
+          text: truncateUtf8(
+            fixItemLinks(
+              str(item.text),
+              c.actor.workspaceId,
+              seenIds(
+                JSON.stringify(c.tools.map((tool) => [tool.arguments, tool.result])),
+                c.messages.map((m) => m.text).join('\n'),
+                c.actor.contextText,
+                c.actor.itemId,
+                c.actor.rootItemId,
+              ),
+            ),
+            32000,
+          ),
         });
         this.bump(c);
       }
@@ -1513,7 +1546,12 @@ export class Account {
         if (t.id === callId || (fingerprint !== '' && previous.fingerprint === fingerprint)) {
           // The same provider ID must never be repurposed for a different action.
           if (fingerprint === '' || previous.fingerprint !== fingerprint) return false;
-          if (t.id !== callId && readOnly && readMayBeStale && t.status === 'completed') continue;
+          if (
+            t.id !== callId &&
+            readMayBeStale &&
+            (t.status === 'failed' || (readOnly && t.status === 'completed'))
+          )
+            continue; // a write since may have fixed the cause of a failure, so run it again
           this.diag.record(key, 'info', 'tool.deduplicated', {
             tool,
             status: t.status,
@@ -1681,6 +1719,7 @@ export class Account {
     let text = '';
     let success = false;
     let lockedContent = false;
+    let provenance: { sourceItemIds?: string[]; unbounded?: boolean } = {};
     try {
       const out = await serverTools.run(
         {
@@ -1699,7 +1738,10 @@ export class Account {
         AbortSignal.timeout(SERVER_WRITE_MS),
         true,
       );
-      if (out.kind === 'result') ({ text, success, lockedContent } = out);
+      if (out.kind === 'result') {
+        ({ text, success, lockedContent } = out);
+        provenance = out;
+      }
     } catch {
       // the uncertain-result text below stands
     }
@@ -1710,15 +1752,19 @@ export class Account {
     const c = this.conversations.get(key);
     if (c?.requestId !== actor.requestId || c.state !== 'thinking') return;
     try {
-      await this.resolveDisclosedTool(key, {
-        ...emptyRequest(),
-        operation: 'tool_result',
-        requestId: r.requestId,
-        toolId,
-        toolResult: text,
-        toolSuccess: success,
-        toolLockedContent: lockedContent,
-      });
+      await this.resolveDisclosedTool(
+        key,
+        {
+          ...emptyRequest(),
+          operation: 'tool_result',
+          requestId: r.requestId,
+          toolId,
+          toolResult: text,
+          toolSuccess: success,
+          toolLockedContent: lockedContent,
+        },
+        provenance,
+      );
     } catch {
       // the claim no longer matches; nothing to resolve
     }
@@ -1757,6 +1803,7 @@ export class Account {
             : {}),
           toolId,
           claimId: actor.requestId,
+          ...(c0 === undefined ? {} : webContext(c0)),
         },
         AbortSignal.timeout(SERVER_READ_MS),
       )
@@ -1766,6 +1813,24 @@ export class Account {
     if (outcome.kind === 'app' && 'stopToken' in outcome && c?.requestId === actor.requestId)
       c.actor.turnToken = '';
     if (c?.requestId !== actor.requestId || c.state !== 'thinking') return;
+    if (outcome.kind === 'app' && actor.messageId !== '') {
+      // A message-thread turn has no app to hand the read to: fail the call so the turn goes on.
+      this.diag.record(key, 'info', 'tool.failed_no_app', { tool: toolOperation(args) });
+      try {
+        this.resolveTool(key, {
+          ...emptyRequest(),
+          operation: 'tool_result',
+          requestId: actor.requestId,
+          toolId,
+          toolResult:
+            'This can only be opened in the Nix app; continue without it and say which file or item you could not read.',
+          toolSuccess: false,
+        });
+      } catch {
+        // the claim no longer matches; nothing to resolve
+      }
+      return;
+    }
     if (outcome.kind === 'app') {
       const t = c.tools.find((tool) => tool.id === toolId);
       if (t?.status !== 'claimed' || t.claimId !== actor.requestId) return;
@@ -1777,16 +1842,20 @@ export class Account {
       return;
     }
     try {
-      await this.resolveDisclosedTool(key, {
-        ...emptyRequest(),
-        operation: 'tool_result',
-        requestId: actor.requestId,
-        toolId,
-        toolResult: outcome.text,
-        toolSuccess: outcome.success,
-        toolLockedContent: outcome.lockedContent,
-        toolImage: outcome.image,
-      });
+      await this.resolveDisclosedTool(
+        key,
+        {
+          ...emptyRequest(),
+          operation: 'tool_result',
+          requestId: actor.requestId,
+          toolId,
+          toolResult: outcome.text,
+          toolSuccess: outcome.success,
+          toolLockedContent: outcome.lockedContent,
+          toolImage: outcome.image,
+        },
+        outcome,
+      );
     } catch {
       // the claim no longer matches; nothing to resolve
     }
@@ -2059,7 +2128,9 @@ export class Account {
     if (
       value.lockedContent ||
       (value.success &&
-        toolOperation(tool.arguments) === 'read_view' &&
+        ['read_view', 'run_action', 'web_search', 'web_read'].includes(
+          toolOperation(tool.arguments),
+        ) &&
         value.unboundedSourceProvenance !== false)
     )
       c.lockedRead = true;
@@ -2070,16 +2141,25 @@ export class Account {
     return { resolved: true };
   }
 
-  private async resolveDisclosedTool(key: string, r: Request): Promise<void> {
+  private async resolveDisclosedTool(
+    key: string,
+    r: Request,
+    provenance?: { sourceItemIds?: string[]; unbounded?: boolean },
+  ): Promise<void> {
     const c = this.conversations.get(key);
     if (r.operation === 'tool_result' && c !== undefined && !(await this.canDisclose(c.actor)))
       throw new Error(
         'The provider key or sources changed. The result was not sent to the provider.',
       );
-    this.resolveTool(key, r);
+    this.resolveTool(key, r, provenance);
   }
 
-  resolveTool(key: string, r: Request): void {
+  /** `provenance` only from a tool this companion ran; a browser result stays unbounded. */
+  resolveTool(
+    key: string,
+    r: Request,
+    provenance?: { sourceItemIds?: string[]; unbounded?: boolean },
+  ): void {
     const c = this.conversations.get(key);
     if (c === undefined) throw new Error('unknown tool call');
     const t = c.tools.find((tool) => tool.id === r.toolId);
@@ -2115,13 +2195,19 @@ export class Account {
     if (t.result === '') t.result = 'No result supplied. Do not assume the operation succeeded.';
     t.status = r.toolSuccess ? 'completed' : 'failed';
     if (c.providerContext !== undefined)
-      addContextSources(c.providerContext, [], r.toolLockedContent, true);
-    // Opaque view evidence still holds automatic writes after Core permits provider disclosure.
+      addContextSources(
+        c.providerContext,
+        provenance?.sourceItemIds ?? [],
+        r.toolLockedContent,
+        provenance?.unbounded ?? true,
+      );
+    // Opaque view evidence and action answers still hold automatic writes after Core permits
+    // provider disclosure.
     if (
       r.toolLockedContent ||
       (r.toolSuccess &&
-        toolOperation(t.arguments) === 'read_view' &&
-        viewResultNeedsWriteReview(t.result))
+        (['run_action', 'web_search', 'web_read'].includes(toolOperation(t.arguments)) ||
+          (toolOperation(t.arguments) === 'read_view' && viewResultNeedsWriteReview(t.result))))
     )
       c.lockedRead = true;
     const kind = resultKind(r.toolSuccess, t.result);

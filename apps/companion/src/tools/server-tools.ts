@@ -1,8 +1,16 @@
-import { createDirectCollabClient, createNixClient, NixApiError } from '@nix/api-client';
+import {
+  createDirectCollabClient,
+  createNixClient,
+  NixApiError,
+  type NixClient,
+} from '@nix/api-client';
 import {
   createCompanionBodies,
+  createServerFiles,
   defaultIds,
+  NeedsApp,
   runWorkspaceTool,
+  WebApprovalRequired,
   WorkspaceToolRefusal,
   type CompanionClock,
   type CompanionPorts,
@@ -21,10 +29,22 @@ export interface ServerToolInput {
   claimId: string;
   /** The preview fingerprint an approved write must still match (A3). */
   fence?: string;
+  /** Addresses this conversation already holds (the person's words, search hits, page links), and the web reads this turn already ran. */
+  webKnownUrls?: string[];
+  webReadsWithoutCard?: number;
 }
 
 export type ServerToolOutcome =
-  | { kind: 'result'; text: string; success: boolean; lockedContent: boolean; image: string }
+  | {
+      kind: 'result';
+      text: string;
+      success: boolean;
+      lockedContent: boolean;
+      image: string;
+      /** What this read itself returned content from; absent means unbounded. */
+      sourceItemIds?: string[];
+      unbounded?: boolean;
+    }
   // leave the call pending for the app; `stopToken` when Core refused the token (401/429)
   | { kind: 'app'; stopToken?: true };
 
@@ -33,9 +53,6 @@ export interface ServerTools {
   /** `write` is an approved write: it never returns `app`, a refusal is a failed result. */
   run(input: ServerToolInput, signal: AbortSignal, write?: boolean): Promise<ServerToolOutcome>;
 }
-
-/** Thrown by the files port: file items are read by the app, which can decode them. */
-class NeedsApp extends Error {}
 
 /** The error codes after which the browser may still succeed (an unlock, a fresh session). */
 const APP_CODES = new Set([
@@ -103,17 +120,14 @@ export function createServerTools(config: CompanionConfig): ServerTools | undefi
         refreshAccessToken: () => Promise.resolve(null),
       };
       const collab = createDirectCollabClient({ baseUrl: config.collabUrl, tokens });
+      const core = createNixClient({ baseUrl: config.apiUrl, tokens });
       const ports: CompanionPorts = {
-        core: createNixClient({ baseUrl: config.apiUrl, tokens }),
+        core,
         collab,
         bodies: createCompanionBodies(collab),
         clock: ownerClock(input.timeZone),
         ids: defaultIds(),
-        files: {
-          read() {
-            throw new NeedsApp();
-          },
-        },
+        files: createServerFiles(core),
       };
       try {
         const out = await runWorkspaceTool(ports, input.workspaceId, input.args, signal, {
@@ -122,6 +136,8 @@ export function createServerTools(config: CompanionConfig): ServerTools | undefi
           deferOpaqueViewSharingCheck: input.deferOpaqueViewSharingCheck === true,
           ...(input.fence === undefined ? {} : { fence: input.fence }),
           ...(input.scope === undefined ? {} : { scope: input.scope }),
+          webKnownUrls: new Set(input.webKnownUrls ?? []),
+          webReadsWithoutCard: input.webReadsWithoutCard ?? 0,
         });
         return {
           kind: 'result',
@@ -129,9 +145,12 @@ export function createServerTools(config: CompanionConfig): ServerTools | undefi
           success: true,
           lockedContent: out.lockedContent,
           image: out.image ?? '',
+          sourceItemIds: out.sourceItemIds ?? [],
+          unbounded: out.unboundedSourceProvenance ?? out.sourceItemIds === undefined,
         };
       } catch (error) {
-        if (error instanceof NeedsApp) return fallback;
+        // Ask mode: the owner approves the card in the app, which then runs the read with their session.
+        if (error instanceof NeedsApp || error instanceof WebApprovalRequired) return fallback;
         if (error instanceof NixApiError && (error.status === 401 || error.status === 429))
           return write ? fallback : { kind: 'app', stopToken: true };
         // A dropped connection may have landed a write: it takes the uncertain text below.

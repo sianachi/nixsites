@@ -154,6 +154,13 @@ export const VIEW_KIND_RULES = [
     description: 'The subtree as a collapsible tree of titles, reshaped by keyboard.',
   },
   {
+    kind: 'properties',
+    label: 'Properties',
+    requires: null,
+    optional: [],
+    description: 'One card per child with every property as an editable field.',
+  },
+  {
     kind: 'custom',
     label: 'Custom',
     requires: null,
@@ -368,6 +375,8 @@ export const WORKSPACE_OPERATIONS = [
   'remember',
   'find_action',
   'run_action',
+  'web_search',
+  'web_read',
 ] as const satisfies readonly string[];
 
 export type WorkspaceOperation = (typeof WORKSPACE_OPERATIONS)[number];
@@ -388,4 +397,7 @@ export const READ_ONLY_OPERATION_NAMES = [
   'remember',
   // Searches the local operation catalog; touches nothing.
   'find_action',
+  // Read the open web through Core when the workspace allows it; the result is untrusted and holds later writes.
+  'web_search',
+  'web_read',
 ] as const satisfies readonly WorkspaceOperation[];

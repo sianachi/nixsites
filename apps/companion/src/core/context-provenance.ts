@@ -25,7 +25,8 @@ export function addContextSources(
   protectedRead: boolean,
   unbounded: boolean,
 ): void {
-  const distinct = [...new Set([...context.sourceItemIds, ...ids])];
+  // A root listing reports '' as its container; Core reads these as ids and would refuse the lot.
+  const distinct = [...new Set([...context.sourceItemIds, ...ids])].filter((id) => id !== '');
   context.sourceItemIds = distinct.slice(0, 128);
   context.protectedRead ||= protectedRead;
   context.unbounded ||= unbounded || distinct.length > 128;

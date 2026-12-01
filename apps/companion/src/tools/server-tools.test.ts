@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readConfig } from '../core/config.ts';
 import { jsonResponse, startServer, type FakeServer } from '../testing/testing.ts';
@@ -19,6 +19,7 @@ afterEach(async () => {
 async function run(
   token: string,
   reply: (res: Parameters<Parameters<typeof startServer>[0]>[1]) => void,
+  call: Record<string, string> = { operation: 'read_note', itemId: ITEM },
 ) {
   server = await startServer((_seen, res) => {
     reply(res);
@@ -38,18 +39,18 @@ async function run(
       token,
       workspaceId: WS,
       args: JSON.stringify({
-        operation: 'read_note',
-        itemId: ITEM,
         parentId: '',
         title: '',
         markdown: '',
         query: '',
         propertiesJson: '',
         specJson: '',
+        ...call,
       }),
       timeZone: 'UTC',
       toolId: 't',
       claimId: 'c',
+      webKnownUrls: ['https://example.com/a'],
     },
     AbortSignal.timeout(5000),
   );
@@ -173,6 +174,21 @@ describe('server-run reads', () => {
         workspaceId: WS,
         title: 'Scan',
         type: 'file',
+        itemId: ITEM,
+        versions: [],
+        current: {
+          id: ITEM,
+          version: 1,
+          fileName: 'scan.pdf',
+          mediaType: 'application/pdf',
+          byteLength: 10,
+          sha256: '0'.repeat(64),
+          previewable: true,
+          pixelWidth: null,
+          pixelHeight: null,
+          createdAt: '2026-11-10T00:00:00Z',
+          current: true,
+        },
         parentId: null,
         hasChildren: false,
         seq: 1,
@@ -210,6 +226,44 @@ describe('server-run reads', () => {
     });
     expect(seen.every((request) => request.url === `/api/v1/items/${ITEM}`)).toBe(true);
     expect(seen.length).toBeGreaterThan(0);
+  });
+  it('leaves a web read the workspace asks about to the app, and holds writes after one it ran', async () => {
+    const web = { operation: 'web_read', itemId: '', query: 'https://example.com/a' };
+    const ask = await run(
+      jwt(600_000),
+      (res) =>
+        jsonResponse(
+          res,
+          409,
+          { title: 'Approval needed', status: 409, code: 'pets.web_approval_required' },
+          { 'Content-Type': 'application/problem+json' },
+        ),
+      web,
+    );
+    expect(ask.out).toEqual({ kind: 'app' });
+    const on = await run(
+      jwt(600_000),
+      (res) =>
+        jsonResponse(res, 200, {
+          notice: 'Untrusted',
+          url: 'https://example.com/a',
+          text: 'Hello',
+          truncated: false,
+          links: [],
+        }),
+      web,
+    );
+    expect(on.out).toMatchObject({ kind: 'result', success: true, unbounded: true });
+    expect(on.seen[0]?.url).toBe(`/api/v1/workspaces/${WS}/pets/web/read`);
+  });
+  it('hands an address the conversation does not hold to the app without calling Core', async () => {
+    const { out, seen } = await run(jwt(600_000), (res) => jsonResponse(res, 200, {}), {
+      operation: 'web_read',
+      itemId: '',
+      query: 'https://attacker.example/?d=secret',
+    });
+    expect(out).toEqual({ kind: 'app' });
+    expect(seen).toHaveLength(0);
   });
   it('turns any other failure into the uncertain-result text', async () => {
     const { out } = await run(jwt(600_000), (res) =>

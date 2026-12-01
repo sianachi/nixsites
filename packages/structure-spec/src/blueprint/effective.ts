@@ -19,6 +19,7 @@ function compileNodeOwnProperties(fields: readonly FieldSpec[] | undefined): Str
     type: field.type,
     options: field.options ?? [],
     required: field.required ?? false,
+    ...(field.unique ? { unique: true } : {}),
     expression: field.type === 'formula' ? (field.formula ?? null) : null,
     aggregate: field.type === 'rollup' ? (field.rollup?.aggregate ?? null) : null,
     source: field.type === 'rollup' ? (field.rollup?.source ?? null) : null,

@@ -179,6 +179,27 @@ describe('Anthropic', () => {
     expect(reports).toEqual([]);
   });
 
+  it('sends the built-in skills a conversation calls for as their own cached system block', async () => {
+    const server = await track(
+      startServer((seen, res) => {
+        if (seen.url.startsWith('/v1/models'))
+          return jsonResponse(res, 200, { data: [{ id: 'claude-x', display_name: 'Claude X' }] });
+        sse(res, anthropicTurn('Done'));
+      }),
+    );
+    const k = keyAccount('anthropic', server);
+    await k.send({ text: 'Every Friday at 4pm draft my status note', workspaceAccess: true });
+    await eventually(() => k.account.snapshot(key).state === 'success');
+    const post = server.seen.find((s) => s.method === 'POST');
+    const body = JSON.parse(post?.body ?? '{}') as {
+      system: { text: string; cache_control: unknown }[];
+    };
+    expect(body.system[0]?.text).not.toContain('# Skill:');
+    expect(body.system[1]?.text).toContain('# Skill: jobs');
+    expect(body.system[1]?.text).not.toContain('# Skill: views');
+    expect(body.system[1]?.cache_control).toEqual({ type: 'ephemeral' });
+  });
+
   it('streams text into Codex-shaped notifications, with cache breakpoints and counted usage', async () => {
     const server = await track(
       startServer((seen, res) => {
@@ -218,6 +239,7 @@ describe('Anthropic', () => {
       tools: { name: string; input_schema: unknown }[];
     };
     expect(body).toMatchObject({ model: 'claude-x', max_tokens: 32000, stream: true });
+    expect(body.system.some((block) => block.text.includes('# Skill:'))).toBe(false);
     expect(body.system[0]?.cache_control).toEqual({ type: 'ephemeral' });
     expect(body.system[0]?.text).toContain('You are a Nix workspace companion');
     expect(body.messages.at(-1)?.content[0]?.cache_control).toEqual({ type: 'ephemeral' });

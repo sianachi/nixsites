@@ -30,6 +30,7 @@ export function toPropertyDefinitionRequest(
     aggregate: property.aggregate ?? null,
     source: property.source ?? null,
     choiceSource: property.choiceSource ?? null,
+    ...(property.unique ? { unique: true } : {}),
   };
 }
 

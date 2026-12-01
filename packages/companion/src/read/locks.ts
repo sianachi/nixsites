@@ -8,9 +8,9 @@ export const MAX_LOCK_CHECKS = 25;
 /**
  * Whether any of `itemIds` sits under a lock - its own or an ancestor's - as this credential sees
  * it. A read whose content came from such an item reports it (`WorkspaceToolOutcome.lockedContent`)
- * so the web gate can stop the same turn's writes from applying without asking: the pet's reads
- * carry the owner's unlocks (ADR-0056), and text it read behind a lock must not be copied out
- * unattended.
+ * so the web gate can stop the same turn's writes from applying without asking: in the app the
+ * pet's reads carry the owner's unlocks (ADR-0056; a server-side turn token holds none), and text
+ * it read behind a lock must not be copied out unattended.
  *
  * Fails closed: an unreadable lock state, or more items than `MAX_LOCK_CHECKS`, counts as locked.
  */
