@@ -10,6 +10,9 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
+  Heading5,
+  Heading6,
   Image as ImageIcon,
   Link,
   List,
@@ -143,6 +146,20 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     keywords: ['heading', 'h3'],
     run: (editor) => editor.chain().focus().toggleHeading({ level: 3 }).run(),
   },
+  ...(
+    [
+      [4, Heading4, 'Small heading'],
+      [5, Heading5, 'Smaller heading'],
+      [6, Heading6, 'Smallest heading'],
+    ] as const
+  ).map(([level, icon, hint]): SlashCommand => ({
+    id: `heading-${String(level)}`,
+    label: `Heading ${String(level)}`,
+    hint,
+    icon,
+    keywords: ['heading', `h${String(level)}`],
+    run: (editor) => editor.chain().focus().toggleHeading({ level }).run(),
+  })),
   {
     id: 'bullet-list',
     label: 'Bulleted list',

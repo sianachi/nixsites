@@ -108,12 +108,13 @@ export const MODEL_OUTPUTS: readonly ModelOutputCase[] = [
     name: 'underline tag',
     markdown: 'Some <u>underlined</u> text',
     nodes: ['paragraph'],
-    rawKinds: ['html-tag'],
+    marks: ['underline'],
   },
   {
     name: 'maths, highlight and footnote',
     markdown: 'Energy $E=mc^2$ and ==marked== text[^1].\n\n[^1]: A footnote.',
-    nodes: ['paragraph'],
-    rawKinds: ['math', 'highlight', 'footnote'],
+    nodes: ['paragraph', 'orderedList'],
+    marks: ['highlight', 'superscript'],
+    rawKinds: ['math'],
   },
 ];

@@ -23,7 +23,7 @@ import { ItemBlock, PageBreak } from './note-blocks.js';
 import { Callout } from './callout.js';
 import { ColumnEditing } from './column-commands.js';
 import { Column, ColumnBlock } from './columns.js';
-import { CommentMark, TextColorMark } from './marks.js';
+import { CommentMark, SubscriptMark, SuperscriptMark, TextColorMark } from './marks.js';
 import { Reference } from './references.js';
 import {
   SuggestionAttributes,
@@ -57,7 +57,8 @@ export const nixExtensions: Extensions = [
   HardBreak,
 
   // Blocks.
-  Heading.configure({ levels: [1, 2, 3] }),
+  // Levels 4-6 are version 8; 1-3 stay readable by every build (see `versions.ts`).
+  Heading.configure({ levels: [1, 2, 3, 4, 5, 6] }),
   Blockquote,
   CodeBlock.extend({
     addAttributes() {
@@ -147,6 +148,10 @@ export const nixExtensions: Extensions = [
   SuggestionInsertMark,
   SuggestionDeleteMark,
   SuggestionFormatMark,
+
+  // Version 8. Raised and lowered text.
+  SuperscriptMark,
+  SubscriptMark,
 ];
 
 /**

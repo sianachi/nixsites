@@ -157,6 +157,7 @@ describe('what the toolbar offers', () => {
       'Block type',
       'Bold',
       'Italic',
+      'Underline',
       'Add link',
       'Insert',
       'More tools',
@@ -168,7 +169,7 @@ describe('what the toolbar offers', () => {
       ).toBeInTheDocument();
     }
     expect(screen.queryByRole('button', { name: 'Heading 1' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Underline' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Strikethrough' })).not.toBeInTheDocument();
 
     for (const [trigger, labels] of [
       [
@@ -178,6 +179,9 @@ describe('what the toolbar offers', () => {
           'Heading 1',
           'Heading 2',
           'Heading 3',
+          'Heading 4',
+          'Heading 5',
+          'Heading 6',
           'Bulleted list',
           'Numbered list',
           'Task list',
@@ -188,10 +192,11 @@ describe('what the toolbar offers', () => {
       [
         'More tools',
         [
-          'Underline',
           'Strikethrough',
           'Inline code',
           'Highlight',
+          'Superscript',
+          'Subscript',
           'Align left',
           'Align center',
           'Align right',
@@ -218,9 +223,9 @@ describe('what the toolbar offers', () => {
     screen.getByRole('button', { name: 'More tools' }).focus();
     await user.keyboard('{Enter}');
     expect(screen.getByRole('dialog', { name: 'More writing tools' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Underline' })).toHaveFocus();
-    await user.tab();
     expect(screen.getByRole('button', { name: 'Strikethrough' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Inline code' })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'More writing tools' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'More tools' })).toHaveFocus();

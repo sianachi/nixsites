@@ -96,6 +96,12 @@ export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
     to: 7,
     describe: 'Embed views and suggestion marks; existing content is unchanged.',
   },
+  {
+    from: 7,
+    to: 8,
+    describe:
+      'Heading levels 4 to 6 and superscript and subscript marks; existing content is unchanged.',
+  },
 ];
 
 /** What became of one document. */

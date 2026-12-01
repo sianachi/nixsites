@@ -82,7 +82,7 @@ import { remoteCursor } from './remote-cursor';
 import { DocumentIssueDialog, LOCAL_COPY_STALE } from './document-issue-dialog';
 import { usePageGuidePreference } from './page-guide-preference';
 import { PageGuides } from './page-guides-overlay';
-import { calloutClass, headingClass, proseClasses, proseRoot } from './prose';
+import { calloutClass, headingClass, headingTag, proseClasses, proseRoot } from './prose';
 import { TableControls } from './table-controls';
 import { ColumnWidthControls } from './column-width';
 import { TableMenu } from './table-menu';
@@ -212,7 +212,7 @@ const styledExtensions = nixEditingExtensions.map((extension) => {
       renderHTML({ node, HTMLAttributes }: RenderArgs) {
         const level = Number(node.attrs.level ?? 1);
         return [
-          `h${String(level === 2 || level === 3 ? level : 1)}`,
+          headingTag(level),
           mergeAttributes(HTMLAttributes, { class: headingClass(level) }),
           0,
         ];

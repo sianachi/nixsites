@@ -725,6 +725,42 @@
             "type": "text",
             "marks": [
               {
+                "type": "superscript"
+              }
+            ],
+            "text": "raised"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "suggestion": null,
+          "textAlign": null
+        },
+        "content": [
+          {
+            "type": "text",
+            "marks": [
+              {
+                "type": "subscript"
+              }
+            ],
+            "text": "lowered"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "suggestion": null,
+          "textAlign": null
+        },
+        "content": [
+          {
+            "type": "text",
+            "marks": [
+              {
                 "type": "suggestionInsert",
                 "attrs": {
                   "id": "s-1",
@@ -1191,6 +1227,24 @@
         "runs": [
           {
             "text": "somebody had a question about this"
+          }
+        ]
+      },
+      {
+        "kind": "paragraph",
+        "runs": [
+          {
+            "text": "raised",
+            "styles": ["superscript"]
+          }
+        ]
+      },
+      {
+        "kind": "paragraph",
+        "runs": [
+          {
+            "text": "lowered",
+            "styles": ["subscript"]
           }
         ]
       },

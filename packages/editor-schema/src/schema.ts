@@ -27,8 +27,10 @@ import { nixExtensions } from './extensions.js';
  *
  * Version 7 added an embedded note's remembered view (`itemBlock.view`) and the suggestion
  * (track-changes) marks and block attribute.
+ *
+ * Version 8 added heading levels 4 to 6 and the superscript and subscript marks.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /**
  * The ProseMirror schema, derived from the extension list.

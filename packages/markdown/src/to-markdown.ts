@@ -8,7 +8,7 @@
  * mappers get, for free (ADR-0037). It stays pure JSON in, string out: no ProseMirror `Node` is
  * constructed on this path.
  *
- * Marks Markdown cannot carry (comment, colour, underline, highlight) drop the mark and keep the
+ * Marks Markdown cannot carry (comment, colour) drop the mark and keep the
  * text, each recording a loss the first time it is seen. Structure Markdown cannot carry (a column
  * layout, a table, a task list's checkboxes) degrades to the nearest thing Markdown has and records
  * a loss. Everything else is standard CommonMark/GFM. See `losses.ts` for why the loss vocabulary
@@ -41,12 +41,12 @@ const DOC_ITEM_ID = 'document';
  * The characters that would otherwise start Markdown inline syntax mid-text.
  *
  * Deliberately a small set: over-escaping turns clean prose into a thicket of backslashes that then
- * has to survive its own round-trip. These six are the ones that change meaning inside a run of
- * text; block-level starters (`#`, `-`, `>`) only bite at the start of a line, which the block
- * handlers control.
+ * has to survive its own round-trip. These are the ones that change meaning inside a run of
+ * text (`^` and `~` for the script spellings, a doubled `=` for highlight); block-level starters
+ * (`#`, `-`, `>`) only bite at the start of a line, which the block handlers control.
  */
 export function escapeInline(text: string): string {
-  return text.replace(/[\\`*[\]<]/g, (match) => `\\${match}`);
+  return text.replace(/[\\`*[\]<^~]/g, (match) => `\\${match}`).replace(/==/g, '=\\=');
 }
 
 /** A code span, widened to double backticks only when the content itself carries one. */
@@ -110,7 +110,7 @@ function clampLevel(value: number | null): number {
   if (value === null) {
     return 1;
   }
-  return Math.min(3, Math.max(1, Math.trunc(value)));
+  return Math.min(6, Math.max(1, Math.trunc(value)));
 }
 
 function calloutTone(node: ProseNode): string {
@@ -128,7 +128,7 @@ function referenceKind(node: ProseNode): string {
  *
  * Code is applied innermost (it does not escape, and CommonMark requires a non-escaping mark to be
  * the innermost one); the link wraps outermost so its text carries whatever emphasis was on it. The
- * four marks Markdown has no syntax for are noted and dropped, the run of text kept intact.
+ * two marks Markdown has no syntax for (colour, comment) are noted and dropped, the run of text kept intact.
  */
 function renderText(node: ProseNode, loss: LossCollector): string {
   const raw = node.text ?? '';
@@ -136,6 +136,19 @@ function renderText(node: ProseNode, loss: LossCollector): string {
 
   let out = present.has('code') ? codeSpan(raw) : escapeInline(raw);
 
+  if (present.has('highlight')) {
+    // `==` does not open before, or close after, whitespace, so spaces stay outside the markers.
+    out = out.replace(/^(\s*)(\S[\s\S]*?)(\s*)$/, '$1==$2==$3');
+  }
+  if (present.has('underline')) {
+    out = `<u>${out}</u>`;
+  }
+  if (present.has('superscript')) {
+    out = `<sup>${out}</sup>`;
+  }
+  if (present.has('subscript')) {
+    out = `<sub>${out}</sub>`;
+  }
   if (present.has('strike')) {
     out = `~~${out}~~`;
   }
@@ -144,12 +157,6 @@ function renderText(node: ProseNode, loss: LossCollector): string {
   }
   if (present.has('bold')) {
     out = `**${out}**`;
-  }
-  if (present.has('underline')) {
-    loss.note(MARKDOWN_LOSSES.underlineDropped.kind, MARKDOWN_LOSSES.underlineDropped.detail);
-  }
-  if (present.has('highlight')) {
-    loss.note(MARKDOWN_LOSSES.highlightDropped.kind, MARKDOWN_LOSSES.highlightDropped.detail);
   }
   if (present.has('textColor')) {
     loss.note(MARKDOWN_LOSSES.colorDropped.kind, MARKDOWN_LOSSES.colorDropped.detail);

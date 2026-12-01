@@ -264,7 +264,7 @@ describe('the schema version', () => {
     // document carries a pin that has to be raised past it by a job at deploy (ADR-0024).
     // If this assertion fails, the question is whether that was done - not whether to
     // update the number.
-    expect(SCHEMA_VERSION).toBe(7);
+    expect(SCHEMA_VERSION).toBe(8);
   });
 
   it('still opens a document written before the bump, unchanged', () => {
@@ -286,13 +286,13 @@ describe('the schema version', () => {
     expect(requiredSchemaVersion(parsed.document)).toBe(1);
   });
 
-  it('needs version 7 for the complete block, alignment, capture and suggestion fixture', () => {
+  it('needs version 8 for the complete block, alignment, capture, suggestion and script fixture', () => {
     const parsed = parseDocument(FIXTURE_DOCUMENT);
     if (!parsed.ok) {
       throw new Error(parsed.error);
     }
 
-    expect(requiredSchemaVersion(parsed.document)).toBe(7);
+    expect(requiredSchemaVersion(parsed.document)).toBe(8);
   });
 });
 

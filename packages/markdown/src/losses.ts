@@ -55,14 +55,6 @@ export const MARKDOWN_LOSSES = {
     kind: 'color-dropped',
     detail: 'A text-colour mark was dropped; the text it covered was kept.',
   },
-  underlineDropped: {
-    kind: 'underline-dropped',
-    detail: 'An underline mark was dropped; Markdown has no underline, and the text was kept.',
-  },
-  highlightDropped: {
-    kind: 'highlight-dropped',
-    detail: 'A highlight mark was dropped; the text it covered was kept.',
-  },
 } as const;
 
 /**

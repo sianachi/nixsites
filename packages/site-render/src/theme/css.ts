@@ -234,13 +234,16 @@ a:hover{text-decoration-color:currentColor;text-decoration-thickness:2px}
 .nix-prose{max-width:var(--measure)}
 .nix-prose>*:first-child{margin-top:0}
 .nix-prose p,.nix-prose ul,.nix-prose ol,.nix-prose blockquote,.nix-prose figure,.nix-prose pre,.nix-prose .nix-table,.nix-prose details,.nix-prose aside{margin:0 0 calc(1.15em * var(--rhythm))}
-.nix-prose h2,.nix-prose h3,.nix-prose h4{position:relative;line-height:1.2;letter-spacing:-.015em;margin:calc(2.2em * var(--rhythm)) 0 .6em;font-weight:800}
+.nix-prose h2,.nix-prose h3,.nix-prose h4,.nix-prose h5,.nix-prose h6{position:relative;line-height:1.2;letter-spacing:-.015em;margin:calc(2.2em * var(--rhythm)) 0 .6em;font-weight:800}
 .nix-prose h2{font-size:1.65rem}
 .nix-prose h3{font-size:1.3rem;font-weight:700}
 .nix-prose h4{font-size:1.1rem;font-weight:700}
-.nix-prose h2,.nix-prose h3,.nix-prose h4{text-wrap:balance}.nix-prose p,.nix-prose li,.nix-hero-lead,.nix-lead,.nix-post-row p,.nix-card p{text-wrap:pretty}
+.nix-prose h5{font-size:1rem;font-weight:700}
+.nix-prose h6{font-size:.9rem;font-weight:700;color:var(--muted)}
+.nix-prose sup,.nix-prose sub{line-height:0}
+.nix-prose h2,.nix-prose h3,.nix-prose h4,.nix-prose h5,.nix-prose h6{text-wrap:balance}.nix-prose p,.nix-prose li,.nix-hero-lead,.nix-lead,.nix-post-row p,.nix-card p{text-wrap:pretty}
 .nix-anchor{margin-left:.35em;color:var(--muted);text-decoration:none;font-weight:400;opacity:0}
-h2:hover .nix-anchor,h3:hover .nix-anchor,h4:hover .nix-anchor,.nix-anchor:focus-visible{opacity:1}
+h2:hover .nix-anchor,h3:hover .nix-anchor,h4:hover .nix-anchor,h5:hover .nix-anchor,h6:hover .nix-anchor,.nix-anchor:focus-visible{opacity:1}
 @media (hover:none){.nix-anchor{opacity:1}}
 .nix-prose ul,.nix-prose ol{padding-left:1.35em}
 .nix-prose li{margin:.3em 0}

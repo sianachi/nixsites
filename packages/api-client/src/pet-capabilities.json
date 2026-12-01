@@ -1266,7 +1266,15 @@
     "mode": "review",
     "editor": "note"
   },
+  "note.subscript": {
+    "mode": "review",
+    "editor": "note"
+  },
   "note.suggest": {
+    "mode": "review",
+    "editor": "note"
+  },
+  "note.superscript": {
     "mode": "review",
     "editor": "note"
   },

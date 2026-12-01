@@ -198,7 +198,7 @@ describe('review fixes', () => {
 
 describe('raw syntax scan', () => {
   it('counts kinds outside code and never reports text', () => {
-    const result = markdownToDocument('a **b\n\n`**x**` <u>u</u> $a$\n\n```\n**c** ==d==\n```');
+    const result = markdownToDocument('a **b\n\n`**x**` <kbd>u</kbd> $a$\n\n```\n**c** ==d==\n```');
     if (!result.ok) throw new Error(result.reason);
     expect(result.scan.rawSyntax).toEqual({ 'bold-marker': 1, 'html-tag': 2, math: 1 });
   });

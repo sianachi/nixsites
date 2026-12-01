@@ -342,6 +342,11 @@ export const proseClasses: Readonly<Record<string, string>> = {
   // wraps rather than only on the first and last.
   textColor: 'rounded-sm px-0.5 box-decoration-clone',
 
+  // Raised and lowered text (version 8): the reset already sizes and positions `sup` and `sub`;
+  // the entry keeps their line height at zero so a script never pushes its line apart.
+  superscript: 'leading-[0]',
+  subscript: 'leading-[0]',
+
   // A commented range is marked the way a reader would mark one: underneath, not on top, so
   // the words stay the words. The thread it belongs to is on the element as an attribute.
   comment: 'border-b-2 border-b-accent-400 bg-accent/10 hover:bg-accent/20 cursor-default',
@@ -360,21 +365,36 @@ export const proseClasses: Readonly<Record<string, string>> = {
  * toggle's summary has to take the same three. The first level also carries a hairline, which is
  * the Industry grammar for the top of a section.
  */
-const HEADING_CLASSES: Readonly<Record<1 | 2 | 3, string>> = {
+const HEADING_CLASSES: Readonly<Record<1 | 2 | 3 | 4 | 5 | 6, string>> = {
   1: `mt-8 first:mt-0 border-b border-divider pb-2 font-heading ${DOCUMENT_HEADING_STEP[1]} font-semibold text-foreground`,
   2: `mt-6 first:mt-0 font-heading ${DOCUMENT_HEADING_STEP[2]} font-semibold text-foreground`,
   3: `mt-6 first:mt-0 font-heading ${DOCUMENT_HEADING_STEP[3]} font-semibold text-foreground`,
+  // Levels 4-6 (schema version 8) step down to body size and below, so a book's depth shows in the
+  // size and the last rank reads as a label. They have no toggle counterpart: toggles stop at 3.
+  4: 'mt-5 first:mt-0 font-heading text-base font-semibold text-foreground',
+  5: 'mt-5 first:mt-0 font-heading text-sm font-semibold text-foreground',
+  6: 'mt-5 first:mt-0 font-heading text-xs font-semibold uppercase tracking-wide text-muted',
 };
+
+/** The heading level 1-6 a stored value means; anything else is a first-level heading. */
+function readHeadingLevel(level: number): 1 | 2 | 3 | 4 | 5 | 6 {
+  return level >= 1 && level <= 6 && Number.isInteger(level) ? (level as 1 | 2 | 3 | 4 | 5 | 6) : 1;
+}
+
+/** The element for a heading of `level`, so `h5` is never drawn as an `h1`. */
+export function headingTag(level: number): string {
+  return `h${String(readHeadingLevel(level))}`;
+}
 
 /**
  * The class for a heading of `level`.
  *
- * A level the schema does not define renders as a first-level heading, matching what TipTap's own
+ * A level the schema does not define (below 1 or above 6) renders as a first-level heading, matching what TipTap's own
  * renderer does with an out-of-range level: a document from a newer build shows its structure at
  * the wrong rank rather than losing it.
  */
 export function headingClass(level: number): string {
-  return level === 2 || level === 3 ? HEADING_CLASSES[level] : HEADING_CLASSES[1];
+  return HEADING_CLASSES[readHeadingLevel(level)];
 }
 
 /**

@@ -212,4 +212,18 @@ describe('renderProse', () => {
     );
     expect(summary).toBe('First words. Item');
   });
+
+  it('draws deep headings and script marks with escaped text', () => {
+    const { html } = render(
+      { type: 'heading', attrs: { level: 4 }, content: [text('Four')] },
+      { type: 'heading', attrs: { level: 6 }, content: [text('Six')] },
+      {
+        type: 'paragraph',
+        content: [text('x', [{ type: 'superscript' }]), text('<b>', [{ type: 'subscript' }])],
+      },
+    );
+    expect(html).toContain('<h5 id=');
+    expect(html).toContain('<h6 id=');
+    expect(html).toContain('<p><sup>x</sup><sub>&lt;b&gt;</sub></p>');
+  });
 });

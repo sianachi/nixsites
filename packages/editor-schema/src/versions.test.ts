@@ -120,7 +120,7 @@ describe('the schema version a document requires', () => {
   });
 
   it('rises to what the shipped fixture actually uses', () => {
-    expect(requiredSchemaVersion(parse(FIXTURE_DOCUMENT))).toBe(7);
+    expect(requiredSchemaVersion(parse(FIXTURE_DOCUMENT))).toBe(8);
   });
 
   it('requires version 3 for an image backed by a durable file item', () => {
@@ -188,6 +188,39 @@ describe('embed views and suggestions', () => {
         content: [{ type: 'text', text: 'x', marks: [{ type: 'suggestionDelete', attrs: by }] }],
       }),
     ).toBe(7);
+  });
+});
+
+describe('deep headings and scripts', () => {
+  const need = (node: unknown) => {
+    const parsed = parseDocument({ type: 'doc', content: [node] });
+    if (!parsed.ok) throw new Error(parsed.error);
+    return requiredSchemaVersion(parsed.document);
+  };
+  const text = (marks: unknown[]) => ({
+    type: 'paragraph',
+    content: [{ type: 'text', text: 'x', marks }],
+  });
+
+  it('require version 8 only once used', () => {
+    expect(
+      need({ type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'x' }] }),
+    ).toBe(1);
+    for (const level of [4, 5, 6]) {
+      expect(
+        need({ type: 'heading', attrs: { level }, content: [{ type: 'text', text: 'x' }] }),
+      ).toBe(8);
+    }
+    expect(need(text([{ type: 'superscript' }]))).toBe(8);
+    expect(need(text([{ type: 'subscript' }]))).toBe(8);
+    expect(need(text([{ type: 'bold' }]))).toBe(1);
+  });
+
+  it('keeps superscript and subscript from overlapping', () => {
+    const { superscript, subscript } = nixSchema.marks;
+    if (superscript === undefined || subscript === undefined) throw new Error('marks missing');
+    const set = subscript.create().addToSet([superscript.create()]);
+    expect(set.map((mark) => mark.type.name)).toEqual(['subscript']);
   });
 });
 
