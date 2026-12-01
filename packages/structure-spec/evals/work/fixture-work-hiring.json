@@ -1,0 +1,332 @@
+{
+  "blueprint": {
+    "version": 1,
+    "title": "Hiring fixture",
+    "summary": "A backend hiring pipeline with scorecards and interview slots.",
+    "root": {
+      "id": "hr-home",
+      "title": "Hiring: Backend engineer",
+      "markdown": "Salary band 75,000-90,000 GBP. Must-haves: Go or C#, PostgreSQL, has done on-call. Nice to have: Kubernetes. Onsite days Tuesday and Thursday.",
+      "views": [
+        {
+          "kind": "list"
+        }
+      ],
+      "children": [
+        {
+          "id": "hr-cands",
+          "title": "Candidates",
+          "fields": [
+            {
+              "label": "Stage",
+              "type": "select",
+              "options": ["Applied", "Screen", "Tech interview", "Onsite", "Offer", "Rejected"]
+            },
+            {
+              "label": "Source",
+              "type": "select",
+              "options": ["Referral", "LinkedIn", "Agency"]
+            },
+            {
+              "label": "Years",
+              "type": "number"
+            },
+            {
+              "label": "Salary ask",
+              "type": "number"
+            },
+            {
+              "label": "Score",
+              "type": "number"
+            },
+            {
+              "label": "Recommendation",
+              "type": "select",
+              "options": ["Hire", "No hire"]
+            },
+            {
+              "label": "Interviewer",
+              "type": "text"
+            }
+          ],
+          "views": [
+            {
+              "kind": "sheet",
+              "name": "Pipeline",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "hr-amara",
+              "title": "Amara Nwosu",
+              "values": {
+                "stage": "Onsite",
+                "source": "Referral",
+                "years": 7,
+                "salary_ask": 88000
+              },
+              "children": [
+                {
+                  "id": "hr-amara-s1",
+                  "title": "Screen - Jo",
+                  "values": {
+                    "score": 4,
+                    "recommendation": "Hire",
+                    "interviewer": "Jo"
+                  }
+                },
+                {
+                  "id": "hr-amara-s2",
+                  "title": "Tech - Dev",
+                  "values": {
+                    "score": 5,
+                    "recommendation": "Hire",
+                    "interviewer": "Dev"
+                  },
+                  "children": [
+                    {
+                      "id": "hr-amara-code",
+                      "title": "Code sample review",
+                      "markdown": "Clean Go, good table tests, used Postgres advisory locks correctly."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "hr-ben",
+              "title": "Ben Hart",
+              "values": {
+                "stage": "Tech interview",
+                "source": "LinkedIn",
+                "years": 4,
+                "salary_ask": 72000
+              },
+              "children": [
+                {
+                  "id": "hr-ben-s1",
+                  "title": "Screen - Jo",
+                  "values": {
+                    "score": 3,
+                    "recommendation": "Hire",
+                    "interviewer": "Jo"
+                  }
+                },
+                {
+                  "id": "hr-ben-s2",
+                  "title": "Tech - Dev",
+                  "values": {
+                    "score": 2,
+                    "recommendation": "No hire",
+                    "interviewer": "Dev"
+                  },
+                  "markdown": "Struggled with PostgreSQL indexing questions."
+                }
+              ]
+            },
+            {
+              "id": "hr-chen",
+              "title": "Chen Wei",
+              "values": {
+                "stage": "Offer",
+                "source": "Agency",
+                "years": 9,
+                "salary_ask": 95000
+              },
+              "children": [
+                {
+                  "id": "hr-chen-s1",
+                  "title": "Screen - Jo",
+                  "values": {
+                    "score": 5,
+                    "recommendation": "Hire",
+                    "interviewer": "Jo"
+                  }
+                },
+                {
+                  "id": "hr-chen-s2",
+                  "title": "Tech - Dev",
+                  "values": {
+                    "score": 4,
+                    "recommendation": "Hire",
+                    "interviewer": "Dev"
+                  }
+                },
+                {
+                  "id": "hr-chen-s3",
+                  "title": "Onsite - Kim",
+                  "values": {
+                    "score": 5,
+                    "recommendation": "Hire",
+                    "interviewer": "Kim"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "hr-dana",
+              "title": "Dana Pike",
+              "values": {
+                "stage": "Screen",
+                "source": "Referral",
+                "years": 3,
+                "salary_ask": 65000
+              }
+            },
+            {
+              "id": "hr-eli",
+              "title": "Eli Moreno",
+              "values": {
+                "stage": "Rejected",
+                "source": "LinkedIn",
+                "years": 6,
+                "salary_ask": 80000
+              },
+              "markdown": "Rejected: no on-call experience."
+            },
+            {
+              "id": "hr-farah",
+              "title": "Farah Aziz",
+              "values": {
+                "stage": "Onsite",
+                "source": "LinkedIn",
+                "years": 8,
+                "salary_ask": 86000
+              },
+              "children": [
+                {
+                  "id": "hr-farah-s1",
+                  "title": "Screen - Jo",
+                  "values": {
+                    "score": 4,
+                    "recommendation": "Hire",
+                    "interviewer": "Jo"
+                  }
+                },
+                {
+                  "id": "hr-farah-s2",
+                  "title": "Tech - Dev",
+                  "values": {
+                    "score": 4,
+                    "recommendation": "Hire",
+                    "interviewer": "Dev"
+                  }
+                },
+                {
+                  "id": "hr-farah-s3",
+                  "title": "Onsite - Kim",
+                  "values": {
+                    "score": 3,
+                    "recommendation": "No hire",
+                    "interviewer": "Kim"
+                  },
+                  "markdown": "Unsure about on-call; strong C#."
+                }
+              ]
+            },
+            {
+              "id": "hr-gus",
+              "title": "Gus Lund",
+              "values": {
+                "stage": "Applied",
+                "source": "Agency",
+                "years": 5,
+                "salary_ask": 78000
+              }
+            }
+          ]
+        },
+        {
+          "id": "hr-slots",
+          "title": "Interview slots",
+          "fields": [
+            {
+              "label": "Start",
+              "type": "datetime"
+            },
+            {
+              "label": "End",
+              "type": "datetime"
+            },
+            {
+              "label": "Interviewer",
+              "type": "text"
+            },
+            {
+              "label": "Candidate",
+              "type": "text"
+            }
+          ],
+          "views": [
+            {
+              "kind": "calendar",
+              "name": "Slots",
+              "date": "start",
+              "endDate": "end",
+              "mode": "week",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "hr-slot-dana",
+              "title": "Dana - screen",
+              "values": {
+                "start": "2026-12-07T11:00:00+00:00[Europe/London]",
+                "end": "2026-12-07T11:30:00+00:00[Europe/London]",
+                "interviewer": "Jo",
+                "candidate": "Dana Pike"
+              }
+            },
+            {
+              "id": "hr-slot-amara",
+              "title": "Amara - onsite",
+              "values": {
+                "start": "2026-12-08T10:00:00+00:00[Europe/London]",
+                "end": "2026-12-08T13:00:00+00:00[Europe/London]",
+                "interviewer": "Kim",
+                "candidate": "Amara Nwosu"
+              }
+            },
+            {
+              "id": "hr-slot-ben",
+              "title": "Ben - tech",
+              "values": {
+                "start": "2026-12-09T14:00:00+00:00[Europe/London]",
+                "end": "2026-12-09T15:00:00+00:00[Europe/London]",
+                "interviewer": "Dev",
+                "candidate": "Ben Hart"
+              }
+            },
+            {
+              "id": "hr-slot-farah",
+              "title": "Farah - onsite",
+              "values": {
+                "start": "2026-12-10T10:00:00+00:00[Europe/London]",
+                "end": "2026-12-10T13:00:00+00:00[Europe/London]",
+                "interviewer": "Kim",
+                "candidate": "Farah Aziz"
+              }
+            },
+            {
+              "id": "hr-slot-gus",
+              "title": "Gus - screen",
+              "values": {
+                "start": "2026-12-11T09:30:00+00:00[Europe/London]",
+                "end": "2026-12-11T10:00:00+00:00[Europe/London]",
+                "interviewer": "Jo",
+                "candidate": "Gus Lund"
+              }
+            }
+          ]
+        },
+        {
+          "id": "hr-plan",
+          "title": "Interview plan",
+          "markdown": "Stages: screen (Jo), tech (Dev), onsite (Kim). Scorecards due the day after each interview."
+        }
+      ]
+    }
+  }
+}

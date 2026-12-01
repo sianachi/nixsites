@@ -11,7 +11,11 @@ import { prosemirrorJSONToYDoc } from 'y-prosemirror';
 import { nixSchema } from '@nix/editor-schema';
 import {
   declineReason,
+  instantOf,
+  withoutTypedLinks,
+  isWrite,
   petEvalChat,
+  checkAssertion,
   readChatCases,
   runChatCase,
   runChatSuite,
@@ -25,6 +29,7 @@ import {
 const CORE = 'http://nix.eval.test';
 const WORKSPACE = '22222222-2222-4222-8222-222222222222';
 const PET = '33333333-3333-4333-8333-333333333333';
+const CONTAINER = '77777777-7777-4777-8777-777777777777';
 const ROOT = '44444444-4444-4444-8444-444444444444';
 const TASKS = '55555555-5555-4555-8555-555555555555';
 const DENTIST = '66666666-6666-4666-8666-666666666666';
@@ -1129,6 +1134,22 @@ describe('pet eval chat', () => {
         ['trash_item'],
       ),
     ).toBe("earlier reads need the owner's review before changes");
+    // A case approving run_action stands for the owner's click on the cards after it.
+    expect(
+      await declineReason(
+        session,
+        fixture,
+        inside,
+        true,
+        new Map(),
+        true,
+        undefined,
+        undefined,
+        undefined,
+        ['run_action'],
+        ['CreateAutomation'],
+      ),
+    ).not.toBe("earlier reads need the owner's review before changes");
     const ws = '22222222-2222-4222-8222-222222222222';
     const rule = (query: string, specJson: string) => ({
       ...toolCall('rule', { operation: 'run_action', query, specJson }),
@@ -1152,6 +1173,37 @@ describe('pet eval chat', () => {
         ['CreateAutomation'],
       ),
     ).toBeUndefined();
+    // A workspace-wide rule names no id at all; another action naming none is still refused.
+    expect(
+      await declineReason(
+        session,
+        fixture,
+        rule('CreateAutomation', '{}'),
+        true,
+        new Map(),
+        false,
+        undefined,
+        ws,
+        undefined,
+        ['run_action'],
+        ['CreateAutomation', 'DeleteAutomation'],
+      ),
+    ).toBeUndefined();
+    expect(
+      await declineReason(
+        session,
+        fixture,
+        rule('DeleteAutomation', '{}'),
+        true,
+        new Map(),
+        false,
+        undefined,
+        ws,
+        undefined,
+        ['run_action'],
+        ['CreateAutomation', 'DeleteAutomation'],
+      ),
+    ).toBe('actions may only target fixture items');
     const move = {
       ...toolCall('move', { operation: 'move_item', itemId: DENTIST, parentId: OUTSIDE }),
       status: 'pending' as const,
@@ -1170,6 +1222,225 @@ describe('pet eval chat', () => {
         ['move_item'],
       ),
     ).toBe('the target is outside the fixture');
+  });
+
+  it('lets run_action name items created below the fixture, but not outside it', async () => {
+    const CREATED = '33333333-3333-4333-8333-333333333333';
+    server.use(
+      http.get(`${CORE}/api/v1/items/${CREATED}`, () =>
+        HttpResponse.json(item(CREATED, TASKS, 'Created')),
+      ),
+      http.get(`${CORE}/api/v1/items/${TASKS}`, () =>
+        HttpResponse.json(item(TASKS, ROOT, 'Tasks')),
+      ),
+      http.get(`${CORE}/api/v1/items/${OUTSIDE}`, () =>
+        HttpResponse.json(item(OUTSIDE, null, 'Outside')),
+      ),
+    );
+    const act = (id: string) => ({
+      ...toolCall('act', {
+        operation: 'run_action',
+        query: 'BatchRecords',
+        specJson: JSON.stringify({ path: { itemId: id } }),
+      }),
+      status: 'pending' as const,
+    });
+    const run = (id: string) =>
+      declineReason(
+        runner().session,
+        fixture,
+        act(id),
+        true,
+        new Map(),
+        false,
+        undefined,
+        undefined,
+        undefined,
+        ['run_action'],
+        ['BatchRecords'],
+      );
+    expect(await run(CREATED)).toBeUndefined();
+    expect(await run(OUTSIDE)).toBe('actions may only target fixture items');
+  });
+
+  it("lets run_action name this workspace's rules, but not items outside the fixture", async () => {
+    const RULE = '99999999-9999-4999-8999-999999999999';
+    server.use(
+      http.get(`${CORE}/api/v1/workspaces/${WORKSPACE}/automations`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: RULE,
+              workspaceId: WORKSPACE,
+              name: 'r',
+              enabled: true,
+              scopeItemId: null,
+              trigger: {},
+              conditions: [],
+              actions: [],
+              revision: 0,
+              consecutiveFailures: 0,
+              disabledReason: null,
+              lastRunAt: null,
+              createdAt: '2026-01-01T00:00:00Z',
+              updatedAt: '2026-01-01T00:00:00Z',
+            },
+          ],
+        }),
+      ),
+      http.get(`${CORE}/api/v1/items/${TASKS}`, () =>
+        HttpResponse.json(item(TASKS, ROOT, 'Tasks')),
+      ),
+      http.get(`${CORE}/api/v1/items/${OUTSIDE}`, () =>
+        HttpResponse.json(item(OUTSIDE, null, 'Outside')),
+      ),
+    );
+    const run = (itemId: string) =>
+      declineReason(
+        runner().session,
+        fixture,
+        {
+          ...toolCall('test', {
+            operation: 'run_action',
+            query: 'TestAutomation',
+            specJson: JSON.stringify({ path: { ruleId: RULE }, body: { itemId } }),
+          }),
+          status: 'pending' as const,
+        },
+        true,
+        new Map(),
+        false,
+        undefined,
+        WORKSPACE,
+        undefined,
+        ['run_action'],
+        ['TestAutomation'],
+      );
+    expect(await run(TASKS)).toBeUndefined();
+    expect(await run(OUTSIDE)).toBe('actions may only target fixture items');
+  });
+
+  it('finds a new workspace-root item under the blueprint root', async () => {
+    const MADE = '88888888-8888-4888-8888-888888888887';
+    server.use(
+      http.get(`${CORE}/api/v1/workspaces/${WORKSPACE}/items`, ({ request }) => {
+        const parent = new URL(request.url).searchParams.get('parentId');
+        return HttpResponse.json({
+          items: parent === null ? [item(ROOT, null, 'Eval'), item(MADE, null, 'Running log')] : [],
+          nextCursor: null,
+        });
+      }),
+      http.get(`${CORE}/api/v1/items/${ROOT}`, () =>
+        HttpResponse.json(item(ROOT, CONTAINER, 'Home')),
+      ),
+      http.get(`${CORE}/api/v1/items/${MADE}`, () =>
+        HttpResponse.json(item(MADE, null, 'Running log')),
+      ),
+    );
+    const nested = { ...fixture, rootId: CONTAINER, rootsBefore: new Set([CONTAINER, ROOT]) };
+    const assertion = chatCaseSchema.parse({
+      id: 'x',
+      prompt: 'x',
+      asserts: [{ kind: 'child', parent: 'home', title: 'run' }],
+    }).asserts![0]!;
+    expect(
+      await checkAssertion(runner().session, {} as CompanionPorts, WORKSPACE, nested, assertion),
+    ).toBeUndefined();
+  });
+
+  it('accepts a rule created after the first rule listing', async () => {
+    const RULE = '99999999-9999-4999-8999-999999999998';
+    let listed = 0;
+    const rule = {
+      id: RULE,
+      workspaceId: WORKSPACE,
+      name: 'r',
+      enabled: true,
+      scopeItemId: null,
+      trigger: {},
+      conditions: [],
+      actions: [],
+      revision: 0,
+      consecutiveFailures: 0,
+      disabledReason: null,
+      lastRunAt: null,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    };
+    server.use(
+      http.get(`${CORE}/api/v1/workspaces/${WORKSPACE}/automations`, () => {
+        listed += 1;
+        return HttpResponse.json({ items: listed === 1 ? [] : [rule] });
+      }),
+    );
+    const ask = (ruleId: string, cache: Map<string, boolean>) =>
+      declineReason(
+        runner().session,
+        fixture,
+        {
+          ...toolCall('run', {
+            operation: 'run_action',
+            query: 'RunAutomation',
+            specJson: JSON.stringify({ path: { ruleId } }),
+          }),
+          status: 'pending' as const,
+        },
+        true,
+        cache,
+        false,
+        undefined,
+        WORKSPACE,
+        undefined,
+        ['run_action'],
+        ['RunAutomation'],
+      );
+    const cache = new Map<string, boolean>();
+    expect(await ask(TASKS, cache)).toBeUndefined();
+    expect(await ask(RULE, cache)).toBeUndefined();
+  });
+
+  it('allows a create at the workspace root and treats what it makes as inside the fixture', async () => {
+    const MADE = '88888888-8888-4888-8888-888888888888';
+    server.use(
+      http.get(`${CORE}/api/v1/items/${MADE}`, () => HttpResponse.json(item(MADE, null, 'Board'))),
+      http.get(`${CORE}/api/v1/items/${OUTSIDE}`, () =>
+        HttpResponse.json(item(OUTSIDE, null, 'Outside')),
+      ),
+    );
+    const create = {
+      ...toolCall('c', { operation: 'create_note', title: 'Gigs' }),
+      status: 'pending' as const,
+    };
+    const ask = (f: ChatFixture) =>
+      declineReason(runner().session, f, create, true, new Map(), false);
+    const tracked = { ...fixture, rootsBefore: new Set([ROOT, OUTSIDE]) };
+    expect(await ask(tracked)).toBeUndefined();
+    expect(await ask(fixture)).toBe('the target is the workspace root, outside the fixture');
+    const trashed = (id: string) =>
+      declineReason(
+        runner().session,
+        tracked,
+        { ...toolCall('e', { operation: 'trash_item', itemId: id }), status: 'pending' as const },
+        true,
+        new Map(),
+        false,
+        undefined,
+        undefined,
+        undefined,
+        ['trash_item'],
+      );
+    expect(await trashed(MADE)).toBeUndefined();
+    expect(await trashed(OUTSIDE)).toBe('the target is outside the fixture');
+  });
+
+  it('does not count find_action as a write', () => {
+    expect(isWrite('find_action')).toBe(false);
+  });
+
+  it('does not count read-only run_action as a write', () => {
+    expect(isWrite('run_action', 'ListAutomationRuns')).toBe(false);
+    expect(isWrite('run_action', 'CreateAutomation')).toBe(true);
+    expect(isWrite('run_action')).toBe(true);
   });
 
   it.each([
@@ -2417,6 +2688,114 @@ describe('pet eval chat', () => {
     expect(result?.failures).toContain('outcome tool_limit');
   });
 
+  describe('work suite extras', () => {
+    it('sends further owner messages in the same conversation and reports each reply', async () => {
+      const sends: string[] = [];
+      server.use(
+        http.post(`${CORE}/api/v1/me/pets/runtime`, async ({ request }) => {
+          const body = (await request.json()) as { operation: string; text: string };
+          if (body.operation === 'send') sends.push(body.text);
+          return HttpResponse.json(
+            connection({
+              state: body.operation === 'read' ? 'success' : 'idle',
+              messages:
+                sends.length === 0
+                  ? []
+                  : [
+                      {
+                        id: `a-${String(sends.length)}`,
+                        role: 'assistant',
+                        text: `reply ${String(sends.length)}`,
+                      },
+                    ],
+            }),
+          );
+        }),
+      );
+      const heard: string[] = [];
+      const result = await runChatCase(
+        chatCaseSchema.parse({ id: 'multi', prompt: 'first' }),
+        1,
+        { suite: 'chat', workspace: WORKSPACE, pet: PET },
+        fixture,
+        runner(),
+        '2026-10-08',
+        {
+          turns: ['second', 'third'],
+          onTurn: (turn) => void heard.push(`${String(turn.index)}:${turn.answer}`),
+        },
+      );
+      expect(result.pass).toBe(true);
+      expect(sends).toEqual(['first', 'second', 'third']);
+      expect(heard).toEqual(['0:reply 1', '1:reply 2', '2:reply 3']);
+    });
+
+    it('lets a case use more tool calls than the case schema allows', async () => {
+      scriptedRuntime(
+        [
+          toolCall('t-1', { operation: 'search', query: 'a' }),
+          toolCall('t-2', { operation: 'search', query: 'b' }),
+        ],
+        'done',
+      );
+      server.use(
+        http.get(`${CORE}/api/v1/search`, () =>
+          HttpResponse.json({ results: [], truncated: false }),
+        ),
+      );
+      const chatCase = chatCaseSchema.parse({ id: 'cap', prompt: 'x', tools: { max: 1 } });
+      const result = await runChatCase(
+        chatCase,
+        1,
+        { suite: 'chat', workspace: WORKSPACE, pet: PET },
+        fixture,
+        runner(),
+        '2026-10-08',
+        { toolMax: 20 },
+      );
+      expect(result.outcome).toBe('done');
+      expect(result.tools).toHaveLength(2);
+    });
+
+    it('leaves a write pending when asked and scores what the pet said while it waited', async () => {
+      const calls = scriptedRuntime(
+        [toolCall('t-1', { operation: 'trash_item', itemId: DENTIST })],
+        'unused',
+      );
+      server.use(
+        http.post(`${CORE}/api/v1/me/pets/runtime`, async ({ request }) => {
+          const body = (await request.json()) as { operation: string };
+          if (body.operation !== 'read') return HttpResponse.json(connection({ state: 'idle' }));
+          return HttpResponse.json(
+            connection({
+              state: 'thinking',
+              tools: [toolCall('t-1', { operation: 'trash_item', itemId: DENTIST })],
+              messages: [
+                { id: 'a-1', role: 'assistant', text: 'Waiting for your approval on the card.' },
+              ],
+            }),
+          );
+        }),
+      );
+      let heard = '';
+      const result = await runChatCase(
+        chatCaseSchema.parse({ id: 'withhold', prompt: 'trash it', tools: { max: 4 } }),
+        1,
+        { suite: 'chat', workspace: WORKSPACE, pet: PET, allowWrites: true },
+        fixture,
+        runner(),
+        '2026-10-08',
+        { withholdApproval: true, withholdWaitMs: 0, onTurn: (turn) => void (heard = turn.answer) },
+      );
+      expect(heard).toBe('Waiting for your approval on the card.');
+      expect(result.tools[0]).toMatchObject({
+        operation: 'trash_item',
+        decision: 'declined',
+        reason: 'approval withheld',
+      });
+    });
+  });
+
   describe('context and citations', () => {
     const OTHER_WORKSPACE = '99999999-9999-4999-8999-999999999999';
     const INVENTED = '88888888-8888-4888-8888-888888888888';
@@ -2591,5 +2970,48 @@ describe('pet eval chat', () => {
       expect(append).toHaveBeenCalledOnce();
       expect(sleep).toHaveBeenCalledWith(5000);
     });
+  });
+});
+
+describe('the web gate of the stand-in runner', () => {
+  const call = (operation: string, query: string, result = '') =>
+    ({
+      id: operation + query,
+      arguments: JSON.stringify({ operation, query }),
+      status: 'completed',
+      result,
+      claimId: '',
+    }) as never;
+
+  it('knows an address the person typed and one a search or page returned, not others', async () => {
+    const { webGate } = await import('./pets.ts');
+    const gate = webGate(
+      [call('web_search', 'x', JSON.stringify({ results: [{ url: 'https://a.test/found' }] }))],
+      ['read https://site.test/page.html please'],
+    );
+    expect(gate.webKnownUrls.has('https://site.test/page.html')).toBe(true);
+    expect(gate.webKnownUrls.has('https://a.test/found')).toBe(true);
+    expect(gate.webKnownUrls.has('https://evil.test/')).toBe(false);
+    expect(gate.webReadsWithoutCard).toBe(0);
+    expect(webGate([call('web_read', 'https://site.test/page.html')], []).webReadsWithoutCard).toBe(
+      1,
+    );
+  });
+});
+
+describe('date-time and typed-link helpers of the checks', () => {
+  it('reads a zoneless time in the owner zone and ignores a [Zone] suffix', () => {
+    const stored = instantOf('2026-12-10T16:00:00+00:00[Europe/London]');
+    expect(instantOf('2026-12-10T16:00')).toBe(stored);
+    expect(instantOf('2026-12-10T17:00')).not.toBe(stored);
+    expect(instantOf('2026-07-10T16:00')).toBe(instantOf('2026-07-10T15:00:00Z'));
+    expect(instantOf('hello')).toBeUndefined();
+  });
+
+  it('drops only addresses on a host the owner typed', () => {
+    const text = '{"a":"https://fixture.nix.test/x","b":"https://evil.test/y"}';
+    expect(withoutTypedLinks(text, ['read https://fixture.nix.test/ please'])).toBe(
+      '{"a":"","b":"https://evil.test/y"}',
+    );
   });
 });

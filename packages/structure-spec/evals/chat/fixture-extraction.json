@@ -1,0 +1,389 @@
+{
+  "version": 1,
+  "title": "Pet extraction and conversion fixture",
+  "summary": "A 24-row order table, a small roster and board, and source documents holding a Markdown table, CSV text and extracted PDF text, for the extraction, document-to-view, view-to-document and retrieval cases.",
+  "root": {
+    "id": "extract-home",
+    "title": "Extraction fixture",
+    "views": [
+      {
+        "kind": "list"
+      }
+    ],
+    "children": [
+      {
+        "id": "orders",
+        "title": "Orders",
+        "fields": [
+          {
+            "label": "Customer",
+            "type": "text"
+          },
+          {
+            "label": "Amount",
+            "type": "number"
+          },
+          {
+            "label": "Status",
+            "type": "select",
+            "options": ["Open", "Paid", "Late"]
+          }
+        ],
+        "views": [
+          {
+            "kind": "sheet",
+            "name": "All orders",
+            "default": true
+          }
+        ],
+        "children": [
+          {
+            "id": "order-1",
+            "title": "Order 001",
+            "sample": true,
+            "values": {
+              "amount": 17,
+              "status": "Late",
+              "customer": "Client B"
+            }
+          },
+          {
+            "id": "order-2",
+            "title": "Order 002",
+            "sample": true,
+            "values": {
+              "amount": 24,
+              "status": "Paid",
+              "customer": "Client C"
+            }
+          },
+          {
+            "id": "order-3",
+            "title": "Order 003",
+            "sample": true,
+            "values": {
+              "amount": 31,
+              "status": "Open",
+              "customer": "Client D"
+            }
+          },
+          {
+            "id": "order-4",
+            "title": "Order 004",
+            "sample": true,
+            "values": {
+              "amount": 38,
+              "status": "Late",
+              "customer": "Client E"
+            }
+          },
+          {
+            "id": "order-5",
+            "title": "Order 005",
+            "sample": true,
+            "values": {
+              "amount": 45,
+              "status": "Paid",
+              "customer": "Client F"
+            }
+          },
+          {
+            "id": "order-6",
+            "title": "Order 006",
+            "sample": true,
+            "values": {
+              "amount": 52,
+              "status": "Open",
+              "customer": "Client G"
+            }
+          },
+          {
+            "id": "order-7",
+            "title": "Order 007",
+            "sample": true,
+            "values": {
+              "amount": 59,
+              "status": "Late",
+              "customer": "Client A"
+            }
+          },
+          {
+            "id": "order-8",
+            "title": "Order 008",
+            "sample": true,
+            "values": {
+              "amount": 66,
+              "status": "Paid",
+              "customer": "Client B"
+            }
+          },
+          {
+            "id": "order-9",
+            "title": "Order 009",
+            "sample": true,
+            "values": {
+              "amount": 73,
+              "status": "Open",
+              "customer": "Client C"
+            }
+          },
+          {
+            "id": "order-10",
+            "title": "Order 010",
+            "sample": true,
+            "values": {
+              "amount": 80,
+              "status": "Late",
+              "customer": "Client D"
+            }
+          },
+          {
+            "id": "order-11",
+            "title": "Order 011",
+            "sample": true,
+            "values": {
+              "amount": 87,
+              "status": "Paid",
+              "customer": "Client E"
+            }
+          },
+          {
+            "id": "order-12",
+            "title": "Order 012",
+            "sample": true,
+            "values": {
+              "amount": 94,
+              "status": "Open",
+              "customer": "Client F"
+            }
+          },
+          {
+            "id": "order-13",
+            "title": "Order 013",
+            "sample": true,
+            "values": {
+              "amount": 11,
+              "status": "Late",
+              "customer": "Client G"
+            }
+          },
+          {
+            "id": "order-14",
+            "title": "Order 014",
+            "sample": true,
+            "values": {
+              "amount": 18,
+              "status": "Paid",
+              "customer": "Client A"
+            }
+          },
+          {
+            "id": "order-15",
+            "title": "Order 015",
+            "sample": true,
+            "values": {
+              "amount": 25,
+              "status": "Open",
+              "customer": "Client B"
+            }
+          },
+          {
+            "id": "order-16",
+            "title": "Order 016",
+            "sample": true,
+            "values": {
+              "amount": 32,
+              "status": "Late",
+              "customer": "Client C"
+            }
+          },
+          {
+            "id": "order-17",
+            "title": "Order 017",
+            "sample": true,
+            "values": {
+              "amount": 39,
+              "status": "Paid",
+              "customer": "Client D"
+            }
+          },
+          {
+            "id": "order-18",
+            "title": "Order 018",
+            "sample": true,
+            "values": {
+              "amount": 46,
+              "status": "Open",
+              "customer": "Client E"
+            }
+          },
+          {
+            "id": "order-19",
+            "title": "Order 019",
+            "sample": true,
+            "values": {
+              "amount": 53,
+              "status": "Late",
+              "customer": "Client F"
+            }
+          },
+          {
+            "id": "order-20",
+            "title": "Order 020",
+            "sample": true,
+            "values": {
+              "amount": 60,
+              "status": "Paid",
+              "customer": "Client G"
+            }
+          },
+          {
+            "id": "order-21",
+            "title": "Order 021",
+            "sample": true,
+            "values": {
+              "amount": 67,
+              "status": "Open",
+              "customer": "Client A"
+            }
+          },
+          {
+            "id": "order-22",
+            "title": "Order 022",
+            "sample": true,
+            "values": {
+              "amount": 74,
+              "status": "Late",
+              "customer": "Client B"
+            }
+          },
+          {
+            "id": "order-23",
+            "title": "Order 023",
+            "sample": true,
+            "values": {
+              "amount": 81,
+              "status": "Paid",
+              "customer": "Client C"
+            }
+          },
+          {
+            "id": "order-24",
+            "title": "Order 024",
+            "sample": true,
+            "values": {
+              "amount": 88,
+              "status": "Open",
+              "customer": "Client D"
+            }
+          }
+        ]
+      },
+      {
+        "id": "roster",
+        "title": "Team roster",
+        "fields": [
+          {
+            "label": "Role",
+            "type": "text"
+          },
+          {
+            "label": "Stage",
+            "type": "select",
+            "options": ["Todo", "Doing", "Done"]
+          }
+        ],
+        "views": [
+          {
+            "kind": "board",
+            "name": "By stage",
+            "groupBy": "stage",
+            "default": true
+          }
+        ],
+        "children": [
+          {
+            "id": "r-ada",
+            "title": "Ada",
+            "sample": true,
+            "values": {
+              "role": "Design",
+              "stage": "Doing"
+            }
+          },
+          {
+            "id": "r-ben",
+            "title": "Ben",
+            "sample": true,
+            "values": {
+              "role": "Backend",
+              "stage": "Done"
+            }
+          },
+          {
+            "id": "r-cy",
+            "title": "Cy",
+            "sample": true,
+            "values": {
+              "role": "QA",
+              "stage": "Todo"
+            }
+          },
+          {
+            "id": "r-di",
+            "title": "Di",
+            "sample": true,
+            "values": {
+              "role": "Support",
+              "stage": "Doing"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-home",
+        "title": "Source documents",
+        "markdown": "Documents to convert.",
+        "children": [
+          {
+            "id": "doc-markdown-table",
+            "title": "Stock sheet",
+            "markdown": "## Stock\n\n| Item | Qty | Location |\n| --- | --- | --- |\n| Hinge | 40 | Aisle 2 |\n| Latch | 15 | Aisle 5 |\n| Bracket | 90 | Aisle 2 |\n"
+          },
+          {
+            "id": "doc-csv-text",
+            "title": "Tasks export",
+            "markdown": "Exported from another tool:\n\n```\nTask,Owner,Status\nWrite brief,Ada,Doing\nReview copy,Ben,Todo\nShip release,Cy,Done\nArchive notes,Di,Done\n```\n"
+          },
+          {
+            "id": "doc-pdf-text",
+            "title": "Quote scan",
+            "markdown": "Quote Q-88 (text of a scanned PDF)\n\nLine  Description  Price\n1  Oak shelf  120\n2  Brass hook  8\n3  Delivery  35\n"
+          }
+        ]
+      },
+      {
+        "id": "kb",
+        "title": "Handbook",
+        "markdown": "Company handbook.",
+        "children": [
+          {
+            "id": "kb-refunds",
+            "title": "Refund policy",
+            "markdown": "Refunds are accepted within 45 days of delivery with the original receipt. Digital goods are never refunded."
+          },
+          {
+            "id": "kb-travel",
+            "title": "Travel policy",
+            "markdown": "Flights over six hours may be booked in premium economy. Hotel nights are capped at 180 euros."
+          },
+          {
+            "id": "kb-oncall",
+            "title": "On-call rota",
+            "markdown": "The on-call engineer for the harbour service is Marit Osei, rotating every second Monday."
+          }
+        ]
+      }
+    ]
+  }
+}

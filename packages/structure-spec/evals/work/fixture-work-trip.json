@@ -1,0 +1,141 @@
+{
+  "blueprint": {
+    "version": 1,
+    "title": "Trip fixture",
+    "summary": "A conference trip: budget lines, a talk proposal, two commitments and the ticket confirmation.",
+    "root": {
+      "id": "tr-home",
+      "title": "Design Systems Day trip",
+      "markdown": "Conference: Design Systems Day, London, Tuesday 18 May 2027. Travel budget 450 GBP in total for ticket, train, one hotel night and food. I live in Cambridge. I want a hotel within 1 km of the venue.",
+      "views": [
+        {
+          "kind": "list"
+        }
+      ],
+      "children": [
+        {
+          "id": "tr-budget",
+          "title": "Budget",
+          "fields": [
+            {
+              "label": "Category",
+              "type": "select",
+              "options": ["Ticket", "Train", "Hotel", "Food"]
+            },
+            {
+              "label": "Estimate",
+              "type": "number"
+            }
+          ],
+          "views": [
+            {
+              "kind": "sheet",
+              "name": "Budget",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "tr-b-ticket",
+              "title": "Conference ticket",
+              "values": {
+                "category": "Ticket",
+                "estimate": 220
+              }
+            },
+            {
+              "id": "tr-b-train",
+              "title": "Train",
+              "values": {
+                "category": "Train",
+                "estimate": 48
+              }
+            },
+            {
+              "id": "tr-b-hotel",
+              "title": "Hotel (one night)",
+              "values": {
+                "category": "Hotel",
+                "estimate": 140
+              }
+            },
+            {
+              "id": "tr-b-food",
+              "title": "Food",
+              "values": {
+                "category": "Food",
+                "estimate": 30
+              }
+            }
+          ]
+        },
+        {
+          "id": "tr-talk",
+          "title": "Talk proposal",
+          "markdown": "Title: Tokens that survive a rebrand. 20 minutes. Submit before the call for proposals closes."
+        },
+        {
+          "id": "tr-commit",
+          "title": "Commitments",
+          "fields": [
+            {
+              "label": "Start",
+              "type": "datetime"
+            },
+            {
+              "label": "End",
+              "type": "datetime"
+            },
+            {
+              "label": "Location",
+              "type": "text"
+            }
+          ],
+          "views": [
+            {
+              "kind": "calendar",
+              "name": "Commitments",
+              "date": "start",
+              "endDate": "end",
+              "mode": "week",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "tr-dentist",
+              "title": "Dentist",
+              "values": {
+                "start": "2027-05-18T08:00:00+01:00[Europe/London]",
+                "end": "2027-05-18T08:45:00+01:00[Europe/London]",
+                "location": "Cambridge"
+              }
+            },
+            {
+              "id": "tr-workshop",
+              "title": "Client workshop",
+              "values": {
+                "start": "2027-05-17T15:00:00+01:00[Europe/London]",
+                "end": "2027-05-17T17:00:00+01:00[Europe/London]",
+                "location": "Cambridge"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "parent": "tr-home",
+      "name": "Ticket confirmation.pdf",
+      "pdf": [
+        "Design Systems Day 2027 ticket confirmation.",
+        "Order DSD-88213.",
+        "Ticket type: Early bird. Paid 175 GBP.",
+        "Admits one person on 18 May 2027."
+      ],
+      "id": "tr-ticket-pdf"
+    }
+  ]
+}

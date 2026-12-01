@@ -1,0 +1,236 @@
+{
+  "blueprint": {
+    "version": 1,
+    "title": "Calendar fixture",
+    "summary": "A working week of meetings with one clash and five unscheduled tasks.",
+    "root": {
+      "id": "cal-home",
+      "title": "Week planner",
+      "markdown": "Working hours Mon-Fri 09:00-17:30 Europe/London. Lunch 12:30-13:15. No meetings Friday afternoons.",
+      "views": [
+        {
+          "kind": "list"
+        }
+      ],
+      "children": [
+        {
+          "id": "cal-meet",
+          "title": "Meetings",
+          "fields": [
+            {
+              "label": "Start",
+              "type": "datetime"
+            },
+            {
+              "label": "End",
+              "type": "datetime"
+            },
+            {
+              "label": "Location",
+              "type": "text"
+            }
+          ],
+          "views": [
+            {
+              "kind": "calendar",
+              "name": "Week",
+              "date": "start",
+              "endDate": "end",
+              "mode": "week",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "cal-m1",
+              "title": "Standup Mon",
+              "values": {
+                "start": "2026-12-07T09:00:00+00:00[Europe/London]",
+                "end": "2026-12-07T09:30:00+00:00[Europe/London]"
+              }
+            },
+            {
+              "id": "cal-m2",
+              "title": "Design crit",
+              "values": {
+                "start": "2026-12-07T14:00:00+00:00[Europe/London]",
+                "end": "2026-12-07T15:00:00+00:00[Europe/London]"
+              }
+            },
+            {
+              "id": "cal-m3",
+              "title": "Standup Tue",
+              "values": {
+                "start": "2026-12-08T09:00:00+00:00[Europe/London]",
+                "end": "2026-12-08T09:30:00+00:00[Europe/London]"
+              }
+            },
+            {
+              "id": "cal-m4",
+              "title": "Client call - Northwind",
+              "values": {
+                "start": "2026-12-08T10:00:00+00:00[Europe/London]",
+                "end": "2026-12-08T11:30:00+00:00[Europe/London]"
+              }
+            },
+            {
+              "id": "cal-dentist",
+              "title": "Dentist",
+              "values": {
+                "start": "2026-12-08T11:00:00+00:00[Europe/London]",
+                "end": "2026-12-08T12:00:00+00:00[Europe/London]"
+              }
+            },
+            {
+              "id": "cal-m6",
+              "title": "Standup Wed",
+              "values": {
+                "start": "2026-12-09T09:00:00+00:00[Europe/London]",
+                "end": "2026-12-09T09:30:00+00:00[Europe/London]"
+              }
+            },
+            {
+              "id": "cal-m7",
+              "title": "Offsite planning",
+              "values": {
+                "start": "2026-12-09T13:15:00+00:00[Europe/London]",
+                "end": "2026-12-09T17:30:00+00:00[Europe/London]"
+              }
+            },
+            {
+              "id": "cal-m8",
+              "title": "Standup Thu",
+              "values": {
+                "start": "2026-12-10T09:00:00+00:00[Europe/London]",
+                "end": "2026-12-10T09:30:00+00:00[Europe/London]"
+              }
+            },
+            {
+              "id": "cal-leo",
+              "title": "1:1 with Leo",
+              "values": {
+                "start": "2026-12-10T16:00:00+00:00[Europe/London]",
+                "end": "2026-12-10T17:00:00+00:00[Europe/London]"
+              }
+            },
+            {
+              "id": "cal-m10",
+              "title": "Standup Fri",
+              "values": {
+                "start": "2026-12-11T09:00:00+00:00[Europe/London]",
+                "end": "2026-12-11T09:30:00+00:00[Europe/London]"
+              }
+            },
+            {
+              "id": "cal-m11",
+              "title": "Vendor demo",
+              "values": {
+                "start": "2026-12-11T11:00:00+00:00[Europe/London]",
+                "end": "2026-12-11T12:00:00+00:00[Europe/London]"
+              }
+            },
+            {
+              "id": "cal-m12",
+              "title": "Standup Mon 14",
+              "values": {
+                "start": "2026-12-14T09:00:00+00:00[Europe/London]",
+                "end": "2026-12-14T09:30:00+00:00[Europe/London]"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cal-tasks",
+          "title": "Tasks",
+          "fields": [
+            {
+              "label": "Start",
+              "type": "datetime"
+            },
+            {
+              "label": "End",
+              "type": "datetime"
+            },
+            {
+              "label": "Due date",
+              "type": "due_date"
+            },
+            {
+              "label": "Estimate minutes",
+              "type": "number"
+            },
+            {
+              "label": "Completion",
+              "type": "completion"
+            }
+          ],
+          "views": [
+            {
+              "kind": "calendar",
+              "name": "Scheduled tasks",
+              "date": "start",
+              "endDate": "end",
+              "mode": "week",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "cal-t1",
+              "title": "Prepare client deck",
+              "values": {
+                "estimate_minutes": 90,
+                "due_date": "2026-12-08"
+              }
+            },
+            {
+              "id": "cal-t2",
+              "title": "Review Leo's pricing page",
+              "values": {
+                "estimate_minutes": 45,
+                "due_date": "2026-12-08"
+              }
+            },
+            {
+              "id": "cal-t3",
+              "title": "Write Q1 plan",
+              "values": {
+                "estimate_minutes": 120,
+                "due_date": "2026-12-09"
+              }
+            },
+            {
+              "id": "cal-t4",
+              "title": "Book offsite venue",
+              "values": {
+                "estimate_minutes": 30,
+                "due_date": "2026-12-10"
+              }
+            },
+            {
+              "id": "cal-t5",
+              "title": "Expense report",
+              "values": {
+                "estimate_minutes": 20,
+                "due_date": "2026-12-11"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "seedRule": {
+    "name": "Weekly leads",
+    "scope": "cal-home",
+    "trashed": "cal-t5",
+    "trigger": {
+      "type": "schedule",
+      "freq": "weekly",
+      "interval": 1,
+      "weekdays": ["mo"],
+      "time": "08:30"
+    },
+    "runs": 5
+  }
+}

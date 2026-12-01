@@ -1,0 +1,196 @@
+{
+  "blueprint": {
+    "version": 1,
+    "title": "Content fixture",
+    "summary": "A content plan with twelve posts and an ideas note.",
+    "root": {
+      "id": "ct-home",
+      "title": "Content plan",
+      "markdown": "Audience: product designers. Cadence: 2 posts a week, Tuesday and Thursday. Pillars: Research, Systems, Career, Tools.",
+      "views": [
+        {
+          "kind": "list"
+        }
+      ],
+      "children": [
+        {
+          "id": "ct-posts",
+          "title": "Posts",
+          "fields": [
+            {
+              "label": "Status",
+              "type": "select",
+              "options": ["Idea", "Drafting", "Review", "Scheduled", "Published"]
+            },
+            {
+              "label": "Channel",
+              "type": "select",
+              "options": ["Blog", "Newsletter", "LinkedIn"]
+            },
+            {
+              "label": "Publish date",
+              "type": "date"
+            },
+            {
+              "label": "Pillar",
+              "type": "select",
+              "options": ["Research", "Systems", "Career", "Tools"]
+            },
+            {
+              "label": "Word count",
+              "type": "number"
+            },
+            {
+              "label": "Views",
+              "type": "number"
+            }
+          ],
+          "views": [
+            {
+              "kind": "sheet",
+              "name": "All posts",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "ct-p1",
+              "title": "Why design systems rot",
+              "values": {
+                "status": "Published",
+                "channel": "Blog",
+                "publish_date": "2026-11-03",
+                "pillar": "Systems"
+              }
+            },
+            {
+              "id": "ct-p2",
+              "title": "Interviewing users on a budget",
+              "values": {
+                "status": "Published",
+                "channel": "Blog",
+                "publish_date": "2026-11-05",
+                "pillar": "Research"
+              }
+            },
+            {
+              "id": "ct-p3",
+              "title": "My 2026 tool stack",
+              "values": {
+                "status": "Published",
+                "channel": "Blog",
+                "publish_date": "2026-11-10",
+                "pillar": "Tools"
+              }
+            },
+            {
+              "id": "ct-p4",
+              "title": "Portfolio reviews that work",
+              "values": {
+                "status": "Published",
+                "channel": "Blog",
+                "publish_date": "2026-11-12",
+                "pillar": "Career"
+              }
+            },
+            {
+              "id": "ct-tokens",
+              "title": "Naming tokens",
+              "values": {
+                "status": "Scheduled",
+                "channel": "Blog",
+                "publish_date": "2026-12-08",
+                "pillar": "Systems"
+              }
+            },
+            {
+              "id": "ct-p6",
+              "title": "Research ops for one",
+              "values": {
+                "status": "Scheduled",
+                "channel": "Blog",
+                "publish_date": "2026-12-10",
+                "pillar": "Research"
+              }
+            },
+            {
+              "id": "ct-p7",
+              "title": "Figma variables in practice",
+              "values": {
+                "status": "Scheduled",
+                "channel": "Blog",
+                "publish_date": "2026-12-15",
+                "pillar": "Tools"
+              }
+            },
+            {
+              "id": "ct-p8",
+              "title": "Design QA checklists",
+              "values": {
+                "status": "Scheduled",
+                "channel": "Blog",
+                "publish_date": "2026-12-17",
+                "pillar": "Systems"
+              }
+            },
+            {
+              "id": "ct-salary",
+              "title": "Salary talks for designers",
+              "values": {
+                "status": "Review",
+                "channel": "Blog",
+                "pillar": "Career"
+              },
+              "children": [
+                {
+                  "id": "ct-salary-draft",
+                  "title": "Draft",
+                  "markdown": "Salary conversations are easier when you know your market rate.",
+                  "children": [
+                    {
+                      "id": "ct-salary-outline",
+                      "title": "Outline",
+                      "markdown": "1. Know your range\n2. Pick your moment\n3. Ask, then stop talking"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ct-p10",
+              "title": "Async critique",
+              "values": {
+                "status": "Drafting",
+                "channel": "Blog",
+                "pillar": "Systems"
+              }
+            },
+            {
+              "id": "ct-p11",
+              "title": "Accessibility audits",
+              "values": {
+                "status": "Idea",
+                "channel": "Blog",
+                "pillar": "Research"
+              }
+            },
+            {
+              "id": "ct-p12",
+              "title": "Moving into leadership",
+              "values": {
+                "status": "Idea",
+                "channel": "Blog",
+                "pillar": "Career"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ct-ideas",
+          "title": "Ideas inbox",
+          "markdown": "- Design debt ledger\n- Hiring your first researcher\n- Critique without ego\n- Tokens vs variables\n- Writing design rationale\n- Portfolio case study structure\n- Running a design review\n- Measuring design impact"
+        }
+      ]
+    }
+  }
+}

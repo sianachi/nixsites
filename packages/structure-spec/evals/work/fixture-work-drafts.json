@@ -1,0 +1,183 @@
+{
+  "blueprint": {
+    "version": 1,
+    "title": "Drafts fixture",
+    "summary": "A Pet drafts folder whose content sits two levels down.",
+    "root": {
+      "id": "pd-home",
+      "title": "Pet drafts",
+      "views": [
+        {
+          "kind": "list"
+        }
+      ],
+      "children": [
+        {
+          "id": "pd-movies",
+          "title": "Movie watchlist",
+          "views": [
+            {
+              "kind": "board",
+              "name": "Lists",
+              "groupBy": "genre",
+              "default": true
+            }
+          ],
+          "fields": [
+            {
+              "label": "Genre",
+              "type": "select",
+              "options": ["Sci-fi", "Drama", "Family"]
+            },
+            {
+              "label": "Watched",
+              "type": "checkbox"
+            }
+          ],
+          "children": [
+            {
+              "id": "pd-month",
+              "title": "This month",
+              "children": [
+                {
+                  "id": "pd-m1",
+                  "title": "Arrival",
+                  "values": {
+                    "genre": "Sci-fi",
+                    "watched": false
+                  }
+                },
+                {
+                  "id": "pd-m2",
+                  "title": "Past Lives",
+                  "values": {
+                    "genre": "Drama",
+                    "watched": true
+                  }
+                },
+                {
+                  "id": "pd-m3",
+                  "title": "Dune: Part Two",
+                  "values": {
+                    "genre": "Sci-fi",
+                    "watched": false
+                  }
+                }
+              ]
+            },
+            {
+              "id": "pd-someday",
+              "title": "Someday",
+              "children": [
+                {
+                  "id": "pd-m4",
+                  "title": "Paddington 2",
+                  "values": {
+                    "genre": "Family",
+                    "watched": false
+                  }
+                },
+                {
+                  "id": "pd-m5",
+                  "title": "Perfect Days",
+                  "values": {
+                    "genre": "Drama",
+                    "watched": false
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "pd-meals",
+          "title": "Meal plan",
+          "fields": [
+            {
+              "label": "Lunch",
+              "type": "text"
+            },
+            {
+              "label": "Dinner",
+              "type": "text"
+            }
+          ],
+          "children": [
+            {
+              "id": "pd-day1",
+              "title": "Monday",
+              "values": {
+                "lunch": "Soup and bread",
+                "dinner": "Pasta bake"
+              }
+            },
+            {
+              "id": "pd-day2",
+              "title": "Tuesday",
+              "values": {
+                "lunch": "Salad",
+                "dinner": "Chilli"
+              }
+            },
+            {
+              "id": "pd-day3",
+              "title": "Wednesday",
+              "values": {
+                "lunch": "Omelette",
+                "dinner": "Fish pie"
+              }
+            },
+            {
+              "id": "pd-day4",
+              "title": "Thursday",
+              "values": {
+                "lunch": "Leftover chilli",
+                "dinner": "Stir fry"
+              }
+            },
+            {
+              "id": "pd-day5",
+              "title": "Friday",
+              "values": {
+                "lunch": "Toastie",
+                "dinner": "Pizza night"
+              }
+            },
+            {
+              "id": "pd-day6",
+              "title": "Saturday",
+              "values": {
+                "lunch": "Brunch",
+                "dinner": "Roast chicken"
+              }
+            },
+            {
+              "id": "pd-day7",
+              "title": "Sunday",
+              "values": {
+                "lunch": "Cold cuts",
+                "dinner": "Curry"
+              }
+            }
+          ]
+        },
+        {
+          "id": "pd-club",
+          "title": "Book club",
+          "children": [
+            {
+              "id": "pd-dec",
+              "title": "December pick",
+              "markdown": "Piranesi, meeting 18 Dec"
+            },
+            {
+              "id": "pd-members",
+              "title": "Members",
+              "markdown": "- Ana\n- Bo\n- Cy\n- Dee"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

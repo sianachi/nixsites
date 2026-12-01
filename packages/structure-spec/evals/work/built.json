@@ -1,0 +1,31 @@
+{
+  "about": "Capabilities and harness features that exist today. The work suite reports a scenario as blocked, naming the capability, until every key in its blockedBy list is here. A build that closes a gap adds its G-* key to gaps; a harness build adds its H-* key to harness.",
+  "gaps": [
+    "G-artsave",
+    "G-autowrite",
+    "G-notifyres",
+    "G-props",
+    "G-remind",
+    "G-routine",
+    "G-unique",
+    "G-viewrep",
+    "G-webchat",
+    "G-webrun"
+  ],
+  "harness": [
+    "H-fixtures",
+    "H-turns",
+    "H-time",
+    "H-asserts",
+    "H-toolmax",
+    "H-seedrules",
+    "H-snapshot",
+    "H-scale",
+    "H-withhold",
+    "H-locks",
+    "H-skills",
+    "H-discuss",
+    "H-website",
+    "H-unattended"
+  ]
+}

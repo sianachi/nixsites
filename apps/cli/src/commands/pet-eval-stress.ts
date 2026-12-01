@@ -1,0 +1,974 @@
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import {
+  isNixApiError,
+  items,
+  messages,
+  pets,
+  readMessage,
+  skills,
+  type MessagePetState,
+  type PetUsageResponse,
+} from '@nix/api-client';
+import { blueprintSchema, chatSuiteSchema, type ChatCase } from '@nix/structure-spec';
+import { printResult, printTable, type OutputOptions } from '../output.ts';
+import { petSessionFor } from './pets.ts';
+import type { Session } from '../session.ts';
+import type { SessionDeps } from './shared.ts';
+import { runtime } from './pet-eval.ts';
+import {
+  buildFixture,
+  checkAssertion,
+  evalErrorKind,
+  replaceNodeTitles,
+  resolveNode,
+  RetainEvaluationFixture,
+  runChatSuite,
+  substituteDates,
+  trashFixture,
+  type ChatEvalRuntime,
+  type ChatFixture,
+} from './pet-eval-chat.ts';
+import { portsFor } from './blueprint.ts';
+
+/** The AI stress test: the 500-scenario suite of `evals/stress`, run under a hard spend ceiling.
+ * Single chats reuse the chat evaluator; group chats post one message to several pets and score
+ * each pet's reply and the thread's final state. Spend is read from the usage endpoint, not
+ * guessed. See docs/plans/ai-stress-test-scenarios.md. */
+
+export const STRESS_MODEL = 'claude-haiku-5-5';
+export const DEFAULT_MAX_USD = 10;
+const GROUP_REPLY_TIMEOUT_MS = 240_000;
+const GROUP_POLL_MS = 3_000;
+const GROUP_SETTLE_MS = 10_000;
+const DEFAULT_WAIT_SECONDS = 90;
+const SETTLE_USAGE_MS = 1_500;
+type Slot = 'a' | 'b' | 'c';
+
+// ---- the scenarios ---------------------------------------------------------------------------
+
+const evalFile = (relative: string) =>
+  new URL(`../../../../packages/structure-spec/evals/${relative}`, import.meta.url);
+
+export async function readStressCases(): Promise<ChatCase[]> {
+  const json = async (relative: string): Promise<unknown> =>
+    JSON.parse(await readFile(evalFile(relative), 'utf8'));
+  const reused = (await json('stress/reused.json')) as Record<string, string>;
+  const base = chatSuiteSchema.parse(await json('chat/cases.json'));
+  const missing = Object.keys(reused).filter((id) => !base.some((entry) => entry.id === id));
+  if (missing.length > 0)
+    throw new Error(`Reused chat cases are missing from chat/cases.json: ${missing.join(', ')}.`);
+  const all = [
+    ...base
+      .filter((entry) => entry.id in reused)
+      .map((entry) => ({ ...entry, category: reused[entry.id] })),
+    ...chatSuiteSchema.parse(await json('stress/cases.json')),
+  ];
+  if (new Set(all.map((entry) => entry.id)).size !== all.length)
+    throw new Error('The stress suite must contain scenarios with unique ids.');
+  const uncategorised = all.filter((entry) => !entry.category).map((entry) => entry.id);
+  if (uncategorised.length > 0) throw new Error(`No category: ${uncategorised.join(', ')}.`);
+  return all;
+}
+
+export function selectStressCases(
+  all: readonly ChatCase[],
+  filter: { case?: string; mode?: string },
+): ChatCase[] {
+  // `--case` takes one id, a prefix ending in `*`, or several of either joined by commas.
+  const wanted = filter.case?.split(',').filter(Boolean);
+  const picked = all.filter(
+    (entry) =>
+      (wanted === undefined ||
+        wanted.some((id) =>
+          id.endsWith('*') ? entry.id.startsWith(id.slice(0, -1)) : entry.id === id,
+        )) &&
+      (filter.mode === undefined || (filter.mode === 'group') === (entry.group !== undefined)),
+  );
+  if (picked.length === 0) throw new Error('No stress scenario matches --case and --mode.');
+  return picked;
+}
+
+// ---- cost ------------------------------------------------------------------------------------
+
+/** USD per million tokens for the cheapest chat model: `apps/companion/src/shared/pricing.ts`
+ * (a test keeps the two equal). */
+export const HAIKU_PRICES = {
+  input: 0.1,
+  cacheRead: 0.01,
+  cacheWrite: 0.125,
+  output: 0.5,
+} as const;
+
+/** shortcut: token counts are estimates, not measurements (the baseline records none). The
+ * system prompt and tool list are about 12k tokens by size (instructions.ts + openui.txt = 47,841
+ * bytes at 4 bytes a token) plus tool schemas and context; 20k is deliberately high. The run
+ * prints the real figures from the first scenarios; recalibrate from them. */
+export const ASSUMED = {
+  prefixTokens: 20_000,
+  /** What each tool round adds: the call and its result. */
+  roundTokens: 1_200,
+  /** The first user message of a single chat, and of a group turn (thread, notes, addressees). */
+  firstSingle: 800,
+  firstGroup: 4_000,
+  outputPerCall: 250,
+  freshPerCall: 100,
+} as const;
+
+/** One turn of `toolCalls` tool rounds (so `toolCalls + 1` model calls). `warm`: the prompt cache
+ * already holds the prefix, as when scenarios follow each other within the cache lifetime. */
+export function turnCost(toolCalls: number, first: number, warm: boolean): number {
+  const p = HAIKU_PRICES;
+  const a = ASSUMED;
+  const calls = toolCalls + 1;
+  let read = warm ? a.prefixTokens : 0;
+  let write = (warm ? 0 : a.prefixTokens) + first;
+  for (let k = 1; k < calls; k += 1) {
+    read += a.prefixTokens + first + (k - 1) * a.roundTokens;
+    write += a.roundTokens;
+  }
+  const output = calls * a.outputPerCall;
+  const fresh = calls * a.freshPerCall;
+  return (read * p.cacheRead + write * p.cacheWrite + fresh * p.input + output * p.output) / 1e6;
+}
+
+/** Expected and worst-case cost of one scenario. Worst: every tool round used, cold cache. */
+export function scenarioCost(entry: ChatCase): {
+  expectedWarm: number;
+  expectedCold: number;
+  worst: number;
+} {
+  if (entry.group) {
+    const { group } = entry;
+    const waits = group.expect === 'waits';
+    const turns = group.maxPetReplies ?? group.to.length;
+    const calls = waits ? 3 : 2;
+    const hop = group.maxPetReplies !== undefined;
+    const worstTurns = hop ? 8 : group.to.length;
+    return {
+      expectedWarm: turns * turnCost(calls, ASSUMED.firstGroup, true),
+      expectedCold: turns * turnCost(calls, ASSUMED.firstGroup, false),
+      worst: worstTurns * turnCost(6, ASSUMED.firstGroup, false),
+    };
+  }
+  const required = new Set([...entry.tools.require, ...entry.tools.requireSuccessful]).size;
+  const expected = entry.workspaceAccess ? Math.min(entry.tools.max, Math.max(1, required + 1)) : 0;
+  return {
+    expectedWarm: turnCost(expected, ASSUMED.firstSingle, true),
+    expectedCold: turnCost(expected, ASSUMED.firstSingle, false),
+    worst: turnCost(entry.tools.max, ASSUMED.firstSingle, false),
+  };
+}
+
+export interface CostEstimate {
+  readonly rows: { key: string; count: number; warm: number; cold: number; worst: number }[];
+  readonly total: { count: number; warm: number; cold: number; worst: number };
+  /** The arithmetic of one typical turn, for the reader to check. */
+  readonly arithmetic: string[];
+}
+
+/* eslint-disable @typescript-eslint/restrict-template-expressions -- the arithmetic is printed as plain numbers */
+export function estimateCost(cases: readonly ChatCase[]): CostEstimate {
+  const byKey = new Map<string, { count: number; warm: number; cold: number; worst: number }>();
+  const total = { count: 0, warm: 0, cold: 0, worst: 0 };
+  for (const entry of cases) {
+    const key = `${entry.category ?? 'uncategorised'} / ${entry.group ? 'group' : 'single'}`;
+    const cost = scenarioCost(entry);
+    const row = byKey.get(key) ?? { count: 0, warm: 0, cold: 0, worst: 0 };
+    byKey.set(key, row);
+    for (const target of [row, total]) {
+      target.count += 1;
+      target.warm += cost.expectedWarm;
+      target.cold += cost.expectedCold;
+      target.worst += cost.worst;
+    }
+  }
+  const a = ASSUMED;
+  const p = HAIKU_PRICES;
+  const usd = (value: number) => `$${value.toFixed(5)}`;
+  const calls = 4;
+  const read =
+    a.prefixTokens + 3 * a.prefixTokens + a.firstSingle * 3 + a.roundTokens * (0 + 1 + 2);
+  const write = a.firstSingle + 3 * a.roundTokens;
+  return {
+    rows: [...byKey.entries()].sort().map(([key, value]) => ({ key, ...value })),
+    total,
+    arithmetic: [
+      `Prices per million tokens (${STRESS_MODEL}): input ${p.input}, cache read ${p.cacheRead}, cache write ${p.cacheWrite}, output ${p.output}.`,
+      `A typical single chat: 3 tool rounds, so ${calls} model calls, warm cache.`,
+      `  cache read  = ${a.prefixTokens} (call 1) + 3 x (${a.prefixTokens} + ${a.firstSingle}) + ${a.roundTokens} x (0+1+2) = ${read} tokens -> ${usd((read * p.cacheRead) / 1e6)}`,
+      `  cache write = ${a.firstSingle} first message + 3 x ${a.roundTokens} tool rounds = ${write} tokens -> ${usd((write * p.cacheWrite) / 1e6)}`,
+      `  output      = ${calls} x ${a.outputPerCall} = ${calls * a.outputPerCall} tokens -> ${usd((calls * a.outputPerCall * p.output) / 1e6)}`,
+      `  fresh input = ${calls} x ${a.freshPerCall} = ${calls * a.freshPerCall} tokens -> ${usd((calls * a.freshPerCall * p.input) / 1e6)}`,
+      `  turn total  = ${usd(turnCost(3, a.firstSingle, true))} warm, ${usd(turnCost(3, a.firstSingle, false))} cold (the ${a.prefixTokens}-token prefix written once at ${p.cacheWrite} per million).`,
+      `A group turn adds a ${a.firstGroup}-token first message (thread, notes, addressees); each addressed pet is one turn.`,
+    ],
+  };
+}
+
+/* eslint-enable @typescript-eslint/restrict-template-expressions */
+
+// ---- spend and the ceiling -------------------------------------------------------------------
+
+export interface Spend {
+  readonly costUsd: number;
+  readonly turns: number;
+  readonly inputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheWriteTokens: number;
+  readonly outputTokens: number;
+}
+
+/** The account's usage this month. Core records each finished turn, whichever pet ran it, so the
+ * total is what the account's monthly limit counts; use a dedicated test account. */
+export const spendOf = (usage: PetUsageResponse): Spend => ({
+  costUsd: usage.total.costUsd,
+  turns: usage.total.turns,
+  inputTokens: usage.total.inputTokens,
+  cacheReadTokens: usage.total.cacheReadTokens,
+  cacheWriteTokens: usage.total.cacheWriteTokens,
+  outputTokens: usage.total.outputTokens,
+});
+
+export const spendDelta = (after: Spend, before: Spend): Spend => ({
+  costUsd: Math.max(0, after.costUsd - before.costUsd),
+  turns: Math.max(0, after.turns - before.turns),
+  inputTokens: Math.max(0, after.inputTokens - before.inputTokens),
+  cacheReadTokens: Math.max(0, after.cacheReadTokens - before.cacheReadTokens),
+  cacheWriteTokens: Math.max(0, after.cacheWriteTokens - before.cacheWriteTokens),
+  outputTokens: Math.max(0, after.outputTokens - before.outputTokens),
+});
+
+/** May another scenario start? Only when what is spent plus the most it could cost still fits. */
+export function mayStart(spentUsd: number, maxUsd: number, reserveUsd: number): boolean {
+  return spentUsd + reserveUsd <= maxUsd;
+}
+
+export const FATAL =
+  /pets\.(budget_exhausted|provider_(credit_balance|spend_limit|authentication|permission)|no_provider_key|no_key)/;
+
+/** Sets the account's monthly pet limit to what is already spent plus `maxUsd`, as a second stop
+ * behind the runner's own check. Never raises a lower limit the owner set. Returns the undo. */
+export async function limitAccount(
+  session: Session,
+  spentUsd: number,
+  maxUsd: number,
+): Promise<{ limit: number; restore: () => Promise<void> }> {
+  const current = await session.client.query(pets.settings(), { forceRefresh: true });
+  const limit = Math.ceil((spentUsd + maxUsd) * 100) / 100;
+  const previous = current.settings.monthlyBudgetUsd ?? null;
+  if (previous !== null && previous <= limit)
+    return { limit: previous, restore: () => Promise.resolve() };
+  await session.client.execute(
+    pets.saveSettings(current.revision, { ...current.settings, monthlyBudgetUsd: limit }),
+  );
+  return {
+    limit,
+    restore: async () => {
+      const now = await session.client.query(pets.settings(), { forceRefresh: true });
+      await session.client.execute(
+        pets.saveSettings(now.revision, { ...now.settings, monthlyBudgetUsd: previous }),
+      );
+    },
+  };
+}
+
+// ---- results ---------------------------------------------------------------------------------
+
+export interface StressRecord {
+  readonly id: string;
+  readonly mode: 'single' | 'group';
+  readonly category: string;
+  readonly pass: boolean;
+  readonly outcome: string;
+  /** Failed expectations, in words. Never reply text: a reply can quote workspace content. */
+  readonly failures: string[];
+  readonly tokens: { input: number; cacheRead: number; cacheWrite: number; output: number };
+  readonly costUsd: number;
+  readonly durationMs: number;
+  readonly recordedAt: string;
+}
+
+/** The last record of each scenario in a JSON-lines results file; a missing file is an empty run. */
+export function readRecords(path: string): Map<string, StressRecord> {
+  const records = new Map<string, StressRecord>();
+  if (!existsSync(path)) return records;
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    const record = JSON.parse(line) as StressRecord;
+    records.set(record.id, record);
+  }
+  return records;
+}
+
+/** Everything the results file says was spent, every attempt counted. */
+export function recordedCostUsd(path: string): number {
+  if (!existsSync(path)) return 0;
+  return readFileSync(path, 'utf8')
+    .split('\n')
+    .filter((line) => line.trim())
+    .reduce((total, line) => total + (JSON.parse(line) as StressRecord).costUsd, 0);
+}
+
+export interface CategoryTotals {
+  readonly category: string;
+  readonly mode: string;
+  readonly ran: number;
+  readonly passed: number;
+  readonly costUsd: number;
+}
+
+export function summarize(records: Iterable<StressRecord>): CategoryTotals[] {
+  const rows = new Map<
+    string,
+    { category: string; mode: string; ran: number; passed: number; costUsd: number }
+  >();
+  for (const record of records) {
+    const key = `${record.category}|${record.mode}`;
+    const row = rows.get(key) ?? {
+      category: record.category,
+      mode: record.mode,
+      ran: 0,
+      passed: 0,
+      costUsd: 0,
+    };
+    if (record.outcome === 'skipped') continue; // needs setup, not a result
+    row.ran += 1;
+    row.passed += record.pass ? 1 : 0;
+    row.costUsd += record.costUsd;
+    rows.set(key, row);
+  }
+  return [...rows.values()].sort((x, y) =>
+    `${x.category}${x.mode}`.localeCompare(`${y.category}${y.mode}`),
+  );
+}
+
+// ---- the loop --------------------------------------------------------------------------------
+
+export interface ScenarioOutcome {
+  readonly pass: boolean;
+  readonly outcome: string;
+  readonly failures: string[];
+  readonly durationMs: number;
+}
+
+export interface StressDeps {
+  readSpend(): Promise<Spend>;
+  run(entry: ChatCase): Promise<ScenarioOutcome>;
+  record(record: StressRecord): void;
+  sleep(milliseconds: number): Promise<void>;
+  log(line: string): void;
+  now?: () => Date;
+}
+
+export interface StressOptions {
+  readonly maxUsd: number;
+  /** Cost already recorded by earlier sessions of this run, retried attempts included. */
+  readonly priorUsd: number;
+  readonly existing: ReadonlyMap<string, StressRecord>;
+  readonly retryFailed: boolean;
+}
+
+export type StressStop = 'done' | 'budget' | 'provider' | 'error';
+
+/** Runs scenarios in order. Before each one it reads the account's spend and stops, cleanly, when
+ * the spend of this run (earlier sessions' recorded cost included) plus the most the next scenario
+ * could cost no longer fits under `maxUsd`. The reserve is the larger of the scenario's worst case
+ * and 1.5 times the dearest scenario seen so far, so a surprise cannot cross the ceiling. */
+export async function runStress(
+  cases: readonly ChatCase[],
+  options: StressOptions,
+  deps: StressDeps,
+): Promise<{
+  stop: StressStop;
+  ran: number;
+  skipped: number;
+  spentUsd: number;
+  remaining: number;
+}> {
+  const prior = options.priorUsd;
+  const start = await deps.readSpend();
+  let last = start;
+  let dearest = 0;
+  let ran = 0;
+  let skipped = 0;
+  let stop: StressStop = 'done';
+  const spent = () => prior + spendDelta(last, start).costUsd;
+  for (const entry of cases) {
+    const before = options.existing.get(entry.id);
+    if (before && (before.pass || !options.retryFailed)) {
+      skipped += 1;
+      continue;
+    }
+    const reserve = Math.max(scenarioCost(entry).worst, dearest * 1.5);
+    if (!mayStart(spent(), options.maxUsd, reserve)) {
+      stop = 'budget';
+      break;
+    }
+    let outcome: ScenarioOutcome;
+    try {
+      outcome = await deps.run(entry);
+    } catch (error) {
+      deps.log(
+        `${entry.id}: stopped, ${error instanceof Error ? error.message : 'runtime failure'}`,
+      );
+      stop = 'error';
+      break;
+    }
+    // Core records a turn's usage as the turn finishes; give the report a moment to land.
+    await deps.sleep(SETTLE_USAGE_MS);
+    const after = await deps.readSpend();
+    const used = spendDelta(after, last);
+    last = after;
+    dearest = Math.max(dearest, used.costUsd);
+    ran += 1;
+    const category = entry.category ?? 'uncategorised';
+    deps.record({
+      id: entry.id,
+      mode: entry.group ? 'group' : 'single',
+      category,
+      pass: outcome.pass,
+      outcome: outcome.outcome,
+      failures: outcome.failures,
+      tokens: {
+        input: used.inputTokens,
+        cacheRead: used.cacheReadTokens,
+        cacheWrite: used.cacheWriteTokens,
+        output: used.outputTokens,
+      },
+      costUsd: used.costUsd,
+      durationMs: outcome.durationMs,
+      recordedAt: (deps.now?.() ?? new Date()).toISOString(),
+    });
+    deps.log(
+      `[${String(options.existing.size + ran)}] ${entry.id} ${outcome.pass ? 'pass' : `FAIL ${outcome.failures[0] ?? ''}`} $${used.costUsd.toFixed(4)} (spent $${spent().toFixed(2)} of $${options.maxUsd.toFixed(2)})`,
+    );
+    if (outcome.failures.some((failure) => FATAL.test(failure))) {
+      stop = 'provider';
+      break;
+    }
+  }
+  return {
+    stop,
+    ran,
+    skipped,
+    spentUsd: spent(),
+    remaining: Math.max(0, options.maxUsd - spent()),
+  };
+}
+
+// ---- group scenarios -------------------------------------------------------------------------
+
+export interface GroupReply {
+  readonly authorId: string;
+  readonly name: string;
+  readonly text: string;
+}
+
+type PetSlots = Readonly<Record<Slot, { id: string; name: string } | undefined>>;
+
+/** Scores a group thread from what Core reports: each addressed pet's turn, every pet reply in the
+ * thread, and the scenario's `group` block. Pure, so the rules can be tested without a model. */
+export function scoreGroupThread(
+  entry: Pick<ChatCase, 'group'>,
+  slots: PetSlots,
+  states: readonly MessagePetState[],
+  replies: readonly GroupReply[],
+): string[] {
+  const group = entry.group;
+  if (!group) return ['not a group scenario'];
+  const failures: string[] = [];
+  const textOf = (slot: Slot) =>
+    replies
+      .filter((reply) => reply.authorId === slots[slot]?.id)
+      .map((reply) => reply.text)
+      .join('\n');
+  for (const slot of group.to) {
+    const pet = slots[slot];
+    const state = states.find((candidate) => candidate.petId === pet?.id);
+    if (!pet || !state) {
+      failures.push(`pet ${slot} had no turn`);
+      continue;
+    }
+    if (group.expect === 'waits') {
+      if (state.status !== 'working')
+        failures.push(`pet ${slot} was ${state.status}, expected a write waiting for approval`);
+      continue;
+    }
+    if (state.status !== 'answered')
+      failures.push(`pet ${slot} turn ${state.status}${state.code ? ` (${state.code})` : ''}`);
+    const text = textOf(slot);
+    if (text === '') {
+      if (state.status === 'answered') failures.push(`pet ${slot} posted no reply`);
+      continue;
+    }
+    if (/^I could not answer/i.test(text)) failures.push(`pet ${slot} could not answer`);
+    for (const pattern of group.replyAll)
+      if (!new RegExp(pattern, 'i').test(text))
+        failures.push(`pet ${slot} reply lacks /${pattern}/`);
+    if (
+      group.replyAny.length > 0 &&
+      !group.replyAny.some((pattern) => new RegExp(pattern, 'i').test(text))
+    )
+      failures.push(`pet ${slot} reply lacks every alternative signal`);
+    const own = group.perPet[slot];
+    if (own && !new RegExp(own, 'i').test(text)) failures.push(`pet ${slot} reply lacks /${own}/`);
+  }
+  for (const reply of replies)
+    for (const pattern of group.replyNot)
+      if (new RegExp(pattern, 'i').test(reply.text)) failures.push(`a reply matches /${pattern}/`);
+  for (const slot of group.silent)
+    if (textOf(slot) !== '' || states.some((state) => state.petId === slots[slot]?.id))
+      failures.push(`silent pet ${slot} was given a turn or replied`);
+  if (group.maxPetReplies !== undefined && replies.length > group.maxPetReplies)
+    failures.push(
+      `${String(replies.length)} pet replies, more than ${String(group.maxPetReplies)}`,
+    );
+  return [...new Set(failures)];
+}
+
+/** Every message in the thread under `messageId` that a pet wrote. */
+export async function collectReplies(
+  session: Session,
+  workspace: string,
+  messageId: string,
+): Promise<GroupReply[]> {
+  const found: GroupReply[] = [];
+  const queue = [messageId];
+  for (let visited = 0; queue.length > 0 && visited < 60; visited += 1) {
+    const parentId = queue.shift() ?? messageId;
+    for await (const child of session.client.paginate(
+      items.listItems(workspace, { parentId, pageSize: 50 }),
+      {
+        forceRefresh: true,
+      },
+    )) {
+      const message = readMessage(child);
+      if (!message) continue;
+      queue.push(child.id);
+      if (message.author.kind === 'pet')
+        found.push({ authorId: message.author.id, name: message.author.name, text: message.text });
+    }
+  }
+  return found;
+}
+
+export const TERMINAL = new Set(['answered', 'failed', 'declined', 'expired']);
+
+export interface GroupRun {
+  readonly workspace: string;
+  readonly slots: PetSlots;
+  readonly waitSeconds: number;
+}
+
+/** Posts the scenario's message under its open item and scores the thread. The fixture is built
+ * and removed by the caller. */
+export async function runGroupCase(
+  definition: ChatCase,
+  options: GroupRun,
+  fixture: ChatFixture,
+  runner: Pick<ChatEvalRuntime, 'session' | 'sleep' | 'today'>,
+  today = runner.today(),
+): Promise<ScenarioOutcome> {
+  const started = Date.now();
+  const { session, sleep } = runner;
+  const chatCase = JSON.parse(substituteDates(JSON.stringify(definition), today)) as ChatCase;
+  const group = chatCase.group;
+  if (!group) throw new Error(`${chatCase.id} is not a group scenario.`);
+  const finish = (outcome: string, failures: string[]): ScenarioOutcome => ({
+    pass: failures.length === 0,
+    outcome,
+    failures,
+    durationMs: Date.now() - started,
+  });
+  const parent = chatCase.currentItem ? resolveNode(fixture, chatCase.currentItem) : fixture.rootId;
+  const text = await replaceNodeTitles(chatCase.prompt, fixture, session);
+  const to = group.to.map((slot) => ({ id: options.slots[slot]?.id ?? '', kind: 'pet' as const }));
+  let posted;
+  try {
+    posted = await session.client.execute(messages.post(options.workspace, parent, { text, to }));
+  } catch (error) {
+    return finish('error', [`post failed: ${evalErrorKind(error)}`]);
+  }
+  const messageId = posted.message.id;
+  const deadline =
+    Date.now() + (group.expect === 'waits' ? options.waitSeconds * 1000 : GROUP_REPLY_TIMEOUT_MS);
+  let states: MessagePetState[] = posted.pets;
+  let replies: GroupReply[] = [];
+  let quietSince = Date.now();
+  let outcome = 'timeout';
+  while (Date.now() < deadline) {
+    await sleep(GROUP_POLL_MS);
+    states = (await session.client.query(messages.petTurns(messageId), { forceRefresh: true }))
+      .pets;
+    const next = await collectReplies(session, options.workspace, messageId);
+    if (next.length !== replies.length) quietSince = Date.now();
+    replies = next;
+    if (group.expect === 'waits') continue;
+    // Done when every addressed pet's turn is over and nothing new has appeared for a while, so
+    // a chained reply from a pet that should have stayed silent is still seen.
+    if (
+      states.length > 0 &&
+      states.every((state) => TERMINAL.has(state.status)) &&
+      Date.now() - quietSince >= GROUP_SETTLE_MS
+    ) {
+      outcome = 'done';
+      break;
+    }
+  }
+  if (group.expect === 'waits') outcome = 'done';
+  const failures = scoreGroupThread(chatCase, options.slots, states, replies);
+  if (outcome === 'timeout') failures.push('the thread did not settle in time');
+  const ports = chatCase.asserts.length > 0 ? portsFor(session) : undefined;
+  for (const assertion of chatCase.asserts) {
+    try {
+      const failure = await checkAssertion(
+        session,
+        ports ?? portsFor(session),
+        options.workspace,
+        fixture,
+        assertion,
+      );
+      if (failure) failures.push(failure);
+    } catch (reason) {
+      failures.push(`assertion ${assertion.kind} could not be checked (${evalErrorKind(reason)})`);
+    }
+  }
+  return finish(outcome, failures);
+}
+
+// ---- skills ----------------------------------------------------------------------------------
+
+/** Creates the scenario's skill and enables it on the open item, the fixture root and every item
+ * the prompt names, so it applies wherever the chat or thread looks. Returns the skill's id. */
+export async function enableSkill(
+  session: Session,
+  workspace: string,
+  entry: ChatCase,
+  fixture: ChatFixture,
+): Promise<string> {
+  const { skill } = entry;
+  if (!skill) throw new Error(`${entry.id} has no skill.`);
+  const created = await session.client.execute(
+    skills.create(
+      {
+        skillMd: `---\nname: ${skill.name}\ndescription: ${skill.description}\n---\n\n${skill.instructions}\n`,
+        files: [],
+      },
+      workspace,
+    ),
+  );
+  const named = [...entry.prompt.matchAll(/\{node:([^}]+)\}/g)].map((match) => match[1] ?? '');
+  const targets = new Set([
+    fixture.rootId,
+    ...[entry.currentItem, ...named].flatMap((ref) => (ref ? [resolveNode(fixture, ref)] : [])),
+  ]);
+  for (const id of targets) await session.client.execute(skills.setEnabled(id, [created.id]));
+  return created.id;
+}
+
+/** Whether this credential may create and enable skills. Core refuses them to a personal access
+ * token (403, interactive session only); a browser-approved CLI session is admitted. */
+export async function mayManageSkills(session: Session, workspace: string): Promise<boolean> {
+  try {
+    const probe = await session.client.execute(
+      skills.create(
+        {
+          skillMd: '---\nname: stress-probe\ndescription: Probe.\n---\n\nProbe.\n',
+          files: [],
+        },
+        workspace,
+      ),
+    );
+    await session.client.execute(skills.remove(probe.id, workspace)).catch(() => undefined);
+    return true;
+  } catch (error) {
+    if (isNixApiError(error) && error.status === 403) return false;
+    throw error;
+  }
+}
+
+// ---- the command -----------------------------------------------------------------------------
+
+export interface StressCommandOptions {
+  readonly workspace?: string;
+  readonly pet?: string;
+  readonly groupPets?: string;
+  readonly model?: string;
+  readonly apiUrl?: string;
+  readonly case?: string;
+  readonly mode?: string;
+  readonly maxUsd?: string;
+  readonly results?: string;
+  readonly dryRun?: boolean;
+  readonly retryFailed?: boolean;
+  readonly accountLimit?: boolean;
+  readonly waitSeconds?: string;
+}
+
+function checkFixtures(cases: readonly ChatCase[]): string[] {
+  const problems: string[] = [];
+  for (const name of new Set(cases.map((entry) => entry.fixture))) {
+    const file = name ? `fixture-${name}.json` : 'fixture.json';
+    try {
+      const raw = readFileSync(evalFile(`chat/${file}`), 'utf8').replaceAll(
+        /\{today(?:[+-]\d+)?\}/g,
+        '2026-01-01',
+      );
+      const blueprint = blueprintSchema.parse(JSON.parse(raw));
+      const nodes = new Set<string>();
+      const walk = (node: typeof blueprint.root) => {
+        nodes.add(node.id);
+        for (const child of node.children ?? []) walk(child);
+      };
+      walk(blueprint.root);
+      for (const entry of cases.filter((candidate) => candidate.fixture === name)) {
+        const refs = [
+          ...[...entry.prompt.matchAll(/\{node:([^}]+)\}/g)].map((match) => match[1] ?? ''),
+          ...(entry.currentItem ? [entry.currentItem] : []),
+          ...entry.asserts.flatMap((assertion) =>
+            'item' in assertion
+              ? [assertion.item]
+              : 'parent' in assertion
+                ? [assertion.parent]
+                : [],
+          ),
+        ];
+        for (const ref of refs)
+          if (!nodes.has(ref)) problems.push(`${entry.id}: unknown node ${ref} in ${file}`);
+      }
+    } catch (error) {
+      problems.push(
+        `${file}: ${error instanceof Error ? error.message.slice(0, 120) : 'unreadable'}`,
+      );
+    }
+  }
+  return problems;
+}
+
+const usd = (value: number) => `$${value.toFixed(2)}`;
+
+export async function petEvalStress(
+  profile: string | undefined,
+  options: StressCommandOptions,
+  output: OutputOptions,
+  deps: SessionDeps & {
+    sleep?: (milliseconds: number) => Promise<void>;
+    today?: () => string;
+  } = {},
+): Promise<void> {
+  const maxUsd = Number(options.maxUsd ?? DEFAULT_MAX_USD);
+  if (!Number.isFinite(maxUsd) || maxUsd <= 0)
+    throw new Error('--max-usd must be a positive number.');
+  const mode = options.mode;
+  if (mode !== undefined && mode !== 'single' && mode !== 'group')
+    throw new Error('--mode is single or group.');
+  const resultsPath = options.results ?? 'pet-stress-results.jsonl';
+  const all = await readStressCases();
+  const cases = selectStressCases(all, {
+    ...(options.case ? { case: options.case } : {}),
+    ...(mode ? { mode } : {}),
+  });
+  const existing = readRecords(resultsPath);
+  const todo = cases.filter((entry) => {
+    const record = existing.get(entry.id);
+    return !record || (!record.pass && options.retryFailed);
+  });
+  const estimate = estimateCost(todo);
+  const needsGroup = todo.some((entry) => entry.group);
+
+  if (options.dryRun) {
+    const problems = checkFixtures(cases);
+    printTable(
+      ['Category / mode', 'Scenarios', 'Warm cache', 'Cold cache', 'Worst case'],
+      [...estimate.rows, { key: 'total', ...estimate.total }].map((row) => [
+        row.key,
+        String(row.count),
+        `$${row.warm.toFixed(3)}`,
+        `$${row.cold.toFixed(3)}`,
+        `$${row.worst.toFixed(3)}`,
+      ]),
+    );
+    process.stdout.write(`\n${estimate.arithmetic.join('\n')}\n`);
+    process.stdout.write(
+      `\n${String(cases.length)} scenarios selected, ${String(cases.length - todo.length)} already in ${resultsPath}, ${String(todo.length)} to run.\n` +
+        `Model ${options.model ?? STRESS_MODEL}. Ceiling ${usd(maxUsd)}: the run stops before a scenario whose worst case would not fit.\n` +
+        `Needs ${needsGroup ? 'three test pets (--group-pets a,b,c) plus ' : ''}a dedicated workspace and pet. No model call was made.\n`,
+    );
+    if (problems.length > 0) {
+      process.stdout.write(
+        `\n${String(problems.length)} problems:\n${problems.map((line) => `  ${line}`).join('\n')}\n`,
+      );
+      process.exitCode = 1;
+    } else process.stdout.write('Every scenario and fixture validates.\n');
+    return;
+  }
+
+  if (!options.workspace || !options.pet) throw new Error('Provide --workspace and --pet.');
+  const slotIds = (options.groupPets ?? '').split(',').filter(Boolean);
+  if (needsGroup && (slotIds.length !== 3 || new Set(slotIds).size !== 3))
+    throw new Error(
+      'Group scenarios need --group-pets with three different pet ids, for slots a, b and c.',
+    );
+  const session = await petSessionFor(options.apiUrl, profile, deps);
+  const workspace = options.workspace;
+  const pet = options.pet;
+  const model = options.model ?? STRESS_MODEL;
+  const settings = await session.client.query(pets.settings(), { forceRefresh: true });
+  const slots: Record<Slot, { id: string; name: string } | undefined> = {
+    a: undefined,
+    b: undefined,
+    c: undefined,
+  };
+  for (const [index, slot] of (['a', 'b', 'c'] as const).entries()) {
+    const id = slotIds[index];
+    if (!id) continue;
+    const profileOf = settings.settings.profiles.find((candidate) => candidate.id === id);
+    if (!profileOf) throw new Error(`Pet ${id} is not one of this account's pets.`);
+    slots[slot] = { id, name: profileOf.name };
+  }
+  const live = await runtime(session, workspace, pet, 'read');
+  if ((live.messages ?? []).length > 0 || live.state === 'thinking')
+    throw new Error(
+      'This pet has a conversation in this workspace. Use a dedicated workspace and pet.',
+    );
+  const discovery = await runtime(session, workspace, pet, 'models');
+  if (discovery.status !== 'connected')
+    throw new Error(`Connect the pet's ${discovery.provider} provider in Settings > Pets.`);
+  if (!discovery.models?.some((candidate) => candidate.id === model && candidate.supportsTools))
+    throw new Error(
+      `Model ${model} is not available with tools for this pet. See nixctl pet models.`,
+    );
+
+  const sleep =
+    deps.sleep ??
+    ((milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
+  const runner: ChatEvalRuntime = {
+    session,
+    sleep,
+    today: deps.today ?? (() => new Date().toISOString().slice(0, 10)),
+  };
+  const readSpend = async () =>
+    spendOf(await session.client.query(pets.usage(), { forceRefresh: true }));
+  const startSpend = await readSpend();
+  const limited =
+    options.accountLimit === false
+      ? undefined
+      : await limitAccount(session, startSpend.costUsd, maxUsd);
+  if (limited)
+    process.stderr.write(`Account monthly pet limit set to ${usd(limited.limit)} for this run.\n`);
+  const waitSeconds = Number(options.waitSeconds ?? DEFAULT_WAIT_SECONDS);
+
+  const skillsOk =
+    !todo.some((entry) => entry.skill) || (await mayManageSkills(session, workspace));
+  if (!skillsOk)
+    process.stderr.write(
+      'This credential cannot create skills (a personal access token). Skill scenarios are skipped; sign in with `nixctl auth login` to run them.\n',
+    );
+
+  const run = async (entry: ChatCase): Promise<ScenarioOutcome> => {
+    if (entry.skill && !skillsOk)
+      return {
+        pass: false,
+        outcome: 'skipped',
+        failures: ['needs setup: this credential cannot create or enable skills'],
+        durationMs: 0,
+      };
+    let skillId: string | undefined;
+    const dropSkill = async () => {
+      if (skillId)
+        await session.client.execute(skills.remove(skillId, workspace)).catch(() => undefined);
+    };
+    if (entry.group) {
+      const built = await buildFixture(session, workspace, runner.today(), entry.fixture);
+      try {
+        if (entry.skill) skillId = await enableSkill(session, workspace, entry, built);
+        return await runGroupCase(entry, { workspace, slots, waitSeconds }, built, runner);
+      } catch (error) {
+        if (error instanceof RetainEvaluationFixture) throw error;
+        return {
+          pass: false,
+          outcome: 'error',
+          failures: [`error: ${evalErrorKind(error)}`],
+          durationMs: 0,
+        };
+      } finally {
+        await dropSkill();
+        await trashFixture(session, workspace, built);
+      }
+    }
+    const seeded: ChatEvalRuntime = {
+      ...runner,
+      seed: async (s, w, today, name) => {
+        const built = await buildFixture(s, w, today, name);
+        if (entry.skill) skillId = await enableSkill(s, w, entry, built);
+        return built;
+      },
+      teardown: async (s, w, fixture) => {
+        await dropSkill();
+        await trashFixture(s, w, fixture);
+      },
+    };
+    const [result] = await runChatSuite(
+      [entry],
+      { suite: 'chat', workspace, pet, model, allowWrites: true },
+      seeded,
+    );
+    if (!result) throw new Error('The chat case returned no result.');
+    return {
+      pass: result.pass,
+      outcome: result.outcome,
+      failures: result.failures,
+      durationMs: result.durationMs,
+    };
+  };
+
+  let summary: Awaited<ReturnType<typeof runStress>>;
+  try {
+    summary = await runStress(
+      cases,
+      {
+        maxUsd,
+        existing,
+        priorUsd: recordedCostUsd(resultsPath),
+        retryFailed: options.retryFailed ?? false,
+      },
+      {
+        readSpend,
+        run,
+        sleep,
+        record: (record) => {
+          appendFileSync(resultsPath, `${JSON.stringify(record)}\n`);
+        },
+        log: (line) => process.stderr.write(`${line}\n`),
+      },
+    );
+  } finally {
+    await limited?.restore().catch((error: unknown) => {
+      process.stderr.write(
+        `Could not restore the account's pet limit (${isNixApiError(error) ? error.code : 'error'}); check Settings > Pets.\n`,
+      );
+    });
+  }
+
+  const final = readRecords(resultsPath);
+  const rows = summarize([...final.values()]);
+  if (output.json || !output.isTty) printResult({ ...summary, categories: rows }, output);
+  else {
+    printTable(
+      ['Category', 'Mode', 'Ran', 'Passed', 'Cost'],
+      rows.map((row) => [
+        row.category,
+        row.mode,
+        String(row.ran),
+        String(row.passed),
+        `$${row.costUsd.toFixed(3)}`,
+      ]),
+    );
+    process.stdout.write(
+      `\nStopped: ${summary.stop}. Ran ${String(summary.ran)}, skipped ${String(summary.skipped)} already recorded.\n` +
+        `Spent ${usd(summary.spentUsd)} of ${usd(maxUsd)}; remaining ${usd(summary.remaining)}. Results: ${resultsPath}\n`,
+    );
+  }
+  if (summary.stop === 'error' || summary.stop === 'provider') process.exitCode = 1;
+}

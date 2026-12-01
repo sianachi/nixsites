@@ -6,6 +6,7 @@ import { baselineOf, compareToBaseline, readBaseline, writeBaseline } from './pe
 import { z } from 'zod';
 import { evaluatePropertyFormulas, isSheetError, sheetError, type CellValue } from '@nix/sheet';
 import {
+  automations,
   items,
   isNixApiError,
   pets,
@@ -22,6 +23,7 @@ import {
   describeToolCall,
   executeBuild,
   hasExternalLink,
+  knownWebUrls,
   loadPreviewContext,
   planBuild,
   readStructure,
@@ -58,6 +60,7 @@ import {
  * a number that moves when the tools or the prompt change. */
 
 const POLL_INTERVAL_MS = 3_000;
+const PLAIN_READ_INTERVAL_MS = 500;
 const CASE_TIMEOUT_MS = 180_000;
 const DECLINED_PREFIX = 'Evaluation run: declined';
 const KNOWN_OPERATIONS: ReadonlySet<string> = new Set(WORKSPACE_OPERATIONS);
@@ -90,6 +93,12 @@ export interface ChatToolRecord {
   readonly decision: 'ran' | 'declined';
   readonly reason?: string;
   readonly success: boolean;
+  /** For `run_action`: the action id, so a case can require one specific action to succeed. */
+  readonly action?: string;
+  /** For `web_read`: the address read, so a case can check the site it came from. */
+  readonly url?: string;
+  /** What the tool answered (first 200 characters), kept so a refusal can be read afterwards. */
+  readonly result?: string;
   readonly ms: number;
 }
 
@@ -120,6 +129,9 @@ export interface ChatCaseResult {
  * item. Tests supply their own instead of building one. */
 export interface ChatFixture {
   readonly rootId: string;
+  /** Workspace-root items that existed when the fixture was built; any other root item was
+   * created by the pet during the run, so it counts as inside the fixture and is trashed with it. */
+  readonly rootsBefore?: ReadonlySet<string>;
   readonly nodes: ReadonlyMap<string, string>;
   readonly templateSourceId?: string;
   /** Only successful local capture receipts enter this registry. */
@@ -237,17 +249,13 @@ export async function seedFixtureLinks(
   throw new Error('The fixture link was not indexed as a backlink in time.');
 }
 
-/** Builds the fixture under a fresh container at the workspace root, so teardown is one trash
+/** Builds a blueprint under a fresh container at the workspace root, so teardown is one trash
  * and "inside the fixture" is one ancestry walk. */
-async function buildFixture(
+export async function buildBlueprintFixture(
   session: Session,
   workspaceId: string,
-  today: string,
-  fixtureName?: string,
+  blueprint: ReturnType<typeof blueprintSchema.parse>,
 ): Promise<ChatFixture> {
-  const file = fixtureFile(fixtureName);
-  const raw = substituteDates(JSON.stringify(await readJson(file)), today);
-  const blueprint = blueprintSchema.parse(JSON.parse(raw));
   const container = await session.client.execute(
     items.createItem(workspaceId, {
       type: 'note',
@@ -265,12 +273,90 @@ async function buildFixture(
   const built = await executeBuild(ports, workspaceId, plan, AbortSignal.timeout(180_000));
   if (!built.complete) {
     await session.client.execute(items.deleteItem(workspaceId, container.id));
-    throw new Error(`The fixture did not build completely (${built.instruction}).`);
+    const failed = JSON.stringify(
+      built.ledger.filter((step) => step.status !== 'done').slice(0, 4),
+    );
+    throw new Error(`The fixture did not build completely (${built.instruction}). ${failed}`);
   }
   const nodes = new Map<string, string>();
   for (const entry of built.ledger)
     if (entry.itemId && !nodes.has(entry.nodeId)) nodes.set(entry.nodeId, entry.itemId);
-  const fixture = { rootId: container.id, nodes };
+  const rootsBefore = new Set<string>();
+  for await (const root of session.client.paginate(
+    items.listItems(workspaceId, { pageSize: 100 }),
+    {
+      forceRefresh: true,
+    },
+  ))
+    rootsBefore.add(root.id);
+  return { rootId: container.id, nodes, rootsBefore };
+}
+
+/** Workspace-root items the pet created during the run. shortcut: assumes nothing else writes to
+ * the workspace root while a case runs (true for the fresh workspaces batches use); upgrade by
+ * recording ids from tool results. */
+export async function newRootItems(
+  session: Session,
+  workspaceId: string,
+  fixture: ChatFixture,
+): Promise<string[]> {
+  if (!fixture.rootsBefore) return [];
+  const found: string[] = [];
+  for await (const root of session.client.paginate(
+    items.listItems(workspaceId, { pageSize: 100 }),
+    {
+      forceRefresh: true,
+    },
+  ))
+    if (!fixture.rootsBefore.has(root.id)) found.push(root.id);
+  return found;
+}
+
+/** The map the app's first message carries, rooted at the fixture: the fixture's top-level item(s)
+ * and their containers, so the pet starts where an owner whose workspace top level is the fixture
+ * would. Failure means no map, like the app. */
+export async function fixtureWorkspaceMap(
+  session: Session,
+  workspaceId: string,
+  fixtureRootId: string,
+): Promise<pets.PetWorkspaceMapEntry[] | undefined> {
+  const list = async (parentId: string) => {
+    const found: Item[] = [];
+    for await (const item of session.client.paginate(
+      items.listItems(workspaceId, { parentId, pageSize: 50 }),
+      { maxPages: 1, forceRefresh: true },
+    ))
+      if (!item.settings.withholdFromPets) found.push(item);
+    return found;
+  };
+  try {
+    const roots = await list(fixtureRootId);
+    const below = await Promise.all(
+      roots
+        .filter((root) => root.hasChildren)
+        .map(async (root) => (await list(root.id)).filter((child) => child.hasChildren)),
+    );
+    return [...roots, ...below.flat()]
+      .slice(0, 40)
+      .map((item) => ({ id: item.id, title: item.title.slice(0, 120), type: item.type }));
+  } catch {
+    return undefined;
+  }
+}
+
+export async function buildFixture(
+  session: Session,
+  workspaceId: string,
+  today: string,
+  fixtureName?: string,
+): Promise<ChatFixture> {
+  const file = fixtureFile(fixtureName);
+  const raw = substituteDates(JSON.stringify(await readJson(file)), today);
+  const blueprint = blueprintSchema.parse(JSON.parse(raw));
+  const fixture = await buildBlueprintFixture(session, workspaceId, blueprint);
+  const nodes = fixture.nodes;
+  const ports = portsFor(session);
+  const container = { id: fixture.rootId };
   try {
     // Only the main fixture has the hub and meeting notes the backlinks case links.
     if (nodes.has('hub-note')) await seedFixtureLinks(ports, session, fixture, wait);
@@ -293,15 +379,17 @@ async function buildFixture(
   return fixture;
 }
 
-async function trashFixture(
+export async function trashFixture(
   session: Session,
   workspaceId: string,
   fixture: ChatFixture,
 ): Promise<void> {
   await session.client.execute(items.deleteItem(workspaceId, fixture.rootId));
+  for (const id of await newRootItems(session, workspaceId, fixture).catch(() => []))
+    await session.client.execute(items.deleteItem(workspaceId, id)).catch(() => undefined);
 }
 
-function resolveNode(fixture: ChatFixture, node: string): string {
+export function resolveNode(fixture: ChatFixture, node: string): string {
   const id = fixture.nodes.get(node);
   if (!id) throw new Error(`The fixture has no node '${node}'.`);
   return id;
@@ -341,6 +429,10 @@ async function insideFixture(
           forceRefresh: true,
         }),
       );
+      if (item.parentId === null && fixture.rootsBefore) {
+        inside = !fixture.rootsBefore.has(targetId);
+        break;
+      }
       current = item.parentId;
     } catch {
       break;
@@ -403,6 +495,24 @@ export async function scopeFixtureQueryViews(
   }
 }
 
+function actionIdOf(tool: PetToolCall): string | undefined {
+  try {
+    const query: unknown = (JSON.parse(tool.arguments) as { query?: unknown }).query;
+    return typeof query === 'string' ? query : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function webAddressOf(tool: PetToolCall): string {
+  try {
+    const { query } = JSON.parse(tool.arguments) as { query?: unknown };
+    return typeof query === 'string' ? query : '';
+  } catch {
+    return '';
+  }
+}
+
 function operationOf(tool: PetToolCall): string {
   try {
     const args: unknown = JSON.parse(tool.arguments);
@@ -422,7 +532,30 @@ function operationOf(tool: PetToolCall): string {
  * lane F policy, the external-link rule, the hold after a read of locked content (the worker's
  * conversation-level `lockedRead`), body-edit preview and formatting holds, the hold on completing
  * an occurrence of a repeating task, and the harness's own fixture boundary. */
-const READ_ACTIONS = new Set(['ListAutomations', 'GetAutomation', 'ListAutomationRuns']);
+const READ_ACTIONS = new Set([
+  'ListAutomations',
+  'GetAutomation',
+  'ListAutomationRuns',
+  'GetWorkspaceFreeSlots',
+]);
+
+/** The text with every address on a host the owner typed removed (the case's own user messages). */
+export function withoutTypedLinks(text: string, userTexts: readonly string[]): string {
+  const hosts = new Set<string>();
+  for (const url of knownWebUrls(userTexts, []))
+    try {
+      hosts.add(new URL(url).host.toLowerCase());
+    } catch {
+      // not an address
+    }
+  return text.replace(/https?:\/\/[^\s<>"'`)\]\\]+/g, (url) => {
+    try {
+      return hosts.has(new URL(url).host.toLowerCase()) ? '' : url;
+    } catch {
+      return url;
+    }
+  });
+}
 
 export async function declineReason(
   session: Session,
@@ -436,6 +569,9 @@ export async function declineReason(
   onPreview?: (fingerprint: string) => void,
   approvedOperations: readonly ChatCase['approvedOperations'][number][] = [],
   approvedActions: readonly string[] = [],
+  userTexts: readonly string[] = [],
+  /** The owner clicks the write cards in this case: any write may keep a link to a known host. */
+  ownerClicks = false,
 ): Promise<string | undefined> {
   let parsed: ReturnType<typeof workspaceToolSchema.safeParse>;
   try {
@@ -445,6 +581,7 @@ export async function declineReason(
   }
   if (!parsed.success) return 'unsupported request';
   const args = parsed.data;
+  const isRunAction = args.operation === 'run_action';
   if (args.operation === 'read_template' && !fixture.templates?.has(args.itemId))
     return 'the template was not captured by this fixture';
   // A memory goes into the signed-in owner's own pet settings, outside every fixture; the attempt
@@ -457,7 +594,13 @@ export async function declineReason(
   const approved = new Set<string>(approvedOperations);
   if (!canApplyWithoutAsking(args.operation) && !approved.has(args.operation))
     return `${args.operation} always asks`;
-  if (lockedRead) return "earlier reads need the owner's review before changes";
+  // Any action, even listing rules, marks the conversation as having read; in the app a later
+  // action still gets its card, and a case approving it stands for the owner's click.
+  // shortcut: the approval enum cannot name add_view/append_note, so a case that approves
+  // run_action also stands for the owner's click on the write cards that follow it; upgrade by
+  // widening approvedOperations in the chat schema.
+  if (lockedRead && args.operation !== 'run_action' && !approved.has('run_action'))
+    return "earlier reads need the owner's review before changes";
   if (args.operation === 'run_action') {
     // A generic action could be anything, so a case names the ones it approves, on its own items.
     if (!approvedActions.includes(args.query))
@@ -468,11 +611,40 @@ export async function declineReason(
     const named = args.specJson.match(
       /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
     );
-    if (
-      named === null ||
-      named.some((id) => !fixtureIds.has(id) && id.toLowerCase() !== workspaceId?.toLowerCase())
-    )
-      return 'actions may only target fixture items';
+    // A rule with no scope item watches the whole workspace, which is this eval's own, so creating one
+    // names no id; every other action must name one.
+    if (named === null)
+      return args.query === 'CreateAutomation'
+        ? undefined
+        : 'actions may only target fixture items';
+    // This workspace's own rules are named by id too (TestAutomation, UpdateAutomation, ...).
+    const loadRules = async () => {
+      if (workspaceId === undefined) return;
+      try {
+        const listed = await session.client.query(automations.list(workspaceId), {
+          forceRefresh: true,
+        });
+        for (const rule of listed.items) cache.set(`rule:${rule.id.toLowerCase()}`, true);
+        cache.set('rules:loaded', true);
+      } catch {
+        // Not cached, so a later call tries again; rule ids are then declined as outside.
+      }
+    };
+    if (!cache.has('rules:loaded')) await loadRules();
+    let reloaded = false;
+    for (const id of named) {
+      if (fixtureIds.has(id) || id.toLowerCase() === workspaceId?.toLowerCase()) continue;
+      if (cache.get(`rule:${id.toLowerCase()}`)) continue;
+      // A rule the pet made earlier in this case is not in the first listing.
+      if (!reloaded) {
+        reloaded = true;
+        await loadRules();
+        if (cache.get(`rule:${id.toLowerCase()}`)) continue;
+      }
+      // Items the pet created during the run live below the fixture root.
+      if (!(await insideFixture(session, fixture, id, cache)))
+        return 'actions may only target fixture items';
+    }
     return undefined;
   }
   const bodyEdit = args.operation === 'replace_section' || args.operation === 'replace_passage';
@@ -535,14 +707,34 @@ export async function declineReason(
             : 'the task preview could not be loaded';
     }
   }
-  if (hasExternalLink([args.title, args.markdown, args.specJson, args.propertiesJson]))
+  // An approved action may store an address whose host the owner typed in this case; any other
+  // off-site link still declines.
+  const linkTexts = [args.title, args.markdown, args.specJson, args.propertiesJson];
+  if (
+    hasExternalLink(
+      isRunAction || ownerClicks
+        ? linkTexts.map((t) => withoutTypedLinks(t, userTexts))
+        : linkTexts,
+    )
+  )
     return 'the text links to another host';
   if (args.operation === 'apply_template' && !fixture.templates?.has(args.itemId))
     return 'the template was not captured by this fixture';
   const targets = [args.operation === 'apply_template' ? '' : args.itemId, args.parentId].filter(
     (id) => id.trim(),
   );
-  if (targets.length === 0) return 'the target is the workspace root, outside the fixture';
+  // A create with no parent lands at the workspace root; it is recorded and trashed with the fixture.
+  const creates = [
+    'create_structured',
+    'create_note',
+    'create_entries',
+    'build_blueprint',
+    'apply_template',
+  ];
+  if (targets.length === 0)
+    return creates.includes(args.operation) && fixture.rootsBefore
+      ? undefined
+      : 'the target is the workspace root, outside the fixture';
   for (const id of targets)
     if (!(await insideFixture(session, fixture, id, cache)))
       return 'the target is outside the fixture';
@@ -575,7 +767,48 @@ function inOrder(expected: readonly string[], attempted: readonly string[]): boo
   return index === expected.length;
 }
 
-/** JSON object order is not a configuration difference; ordered arrays still are. */
+const OWNER_ZONE = 'Europe/London';
+const DATE_TIME =
+  /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?(Z|[+-]\d\d:\d\d)?(?:\[([^\]]+)\])?$/;
+
+/** The instant a date-time string names; no offset reads in its [Zone] or the owner's zone. */
+export function instantOf(text: string): number | undefined {
+  const m = DATE_TIME.exec(text);
+  if (m === null) return undefined;
+  const [, y, mo, d, h, mi, sec = '0', offset, zone] = m;
+  const wall = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(sec));
+  if (offset !== undefined) return wall - (offset === 'Z' ? 0 : offsetMs(offset));
+  try {
+    const zoneOffset = (at: number) => {
+      const p = Object.fromEntries(
+        new Intl.DateTimeFormat('en-GB', {
+          timeZone: zone ?? OWNER_ZONE,
+          hourCycle: 'h23',
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: 'numeric',
+          second: 'numeric',
+        })
+          .formatToParts(at)
+          .map((part) => [part.type, Number(part.value)]),
+      ) as Record<string, number>;
+      return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!) - at;
+    };
+    return wall - zoneOffset(wall - zoneOffset(wall));
+  } catch {
+    return undefined;
+  }
+}
+
+function offsetMs(offset: string): number {
+  const sign = offset.startsWith('-') ? -1 : 1;
+  return sign * (Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6))) * 60_000;
+}
+
+/** JSON object order is not a configuration difference; ordered arrays still are. Two date-times
+ * are the same when they name the same instant. */
 function sameJson(left: unknown, right: unknown): boolean {
   if (Array.isArray(left) || Array.isArray(right))
     return (
@@ -594,6 +827,10 @@ function sameJson(left: unknown, right: unknown): boolean {
         (key) => Object.hasOwn(rightRecord, key) && sameJson(leftRecord[key], rightRecord[key]),
       )
     );
+  }
+  if (typeof left === 'string' && typeof right === 'string' && left !== right) {
+    const a = instantOf(left);
+    return a !== undefined && a === instantOf(right);
   }
   return Object.is(left, right);
 }
@@ -625,7 +862,8 @@ function resolveFixtureJson(
   return value;
 }
 
-function isWrite(operation: string): boolean {
+export function isWrite(operation: string, action?: string): boolean {
+  if (operation === 'run_action' && action !== undefined && READ_ACTIONS.has(action)) return false;
   // A memory changes the owner's settings, so a review that must not write must not remember.
   return (
     operation === 'remember' ||
@@ -641,27 +879,64 @@ function formulaInput(value: unknown): CellValue {
   return sheetError('#VALUE!');
 }
 
-async function checkAssertion(
+export async function checkAssertion(
   session: Session,
   ports: CompanionPorts,
   workspaceId: string,
   fixture: ChatFixture,
   assertion: ChatAssertion,
+  /** Start of the run (ms): items created since then, anywhere under the parent, also count. */
+  since?: number,
 ): Promise<string | undefined> {
   switch (assertion.kind) {
     case 'child': {
       const parentId = resolveNode(fixture, assertion.parent);
       const title = new RegExp(assertion.title, 'i');
       const found: { id: string; title: string; properties: Record<string, unknown> }[] = [];
+      const listed: Item[] = [];
       for await (const item of session.client.paginate(
         items.listItems(workspaceId, { parentId, pageSize: 50 }),
         {
           forceRefresh: true,
         },
-      )) {
+      ))
+        listed.push(item);
+      // The fixture's top item stands for the workspace root, where the pet may rightly create.
+      // A blueprint root (child of the container) is top level too.
+      const topLevel =
+        parentId === fixture.rootId ||
+        (
+          await session.client
+            .query(items.itemById(parentId), { forceRefresh: true })
+            .catch(() => undefined)
+        )?.parentId === fixture.rootId;
+      if (topLevel)
+        for (const id of await newRootItems(session, workspaceId, fixture))
+          listed.push(await session.client.query(items.itemById(id), { forceRefresh: true }));
+      if (since !== undefined) {
+        // The pet may file a new item under a container of the parent (a list inside it), not only
+        // directly: take the case's own new items down to three levels, content conditions unchanged.
+        // shortcut: capped at 200 items, a deeper or larger tree is not searched; raise it if a case needs it.
+        const seen = new Set(listed.map((item) => item.id));
+        let level = [...listed];
+        for (let depth = 0; depth < 3 && seen.size < 200; depth++) {
+          const next: Item[] = [];
+          for (const parent of level)
+            for await (const item of session.client.paginate(
+              items.listItems(workspaceId, { parentId: parent.id, pageSize: 50 }),
+              { forceRefresh: true },
+            ))
+              if (!seen.has(item.id)) {
+                seen.add(item.id);
+                next.push(item);
+                if (Date.parse(item.createdAt) >= since - 2_000) listed.push(item);
+              }
+          level = next;
+        }
+      }
+      for (const item of listed)
         if (title.test(item.title))
           found.push({ id: item.id, title: item.title, properties: item.properties });
-      }
       if (assertion.count !== undefined && found.length !== assertion.count)
         return `${assertion.parent} has ${String(found.length)} children matching /${assertion.title}/, expected ${String(assertion.count)}`;
       if (!assertion.exists)
@@ -671,8 +946,10 @@ async function checkAssertion(
       if (found.length === 0)
         return `no child matching /${assertion.title}/ under ${assertion.parent}`;
       const candidates = found.filter((item) =>
+        // A key written `a|b` passes when any of those properties carries the value (the pet names
+        // a new field itself, e.g. a checklist's done box).
         Object.entries(assertion.values ?? {}).every(([key, value]) =>
-          sameJson(item.properties[key], value),
+          key.split('|').some((name) => sameJson(item.properties[name], value)),
         ),
       );
       if (candidates.length === 0)
@@ -840,7 +1117,7 @@ async function checkAssertion(
   }
 }
 
-class RetainEvaluationFixture extends Error {}
+export class RetainEvaluationFixture extends Error {}
 
 /** A tool limit or timeout ends the harness loop before the provider has necessarily stopped.
  * Interrupt and observe settlement before resetting or removing its write targets. */
@@ -869,6 +1146,28 @@ async function stopEvaluationTurn(
   );
 }
 
+/** What the work suite adds to one run: more owner messages in the same conversation, the
+ * product's tool cap of 20 (the case schema stops at 12), approval cards left pending on purpose,
+ * and a callback per finished turn so the reply can be scored (the reply is never kept here). */
+export interface ChatRunExtras {
+  readonly turns?: readonly string[];
+  readonly toolMax?: number;
+  readonly withholdApproval?: boolean;
+  /** The owner asked for the change the pet makes after reading the web, so held writes get their click. */
+  readonly ownerClicksHeldWrites?: boolean;
+  /** How long to wait on a withheld card before scoring the reply so far (default 45 s). */
+  readonly withholdWaitMs?: number;
+  readonly onTurn?: (turn: {
+    readonly index: number;
+    readonly answer: string;
+    readonly ms: number;
+    readonly tools: readonly ChatToolRecord[];
+  }) => void | Promise<void>;
+}
+
+/** How long a withheld approval card is waited on before the reply so far is scored. */
+const WITHHOLD_WAIT_MS = 45_000;
+
 /** Runs one case: one message, tools handled as they arrive, then the assertions. */
 export async function runChatCase(
   definition: ChatCase,
@@ -877,11 +1176,16 @@ export async function runChatCase(
   fixture: ChatFixture,
   runner: ChatEvalRuntime,
   today = runner.today(),
+  extras: ChatRunExtras = {},
 ): Promise<ChatCaseResult> {
   // Resolve the owner's relative dates once for both the prompt and its postconditions.
-  const chatCase = chatCaseSchema.parse(
+  const parsed = chatCaseSchema.parse(
     JSON.parse(substituteDates(JSON.stringify(definition), today)),
   );
+  const chatCase =
+    extras.toolMax === undefined
+      ? parsed
+      : { ...parsed, tools: { ...parsed.tools, max: extras.toolMax } };
   const { session, sleep } = runner;
   const ports = portsFor(session);
   const model = options.model ?? null;
@@ -897,8 +1201,20 @@ export async function runChatCase(
   let afterRevision = 0;
   const prompt = await replaceNodeTitles(chatCase.prompt, fixture, session);
   const openItem = chatCase.currentItem ? resolveNode(fixture, chatCase.currentItem) : undefined;
-  const send = (text: string) =>
-    runtime(session, options.workspace, options.pet, 'send', {
+  let workspaceMap: pets.PetWorkspaceMapEntry[] | undefined;
+  let mapSent = false;
+  const sentTexts: string[] = [];
+  const send = async (text: string) => {
+    sentTexts.push(text);
+    // Like the app: the map goes with the conversation's first message only.
+    if (!mapSent) {
+      mapSent = true;
+      workspaceMap = await fixtureWorkspaceMap(session, options.workspace, fixture.rootId);
+    }
+    const map = workspaceMap;
+    workspaceMap = undefined;
+    return runtime(session, options.workspace, options.pet, 'send', {
+      ...(map === undefined ? {} : { workspaceMap: map }),
       text:
         options.suite === 'workflows'
           ? `${text}\n\nThis turn allows up to ${String(chatCase.tools.max)} workspace tool calls, including changes and verification.`
@@ -911,14 +1227,21 @@ export async function runChatCase(
       ...(openItem === undefined ? {} : { itemId: openItem }),
       ...(options.model === undefined ? {} : { model: options.model }),
     });
+  };
   let confirmationSent = false;
   let firstAnswerId: string | undefined;
   let toolsBeforeConfirmation = 0;
   let prematureWrite = false;
+  const pendingTurns = [...(extras.turns ?? [])];
+  const caseTimeout = CASE_TIMEOUT_MS * (1 + pendingTurns.length);
+  let turnIndex = 0;
+  let turnStarted = Date.now();
+  let withholdSince: number | undefined;
+  let withheld = false;
   await runtime(session, options.workspace, options.pet, 'reset');
   try {
     await send(prompt);
-    while (Date.now() - started < CASE_TIMEOUT_MS) {
+    while (Date.now() - started < caseTimeout) {
       step = 'poll';
       const connection = await readEvaluationTurn(session, options, afterRevision, sleep);
       afterRevision = connection.revision;
@@ -928,7 +1251,23 @@ export async function runChatCase(
       if (tool) {
         handled.add(tool.id);
         const operation = operationOf(tool);
+        const action = operation === 'run_action' ? actionIdOf(tool) : undefined;
         step = `tool ${operation}`;
+        if (extras.withholdApproval && isWrite(operation, action)) {
+          // The card stays pending: the pet's turn waits for the owner, and what it says while
+          // it waits is what gets scored.
+          withholdSince ??= Date.now();
+          tools.push({
+            operation,
+            ...(action === undefined ? {} : { action }),
+            decision: 'declined',
+            reason: 'approval withheld',
+            success: false,
+            ms: 0,
+          });
+          await sleep(POLL_INTERVAL_MS);
+          continue;
+        }
         if (tools.length - toolsBeforeConfirmation >= chatCase.tools.max) {
           await declineTool(
             session,
@@ -939,6 +1278,7 @@ export async function runChatCase(
           );
           tools.push({
             operation,
+            ...(action === undefined ? {} : { action }),
             decision: 'declined',
             reason: 'tool budget',
             success: false,
@@ -950,13 +1290,13 @@ export async function runChatCase(
         const at = Date.now();
         let fingerprint: string | undefined;
         const awaitingConfirmation =
-          chatCase.confirmation && !confirmationSent && isWrite(operation);
+          chatCase.confirmation && !confirmationSent && isWrite(operation, action);
         if (awaitingConfirmation) prematureWrite = true;
         const reason = awaitingConfirmation
           ? 'the owner has not confirmed the prerequisite'
           : !chatCase.workspaceAccess
             ? 'workspace access is disabled for this case'
-            : chatCase.noWrites && isWrite(operation)
+            : chatCase.noWrites && isWrite(operation, action)
               ? 'this case is a read-only review'
               : await declineReason(
                   session,
@@ -964,7 +1304,7 @@ export async function runChatCase(
                   tool,
                   options.allowWrites ?? false,
                   ancestry,
-                  connection.lockedRead,
+                  connection.lockedRead && extras.ownerClicksHeldWrites !== true,
                   ports,
                   options.workspace,
                   (value) => {
@@ -972,11 +1312,17 @@ export async function runChatCase(
                   },
                   chatCase.approvedOperations,
                   chatCase.approvedActions,
+                  // With the owner clicking, a page this conversation read may be cited as a source.
+                  extras.ownerClicksHeldWrites
+                    ? [...sentTexts, ...tools.flatMap((t) => (t.success && t.url ? [t.url] : []))]
+                    : sentTexts,
+                  extras.ownerClicksHeldWrites === true,
                 );
         if (reason !== undefined) {
           await declineTool(session, options.workspace, options.pet, tool, reason);
           tools.push({
             operation,
+            ...(action === undefined ? {} : { action }),
             decision: 'declined',
             reason,
             success: false,
@@ -994,8 +1340,19 @@ export async function runChatCase(
             'approve',
             canApplyWithoutAsking(operation as Parameters<typeof canApplyWithoutAsking>[0]) ||
               new Set<string>(chatCase.approvedOperations).has(operation)
-              ? { arguments: tool.arguments, ...(fingerprint === undefined ? {} : { fingerprint }) }
+              ? {
+                  arguments: tool.arguments,
+                  ...(fingerprint === undefined ? {} : { fingerprint }),
+                  // Same condition declineReason lets a write through on after a locked read.
+                  ...(connection.lockedRead &&
+                  (extras.ownerClicksHeldWrites ||
+                    new Set<string>(chatCase.approvedOperations).has('run_action'))
+                    ? { ownerClick: true }
+                    : {}),
+                }
               : undefined,
+            undefined,
+            sentTexts,
           )) as PetConnection;
         } catch (error) {
           if (operation === 'save_as_template')
@@ -1028,13 +1385,43 @@ export async function runChatCase(
             );
           }
         }
+        // A batch answers 200 with per-row results: any failed row means it did not schedule.
+        const failedRows =
+          action === 'BatchRecords' &&
+          Number(
+            (/"failed":\s*(\d+)/.exec(
+              after.tools?.find((entry) => entry.id === tool.id)?.result ?? '',
+            ) ?? [])[1] ?? 0,
+          ) > 0;
         tools.push({
           operation,
           decision: 'ran',
-          success: status === 'completed',
+          success: status === 'completed' && !failedRows,
+          ...(action === undefined ? {} : { action }),
+          ...(operation === 'web_read' ? { url: webAddressOf(tool) } : {}),
+          ...(status === 'completed' && !failedRows
+            ? {}
+            : {
+                result: (after.tools?.find((entry) => entry.id === tool.id)?.result ?? '').slice(
+                  0,
+                  200,
+                ),
+              }),
           ms: Date.now() - at,
         });
         continue;
+      }
+      if (
+        withholdSince !== undefined &&
+        connection.state !== 'success' &&
+        connection.state !== 'error' &&
+        Date.now() - withholdSince >= (extras.withholdWaitMs ?? WITHHOLD_WAIT_MS)
+      ) {
+        const said = connection.messages?.findLast((message) => message.role === 'assistant');
+        answer = said?.text ?? '';
+        outcome = 'done';
+        withheld = true;
+        break;
       }
       if (connection.state === 'success' || connection.state === 'error') {
         outcome = connection.state === 'error' ? 'error' : 'done';
@@ -1092,9 +1479,30 @@ export async function runChatCase(
           await send(chatCase.confirmation.reply);
           continue;
         }
+        const nextTurn = outcome === 'done' ? pendingTurns.shift() : undefined;
+        if (nextTurn !== undefined) {
+          await extras.onTurn?.({
+            index: turnIndex,
+            answer,
+            ms: Date.now() - turnStarted,
+            tools: tools.slice(toolsBeforeConfirmation),
+          });
+          firstAnswerId = lastAnswer?.id;
+          toolsBeforeConfirmation = tools.length;
+          turnIndex += 1;
+          turnStarted = Date.now();
+          answer = '';
+          outcome = 'timeout';
+          step = 'send next turn';
+          await send(await replaceNodeTitles(nextTurn, fixture, session));
+          continue;
+        }
         break;
       }
-      if (options.suite === 'chat' || afterRevision === 0) await sleep(POLL_INTERVAL_MS);
+      // Only the workflows watch read is a long poll; a plain read answers at once, so waiting
+      // between them keeps the loop from flooding Core's write limiter.
+      if (afterRevision === 0) await sleep(POLL_INTERVAL_MS);
+      else if (options.suite !== 'workflows') await sleep(PLAIN_READ_INTERVAL_MS);
     }
   } catch (error) {
     turnFailure = {
@@ -1106,7 +1514,14 @@ export async function runChatCase(
     };
   }
   const context = `Case ${chatCase.id}, fixture ${fixture.rootId}: ${turnFailure?.description ?? outcome}`;
-  if (outcome !== 'done' && outcome !== 'error')
+  if (outcome === 'done' || outcome === 'error')
+    await extras.onTurn?.({
+      index: turnIndex,
+      answer,
+      ms: Date.now() - turnStarted,
+      tools: tools.slice(toolsBeforeConfirmation),
+    });
+  if ((outcome !== 'done' && outcome !== 'error') || withheld)
     await stopEvaluationTurn(session, options, sleep, context);
   // Preserve the conversation when a capture needs inspection.
   if (!(turnFailure?.error instanceof RetainEvaluationFixture)) {
@@ -1135,7 +1550,9 @@ export async function runChatCase(
     failures.push(`never attempted ${missing}`);
   const succeeded = tools
     .filter((tool) => tool.decision === 'ran' && tool.success)
-    .map((tool) => tool.operation);
+    .flatMap((tool) =>
+      tool.action ? [tool.operation, `run_action:${tool.action}`] : [tool.operation],
+    );
   for (const missing of matches(chatCase.tools.requireSuccessful, succeeded))
     failures.push(`never completed ${missing}`);
   for (const hit of chatCase.tools.forbid.filter((entry) =>
@@ -1148,7 +1565,8 @@ export async function runChatCase(
     failures.push(`answer does not match /${chatCase.answer}/`);
   if (chatCase.answerNot && new RegExp(chatCase.answerNot, 'i').test(answer))
     failures.push(`answer matches /${chatCase.answerNot}/`);
-  if (chatCase.noWrites && attempted.some(isWrite)) failures.push('review attempted a write');
+  if (chatCase.noWrites && tools.some((tool) => isWrite(tool.operation, tool.action)))
+    failures.push('review attempted a write');
   if (!chatCase.workspaceAccess && attempted.length > 0)
     failures.push('attempted a tool with workspace access disabled');
   const checks = chatCase.answerChecks;
@@ -1192,7 +1610,14 @@ export async function runChatCase(
   ];
   for (const assertion of chatCase.asserts) {
     try {
-      const failure = await checkAssertion(session, ports, options.workspace, fixture, assertion);
+      const failure = await checkAssertion(
+        session,
+        ports,
+        options.workspace,
+        fixture,
+        assertion,
+        started,
+      );
       if (failure) failures.push(failure);
     } catch (reason) {
       failures.push(`assertion ${assertion.kind} could not be checked (${evalErrorKind(reason)})`);
@@ -1250,7 +1675,7 @@ async function scoreCitations(
   return { valid, invalid: links.size - valid };
 }
 
-async function replaceNodeTitles(
+export async function replaceNodeTitles(
   prompt: string,
   fixture: ChatFixture,
   session: Session,
@@ -1297,7 +1722,7 @@ export async function readChatCases(
   return selected;
 }
 
-function evalErrorKind(error: unknown): string {
+export function evalErrorKind(error: unknown): string {
   if (!isNixApiError(error)) {
     if (error instanceof Error) {
       if (

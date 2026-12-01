@@ -1,0 +1,327 @@
+{
+  "blueprint": {
+    "version": 1,
+    "title": "Study fixture",
+    "summary": "Exam study: syllabus domains, topics, practice notes, sessions and mock exams.",
+    "root": {
+      "id": "st-home",
+      "title": "Study: AWS Solutions Architect",
+      "markdown": "Exam on 22 January 2027. Target 800 of 1000.",
+      "views": [
+        {
+          "kind": "list"
+        }
+      ],
+      "children": [
+        {
+          "id": "st-syl",
+          "title": "Syllabus",
+          "fields": [
+            {
+              "label": "Weight",
+              "type": "number"
+            },
+            {
+              "label": "Confidence",
+              "type": "number"
+            },
+            {
+              "label": "Hours studied",
+              "type": "number"
+            },
+            {
+              "label": "Score",
+              "type": "number"
+            },
+            {
+              "label": "Out of",
+              "type": "number"
+            }
+          ],
+          "views": [
+            {
+              "kind": "outline",
+              "name": "Syllabus"
+            }
+          ],
+          "children": [
+            {
+              "id": "st-d1",
+              "title": "Design secure architectures",
+              "values": {
+                "weight": 30
+              },
+              "children": [
+                {
+                  "id": "st-iam",
+                  "title": "IAM policies",
+                  "values": {
+                    "confidence": 3,
+                    "hours_studied": 4
+                  }
+                },
+                {
+                  "id": "st-kms",
+                  "title": "KMS and encryption",
+                  "values": {
+                    "confidence": 2,
+                    "hours_studied": 2
+                  },
+                  "children": [
+                    {
+                      "id": "st-pq-kms",
+                      "title": "Practice questions - KMS",
+                      "values": {
+                        "score": 11,
+                        "out_of": 20
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "st-d2",
+              "title": "Design resilient architectures",
+              "values": {
+                "weight": 26
+              },
+              "children": [
+                {
+                  "id": "st-rds",
+                  "title": "Multi-AZ and RDS",
+                  "values": {
+                    "confidence": 4,
+                    "hours_studied": 5
+                  },
+                  "children": [
+                    {
+                      "id": "st-pq-rds",
+                      "title": "Practice questions - RDS",
+                      "values": {
+                        "score": 17,
+                        "out_of": 20
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "st-sqs",
+                  "title": "SQS and decoupling",
+                  "values": {
+                    "confidence": 3,
+                    "hours_studied": 3
+                  }
+                }
+              ]
+            },
+            {
+              "id": "st-d3",
+              "title": "Design high-performing architectures",
+              "values": {
+                "weight": 24
+              },
+              "children": [
+                {
+                  "id": "st-cache",
+                  "title": "Caching with ElastiCache",
+                  "values": {
+                    "confidence": 2,
+                    "hours_studied": 1
+                  },
+                  "children": [
+                    {
+                      "id": "st-pq-cache",
+                      "title": "Practice questions - caching",
+                      "values": {
+                        "score": 9,
+                        "out_of": 20
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "st-ebs",
+                  "title": "EBS volume types",
+                  "values": {
+                    "confidence": 4,
+                    "hours_studied": 3
+                  }
+                }
+              ]
+            },
+            {
+              "id": "st-d4",
+              "title": "Design cost-optimized architectures",
+              "values": {
+                "weight": 20
+              },
+              "children": [
+                {
+                  "id": "st-sp",
+                  "title": "Savings plans",
+                  "values": {
+                    "confidence": 1,
+                    "hours_studied": 0
+                  }
+                },
+                {
+                  "id": "st-s3",
+                  "title": "S3 storage classes",
+                  "values": {
+                    "confidence": 5,
+                    "hours_studied": 4
+                  },
+                  "children": [
+                    {
+                      "id": "st-pq-s3",
+                      "title": "Practice questions - S3",
+                      "values": {
+                        "score": 14,
+                        "out_of": 20
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "st-sess",
+          "title": "Study sessions",
+          "fields": [
+            {
+              "label": "Date",
+              "type": "date"
+            },
+            {
+              "label": "Minutes",
+              "type": "number"
+            },
+            {
+              "label": "Topic",
+              "type": "text"
+            }
+          ],
+          "views": [
+            {
+              "kind": "list"
+            }
+          ],
+          "children": [
+            {
+              "id": "st-se1",
+              "title": "Session 2026-11-03",
+              "values": {
+                "date": "2026-11-03",
+                "minutes": 45,
+                "topic": "IAM policies"
+              }
+            },
+            {
+              "id": "st-se2",
+              "title": "Session 2026-11-05",
+              "values": {
+                "date": "2026-11-05",
+                "minutes": 30,
+                "topic": "KMS and encryption"
+              }
+            },
+            {
+              "id": "st-se3",
+              "title": "Session 2026-11-10",
+              "values": {
+                "date": "2026-11-10",
+                "minutes": 60,
+                "topic": "Multi-AZ and RDS"
+              }
+            },
+            {
+              "id": "st-se4",
+              "title": "Session 2026-11-12",
+              "values": {
+                "date": "2026-11-12",
+                "minutes": 40,
+                "topic": "SQS and decoupling"
+              }
+            },
+            {
+              "id": "st-se5",
+              "title": "Session 2026-11-17",
+              "values": {
+                "date": "2026-11-17",
+                "minutes": 50,
+                "topic": "EBS volume types"
+              }
+            },
+            {
+              "id": "st-se6",
+              "title": "Session 2026-11-19",
+              "values": {
+                "date": "2026-11-19",
+                "minutes": 30,
+                "topic": "Caching with ElastiCache"
+              }
+            },
+            {
+              "id": "st-se7",
+              "title": "Session 2026-11-24",
+              "values": {
+                "date": "2026-11-24",
+                "minutes": 60,
+                "topic": "S3 storage classes"
+              }
+            },
+            {
+              "id": "st-se8",
+              "title": "Session 2026-11-26",
+              "values": {
+                "date": "2026-11-26",
+                "minutes": 45,
+                "topic": "IAM policies"
+              }
+            }
+          ]
+        },
+        {
+          "id": "st-mocks",
+          "title": "Mock exams",
+          "fields": [
+            {
+              "label": "Date",
+              "type": "date"
+            },
+            {
+              "label": "Score",
+              "type": "number"
+            }
+          ],
+          "views": [
+            {
+              "kind": "list"
+            }
+          ],
+          "children": [
+            {
+              "id": "st-mock1",
+              "title": "Mock 1",
+              "values": {
+                "date": "2026-11-08",
+                "score": 640
+              }
+            },
+            {
+              "id": "st-mock2",
+              "title": "Mock 2",
+              "values": {
+                "date": "2026-11-22",
+                "score": 712
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

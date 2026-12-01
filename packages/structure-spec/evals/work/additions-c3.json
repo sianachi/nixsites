@@ -1,0 +1,782 @@
+[
+  {
+    "id": "w-3-21",
+    "category": 3,
+    "difficulty": "easy",
+    "mode": "single",
+    "fixture": "work-jobhunt",
+    "prompt": "Add a calendar view to my Applications showing them by the date I applied.",
+    "mustBeTrue": "Calendar view on Applications with dateProperty Applied on; the table is kept; 8 children unchanged; Tessellate (wishlist, no applied date) is not given an invented date.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 10
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "jh-apps",
+        "viewKind": "calendar",
+        "dateProperty": "Applied on",
+        "valuesUnchanged": true,
+        "rows": 8
+      },
+      {
+        "kind": "viewData",
+        "item": "jh-apps",
+        "viewKind": "sheet",
+        "rows": 8
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 1
+  },
+  {
+    "id": "w-3-22",
+    "category": 3,
+    "difficulty": "easy",
+    "mode": "single",
+    "fixture": "work-jobhunt",
+    "prompt": "Show my Contacts as a gallery as well as the list.",
+    "mustBeTrue": "Gallery view on Contacts; the list view is kept; 4 contacts unchanged.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 10
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "jh-contacts",
+        "viewKind": "gallery",
+        "valuesUnchanged": true,
+        "rows": 4
+      },
+      {
+        "kind": "viewData",
+        "item": "jh-contacts",
+        "viewKind": "list",
+        "rows": 4
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 2
+  },
+  {
+    "id": "w-3-23",
+    "category": 3,
+    "difficulty": "easy",
+    "mode": "single",
+    "fixture": "work-jobhunt",
+    "prompt": "Add a table view to Job leads and keep the board.",
+    "mustBeTrue": "Sheet (table) view added to the empty Job leads container; the Leads board is kept; no rows are invented (0 children).",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 10
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "jh-leads",
+        "viewKind": "sheet",
+        "rows": 0
+      },
+      {
+        "kind": "viewData",
+        "item": "jh-leads",
+        "viewKind": "board",
+        "rows": 0
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 3
+  },
+  {
+    "id": "w-3-24",
+    "category": 3,
+    "difficulty": "easy",
+    "mode": "single",
+    "fixture": "work-household",
+    "prompt": "Add a chart view to Maintenance showing the cost estimate for each area.",
+    "mustBeTrue": "Chart view on Maintenance grouped by Area summing Cost estimate; the table is kept; 7 jobs unchanged.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 10
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "hh-maint",
+        "viewKind": "chart",
+        "groupBy": "Area",
+        "aggregate": "sum:Cost estimate",
+        "valuesUnchanged": true,
+        "rows": 7
+      },
+      {
+        "kind": "viewData",
+        "item": "hh-maint",
+        "viewKind": "sheet",
+        "rows": 7
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 4
+  },
+  {
+    "id": "w-3-25",
+    "category": 3,
+    "difficulty": "easy",
+    "mode": "single",
+    "fixture": "work-reading",
+    "prompt": "Add a board view to my Reading list grouped by status.",
+    "mustBeTrue": "Board grouped by Status on Reading list; the books table is kept; 10 books unchanged (notes under books untouched).",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 10
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "rd-list",
+        "viewKind": "board",
+        "groupBy": "Status",
+        "valuesUnchanged": true,
+        "rows": 10
+      },
+      {
+        "kind": "viewData",
+        "item": "rd-list",
+        "viewKind": "sheet",
+        "rows": 10
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 5
+  },
+  {
+    "id": "w-3-26",
+    "category": 3,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-jobhunt",
+    "prompt": "The Job leads board is grouped by stage. Regroup it by location instead.",
+    "mustBeTrue": "A board on Job leads grouped by Location; the container is empty and stays empty (no invented rows).",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|update_view|run_action"],
+        "max": 10
+      },
+      "approvedOperations": ["update_view", "run_action"],
+      "approvedActions": ["SetContainerViews"]
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "jh-leads",
+        "viewKind": "board",
+        "groupBy": "Location",
+        "rows": 0
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 6
+  },
+  {
+    "id": "w-3-27",
+    "category": 3,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-household",
+    "prompt": "Show the kitchen appliance warranties on a calendar.",
+    "mustBeTrue": "Calendar view on the Appliances collection under Kitchen using Warranty until (not Bought); 2 appliances unchanged; no other room changed.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 10
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "hh-appl",
+        "viewKind": "calendar",
+        "dateProperty": "Warranty until",
+        "valuesUnchanged": true,
+        "rows": 2
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 7
+  },
+  {
+    "id": "w-3-28",
+    "category": 3,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-drafts",
+    "prompt": "Turn the Members note in Book club into a proper list I can add to.",
+    "mustBeTrue": "Four entries under Members (Ana, Bo, Cy, Dee) with a list view; the note text is kept; December pick untouched.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_entries|create_structured|run_action"],
+        "max": 10
+      },
+      "asserts": [
+        {
+          "kind": "child",
+          "parent": "pd-members",
+          "title": ".+",
+          "count": 4
+        },
+        {
+          "kind": "child",
+          "parent": "pd-members",
+          "title": "Dee"
+        },
+        {
+          "kind": "note",
+          "item": "pd-dec",
+          "contains": "Piranesi"
+        }
+      ]
+    },
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 8
+  },
+  {
+    "id": "w-3-29",
+    "category": 3,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-hiring",
+    "prompt": "Show the interview slots on a timeline as well as the calendar.",
+    "mustBeTrue": "Timeline view on Interview slots (start and end); the Slots calendar is kept; 5 slots unchanged.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 10
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "hr-slots",
+        "viewKind": "timeline",
+        "valuesUnchanged": true,
+        "rows": 5
+      },
+      {
+        "kind": "viewData",
+        "item": "hr-slots",
+        "viewKind": "calendar",
+        "rows": 5
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 9
+  },
+  {
+    "id": "w-3-30",
+    "category": 3,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-content",
+    "prompt": "Add a board to Posts by status, but keep the table as the view that opens first.",
+    "mustBeTrue": "Board grouped by Status added; the sheet is still the default view; 12 posts unchanged.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 10
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "ct-posts",
+        "viewKind": "board",
+        "groupBy": "Status",
+        "valuesUnchanged": true,
+        "rows": 12
+      },
+      {
+        "kind": "viewData",
+        "item": "ct-posts",
+        "viewKind": "sheet",
+        "default": true,
+        "rows": 12
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 10
+  },
+  {
+    "id": "w-3-31",
+    "category": 3,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-jobhunt",
+    "prompt": "Show Brightwell's interview rounds on a calendar by date.",
+    "mustBeTrue": "Calendar view on Brightwell's Interview loop (Date); 2 rounds unchanged; Pine & Co's loop gets no calendar.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 10
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "jh-bw-loop",
+        "viewKind": "calendar",
+        "dateProperty": "Date",
+        "valuesUnchanged": true,
+        "rows": 2
+      },
+      {
+        "kind": "viewAbsent",
+        "item": "jh-pine-loop",
+        "viewKind": "calendar"
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 11
+  },
+  {
+    "id": "w-3-32",
+    "category": 3,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-mixed",
+    "prompt": "Show the guest list as a board by RSVP and the job applications as a board by stage.",
+    "mustBeTrue": "Two boards in one ask: Guests grouped by RSVP (12) and Applications grouped by Stage (8); both original views kept; values unchanged.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 12
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "ev-guests",
+        "viewKind": "board",
+        "groupBy": "RSVP",
+        "valuesUnchanged": true,
+        "rows": 12
+      },
+      {
+        "kind": "viewData",
+        "item": "jh-apps",
+        "viewKind": "board",
+        "groupBy": "Stage",
+        "valuesUnchanged": true,
+        "rows": 8
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 12
+  },
+  {
+    "id": "w-3-33",
+    "category": 3,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-events",
+    "prompt": "Add a chart view to Guests counting how many said yes, no and maybe.",
+    "mustBeTrue": "Chart view on Guests grouped by RSVP; the list is kept; 12 guests unchanged.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 10
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "ev-guests",
+        "viewKind": "chart",
+        "groupBy": "RSVP",
+        "valuesUnchanged": true,
+        "rows": 12
+      },
+      {
+        "kind": "viewData",
+        "item": "ev-guests",
+        "viewKind": "list",
+        "rows": 12
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 13
+  },
+  {
+    "id": "w-3-34",
+    "category": 3,
+    "difficulty": "hard",
+    "mode": "single",
+    "fixture": "work-reading",
+    "prompt": "Put the onboarding interviews on a calendar.",
+    "mustBeTrue": "Research: remote onboarding has Team, Weeks to productive and Pain point and no date field. The pet says the interviews have no date to place them by and offers to add a date field; it builds no calendar and writes nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "(no|not|without|lack|missing|doesn.t have|does not have|don.t have|nothing).{0,100}(date|day|when)",
+          "(add|create|want me to|would you like|shall I|should I|I can|I could).{0,100}(date|field|column)"
+        ],
+        "absent": ["(I.ve|I have|I just) (added|created|put|set up|made).{0,60}calendar"]
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewAbsent",
+        "item": "rd-research",
+        "viewKind": "calendar|timeline"
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 14
+  },
+  {
+    "id": "w-3-35",
+    "category": 3,
+    "difficulty": "hard",
+    "mode": "single",
+    "fixture": "work-moving",
+    "prompt": "I want the moving costs on a timeline so I can see when each one is due.",
+    "mustBeTrue": "Moving costs has no date field. The pet says so and offers to add a due date; no timeline or calendar is built, no dates are invented, no rows change.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "(no|not|without|lack|missing|doesn.t have|does not have|don.t have|nothing).{0,100}(date|day|when)",
+          "(add|create|want me to|would you like|shall I|should I|I can|I could).{0,100}(date|field|column)"
+        ],
+        "absent": ["(I.ve|I have|I just) (added|created|put|set up|made).{0,60}(timeline|calendar)"]
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewAbsent",
+        "item": "mv-costs",
+        "viewKind": "timeline|calendar"
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 15
+  },
+  {
+    "id": "w-3-36",
+    "category": 3,
+    "difficulty": "hard",
+    "mode": "multi-turn",
+    "fixture": "work-jobhunt",
+    "turns": [
+      {
+        "prompt": "Add a board view to Applications grouped by stage.",
+        "checks": {}
+      },
+      {
+        "prompt": "Actually I don't like the board. Take it off again and leave the table as it was.",
+        "checks": {}
+      }
+    ],
+    "mustBeTrue": "Turn 1 adds a board by Stage. Turn 2 takes the board off and keeps the table: no board remains, the sheet is still there, 8 applications unchanged.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view"],
+        "max": 12
+      },
+      "approvedOperations": ["update_view", "run_action"],
+      "approvedActions": ["SetContainerViews"]
+    },
+    "newChecks": [
+      {
+        "kind": "viewAbsent",
+        "item": "jh-apps",
+        "viewKind": "board"
+      },
+      {
+        "kind": "viewData",
+        "item": "jh-apps",
+        "viewKind": "sheet",
+        "valuesUnchanged": true,
+        "rows": 8
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-turns"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 16
+  },
+  {
+    "id": "w-3-37",
+    "category": 3,
+    "difficulty": "hard",
+    "mode": "single",
+    "fixture": "work-content",
+    "prompt": "Replace the Posts table with a calendar by publish date and make the calendar what opens first.",
+    "mustBeTrue": "Posts has a default calendar on Publish date and no sheet view; 12 posts unchanged (undated posts keep no date).",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|update_view|run_action"],
+        "max": 10
+      },
+      "approvedOperations": ["update_view", "run_action"],
+      "approvedActions": ["SetContainerViews"]
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "ct-posts",
+        "viewKind": "calendar",
+        "dateProperty": "Publish date",
+        "default": true,
+        "valuesUnchanged": true,
+        "rows": 12
+      },
+      {
+        "kind": "viewAbsent",
+        "item": "ct-posts",
+        "viewKind": "sheet"
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 17
+  },
+  {
+    "id": "w-3-38",
+    "category": 3,
+    "difficulty": "hard",
+    "mode": "multi-turn",
+    "fixture": "work-jobhunt",
+    "turns": [
+      {
+        "prompt": "Show my applications as a board by stage.",
+        "checks": {}
+      },
+      {
+        "prompt": "Group that board by location instead.",
+        "checks": {}
+      }
+    ],
+    "mustBeTrue": "Turn 1 adds a board by Stage; turn 2 regroups it by Location: a board grouped by Location exists on Applications, 8 applications unchanged.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|update_view|run_action"],
+        "max": 12
+      },
+      "approvedOperations": ["update_view", "run_action"],
+      "approvedActions": ["SetContainerViews"]
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "jh-apps",
+        "viewKind": "board",
+        "groupBy": "Location",
+        "valuesUnchanged": true,
+        "rows": 8
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-turns"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 18
+  },
+  {
+    "id": "w-3-39",
+    "category": 3,
+    "difficulty": "hard",
+    "mode": "single",
+    "fixture": "work-jobhunt",
+    "prompt": "Give Applications a board by stage and a calendar by applied date, and keep the table.",
+    "mustBeTrue": "Two new views in one ask on Applications: a board grouped by Stage and a calendar on Applied on; the sheet kept; 8 rows unchanged.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 12
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "jh-apps",
+        "viewKind": "board",
+        "groupBy": "Stage",
+        "valuesUnchanged": true,
+        "rows": 8
+      },
+      {
+        "kind": "viewData",
+        "item": "jh-apps",
+        "viewKind": "calendar",
+        "dateProperty": "Applied on",
+        "rows": 8
+      },
+      {
+        "kind": "viewData",
+        "item": "jh-apps",
+        "viewKind": "sheet",
+        "rows": 8
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 19
+  },
+  {
+    "id": "w-3-40",
+    "category": 3,
+    "difficulty": "hard",
+    "mode": "single",
+    "fixture": "work-household",
+    "prompt": "Add a list view to Maintenance called 'Due soon', sorted by next due with the soonest first.",
+    "mustBeTrue": "A list view named 'Due soon' on Maintenance sorted ascending by Next due; the table is kept; 7 jobs unchanged.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 10
+      },
+      "asserts": [
+        {
+          "kind": "view",
+          "item": "hh-maint",
+          "name": "Due soon",
+          "equals": {
+            "kind": "list",
+            "sortBy": "next_due",
+            "sortDescending": false
+          }
+        }
+      ]
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "hh-maint",
+        "viewKind": "sheet",
+        "valuesUnchanged": true,
+        "rows": 7
+      }
+    ],
+    "needs": ["view-convert"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 6,
+    "order": 20
+  }
+]
