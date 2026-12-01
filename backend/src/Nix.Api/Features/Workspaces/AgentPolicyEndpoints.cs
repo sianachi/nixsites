@@ -13,7 +13,8 @@ namespace Nix.Features.Workspaces;
 /// <param name="AgentsMayApprove">Whether they may approve or revoke file versions.</param>
 /// <param name="AgentsMayCreatePublicLinks">Whether they may create public links.</param>
 /// <param name="AgentsAddressPets">Whether a token with the agents scope may address the owner's pets: <c>off</c>, <c>ask</c> or <c>on</c>.</param>
-internal sealed record SetAgentPolicyRequest(bool? AgentsMayApprove, bool? AgentsMayCreatePublicLinks, string? AgentsAddressPets = null);
+/// <param name="PetsReadWeb">Whether pets may search the web and read pages in chats and threads: <c>off</c>, <c>ask</c> (each query or page shown on a card first) or <c>on</c>.</param>
+internal sealed record SetAgentPolicyRequest(bool? AgentsMayApprove, bool? AgentsMayCreatePublicLinks, string? AgentsAddressPets = null, string? PetsReadWeb = null);
 
 /// <summary>
 /// [SEC] The workspace agent policy. Only an owner on an interactive session may change it, so no
@@ -57,8 +58,14 @@ internal static class AgentPolicyEndpoints
                 context, 422, "workspaces.invalid_agent_policy", "Invalid agent policy", "Agents may address pets: off, ask or on."));
         }
 
+        if (request.PetsReadWeb is not (null or "off" or "ask" or "on"))
+        {
+            return TypedResults.Problem(ApiProblem.Create(
+                context, 422, "workspaces.invalid_agent_policy", "Invalid agent policy", "Pets may read the web: off, ask or on."));
+        }
+
         var id = WorkspaceId.From(workspaceId);
-        if (!await store.SetAgentPolicyAsync(id, request.AgentsMayApprove, request.AgentsMayCreatePublicLinks, request.AgentsAddressPets, context.RequestAborted)
+        if (!await store.SetAgentPolicyAsync(id, request.AgentsMayApprove, request.AgentsMayCreatePublicLinks, request.AgentsAddressPets, context.RequestAborted, request.PetsReadWeb)
             .ConfigureAwait(false)
             || await store.FindForResponseAsync(id, context.RequestAborted).ConfigureAwait(false) is not { } updated)
         {

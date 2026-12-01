@@ -207,7 +207,7 @@ internal static class WorkspaceEndpoints
         row.CanRename, row.CanManageMembers, row.CanLeave, row.CanUseDailyNotes,
         row.PendingInvitationId, row.LifecycleState, row.ArchivedAt, row.MembershipLocked, row.Collaboration,
         row.AgentsMayApprove, row.AgentsMayCreatePublicLinks, row.AgentsAddressPets, row.PasswordProtected, row.UnlockedUntil,
-        row.StorageUsedBytes);
+        row.StorageUsedBytes, row.PetsReadWeb);
 
     internal static Microsoft.AspNetCore.Mvc.ProblemDetails Problem(HttpContext context, NixError error)
     {

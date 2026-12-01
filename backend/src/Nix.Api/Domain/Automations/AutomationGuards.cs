@@ -15,6 +15,9 @@ public static class AutomationGuards
     /// <summary>A rule runs at most this many times per rolling hour; later ones are throttled.</summary>
     public const int PerRuleHourly = 200;
 
+    /// <summary>The disabled reason of a pet routine saved as a draft by a pet or token.</summary>
+    public const string ProposedReason = "proposed";
+
     /// <summary>Only a schedule routine may auto-apply a pet effect; an event-started run always waits for the owner.</summary>
     public static bool MayAutoApplyPetEffect(string triggerType) => triggerType == "schedule";
 

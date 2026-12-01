@@ -97,6 +97,13 @@ public static class AccessTokenScopePolicy
             return Requirement.InteractiveOnly;
         }
 
+        // A group chat names the person's own pets; only the app creates or changes one.
+        if (value.StartsWith("/api/v1/workspaces/", StringComparison.OrdinalIgnoreCase) && value.EndsWith("/group-chats", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("/api/v1/items/", StringComparison.OrdinalIgnoreCase) && value.EndsWith("/group-chat", StringComparison.OrdinalIgnoreCase))
+        {
+            return Requirement.InteractiveOnly;
+        }
+
         // Task work can contain private excerpts, and decisions can spend the owner's authority.
         // Registered peers use their own task-grant boundary.
         if ((value.StartsWith("/api/v1/items/", StringComparison.OrdinalIgnoreCase)
@@ -133,6 +140,24 @@ public static class AccessTokenScopePolicy
                 || path.StartsWithSegments("/api/v1/me/workspace-arrangement", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWithSegments("/api/v1/me/ui-settings", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWithSegments("/api/v1/me/push-subscriptions", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Requirement.InteractiveOnly;
+        }
+
+        // Skills are instructions a pet follows; a token (a pet's or an automation's) never installs, changes or enables them.
+        if (!IsRead(method)
+            && (path.StartsWithSegments("/api/v1/me/skills", StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("/api/v1/workspaces/", StringComparison.OrdinalIgnoreCase) && value.Contains("/skills", StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("/api/v1/items/", StringComparison.OrdinalIgnoreCase) && value.EndsWith("/skills", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Requirement.InteractiveOnly;
+        }
+
+        // Snoozing hides a person's notification; only the person does that, never a token.
+        if (!IsRead(method)
+            && path.Value is { } snoozePath
+            && snoozePath.StartsWith("/api/v1/me/notifications/", StringComparison.OrdinalIgnoreCase)
+            && snoozePath.TrimEnd('/').EndsWith("/snooze", StringComparison.OrdinalIgnoreCase))
         {
             return Requirement.InteractiveOnly;
         }
@@ -200,6 +225,15 @@ public static class AccessTokenScopePolicy
         // workspaces prefix, one id segment, then "query" or "query/aggregate" - so nothing later
         // nested under either path inherits it.
         if (HttpMethods.IsPost(method) && IsWorkspaceQueryPath(value))
+        {
+            return Requirement.Read;
+        }
+
+        // A pet reading the web through Core is a read sent as a POST (the address or query is the body). The
+        // handler refuses any credential that is neither a signed-in session nor a pet's own turn token, so a
+        // personal access token of any scope gets nothing from these two routes.
+        if (HttpMethods.IsPost(method) && value.StartsWith("/api/v1/workspaces/", StringComparison.OrdinalIgnoreCase)
+            && (value.EndsWith("/pets/web/read", StringComparison.OrdinalIgnoreCase) || value.EndsWith("/pets/web/search", StringComparison.OrdinalIgnoreCase)))
         {
             return Requirement.Read;
         }

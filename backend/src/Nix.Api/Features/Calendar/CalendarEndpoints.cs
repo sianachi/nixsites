@@ -92,7 +92,8 @@ internal static class CalendarEndpoints
             .WithDescription(
                 "Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, "
                 + "between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday "
-                + "to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00) in the "
+                + "to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00), "
+                + "leaving out the daily 'breaks' (up to 5 comma-separated HH:mm-HH:mm windows, such as lunch '12:30-13:15'), in the "
                 + "caller's own time zone from their preferences (UTC when unset). Built on the "
                 + "workspace calendar read, so the same permission and lock rules and entry ceiling "
                 + "apply; 'entriesTruncated' says when busy time may be missing. Only timed entries "

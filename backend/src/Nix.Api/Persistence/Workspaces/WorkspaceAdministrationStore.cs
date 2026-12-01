@@ -32,7 +32,8 @@ public sealed record WorkspaceSnapshot(
     long StorageUsedBytes,
     string AgentsAddressPets = "off",
     bool PasswordProtected = false,
-    DateTimeOffset? UnlockedUntil = null)
+    DateTimeOffset? UnlockedUntil = null,
+    string PetsReadWeb = "off")
 {
     /// <summary>Gets whether a workspace password closes this workspace to the calling credential.</summary>
     public bool Closed => PasswordProtected && UnlockedUntil is null;
@@ -379,7 +380,8 @@ public sealed partial class WorkspaceAdministrationStore(
         bool? agentsMayApprove,
         bool? agentsMayCreatePublicLinks,
         string? agentsAddressPets,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? petsReadWeb = null)
     {
         var context = Session;
         var result = await _sql.ScalarAsync<Guid>(
@@ -391,6 +393,7 @@ public sealed partial class WorkspaceAdministrationStore(
                 NixParameter.Boolean("agents_may_approve", agentsMayApprove),
                 NixParameter.Boolean("agents_may_create_public_links", agentsMayCreatePublicLinks),
                 Text("agents_address_pets", agentsAddressPets),
+                Text("pets_read_web", petsReadWeb),
             ],
             cancellationToken).ConfigureAwait(false);
         return result is not null;
@@ -402,6 +405,16 @@ public sealed partial class WorkspaceAdministrationStore(
         var context = Session;
         return await _sql.ScalarRefAsync<string>(
             WorkspaceAdministrationSql.ReadAgentsAddressPets,
+            [Uuid("tenant_id", context.TenantId.Value), Uuid("workspace_id", workspaceId.Value)],
+            cancellationToken).ConfigureAwait(false) ?? "off";
+    }
+
+    /// <summary>The workspace's switch for pets reading the web: <c>off</c>, <c>ask</c> or <c>on</c>. <c>off</c> when the workspace is not visible.</summary>
+    public async ValueTask<string> ReadPetsReadWebAsync(WorkspaceId workspaceId, CancellationToken cancellationToken)
+    {
+        var context = Session;
+        return await _sql.ScalarRefAsync<string>(
+            WorkspaceAdministrationSql.ReadPetsReadWeb,
             [Uuid("tenant_id", context.TenantId.Value), Uuid("workspace_id", workspaceId.Value)],
             cancellationToken).ConfigureAwait(false) ?? "off";
     }
@@ -1018,7 +1031,7 @@ public sealed partial class WorkspaceAdministrationStore(
             reader.GetBoolean(9), reader.IsDBNull(10) ? null : reader.GetGuid(10),
             reader.GetString(11), reader.IsDBNull(12) ? null : reader.GetFieldValue<DateTimeOffset>(12),
             reader.GetBoolean(13), reader.GetBoolean(14), reader.GetBoolean(15), reader.GetBoolean(16),
-            reader.GetInt64(17), reader.GetString(18));
+            reader.GetInt64(17), reader.GetString(18), PetsReadWeb: reader.GetString(19));
     }
 
     private readonly record struct DailyNoteContextRow(

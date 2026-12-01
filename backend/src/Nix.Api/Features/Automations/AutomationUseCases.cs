@@ -5,6 +5,7 @@ using Nix.Abstractions.Automations;
 using Nix.Abstractions.Scheduling;
 using Nix.Domain.Automations;
 using Nix.Domain.Items;
+using Nix.Domain.Notifications;
 using Nix.Domain.Primitives;
 using Nix.Domain.Scheduling;
 using Nix.Domain.Tenancy;
@@ -245,7 +246,8 @@ public sealed class ListAutomationsHandler(AutomationRuleSupport support, IPermi
 }
 
 /// <summary>Creates a rule owned by the caller in a workspace they can write.</summary>
-public sealed class CreateAutomationHandler(AutomationRuleSupport support, IPermissionResolver permissions, IItemTree tree, TimeProvider clock)
+public sealed class CreateAutomationHandler(
+    AutomationRuleSupport support, IPermissionResolver permissions, IItemTree tree, TimeProvider clock, INotificationWriter notifications)
     : ICommandHandler<CreateAutomation, AutomationRuleResponse>
 {
     /// <inheritdoc />
@@ -264,7 +266,10 @@ public sealed class CreateAutomationHandler(AutomationRuleSupport support, IPerm
             return Result.Failure<AutomationRuleResponse>(validated.Error);
         }
 
-        if (!command.VerifiedBrowserOwner && validated.Value.Actions.Any(action => action is StartPetRunAction))
+        // [SEC] Anyone but the owner in a verified browser (a token, a pet) may only propose: a pet routine is
+        // saved as a disabled draft, and only the owner turns it on (see UpdateAutomationHandler).
+        var proposed = !command.VerifiedBrowserOwner && validated.Value.Actions.Any(action => action is StartPetRunAction);
+        if (proposed && validated.Value.Enabled)
         {
             return Result.Failure<AutomationRuleResponse>(AutomationErrors.PetRoutineOwnerRequired);
         }
@@ -285,10 +290,18 @@ public sealed class CreateAutomationHandler(AutomationRuleSupport support, IPerm
 
         var definition = await support.AnchorAsync(validated.Value, cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
-        var row = AutomationRuleSupport.ToRow(definition, Guid.CreateVersion7(), context, command.WorkspaceId, 1, 0, null, now, now);
+        var row = AutomationRuleSupport.ToRow(definition, Guid.CreateVersion7(), context, command.WorkspaceId, 1, 0,
+            proposed ? AutomationGuards.ProposedReason : null, now, now);
         if (await support.Rules.InsertAsync(row, cancellationToken).ConfigureAwait(false) == AutomationRuleWrite.OutOfBounds)
         {
             return Result.Failure<AutomationRuleResponse>(AutomationErrors.TooLarge);
+        }
+
+        if (proposed)
+        {
+            await notifications.CreateAsync(context.PrincipalId, NotificationKind.Automation, "Pet proposed a routine",
+                "A draft is waiting in the scope item's Scheduled routines. Check what it may do, then turn it on.", row.ScopeItemId, command.WorkspaceId,
+                $"automation-proposed:{row.Id:D}", cancellationToken).ConfigureAwait(false);
         }
 
         await support.ReplanAsync(row, cancellationToken).ConfigureAwait(false);
@@ -338,7 +351,9 @@ public sealed class UpdateAutomationHandler(AutomationRuleSupport support, IPerm
             return Result.Failure<AutomationRuleResponse>(validated.Error);
         }
 
-        if (!command.VerifiedBrowserOwner && validated.Value.Actions.Any(action => action is StartPetRunAction))
+        // [SEC] Only the owner in a verified browser may leave a pet routine turned on (enabling it, or
+        // editing an enabled one); anyone else may still edit a draft or turn a routine off.
+        if (!command.VerifiedBrowserOwner && validated.Value.Enabled && validated.Value.Actions.Any(action => action is StartPetRunAction))
         {
             return Result.Failure<AutomationRuleResponse>(AutomationErrors.PetRoutineOwnerRequired);
         }
@@ -457,7 +472,8 @@ public sealed class RunAutomationHandler(AutomationRuleSupport support, Automati
 /// <param name="Depth">The causation depth the rule fired at.</param>
 /// <param name="RunId">The pet run.</param>
 /// <param name="ItemId">The item the run was about.</param>
-public sealed record RunPetFollowUps(Guid RuleId, long Revision, int Depth, Guid RunId, Guid ItemId) : ICommand<bool>;
+/// <param name="Outcome">The run's closing text and applied-write count, for the notify placeholders.</param>
+public sealed record RunPetFollowUps(Guid RuleId, long Revision, int Depth, Guid RunId, Guid ItemId, PetRunOutcome? Outcome = null) : ICommand<bool>;
 
 /// <summary>Runs those follow-ups once per pet run (the run's id is the dedupe key) as a run with its own origin.</summary>
 public sealed class RunPetFollowUpsHandler(AutomationExecutor executor) : ICommandHandler<RunPetFollowUps, bool>
@@ -468,7 +484,7 @@ public sealed class RunPetFollowUpsHandler(AutomationExecutor executor) : IComma
         ArgumentNullException.ThrowIfNull(command);
         var key = new AutomationKey(AutomationKeyKind.Manual, Guid.Empty, null, command.ItemId, null, command.Depth);
         var result = await executor.ExecuteAsync(
-            new AutomationExecution(command.RuleId, AutomationOrigin.PetRun, $"pet-run:{command.RunId:N}", command.ItemId, command.Depth, key, command.Revision),
+            new AutomationExecution(command.RuleId, AutomationOrigin.PetRun, $"pet-run:{command.RunId:N}", command.ItemId, command.Depth, key, command.Revision, command.Outcome),
             cancellationToken).ConfigureAwait(false);
         return Result.Success(result.RunId is not null);
     }

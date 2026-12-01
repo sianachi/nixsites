@@ -44,6 +44,7 @@ public sealed class ViewDefinitionTests
     [InlineData(ViewKind.Checklist, "checklist")]
     [InlineData(ViewKind.Matrix, "matrix")]
     [InlineData(ViewKind.Outline, "outline")]
+    [InlineData(ViewKind.Properties, "properties")]
     [InlineData(ViewKind.Chat, "chat")]
     [InlineData(ViewKind.Custom, "custom")]
     public void A_kind_is_stored_under_the_name_the_contract_publishes(ViewKind kind, string name)

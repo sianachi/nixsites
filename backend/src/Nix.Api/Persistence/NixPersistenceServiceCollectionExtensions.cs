@@ -201,6 +201,38 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddSingleton<Nix.Persistence.Embeddings.ChunkEmbedder>();
         services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(
             provider => provider.GetRequiredService<Nix.Persistence.Embeddings.ChunkEmbedder>());
+        // One bounded copy of a stored object into a local file: the file indexer and the file text read share it.
+        services.AddSingleton<Nix.Persistence.Embeddings.FileObjectCopy>(provider =>
+        {
+            var options = provider.GetRequiredService<Nix.Persistence.ObjectStorage.ObjectStorageOptions>();
+            var signer = provider.GetRequiredService<Nix.Persistence.ObjectStorage.S3CapabilitySigner>();
+            var transfer = new Nix.Workers.Transfer.ObjectTransfer(
+                new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true }) { Timeout = TimeSpan.FromMinutes(2) },
+                [options.Endpoint?.ToString() ?? string.Empty, options.PublicOrigin?.ToString() ?? string.Empty]);
+            return async (key, maxBytes, path, cancellationToken) =>
+            {
+                var download = await transfer.DownloadAsync(signer.Get(key).Url, maxBytes, cancellationToken).ConfigureAwait(false);
+                await using (download.ConfigureAwait(false))
+                {
+                    var file = File.Create(path);
+                    await using (file.ConfigureAwait(false))
+                    {
+                        await download.Body.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            };
+        });
+        services.AddScoped<Nix.Features.Files.FileTextReader>();
+        services.AddSingleton<Nix.Persistence.Embeddings.FileChunker>(provider =>
+            new Nix.Persistence.Embeddings.FileChunker(
+                provider.GetRequiredService<Npgsql.NpgsqlDataSource>(),
+                !provider.GetRequiredService<Nix.Persistence.ObjectStorage.S3CapabilitySigner>().IsConfigured
+                    ? null
+                    : provider.GetRequiredService<Nix.Persistence.Embeddings.FileObjectCopy>(),
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetService<ILogger<Nix.Persistence.Embeddings.FileChunker>>()));
+        services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(
+            provider => provider.GetRequiredService<Nix.Persistence.Embeddings.FileChunker>());
 
         // Scoped, like everything else here: a store reads the scope's tenant and shares the
         // context's transaction, so it belongs to one unit of work and one tenant.
@@ -304,6 +336,7 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<IQueryHandler<GetNotifications, NotificationsPageResponse>, GetNotificationsHandler>();
         services.AddScoped<IQueryHandler<WatchNotifications, NotificationsPageResponse>, WatchNotificationsHandler>();
         services.AddScoped<ICommandHandler<MarkNotificationRead, NotificationReadResponse>, MarkNotificationReadHandler>();
+        services.AddScoped<ICommandHandler<SnoozeNotification, NotificationReadResponse>, SnoozeNotificationHandler>();
         services.AddScoped<ICommandHandler<MarkAllNotificationsRead, NotificationReadResponse>, MarkAllNotificationsReadHandler>();
         services.AddScoped<IPushSubscriptionStore, PushSubscriptionStore>();
         services.AddScoped<ICommandHandler<AddPushSubscription, PushSubscriptionDto>, AddPushSubscriptionHandler>();
@@ -406,6 +439,14 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<INoteComments, Nix.Persistence.Comments.NoteCommentStore>();
         services.AddScoped<Nix.Abstractions.Scheduling.ITriggerSource, Nix.Features.Comments.CommentNoticeSource>();
         services.AddScoped<Nix.Abstractions.Scheduling.ITriggerSource, Nix.Features.Messages.MessageNoticeSource>();
+        services.AddScoped<Nix.Features.Skills.PetSkillService>();
+        services.AddScoped<Nix.Features.Skills.SkillContext>();
+        services.AddScoped<Nix.Features.Links.LinkHandler>();
+        services.AddScoped<ICommandHandler<Nix.Features.Links.CreateLink, Item>>(sp => sp.GetRequiredService<Nix.Features.Links.LinkHandler>());
+        services.AddScoped<Nix.Features.GroupChats.GroupChatHandler>();
+        services.AddScoped<ICommandHandler<Nix.Features.GroupChats.CreateGroupChat, Item>>(sp => sp.GetRequiredService<Nix.Features.GroupChats.GroupChatHandler>());
+        services.AddScoped<ICommandHandler<Nix.Features.GroupChats.UpdateGroupChat, Item>>(sp => sp.GetRequiredService<Nix.Features.GroupChats.GroupChatHandler>());
+        services.AddScoped<IQueryHandler<Nix.Features.Links.ResolveLink, Result<Nix.Features.Links.LinkResolution>>>(sp => sp.GetRequiredService<Nix.Features.Links.LinkHandler>());
         services.AddScoped<Nix.Features.Messages.MessageHandler>();
         services.AddScoped<ICommandHandler<Nix.Features.Messages.PostMessage, Nix.Features.Messages.PostedMessage>>(sp => sp.GetRequiredService<Nix.Features.Messages.MessageHandler>());
         services.AddScoped<IQueryHandler<Nix.Features.Messages.GetMessageDirectory, Result<Nix.Features.Messages.MessageDirectoryResponse>>>(sp => sp.GetRequiredService<Nix.Features.Messages.MessageHandler>());

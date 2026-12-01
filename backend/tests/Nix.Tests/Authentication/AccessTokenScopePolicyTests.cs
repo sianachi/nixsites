@@ -146,6 +146,23 @@ public sealed class AccessTokenScopePolicyTests
         ["GetBookmarks"] = Requirement.Read,
         ["ListComments"] = Requirement.Read,
         ["PostMessage"] = Requirement.Write,
+        ["CreateLink"] = Requirement.Write,
+        ["CreateGroupChat"] = Requirement.InteractiveOnly,
+        ["UpdateGroupChat"] = Requirement.InteractiveOnly,
+        ["ResolveLink"] = Requirement.Read,
+        ["ListWorkspaceSkills"] = Requirement.Read,
+        ["GetWorkspaceSkill"] = Requirement.Read,
+        ["ListMySkills"] = Requirement.Read,
+        ["GetMySkill"] = Requirement.Read,
+        ["ListItemSkills"] = Requirement.Read,
+        ["CreateWorkspaceSkill"] = Requirement.InteractiveOnly,
+        ["UpdateWorkspaceSkill"] = Requirement.InteractiveOnly,
+        ["DeleteWorkspaceSkill"] = Requirement.InteractiveOnly,
+        ["CopySkillToWorkspace"] = Requirement.InteractiveOnly,
+        ["CreateMySkill"] = Requirement.InteractiveOnly,
+        ["UpdateMySkill"] = Requirement.InteractiveOnly,
+        ["DeleteMySkill"] = Requirement.InteractiveOnly,
+        ["SetItemSkills"] = Requirement.InteractiveOnly,
         ["GetMessageDirectory"] = Requirement.Read,
         ["GetMessageInbox"] = Requirement.Read,
         ["MarkMessagesRead"] = Requirement.Write,
@@ -174,6 +191,8 @@ public sealed class AccessTokenScopePolicyTests
         ["GetWorkspaceCalendar"] = Requirement.Read,
         ["GetWorkspaceFreeSlots"] = Requirement.Read,
         ["GetMyCalendar"] = Requirement.Read,
+        ["PetWebRead"] = Requirement.Read,
+        ["PetWebSearch"] = Requirement.Read,
         ["GetWorkspaceGraph"] = Requirement.Read,
         ["ListItems"] = Requirement.Read,
         ["ListTrash"] = Requirement.Read,
@@ -248,6 +267,7 @@ public sealed class AccessTokenScopePolicyTests
         ["ListNotifications"] = Requirement.Read,
         ["MarkNotificationRead"] = Requirement.Write,
         ["MarkAllNotificationsRead"] = Requirement.Write,
+        ["SnoozeNotification"] = Requirement.InteractiveOnly,
         ["WatchNotifications"] = Requirement.Read,
         ["AddPushSubscription"] = Requirement.InteractiveOnly,
         ["RemovePushSubscription"] = Requirement.InteractiveOnly,
@@ -444,6 +464,8 @@ public sealed class AccessTokenScopePolicyTests
     [InlineData("PUT", "/api/v1/me/preferences/")]
     [InlineData("POST", "/api/v1/me/push-subscriptions/")]
     [InlineData("DELETE", "/api/v1/me/push-subscriptions//")]
+    [InlineData("POST", "/api/v1/me/notifications/11111111-1111-4111-8111-111111111111/snooze")]
+    [InlineData("POST", "/api/v1/me/notifications/11111111-1111-4111-8111-111111111111/snooze/")]
     [InlineData("GET", "/api/v1/tenant/settings")]
     [InlineData("GET", "/api/v1/tenant/settings/")]
     [InlineData("PUT", "/api/v1/tenant/settings")]

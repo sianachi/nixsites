@@ -32,7 +32,11 @@ public sealed record AutomationExecution(
     Guid? ItemId,
     int Depth,
     AutomationKey Key,
-    long Revision = 0);
+    long Revision = 0,
+    PetRunOutcome? PetOutcome = null);
+
+/// <summary>What a finished pet run left: its closing text and how many writes it applied.</summary>
+public sealed record PetRunOutcome(string Summary, int Changes);
 
 /// <summary>What running (or dry-running) a rule decided.</summary>
 /// <param name="Outcome">The trigger outcome to record.</param>
@@ -110,6 +114,9 @@ public sealed class AutomationExecutor(
     public async Task<AutomationExecutionResult> ExecuteAsync(AutomationExecution execution, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(execution);
+        // The rule row lock, held to the end of the fire's transaction: the hourly and pet-daily counts, the
+        // run insert and the failure count of two dispatchers firing one rule happen one after the other.
+        _ = await rules.GetForUpdateAsync(execution.RuleId, cancellationToken).ConfigureAwait(false);
         var evaluation = await EvaluateAsync(execution, preview: false, cancellationToken).ConfigureAwait(false);
         if (evaluation.Rule is null)
         {
@@ -308,8 +315,9 @@ public sealed class AutomationExecutor(
         // sources. A manual run is refused; a dry run writes nothing, so it may render one.
         var petRule = actions.Any(action => action is StartPetRunAction);
         var eventPet = petRule && trigger is not ScheduleTrigger;
+        // A manual run ("run now") is the owner's own call on an enabled schedule routine; the daily cap still applies.
         if (petRule && !preview
-            && !(execution.Origin is AutomationOrigin.Schedule or AutomationOrigin.PetRun || (eventPet && execution.Origin is AutomationOrigin.Date or AutomationOrigin.Property)))
+            && !(execution.Origin is AutomationOrigin.Schedule or AutomationOrigin.PetRun || (trigger is ScheduleTrigger && execution.Origin == AutomationOrigin.Manual) || (eventPet && execution.Origin is AutomationOrigin.Date or AutomationOrigin.Property)))
         {
             return Evaluation.Skip(rule, null, "schedule_only");
         }
@@ -327,7 +335,7 @@ public sealed class AutomationExecutor(
         var now = clock.GetUtcNow();
         var zone = trigger is ScheduleTrigger schedule ? AutomationSchedule.EffectiveZone(schedule, ownerZone) : ownerZone;
         var context = new ExecutionContext(rule, trigger, conditions.IsDefault ? [] : conditions, afterPetRun ? actions.RemoveAt(0) : actions, null, null,
-            ownerZone, AutomationSchedule.LocalDate(now, zone));
+            ownerZone, AutomationSchedule.LocalDate(now, zone), afterPetRun ? execution.PetOutcome : null);
 
         if (!await permissions.CanReadWorkspaceAsync(rule.WorkspaceId, cancellationToken).ConfigureAwait(false))
         {
@@ -588,11 +596,17 @@ public sealed class AutomationExecutor(
             return ActionStep.Failed("notify.not_owner");
         }
 
+        if (notify.OnlyWhenChanged && context.PetOutcome is not { Changes: > 0 })
+        {
+            return ActionStep.Unchanged;
+        }
+
         await notifications.CreateAsync(
             context.Rule.OwnerPrincipalId,
             NotificationKind.Automation,
             RenderTitle(notify.Title, context, AutomationActionJson.MaximumNotifyTitle),
-            AutomationTitleTemplate.Render(notify.Body, context.LocalDate, context.ItemTitle, AutomationActionJson.MaximumNotifyBody),
+            AutomationTitleTemplate.Render(notify.Body, context.LocalDate, context.ItemTitle, AutomationActionJson.MaximumNotifyBody,
+                context.PetOutcome?.Summary, context.PetOutcome?.Changes),
             context.Item?.Id,
             context.Rule.WorkspaceId,
             $"automation:{runId:D}:{index.ToString(CultureInfo.InvariantCulture)}",
@@ -669,7 +683,8 @@ public sealed class AutomationExecutor(
 
     private static string RenderTitle(string template, ExecutionContext context, int maximum)
     {
-        var rendered = AutomationTitleTemplate.Render(template, context.LocalDate, context.ItemTitle, maximum);
+        var rendered = AutomationTitleTemplate.Render(template, context.LocalDate, context.ItemTitle, maximum,
+            context.PetOutcome?.Summary, context.PetOutcome?.Changes);
         if (!string.IsNullOrWhiteSpace(rendered))
         {
             return rendered;
@@ -722,7 +737,8 @@ public sealed class AutomationExecutor(
         Item? Item,
         string? ItemTitle,
         string OwnerZone,
-        DateOnly LocalDate);
+        DateOnly LocalDate,
+        PetRunOutcome? PetOutcome = null);
 
     private sealed record Evaluation(AutomationRule? Rule, ExecutionContext? Context, string? Reason)
     {

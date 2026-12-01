@@ -15,12 +15,13 @@ namespace Nix.Features.Items;
 /// <param name="Suggesting">The suggesting switch, or <see langword="null"/> to leave it.</param>
 /// <param name="ReviewStates">The file review-states switch, or <see langword="null"/> to leave it.</param>
 /// <param name="FullWidth">The full-width switch, or <see langword="null"/> to leave it.</param>
+/// <param name="HideChildren">The hide-children-in-the-tree switch, or <see langword="null"/> to leave it.</param>
 /// <remarks>
 /// Anybody who may edit the item may change its settings, like its protections: the switches shape
 /// how the item is used, not who may see it. Only the switches named are written, so two people
 /// changing different ones from the same stale read do not overwrite each other.
 /// </remarks>
-public sealed record SetItemSettings(ItemId ItemId, bool? Comments, bool? Suggesting, bool? ReviewStates, bool? FullWidth)
+public sealed record SetItemSettings(ItemId ItemId, bool? Comments, bool? Suggesting, bool? ReviewStates, bool? FullWidth, bool? HideChildren)
     : ICommand<Item>;
 
 /// <summary>Handles <see cref="SetItemSettings"/>.</summary>
@@ -40,14 +41,15 @@ public sealed class SetItemSettingsHandler(IItemTree tree, IVisibleItems visible
 
         var item = lookup.Value;
 
-        if (command.Comments is null && command.Suggesting is null && command.ReviewStates is null && command.FullWidth is null)
+        if (command.Comments is null && command.Suggesting is null && command.ReviewStates is null && command.FullWidth is null
+            && command.HideChildren is null)
         {
             return Result.Success(item);
         }
 
         await tree.SetSettingsAsync(
             command.ItemId,
-            ItemSettings.Patch(command.Comments, command.Suggesting, command.ReviewStates, command.FullWidth),
+            ItemSettings.Patch(command.Comments, command.Suggesting, command.ReviewStates, command.FullWidth, command.HideChildren),
             cancellationToken).ConfigureAwait(false);
 
         var updated = await tree.FindAsync(command.ItemId, cancellationToken).ConfigureAwait(false);
@@ -62,7 +64,9 @@ public sealed class SetItemSettingsHandler(IItemTree tree, IVisibleItems visible
 /// <param name="Suggesting">Whether the item's editor offers suggesting.</param>
 /// <param name="ReviewStates">Whether a file's versions carry review states.</param>
 /// <param name="FullWidth">Whether a note's body uses the full pane width.</param>
-internal sealed record SetItemSettingsRequest(bool? Comments, bool? Suggesting, bool? ReviewStates, bool? FullWidth);
+/// <param name="HideChildren">Whether the explorer tree leaves the item's children out, for everyone.</param>
+internal sealed record SetItemSettingsRequest(
+    bool? Comments, bool? Suggesting, bool? ReviewStates, bool? FullWidth, bool? HideChildren);
 
 /// <summary>Route handler for changing an item's settings.</summary>
 internal static class SetItemSettingsEndpoint
@@ -97,7 +101,7 @@ internal static class SetItemSettingsEndpoint
 
         var result = await dispatcher
             .SendAsync<SetItemSettings, Item>(
-                new SetItemSettings(ItemId.From(itemId), request.Comments, request.Suggesting, request.ReviewStates, request.FullWidth),
+                new SetItemSettings(ItemId.From(itemId), request.Comments, request.Suggesting, request.ReviewStates, request.FullWidth, request.HideChildren),
                 httpContext.RequestAborted)
             .ConfigureAwait(false);
 

@@ -9,7 +9,7 @@ namespace Nix.Authentication;
 /// </summary>
 public static class PetTurnPolicy
 {
-    // Mirrors HUMAN_ONLY in packages/api-client/src/operations.ts, in the same order. Keep the two
+    // Mirrors HUMAN_ONLY in packages/api-client/src/operations.ts, rule for rule. Keep the two
     // in step; the shared fixture packages/api-client/src/fixtures/human-only.json is replayed
     // against both (PetTurnPolicyTests), so a drift in either direction fails a test.
     private static readonly (Regex Pattern, bool AnyMethod)[] HumanOnly =
@@ -25,6 +25,7 @@ public static class PetTurnPolicy
         (Rule(@"^/api/v1/items/[^/]+/pet-peers(/|$)"), true),
         (Rule(@"^/api/v1/items/[^/]+/pet-turns/[^/]+/(approve|dismiss)$"), true),
         (Rule(@"^/api/v1/me/(preferences|ui-settings|workspace-arrangement)(/|$)"), false),
+        (Rule(@"^/api/v1/me/notifications/[^/]+/snooze$"), true),
         (Rule(@"^/api/v1/conversations/[^/]+/(turns|configure|sources|cancel)$"), false),
         (Rule(@"^/api/v1/workspaces/[^/]+/conversations(/|$)"), false),
         (Rule(@"^/api/v1/tenant/admins(/|$)"), true),
@@ -38,9 +39,20 @@ public static class PetTurnPolicy
         // A device's offline copy holds what a pet may not see; replay would skip the per-item checks.
         (Rule(@"^/api/v1/workspaces/[^/]+/sync(/|$)"), true),
         // An item lock password is typed by a person too; a leaked write token must not lock owners out.
-        (Rule(@"^/api/v1/items/[^/]+/(lock|unlock|protection|pet-protection)(/|$)"), true),
+        // Reading whether an item is locked stays open: the companion's lock check fails closed without it.
+        (Rule(@"^/api/v1/items/[^/]+/lock(/|$)"), false),
+        (Rule(@"^/api/v1/items/[^/]+/(unlock|protection|pet-protection)(/|$)"), true),
         // A calendar feed URL is a secret a person hands to their own calendar app, not to a pet.
         (Rule(@"^/api/v1/workspaces/[^/]+/calendar-feed$"), true),
+        // A link can point into a workspace the run may not cross; people make links, not assistants.
+        (Rule(@"^/api/v1/workspaces/[^/]+/links(/|$)"), true),
+        // A group chat names the person's own pets: people make and change them, a pet never does.
+        (Rule(@"^/api/v1/workspaces/[^/]+/group-chats$"), true),
+        (Rule(@"^/api/v1/items/[^/]+/group-chat$"), true),
+        // Skills are instructions a pet follows: people install and enable them, a pet never does (reads stay open).
+        (Rule(@"^/api/v1/me/skills(/|$)"), false),
+        (Rule(@"^/api/v1/workspaces/[^/]+/skills(/|$)"), false),
+        (Rule(@"^/api/v1/items/[^/]+/skills$"), false),
     ];
 
     /// <summary>Whether the executor's human-only list covers this request.</summary>

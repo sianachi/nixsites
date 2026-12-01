@@ -18,13 +18,15 @@ namespace Nix.Features.Calendar;
 /// <param name="DurationMinutes">How long the slot must be.</param>
 /// <param name="DayStart">The working day's start, as <c>HH:mm</c>.</param>
 /// <param name="DayEnd">The working day's end, as <c>HH:mm</c>.</param>
+/// <param name="Breaks">Daily breaks to keep free of slots, as comma-separated <c>HH:mm-HH:mm</c> windows (at most 5).</param>
 public sealed record FindFreeSlots(
     WorkspaceId WorkspaceId,
     string From,
     string To,
     int DurationMinutes,
     string DayStart,
-    string DayEnd) : IQuery<Result<FreeSlotResults>>;
+    string DayEnd,
+    string? Breaks = null) : IQuery<Result<FreeSlotResults>>;
 
 /// <summary>One free stretch, as RFC 9557 timestamps in the owner's zone (the form items store).</summary>
 public sealed record FreeSlot(string Start, string End);
@@ -69,7 +71,8 @@ public static class FreeSlotFinder
         TimeOnly dayStart,
         TimeOnly dayEnd,
         DateTimeZone zone,
-        Instant now)
+        Instant now,
+        IReadOnlyList<(TimeOnly Start, TimeOnly End)>? breaks = null)
     {
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(zone);
@@ -91,7 +94,13 @@ public static class FreeSlotFinder
             }
 
             windows.Add((At(zone, day, dayStart), At(zone, day, dayEnd)));
+            foreach (var pause in breaks ?? [])
+            {
+                busy.Add((At(zone, day, pause.Start), At(zone, day, pause.End)));
+            }
         }
+
+        busy.Sort((a, b) => a.Start.CompareTo(b.Start));
 
         var slots = new List<(Instant Start, Instant End)>();
         var notBefore = NextHalfHour(now, zone);
@@ -226,6 +235,11 @@ public sealed class FindFreeSlotsHandler(
             return Refuse("'dayStart' and 'dayEnd' must be HH:mm, with dayStart earlier.");
         }
 
+        if (ParseBreaks(query.Breaks) is not { } breaks)
+        {
+            return Refuse($"'breaks' must be at most {MaximumBreaks} comma-separated HH:mm-HH:mm windows, each start earlier than its end.");
+        }
+
         // shortcut: entries starting more than a day before 'from' are not read, so a long timed
         // entry that began earlier is missed; upgrade by matching on the end value in the calendar read.
         // One day either side: the calendar windows by the date written in the stored zone, the
@@ -259,13 +273,49 @@ public sealed class FindFreeSlotsHandler(
             dayStart,
             dayEnd,
             zone,
-            Instant.FromDateTimeOffset(clock.GetUtcNow()));
+            Instant.FromDateTimeOffset(clock.GetUtcNow()),
+            breaks);
 
         return Result.Success(new FreeSlotResults(
             zone.Id,
             query.DurationMinutes,
             [.. slots.Select(slot => new FreeSlot(FreeSlotFinder.Format(slot.Start, zone), FreeSlotFinder.Format(slot.End, zone)))],
             read.Value.EntriesTruncated));
+    }
+
+    /// <summary>The most daily breaks one search takes.</summary>
+    public const int MaximumBreaks = 5;
+
+    /// <summary>Reads <c>12:30-13:15,15:00-15:15</c>; null when malformed.</summary>
+    private static List<(TimeOnly Start, TimeOnly End)>? ParseBreaks(string? text)
+    {
+        var breaks = new List<(TimeOnly, TimeOnly)>();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return breaks;
+        }
+
+        var parts = text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length > MaximumBreaks)
+        {
+            return null;
+        }
+
+        foreach (var part in parts)
+        {
+            var bounds = part.Split('-', StringSplitOptions.TrimEntries);
+            if (bounds.Length != 2
+                || !TimeOnly.TryParseExact(bounds[0], "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)
+                || !TimeOnly.TryParseExact(bounds[1], "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var end)
+                || end <= start)
+            {
+                return null;
+            }
+
+            breaks.Add((start, end));
+        }
+
+        return breaks;
     }
 
     private static Result<FreeSlotResults> Refuse(string detail) =>
@@ -282,6 +332,7 @@ internal static class FindFreeSlotsEndpoint
         int? durationMinutes,
         string? dayStart,
         string? dayEnd,
+        string? breaks,
         HttpContext httpContext,
         [FromServices] NixDispatcher dispatcher)
     {
@@ -300,7 +351,8 @@ internal static class FindFreeSlotsEndpoint
                     to,
                     durationMinutes ?? 60,
                     dayStart ?? "09:00",
-                    dayEnd ?? "17:00"),
+                    dayEnd ?? "17:00",
+                    breaks),
                 httpContext.RequestAborted)
             .ConfigureAwait(false);
 

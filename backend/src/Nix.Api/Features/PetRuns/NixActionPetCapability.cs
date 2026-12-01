@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Mime;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http.Metadata;
 using Nix.Abstractions;
 using Nix.Abstractions.Automations;
 using Nix.Abstractions.PetRuns;
@@ -18,7 +19,7 @@ using Nix.Workers;
 namespace Nix.Features.PetRuns;
 
 /// <summary>Resolves named Nix actions in the current run scope and dispatches the verified preview.</summary>
-internal sealed class NixActionPetCapability(
+internal sealed partial class NixActionPetCapability(
     EndpointDataSource endpoints,
     IItemTree tree,
     IItemLocks locks,
@@ -41,13 +42,30 @@ internal sealed class NixActionPetCapability(
 
     internal const string TargetTextRequiredCode = "pet_runs.target_text_required";
 
-    public string Name => "nix.action";
+    internal const string CapabilityName = "nix.action";
+
+    public string Name => CapabilityName;
     public bool PlanRequestDispatch => true;
     public string Description => "Read or propose a named Nix API operation using operationId, path, query and body. "
         + "Read examples: GetItem, GetItemBody, SearchPassages, ListItems. Reviewed writes: "
         + string.Join(", ", PetCapabilities.FencedWrites) + ". "
         + """Append preserves existing note blocks without reading their text. Example: {"operationId":"AppendItemBody","path":{"itemId":"the target item UUID"},"body":{"markdown":"\n- [ ] New item\n"}}. """
+        + """Upsert one record: {"operationId":"UpsertRecord","path":{"parentId":"the container UUID"},"body":{"keyField":"link","keyValue":"the unique key text","title":"Row title","properties":{"company":"Acme"}}}; the parent goes in path, never in body. Send one action per step, never a plan. """
         + "GetItemBody returns note body text. If the target note text is not shared and you need it, ask to share that current note as a source.";
+    /// <summary>What an unattended routine may call, with parameter names read from the deployed endpoints, so the planner cannot drift from what validation accepts.</summary>
+    internal string RoutineDescription => _routineDescription ??=
+        "Run one Nix API operation inside the routine's scope item as {\"operationId\":\"...\",\"path\":{},\"query\":{},\"body\":{}}. The workspace id is filled in. "
+        + "These are the operations a routine may run on its own, with exactly these parameter names (any other name is refused, or ignored on a read); reads of its scope are also allowed, and anything else waits for approval: "
+        + string.Join("; ", RoutineOperations.Select(id => PetCoreRequest.Signature(endpoints, id, RoutineOmitted)).Where(signature => signature is not null)) + ". "
+        + "A read with no item (ListItems with no parentId) looks at the scope item. A write names its itemId or parentId in path, copied from the goal or a receipt, never guessed. "
+        + """Append: {"operationId":"AppendItemBody","path":{"itemId":"the note UUID"},"body":{"markdown":"\n- [ ] New item\n"}}. """
+        + """Upsert one record: {"operationId":"UpsertRecord","path":{"parentId":"the container UUID"},"body":{"keyField":"link","keyValue":"the unique key text","title":"Row title","properties":{"company":"Acme"}}}. """
+        + "Send one action per step, never a plan.";
+    private string? _routineDescription;
+    private static readonly HashSet<string> RoutineOmitted = new(["includeDeleted", "type", "strict", "idempotencyKey"], StringComparer.Ordinal);
+    private static readonly string[] RoutineOperations =
+        ["ListItems", "GetItem", "GetItemBody", "UpsertRecord", "BatchRecords", "SetItemProperties", "AppendItemBody"];
+
     public JsonElement? InputSchema => Schema;
 
     private static readonly JsonElement Schema = JsonElement.Parse("""
@@ -71,6 +89,11 @@ internal sealed class NixActionPetCapability(
         !effect.Parameters.TryGetProperty("operationId", out var id)
         || id.ValueKind != JsonValueKind.String
         || PetCapabilities.Find(id.GetString()!)?.Mode != "read";
+
+    // The unattended kinds a routine owner may choose; PetRoutinePolicy decides whether one effect qualifies.
+    public bool RoutineEligible(PetRunEffect effect) =>
+        effect.Parameters.TryGetProperty("operationId", out var id) && id.ValueKind == JsonValueKind.String
+        && id.GetString() is "UpsertRecord" or "BatchRecords" or "SetItemProperties" or "AppendItemBody";
 
     public string? ModelObservation(PetRunEffect effect, string receipt) => RequiresApproval(effect) ? null : receipt;
 
@@ -128,10 +151,86 @@ internal sealed class NixActionPetCapability(
         }
     }
 
+    // A model often omits the run's own workspace id or names a route parameter wrongly. Core knows the workspace, so it fills
+    // that (and, for reads only, the scope item) and drops path keys the route does not have; the scope checks then run on the result.
+    private (JsonElement Args, List<string> Ignored) CompletePath(PetRunRecord run, JsonElement args)
+    {
+        var ignored = new List<string>();
+        JsonElement given = default;
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty("operationId", out var operation) || operation.ValueKind != JsonValueKind.String
+            || endpoints.Endpoints.OfType<RouteEndpoint>().SingleOrDefault(candidate =>
+                candidate.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == operation.GetString()) is not { } endpoint
+            || PetCapabilities.Find(operation.GetString()!) is not { } definition
+            || args.TryGetProperty("path", out given) && given.ValueKind != JsonValueKind.Object)
+        {
+            return (args, ignored);
+        }
+        var scopeItem = run.ScopeRootItemId ?? run.ItemId?.Value;
+        var missingItems = endpoint.RoutePattern.Parameters.Count(parameter => ItemParameters.Contains(parameter.Name)
+            && !(given.ValueKind == JsonValueKind.Object && given.TryGetProperty(parameter.Name, out _)));
+        var path = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        // A key the route lacks may be a misnamed item key; fill no item then, so validation refuses instead of reading another item.
+        var dropped = given.ValueKind == JsonValueKind.Object
+            && given.EnumerateObject().Any(key => !endpoint.RoutePattern.Parameters.Any(parameter => parameter.Name == key.Name));
+        foreach (var parameter in endpoint.RoutePattern.Parameters)
+        {
+            if (given.ValueKind == JsonValueKind.Object && given.TryGetProperty(parameter.Name, out var value))
+            {
+                path[parameter.Name] = value;
+            }
+            else if (WorkspaceParameters.Contains(parameter.Name))
+            {
+                path[parameter.Name] = JsonSerializer.SerializeToElement(run.WorkspaceId.Value.ToString("D"));
+            }
+            else if (definition.Mode == "read" && !dropped && missingItems == 1 && scopeItem is { } item && ItemParameters.Contains(parameter.Name)
+                && parameter.Name == "parentId" && run.ScopeRootItemId is not null && !run.WorkspaceScope)
+            {
+                path[parameter.Name] = JsonSerializer.SerializeToElement(item.ToString("D"));
+            }
+        }
+        var fields = args.EnumerateObject().Where(field => field.Name != "path").ToDictionary(field => field.Name, field => field.Value);
+        fields["path"] = JsonSerializer.SerializeToElement(path);
+        // Reads only: drop a query parameter the operation lacks (reported in the receipt) and, when nothing names an item,
+        // aim the read at the scope item, the only place it may look. A write is never altered here, so it still refuses.
+        if (definition.Mode == "read" && (!args.TryGetProperty("query", out var queryValue) || queryValue.ValueKind == JsonValueKind.Object))
+        {
+            var pathElements = path.ToDictionary(pair => pair.Key, pair => pair.Value);
+            var known = PetCoreRequest.QueryNames(endpoint, pathElements);
+            var query = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            if (queryValue.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var field in queryValue.EnumerateObject())
+                {
+                    if (known.Contains(field.Name)) { query[field.Name] = field.Value; } else { ignored.Add(field.Name); }
+                }
+            }
+            if (scopeItem is { } scope && run.ScopeRootItemId is not null && !run.WorkspaceScope
+                && !path.Keys.Concat(query.Keys).Any(ItemParameters.Contains) && known.Contains("parentId"))
+            {
+                query["parentId"] = JsonSerializer.SerializeToElement(scope.ToString("D"));
+            }
+            if (query.Count > 0 || queryValue.ValueKind == JsonValueKind.Object) { fields["query"] = JsonSerializer.SerializeToElement(query); }
+        }
+        return (JsonSerializer.SerializeToElement(fields), ignored);
+    }
+
+    // Action arguments can hold model output and note text: Information carries only their shape, Debug the text.
+    [LoggerMessage(Level = LogLevel.Information, Message = "Refused pet action ({Message}): {Operation}, path [{Path}], query [{Query}], body [{Body}]")]
+    private static partial void LogRefused(ILogger logger, string message, string operation, string path, string query, string body);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Refused pet action arguments: {Args}")]
+    private static partial void LogRefusedArgs(ILogger logger, string args);
+
+    private static string Keys(JsonElement args, string name) =>
+        args.ValueKind == JsonValueKind.Object && args.TryGetProperty(name, out var part) && part.ValueKind == JsonValueKind.Object
+            ? string.Join(',', part.EnumerateObject().Select(property => property.Name).Take(20).Select(key => key.Length > 40 ? key[..40] : key))
+            : string.Empty;
+
     public async Task<Result<PetRunEffect>> PreviewAsync(PetRunRecord run, JsonElement args, CancellationToken cancellationToken)
     {
         try
         {
+            (args, var ignored) = CompletePath(run, args);
             var request = PetCoreRequest.Parse(args, endpoints);
             var revisions = await ResolveAsync(run, request, cancellationToken).ConfigureAwait(false);
             var targets = new List<NixActionPlanTarget>();
@@ -173,12 +272,20 @@ internal sealed class NixActionPetCapability(
                 headSeq = note?.HeadSeq,
                 targets = targets.Select(target => new { id = target.Id, title = target.Title }),
                 currentTitle,
+                ignored,
             });
             return Result.Success(new PetRunEffect(
                 $"Run {request.Definition.Id} in the selected Nix scope.", preview));
         }
         catch (InvalidPetActionException exception)
         {
+            if (services.GetService<ILogger<NixActionPetCapability>>() is { } log)
+            {
+                var operation = args.ValueKind == JsonValueKind.Object && args.TryGetProperty("operationId", out var id) && id.ValueKind == JsonValueKind.String
+                    && PetCapabilities.Find(id.GetString()!) is not null ? id.GetString()! : "unknown";
+                LogRefused(log, exception.Message, operation, Keys(args, "path"), Keys(args, "query"), Keys(args, "body"));
+                LogRefusedArgs(log, args.GetRawText().Length > 1_500 ? args.GetRawText()[..1_500] : args.GetRawText());
+            }
             return Result.Failure<PetRunEffect>(exception.Error);
         }
     }
@@ -200,7 +307,14 @@ internal sealed class NixActionPetCapability(
             {
                 return await ApplyNoteAsync(run, actionId, request, effect.Parameters, cancellationToken).ConfigureAwait(false);
             }
-            return await ExecuteAsync(run, actionId, request, revisions, cancellationToken).ConfigureAwait(false);
+            var applied = await ExecuteAsync(run, actionId, request, revisions, cancellationToken).ConfigureAwait(false);
+            if (applied.IsSuccess && effect.Parameters.TryGetProperty("ignored", out var ignored) && ignored.ValueKind == JsonValueKind.Array && ignored.GetArrayLength() > 0)
+            {
+                var note = " Ignored parameter " + string.Join(", ", ignored.EnumerateArray().Select(name => name.GetString())) + " (not part of this operation).";
+                var newline = applied.Value.IndexOf('\n', StringComparison.Ordinal);
+                return Result.Success(newline < 0 ? applied.Value + note : applied.Value.Insert(newline, note));
+            }
+            return applied;
         }
         catch (InvalidPetActionException exception)
         {
@@ -503,14 +617,31 @@ internal sealed class NixActionPetCapability(
         foreach (var reference in references)
         {
             var source = await tree.FindStoredAsync(ItemId.From(reference), cancellationToken).ConfigureAwait(false);
+            // A routine's scope is its item's subtree (ResolveAsync allows the same), so its children are readable too.
             if (source is not null && (source.WorkspaceId != run.WorkspaceId || ItemSettings.Read(source.Settings).WithholdFromPets
                 || !run.WorkspaceScope && source.Id != run.ItemId && !run.SourceItemIds.Contains(reference)
-                    && run.ReadOnlySourceItemIds?.Contains(reference) != true))
+                    && run.ReadOnlySourceItemIds?.Contains(reference) != true
+                    && !(run.ScopeRootItemId is { } root
+                        && await tree.IsVisibleSubtreeMemberAsync(run.WorkspaceId, ItemId.From(root), source.Id, cancellationToken).ConfigureAwait(false))
+                    && !await InSourceSubtreeAsync(run, source.Id, cancellationToken).ConfigureAwait(false)))
             {
                 return false;
             }
         }
         return true;
+    }
+
+    // A routine's owner picked its source folders, so reading what lies under one is as allowed as listing it. Reads only; writes keep the scope item's subtree.
+    private async Task<bool> InSourceSubtreeAsync(PetRunRecord run, ItemId id, CancellationToken cancellationToken)
+    {
+        foreach (var source in run.ScopeRootItemId is null ? [] : run.ReadOnlySourceItemIds ?? [])
+        {
+            if (await tree.IsVisibleSubtreeMemberAsync(run.WorkspaceId, ItemId.From(source), id, cancellationToken).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool ContainsCredential(JsonElement value) => value.ValueKind switch

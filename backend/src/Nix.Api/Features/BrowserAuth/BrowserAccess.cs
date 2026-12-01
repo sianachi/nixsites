@@ -30,4 +30,12 @@ internal sealed class BrowserAccess(
             ? verified
             : null;
     }
+
+    /// <summary>
+    /// A person's browser-approved session sent as a bearer header (the CLI), with no cookie. Such a request
+    /// cannot be forged by another site, so it needs no same-origin check; a token or a pet's turn is never it.
+    /// </summary>
+    internal bool IsBearerPerson(HttpContext http) =>
+        access.IsInteractive && !access.IsPetTurn && !access.IsTokenSession
+        && http.Request.Headers.Authorization.Count > 0 && !http.Request.Cookies.ContainsKey(browser.SessionCookieName);
 }

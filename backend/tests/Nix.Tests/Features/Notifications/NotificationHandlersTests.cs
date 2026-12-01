@@ -29,6 +29,44 @@ public sealed class NotificationHandlersTests
     }
 
     [Fact]
+    public async Task Listing_exposes_the_comment_a_comment_notice_is_about_and_marks_due_reminders_as_tasks()
+    {
+        var (session, store) = MakeSession();
+        var principal = session.Current!.Value.PrincipalId;
+        var commentId = Guid.NewGuid();
+        await store.CreateAsync(principal, NotificationKind.Comment, "Reply", "Body", null, null, $"comment:{commentId}", Cancellation);
+        await store.CreateAsync(principal, NotificationKind.Reminder, "Due", "Due today", ItemId.Create(), null, $"due:{Guid.NewGuid()}:2026-11-30", Cancellation);
+        await store.CreateAsync(principal, NotificationKind.Reminder, "Habit", "Body", ItemId.Create(), null, $"habit:{Guid.NewGuid()}:2026-11-30", Cancellation);
+
+        var page = await new GetNotificationsHandler(store, session).HandleAsync(new(null, false), Cancellation);
+        Assert.Equal(commentId, page.Items.Single(row => row.Title == "Reply").CommentId);
+        Assert.True(page.Items.Single(row => row.Title == "Due").TaskDue);
+        Assert.False(page.Items.Single(row => row.Title == "Habit").TaskDue);
+    }
+
+    [Fact]
+    public async Task Snoozing_checks_the_time_and_the_owner()
+    {
+        var (session, store) = MakeSession();
+        var created = await store.CreateAsync(session.Current!.Value.PrincipalId, NotificationKind.Reminder, "Title", "Body", null, null, "key-1", Cancellation);
+        var handler = new SnoozeNotificationHandler(store, session, TimeProvider.System);
+
+        var ok = await handler.HandleAsync(new(created.Notification.Id, DateTimeOffset.UtcNow.AddHours(3)), Cancellation);
+        Assert.True(ok.IsSuccess);
+        Assert.Equal(0, ok.Value.Unread);
+
+        var past = await handler.HandleAsync(new(created.Notification.Id, DateTimeOffset.UtcNow.AddMinutes(-1)), Cancellation);
+        Assert.Equal("notifications.invalid_snooze", past.Error.Code);
+        var far = await handler.HandleAsync(new(created.Notification.Id, DateTimeOffset.UtcNow.AddYears(2)), Cancellation);
+        Assert.Equal("notifications.invalid_snooze", far.Error.Code);
+        var missing = await handler.HandleAsync(new(Guid.NewGuid(), DateTimeOffset.UtcNow.AddHours(1)), Cancellation);
+        Assert.Equal("notifications.not_found", missing.Error.Code);
+
+        var back = await handler.HandleAsync(new(created.Notification.Id, null), Cancellation);
+        Assert.Equal(1, back.Value.Unread);
+    }
+
+    [Fact]
     public async Task Marking_all_read_clears_every_unread_notification()
     {
         var (session, store) = MakeSession();
@@ -99,12 +137,13 @@ public sealed class NotificationHandlersTests
 
             var items = query.OrderByDescending(row => row.Seq).Take(limit).ToList();
             var (unread, revision) = SummaryAsync(tenantId, principalId, cancellationToken).GetAwaiter().GetResult();
-            return Task.FromResult(new NotificationPage(items, items.Count == limit ? items[^1].Seq.ToString(System.Globalization.CultureInfo.InvariantCulture) : null, unread, revision));
+            return Task.FromResult(new NotificationPage(items, items.Count == limit ? items[^1].Seq.ToString(System.Globalization.CultureInfo.InvariantCulture) : null, unread, revision,
+                items.Where(row => row.ItemId is not null).Select(row => row.ItemId!.Value).ToHashSet()));
         }
 
         public Task<(int Unread, long Revision)> SummaryAsync(TenantId tenantId, PrincipalId principalId, CancellationToken cancellationToken)
         {
-            var unread = _rows.Count(row => row.TenantId == tenantId && row.PrincipalId == principalId && row.ReadAt is null);
+            var unread = _rows.Count(row => row.TenantId == tenantId && row.PrincipalId == principalId && row.ReadAt is null && row.SnoozedUntil is null);
             return Task.FromResult((unread, _revision));
         }
 
@@ -125,6 +164,35 @@ public sealed class NotificationHandlersTests
                 _revision++;
             }
 
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> SnoozeAsync(TenantId tenantId, PrincipalId principalId, Guid notificationId, DateTimeOffset? until, CancellationToken cancellationToken)
+        {
+            var index = _rows.FindIndex(row => row.TenantId == tenantId && row.PrincipalId == principalId && row.Id == notificationId);
+            if (index < 0)
+            {
+                return Task.FromResult(false);
+            }
+
+            var row = _rows[index];
+            _rows[index] = new Notification
+            {
+                TenantId = row.TenantId,
+                Id = row.Id,
+                PrincipalId = row.PrincipalId,
+                Kind = row.Kind,
+                Title = row.Title,
+                Body = row.Body,
+                ItemId = row.ItemId,
+                WorkspaceId = row.WorkspaceId,
+                CreatedAt = row.CreatedAt,
+                Seq = row.Seq,
+                DedupeKey = row.DedupeKey,
+                ReadAt = null,
+                SnoozedUntil = until,
+            };
+            _revision++;
             return Task.FromResult(true);
         }
 

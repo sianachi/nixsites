@@ -9,6 +9,7 @@ namespace Nix.Features.Notifications;
 [JsonSerializable(typeof(NotificationDto))]
 [JsonSerializable(typeof(NotificationsPageResponse))]
 [JsonSerializable(typeof(NotificationReadResponse))]
+[JsonSerializable(typeof(SnoozeNotificationRequest))]
 [JsonSerializable(typeof(PushSubscriptionDto))]
 [JsonSerializable(typeof(AddPushSubscriptionRequest))]
 [JsonSerializable(typeof(RemovePushSubscriptionRequest))]

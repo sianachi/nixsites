@@ -14,7 +14,8 @@ namespace Nix.Abstractions;
 /// notification and every read. Callers of <c>watch</c> pass back the highest revision they have
 /// already seen.
 /// </param>
-public sealed record NotificationPage(IReadOnlyList<Notification> Items, string? NextCursor, int Unread, long Revision);
+/// <param name="MarkableTasks">The items of due-task notices in this slice that are one-off and not yet complete: the only ones the inbox offers Mark done for.</param>
+public sealed record NotificationPage(IReadOnlyList<Notification> Items, string? NextCursor, int Unread, long Revision, IReadOnlySet<ItemId>? MarkableTasks = null);
 
 /// <summary>Reads and updates only the session owner's inbox.</summary>
 public interface INotificationStore
@@ -30,6 +31,13 @@ public interface INotificationStore
 
     /// <summary>Marks one notification read. Returns <see langword="false"/> when it does not belong to this owner.</summary>
     public Task<bool> MarkReadAsync(TenantId tenantId, PrincipalId principalId, Guid notificationId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Hides one notification until <paramref name="until"/> and marks it unread, so it returns unread;
+    /// a <see langword="null"/> <paramref name="until"/> clears the snooze and the read mark now.
+    /// Returns <see langword="false"/> when it does not belong to this owner.
+    /// </summary>
+    public Task<bool> SnoozeAsync(TenantId tenantId, PrincipalId principalId, Guid notificationId, DateTimeOffset? until, CancellationToken cancellationToken);
 
     /// <summary>Marks every unread notification of this owner read.</summary>
     public Task MarkAllReadAsync(TenantId tenantId, PrincipalId principalId, CancellationToken cancellationToken);

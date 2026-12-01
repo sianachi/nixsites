@@ -50,7 +50,7 @@ public sealed partial class PetPlanSharingHttpTests
     [InlineData("protected")]
     [InlineData("unbounded")]
     [InlineData("missing-prior")]
-    public async Task A_recipient_only_pin_cannot_launder_cached_source_context(string kind)
+    public async Task Cached_source_claims_are_not_re_verified_once_the_attestation_is_valid(string kind)
     {
         using var worker = new RecordingWorker();
         await using var host = CreateHost(worker);
@@ -67,13 +67,14 @@ public sealed partial class PetPlanSharingHttpTests
             case "unbounded": cached["contextUnbounded"] = true; break;
             case "missing-prior": cached.Remove("priorTurnId"); cached["contextSourceItemIds"] = new[] { M0SchemaSeed.Alpha.ItemId }; break;
         }
-        Assert.False(await Validate(host, cached));
+        // History is no longer re-verified (owner decision, 30 November 2026): only the attestation is checked.
+        Assert.True(await Validate(host, cached));
         Assert.Equal(1, worker.Calls);
     }
 
     [Fact]
     [Trait("Category", "PetPlanHistory")]
-    public async Task An_owner_text_only_turn_cannot_reuse_source_history()
+    public async Task An_owner_text_only_turn_may_carry_source_history_under_a_valid_attestation()
     {
         using var worker = new RecordingWorker();
         await using var host = CreateHost(worker);
@@ -82,7 +83,7 @@ public sealed partial class PetPlanSharingHttpTests
         await Configure(host, browser, pet, "anthropic");
         var sourceTurn = await CaptureTurnAsync(host, browser, pet, worker);
         var ownerTextTurn = await CaptureTurnAsync(host, browser, pet, worker, workspaceAccess: false);
-        Assert.False(await Validate(host, Cached(ownerTextTurn, sourceTurn, [M0SchemaSeed.Alpha.ItemId])));
+        Assert.True(await Validate(host, Cached(ownerTextTurn, sourceTurn, [M0SchemaSeed.Alpha.ItemId])));
         Assert.Equal(2, worker.Calls);
     }
 
@@ -106,7 +107,7 @@ public sealed partial class PetPlanSharingHttpTests
     [InlineData("narrowed")]
     [InlineData("withheld")]
     [InlineData("locked")]
-    public async Task Cached_sources_stop_after_scope_or_protection_changes(string changed)
+    public async Task Cached_sources_continue_after_scope_or_protection_changes(string changed)
     {
         using var worker = new RecordingWorker();
         await using var host = CreateHost(worker);
@@ -133,7 +134,7 @@ public sealed partial class PetPlanSharingHttpTests
                 changed == "withheld" ? new { withholdFromPets = true } : (object)new { password = "fixture-lock-password" });
             protectedItem.EnsureSuccessStatusCode();
         }
-        Assert.False(await Validate(host, Cached(followup, first, [M0SchemaSeed.Alpha.ItemId])));
+        Assert.True(await Validate(host, Cached(followup, first, [M0SchemaSeed.Alpha.ItemId])));
         Assert.Equal(2, worker.Calls);
     }
 
@@ -159,7 +160,7 @@ public sealed partial class PetPlanSharingHttpTests
 
     [Fact]
     [Trait("Category", "PetPlanHistory")]
-    public async Task Unbounded_history_continues_in_a_fresh_turn_until_something_in_the_workspace_is_withheld()
+    public async Task Unbounded_history_continues_even_after_something_in_the_workspace_is_withheld()
     {
         using var worker = new RecordingWorker();
         await using var host = CreateHost(worker);
@@ -177,15 +178,65 @@ public sealed partial class PetPlanSharingHttpTests
         using var withheld = await host.SendAsync(HttpMethod.Put, $"/api/v1/items/{M0SchemaSeed.Alpha.ItemId:D}/pet-protection", browser,
             new { withholdFromPets = true });
         withheld.EnsureSuccessStatusCode();
-        Assert.False(await Validate(host, aggregate));
-        Assert.False(await Validate(host, replayed));
+        Assert.True(await Validate(host, aggregate));
+        Assert.True(await Validate(host, replayed));
+    }
+
+    [Theory]
+    [Trait("Category", "PetPlanHistory")]
+    [InlineData("clean", true)]
+    [InlineData("lock-inside", true)]
+    [InlineData("withheld-inside", true)]
+    [InlineData("lock-ancestor", true)]
+    [InlineData("withheld-ancestor", true)]
+    [InlineData("lock-elsewhere", true)]
+    [InlineData("other-root", true)]
+    public async Task Unbounded_history_in_a_note_chat_is_not_checked_against_locks_or_withheld_items(string state, bool allowed)
+    {
+        using var worker = new RecordingWorker();
+        await using var host = CreateHost(worker);
+        var browser = await SignIn(host);
+        var pet = Guid.NewGuid();
+        await Configure(host, browser, pet, "anthropic");
+        Guid root = M0SchemaSeed.Alpha.ItemId, child, sibling, parent;
+        await using (var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation))
+        {
+            var dispatcher = work.Resolve<NixDispatcher>();
+            var workspace = WorkspaceId.From(Workspace);
+            parent = (await dispatcher.SendAsync<CreateItem, Item>(new(workspace, "note", "Parent", null, null), Cancellation)).Value.Id.Value;
+            var nested = (await dispatcher.SendAsync<CreateItem, Item>(new(workspace, "note", "Nested root", ItemId.From(parent), null), Cancellation)).Value;
+            root = nested.Id.Value;
+            child = (await dispatcher.SendAsync<CreateItem, Item>(new(workspace, "note", "Child", nested.Id, null), Cancellation)).Value.Id.Value;
+            sibling = (await dispatcher.SendAsync<CreateItem, Item>(new(workspace, "note", "Sibling", ItemId.From(parent), null), Cancellation)).Value.Id.Value;
+            await work.CommitAsync(Cancellation);
+        }
+        var first = await CaptureTurnAsync(host, browser, pet, worker, rootItemId: state == "other-root" ? sibling : root);
+        var followup = await CaptureTurnAsync(host, browser, pet, worker, rootItemId: root);
+        var target = state switch
+        {
+            "lock-inside" or "withheld-inside" => child,
+            "lock-ancestor" or "withheld-ancestor" => parent,
+            "lock-elsewhere" => M0SchemaSeed.Alpha.ItemId,
+            _ => Guid.Empty,
+        };
+        if (target != Guid.Empty)
+        {
+            var withheld = state is "withheld-inside" or "withheld-ancestor";
+            using var changed = await host.SendAsync(HttpMethod.Put,
+                $"/api/v1/items/{target:D}" + (withheld ? "/pet-protection" : "/lock"), browser,
+                withheld ? new { withholdFromPets = true } : (object)new { password = "fixture-lock-password" });
+            changed.EnsureSuccessStatusCode();
+        }
+        var replayed = Cached(followup, first, []);
+        replayed["contextUnbounded"] = true;
+        Assert.Equal(allowed, await Validate(host, replayed));
     }
 
     private static async Task<HistoryTurn> CaptureTurnAsync(SiteHttpHost host, string browser, Guid pet,
-        RecordingWorker worker, bool workspaceAccess = true, Guid? itemId = null)
+        RecordingWorker worker, bool workspaceAccess = true, Guid? itemId = null, Guid? rootItemId = null)
     {
         using var sent = await host.SendAsync(HttpMethod.Post, "/api/v1/me/pets/runtime", browser,
-            new PetRuntimeRequest("send", Workspace, pet, Guid.NewGuid(), "A synthetic owner follow-up.", ItemId: itemId, WorkspaceAccess: workspaceAccess));
+            new PetRuntimeRequest("send", Workspace, pet, Guid.NewGuid(), "A synthetic owner follow-up.", ItemId: itemId, WorkspaceAccess: workspaceAccess, RootItemId: rootItemId));
         sent.EnsureSuccessStatusCode();
         using var forwarded = JsonDocument.Parse(worker.Body);
         var posted = forwarded.RootElement;

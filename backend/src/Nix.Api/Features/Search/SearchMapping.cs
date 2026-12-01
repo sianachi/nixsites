@@ -26,7 +26,8 @@ internal static class SearchMapping
             digest.Type,
             digest.Title,
             digest.ParentId?.Value,
-            digest.UpdatedAt);
+            digest.UpdatedAt,
+            digest.Locked);
     }
 
     /// <summary>Maps a list of item projections, preserving order.</summary>

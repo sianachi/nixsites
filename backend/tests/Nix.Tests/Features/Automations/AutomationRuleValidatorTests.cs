@@ -192,6 +192,34 @@ public sealed class AutomationRuleValidatorTests
     }
 
     [Fact]
+    public void An_unattended_routine_keeps_its_writes_domains_and_notify_flag_and_refuses_what_they_need()
+    {
+        const string good = """[{"type":"start_pet_run","brief":"Check","abilities":["nix.action","web.read"],"autoWrites":["records.upsert"],"webDomains":["fixture.nix.test"]},{"type":"notify","title":"New","body":"{run.summary}","onlyWhenChanged":true}]""";
+        var checkedRule = AutomationRuleValidator.Validate(Input(Schedule, good, scope: Scope));
+        Assert.True(checkedRule.IsSuccess);
+        var reread = AutomationActionJson.ReadStored(AutomationActionJson.WriteAll(checkedRule.Value.Actions).ToJsonString());
+        var pet = Assert.IsType<StartPetRunAction>(reread[0]);
+        Assert.Equal(["records.upsert"], pet.AutoWrites);
+        Assert.Equal(["fixture.nix.test"], pet.WebDomains);
+        Assert.True(Assert.IsType<NotifyAction>(reread[1]).OnlyWhenChanged);
+
+        // A write without nix.action, a domain without web.read, an unknown write and a host with a scheme all fail.
+        foreach (var bad in new[]
+        {
+            """[{"type":"start_pet_run","brief":"Check","autoWrites":["records.upsert"]}]""",
+            """[{"type":"start_pet_run","brief":"Check","abilities":["nix.action"],"webDomains":["fixture.nix.test"]}]""",
+            """[{"type":"start_pet_run","brief":"Check","abilities":["nix.action"],"autoWrites":["records.delete"]}]""",
+            """[{"type":"start_pet_run","brief":"Check","abilities":["web.read"],"webDomains":["https://fixture.nix.test"]}]""",
+        })
+        {
+            Assert.True(AutomationRuleValidator.Validate(Input(Schedule, bad, scope: Scope)).IsFailure, bad);
+        }
+
+        // An event rule never runs unattended.
+        Assert.True(AutomationRuleValidator.Validate(Input("""{"type":"item_created"}""", good, scope: Scope)).IsFailure);
+    }
+
+    [Fact]
     public void A_pet_routine_requires_a_schedule_and_a_scoped_task()
     {
         const string PetAction = """[{"type":"start_pet_run","brief":"Prepare the next shift"}]""";

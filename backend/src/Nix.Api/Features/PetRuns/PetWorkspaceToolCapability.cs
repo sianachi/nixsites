@@ -75,6 +75,8 @@ internal sealed class PetWorkspaceToolCapability(string name, PetWorkspaceToolCa
         "workspace.create_entries", "workspace.edit_fields", "workspace.add_fields", "workspace.edit_form", "workspace.set_recurrence",
         "workspace.list_templates", "workspace.read_template", "workspace.apply_template", "workspace.build_blueprint", "workspace.save_as_template",
         "workspace.read_calendar", "workspace.complete_task", "workspace.find_action", "workspace.run_action",
+        // Chat reads of the open web. Never in ReadOnlyOperation: a plan or run that proposes one always waits for the owner.
+        "workspace.web_search", "workspace.web_read",
     ];
     internal static void Register(IServiceCollection services)
     {

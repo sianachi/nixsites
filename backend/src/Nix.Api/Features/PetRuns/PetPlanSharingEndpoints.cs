@@ -20,7 +20,6 @@ internal static class PetPlanSharingEndpoints
     {
         services.AddScoped<IPetPlanConsentStore, PetPlanConsentStore>();
         services.AddScoped<PetPlanSharingService>();
-        services.AddScoped<PetPlanHistoryGuard>();
         services.AddScoped<PetPlanDecisionAccess>();
         services.AddScoped<PetPlanDecisionContextService>();
         services.AddScoped(service => new PetDisclosureConsentGuard(service.GetRequiredService<PetPlanSharingService>()));
@@ -72,9 +71,10 @@ internal static class PetPlanSharingEndpoints
         }
 
         var context = new NixSessionContext(TenantId.From(bound.TenantId), WorkspaceId.From(bound.WorkspaceId), PrincipalId.From(bound.PrincipalId));
+        // Owner decision, 30 November 2026: history is no longer re-verified before each provider round (the old
+        // PetPlanHistoryGuard refused whole conversations). The attestation is still checked.
         var allowed = await isolated.RunAsync(context, async (services, token) => new IsolatedOutcome<bool>(
-            await services.GetRequiredService<PetPlanSharingService>().ValidateAsync(request.Attestation, token).ConfigureAwait(false)
-            && await services.GetRequiredService<PetPlanHistoryGuard>().ValidateAsync(bound, request, token).ConfigureAwait(false), false),
+            await services.GetRequiredService<PetPlanSharingService>().ValidateAsync(request.Attestation, token).ConfigureAwait(false), false),
             http.RequestAborted).ConfigureAwait(false);
         return TypedResults.Ok(new ValidatePetSharingResponse(allowed, allowed ? bound.RecipientRevision : null,
             allowed ? bound.SourceScope : null));

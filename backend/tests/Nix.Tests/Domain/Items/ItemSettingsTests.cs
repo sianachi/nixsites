@@ -45,4 +45,16 @@ public sealed class ItemSettingsTests
         Assert.Equal("{\"suggesting\":false,\"fullWidth\":true}", ItemSettings.Patch(null, false, null, true));
         Assert.Equal("{}", ItemSettings.Patch(null, null, null, null));
     }
+
+    [Theory]
+    [InlineData("{}", null)]
+    [InlineData("{\"hideChildren\":true}", true)]
+    [InlineData("{\"hideChildren\":false}", false)]
+    [InlineData("{\"hideChildren\":\"yes\"}", null)]
+    public void Hide_children_is_unset_unless_a_boolean_is_stored(string stored, bool? expected) =>
+        Assert.Equal(expected, ItemSettings.Read(stored).HideChildren);
+
+    [Fact]
+    public void A_patch_can_name_hide_children() =>
+        Assert.Equal("{\"hideChildren\":false}", ItemSettings.Patch(null, null, null, null, false));
 }

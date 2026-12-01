@@ -79,6 +79,19 @@ public sealed class FindFreeSlotsTests
         Assert.Equal("2026-10-01T09:00:00+01:00[Europe/London]", result.Value.Slots[0].Start);
     }
 
+    [Fact]
+    public async Task A_daily_break_is_left_free()
+    {
+        var handler = Handler([], "UTC", Instant.FromUtc(2026, 10, 1, 7, 0));
+
+        var result = await handler.HandleAsync(
+            new FindFreeSlots(Workspace, "2026-10-01", "2026-10-01", 60, "09:00", "17:00", "12:00-13:00"),
+            Cancellation);
+
+        Assert.DoesNotContain(result.Value.Slots, slot => slot.Start.StartsWith("2026-10-01T12:00", StringComparison.Ordinal));
+        Assert.Contains(result.Value.Slots, slot => slot.Start.StartsWith("2026-10-01T13:00", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("2026-10-09", "2026-10-01", 60, "09:00", "17:00")]
     [InlineData("2026-10-01", "2026-12-31", 60, "09:00", "17:00")]

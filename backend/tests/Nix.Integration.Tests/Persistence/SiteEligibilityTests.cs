@@ -50,6 +50,7 @@ public sealed class SiteEligibilityTests(NixPostgresFixture fixture) : IAsyncLif
     public async Task A_message_under_a_site_page_is_never_a_page()
     {
         Assert.DoesNotContain("A message", (await EligibleAsync()).Select(Name));
+        Assert.DoesNotContain("A group chat", (await EligibleAsync()).Select(Name));
     }
 
     [Fact]
@@ -278,6 +279,8 @@ public sealed class SiteEligibilityTests(NixPostgresFixture fixture) : IAsyncLif
         await Item("Install", guide);
         var message = await Item("A message", guide);
         await Sql($"UPDATE item SET type = 'message' WHERE id = '{message.Value}'");
+        var chat = await Item("A group chat", guide);
+        await Sql($"UPDATE item SET type = 'chat' WHERE id = '{chat.Value}'");
 
         var locked = await Item("Locked", Root);
         await Item("Under the lock", locked);

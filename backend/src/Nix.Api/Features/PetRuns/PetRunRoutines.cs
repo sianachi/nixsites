@@ -9,6 +9,7 @@ using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Features.Items;
 using Nix.Messaging;
+using Nix.Persistence.Workspaces;
 
 namespace Nix.Features.PetRuns;
 
@@ -21,6 +22,7 @@ internal static class PetRoutineServices
         services.AddScoped<IPetRunRoutineAuthorization, PetRoutinePolicy>();
         services.AddScoped<ICommandHandler<StartPetRoutine, PetRunResponse>, StartPetRoutineHandler>();
         services.AddScoped<IPetRunCapability, PetTaskRenameCapability>();
+        services.AddScoped<IPetRunCapability, PetWebReadCapability>();
     }
 }
 
@@ -62,27 +64,193 @@ internal sealed class StartPetRoutineHandler(
 }
 
 [SuppressMessage("Performance", "CA1812", Justification = "Created by ASP.NET Core dependency injection.")]
-internal sealed class PetRoutinePolicy(IAutomationRuleStore rules, IStructuralLock topology) : IPetRunRoutineAuthorization
+internal sealed class PetRoutinePolicy(
+    IAutomationRuleStore rules, IStructuralLock topology, IItemTree items, WorkspaceAdministrationStore workspaces) : IPetRunRoutineAuthorization
 {
+    /// <summary>The most record rows one run may write without a decision.</summary>
+    internal const int MaximumRows = 25;
+
     public async Task<bool> AllowsAsync(
-        PetRoutineBinding binding, PetRunRecord run, string capability, PetRunEffect effect, CancellationToken cancellationToken)
+        PetRoutineBinding binding, PetRunRecord run, string capability, PetRunEffect effect, int rowsUsed,
+        IReadOnlyList<PetRunProposal> proposals, CancellationToken cancellationToken)
     {
-        if (run.WorkspaceScope || capability != PetTaskRenameCapability.Id)
+        if (run.WorkspaceScope || capability is not (PetTaskRenameCapability.Id or NixActionPetCapability.CapabilityName or PetWebReadCapability.Id))
         {
             return false;
         }
 
-        await topology.AcquireWorkspaceTopologyAsync(run.WorkspaceId, cancellationToken).ConfigureAwait(false);
-        var rule = await rules.GetForUpdateAsync(binding.RuleId, cancellationToken).ConfigureAwait(false);
-        return TryRead(rule, binding, out var routine)
-            && AutomationGuards.MayAutoApplyPetEffect(rule.TriggerType)
-            && rule.TenantId == run.TenantId && rule.OwnerPrincipalId == run.ActorId && rule.WorkspaceId == run.WorkspaceId
-            && rule.ScopeItemId == run.ItemId && routine.Abilities.Contains(capability, StringComparer.Ordinal)
-            && routine.AutoRename is { } rename
-            && effect.Parameters.GetProperty("itemId").GetGuid() == run.ItemId?.Value
-            && effect.Parameters.GetProperty("from").GetString() == rename.From
-            && effect.Parameters.GetProperty("to").GetString() == rename.To;
+        // The rename runs inside this transaction, so it locks the topology and the rule. A write or web read runs
+        // through a request of its own that needs the same locks: holding them here would stall it until it times out.
+        var inProcess = capability == PetTaskRenameCapability.Id;
+        if (inProcess)
+        {
+            await topology.AcquireWorkspaceTopologyAsync(run.WorkspaceId, cancellationToken).ConfigureAwait(false);
+        }
+
+        var rule = inProcess
+            ? await rules.GetForUpdateAsync(binding.RuleId, cancellationToken).ConfigureAwait(false)
+            : await rules.GetAsync(binding.RuleId, cancellationToken).ConfigureAwait(false);
+        if (!TryRead(rule, binding, out var routine)
+            || !AutomationGuards.MayAutoApplyPetEffect(rule.TriggerType)
+            || rule.TenantId != run.TenantId || rule.OwnerPrincipalId != run.ActorId || rule.WorkspaceId != run.WorkspaceId
+            || rule.ScopeItemId != run.ItemId || !routine.Abilities.Contains(capability, StringComparer.Ordinal))
+        {
+            return false;
+        }
+
+        return capability switch
+        {
+            PetTaskRenameCapability.Id => routine.AutoRename is { } rename
+                && effect.Parameters.GetProperty("itemId").GetGuid() == run.ItemId?.Value
+                && effect.Parameters.GetProperty("from").GetString() == rename.From
+                && effect.Parameters.GetProperty("to").GetString() == rename.To,
+            PetWebReadCapability.Id => AllowedDomain(routine, effect, proposals)
+                && (await workspaces.FindForResponseAsync(run.WorkspaceId, cancellationToken).ConfigureAwait(false))?.PetsReadWeb is "on",
+            _ => await AllowsWriteAsync(routine, run, effect, rowsUsed, cancellationToken).ConfigureAwait(false),
+        };
     }
+
+    /// <summary>The record rows an effect writes: one per upsert, one per batch row.</summary>
+    internal static int Rows(PetRunEffect effect)
+    {
+        if (effect.Parameters.ValueKind != JsonValueKind.Object
+            || !effect.Parameters.TryGetProperty("inputs", out var inputs) || Text(inputs, "operationId") is not { } operation)
+        {
+            return 0;
+        }
+
+        return operation == "UpsertRecord" ? 1
+            : operation == "BatchRecords" && Child(Child(inputs, "body"), "rows") is { ValueKind: JsonValueKind.Array } rows ? rows.GetArrayLength() : 0;
+    }
+
+    // [SEC] An automatic write is only ever one of three owner-chosen kinds, confined to the routine's scope item
+    // and its children. A trash, move, delete, schema or sharing operation is not on the list, so it waits for approval.
+    private async Task<bool> AllowsWriteAsync(StartPetRunAction routine, PetRunRecord run, PetRunEffect effect, int rowsUsed, CancellationToken cancellationToken)
+    {
+        if (run.ItemId is not { } scope || effect.Parameters.ValueKind != JsonValueKind.Object
+            || !effect.Parameters.TryGetProperty("inputs", out var inputs))
+        {
+            return false;
+        }
+
+        var path = Child(inputs, "path");
+        var body = Child(inputs, "body");
+        switch (Text(inputs, "operationId"))
+        {
+            case "UpsertRecord" when Has(routine, "records.upsert"):
+                return Plain(body) && Text(body, "keyField") is { Length: > 0 } && Text(body, "keyValue") is { Length: > 0 }
+                    && rowsUsed + 1 <= MaximumRows
+                    && await InScopeAsync(run, scope, Text(path, "parentId"), strict: false, cancellationToken).ConfigureAwait(false);
+            case "BatchRecords" when Has(routine, "records.upsert"):
+                if (Child(body, "rows") is not { ValueKind: JsonValueKind.Array } rows || rows.GetArrayLength() is 0 || rowsUsed + rows.GetArrayLength() > MaximumRows)
+                {
+                    return false;
+                }
+
+                // Pure keyed upserts only: a row that names an existing item (an update by id) or has no key waits.
+                foreach (var row in rows.EnumerateArray())
+                {
+                    // [SEC] Keys that differ only in case would let the binder read another one than this check did.
+                    if (row.ValueKind != JsonValueKind.Object || !Plain(row)
+                        || row.EnumerateObject().GroupBy(property => property.Name, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1)
+                        || Text(row, "keyField") is not { Length: > 0 } || Text(row, "keyValue") is not { Length: > 0 }
+                        || Child(row, "itemId").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null)
+                        || !await InScopeAsync(run, scope, Text(row, "parentId"), strict: false, cancellationToken).ConfigureAwait(false))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            case "SetItemProperties" when Has(routine, "properties.set"):
+                return Child(body, "properties") is { ValueKind: JsonValueKind.Object } bag
+                    && !bag.EnumerateObject().Any(property => property.Name.Equals(ItemProperties.TitleKey, StringComparison.OrdinalIgnoreCase))
+                    && await InScopeAsync(run, scope, Text(path, "itemId"), strict: true, cancellationToken).ConfigureAwait(false);
+            case "AppendItemBody" when Has(routine, "note.append"):
+                return await InScopeAsync(run, scope, Text(path, "itemId"), strict: false, cancellationToken).ConfigureAwait(false);
+            default:
+                return false;
+        }
+    }
+
+    // A row that sets a type or turns the strict check off changes more than a keyed upsert, so it waits.
+    private static bool Plain(JsonElement row) =>
+        Child(row, "type").ValueKind is JsonValueKind.Undefined or JsonValueKind.Null && Child(row, "strict").ValueKind != JsonValueKind.False;
+
+    private async Task<bool> InScopeAsync(PetRunRecord run, ItemId scope, string? raw, bool strict, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(raw, out var id) || id == Guid.Empty)
+        {
+            return false;
+        }
+
+        var target = ItemId.From(id);
+        return target == scope
+            ? !strict
+            : await items.IsVisibleSubtreeMemberAsync(run.WorkspaceId, scope, target, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool Has(StartPetRunAction routine, string write) =>
+        !routine.AutoWrites.IsDefaultOrEmpty && routine.AutoWrites.Contains(write, StringComparer.Ordinal);
+
+    /// <summary>A listed host matches itself; only a <c>*.domain</c> entry also matches its subdomains.</summary>
+    internal static bool HostAllowed(StartPetRunAction routine, string host) =>
+        !routine.WebDomains.IsDefaultOrEmpty && routine.WebDomains.Any(domain => domain.StartsWith("*.", StringComparison.Ordinal)
+            ? host.Equals(domain[2..], StringComparison.OrdinalIgnoreCase) || host.EndsWith(domain[1..], StringComparison.OrdinalIgnoreCase)
+            : host.Equals(domain, StringComparison.OrdinalIgnoreCase));
+
+    private static bool AllowedDomain(StartPetRunAction routine, PetRunEffect effect, IReadOnlyList<PetRunProposal> proposals) =>
+        Text(effect.Parameters, "url") is { } url
+        && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.IsDefaultPort && HostAllowed(routine, uri.IdnHost)
+        // [SEC] A query or fragment can carry scope text out to the host, so it waits for approval unless the rule's own brief names that URL.
+        && (uri.Query.Length == 0 && uri.Fragment.Length == 0 || routine.Brief?.Contains(url, StringComparison.Ordinal) == true)
+        && UrlSeen(routine, proposals, uri.AbsoluteUri);
+
+    // [SEC] The model builds nothing: an automatic read opens only a URL the owner wrote (the brief), a page's own link (an earlier web read of this run),
+    // or one stored in the workspace and read before this run's first write, so a run cannot write data into a URL and then fetch it.
+    private static bool UrlSeen(StartPetRunAction routine, IReadOnlyList<PetRunProposal> proposals, string url)
+    {
+        if (routine.Brief?.Contains(url, StringComparison.Ordinal) == true)
+        {
+            return true;
+        }
+
+        var written = false;
+        foreach (var proposal in proposals)
+        {
+            var web = proposal.Capability == PetWebReadCapability.Id;
+            written |= !web && !IsRead(proposal);
+            if ((web || !written) && proposal.Receipt?.Contains(url, StringComparison.Ordinal) == true)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsRead(PetRunProposal proposal) =>
+        proposal.Capability == NixActionPetCapability.CapabilityName
+        && Text(Child(proposal.Preview, "inputs"), "operationId") is { } operation && PetCapabilities.Find(operation)?.Mode == "read";
+
+    private static JsonElement Child(JsonElement element, string name)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return property.Value;
+                }
+            }
+        }
+
+        return default;
+    }
+
+    private static string? Text(JsonElement element, string name) =>
+        Child(element, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
 
     internal static bool TryRead([NotNullWhen(true)] AutomationRule? rule, PetRoutineBinding binding, [NotNullWhen(true)] out StartPetRunAction? routine)
     {

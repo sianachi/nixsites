@@ -79,6 +79,30 @@ public sealed class SearchAuthorizationTests : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
+    public async Task A_pet_source_search_returns_a_locked_item_by_title_only()
+    {
+        var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, transaction: null, $$"""
+                INSERT INTO item_lock (item_id, tenant_id, password_hash, locked_by, locked_at)
+                VALUES ({{RawSql.Literal(VisibleItem)}}, '{{TestTenants.Alpha}}',
+                        'pbkdf2-sha256$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+                        '{{TestTenants.AlphaPrincipal}}', now());
+                """);
+        }
+
+        var workspace = WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId);
+
+        // Found by its title, flagged locked; its body words still match nothing.
+        var byTitle = await SearchAsync("quarter", petWorkspace: workspace);
+        Assert.True(Assert.Single(byTitle.Hits, hit => hit.Id == ItemId.From(VisibleItem)).Locked);
+        Assert.DoesNotContain(
+            (await SearchAsync("photosynthesis", petWorkspace: workspace)).Hits,
+            hit => hit.Id == ItemId.From(VisibleItem));
+    }
+
+    [Fact]
     public async Task A_search_finds_an_item_by_part_of_its_title()
     {
         var found = await SearchAsync("quarter");

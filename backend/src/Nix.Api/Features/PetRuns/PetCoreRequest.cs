@@ -127,7 +127,7 @@ internal sealed record PetCoreRequest(
         });
     }
 
-    private static HashSet<string> QueryNames(RouteEndpoint endpoint, Dictionary<string, JsonElement> path)
+    internal static HashSet<string> QueryNames(RouteEndpoint endpoint, Dictionary<string, JsonElement> path)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var parameter in endpoint.Metadata.GetOrderedMetadata<IParameterBindingMetadata>())
@@ -148,11 +148,36 @@ internal sealed record PetCoreRequest(
         return names;
     }
 
-    private static HashSet<string> BodyNames(Type type) => type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
+    internal static HashSet<string> BodyNames(Type type) => type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
         .Where(property => property.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition != JsonIgnoreCondition.Always)
         .Select(property => property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name
             ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name))
         .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>One operation's exact parameter names, read from the deployed endpoint so the planner cannot drift from what Parse accepts.</summary>
+    internal static string? Signature(EndpointDataSource endpoints, string id, ISet<string>? omit = null)
+    {
+        var endpoint = endpoints.Endpoints.OfType<RouteEndpoint>().SingleOrDefault(candidate =>
+            string.Equals(candidate.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName, id, StringComparison.Ordinal));
+        if (endpoint is null)
+        {
+            return null;
+        }
+        var path = endpoint.RoutePattern.Parameters.Select(parameter => parameter.Name).Where(name => name != "workspaceId").ToList();
+        var routePath = path.Concat(["workspaceId"]).ToDictionary(name => name, _ => default(JsonElement));
+        var query = QueryNames(endpoint, routePath).Order(StringComparer.Ordinal).ToList();
+        var body = endpoint.Metadata.GetMetadata<IAcceptsMetadata>()?.RequestType is { } type ? BodyNames(type).Order(StringComparer.Ordinal).ToList() : [];
+        if (omit is not null)
+        {
+            query = query.Where(name => !omit.Contains(name)).ToList();
+            body = body.Where(name => !omit.Contains(name)).ToList();
+        }
+        var parts = new List<string>();
+        if (path.Count > 0) { parts.Add("path " + string.Join(", ", path)); }
+        if (query.Count > 0) { parts.Add("query " + string.Join(", ", query)); }
+        if (body.Count > 0) { parts.Add("body " + string.Join(", ", body)); }
+        return id + " (" + (parts.Count == 0 ? "no parameters" : string.Join("; ", parts)) + ")";
+    }
 
     // ASP.NET route constraints are enforced by routing, and are omitted by OpenAPI.
     private static string PlainPath(RoutePattern pattern) => "/" + string.Join('/', pattern.PathSegments.Select(segment =>

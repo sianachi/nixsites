@@ -64,7 +64,7 @@ public sealed class ItemSearch(
             return [];
         }
 
-        var rows = sql.QueryAsync<ItemDigest, DigestMapper>(
+        var rows = sql.QueryAsync<ItemDigest, HitMapper>(
             SearchSql.MatchingItems,
             default,
             [
@@ -298,6 +298,14 @@ public sealed class ItemSearch(
     {
         /// <inheritdoc />
         public ItemDigest Map(NpgsqlDataReader reader) => ItemDigestColumns.Read(reader);
+    }
+
+    /// <summary>Reads the digest columns plus the trailing <c>locked</c> flag of <see cref="SearchSql.MatchingItems"/>.</summary>
+    private readonly struct HitMapper : INixRowMapper<ItemDigest>
+    {
+        /// <inheritdoc />
+        public ItemDigest Map(NpgsqlDataReader reader) =>
+            ItemDigestColumns.Read(reader) with { Locked = reader.GetBoolean(ItemDigestColumns.Count) };
     }
 
     /// <summary>Reads a passage row of <see cref="SearchSql.SubtreePassages"/>.</summary>

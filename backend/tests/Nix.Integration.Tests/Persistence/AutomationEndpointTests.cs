@@ -159,6 +159,40 @@ public sealed class AutomationEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_token_may_propose_a_pet_routine_only_as_a_disabled_draft_and_cannot_turn_it_on()
+    {
+        var admin = await AccessTokenAsync("admin", [AccessTokenScopes.Read, AccessTokenScopes.Write, AccessTokenScopes.Admin]);
+        using var scope = await SendAsync(HttpMethod.Post, $"/api/v1/workspaces/{TestTenants.AlphaWorkspace:D}/items", admin, new { type = "note", title = "Leads" });
+        Assert.Equal(HttpStatusCode.Created, scope.StatusCode);
+        var scopeId = JsonDocument.Parse(await scope.Content.ReadAsStringAsync(Cancellation)).RootElement.GetProperty("id").GetGuid();
+        object Routine(bool enabled, string brief) => new
+        {
+            name = "Check the board",
+            enabled,
+            scopeItemId = scopeId,
+            trigger = JsonElement.Parse("""{"type":"schedule","freq":"daily","interval":1,"time":"08:00"}"""),
+            actions = JsonElement.Parse($$"""[{"type":"start_pet_run","brief":"{{brief}}","abilities":["nix.action"],"autoWrites":["records.upsert"]},{"type":"notify","title":"New","body":"{run.summary}","onlyWhenChanged":true}]"""),
+        };
+
+        using var onAtOnce = await SendAsync(HttpMethod.Post, Collection, admin, Routine(true, "Check"));
+        Assert.Equal("automation.pet_routine_owner_required", await HttpProblem.CodeAsync(onAtOnce));
+
+        using var draft = await SendAsync(HttpMethod.Post, Collection, admin, Routine(false, "Check"));
+        Assert.Equal(HttpStatusCode.Created, draft.StatusCode);
+        using var saved = JsonDocument.Parse(await draft.Content.ReadAsStringAsync(Cancellation));
+        Assert.False(saved.RootElement.GetProperty("enabled").GetBoolean());
+        Assert.Equal("proposed", saved.RootElement.GetProperty("disabledReason").GetString());
+        Assert.Equal("records.upsert", saved.RootElement.GetProperty("actions")[0].GetProperty("autoWrites")[0].GetString());
+
+        using var turnOn = await SendAsync(HttpMethod.Put, draft.Headers.Location!.OriginalString, admin, new { expectedRevision = 1, rule = Routine(true, "Check") });
+        Assert.Equal(HttpStatusCode.Forbidden, turnOn.StatusCode);
+        Assert.Equal("automation.pet_routine_owner_required", await HttpProblem.CodeAsync(turnOn));
+
+        using var edit = await SendAsync(HttpMethod.Put, draft.Headers.Location!.OriginalString, admin, new { expectedRevision = 1, rule = Routine(false, "Check again") });
+        Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+    }
+
+    [Fact]
     public async Task An_owner_keeps_at_most_fifty_rules_per_workspace()
     {
         var admin = await AccessTokenAsync("admin", [AccessTokenScopes.Read, AccessTokenScopes.Write, AccessTokenScopes.Admin]);

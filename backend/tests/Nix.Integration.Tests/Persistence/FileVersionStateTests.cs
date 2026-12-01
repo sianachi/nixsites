@@ -228,6 +228,22 @@ public sealed class FileVersionStateTests(NixPostgresFixture fixture) : IAsyncLi
     }
 
     [Fact]
+    public async Task Pets_may_read_the_web_is_off_until_an_owner_sets_it_and_only_changes_when_asked()
+    {
+        await using var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        var store = work.Resolve<WorkspaceAdministrationStore>();
+        var workspace = WorkspaceId.From(TestTenants.AlphaWorkspace);
+        Assert.Equal("off", (await store.FindAsync(workspace, Cancellation))!.PetsReadWeb);
+
+        Assert.True(await store.SetAgentPolicyAsync(workspace, null, null, null, Cancellation, "ask"));
+        Assert.Equal("ask", await store.ReadPetsReadWebAsync(workspace, Cancellation));
+        // A change to another switch leaves it alone; a value outside off, ask and on is refused by the table.
+        Assert.True(await store.SetAgentPolicyAsync(workspace, true, null, null, Cancellation));
+        Assert.Equal("ask", (await store.FindAsync(workspace, Cancellation))!.PetsReadWeb);
+        await Assert.ThrowsAnyAsync<Exception>(async () => await store.SetAgentPolicyAsync(workspace, null, null, null, Cancellation, "always"));
+    }
+
+    [Fact]
     public async Task The_shown_version_is_the_latest_approved_even_with_a_draft_on_top()
     {
         var file = await UploadAsync("shown", 3);

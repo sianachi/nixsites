@@ -48,6 +48,11 @@ internal sealed class SiteHttpHost : IAsyncDisposable
         return scope.ServiceProvider.GetRequiredService<Nix.Features.Pets.PetUsageService>().Ticket(pet, source);
     }
 
+    /// <summary>Runs a read in a request-like scope and transaction of the application for one person.</summary>
+    public Task<T> InScopeAsync<T>(Nix.Abstractions.NixSessionContext context, Func<IServiceProvider, Task<T>> action) =>
+        _factory.Services.GetRequiredService<Nix.Abstractions.IIsolatedUnitOfWork>().RunAsync(context,
+            async (provider, _) => new Nix.Abstractions.IsolatedOutcome<T>(await action(provider), false), CancellationToken.None);
+
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     /// <summary>Starts the application.</summary>

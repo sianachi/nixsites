@@ -181,7 +181,9 @@ public sealed class EndpointHardeningTests(ContractHostFactory factory)
         "/api/v1/workspaces/{workspaceId:guid}/query"
             or "/api/v1/workspaces/{workspaceId:guid}/query/aggregate"
             or "/api/v1/workspaces/{workspaceId:guid}/sync/reconcile"
-            or "/api/v1/workspaces/{workspaceId:guid}/lookup" => RateLimitRefusal.QueriesPolicyName,
+            or "/api/v1/workspaces/{workspaceId:guid}/lookup"
+            or "/api/v1/workspaces/{workspaceId:guid}/pets/web/read"
+            or "/api/v1/workspaces/{workspaceId:guid}/pets/web/search" => RateLimitRefusal.QueriesPolicyName,
 
         // Up to 100 rows a call: a window of its own, far smaller than the writes policy.
         "/api/v1/workspaces/{workspaceId:guid}/records/batch" => RateLimitRefusal.BulkWritesPolicyName,

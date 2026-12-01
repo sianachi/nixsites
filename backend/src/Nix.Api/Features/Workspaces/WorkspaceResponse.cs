@@ -41,7 +41,8 @@ internal sealed record WorkspaceResponse(
     string? AgentsAddressPets = null,
     bool? PasswordProtected = null,
     DateTimeOffset? UnlockedUntil = null,
-    long StorageUsedBytes = 0);
+    long StorageUsedBytes = 0,
+    string? PetsReadWeb = null);
 
 /// <summary>A request to create a shared workspace.</summary>
 internal sealed record CreateWorkspaceRequest(string Name);

@@ -64,6 +64,18 @@ public sealed record CreateItem(
     internal bool MessageWrite { get; init; }
 
     /// <summary>
+    /// Internal capability for the links route: the only way to create a <c>link</c> item, which
+    /// records its target beside the item. Never request-bound.
+    /// </summary>
+    internal bool LinkWrite { get; init; }
+
+    /// <summary>
+    /// Internal capability for the group-chat route: the only way to create a <c>chat</c> item and set its
+    /// <c>$chat</c> participants. Never request-bound.
+    /// </summary>
+    internal bool ChatWrite { get; init; }
+
+    /// <summary>
     /// Refuse undeclared keys (built-in keys aside) and
     /// enforce required fields. Off for plain REST so existing callers keep working.
     /// </summary>
@@ -121,6 +133,16 @@ public sealed class CreateItemHandler(
             return Result.Failure<Item>(MessageItem.Reserved);
         }
 
+        if ((command.Type == LinkItem.Type) != command.LinkWrite)
+        {
+            return Result.Failure<Item>(LinkItem.Reserved);
+        }
+
+        if ((command.Type == ChatItem.Type) != command.ChatWrite)
+        {
+            return Result.Failure<Item>(ChatItem.Reserved);
+        }
+
         if (properties?.Any(pair => SchedulingReservedProperties.IsRefused(pair.Key, command.HabitWrite, command.CalendarWrite)) == true)
         {
             return Result.Failure<Item>(SchedulingReservedProperties.Error);
@@ -130,6 +152,7 @@ public sealed class CreateItemHandler(
         // supplying null for one sets nothing, so only a value is refused.
         if (properties?.FirstOrDefault(pair => pair.Value is not null
                 && !(command.MessageWrite && pair.Key == MessageItem.Key)
+                && !(command.ChatWrite && pair.Key == ChatItem.Key)
                 && ReservedPropertyKeys.IsRefused(pair.Key, command.HabitWrite, command.CalendarWrite)) is { Key: { } reserved })
         {
             return Result.Failure<Item>(ReservedPropertyKeys.Refusal(reserved));

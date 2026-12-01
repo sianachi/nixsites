@@ -137,7 +137,8 @@ internal static class PetRunEndpoints
         HttpContext context, BrowserAccess browser, bool write, Func<CancellationToken, ValueTask<Result<T>>> work)
     {
         context.Response.Headers.CacheControl = "no-store";
-        if (await browser.VerifyAsync(context, requireOrigin: write).ConfigureAwait(false) is null)
+        // A browser-approved CLI session (a bearer header, no cookie) may read a job; only the app decides, cancels or starts one.
+        if (await browser.VerifyAsync(context, requireOrigin: write).ConfigureAwait(false) is null && (write || !browser.IsBearerPerson(context)))
         {
             return Problem(context, new NixError("pet_runs.browser_required", "Open this task in a signed-in Nix browser."));
         }

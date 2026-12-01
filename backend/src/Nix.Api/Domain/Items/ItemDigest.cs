@@ -16,6 +16,7 @@ namespace Nix.Domain.Items;
 /// second read per candidate.
 /// </param>
 /// <param name="UpdatedAt">When the item itself was last modified, so recency can break a tie.</param>
+/// <param name="Locked">Whether the item is password-locked; only a search sets it.</param>
 /// <remarks>
 /// <para>
 /// A projection, not an entity. Search results, a reference picker's candidates and a resolved
@@ -53,4 +54,5 @@ public sealed record ItemDigest(
     string Type,
     string? Title,
     ItemId? ParentId,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool Locked = false);

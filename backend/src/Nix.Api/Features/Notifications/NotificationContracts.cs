@@ -5,7 +5,7 @@ namespace Nix.Features.Notifications;
 /// <summary>One inbox entry, as the client sees it.</summary>
 public sealed record NotificationDto(Guid Id, string Kind, string Title, string Body,
     Guid? ItemId, Guid? WorkspaceId, DateTimeOffset CreatedAt, DateTimeOffset? ReadAt,
-    NotificationPetDecisionDto? PetDecision = null);
+    NotificationPetDecisionDto? PetDecision = null, Guid? CommentId = null, bool TaskDue = false);
 
 /// <summary>An exact question or proposal in the item pet dialog.</summary>
 public sealed record NotificationPetDecisionDto(Guid RunId, Guid DecisionId, string Kind);
@@ -21,6 +21,12 @@ public sealed record NotificationReadResponse(int Unread);
 
 /// <summary>Marks one of the caller's own notifications read.</summary>
 public sealed record MarkNotificationRead(Guid NotificationId) : ICommand<NotificationReadResponse>;
+
+/// <summary>Hides a notification until <paramref name="Until"/>; null brings it back now.</summary>
+public sealed record SnoozeNotificationRequest(DateTimeOffset? Until);
+
+/// <summary>Snoozes one of the caller's own notifications.</summary>
+public sealed record SnoozeNotification(Guid NotificationId, DateTimeOffset? Until) : ICommand<NotificationReadResponse>;
 
 /// <summary>Marks every one of the caller's unread notifications read.</summary>
 public sealed record MarkAllNotificationsRead : ICommand<NotificationReadResponse>;
