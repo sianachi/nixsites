@@ -52,6 +52,7 @@ const VIEW_KINDS = [
   'checklist',
   'matrix',
   'outline',
+  'properties',
   'chat',
   'custom',
 ] as const;
@@ -96,6 +97,7 @@ const KIND_EXTRA_FIELDS: Record<ViewKind, readonly string[]> = {
   checklist: ['columns', 'doneProperty'],
   matrix: ['columns', 'rowBy', 'columnBy'],
   outline: [],
+  properties: [],
   chat: [],
   custom: ['program'],
 };
@@ -124,7 +126,7 @@ const TIMELINE_MODES = new Set(['week', 'month', 'quarter']);
 
 /**
  * The shape a pet may propose for one view, before it is compiled into a `StructureView`. Every
- * field beyond `kind`, `name`, `sortBy`, `sortDescending`, `default` and `why` belongs to a
+ * field beyond `kind`, `name`, `sortBy`, `sortDescending` and `default` belongs to a
  * specific kind (architecture 2.3); the `superRefine` below is the single place that enforces
  * which.
  */
@@ -157,7 +159,6 @@ export const viewSpecSchema = z
     columnBy: z.string().min(1).optional(),
     program: programSchema.optional(),
     default: z.boolean().optional(),
-    why: z.string().max(200).optional(),
   })
   .strict()
   .superRefine((view, context) => {

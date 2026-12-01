@@ -11,13 +11,21 @@ export {
   type CompanionIds,
   type CompanionPorts,
 } from './ports.js';
+export { createServerFiles, NeedsApp } from './server-files.js';
 export {
   runWorkspaceTool,
   WorkspaceToolRefusal,
   type RunOptions,
   type WorkspaceToolOutcome,
 } from './run.js';
-export { READ_ONLY_OPERATIONS, workspaceToolSchema, type WorkspaceToolArgs } from './tool-args.js';
+export {
+  isReadCall,
+  READ_ONLY_OPERATIONS,
+  WebApprovalRequired,
+  workspaceToolSchema,
+  type WorkspaceToolArgs,
+} from './tool-args.js';
+export { knownWebUrls, webGateContext, webUrlKey, MAX_WEB_READS_WITHOUT_CARD } from './web-urls.js';
 export { canApplyWithoutAsking, hasExternalLink } from './auto-apply.js';
 export { loadPreviewContext, type PreviewContext } from './context.js';
 export { prepareNoteScopedTool, type NoteToolScope } from './scope.js';

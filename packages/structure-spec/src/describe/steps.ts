@@ -83,6 +83,7 @@ const VIEW_KIND_WORDS: Record<string, string> = {
   checklist: 'checklist',
   matrix: 'matrix',
   outline: 'outline',
+  properties: 'properties',
 };
 
 function viewKindWord(kind: string): string {

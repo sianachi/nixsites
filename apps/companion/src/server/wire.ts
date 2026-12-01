@@ -40,6 +40,8 @@ export interface HttpThread {
   id: string;
   model: string;
   system: string;
+  /** Built-in skills for this conversation; its own cached block after `system`. */
+  skills?: string | undefined;
   tools: unknown[];
   messages: ProviderMessage[];
   /** The first user message, kept once trimming has dropped it: it carries the workspace map. */
@@ -356,6 +358,8 @@ export const anthropicWire: ProviderWire = {
     const system: Block[] = [];
     if (thread.system !== '')
       system.push({ type: 'text', text: thread.system, cache_control: EPHEMERAL });
+    if ((thread.skills ?? '') !== '')
+      system.push({ type: 'text', text: thread.skills, cache_control: EPHEMERAL });
     const allowance = toolAllowanceNotice(thread, toolAllowance);
     if (allowance !== '') system.push({ type: 'text', text: allowance });
     if (system.length > 0) body.system = system;
@@ -573,10 +577,15 @@ export const openrouterWire: ProviderWire = {
   ) {
     const ctx = AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)]);
     const allowance = toolAllowanceNotice(thread, toolAllowance);
-    let systemContent: string | Block[] = [thread.system, allowance].filter(Boolean).join('\n\n');
+    const skills = thread.skills ?? '';
+    let systemContent: string | Block[] = [thread.system, skills, allowance]
+      .filter(Boolean)
+      .join('\n\n');
     // OpenRouter passes Anthropic's cache breakpoints through, and only Claude models need one.
     if (thread.model.startsWith('anthropic/') && thread.system !== '') {
       systemContent = [{ type: 'text', text: thread.system, cache_control: EPHEMERAL }];
+      if (skills !== '')
+        systemContent.push({ type: 'text', text: skills, cache_control: EPHEMERAL });
       if (allowance !== '') systemContent.push({ type: 'text', text: allowance });
     }
     const messages: Block[] = [{ role: 'system', content: systemContent }];

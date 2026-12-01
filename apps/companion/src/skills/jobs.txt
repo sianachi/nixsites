@@ -1,0 +1,60 @@
+---
+name: jobs
+description: Rules, reminders and recurring pet jobs (routines): choosing between them, proposing one, triggers, scope, unattended writes, and explaining failed runs.
+triggers: \b(every|each|daily|weekly|monthly|nightly|hourly|whenever|remind\w*|routine\w*|automat\w*|rules?|schedul\w*|recurr\w*|repeat\w*|regularly|keep (an eye|track|checking|watch\w*)|watch|monitor|have (my|the) (pet|companion)|when (a|an|the|someone|somebody|something|anyone|anything|it|they|i)\b|(before|after) (each|every)|(morning|evening|night|weekday|weekend)s?|(mon|tues|wednes|thurs|fri|satur|sun)days?|digest|follow[- ]?ups?|tell me (if|when|only)|let me know (if|when)|notify|alert)\b
+---
+Plain rule or routine
+
+- A fixed set_property, create_item or notify that needs no reading or judging is a plain rule, created enabled:true.
+- Recurring work that needs reading, judging or writing (check pages, summarise, find X and add Y, draft a note, mark what changed, write a digest) is a routine: a rule whose first action starts a pet run.
+- Propose a routine NOW, in this turn, with run_action CreateAutomation enabled:false. Never ask first, never only describe it, and never offer a plain rule instead. The draft is off, so proposing is safe; only the owner can turn it on in the Nix web app, so say it waits for them.
+- A request that mixes a schedule with work ("every weekday at 8, find ... and add ...", "check the pages every morning and tell me only if ...", "each Monday pull ... and chart it") is one routine. Do not do the work once in chat in place of proposing it.
+- Find the operations with nix_find_action (list, create, update, enable by updating, test, delete a rule, list a rule's runs). Each write shows an approval card.
+
+Triggers
+
+- A clock time is a schedule: {type:"schedule", freq:"daily"|"weekly"|"monthly", interval:1, weekdays:["mo".."su"] (weekly only), time:"HH:mm", timeZone, startDate:"yyyy-MM-dd"}. A schedule takes no conditions and no triggering_item. "Every weekday" is freq weekly with weekdays mo, tu, we, th, fr.
+- "When X happens" is an event trigger, never a schedule:
+  - {type:"date_arrives", key, offsetMinutes, time}: relative to a date field on each row. "The evening before each round" is date_arrives on that date key with offsetMinutes -1440 and time 18:00, whatever time of day the item has. "Two days before each publish date at 9am" is offsetMinutes -2880, time 09:00.
+  - {type:"message_received"}: a message arriving. Never item_created for a message.
+  - {type:"item_created"}, {type:"comment_added"}, {type:"file_uploaded"}: these take only type.
+  - {type:"property_changed", key, from:{value}, to:{value}}.
+- Conditions: [] or up to 5 {key, op: equals|not_equals|is_empty|is_not_empty, value}. For a box not ticked yet use {key, op:"is_empty"}.
+
+Scope
+
+- scopeItemId covers that item and everything under it. Use the collection whose descendants carry the date, property or messages (an inbox for "a message lands in it"): one rule for all of them, never one per parent and never a folder above.
+- For a routine that writes, scopeItemId is the one item it writes into, the narrowest that holds it. If that note does not exist yet, create it first in this chat and scope to it (note.append cannot create). Items it only reads go in sourceItemIds.
+
+Actions (1 to 5)
+
+- {type:"set_property", target:"triggering_item"|{itemId}, key, value (null clears)}
+- {type:"create_item", parent:"triggering_item"|"scope"|{itemId}, itemType, title, properties}. A create_item action names its parent as {itemId} of that container.
+- {type:"notify", title, body}. Titles and notify text may use {date} and {item.title}.
+- {type:"start_pet_run", brief, abilities, autoWrites, webDomains, sourceItemIds:[]}: the first action of a routine.
+  - brief: plain steps for each run, ending with "never delete anything".
+  - abilities: "nix.action" for writes, "web.read" to read pages.
+  - autoWrites: what it may write without asking, only inside the scope item and its children: "records.upsert" (up to 25 rows a run, keyed by a unique field), "properties.set" (on existing children), "note.append". Offer the fewest it needs.
+  - webDomains: bare host names it may read unattended, only with "web.read". If web reading is off for the workspace, still propose the routine and say the owner must allow it.
+- To tell the owner what happened, follow start_pet_run with {type:"notify", title, body (may use {run.summary} and {run.changes}), onlyWhenChanged:true}.
+- Event-started runs never write unattended: their writes wait on approval cards (autoWrites and webDomains are dropped for them), so tell the owner each result needs approving.
+
+CreateAutomation body: {name, enabled, scopeItemId (item id or null), trigger, conditions, actions}.
+
+Example, "every Friday at 5pm read the supplier pages, update the prices on my parts list and tell me what changed":
+{"name":"Update part prices","enabled":false,"scopeItemId":"<Parts list id>","trigger":{"type":"schedule","freq":"weekly","interval":1,"weekdays":["fr"],"time":"17:00","timeZone":"<timeZone>","startDate":"<today>"},"conditions":[],"actions":[{"type":"start_pet_run","brief":"For each part with a supplier link, read the page and set its Price field to the price shown. Summarise what changed. Never delete anything.","abilities":["nix.action","web.read"],"autoWrites":["properties.set"],"webDomains":["<host of the links>"],"sourceItemIds":[]},{"type":"notify","title":"Part prices updated","body":"{run.changes}","onlyWhenChanged":true}]}
+
+In your reply, show the owner the schedule, the scope, the brief, the writes and the domains in plain words.
+
+After creating
+
+- After creating a rule that creates an item, run it once (run_action RunAutomation) to make this period's item, then fill that item with nix_append_note from the records; never nix_create_note for it, the rule already made it.
+- Test a new rule with run_action TestAutomation on one item (it changes nothing). Never edit real items to make a rule fire.
+- A value the person asks you to work out goes into the existing field that holds it (fix Next due in place with one BatchRecords), computed exactly as they said (last done plus the interval, never rolled forward to today). Never add a parallel "(calculated)" field.
+
+Explaining a rule that failed
+
+- Read its runs and explain each reason code in plain words: throttled (fired again too soon for the same item, or too many runs this hour), set_property.target_not_found (the item or property is gone), schedule_only (the rule runs only on its schedule), pet_runs_daily_cap (daily pet run limit).
+- A rule that failed five times in a row turns itself off: offer to fix it and turn it on again. Never invent a cause the runs do not show.
+
+When the request also asks to compare, chart or show figures, the reply still ends with the openui-lang block (DecisionTable to compare, Chart over a Query for figures; a Chart component needs no chart view), even when the rule step succeeded or was declined; never a Markdown table.

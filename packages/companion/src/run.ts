@@ -1,6 +1,16 @@
 import * as editFields from './structure/edit-fields.js';
 import { z } from 'zod';
-import { items, NixApiError, pets, search, structure } from '@nix/api-client';
+import {
+  type CommandEndpoint,
+  items,
+  NixApiError,
+  type PropertyDefinition,
+  petWeb,
+  pets,
+  search,
+  structure,
+  workspaceQuery,
+} from '@nix/api-client';
 import {
   applySpecSchema,
   entriesSpecSchema,
@@ -47,11 +57,29 @@ import * as createEntries from './structure/create-entries.js';
 import * as addFields from './structure/add-fields.js';
 import * as editForm from './structure/edit-form.js';
 import * as setRecurrence from './structure/recurrence.js';
-import { READ_ONLY_OPERATIONS, WorkspaceToolRefusal, workspaceToolSchema } from './tool-args.js';
+import {
+  READ_ONLY_OPERATIONS,
+  WebApprovalRequired,
+  WorkspaceToolRefusal,
+  workspaceToolSchema,
+} from './tool-args.js';
+import { MAX_WEB_READS_WITHOUT_CARD, webUrlKey } from './web-urls.js';
 import { planBuild } from './blueprint/plan.js';
 import { executeBuild } from './blueprint/build.js';
 import { saveAsTemplate } from './templates/save.js';
-import { listedItems } from './read/list-items.js';
+import {
+  BULK_ROWS,
+  aggregateListQuerySchema,
+  emptyFieldLabels,
+  fitNestedItems,
+  listedRow,
+  NEST_OPENS,
+  NEST_ROWS,
+  type ListedRow,
+  bulkColumns,
+  bulkListQuerySchema,
+  listedItems,
+} from './read/list-items.js';
 import { anyUnderLock } from './read/locks.js';
 import { calendarRange, readCalendar } from './read/calendar.js';
 import {
@@ -70,6 +98,61 @@ import {
 
 export { WorkspaceToolRefusal } from './tool-args.js';
 
+const SEARCH_STOP_WORDS = new Set([
+  'the',
+  'my',
+  'and',
+  'for',
+  'with',
+  'from',
+  'that',
+  'this',
+  'are',
+]);
+
+/** Core matches the whole query inside a title, so a natural phrase finds nothing. When it finds
+ * nothing, search its longest words one by one and rank titles by how many words they hold. */
+async function searchTitles(
+  client: CompanionPorts['core'],
+  query: string,
+  workspaceId: string,
+  requestOptions: { signal: AbortSignal; forceRefresh: boolean },
+) {
+  const found = await client.query(search.searchItems(query, 50, workspaceId), requestOptions);
+  const words = [
+    ...new Set(
+      query
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((word) => word.length >= 3 && !SEARCH_STOP_WORDS.has(word)),
+    ),
+  ]
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 3);
+  if (found.results.length > 0 || words.length < 2) return found;
+  const parts = await Promise.all(
+    words.map((word) =>
+      client.query(search.searchItems(word, 50, workspaceId), requestOptions).catch(() => null),
+    ),
+  );
+  const merged = new Map<string, (typeof found.results)[number]>();
+  for (const part of parts) for (const hit of part?.results ?? []) merged.set(hit.id, hit);
+  const score = (title: string) =>
+    words.filter((word) => title.toLowerCase().includes(word)).length;
+  const results = [...merged.values()]
+    .sort((a, b) => score(b.title ?? '') - score(a.title ?? ''))
+    .slice(0, 20);
+  return { ...found, results, truncated: found.truncated || parts.some((part) => part?.truncated) };
+}
+
+function parseJsonOrNull(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 export interface RunOptions {
   toolId?: string;
   claimId?: string;
@@ -81,6 +164,12 @@ export interface RunOptions {
   deferOpaqueViewSharingCheck?: boolean;
   /** Where a fact `remember` saves was learned, shown beside it in Settings > Pets > Memory. */
   memorySource?: { kind: 'conversation' | 'message'; id: string; title: string; author: string };
+  /** The owner approved this exact web search or page read on a card (a pet's own turn never sets it). */
+  webApproved?: boolean;
+  /** Addresses a read may take without a card (see knownWebUrls); absent means none, so every unapproved read is held. */
+  webKnownUrls?: ReadonlySet<string>;
+  /** Reads already run without a card in this turn. */
+  webReadsWithoutCard?: number;
 }
 
 export interface WorkspaceToolOutcome {
@@ -153,6 +242,12 @@ async function remember(
   }
 }
 
+/** True when a read body carries no text, so the item's content is its children. */
+function isBlankBody(body: unknown): boolean {
+  const markdown = (body as { markdown?: unknown } | null)?.markdown;
+  return typeof markdown === 'string' && markdown.trim() === '';
+}
+
 /** Execute only after the caller claims and approves this exact tool request. */
 export async function runWorkspaceTool(
   ports: CompanionPorts,
@@ -179,11 +274,87 @@ export async function runWorkspaceTool(
   let image: string | undefined;
   let noteHref: string | undefined;
   let actionRead = false;
+  const listedChildIds: string[] = [];
   let actionItemIds: string[] = [];
   const check = (id: string) =>
     options.scope
       ? checkNoteScopedItem(ports, workspaceId, id, signal, options.scope)
       : checkItem(ports, workspaceId, id, signal);
+  // A container with no body of its own: show what is inside so the model never calls it empty.
+  const emptyBodyChildren = async (parentId: string) => {
+    const schema = (await client.query(structure.effectiveSchema(parentId), requestOptions))
+      .properties;
+    const rows: ListedRow[] = [];
+    let more = false;
+    for await (const child of client.paginate(
+      items.listItems(workspaceId, { parentId, pageSize: 50 }),
+      requestOptions,
+    )) {
+      if (isPetItemWithheld(child)) continue;
+      if (rows.length >= NEST_ROWS) {
+        more = true;
+        break;
+      }
+      listedChildIds.push(child.id);
+      rows.push(listedRow(child, schema));
+    }
+    return { children: rows, ...(more ? { moreChildren: true } : {}) };
+  };
+  // A note with text and children: name the children so a fact the text lacks is looked for in them.
+  const childFiles = async (parentId: string) => {
+    const children: { id: string; title: string; type: string }[] = [];
+    for await (const child of client.paginate(
+      items.listItems(workspaceId, { parentId, pageSize: 50 }),
+      requestOptions,
+    )) {
+      if (isPetItemWithheld(child)) continue;
+      if (children.length >= NEST_ROWS) break;
+      listedChildIds.push(child.id);
+      children.push({ id: child.id, title: child.title, type: child.type });
+    }
+    return {
+      children,
+      childrenHint:
+        'The note has children (see children). If the text lacks what was asked, read them.',
+    };
+  };
+  // `total` and per-value `counts` for a listing, from Core's aggregate (never row counting).
+  const listTally = async (
+    parentId: string,
+    fields: readonly PropertyDefinition[],
+  ): Promise<{ total?: number; counts?: Record<string, Record<string, number>> }> => {
+    if (!parentId) return {};
+    try {
+      if (!(await canReadOpaqueWorkspaceData(ports, workspaceId, signal))) return {};
+      const run = (groupBy?: string) =>
+        client.execute(
+          workspaceQuery.aggregateWorkspaceQuery(workspaceId, {
+            scope: { parentId, descendants: false },
+            ...(groupBy ? { groupBy: { property: groupBy } } : {}),
+            aggregate: { function: 'count' },
+          }),
+          requestOptions,
+        );
+      // shortcut: three choice fields per listing, more are read with an aggregate on request.
+      const choice = fields.filter((f) => f.type === 'select' || f.type === 'checkbox').slice(0, 3);
+      const [all, ...grouped] = await Promise.all([run(), ...choice.map((f) => run(f.key))]);
+      const counts: Record<string, Record<string, number>> = {};
+      choice.forEach((f, i) => {
+        const groups = grouped[i]?.groups ?? [];
+        if (groups.length > 0)
+          counts[f.key] = Object.fromEntries(
+            groups.map((g) => [g.label ?? g.key ?? 'none', g.count]),
+          );
+      });
+      return {
+        total: all.count,
+        ...(Object.keys(counts).length > 0 ? { counts } : {}),
+      };
+    } catch {
+      signal.throwIfAborted();
+      return {};
+    }
+  };
   const rawSpec: unknown = args.specJson.trim() ? JSON.parse(args.specJson) : {};
   if (args.operation === 'build_blueprint') {
     const context = await loadPreviewContext(ports, workspaceId, args, signal, options.scope);
@@ -239,6 +410,8 @@ export async function runWorkspaceTool(
       'read_calendar',
       'remember',
       'find_action',
+      'web_search',
+      'web_read',
       'run_action',
     ].includes(args.operation)
   ) {
@@ -317,6 +490,29 @@ export async function runWorkspaceTool(
       result = await addView.execute(ports, steps, signal);
     } else if (args.operation === 'create_entries') {
       const spec = entriesSpecSchema.parse(rawSpec);
+      // shortcut: first 50 children only and no allowDuplicates flag (the strict spec schema lives in structure-spec); a second copy needs a different title, move to a flag when that package can change.
+      const doneKey = context.inheritedFields.find((field) => field.type === 'completion')?.key;
+      // A key that must stay unique is filled by keyed upserts, so a re-read never duplicates a row.
+      const uniqueKey = context.inheritedFields.find(
+        (field) =>
+          field.unique === true && spec.entries.some((entry) => entry.values?.[field.key] != null),
+      )?.key;
+      if (uniqueKey !== undefined)
+        throw new WorkspaceToolRefusal(
+          `'${uniqueKey}' must stay unique here, so add these rows with run_action BatchRecords, one row per entry as {"parentId","keyField":"${uniqueKey}","keyValue","title","properties"}: a row already there is updated, not duplicated. Nothing was added.`,
+        );
+      const wanted = new Set(spec.entries.map((entry) => entry.title.trim().toLowerCase()));
+      for await (const child of client.paginate(
+        items.listItems(workspaceId, { parentId: args.parentId, pageSize: 50 }),
+        requestOptions,
+      )) {
+        const open = doneKey === undefined || child.properties?.[doneKey] !== true;
+        if (isPetItemWithheld(child)) continue;
+        if (open && wanted.has(child.title?.trim().toLowerCase()))
+          throw new WorkspaceToolRefusal(
+            `${child.title} is already here (not done), so nothing was added. Tell the owner and ask before adding a second one; if they want two, give the new one a different title.`,
+          );
+      }
       result = await createEntries.execute(
         ports,
         workspaceId,
@@ -326,55 +522,64 @@ export async function runWorkspaceTool(
         signal,
       );
     } else if (args.operation === 'edit_fields') {
-      const spec = fieldsSpecSchema.parse(rawSpec);
       if (!context.existing) throw new Error('edit_fields preview context is missing.');
-      const report = validateSpec('edit_fields', spec, { ...context, today: ports.clock.today() });
+      const report = validateSpec('edit_fields', rawSpec, {
+        ...context,
+        today: ports.clock.today(),
+      });
       if (!report.ok)
         throw new WorkspaceToolRefusal(
           report.problems.map((problem) => problem.message).join('\n'),
         );
+      const spec = fieldsSpecSchema.parse(rawSpec);
       result = await editFields.execute(
         ports,
         editFields.compile(spec, { itemId: args.itemId, existing: context.existing }),
         signal,
       );
     } else if (args.operation === 'add_fields') {
-      const spec = fieldsSpecSchema.parse(rawSpec);
       const existing = context.existing;
       if (existing === undefined) throw new Error('add_fields preview context is missing.');
-      const report = validateSpec('add_fields', spec, { ...context, today: ports.clock.today() });
+      const report = validateSpec('add_fields', rawSpec, {
+        ...context,
+        today: ports.clock.today(),
+      });
       if (!report.ok)
         throw new WorkspaceToolRefusal(
           report.problems.map((p) => `${p.path}: ${p.message}`).join('\n'),
         );
+      const spec = fieldsSpecSchema.parse(rawSpec);
       result = await addFields.execute(
         ports,
         addFields.compile(spec, { itemId: args.itemId, existing }),
         signal,
       );
     } else if (args.operation === 'update_view') {
-      const spec = updateViewSpecSchema.parse(rawSpec);
       const existing = context.existing;
       if (existing === undefined) throw new Error('update_view preview context is missing.');
-      const report = validateSpec('update_view', spec, { ...context, today: ports.clock.today() });
+      const report = validateSpec('update_view', rawSpec, {
+        ...context,
+        today: ports.clock.today(),
+      });
       if (!report.ok)
         throw new WorkspaceToolRefusal(
           report.problems.map((p) => `${p.path}: ${p.message}`).join('\n'),
         );
+      const spec = updateViewSpecSchema.parse(rawSpec);
       result = await updateView.execute(
         ports,
         updateView.compile(spec, { itemId: args.itemId, existing }),
         signal,
       );
     } else if (args.operation === 'edit_form') {
-      const spec = formEditSpecSchema.parse(rawSpec);
       const existing = context.existing;
       if (existing === undefined) throw new Error('edit_form preview context is missing.');
-      const report = validateSpec('edit_form', spec, { ...context, today: ports.clock.today() });
+      const report = validateSpec('edit_form', rawSpec, { ...context, today: ports.clock.today() });
       if (!report.ok)
         throw new WorkspaceToolRefusal(
           report.problems.map((p) => `${p.path}: ${p.message}`).join('\n'),
         );
+      const spec = formEditSpecSchema.parse(rawSpec);
       const view = existing.views.find((candidate) => candidate.id === spec.viewId);
       if (view === undefined) throw new WorkspaceToolRefusal('The form view no longer exists.');
       result = await editForm.execute(
@@ -383,10 +588,9 @@ export async function runWorkspaceTool(
         signal,
       );
     } else {
-      const spec = recurrenceSpecSchema.parse(rawSpec);
       const existing = context.existing;
       if (existing === undefined) throw new Error('set_recurrence preview context is missing.');
-      const report = validateSpec('set_recurrence', spec, {
+      const report = validateSpec('set_recurrence', rawSpec, {
         ...context,
         today: ports.clock.today(),
       });
@@ -394,6 +598,7 @@ export async function runWorkspaceTool(
         throw new WorkspaceToolRefusal(
           report.problems.map((p) => `${p.path}: ${p.message}`).join('\n'),
         );
+      const spec = recurrenceSpecSchema.parse(rawSpec);
       result = await setRecurrence.execute(ports, setRecurrence.compile(spec, args.itemId), signal);
     }
   }
@@ -440,19 +645,124 @@ export async function runWorkspaceTool(
         contentSources = [args.parentId, ...scoped.contentSources];
         break;
       }
+      // `query` (JSON) asks for chosen columns only: a compact table, resumable with `skip`.
+      let bulk;
+      const rawQuery = args.query.trim() ? parseJsonOrNull(args.query) : null;
+      const rawDepth = (rawQuery as { depth?: unknown } | null)?.depth;
+      let depth =
+        typeof rawDepth === 'number' && rawDepth >= 2 ? Math.min(Math.floor(rawDepth), 3) : 1;
+      const rawProps = (rawQuery as { properties?: unknown } | null)?.properties;
+      // An empty column list means a plain listing, not an error.
+      const depthOnly =
+        rawQuery !== null &&
+        Object.keys(rawQuery as object).every((key) => key === 'depth' || key === 'skip');
+      if (rawQuery && !depthOnly && !(Array.isArray(rawProps) && rawProps.length === 0)) {
+        const aggregateQuery = aggregateListQuerySchema.safeParse(rawQuery);
+        if (aggregateQuery.success) {
+          // An opaque total could count withheld items, so fail closed like read_view.
+          if (!(await canReadOpaqueWorkspaceData(ports, workspaceId, signal)))
+            throw new WorkspaceToolRefusal(
+              'Nix could not verify that a total excludes withheld items. Read the rows instead.',
+            );
+          const { aggregate, filters, groupBy, descendants, list } = aggregateQuery.data;
+          if (list) {
+            const matched = await client
+              .execute(
+                workspaceQuery.runWorkspaceQuery(workspaceId, {
+                  scope: { parentId: args.parentId, descendants },
+                  ...(filters
+                    ? { filters: filters.map((rule) => ({ ...rule, value: rule.value ?? null })) }
+                    : {}),
+                  limit: 100,
+                }),
+                requestOptions,
+              )
+              .catch((reason: unknown) => {
+                if (
+                  reason instanceof NixApiError &&
+                  (reason.status === 400 || reason.status === 422)
+                )
+                  throw new WorkspaceToolRefusal(
+                    `Nix refused the query: ${reason.detail ?? reason.title}`.slice(0, 300),
+                  );
+                throw reason;
+              });
+            result = {
+              columns: ['id', 'title', 'parentId'],
+              rows: matched.results.map((r) => [r.id, r.title, r.containerId]),
+              ...(matched.truncated ? { truncated: true } : {}),
+            };
+            readSourceIds = matched.results.map((r) => r.id);
+            contentSources = [args.parentId];
+            break;
+          }
+          const folded = await client
+            .execute(
+              workspaceQuery.aggregateWorkspaceQuery(workspaceId, {
+                scope: { parentId: args.parentId, descendants },
+                ...(filters
+                  ? { filters: filters.map((rule) => ({ ...rule, value: rule.value ?? null })) }
+                  : {}),
+                ...(groupBy ? { groupBy: { property: groupBy } } : {}),
+                aggregate: {
+                  function: aggregate.function,
+                  ...(aggregate.property ? { property: aggregate.property } : {}),
+                },
+              }),
+              requestOptions,
+            )
+            .catch((reason: unknown) => {
+              if (reason instanceof NixApiError && (reason.status === 400 || reason.status === 422))
+                throw new WorkspaceToolRefusal(
+                  `Nix refused the aggregate: ${reason.detail ?? reason.title}`.slice(0, 300),
+                );
+              throw reason;
+            });
+          result = {
+            total: folded.total,
+            count: folded.count,
+            skipped: folded.skipped,
+            groups: folded.groups.map(({ label, key, value, count }) => ({
+              group: label ?? key,
+              value,
+              count,
+            })),
+            ...(folded.truncated ? { truncated: true } : {}),
+          };
+          contentSources = [args.parentId];
+          break;
+        }
+        const parsedBulk = bulkListQuerySchema.safeParse(rawQuery);
+        if (!parsedBulk.success)
+          throw new WorkspaceToolRefusal(
+            'list_items query must be JSON like {"properties":["key"],"skip":0} with 1 to 8 properties, or {"aggregate":{"function":"sum","property":"key"},"filters":[{"property":"status","operator":"not_equals","value":"Done"}],"groupBy":"key","descendants":true}.',
+          );
+        bulk = parsedBulk.data;
+      }
+      const skip = bulk?.skip ?? 0;
+      const limit = bulk ? BULK_ROWS : 50;
       const children = [];
+      const positions: number[] = [];
       let truncated = false;
+      let more = false;
       let scanned = 0;
+      let withheld = 0;
       for await (const item of client.paginate(
         items.listItems(workspaceId, { parentId: args.parentId || undefined, pageSize: 50 }),
         requestOptions,
       )) {
-        if (++scanned > 50) {
-          truncated = true;
+        if (scanned++ < skip) continue;
+        if (scanned - skip > limit) {
+          truncated = more = true;
           break;
         }
-        if (!isPetItemWithheld(item)) children.push(item);
-        else truncated = true;
+        if (!isPetItemWithheld(item)) {
+          children.push(item);
+          positions.push(scanned - 1);
+        } else {
+          truncated = true;
+          withheld++;
+        }
       }
       // Values are keyed by the container's effective schema; the workspace root has none, so
       // its rows carry identity only.
@@ -460,7 +770,68 @@ export async function runWorkspaceTool(
         ? (await client.query(structure.effectiveSchema(args.parentId), requestOptions)).properties
         : [];
       readSourceIds = children.map((item) => item.id);
-      result = listedItems(children, fields, truncated);
+      // A container whose rows hold more rows is shown two levels deep at once, so the model does
+      // not walk it one call at a time; an explicit depth (even 1) is respected.
+      if (!bulk && rawDepth === undefined && args.parentId && children.some((c) => c.hasChildren))
+        depth = 2;
+      // Totals and per-value counts come from Core, so no pet counts rows by hand (best effort).
+      const tally = bulk ? {} : await listTally(args.parentId, fields);
+      if (!bulk && depth > 1) {
+        const opens = { left: NEST_OPENS };
+        const nest = async (parent: string, levels: number): Promise<ListedRow[]> => {
+          const schema = (await client.query(structure.effectiveSchema(parent), requestOptions))
+            .properties;
+          const rows: ListedRow[] = [];
+          for await (const item of client.paginate(
+            items.listItems(workspaceId, { parentId: parent, pageSize: 50 }),
+            requestOptions,
+          )) {
+            if (rows.length >= NEST_ROWS) break;
+            if (isPetItemWithheld(item)) continue;
+            readSourceIds.push(item.id);
+            const row = listedRow(item, schema);
+            if (levels > 1 && item.hasChildren && opens.left-- > 0)
+              row.children = await nest(item.id, levels - 1);
+            rows.push(row);
+          }
+          return rows;
+        };
+        const rows = [];
+        for (const item of children) {
+          const row = listedRow(item, fields);
+          if (item.hasChildren && opens.left-- > 0) row.children = await nest(item.id, depth - 1);
+          rows.push(row);
+        }
+        const missing = emptyFieldLabels(children, fields);
+        result = {
+          ...fitNestedItems(rows, truncated),
+          ...tally,
+          // A count only, so the pet can say some items are withheld without learning what they hold.
+          ...(withheld > 0 ? { withheldFromPets: withheld } : {}),
+          ...(missing.length > 0
+            ? {
+                fieldsWithoutValuesHere: missing,
+                note: 'values are on deeper rows; list with depth 3',
+              }
+            : {}),
+        };
+        contentSources = [args.parentId];
+        break;
+      }
+      result = bulk
+        ? bulkColumns(
+            children,
+            positions,
+            fields,
+            bulk.properties,
+            truncated,
+            more ? skip + limit : undefined,
+          )
+        : {
+            ...listedItems(children, fields, truncated),
+            ...tally,
+            ...(withheld > 0 ? { withheldFromPets: withheld } : {}),
+          };
       contentSources = [args.parentId];
       break;
     }
@@ -471,6 +842,45 @@ export async function runWorkspaceTool(
     case 'find_action':
       result = findActions(args.query);
       break;
+    case 'web_search':
+    case 'web_read': {
+      const query = args.query.trim();
+      const approved = options.webApproved === true;
+      // A page address is a place the model can put workspace text, so an unapproved read goes only to an address
+      // the conversation already holds, and only a few times a turn; anything else needs the owner's card.
+      if (
+        args.operation === 'web_read' &&
+        !approved &&
+        (!(
+          options.webKnownUrls?.has(query) === true ||
+          options.webKnownUrls?.has(webUrlKey(query)) === true
+        ) ||
+          (options.webReadsWithoutCard ?? 0) >= MAX_WEB_READS_WITHOUT_CARD)
+      )
+        throw new WebApprovalRequired();
+      const endpoint: CommandEndpoint<Record<string, unknown>> =
+        args.operation === 'web_read'
+          ? petWeb.readWebPage(workspaceId, query, approved)
+          : petWeb.searchWeb(workspaceId, query, approved);
+      const page = await client.execute(endpoint, requestOptions).catch((reason: unknown) => {
+        if (!(reason instanceof NixApiError)) throw reason;
+        if (reason.status === 409) throw new WebApprovalRequired();
+        if (reason.status === 403)
+          throw new WorkspaceToolRefusal(
+            'The owner has not let pets read the web in this workspace. Say so; do not try again.',
+          );
+        if (reason.status === 422 || reason.status === 502)
+          throw new WorkspaceToolRefusal(
+            `The web read failed: ${reason.detail ?? reason.title}`.slice(0, 300),
+          );
+        throw reason;
+      });
+      // Whatever the web returned is outside content: marked as such, never a source Nix can vouch
+      // for, so it counts as unbounded context (like run_action) and holds every later write in the turn.
+      result = { untrustedExternalContent: true, ...page };
+      actionRead = true;
+      break;
+    }
     case 'run_action': {
       const run = parseActionRun(args.query, args.specJson, workspaceId);
       await confineActionRun(client, run, workspaceId, check, signal);
@@ -478,13 +888,31 @@ export async function runWorkspaceTool(
         throw new WorkspaceToolRefusal(
           'Nix could not verify that this action excludes withheld items. Use a specific item tool instead.',
         );
-      const response = await runAction(client, run, signal);
+      const response = await runAction(client, run, signal).catch((reason: unknown) => {
+        // A 400/422 is a validation refusal, so nothing was written: say which field was wrong.
+        // Core's reasons name fields and limits, never stored content. Other statuses stay uncertain.
+        if (reason instanceof NixApiError && (reason.status === 400 || reason.status === 422)) {
+          const fields = Object.entries(reason.validationErrors)
+            .map(([field, messages]) => `${field}: ${messages.join(', ')}`)
+            .join('; ');
+          throw new WorkspaceToolRefusal(
+            `Nix refused the request, so nothing was changed. ${[
+              reason.detail ?? reason.title,
+              fields,
+            ]
+              .filter(Boolean)
+              .join(' ')}`.slice(0, 600),
+          );
+        }
+        throw reason;
+      });
       result =
         hasWorkspaceResult(run) && (await canReadOpaqueWorkspaceData(ports, workspaceId, signal))
           ? response
-          : { completed: true };
+          : { completed: true, ...writeReceipt(response) };
       // An action cannot say which items its answer came from (POST queries and previews return
-      // content too), so every run counts as a locked read and later writes are held.
+      // content too), so it is unbounded: Core re-checks the whole workspace before disclosure,
+      // and the companion holds later writes (account.ts).
       actionRead = true;
       actionItemIds = run.itemIds;
       break;
@@ -540,7 +968,7 @@ export async function runWorkspaceTool(
       // "holiday" answers a question about a trip.
       // A passage search that times out costs only its passages, never the item matches.
       const [found, passages] = await Promise.all([
-        client.query(search.searchItems(args.query, 50), requestOptions),
+        searchTitles(client, args.query, workspaceId, requestOptions),
         client
           .query(search.workspacePassages(args.query, workspaceId, 8), requestOptions)
           .catch((error: unknown) => {
@@ -565,6 +993,10 @@ export async function runWorkspaceTool(
       result = {
         results: hits,
         truncated: found.truncated || hits.length < workspaceHits.length,
+        // shortcut: a count tied to the query lets a pet probe hidden titles, needs an owner decision and review.
+        ...(hits.length < workspaceHits.length
+          ? { withheldFromPets: workspaceHits.length - hits.length }
+          : {}),
         passages: excerpts,
       };
       break;
@@ -720,13 +1152,28 @@ export async function runWorkspaceTool(
           }
           if (!hasProseBody(item.type))
             throw new Error('This operation supports note bodies only.');
-          result =
-            args.operation === 'read_note'
-              ? await bodies.read(item.id, signal)
-              : await bodies.append(item.id, args.markdown, signal);
+          if (args.operation === 'read_note') {
+            const body = await bodies.read(item.id, signal);
+            // Notes that keep their data as fields (status, role, due date) have an empty body.
+            const stored = (item as { properties?: Record<string, unknown> }).properties;
+            result = {
+              ...(body as object),
+              ...(stored !== undefined && Object.keys(stored).length > 0
+                ? { properties: stored }
+                : {}),
+              ...(item.hasChildren ? { hasChildren: true } : {}),
+              ...(item.hasChildren
+                ? isBlankBody(body)
+                  ? await emptyBodyChildren(item.id)
+                  : await childFiles(item.id)
+                : {}),
+            };
+          } else result = await bodies.append(item.id, args.markdown, signal);
           if (args.operation === 'read_note') {
             await check(item.id);
-            contentSources = [item.id];
+            // Children named in the reply count as read, and under a note scope they are lock-checked like list_items rows.
+            readSourceIds.push(...listedChildIds);
+            contentSources = [item.id, ...(options.scope ? listedChildIds : [])];
           }
           break;
         }
@@ -800,10 +1247,9 @@ export async function runWorkspaceTool(
         );
   const readOnly = READ_ONLY_OPERATIONS.has(args.operation);
   const lockedContent =
-    actionRead ||
-    (readOnly &&
-      ((unboundedReadProvenance && !opaqueViewRead) ||
-        (await anyUnderLock(ports, contentSources, signal))));
+    readOnly &&
+    ((unboundedReadProvenance && !opaqueViewRead) ||
+      (await anyUnderLock(ports, contentSources, signal)));
   const sourceItemIds = [
     ...new Set([
       ...readSourceIds,
@@ -846,4 +1292,14 @@ export async function runWorkspaceTool(
         ? [args.itemId]
         : actionItemIds,
   };
+}
+
+/** Ids and counts the pet needs to chain a follow-up (create, then append); never a body or properties. */
+function writeReceipt(response: unknown): Record<string, unknown> {
+  if (typeof response !== 'object' || response === null) return {};
+  const r = response as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of ['id', 'type', 'title', 'parentId', 'created', 'updated'])
+    if (['string', 'number'].includes(typeof r[key])) out[key] = r[key];
+  return out;
 }

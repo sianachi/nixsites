@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PROPERTY_TYPES, ROLLUP_AGGREGATES } from '../vocabulary/property-types.js';
+import { NEVER_PET_RECIPES } from '../catalog/tables.js';
 import { STRUCTURED_RECIPES } from '../vocabulary/recipes.js';
 import { FIELD_SPEC_TYPES, ROLLUP_SPEC_AGGREGATES, fieldSpecSchema } from './field.js';
 import { condSchema, formSpecSchema } from './form.js';
@@ -37,13 +38,28 @@ describe('vocabulary parity', () => {
     expect([...ROLLUP_SPEC_AGGREGATES].sort()).toEqual([...vocabulary].sort());
   });
 
-  it('structured recipe ids are every recipe except drive', () => {
-    const vocabulary = STRUCTURED_RECIPES.map((recipe) => recipe.id).filter((id) => id !== 'drive');
+  it('structured recipe ids are every recipe the pet may use', () => {
+    const vocabulary = STRUCTURED_RECIPES.map((recipe) => recipe.id).filter(
+      (id) => !NEVER_PET_RECIPES.has(id),
+    );
     expect([...STRUCTURED_SPEC_RECIPE_IDS].sort()).toEqual([...vocabulary].sort());
   });
 });
 
 describe('fieldSpecSchema', () => {
+  it('unique is allowed on text and url fields only', () => {
+    expect(fieldSpecSchema.safeParse({ label: 'Link', type: 'url', unique: true }).success).toBe(
+      true,
+    );
+    expect(fieldSpecSchema.safeParse({ label: 'Qty', type: 'number', unique: true }).success).toBe(
+      false,
+    );
+  });
+
+  it('the properties view kind is a pet view kind', () => {
+    expect(viewSpecSchema.safeParse({ kind: 'properties' }).success).toBe(true);
+  });
+
   it('refuses assignee fields', () => {
     const result = fieldSpecSchema.safeParse({ label: 'Owner', type: 'assignee' });
     expect(result.success).toBe(false);

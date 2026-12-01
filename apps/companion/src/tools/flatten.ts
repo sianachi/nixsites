@@ -1,3 +1,4 @@
+import { isReadCall } from '@nix/companion/tool-args';
 import { operationFromToolName } from './catalog.ts';
 import {
   byteLen,
@@ -26,8 +27,10 @@ const f = (flat: string): ArgMapping => ({ flat, kind: 'specField' });
  * what replaces it; "spec"/"blueprint"/"properties" marshal to specJson/propertiesJson.
  */
 const TOOL_ARG_SPECS: Readonly<Record<string, Readonly<Record<string, ArgMapping>>>> = {
-  list_items: { parentId: s('parentId') },
+  list_items: { parentId: s('parentId'), query: o('query') },
   search: { query: s('query') },
+  web_search: { query: s('query') },
+  web_read: { url: s('query') },
   read_item: { itemId: s('itemId') },
   read_note: { itemId: s('itemId') },
   search_note: { itemId: s('itemId'), query: s('query') },
@@ -198,6 +201,8 @@ const READ_ONLY = new Set([
   'read_calendar',
   'remember',
   'find_action',
+  'web_search',
+  'web_read',
 ]);
 
 function canonicalField(args: Record<string, unknown>, field: string): void {
@@ -228,7 +233,10 @@ export function toolIdentity(raw: string): { fingerprint: string; readOnly: bool
   canonicalField(args, 'propertiesJson');
   canonicalField(args, 'specJson');
   if (operation === 'read_view') canonicalField(args, 'query');
-  return { fingerprint: goJson(args), readOnly: READ_ONLY.has(operation) };
+  return {
+    fingerprint: goJson(args),
+    readOnly: READ_ONLY.has(operation) || isReadCall(operation, args.query),
+  };
 }
 
 const FLAT_KEYS = ['operation', 'workspaceId', ...FLAT_STRING_FIELDS];
@@ -325,6 +333,12 @@ export function validateToolArguments(raw: string): string {
       return '';
     case 'search':
       return query.trim() === '' ? 'nix_search requires a nonempty query.' : '';
+    case 'web_search':
+      return query.trim() === '' ? 'nix_web_search requires a nonempty query.' : '';
+    case 'web_read':
+      return /^https?:\/\/\S+$/i.test(query.trim())
+        ? ''
+        : 'nix_web_read requires url, a full http or https address.';
     case 'create_note':
       return title.trim() === '' ? 'nix_create_note requires a title.' : '';
     case 'search_note':

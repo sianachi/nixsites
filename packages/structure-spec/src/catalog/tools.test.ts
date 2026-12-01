@@ -141,6 +141,24 @@ describe('buildPetTools', () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
+  it('list_items accepts the column, aggregate and depth query forms', () => {
+    const tool = buildPetTools().find((t) => t.name === 'nix_list_items');
+    const query = (tool?.inputSchema.properties as Record<string, Record<string, unknown>>).query;
+    expect(query?.required).toBeUndefined();
+    expect(Object.keys(query?.properties as object)).toEqual(
+      expect.arrayContaining([
+        'properties',
+        'skip',
+        'depth',
+        'aggregate',
+        'filters',
+        'groupBy',
+        'descendants',
+      ]),
+    );
+    expect(tool?.description).toContain('never add numbers yourself');
+  });
+
   it('every tool has a non-empty description and a well-formed object inputSchema', () => {
     for (const tool of buildPetTools()) {
       expect(tool.description.length).toBeGreaterThan(0);

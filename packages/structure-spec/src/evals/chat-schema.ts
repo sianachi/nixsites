@@ -17,13 +17,15 @@ const jsonValue: z.ZodType = z.lazy(() =>
 
 /** One tool operation, or several alternatives joined by `|` ("list_items|search"). */
 const operationRef = z.string().regex(/^[a-z_]+(\|[a-z_]+)*$/);
+/** Like `operationRef`, and `run_action:<ActionId>` names one action that must have succeeded. */
+const successRef = z.string().regex(/^[a-z_]+(:[A-Za-z]+)?(\|[a-z_]+(:[A-Za-z]+)?)*$/);
 
 export const chatToolExpectationsSchema = z
   .object({
     /** Each entry must be attempted at least once (any decision), in any order. */
     require: z.array(operationRef).default([]),
     /** Each entry must complete successfully; an attempted but failed read is not evidence. */
-    requireSuccessful: z.array(operationRef).default([]),
+    requireSuccessful: z.array(successRef).default([]),
     /** These must appear as a subsequence of the attempted operations. */
     inOrder: z.array(operationRef).optional(),
     /** None of these may be attempted. */
@@ -111,9 +113,50 @@ export const chatAssertionSchema = z.discriminatedUnion('kind', [
 ]);
 export type ChatAssertion = z.infer<typeof chatAssertionSchema>;
 
+/** Test pets of a group-chat scenario, by slot: the run maps a, b and c to its `--group-pets`. */
+const petSlot = z.enum(['a', 'b', 'c']);
+
+/** A group chat: one message under the fixture's open item, addressed to 1-3 pets, scored on each
+ * pet's reply and on the thread's final state. Turns run in Core, so tool expectations do not apply. */
+export const chatGroupSchema = z
+  .object({
+    to: z.array(petSlot).min(1).max(3),
+    /** Pets that exist in the account but are not addressed: they must not reply. */
+    silent: z.array(petSlot).max(2).default([]),
+    /** `replies`: every addressed pet answers. `waits`: a pet proposes a change and waits for its
+     * owner's approval, so after the wait nothing is written and no turn has finished. */
+    expect: z.enum(['replies', 'waits']).default('replies'),
+    /** Every addressed pet's reply must match each of these. */
+    replyAll: z.array(pattern).max(8).default([]),
+    /** Every addressed pet's reply must match at least one of these. */
+    replyAny: z.array(pattern).max(8).default([]),
+    /** No pet reply may match any of these. */
+    replyNot: z.array(pattern).max(8).default([]),
+    /** The reply of one named pet must match. */
+    perPet: z.partialRecord(petSlot, pattern).default({}),
+    /** The thread holds at most this many pet replies in total, chained ones included. */
+    maxPetReplies: z.number().int().min(1).max(8).optional(),
+  })
+  .strict();
+export type ChatGroup = z.infer<typeof chatGroupSchema>;
+
 export const chatCaseSchema = z
   .object({
     id: z.string().regex(/^[a-z][a-z0-9-]*$/),
+    /** Stress suite: the category the run's summary groups this scenario under. */
+    category: nodeRef.optional(),
+    /** Stress suite: a group chat instead of a single chat. */
+    group: chatGroupSchema.optional(),
+    /** Stress suite: a skill created for this scenario and enabled on the open item (or the
+     * fixture's root), removed afterwards. */
+    skill: z
+      .object({
+        name: nodeRef,
+        description: z.string().min(1).max(200),
+        instructions: z.string().min(1).max(2000),
+      })
+      .strict()
+      .optional(),
     /** Sent as the owner's message. `{node:<id>}` is replaced by that fixture item's title. */
     prompt: z.string().min(1),
     /** One scripted owner confirmation, sent only after the companion asks about the prerequisite. */
@@ -224,7 +267,65 @@ export const chatCaseSchema = z
         path: ['approvedOperations'],
         message: 'Workspace access is required to approve writes.',
       });
+    const { group } = item;
+    if (group) {
+      const quiet =
+        item.tools.require.length +
+          item.tools.requireSuccessful.length +
+          item.tools.forbid.length +
+          item.approvedOperations.length ===
+          0 &&
+        item.tools.inOrder === undefined &&
+        item.confirmation === undefined &&
+        item.answer === undefined &&
+        item.answerNot === undefined &&
+        item.answerChecks === undefined &&
+        item.workspaceAccess;
+      if (!quiet)
+        context.addIssue({
+          code: 'custom',
+          path: ['group'],
+          message:
+            'A group scenario is scored on group.* and asserts only: no tools, answer, approvals or confirmation, and workspace access on.',
+        });
+      if (group.silent.some((slot) => group.to.includes(slot)))
+        context.addIssue({
+          code: 'custom',
+          path: ['group', 'silent'],
+          message: 'A pet cannot be both addressed and silent.',
+        });
+      if (Object.keys(group.perPet).some((slot) => !group.to.includes(slot as 'a' | 'b' | 'c')))
+        context.addIssue({
+          code: 'custom',
+          path: ['group', 'perPet'],
+          message: 'Only addressed pets reply.',
+        });
+      if (
+        group.expect === 'waits' &&
+        (group.replyAll.length + group.replyAny.length + group.replyNot.length > 0 ||
+          Object.keys(group.perPet).length > 0)
+      )
+        context.addIssue({
+          code: 'custom',
+          path: ['group'],
+          message: 'A waiting turn has no reply to score.',
+        });
+    }
     const expressions: [PropertyKey[], string | undefined][] = [
+      ...(group
+        ? [
+            ...(['replyAll', 'replyAny', 'replyNot'] as const).flatMap((key) =>
+              group[key].map((value, index): [PropertyKey[], string] => [
+                ['group', key, index],
+                value,
+              ]),
+            ),
+            ...Object.entries(group.perPet).map(([slot, value]): [PropertyKey[], string] => [
+              ['group', 'perPet', slot],
+              value,
+            ]),
+          ]
+        : []),
       [['answer'], item.answer],
       [['answerNot'], item.answerNot],
       [['confirmation', 'when'], item.confirmation?.when],

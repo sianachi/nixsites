@@ -16,7 +16,8 @@ export type StructuredRecipeId =
   | 'habit-tracker'
   | 'checklist'
   | 'matrix'
-  | 'outline';
+  | 'outline'
+  | 'properties';
 
 export type RecipeGroup = 'Organise' | 'Track' | 'Collect' | 'Analyse' | 'Life';
 
@@ -233,6 +234,17 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     viewKind: 'outline',
     defaultTitle: 'Untitled outline',
     defaultViewName: 'Outline',
+    properties: [],
+  },
+  {
+    id: 'properties',
+    label: 'Properties',
+    detail: 'Show each item inside as a card with all of its properties, editable in place.',
+    menu: 'view',
+    group: 'Organise',
+    viewKind: 'properties',
+    defaultTitle: 'Untitled properties',
+    defaultViewName: 'Properties',
     properties: [],
   },
   {

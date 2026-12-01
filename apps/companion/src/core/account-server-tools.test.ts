@@ -74,6 +74,15 @@ describe('server-run reads', () => {
     expect(h.transport.replies).toHaveLength(0);
   });
 
+  it('fails a read the app must open when the turn is a message thread with no app', async () => {
+    const { tools, run } = fake({ kind: 'app' });
+    const { h, snap } = await start(tools, { messageId: '11111111-1111-4111-8111-111111111111' });
+    h.transport.toolCall(1, 'call-1', 'nix_read_note', READ);
+    await eventually(() => run.mock.calls.length > 0);
+    await eventually(() => snap().tools[0]?.status === 'failed');
+    expect(snap().tools[0]?.result).toContain('only be opened in the Nix app');
+  });
+
   it('records a failed result', async () => {
     const { tools } = fake({
       kind: 'result',
@@ -117,6 +126,30 @@ describe('server-run reads', () => {
     h.transport.toolCall(2, 'call-2', 'nix_read_note', READ);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('runs an identical call again after a write followed its failure', async () => {
+    const { tools, run } = fake({
+      kind: 'result',
+      text: 'nope',
+      success: false,
+      lockedContent: false,
+      image: '',
+    });
+    const { h, key, snap } = await start(tools);
+    h.transport.toolCall(1, 'call-1', 'nix_read_note', READ);
+    await eventually(() => snap().tools[0]?.status === 'failed');
+    const conversation = h.account.conversations.get(key);
+    const failed = conversation?.tools[0];
+    if (conversation === undefined || failed === undefined) throw new Error('no tool');
+    conversation.tools.push({
+      ...failed,
+      id: 'write-1',
+      status: 'completed',
+      arguments: { itemId: IDS.item, title: 'New', tool: 'nix_rename_item' } as never,
+    });
+    h.transport.toolCall(2, 'call-2', 'nix_read_note', READ);
+    await eventually(() => run.mock.calls.length === 2);
   });
 
   it('drops the token when the turn ends', async () => {

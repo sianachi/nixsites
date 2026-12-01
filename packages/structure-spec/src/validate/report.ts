@@ -63,12 +63,31 @@ function formatPath(path: readonly PropertyKey[]): string {
   return result;
 }
 
+/** Names a structure read returns that a view spec spells differently; the refusal says which. */
+const READ_BACK_KEYS: Record<string, string> = {
+  dateProperty: 'date',
+  endDateProperty: 'endDate',
+  coverProperty: 'cover',
+  measureProperty: 'measureField',
+};
+
 export function zodIssuesToProblems(error: z.ZodError): Problem[] {
-  return error.issues.map((issue) => ({
-    path: formatPath(issue.path),
-    code: issue.code,
-    message: issue.message,
-  }));
+  return error.issues.map((issue) => {
+    const renamed =
+      issue.code === 'unrecognized_keys'
+        ? issue.keys
+            .filter((key) => key in READ_BACK_KEYS)
+            .map((key) => `${key} is '${READ_BACK_KEYS[key]}'`)
+        : [];
+    return {
+      path: formatPath(issue.path),
+      code: issue.code,
+      message:
+        renamed.length > 0
+          ? `${issue.message}. In a view spec, ${renamed.join(', ')}.`
+          : issue.message,
+    };
+  });
 }
 
 export function refFailureMessage(

@@ -6,7 +6,7 @@ import {
   type ViewConfiguration,
 } from '@nix/api-client';
 import { isComputedType, LIMITS } from '@nix/structure-spec';
-import { checkItem, isPetItemWithheld } from '../guards.js';
+import { checkItem, hasProseBody, isPetItemWithheld } from '../guards.js';
 import type { CompanionPorts } from '../ports.js';
 
 export interface ReadStructureField {
@@ -21,6 +21,7 @@ export interface ReadStructureField {
   aggregate: string | null;
   source: string | null;
   choiceSource?: { itemId: string | null; field: string } | null;
+  unique?: boolean;
 }
 
 export interface ReadStructureFormPage {
@@ -37,7 +38,7 @@ export interface ReadStructureView extends ViewConfiguration {
 }
 
 export interface ReadStructureResult {
-  item: { id: string; title: string; type: string };
+  item: { id: string; title: string; type: string; hasChildren: boolean };
   fields: ReadStructureField[];
   views: ReadStructureView[];
   viewCapacity: { limit: number; current: number; remaining: number };
@@ -45,6 +46,8 @@ export interface ReadStructureResult {
   hideDocument: boolean;
   inheritsFields: boolean;
   childCount: number | 'many';
+  /** Counts only, never text: lets the model see that a list lives in the body. */
+  body?: { chars: number; listLines: number; taskLines: { total: number; done: number } };
 }
 
 /** Carries the stored shape and Core's renderability decision without guessing a reason Core
@@ -101,6 +104,27 @@ async function boundedChildCount(
   return count;
 }
 
+/** Counts of the body's list and task lines; best effort, so a failed read leaves them out. */
+async function bodyCounts(
+  ports: CompanionPorts,
+  itemId: string,
+  signal: AbortSignal,
+): Promise<ReadStructureResult['body']> {
+  try {
+    const read = (await ports.bodies.read(itemId, signal)) as { markdown?: unknown };
+    if (typeof read.markdown !== 'string' || !read.markdown.trim()) return undefined;
+    const lines = read.markdown.split('\n');
+    const tasks = lines.filter((line) => /^\s*[-*+]\s+\[[ xX]\]/.test(line));
+    return {
+      chars: read.markdown.length,
+      listLines: lines.filter((line) => /^\s*([-*+]|\d+[.)])\s+/.test(line)).length,
+      taskLines: { total: tasks.length, done: tasks.filter((line) => !/\[ \]/.test(line)).length },
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /** `read_structure`: the fields, views and a bounded child count of one item, in plain enough
  * shape for the model to decide what a container already has before proposing more. */
 export async function readStructure(
@@ -132,12 +156,14 @@ export async function readStructure(
     aggregate: property.aggregate ?? null,
     source: property.source ?? null,
     ...(property.choiceSource ? { choiceSource: property.choiceSource } : {}),
+    ...(property.unique ? { unique: true } : {}),
   }));
 
+  const body = hasProseBody(item.type) ? await bodyCounts(ports, itemId, signal) : undefined;
   const viewList = containerViews.views.map((raw) => describeView(raw, containerViews, labelByKey));
 
   return {
-    item: { id: item.id, title: item.title, type: item.type },
+    item: { id: item.id, title: item.title, type: item.type, hasChildren: item.hasChildren },
     fields,
     views: viewList,
     viewCapacity: {
@@ -149,5 +175,6 @@ export async function readStructure(
     hideDocument: containerViews.hideDocument,
     inheritsFields: schema.inherit,
     childCount,
+    ...(body ? { body } : {}),
   };
 }

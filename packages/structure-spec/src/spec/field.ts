@@ -71,6 +71,7 @@ export const fieldSpecSchema = z
     type: z.enum(FIELD_SPEC_TYPES),
     options: z.array(z.string().min(1).max(60)).min(1).max(30).optional(),
     required: z.boolean().optional(),
+    unique: z.boolean().optional(),
     choiceSource: z
       .object({ itemId: z.uuid().optional(), field: z.string().min(1).max(160).optional() })
       .strict()
@@ -84,7 +85,6 @@ export const fieldSpecSchema = z
       .strict()
       .optional(),
     help: z.string().max(200).optional(),
-    why: z.string().max(200).optional(),
   })
   .strict()
   .superRefine((field, context) => {
@@ -128,6 +128,14 @@ export const fieldSpecSchema = z
         code: 'custom',
         path: ['options'],
         message: 'Only select and multi-select fields take options.',
+      });
+    }
+
+    if (field.unique && field.type !== 'text' && field.type !== 'url') {
+      context.addIssue({
+        code: 'custom',
+        path: ['unique'],
+        message: 'Only text and url fields can be unique.',
       });
     }
 

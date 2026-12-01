@@ -290,6 +290,11 @@ describe('validateToolArguments', () => {
 });
 
 describe('toolIdentity', () => {
+  it('counts only a GET catalog action as a read run_action', () => {
+    expect(toolIdentity(flat('run_action', { query: 'ListAutomations' })).readOnly).toBe(true);
+    expect(toolIdentity(flat('run_action', { query: 'CreateAutomation' })).readOnly).toBe(false);
+  });
+
   it('treats reordered keys as one action and a changed payload as another', () => {
     const a = toolIdentity(flat('set_properties', { itemId: ID, propertiesJson: '{"a":1,"b":2}' }));
     const b = toolIdentity(
@@ -299,6 +304,14 @@ describe('toolIdentity', () => {
     expect(a.fingerprint).toBe(b.fingerprint);
     expect(a.fingerprint).not.toBe(c.fingerprint);
     expect(a.readOnly).toBe(false);
+  });
+
+  it('carries the bulk extraction query of nix_list_items as JSON text', () => {
+    const flatArgs = ok('nix_list_items', {
+      parentId: ID,
+      query: { properties: ['status', 'due'], skip: 100 },
+    });
+    expect(JSON.parse(flatArgs.query ?? '')).toEqual({ properties: ['status', 'due'], skip: 100 });
   });
 
   it('normalises the view query only for read_view', () => {
@@ -323,10 +336,23 @@ describe('toolIdentity', () => {
       'read_calendar',
       'remember',
       'find_action',
+      'web_search',
+      'web_read',
     ];
     for (const operation of WORKSPACE_OPERATIONS) {
       expect(toolIdentity(flat(operation)).readOnly, operation).toBe(reads.includes(operation));
     }
+  });
+
+  it('takes a web page as a full address and a web search as a query', () => {
+    expect(flattenToolCall('nix_web_read', { url: 'https://example.com/a' }).flat).toContain(
+      '"query":"https://example.com/a"',
+    );
+    const refused = flattenToolCall('nix_web_read', { url: 'file:///etc/passwd' }).flat;
+    expect(validateToolArguments(refused ?? '')).toContain('nix_web_read requires url');
+    expect(
+      validateToolArguments(flattenToolCall('nix_web_search', { query: ' ' }).flat ?? ''),
+    ).toContain('nonempty query');
   });
 
   it('has no fingerprint for text that is not a JSON object', () => {

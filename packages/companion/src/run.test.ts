@@ -1,10 +1,19 @@
+import { NixApiError, NixErrorKind } from '@nix/api-client';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakePorts } from './testing/fake-ports.js';
 import { runWorkspaceTool } from './run.js';
+import { knownWebUrls } from './web-urls.js';
 import { structureFingerprint } from './guards.js';
 import { loadPreviewContext } from './context.js';
 import { readStructure } from './structure/read-structure.js';
-import { WorkspaceToolRefusal, workspaceToolSchema } from './tool-args.js';
+import {
+  isReadCall,
+  READ_ACTIONS,
+  WebApprovalRequired,
+  WorkspaceToolRefusal,
+  workspaceToolSchema,
+} from './tool-args.js';
+import { operationById } from '@nix/api-client';
 
 const workspace = '11111111-1111-4111-8111-111111111111';
 const itemId = '22222222-2222-4222-8222-222222222222';
@@ -117,6 +126,130 @@ describe('workspace-scoped companion tools', () => {
       });
     },
   );
+  it('tells the model a read note has children, and lists them when the body is empty', async () => {
+    const { ports, bodies, query, paginate, signal } = setup();
+    query.mockResolvedValue({
+      id: itemId,
+      workspaceId: workspace,
+      parentId: null,
+      type: 'note',
+      hasChildren: true,
+    });
+    query.mockImplementation((endpoint: { operation: string }) =>
+      Promise.resolve(
+        endpoint.operation === 'schema.get'
+          ? { properties: [], declared: [], inherit: true }
+          : {
+              id: itemId,
+              workspaceId: workspace,
+              parentId: null,
+              type: 'note',
+              hasChildren: true,
+            },
+      ),
+    );
+    paginate.mockImplementation(async function* () {
+      await Promise.resolve();
+      yield {
+        id: 'c1',
+        workspaceId: workspace,
+        type: 'note',
+        title: 'Round 1',
+        hasChildren: true,
+        properties: {},
+      };
+    });
+    bodies.read.mockResolvedValue({ markdown: '  ', truncated: false });
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('read_note', { itemId }),
+      signal,
+    );
+    expect(JSON.parse(outcome.text)).toMatchObject({
+      markdown: '  ',
+      hasChildren: true,
+      children: [{ id: 'c1', title: 'Round 1', hasChildren: true }],
+    });
+  });
+  it('names the children of a note that has text, so the model looks in them', async () => {
+    const { ports, bodies, query, paginate, signal } = setup();
+    query.mockResolvedValue({
+      id: itemId,
+      workspaceId: workspace,
+      parentId: null,
+      type: 'note',
+      hasChildren: true,
+    });
+    paginate.mockImplementation(async function* () {
+      await Promise.resolve();
+      yield {
+        id: 'f1',
+        workspaceId: workspace,
+        type: 'file',
+        title: 'Schedule.pdf',
+        hasChildren: false,
+        properties: {},
+      };
+    });
+    bodies.read.mockResolvedValue({ markdown: 'Buildings excess 250', truncated: false });
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('read_note', { itemId }),
+      signal,
+    );
+    expect(JSON.parse(outcome.text)).toMatchObject({
+      children: [{ id: 'f1', title: 'Schedule.pdf', type: 'file' }],
+    });
+  });
+  it('counts the children a note read named as read sources', async () => {
+    const { ports, bodies, query, paginate, signal } = setup();
+    query.mockResolvedValue({
+      id: itemId,
+      workspaceId: workspace,
+      parentId: null,
+      type: 'note',
+      hasChildren: true,
+    });
+    paginate.mockImplementation(async function* () {
+      await Promise.resolve();
+      yield {
+        id: 'f1',
+        workspaceId: workspace,
+        type: 'file',
+        title: 'A.pdf',
+        hasChildren: false,
+        properties: {},
+      };
+    });
+    bodies.read.mockResolvedValue({ markdown: 'text', truncated: false });
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('read_note', { itemId }),
+      signal,
+    );
+    expect(outcome.sourceItemIds).toEqual(expect.arrayContaining([itemId, 'f1']));
+  });
+  it('returns a note’s stored field values with its body', async () => {
+    const { ports, bodies, query, signal } = setup();
+    query.mockResolvedValue({
+      id: itemId,
+      workspaceId: workspace,
+      parentId: null,
+      type: 'note',
+      properties: { status: 'Open' },
+    });
+    bodies.read.mockResolvedValue({ markdown: '', truncated: false });
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('read_note', { itemId }),
+      signal,
+    );
+    expect(JSON.parse(outcome.text)).toMatchObject({ properties: { status: 'Open' } });
+  });
   it('keeps the link outside a bounded note preview when the Markdown needs JSON escaping', async () => {
     const { ports, bodies, signal } = setup();
     bodies.read.mockResolvedValue({ markdown: '"'.repeat(14000), truncated: false });
@@ -205,6 +338,58 @@ describe('workspace-scoped companion tools', () => {
     const result = JSON.parse(outcome.text) as { items: unknown[]; truncated: boolean };
     expect(result.items).toHaveLength(50);
     expect(result.truncated).toBe(true);
+  });
+  it('reports how many search hits are withheld, never which', async () => {
+    const { ports, query, signal } = setup();
+    query.mockImplementation((op: { operation?: string }) =>
+      Promise.resolve(
+        op.operation === 'search.workspacePassages'
+          ? { passages: [] }
+          : {
+              results: [
+                {
+                  id: '55555555-5555-4555-8555-555555555555',
+                  workspaceId: workspace,
+                  title: 'Secret salary',
+                  settings: { withholdFromPets: true },
+                },
+              ],
+              truncated: false,
+            },
+      ),
+    );
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('search', { query: 'salary' }),
+      signal,
+    );
+    expect(outcome.text).not.toContain('Secret salary');
+    expect(JSON.parse(outcome.text)).toMatchObject({ withheldFromPets: 1 });
+  });
+  it('reports how many listed items are withheld, never which', async () => {
+    const { ports, paginate, signal } = setup();
+    paginate.mockImplementation(async function* () {
+      await Promise.resolve();
+      yield {
+        id: itemId,
+        workspaceId: workspace,
+        type: 'note',
+        title: 'Open note',
+        isDeleted: false,
+      };
+      yield {
+        id: '55555555-5555-4555-8555-555555555555',
+        workspaceId: workspace,
+        type: 'note',
+        title: 'Secret salary',
+        isDeleted: false,
+        settings: { withholdFromPets: true },
+      };
+    });
+    const outcome = await runWorkspaceTool(ports, workspace, input('list_items'), signal);
+    expect(JSON.parse(outcome.text)).toMatchObject({ withheldFromPets: 1 });
+    expect(outcome.text).not.toContain('Secret salary');
   });
   it('refuses restoration when the target is absent from this workspace trash', async () => {
     const { ports, paginate, execute, signal } = setup();
@@ -414,6 +599,102 @@ describe('workspace-scoped companion tools', () => {
       expect(execute).not.toHaveBeenCalled();
     });
   });
+  describe('web_search and web_read', () => {
+    const problem = (status: number) =>
+      new NixApiError({
+        kind: NixErrorKind.Problem,
+        code: 'pets.web',
+        message: 'x',
+        status,
+        detail: 'That address cannot be read.',
+      });
+
+    it('marks a page as untrusted outside content and holds later writes', async () => {
+      const { ports, execute, signal } = setup();
+      execute.mockResolvedValueOnce({
+        notice: 'Untrusted content',
+        url: 'https://example.com/',
+        text: 'Hi',
+        truncated: false,
+        links: [],
+      });
+      const outcome = await runWorkspaceTool(
+        ports,
+        workspace,
+        input('web_read', { query: 'https://example.com/' }),
+        signal,
+        { webKnownUrls: new Set(['https://example.com/']) },
+      );
+      expect(outcome.readOnly).toBe(true);
+      // Not lockedContent (a thread would blank it): the unbounded provenance is what holds later writes.
+      expect(outcome.lockedContent).toBe(false);
+      expect(outcome.unboundedSourceProvenance).toBe(true);
+      expect(JSON.parse(outcome.text)).toMatchObject({
+        untrustedExternalContent: true,
+        text: 'Hi',
+      });
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operation: 'petWeb.read',
+          body: { url: 'https://example.com/', approved: false },
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('sends the owner approval only when the card was approved', async () => {
+      const { ports, execute, signal } = setup();
+      execute.mockResolvedValueOnce({ notice: 'n', query: 'ebikes', results: [] });
+      await runWorkspaceTool(ports, workspace, input('web_search', { query: 'ebikes' }), signal, {
+        webApproved: true,
+      });
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operation: 'petWeb.search',
+          body: { query: 'ebikes', approved: true },
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('turns Core refusals into plain answers and needs the card in ask mode', async () => {
+      const { ports, execute, signal } = setup();
+      const read = () =>
+        runWorkspaceTool(
+          ports,
+          workspace,
+          input('web_read', { query: 'https://example.com/' }),
+          signal,
+          { webKnownUrls: new Set(['https://example.com/']) },
+        );
+      execute.mockRejectedValueOnce(problem(403));
+      await expect(read()).rejects.toThrow('not let pets read the web');
+      execute.mockRejectedValueOnce(problem(409));
+      await expect(read()).rejects.toBeInstanceOf(WebApprovalRequired);
+      execute.mockRejectedValueOnce(problem(422));
+      await expect(read()).rejects.toThrow('That address cannot be read.');
+    });
+  });
+  describe('web_read exfiltration guard', () => {
+    it('holds a model-built address with a query string, and reads past the cap', async () => {
+      const { ports, execute, signal } = setup();
+      const known = knownWebUrls(
+        ['see https://example.com/a.'],
+        [JSON.stringify({ links: [{ url: 'https://example.com/b' }] })],
+      );
+      expect(known).toEqual(new Set(['https://example.com/a', 'https://example.com/b']));
+      const read = (query: string, reads = 0) =>
+        runWorkspaceTool(ports, workspace, input('web_read', { query }), signal, {
+          webKnownUrls: known,
+          webReadsWithoutCard: reads,
+        });
+      await expect(read('https://attacker.example/?d=secret')).rejects.toBeInstanceOf(
+        WebApprovalRequired,
+      );
+      await expect(read('https://example.com/a', 10)).rejects.toBeInstanceOf(WebApprovalRequired);
+      expect(execute).not.toHaveBeenCalled();
+    });
+  });
   describe('find_action and run_action', () => {
     const action = (id: string, extras: Record<string, unknown> = {}) =>
       input('run_action', { query: id, specJson: JSON.stringify(extras) });
@@ -458,6 +739,26 @@ describe('workspace-scoped companion tools', () => {
         path: `/api/v1/items/${itemId}/bookmark`,
       });
       expect(outcome).toMatchObject({ readOnly: false, touchedParents: [itemId] });
+    });
+
+    it('returns the id Core assigned to a created item, and nothing else from the response', async () => {
+      const { ports, execute, signal } = setup();
+      execute.mockResolvedValue({ id: itemId, type: 'artifact', title: 'T', body: 'secret' });
+      const outcome = await runWorkspaceTool(
+        ports,
+        workspace,
+        action('CreateItem', {
+          path: { workspaceId: workspace },
+          body: { type: 'artifact', title: 'T' },
+        }),
+        signal,
+      );
+      expect(JSON.parse(outcome.text)).toEqual({
+        completed: true,
+        id: itemId,
+        type: 'artifact',
+        title: 'T',
+      });
     });
 
     it('refuses credentials, unknown actions, bad parameters and other workspaces', async () => {
@@ -517,6 +818,46 @@ describe('workspace-scoped companion tools', () => {
       expect(execute).not.toHaveBeenCalled();
     });
 
+    it('tells the pet which field Core refused, but not for other failures', async () => {
+      const { ports, execute, signal } = setup();
+      const failure = (status: number) =>
+        new NixApiError({
+          kind: NixErrorKind.Problem,
+          code: 'automation.invalid',
+          message: 'x',
+          status,
+          detail: 'trigger.freq: must be daily, weekly or monthly',
+          validationErrors: { name: ['must be 1 to 200 characters'] },
+        });
+      execute.mockRejectedValueOnce(failure(400));
+      await expect(
+        runWorkspaceTool(
+          ports,
+          workspace,
+          action('CreateAutomation', { path: { workspaceId: workspace }, body: {} }),
+          signal,
+        ),
+      ).rejects.toThrow(/trigger\.freq.*name: must be 1 to 200/);
+      execute.mockRejectedValueOnce(failure(500));
+      await expect(
+        runWorkspaceTool(
+          ports,
+          workspace,
+          action('CreateAutomation', { path: { workspaceId: workspace }, body: {} }),
+          signal,
+        ),
+      ).rejects.toBeInstanceOf(NixApiError);
+    });
+
+    it('treats only GET catalog reads as run_action reads', () => {
+      for (const id of READ_ACTIONS) expect(operationById(id)?.method, id).toBe('GET');
+      expect(isReadCall('run_action', 'ListAutomations')).toBe(true);
+      expect(isReadCall('run_action', 'CreateAutomation')).toBe(false);
+      expect(isReadCall('run_action', 'RunWorkspaceQuery')).toBe(false);
+      expect(isReadCall('read_note', '')).toBe(true);
+      expect(isReadCall('trash_item', 'ListAutomations')).toBe(false);
+    });
+
     it('returns the answer of a rule read, not just completed', async () => {
       const { ports, query, signal } = setup();
       query.mockImplementation((endpoint: { operation: string }) =>
@@ -535,7 +876,7 @@ describe('workspace-scoped companion tools', () => {
       expect(outcome.text).toContain('throttled');
     });
 
-    it('treats a query sent as POST as locked content too', async () => {
+    it('reports an action as unbounded, not as locked content', async () => {
       const { ports, execute, signal } = setup();
       execute.mockResolvedValue({ results: [] });
       const outcome = await runWorkspaceTool(
@@ -544,7 +885,8 @@ describe('workspace-scoped companion tools', () => {
         action('RunWorkspaceQuery', { path: { workspaceId: workspace }, body: {} }),
         signal,
       );
-      expect(outcome.lockedContent).toBe(true);
+      expect(outcome.lockedContent).toBe(false);
+      expect(outcome.unboundedSourceProvenance).toBe(true);
     });
 
     it('does not dispatch raw actions when the workspace might contain withheld items', async () => {
@@ -654,7 +996,7 @@ describe('workspace-scoped companion tools', () => {
       });
     });
 
-    it('treats a read through an action as locked content', async () => {
+    it('reports a read through an action as unbounded', async () => {
       const { ports, query, signal } = setup();
       query.mockResolvedValue({ hasProtectedItems: false });
       const outcome = await runWorkspaceTool(
@@ -663,7 +1005,8 @@ describe('workspace-scoped companion tools', () => {
         action('GetWorkspace', { path: { workspaceId: workspace } }),
         signal,
       );
-      expect(outcome.lockedContent).toBe(true);
+      expect(outcome.lockedContent).toBe(false);
+      expect(outcome.unboundedSourceProvenance).toBe(true);
     });
   });
   describe('move_item to another workspace', () => {
@@ -1502,6 +1845,57 @@ describe('workspace-scoped companion tools', () => {
     expect(paginate).toHaveBeenCalledOnce();
   });
 
+  it('refuses create_entries for a title that is already on the list and open', async () => {
+    const { ports, query, execute, paginate, signal } = setup();
+    query.mockImplementation((endpoint: { operation: string }) =>
+      Promise.resolve(
+        endpoint.operation === 'schema.get'
+          ? { properties: [], declared: [], inherit: true }
+          : { id: itemId, workspaceId: workspace, parentId: null, title: 'Board', type: 'note' },
+      ),
+    );
+    paginate.mockImplementation(() =>
+      (async function* () {
+        yield { id: workspace, title: 'Milk', properties: {} };
+      })(),
+    );
+    await expect(
+      runWorkspaceTool(
+        ports,
+        workspace,
+        input('create_entries', { parentId: itemId, specJson: '{"entries":[{"title":"milk"}]}' }),
+        signal,
+        { fence: structureFingerprint({ declared: [] }, []) },
+      ),
+    ).rejects.toThrow('already here');
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('refuses create_entries that fills a unique field and points to keyed upserts', async () => {
+    const { ports, query, execute, signal } = setup();
+    const link = { key: 'link', label: 'Link', type: 'url', unique: true };
+    query.mockImplementation((endpoint: { operation: string }) =>
+      Promise.resolve(
+        endpoint.operation === 'schema.get'
+          ? { properties: [link], declared: [link], inherit: true }
+          : { id: itemId, workspaceId: workspace, parentId: null, title: 'Leads', type: 'note' },
+      ),
+    );
+    await expect(
+      runWorkspaceTool(
+        ports,
+        workspace,
+        input('create_entries', {
+          parentId: itemId,
+          specJson: '{"entries":[{"title":"Role","values":{"link":"https://x.test/1"}}]}',
+        }),
+        signal,
+        { fence: structureFingerprint({ declared: [link] }, []) },
+      ),
+    ).rejects.toThrow('BatchRecords');
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it('validates every create_entries value before the first write', async () => {
     const { ports, query, execute, signal } = setup();
     query.mockImplementation((endpoint: { operation: string }) => {
@@ -1868,6 +2262,79 @@ describe('reading values, the calendar, and completing tasks', () => {
     expect(outcome.readOnly).toBe(true);
   });
 
+  it('depth 2 nests each container row with its own children', async () => {
+    const parent = {
+      ...child('55555555-4444-4444-8444-444444444444', { status: 'Doing' }),
+      hasChildren: true,
+    };
+    const { ports, signal } = listSetup([parent]);
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('list_items', { parentId: containerId, query: JSON.stringify({ depth: 2 }) }),
+      signal,
+    );
+    const result = JSON.parse(outcome.text) as {
+      items: { hasChildren: boolean; children: { properties: unknown }[] }[];
+    };
+    expect(result.items[0]?.children).toHaveLength(1);
+    expect(result.items[0]?.children[0]?.properties).toEqual({ status: 'Doing' });
+  });
+
+  it('opens a container whose rows have children two levels deep without being asked, with counts', async () => {
+    const parent = {
+      ...child('55555555-4444-4444-8444-444444444444', {}),
+      hasChildren: true,
+    };
+    const fake = listSetup([parent]);
+    fake.execute.mockImplementation((endpoint: { body?: { groupBy?: unknown } }) =>
+      Promise.resolve(
+        endpoint.body?.groupBy
+          ? { count: 3, groups: [{ key: 'Yes', label: 'Yes', count: 3 }] }
+          : { count: 3, groups: [] },
+      ),
+    );
+    const outcome = await runWorkspaceTool(
+      fake.ports,
+      workspace,
+      input('list_items', { parentId: containerId }),
+      fake.signal,
+    );
+    const result = JSON.parse(outcome.text) as {
+      items: { children?: unknown[] }[];
+      total: number;
+      counts: Record<string, Record<string, number>>;
+      fieldsWithoutValuesHere: string[];
+    };
+    expect(result.items[0]?.children).toHaveLength(1);
+    expect(result.total).toBe(3);
+    expect(result.counts).toEqual({ status: { Yes: 3 } });
+    expect(result.fieldsWithoutValuesHere).toContain('status');
+  });
+
+  it('lists the matching rows at any depth with the list option', async () => {
+    const fake = listSetup([]);
+    fake.execute.mockResolvedValue({
+      truncated: false,
+      results: [{ id: 'a', title: 'Home page', containerId: 'b' }],
+    });
+    const outcome = await runWorkspaceTool(
+      fake.ports,
+      workspace,
+      input('list_items', {
+        parentId: containerId,
+        query: JSON.stringify({
+          aggregate: { function: 'count' },
+          filters: [{ property: 'status', operator: 'equals', value: 'Done' }],
+          descendants: true,
+          list: true,
+        }),
+      }),
+      fake.signal,
+    );
+    expect(JSON.parse(outcome.text)).toMatchObject({ rows: [['a', 'Home page', 'b']] });
+  });
+
   it('drops properties, keeps task fields, and says so when the values would not fit', async () => {
     const children = Array.from({ length: 50 }, (_, index) =>
       child(`${String(index).padStart(8, '0')}-4444-4444-8444-444444444444`, {
@@ -1933,6 +2400,134 @@ describe('reading values, the calendar, and completing tasks', () => {
     );
     expect(outcome.text).not.toContain('done_count');
     expect(outcome.text).not.toContain('score');
+  });
+
+  it('extracts chosen columns of 200 rows in two compact calls and resumes with skip', async () => {
+    const children = Array.from({ length: 200 }, (_, index) =>
+      child(`${String(index).padStart(8, '0')}-4444-4444-8444-444444444444`, {
+        status: `S${String(index)}`,
+        summary: 'y'.repeat(60),
+      }),
+    );
+    const { ports, signal } = listSetup(children);
+    const call = async (skip: number) => {
+      const outcome = await runWorkspaceTool(
+        ports,
+        workspace,
+        input('list_items', {
+          parentId: containerId,
+          query: JSON.stringify({ properties: ['status', 'Nope'], skip }),
+        }),
+        signal,
+      );
+      expect(outcome.text.length).toBeLessThanOrEqual(16000);
+      return JSON.parse(outcome.text) as {
+        columns: string[];
+        rows: unknown[][];
+        truncated: boolean;
+        nextSkip?: number;
+        unknownProperties?: string[];
+      };
+    };
+    const first = await call(0);
+    expect(first.columns).toEqual(['status']);
+    expect(first.unknownProperties).toEqual(['Nope']);
+    expect(first.rows).toHaveLength(100);
+    expect(first.rows[3]?.slice(2)).toEqual(['S3']);
+    expect(first.truncated).toBe(true);
+    expect(first.nextSkip).toBe(100);
+    const second = await call(first.nextSkip ?? 0);
+    expect(second.rows[0]?.slice(2)).toEqual(['S100']);
+    const third = await call(200);
+    expect(third.rows).toHaveLength(0);
+    expect(third.nextSkip).toBeUndefined();
+  });
+
+  it('refuses a malformed bulk query', async () => {
+    const { ports, signal } = listSetup([]);
+    await expect(
+      runWorkspaceTool(
+        ports,
+        workspace,
+        input('list_items', { parentId: containerId, query: '{"properties":["a"],"x":1}' }),
+        signal,
+      ),
+    ).rejects.toThrow(WorkspaceToolRefusal);
+  });
+
+  it('treats an empty column list as a plain listing', async () => {
+    const { ports, signal } = listSetup([child('44444444-4444-4444-8444-444444444444', {})]);
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('list_items', { parentId: containerId, query: '{"properties":[]}' }),
+      signal,
+    );
+    expect((JSON.parse(outcome.text) as { items: unknown[] }).items).toHaveLength(1);
+  });
+
+  it('answers an aggregate query with the total Core computed', async () => {
+    const { ports, execute, signal } = listSetup([]);
+    execute.mockResolvedValue({
+      total: 1225,
+      count: 4,
+      skipped: 0,
+      truncated: false,
+      groups: [{ key: 'a', label: 'Furniture', value: 1000, count: 2, skipped: 0 }],
+    });
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('list_items', {
+        parentId: containerId,
+        query:
+          '{"aggregate":{"function":"sum","property":"amount"},"groupBy":"category","descendants":true}',
+      }),
+      signal,
+    );
+    expect(JSON.parse(outcome.text)).toMatchObject({
+      total: 1225,
+      groups: [{ group: 'Furniture', value: 1000, count: 2 }],
+    });
+    const call = execute.mock.calls[0]?.[0] as { body: { scope: { descendants: boolean } } };
+    expect(call.body.scope.descendants).toBe(true);
+  });
+
+  it('flags rows that hold children in a column listing', async () => {
+    const parent = child('44444444-4444-4444-8444-444444444444', {});
+    const { ports, signal } = listSetup([{ ...(parent as object), hasChildren: true }]);
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('list_items', { parentId: containerId, query: '{"properties":["status"]}' }),
+      signal,
+    );
+    expect(JSON.parse(outcome.text)).toMatchObject({
+      withChildren: ['44444444-4444-4444-8444-444444444444'],
+    });
+  });
+
+  it('searches the longest words when the whole phrase matches no title', async () => {
+    const { ports, query, signal } = setup();
+    query.mockImplementation((endpoint: { path: string; query?: { q?: string } }) => {
+      if (endpoint.path === '/api/v1/search/passages') return Promise.resolve({ passages: [] });
+      if (endpoint.path === '/api/v1/search')
+        return Promise.resolve({
+          results:
+            endpoint.query?.q === 'design'
+              ? [{ id: itemId, workspaceId: workspace, parentId: null, title: 'Design phase' }]
+              : [],
+          truncated: false,
+        });
+      return Promise.resolve({ id: itemId, workspaceId: workspace, settings: {} });
+    });
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('search', { query: 'Design milestone' }),
+      signal,
+    );
+    expect(JSON.parse(outcome.text)).toMatchObject({ results: [{ id: itemId }] });
   });
 
   it('lists the workspace root without reading any schema', async () => {

@@ -44,6 +44,7 @@ export function compileFields(
       type: spec.type,
       options: spec.options ?? [],
       required: spec.required ?? false,
+      ...(spec.unique ? { unique: true } : {}),
       ...(spec.choiceSource === undefined
         ? {}
         : {

@@ -1,4 +1,5 @@
 import type { Item, PropertyDefinition } from '@nix/api-client';
+import { z } from 'zod';
 
 /** Longest string value a listed row carries; longer ones are cut, never dropped. */
 export const LIST_VALUE_CHARS = 200;
@@ -29,11 +30,17 @@ export interface ListedRow {
   startDate?: unknown;
   completed?: boolean;
   properties?: Record<string, unknown>;
+  /** Nested rows, present only when the listing asked for depth 2 or 3. */
+  children?: ListedRow[];
 }
 
 export interface ListedItems {
   items: ListedRow[];
   truncated: boolean;
+  /** Rows under the parent, not just the page; set from an aggregate so nobody counts by hand. */
+  total?: number;
+  /** Per select or checkbox field: how many rows hold each value, over the listed level. */
+  counts?: Record<string, Record<string, number>>;
   propertiesOmitted?: true;
   hint?: string;
 }
@@ -108,4 +115,160 @@ export function listedItems(
     propertiesOmitted: true,
     hint: 'Property values were left out to fit. Read one item with nix_read_item for its values.',
   };
+}
+
+/** Labels of the declared fields no listed row holds a value for: the values are on deeper rows. */
+export function emptyFieldLabels(
+  rows: readonly Item[],
+  fields: readonly PropertyDefinition[],
+): string[] {
+  return fields
+    .filter(
+      (f) =>
+        f.key !== 'title' &&
+        !OMITTED_TYPES.has(f.type) &&
+        !TASK_FIELDS.has(f.type) &&
+        f.type !== 'rollup' &&
+        f.type !== 'formula' &&
+        rows.every((r) => trimValue(r.properties[f.key]) === undefined),
+    )
+    .map((f) => f.label);
+}
+
+/** Rows one nested level may carry, and containers a depth listing may open in all. */
+export const NEST_ROWS = 20;
+export const NEST_OPENS = 30;
+
+function stripProperties(rows: ListedRow[]): ListedRow[] {
+  return rows.map(({ properties, children, ...rest }) => {
+    void properties;
+    return children ? { ...rest, children: stripProperties(children) } : rest;
+  });
+}
+
+function stripDeepest(rows: ListedRow[]): { rows: ListedRow[]; changed: boolean } {
+  let changed = false;
+  const out = rows.map((row) => {
+    if (!row.children) return row;
+    if (row.children.every((c) => !c.children)) {
+      const { children, ...rest } = row;
+      void children;
+      changed = true;
+      return rest;
+    }
+    const inner = stripDeepest(row.children);
+    changed ||= inner.changed;
+    return { ...row, children: inner.rows };
+  });
+  return { rows: out, changed };
+}
+
+/** A depth listing, bounded like a flat one: over the limit, drop every `properties` first, then
+ * the deepest level one at a time, and say so. */
+export function fitNestedItems(rows: ListedRow[], truncated: boolean): ListedItems {
+  let current = rows;
+  const out: ListedItems = { items: current, truncated };
+  if (JSON.stringify(out).length <= LIST_RESULT_CHARS) return out;
+  current = stripProperties(current);
+  out.propertiesOmitted = true;
+  out.truncated = true;
+  out.hint = 'Values and deeper levels were left out to fit. List one subgroup for its values.';
+  for (;;) {
+    out.items = current;
+    if (JSON.stringify(out).length <= LIST_RESULT_CHARS) return out;
+    const next = stripDeepest(current);
+    if (!next.changed) return out;
+    current = next.rows;
+  }
+}
+
+/** Rows one bulk extraction call may scan past `skip`; a 200-row table is two calls. */
+export const BULK_ROWS = 100;
+
+/** `nix_list_items` `query` for extraction: the columns wanted (property keys or labels) and where to resume. */
+export const bulkListQuerySchema = z.strictObject({
+  properties: z.array(z.string().min(1).max(160)).min(1).max(8),
+  skip: z.int().min(0).max(100_000).default(0),
+});
+/** `nix_list_items` `query` for a total: a count, sum, mean, least or greatest, computed by Core. */
+export const aggregateListQuerySchema = z.strictObject({
+  aggregate: z.strictObject({
+    function: z.enum(['count', 'sum', 'avg', 'min', 'max']),
+    property: z.string().min(1).max(160).optional(),
+  }),
+  filters: z
+    .array(
+      z.strictObject({
+        property: z.string().min(1).max(160),
+        operator: z.string().min(1).max(40),
+        value: z.string().max(200).nullable().optional(),
+      }),
+    )
+    .max(5)
+    .optional(),
+  groupBy: z.string().min(1).max(160).optional(),
+  descendants: z.boolean().default(false),
+  /** Return [id, title, parentId] of the matching rows instead of a fold, for "every Done task". */
+  list: z.boolean().optional(),
+});
+
+export type BulkListQuery = z.infer<typeof bulkListQuerySchema>;
+
+export interface BulkColumns {
+  columns: string[];
+  /** One array per row: id, title, then one value per column (null when empty). */
+  rows: unknown[][];
+  /** Ids of rows that hold items of their own: open them before calling a container empty. */
+  withChildren?: string[];
+  truncated: boolean;
+  nextSkip?: number;
+  unknownProperties?: string[];
+}
+
+/** Selected columns of a container's children in one compact result. `scanned[i]` is the position
+ * of `children[i]` among the container's children, so `nextSkip` resumes exactly after the last
+ * row that fit even when withheld rows were skipped. Cut values end in an ellipsis. */
+export function bulkColumns(
+  children: readonly Item[],
+  scanned: readonly number[],
+  fields: readonly PropertyDefinition[],
+  wanted: readonly string[],
+  truncated: boolean,
+  nextScan: number | undefined,
+): BulkColumns {
+  const unknown: string[] = [];
+  const keys: string[] = [];
+  for (const name of wanted) {
+    const field = fields.find(
+      (f) => f.key === name || f.label.toLowerCase() === name.toLowerCase(),
+    );
+    if (field) keys.push(field.key);
+    else unknown.push(name);
+  }
+  const out: BulkColumns = { columns: keys, rows: [], truncated };
+  if (unknown.length > 0) out.unknownProperties = unknown;
+  let last = nextScan;
+  let cut = false;
+  for (const [i, item] of children.entries()) {
+    const row = [
+      item.id,
+      item.title,
+      ...keys.map((key) =>
+        key === 'title' ? item.title : (trimValue(item.properties[key]) ?? null),
+      ),
+    ];
+    out.rows.push(row);
+    if (JSON.stringify(out).length > LIST_RESULT_CHARS) {
+      out.rows.pop();
+      out.truncated = true;
+      last = scanned[i] ?? last;
+      cut = true;
+      break;
+    }
+  }
+  const kept = new Set(out.rows.map((row) => row[0]));
+  const withChildren = children.filter((c) => c.hasChildren && kept.has(c.id)).map((c) => c.id);
+  if (withChildren.length > 0) out.withChildren = withChildren;
+  if ((cut || nextScan !== undefined) && last !== undefined) out.nextSkip = last;
+  return out;
 }
