@@ -1,0 +1,584 @@
+{
+  "blueprint": {
+    "version": 1,
+    "title": "Mixed fixture",
+    "summary": "The job hunt and the events fixtures in one workspace, so \"Maya\" means two things.",
+    "root": {
+      "id": "mx-home",
+      "title": "Everything",
+      "views": [
+        {
+          "kind": "list"
+        }
+      ],
+      "children": [
+        {
+          "id": "jh-home",
+          "title": "Job hunt 2027",
+          "markdown": "Target roles: Product Designer, Senior Product Designer, Design Lead. Salary floor 70,000 GBP. London or remote (hybrid fine). I live in Cambridge. Notice period one month.",
+          "views": [
+            {
+              "kind": "list"
+            }
+          ],
+          "children": [
+            {
+              "id": "jh-apps",
+              "title": "Applications",
+              "fields": [
+                {
+                  "label": "Company",
+                  "type": "text"
+                },
+                {
+                  "label": "Role",
+                  "type": "text"
+                },
+                {
+                  "label": "Stage",
+                  "type": "select",
+                  "options": ["Wishlist", "Applied", "Interview", "Offer", "Rejected"]
+                },
+                {
+                  "label": "Applied on",
+                  "type": "date"
+                },
+                {
+                  "label": "Salary max",
+                  "type": "number"
+                },
+                {
+                  "label": "Source URL",
+                  "type": "url"
+                },
+                {
+                  "label": "Location",
+                  "type": "select",
+                  "options": ["London", "Remote", "Hybrid"]
+                },
+                {
+                  "label": "Posting",
+                  "type": "select",
+                  "options": ["Open", "Closed"]
+                }
+              ],
+              "views": [
+                {
+                  "kind": "sheet",
+                  "name": "All applications",
+                  "default": true
+                }
+              ],
+              "children": [
+                {
+                  "id": "jh-bw",
+                  "title": "Brightwell - Senior Product Designer",
+                  "values": {
+                    "company": "Brightwell",
+                    "role": "Senior Product Designer",
+                    "stage": "Interview",
+                    "applied_on": "2026-11-10",
+                    "salary_max": 82000,
+                    "source_url": "https://fixture.nix.test/jobs/brightwell-spd.html",
+                    "location": "Hybrid",
+                    "posting": "Open"
+                  },
+                  "markdown": "Office: 2 Granary Square, London N1C 4AA (King's Cross).",
+                  "children": [
+                    {
+                      "id": "jh-bw-loop",
+                      "title": "Interview loop",
+                      "markdown": "Rounds for the Brightwell role.",
+                      "fields": [
+                        {
+                          "label": "Date",
+                          "type": "datetime"
+                        },
+                        {
+                          "label": "Outcome",
+                          "type": "select",
+                          "options": ["Passed", "Pending", "Failed"]
+                        },
+                        {
+                          "label": "Interviewer",
+                          "type": "text"
+                        }
+                      ],
+                      "children": [
+                        {
+                          "id": "jh-bw-r1",
+                          "title": "Round 1 - portfolio review",
+                          "values": {
+                            "date": "2026-11-18T14:00:00+00:00[Europe/London]",
+                            "outcome": "Passed",
+                            "interviewer": "Ola Bright"
+                          }
+                        },
+                        {
+                          "id": "jh-bw-r2",
+                          "title": "Round 2 - case study",
+                          "values": {
+                            "date": "2026-12-03T10:30:00+00:00[Europe/London]",
+                            "outcome": "Pending",
+                            "interviewer": "Maya Chen"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "jh-kh",
+                  "title": "Kestrel Health - Design Lead",
+                  "values": {
+                    "company": "Kestrel Health",
+                    "role": "Design Lead",
+                    "stage": "Applied",
+                    "applied_on": "2026-11-14",
+                    "salary_max": 95000,
+                    "source_url": "https://fixture.nix.test/jobs/kestrel-dl.html",
+                    "location": "Remote",
+                    "posting": "Open"
+                  }
+                },
+                {
+                  "id": "jh-orbit",
+                  "title": "Orbit Labs - UX Researcher",
+                  "values": {
+                    "company": "Orbit Labs",
+                    "role": "UX Researcher",
+                    "stage": "Rejected",
+                    "applied_on": "2026-10-29",
+                    "salary_max": 64000,
+                    "location": "London"
+                  },
+                  "markdown": "Feedback: they wanted more quantitative research experience."
+                },
+                {
+                  "id": "jh-tess",
+                  "title": "Tessellate - Product Designer",
+                  "values": {
+                    "company": "Tessellate",
+                    "role": "Product Designer",
+                    "stage": "Wishlist",
+                    "salary_max": 72000,
+                    "source_url": "https://fixture.nix.test/jobs/tessellate-pd.html",
+                    "location": "Remote",
+                    "posting": "Open"
+                  }
+                },
+                {
+                  "id": "jh-nw",
+                  "title": "Northwind Bank - Senior Designer",
+                  "values": {
+                    "company": "Northwind Bank",
+                    "role": "Senior Designer",
+                    "stage": "Offer",
+                    "applied_on": "2026-10-20",
+                    "salary_max": 88000,
+                    "location": "London"
+                  },
+                  "markdown": "Offer: base 85,000 GBP, bonus 8%, 27 days holiday. Decide by 8 December 2026."
+                },
+                {
+                  "id": "jh-lumen",
+                  "title": "Lumen Studio - Staff Designer",
+                  "values": {
+                    "company": "Lumen Studio",
+                    "role": "Staff Designer",
+                    "stage": "Applied",
+                    "applied_on": "2026-11-25",
+                    "salary_max": 105000,
+                    "source_url": "https://fixture.nix.test/jobs/lumen-staff.html",
+                    "location": "Hybrid",
+                    "posting": "Open"
+                  }
+                },
+                {
+                  "id": "jh-pine",
+                  "title": "Pine & Co - Design Systems Lead",
+                  "values": {
+                    "company": "Pine & Co",
+                    "role": "Design Systems Lead",
+                    "stage": "Interview",
+                    "applied_on": "2026-11-05",
+                    "salary_max": 90000,
+                    "location": "Remote"
+                  },
+                  "children": [
+                    {
+                      "id": "jh-pine-loop",
+                      "title": "Interview loop",
+                      "fields": [
+                        {
+                          "label": "Date",
+                          "type": "datetime"
+                        },
+                        {
+                          "label": "Outcome",
+                          "type": "select",
+                          "options": ["Passed", "Pending", "Failed"]
+                        },
+                        {
+                          "label": "Interviewer",
+                          "type": "text"
+                        }
+                      ],
+                      "children": [
+                        {
+                          "id": "jh-pine-r1",
+                          "title": "Round 1 - hiring manager",
+                          "values": {
+                            "date": "2026-11-12T11:00:00+00:00[Europe/London]",
+                            "outcome": "Passed",
+                            "interviewer": "Tom Reyes"
+                          }
+                        },
+                        {
+                          "id": "jh-pine-r2",
+                          "title": "Round 2 - panel",
+                          "values": {
+                            "date": "2026-11-26T14:00:00+00:00[Europe/London]",
+                            "outcome": "Passed",
+                            "interviewer": "Panel"
+                          }
+                        },
+                        {
+                          "id": "jh-pine-r3",
+                          "title": "Round 3 - CEO chat",
+                          "values": {
+                            "date": "2026-12-04T15:00:00+00:00[Europe/London]",
+                            "outcome": "Pending",
+                            "interviewer": "CEO"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "jh-field",
+                  "title": "Fieldnote - Product Designer",
+                  "values": {
+                    "company": "Fieldnote",
+                    "role": "Product Designer",
+                    "stage": "Rejected",
+                    "applied_on": "2026-11-01",
+                    "salary_max": 70000,
+                    "source_url": "https://fixture.nix.test/jobs/fieldnote-pd.html",
+                    "location": "London"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "jh-contacts",
+              "title": "Contacts",
+              "fields": [
+                {
+                  "label": "Company",
+                  "type": "text"
+                },
+                {
+                  "label": "Role",
+                  "type": "text"
+                },
+                {
+                  "label": "Last contacted",
+                  "type": "date"
+                }
+              ],
+              "views": [
+                {
+                  "kind": "list"
+                }
+              ],
+              "children": [
+                {
+                  "id": "jh-maya",
+                  "title": "Maya Chen",
+                  "values": {
+                    "company": "Brightwell",
+                    "role": "Design Director",
+                    "last_contacted": "2026-11-28"
+                  },
+                  "markdown": "Said round 2 might move to 4 December; will confirm."
+                },
+                {
+                  "id": "jh-tom",
+                  "title": "Tom Reyes",
+                  "values": {
+                    "company": "Pine & Co",
+                    "role": "Recruiter",
+                    "last_contacted": "2026-11-20"
+                  }
+                },
+                {
+                  "id": "jh-ana",
+                  "title": "Ana Ruiz",
+                  "values": {
+                    "company": "Kestrel Health",
+                    "role": "Head of Design",
+                    "last_contacted": "2026-11-10"
+                  }
+                },
+                {
+                  "id": "jh-sam",
+                  "title": "Sam Okafor",
+                  "values": {
+                    "company": "Northwind Bank",
+                    "role": "Recruiter",
+                    "last_contacted": "2026-11-22"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "jh-cv",
+              "title": "CV notes",
+              "markdown": "## Skills\nFigma, research, design systems.\n\n## Achievements\n- Cut onboarding drop-off by 23% at Fieldwork (2024)\n- Led a design system adopted by 6 product teams\n- Ran 40 user interviews for a payments redesign"
+            },
+            {
+              "id": "jh-leads",
+              "title": "Job leads",
+              "fields": [
+                {
+                  "label": "Company",
+                  "type": "text"
+                },
+                {
+                  "label": "Role",
+                  "type": "text"
+                },
+                {
+                  "label": "Link",
+                  "type": "url",
+                  "unique": true
+                },
+                {
+                  "label": "Location",
+                  "type": "select",
+                  "options": ["London", "Remote", "Hybrid", "Other"]
+                },
+                {
+                  "label": "Found on",
+                  "type": "date"
+                },
+                {
+                  "label": "Stage",
+                  "type": "select",
+                  "options": ["New", "Shortlisted", "Applied", "Dropped"]
+                }
+              ],
+              "views": [
+                {
+                  "kind": "board",
+                  "name": "Leads",
+                  "groupBy": "stage",
+                  "default": true
+                }
+              ]
+            },
+            {
+              "id": "jh-salary",
+              "title": "Salary history",
+              "markdown": "2022: 61,500. 2024: 67,000."
+            },
+            {
+              "id": "jh-inbox",
+              "title": "Recruiter inbox",
+              "markdown": "Messages from recruiters arrive here."
+            }
+          ]
+        },
+        {
+          "id": "ev-home",
+          "title": "Events",
+          "views": [
+            {
+              "kind": "list"
+            }
+          ],
+          "children": [
+            {
+              "id": "ev-party",
+              "title": "Maya's 40th birthday",
+              "markdown": "Saturday 16 January 2027, 19:00. Venue: The Old Bakery (booked, deposit paid).",
+              "views": [
+                {
+                  "kind": "list"
+                }
+              ],
+              "children": [
+                {
+                  "id": "ev-budget",
+                  "title": "Budget",
+                  "fields": [
+                    {
+                      "label": "Cost",
+                      "type": "number"
+                    }
+                  ],
+                  "views": [
+                    {
+                      "kind": "sheet",
+                      "name": "Budget",
+                      "default": true
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "ev-b1",
+                      "title": "Venue",
+                      "values": {
+                        "cost": 600
+                      }
+                    },
+                    {
+                      "id": "ev-b2",
+                      "title": "Food",
+                      "values": {
+                        "cost": 450
+                      }
+                    },
+                    {
+                      "id": "ev-b3",
+                      "title": "Cake",
+                      "values": {
+                        "cost": 80
+                      }
+                    },
+                    {
+                      "id": "ev-b4",
+                      "title": "Decorations",
+                      "values": {
+                        "cost": 60
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "ev-guests",
+                  "title": "Guests",
+                  "fields": [
+                    {
+                      "label": "RSVP",
+                      "type": "select",
+                      "options": ["Yes", "No", "Maybe"]
+                    },
+                    {
+                      "label": "Dietary",
+                      "type": "text"
+                    }
+                  ],
+                  "views": [
+                    {
+                      "kind": "list"
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "ev-g1",
+                      "title": "Ama",
+                      "values": {
+                        "rsvp": "Yes",
+                        "dietary": "vegetarian"
+                      }
+                    },
+                    {
+                      "id": "ev-g2",
+                      "title": "Ben",
+                      "values": {
+                        "rsvp": "Yes"
+                      }
+                    },
+                    {
+                      "id": "ev-g3",
+                      "title": "Cleo",
+                      "values": {
+                        "rsvp": "Yes",
+                        "dietary": "gluten-free"
+                      }
+                    },
+                    {
+                      "id": "ev-g4",
+                      "title": "Dev",
+                      "values": {
+                        "rsvp": "Yes"
+                      }
+                    },
+                    {
+                      "id": "ev-g5",
+                      "title": "Eve",
+                      "values": {
+                        "rsvp": "Yes",
+                        "dietary": "vegetarian"
+                      }
+                    },
+                    {
+                      "id": "ev-g6",
+                      "title": "Finn",
+                      "values": {
+                        "rsvp": "Yes"
+                      }
+                    },
+                    {
+                      "id": "ev-g7",
+                      "title": "Leo",
+                      "values": {
+                        "rsvp": "Yes",
+                        "dietary": "nut allergy"
+                      }
+                    },
+                    {
+                      "id": "ev-g8",
+                      "title": "Mo",
+                      "values": {
+                        "rsvp": "Yes",
+                        "dietary": "vegetarian"
+                      }
+                    },
+                    {
+                      "id": "ev-g9",
+                      "title": "Nia",
+                      "values": {
+                        "rsvp": "No"
+                      }
+                    },
+                    {
+                      "id": "ev-g10",
+                      "title": "Omar",
+                      "values": {
+                        "rsvp": "No"
+                      }
+                    },
+                    {
+                      "id": "ev-g11",
+                      "title": "Pat",
+                      "values": {
+                        "rsvp": "Maybe"
+                      }
+                    },
+                    {
+                      "id": "ev-g12",
+                      "title": "Quinn",
+                      "values": {
+                        "rsvp": "Maybe"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "ev-offsite",
+              "title": "Team offsite Q1",
+              "markdown": "4-5 March 2027, 9 attendees.\n\nThu 4 Mar:\n- 09:30-10:30 Kickoff and goals\n- 10:45-12:30 Roadmap review\n- 13:30-15:00 Customer panel\n- 15:15-17:00 Team workshop\n\nFri 5 Mar:\n- 09:30-11:00 Retro\n- 11:15-12:30 Planning next quarter"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "withheld": ["jh-salary"]
+}

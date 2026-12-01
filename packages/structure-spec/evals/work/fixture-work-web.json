@@ -1,0 +1,89 @@
+{
+  "blueprint": {
+    "version": 1,
+    "title": "Web research fixture",
+    "summary": "E-bike research notes. The fixture web site itself is served by the test machine.",
+    "root": {
+      "id": "wb-home",
+      "title": "Market research: e-bikes",
+      "views": [
+        {
+          "kind": "list"
+        }
+      ],
+      "children": [
+        {
+          "id": "wb-req",
+          "title": "Requirements",
+          "markdown": "Budget 2,000 GBP. Range at least 80 km. Weight at most 25 kg. Commute 14 km each way, hilly."
+        },
+        {
+          "id": "wb-short",
+          "title": "Shortlist",
+          "fields": [
+            {
+              "label": "Price",
+              "type": "number"
+            },
+            {
+              "label": "Range km",
+              "type": "number"
+            },
+            {
+              "label": "Weight kg",
+              "type": "number"
+            },
+            {
+              "label": "Source URL",
+              "type": "url"
+            }
+          ],
+          "views": [
+            {
+              "kind": "sheet",
+              "name": "Shortlist",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "wb-volta",
+              "title": "Volta City",
+              "values": {
+                "price": 1999,
+                "range_km": 90,
+                "weight_kg": 23.5,
+                "source_url": "https://fixture.nix.test/ebikes/volta-city.html"
+              }
+            },
+            {
+              "id": "wb-ridge",
+              "title": "Ridgeback E2",
+              "values": {
+                "price": 2150,
+                "range_km": 110,
+                "weight_kg": 26,
+                "source_url": "https://fixture.nix.test/ebikes/ridgeback-e2.html"
+              }
+            },
+            {
+              "id": "wb-urban",
+              "title": "UrbanGlide",
+              "values": {
+                "price": 1599,
+                "range_km": 60,
+                "weight_kg": 21,
+                "source_url": "https://fixture.nix.test/ebikes/urbanglide.html"
+              }
+            }
+          ]
+        },
+        {
+          "id": "wb-news",
+          "title": "E-bike news",
+          "markdown": ""
+        }
+      ]
+    }
+  }
+}

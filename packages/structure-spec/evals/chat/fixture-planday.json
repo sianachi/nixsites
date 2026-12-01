@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "title": "Plan my day fixture",
+  "summary": "Open tasks and a calendar view with a start and an end field.",
+  "root": {
+    "id": "home",
+    "title": "Plan my day eval home",
+    "children": [
+      {
+        "id": "tasks",
+        "title": "Tasks",
+        "fields": [
+          { "label": "Start", "type": "date" },
+          { "label": "End", "type": "date" }
+        ],
+        "views": [
+          {
+            "kind": "calendar",
+            "name": "Schedule",
+            "date": "start",
+            "endDate": "end",
+            "default": true
+          }
+        ],
+        "children": [
+          { "id": "task-rent", "title": "Pay rent", "sample": true },
+          { "id": "task-dentist", "title": "Call dentist", "sample": true }
+        ]
+      }
+    ]
+  }
+}

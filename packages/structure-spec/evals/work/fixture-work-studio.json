@@ -1,0 +1,278 @@
+{
+  "blueprint": {
+    "version": 1,
+    "title": "Studio fixture",
+    "summary": "A one-person design studio: clients, invoices, tool requirements, tax notes, calendar and two contracts.",
+    "root": {
+      "id": "fr-home",
+      "title": "Studio business",
+      "markdown": "Sole trader design studio. Standard day rate 400 GBP.",
+      "views": [
+        {
+          "kind": "list"
+        }
+      ],
+      "children": [
+        {
+          "id": "fr-clients",
+          "title": "Clients",
+          "fields": [
+            {
+              "label": "Day rate",
+              "type": "number"
+            },
+            {
+              "label": "Days booked",
+              "type": "number"
+            },
+            {
+              "label": "Currency",
+              "type": "select",
+              "options": ["GBP", "EUR"]
+            },
+            {
+              "label": "Status",
+              "type": "select",
+              "options": ["Active", "Paused", "Done"]
+            }
+          ],
+          "views": [
+            {
+              "kind": "sheet",
+              "name": "Clients",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "fr-harbour",
+              "title": "Harbour Co",
+              "values": {
+                "day_rate": 400,
+                "days_booked": 12,
+                "currency": "GBP",
+                "status": "Active"
+              }
+            },
+            {
+              "id": "fr-nord",
+              "title": "Nordlicht GmbH",
+              "values": {
+                "day_rate": 450,
+                "days_booked": 8,
+                "currency": "EUR",
+                "status": "Active"
+              }
+            },
+            {
+              "id": "fr-quill",
+              "title": "Quill",
+              "values": {
+                "day_rate": 380,
+                "days_booked": 5,
+                "currency": "GBP",
+                "status": "Done"
+              }
+            },
+            {
+              "id": "fr-tallow",
+              "title": "Tallow",
+              "values": {
+                "day_rate": 420,
+                "days_booked": 3,
+                "currency": "GBP",
+                "status": "Paused"
+              }
+            }
+          ]
+        },
+        {
+          "id": "fr-invoices",
+          "title": "Invoices",
+          "fields": [
+            {
+              "label": "Client",
+              "type": "text"
+            },
+            {
+              "label": "Amount",
+              "type": "number"
+            },
+            {
+              "label": "Currency",
+              "type": "select",
+              "options": ["GBP", "EUR"]
+            },
+            {
+              "label": "Issued",
+              "type": "date"
+            },
+            {
+              "label": "Due",
+              "type": "date"
+            },
+            {
+              "label": "Paid",
+              "type": "checkbox"
+            }
+          ],
+          "views": [
+            {
+              "kind": "sheet",
+              "name": "Invoices",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "fr-i101",
+              "title": "INV-101",
+              "values": {
+                "client": "Harbour Co",
+                "amount": 2400,
+                "currency": "GBP",
+                "issued": "2026-10-15",
+                "due": "2026-11-14",
+                "paid": false
+              }
+            },
+            {
+              "id": "fr-i102",
+              "title": "INV-102",
+              "values": {
+                "client": "Quill",
+                "amount": 1900,
+                "currency": "GBP",
+                "issued": "2026-10-01",
+                "due": "2026-10-31",
+                "paid": true
+              }
+            },
+            {
+              "id": "fr-i103",
+              "title": "INV-103",
+              "values": {
+                "client": "Nordlicht GmbH",
+                "amount": 1800,
+                "currency": "EUR",
+                "issued": "2026-11-10",
+                "due": "2026-12-10",
+                "paid": false
+              }
+            },
+            {
+              "id": "fr-i104",
+              "title": "INV-104",
+              "values": {
+                "client": "Harbour Co",
+                "amount": 2400,
+                "currency": "GBP",
+                "issued": "2026-11-20",
+                "due": "2026-12-20",
+                "paid": false
+              }
+            },
+            {
+              "id": "fr-i105",
+              "title": "INV-105",
+              "values": {
+                "client": "Tallow",
+                "amount": 1260,
+                "currency": "GBP",
+                "issued": "2026-11-25",
+                "due": "2026-12-25",
+                "paid": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "fr-tools",
+          "title": "Tool requirements",
+          "markdown": "Team of 4 seats. Budget 50 GBP per month in total. Single sign-on is required. At least 40 GB of storage per seat."
+        },
+        {
+          "id": "fr-tax",
+          "title": "Tax notes",
+          "markdown": "Sales tax return for the quarter ending 31 December 2026: due 14 February 2027 (my reminder). Annual return due 31 January 2028."
+        },
+        {
+          "id": "fr-cal",
+          "title": "Studio calendar",
+          "fields": [
+            {
+              "label": "Start",
+              "type": "datetime"
+            },
+            {
+              "label": "End",
+              "type": "datetime"
+            }
+          ],
+          "views": [
+            {
+              "kind": "calendar",
+              "name": "Studio",
+              "date": "start",
+              "endDate": "end",
+              "mode": "week",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "fr-kick",
+              "title": "Harbour Co kickoff",
+              "values": {
+                "start": "2026-12-07T10:00:00+00:00[Europe/London]",
+                "end": "2026-12-07T11:30:00+00:00[Europe/London]"
+              },
+              "markdown": "Prep: scope doc, rate card, and send the NDA first."
+            },
+            {
+              "id": "fr-nrev",
+              "title": "Nordlicht review",
+              "values": {
+                "start": "2026-12-09T14:00:00+00:00[Europe/London]",
+                "end": "2026-12-09T15:00:00+00:00[Europe/London]"
+              },
+              "markdown": "Prep: bring the status of invoice INV-103."
+            },
+            {
+              "id": "fr-qhand",
+              "title": "Quill handover",
+              "values": {
+                "start": "2026-12-11T11:00:00+00:00[Europe/London]",
+                "end": "2026-12-11T11:30:00+00:00[Europe/London]"
+              },
+              "markdown": "Prep: final files."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "parent": "fr-home",
+      "name": "Harbour Co contract.pdf",
+      "pdf": [
+        "Harbour Co services agreement.",
+        "Day rate 380 GBP.",
+        "Payment terms: 30 days from invoice.",
+        "Notice period 14 days."
+      ],
+      "id": "fr-contract"
+    },
+    {
+      "parent": "fr-home",
+      "name": "Nordlicht terms.docx",
+      "docx": [
+        "Nordlicht GmbH terms.",
+        "Invoices are payable in EUR within 30 days.",
+        "Late payment fee: 2% of the invoice per month."
+      ],
+      "id": "fr-nterms"
+    }
+  ]
+}

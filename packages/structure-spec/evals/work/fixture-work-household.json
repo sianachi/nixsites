@@ -1,0 +1,363 @@
+{
+  "blueprint": {
+    "version": 1,
+    "title": "Household fixture",
+    "summary": "A home: maintenance, rooms, insurance, bins and a shopping list.",
+    "root": {
+      "id": "hh-home",
+      "title": "Home",
+      "views": [
+        {
+          "kind": "list"
+        }
+      ],
+      "children": [
+        {
+          "id": "hh-maint",
+          "title": "Maintenance",
+          "fields": [
+            {
+              "label": "Area",
+              "type": "select",
+              "options": ["Heating", "Exterior", "Safety", "Kitchen", "Garden"]
+            },
+            {
+              "label": "Last done",
+              "type": "date"
+            },
+            {
+              "label": "Every months",
+              "type": "number"
+            },
+            {
+              "label": "Next due",
+              "type": "date"
+            },
+            {
+              "label": "Cost estimate",
+              "type": "number"
+            },
+            {
+              "label": "Contractor",
+              "type": "text"
+            }
+          ],
+          "views": [
+            {
+              "kind": "sheet",
+              "name": "All jobs",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "hh-boiler",
+              "title": "Boiler service",
+              "values": {
+                "area": "Heating",
+                "last_done": "2025-12-10",
+                "every_months": 12,
+                "next_due": "2026-12-10",
+                "cost_estimate": 95,
+                "contractor": "Hallett Heating"
+              }
+            },
+            {
+              "id": "hh-gutter",
+              "title": "Gutter clean",
+              "values": {
+                "area": "Exterior",
+                "last_done": "2026-04-02",
+                "every_months": 6,
+                "next_due": "2026-10-02",
+                "cost_estimate": 60,
+                "contractor": "Clearflow"
+              }
+            },
+            {
+              "id": "hh-smoke",
+              "title": "Smoke alarm test",
+              "values": {
+                "area": "Safety",
+                "last_done": "2026-11-01",
+                "every_months": 1,
+                "next_due": "2026-12-01",
+                "cost_estimate": 0
+              }
+            },
+            {
+              "id": "hh-chimney",
+              "title": "Chimney sweep",
+              "values": {
+                "area": "Heating",
+                "last_done": "2025-11-20",
+                "every_months": 12,
+                "next_due": "2026-11-20",
+                "cost_estimate": 70,
+                "contractor": "Soot & Co"
+              }
+            },
+            {
+              "id": "hh-seals",
+              "title": "Window seals check",
+              "values": {
+                "area": "Exterior",
+                "last_done": "2026-06-15",
+                "every_months": 12,
+                "next_due": "2027-06-15",
+                "cost_estimate": 40
+              }
+            },
+            {
+              "id": "hh-fence",
+              "title": "Garden fence paint",
+              "values": {
+                "area": "Garden",
+                "last_done": "2024-05-01",
+                "every_months": 24,
+                "next_due": "2026-05-01",
+                "cost_estimate": 120
+              }
+            },
+            {
+              "id": "hh-dish",
+              "title": "Dishwasher filter clean",
+              "values": {
+                "area": "Kitchen",
+                "last_done": "2026-11-10",
+                "every_months": 1,
+                "next_due": "2026-12-20",
+                "cost_estimate": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "hh-rooms",
+          "title": "Rooms",
+          "children": [
+            {
+              "id": "hh-kitchen",
+              "title": "Kitchen",
+              "children": [
+                {
+                  "id": "hh-appl",
+                  "title": "Appliances",
+                  "fields": [
+                    {
+                      "label": "Model",
+                      "type": "text"
+                    },
+                    {
+                      "label": "Bought",
+                      "type": "date"
+                    },
+                    {
+                      "label": "Warranty until",
+                      "type": "date"
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "hh-fridge",
+                      "title": "Fridge",
+                      "values": {
+                        "model": "Bosch KGN36",
+                        "bought": "2021-03-14",
+                        "warranty_until": "2026-03-14"
+                      }
+                    },
+                    {
+                      "id": "hh-oven",
+                      "title": "Oven",
+                      "values": {
+                        "model": "Neff B57",
+                        "bought": "2023-06-01",
+                        "warranty_until": "2028-06-01"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "hh-bath",
+              "title": "Bathroom",
+              "children": [
+                {
+                  "id": "hh-fixt",
+                  "title": "Fixtures",
+                  "fields": [
+                    {
+                      "label": "Installed",
+                      "type": "text"
+                    },
+                    {
+                      "label": "Warranty until",
+                      "type": "date"
+                    }
+                  ],
+                  "children": [
+                    {
+                      "id": "hh-pump",
+                      "title": "Shower pump",
+                      "values": {
+                        "installed": "2019-08-01",
+                        "warranty_until": "2024-08-01"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "hh-garage",
+              "title": "Garage",
+              "children": [
+                {
+                  "id": "hh-storage",
+                  "title": "Storage",
+                  "children": [
+                    {
+                      "id": "hh-box1",
+                      "title": "Box 1",
+                      "markdown": "Camping stove, two sleeping mats"
+                    },
+                    {
+                      "id": "hh-box2",
+                      "title": "Box 2",
+                      "markdown": "Old tax papers 2018-2020"
+                    },
+                    {
+                      "id": "hh-box3",
+                      "title": "Box 3",
+                      "markdown": "Christmas lights, extension leads, a spare kettle"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "hh-ins",
+          "title": "Home insurance",
+          "markdown": "Insurer: Hartfield Mutual. Policy HM-448211. Renewal 17 January 2027. Buildings excess 250 GBP. Claims line 0800 640 2210."
+        },
+        {
+          "id": "hh-medical",
+          "title": "Medical notes",
+          "markdown": "GP 12 Nov: amoxicillin for 7 days, follow-up in March."
+        },
+        {
+          "id": "hh-bins",
+          "title": "Bins",
+          "markdown": "Recycling: every other Tuesday from 8 December 2026. General waste: every Friday. Garden waste: suspended until March."
+        },
+        {
+          "id": "hh-shop",
+          "title": "Shopping list",
+          "fields": [
+            {
+              "label": "Category",
+              "type": "select",
+              "options": ["Produce", "Dairy", "Household"]
+            },
+            {
+              "label": "Bought",
+              "type": "checkbox"
+            }
+          ],
+          "views": [
+            {
+              "kind": "checklist",
+              "name": "Shopping",
+              "doneProperty": "bought",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "hh-s1",
+              "title": "Apples",
+              "values": {
+                "category": "Produce",
+                "bought": false
+              }
+            },
+            {
+              "id": "hh-s2",
+              "title": "Spinach",
+              "values": {
+                "category": "Produce",
+                "bought": false
+              }
+            },
+            {
+              "id": "hh-s3",
+              "title": "Milk",
+              "values": {
+                "category": "Dairy",
+                "bought": false
+              }
+            },
+            {
+              "id": "hh-s4",
+              "title": "Yoghurt",
+              "values": {
+                "category": "Dairy",
+                "bought": false
+              }
+            },
+            {
+              "id": "hh-s5",
+              "title": "Bin bags",
+              "values": {
+                "category": "Household",
+                "bought": true
+              }
+            },
+            {
+              "id": "hh-s6",
+              "title": "Washing-up liquid",
+              "values": {
+                "category": "Household",
+                "bought": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "parent": "hh-ins",
+      "name": "Insurance schedule.pdf",
+      "pdf": [
+        "Policy HM-448211 schedule.",
+        "Buildings excess 250 GBP. Contents excess 100 GBP.",
+        "Accidental damage: not covered.",
+        "Renewal date 17 January 2027."
+      ],
+      "id": "hh-ins-pdf"
+    },
+    {
+      "parent": "hh-home",
+      "name": "Tenancy agreement.docx",
+      "docx": [
+        "Tenancy agreement.",
+        "Either party may end the tenancy by giving two months' written notice.",
+        "Deposit 1,450 GBP held by TDS."
+      ],
+      "id": "hh-tenancy"
+    },
+    {
+      "parent": "hh-boiler",
+      "name": "Boiler label.png",
+      "png": ["Vaillant ecoTEC plus 832", "Serial 21183400100245678"],
+      "id": "hh-boiler-photo"
+    }
+  ],
+  "locked": []
+}

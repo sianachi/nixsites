@@ -1,0 +1,261 @@
+{
+  "blueprint": {
+    "version": 1,
+    "title": "Reading fixture",
+    "summary": "A reading list, research interviews and sources.",
+    "root": {
+      "id": "rd-home",
+      "title": "Reading & research",
+      "views": [
+        {
+          "kind": "list"
+        }
+      ],
+      "children": [
+        {
+          "id": "rd-list",
+          "title": "Reading list",
+          "fields": [
+            {
+              "label": "Author",
+              "type": "text"
+            },
+            {
+              "label": "Status",
+              "type": "select",
+              "options": ["To read", "Reading", "Finished", "Abandoned"]
+            },
+            {
+              "label": "Rating",
+              "type": "number"
+            },
+            {
+              "label": "Pages",
+              "type": "number"
+            },
+            {
+              "label": "Finished on",
+              "type": "date"
+            },
+            {
+              "label": "Topic",
+              "type": "select",
+              "options": ["Design", "Systems", "Learning", "Research", "Product"]
+            }
+          ],
+          "views": [
+            {
+              "kind": "sheet",
+              "name": "All books",
+              "default": true
+            }
+          ],
+          "children": [
+            {
+              "id": "rd-doet",
+              "title": "The Design of Everyday Things",
+              "values": {
+                "author": "Norman",
+                "status": "Finished",
+                "rating": 5,
+                "pages": 368,
+                "finished_on": "2026-03-02",
+                "topic": "Design"
+              }
+            },
+            {
+              "id": "rd-tis",
+              "title": "Thinking in Systems",
+              "values": {
+                "author": "Meadows",
+                "status": "Finished",
+                "rating": 4,
+                "pages": 240,
+                "finished_on": "2026-05-18",
+                "topic": "Systems"
+              },
+              "children": [
+                {
+                  "id": "rd-tis-notes",
+                  "title": "Notes",
+                  "children": [
+                    {
+                      "id": "rd-tis-lev",
+                      "title": "Leverage points",
+                      "markdown": "Twelve places to intervene in a system, weakest first:\n\n1. Constants and parameters\n2. Buffer sizes\n3. Stock-and-flow structures\n4. Delays\n5. Balancing feedback loops\n6. Reinforcing feedback loops\n7. Information flows\n8. Rules of the system\n9. Self-organisation\n10. Goals of the system\n11. Paradigms\n12. Transcending paradigms\n\nMy top three: goals (3), rules (5), information flows (6)."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "rd-dw",
+              "title": "Deep Work",
+              "values": {
+                "author": "Newport",
+                "status": "Abandoned",
+                "rating": 2,
+                "pages": 296,
+                "topic": "Learning"
+              }
+            },
+            {
+              "id": "rd-range",
+              "title": "Range",
+              "values": {
+                "author": "Epstein",
+                "status": "Reading",
+                "pages": 352,
+                "topic": "Learning"
+              }
+            },
+            {
+              "id": "rd-mom",
+              "title": "The Mom Test",
+              "values": {
+                "author": "Fitzpatrick",
+                "status": "Finished",
+                "rating": 5,
+                "pages": 136,
+                "finished_on": "2026-09-10",
+                "topic": "Research"
+              },
+              "children": [
+                {
+                  "id": "rd-mom-hl",
+                  "title": "Highlights",
+                  "markdown": "- Talk about their life instead of your idea.\n- Ask about specifics in the past, not generics or opinions about the future.\n- Compliments are noise; push for commitment or advancement.\n- Anything involving the future is an over-optimistic lie.\n- Find out what they have already tried to solve the problem."
+                }
+              ]
+            },
+            {
+              "id": "rd-cdh",
+              "title": "Continuous Discovery Habits",
+              "values": {
+                "author": "Torres",
+                "status": "To read",
+                "pages": 244,
+                "topic": "Research"
+              }
+            },
+            {
+              "id": "rd-shape",
+              "title": "Shape Up",
+              "values": {
+                "author": "Singer",
+                "status": "Finished",
+                "rating": 4,
+                "pages": 176,
+                "finished_on": "2026-10-01",
+                "topic": "Product"
+              }
+            },
+            {
+              "id": "rd-atomic",
+              "title": "Atomic Habits",
+              "values": {
+                "author": "Clear",
+                "status": "Finished",
+                "rating": 3,
+                "pages": 320,
+                "finished_on": "2026-01-20",
+                "topic": "Learning"
+              }
+            },
+            {
+              "id": "rd-seeing",
+              "title": "Seeing Like a State",
+              "values": {
+                "author": "Scott",
+                "status": "To read",
+                "pages": 445,
+                "topic": "Systems"
+              }
+            },
+            {
+              "id": "rd-inspired",
+              "title": "Inspired",
+              "values": {
+                "author": "Cagan",
+                "status": "Reading",
+                "pages": 368,
+                "topic": "Product"
+              }
+            }
+          ]
+        },
+        {
+          "id": "rd-research",
+          "title": "Research: remote onboarding",
+          "markdown": "Question: why does remote onboarding take so long? Method from The Mom Test. See Sources.",
+          "fields": [
+            {
+              "label": "Team",
+              "type": "text"
+            },
+            {
+              "label": "Weeks to productive",
+              "type": "number"
+            },
+            {
+              "label": "Pain point",
+              "type": "text"
+            }
+          ],
+          "children": [
+            {
+              "id": "rd-int-lena",
+              "title": "Interview - Lena (ops)",
+              "values": {
+                "team": "ops",
+                "weeks_to_productive": 6,
+                "pain_point": "Felt isolated, no buddy"
+              }
+            },
+            {
+              "id": "rd-int-raj",
+              "title": "Interview - Raj (eng)",
+              "values": {
+                "team": "eng",
+                "weeks_to_productive": 3,
+                "pain_point": "Too many tools"
+              }
+            },
+            {
+              "id": "rd-int-chloe",
+              "title": "Interview - Chloe (sales)",
+              "values": {
+                "team": "sales",
+                "weeks_to_productive": 8,
+                "pain_point": "Isolated; CRM access took two weeks"
+              }
+            }
+          ]
+        },
+        {
+          "id": "rd-sources",
+          "title": "Sources"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "parent": "rd-sources",
+      "name": "Remote work survey 2025.pdf",
+      "pdf": [
+        "Remote work survey 2025.",
+        "n = 1,204 new hires.",
+        "62% felt isolated in their first month.",
+        "Median 5 weeks to full productivity."
+      ],
+      "id": "rd-pdf"
+    },
+    {
+      "parent": "rd-sources",
+      "name": "onboarding_times.csv",
+      "csv": "team,weeks\nops,6\neng,3\nsales,8\nsupport,5\n",
+      "id": "rd-csv"
+    }
+  ]
+}

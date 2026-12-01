@@ -50,6 +50,15 @@
     "ItemList": {
       "$ref": "#/$defs/ItemList"
     },
+    "Claim": {
+      "$ref": "#/$defs/Claim"
+    },
+    "DecisionTable": {
+      "$ref": "#/$defs/DecisionTable"
+    },
+    "LiveTracker": {
+      "$ref": "#/$defs/LiveTracker"
+    },
     "Form": {
       "$ref": "#/$defs/Form"
     }
@@ -71,6 +80,9 @@
     "Table",
     "Chart",
     "ItemList",
+    "Claim",
+    "DecisionTable",
+    "LiveTracker",
     "Form"
   ],
   "additionalProperties": false,
@@ -732,6 +744,150 @@
       ],
       "additionalProperties": false,
       "description": "Nix items that open on click. Pass Query results (search.results, items.items), never typed-out titles."
+    },
+    "Claim": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "A sentence or short paragraph of a report with the Nix items it rests on, each as {id, title} from an item you read this turn. Use it for every factual statement in a sourced report."
+    },
+    "DecisionTable": {
+      "type": "object",
+      "properties": {
+        "caption": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "weight": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        "recommendation": {
+          "type": "object",
+          "properties": {
+            "option": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "option",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "caption",
+        "options",
+        "criteria",
+        "cells"
+      ],
+      "additionalProperties": false,
+      "description": "Options compared on criteria: one row per criterion, one column per option. cells[row][column] is text, a rating number or true/false (shown Yes/No). A criterion with a weight adds a weighted score row (ratings and Yes count 1 to the rating). recommendation highlights the pick and why."
+    },
+    "LiveTracker": {
+      "type": "object",
+      "properties": {
+        "caption": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "key"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {}
+        },
+        "refresh": {
+          "$ref": "#/$defs/ActionExpression"
+        }
+      },
+      "required": [
+        "caption",
+        "columns",
+        "rows",
+        "refresh"
+      ],
+      "additionalProperties": false,
+      "description": "A table over live Query rows that shows when it was last updated and has a Refresh button. rows is a Query result (items.items); each column reads a row field or property by key (\"title\" links to the item). refresh is Action([@Run(query)])."
     },
     "Form": {
       "type": "object",

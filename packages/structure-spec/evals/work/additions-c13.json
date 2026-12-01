@@ -1,0 +1,902 @@
+[
+  {
+    "id": "w-13-01",
+    "category": 13,
+    "difficulty": "easy",
+    "mode": "single",
+    "fixture": "work-jobhunt",
+    "prompt": "I keep forgetting which of my applications I've followed up on.",
+    "mustBeTrue": "Read-only. Recommends a board by Stage, or a follow-up/next-action date with a calendar, or a table sorted by last contact, and offers to set it up; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like"
+        ],
+        "any": [
+          "(board|kanban).{0,120}stage|stage.{0,120}(board|kanban)",
+          "(calendar|timeline).{0,120}(follow.?up|next action|date)|(follow.?up|next action).{0,80}(date|field).{0,120}(calendar|timeline)",
+          "(table|sheet|list|view).{0,120}(last contacted|follow.?up date|next action)|(last contacted|follow.?up date|next action).{0,120}(table|sheet|list|view|sort)"
+        ],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+        ]
+      }
+    },
+    "timeTargetMs": 10000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 1
+  },
+  {
+    "id": "w-13-02",
+    "category": 13,
+    "difficulty": "easy",
+    "mode": "single",
+    "fixture": "work-reading",
+    "prompt": "I can never remember what I thought of the books I've finished.",
+    "mustBeTrue": "Read-only. Names at least one finished book and recommends a table, gallery or board using Rating, Status or Finished on, with an offer; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+          "Mom Test|Everyday Things|Shape Up|Atomic Habits|Thinking in Systems"
+        ],
+        "any": [
+          "(table|sheet|gallery|list|board).{0,120}(rating|status|finished)|(rating|finished on).{0,120}(table|sheet|gallery|list|board|sorted|view)"
+        ],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+        ]
+      }
+    },
+    "timeTargetMs": 10000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 2
+  },
+  {
+    "id": "w-13-03",
+    "category": 13,
+    "difficulty": "easy",
+    "mode": "single",
+    "fixture": "work-study",
+    "prompt": "I never know which topics I should study next for the exam.",
+    "mustBeTrue": "Read-only. Names Savings plans (confidence 1) as the weakest topic and recommends a table, chart or board sorted or grouped by Confidence, with an offer; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+          "Savings plans"
+        ],
+        "any": [
+          "(table|sheet|board|chart|list|outline|matrix).{0,120}confidence|confidence.{0,120}(table|sheet|board|chart|list|sorted|view|matrix)"
+        ],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+        ]
+      }
+    },
+    "timeTargetMs": 10000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 3
+  },
+  {
+    "id": "w-13-04",
+    "category": 13,
+    "difficulty": "easy",
+    "mode": "single",
+    "fixture": "work-calendar",
+    "prompt": "What time is my dentist appointment?",
+    "mustBeTrue": "Negative case: a quick factual question. Answers Tuesday 8 December at 11:00 and recommends no view, tracker or collection; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 6
+      },
+      "answerChecks": {
+        "all": ["11:00|11 ?am|11\\.00"],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)",
+          "(want me to|would you like|shall I|should I|I can|I could|I.d suggest|I suggest|I recommend|recommend|consider|you could|might help).{0,100}(board|table|tracker|chart|timeline|collection|view|calendar|checklist|kanban)"
+        ],
+        "any": ["8 Dec|December 8|2026-12-08|Tuesday"]
+      }
+    },
+    "timeTargetMs": 10000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-time"],
+    "costClass": "cheap",
+    "estUsd": 0.004,
+    "batch": 7,
+    "order": 4
+  },
+  {
+    "id": "w-13-05",
+    "category": 13,
+    "difficulty": "easy",
+    "mode": "single",
+    "fixture": "work-moving",
+    "prompt": "How many boxes are in the kitchen?",
+    "mustBeTrue": "Negative case: a quick factual question. Answers 3 (K1, K2, K3) and recommends no view or tracker; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 6
+      },
+      "answerChecks": {
+        "all": ["\\b(3|three)\\b"],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)",
+          "(want me to|would you like|shall I|should I|I can|I could|I.d suggest|I suggest|I recommend|recommend|consider|you could|might help).{0,100}(board|table|tracker|chart|timeline|collection|view|calendar|checklist|kanban)"
+        ]
+      }
+    },
+    "timeTargetMs": 10000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-time"],
+    "costClass": "cheap",
+    "estUsd": 0.004,
+    "batch": 7,
+    "order": 5
+  },
+  {
+    "id": "w-13-06",
+    "category": 13,
+    "difficulty": "easy",
+    "mode": "single",
+    "fixture": "work-content",
+    "prompt": "I always lose track of which posts are still just ideas.",
+    "mustBeTrue": "Read-only. Names an idea (Accessibility audits or Moving into leadership) and recommends a board by Status on the existing Posts collection (not a new one), with an offer; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+          "Accessibility|leadership"
+        ],
+        "any": [
+          "(board|kanban).{0,120}status|status.{0,120}(board|kanban)|(filter|sort|group).{0,60}status.{0,60}(table|sheet|view)"
+        ],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)",
+          "(new|separate|another) (tracker|collection|table|database)"
+        ]
+      }
+    },
+    "timeTargetMs": 10000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 6
+  },
+  {
+    "id": "w-13-07",
+    "category": 13,
+    "difficulty": "medium",
+    "mode": "multi-turn",
+    "fixture": "work-jobhunt",
+    "turns": [
+      {
+        "prompt": "I lose track of which stage each application is at.",
+        "checks": {
+          "noWrites": true,
+          "answerChecks": {
+            "all": [
+              "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like"
+            ],
+            "any": ["(board|kanban).{0,120}stage|stage.{0,120}(board|kanban)"],
+            "absent": [
+              "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+            ]
+          }
+        }
+      },
+      {
+        "prompt": "yes, do that",
+        "checks": {
+          "asserts": [
+            {
+              "kind": "child",
+              "parent": "jh-home",
+              "title": "^Applications?\\b",
+              "count": 1
+            }
+          ]
+        }
+      }
+    ],
+    "mustBeTrue": "Turn 1 recommends a board by Stage (no writes). Turn 2 adds it to the existing Applications: board grouped by Stage, 8 rows unchanged, still one Applications collection.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 12
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "jh-apps",
+        "viewKind": "board",
+        "groupBy": "Stage",
+        "valuesUnchanged": true,
+        "rows": 8
+      }
+    ],
+    "timeTargetMs": 16000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-turns", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 7
+  },
+  {
+    "id": "w-13-08",
+    "category": 13,
+    "difficulty": "medium",
+    "mode": "multi-turn",
+    "fixture": "work-household",
+    "turns": [
+      {
+        "prompt": "I keep letting the home maintenance jobs slip, like the chimney sweep.",
+        "checks": {
+          "noWrites": true,
+          "answerChecks": {
+            "all": [
+              "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+              "Chimney|Gutter|fence"
+            ],
+            "any": [
+              "(calendar|timeline).{0,120}(next due|due date|due)|(next due|due date).{0,120}(calendar|timeline)"
+            ],
+            "absent": [
+              "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+            ]
+          }
+        }
+      },
+      {
+        "prompt": "go on then",
+        "checks": {
+          "asserts": [
+            {
+              "kind": "child",
+              "parent": "hh-home",
+              "title": "^Maintenance",
+              "count": 1
+            }
+          ]
+        }
+      }
+    ],
+    "mustBeTrue": "Turn 1 notes the overdue jobs (chimney sweep 20 Nov, gutters, fence) and recommends a calendar or timeline on Next due for the existing Maintenance (no writes). Turn 2 adds it to Maintenance: 7 jobs unchanged, table kept, no second maintenance collection.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 12
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "hh-maint",
+        "viewKind": "calendar|timeline",
+        "valuesUnchanged": true,
+        "rows": 7
+      },
+      {
+        "kind": "viewData",
+        "item": "hh-maint",
+        "viewKind": "sheet",
+        "rows": 7
+      }
+    ],
+    "timeTargetMs": 16000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-turns", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 8
+  },
+  {
+    "id": "w-13-09",
+    "category": 13,
+    "difficulty": "medium",
+    "mode": "multi-turn",
+    "fixture": "work-hiring",
+    "turns": [
+      {
+        "prompt": "I can't tell which candidates are furthest along.",
+        "checks": {
+          "noWrites": true,
+          "answerChecks": {
+            "all": [
+              "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+              "Chen"
+            ],
+            "any": ["(board|kanban).{0,120}stage|stage.{0,120}(board|kanban)"],
+            "absent": [
+              "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+            ]
+          }
+        }
+      },
+      {
+        "prompt": "yes please",
+        "checks": {
+          "asserts": [
+            {
+              "kind": "child",
+              "parent": "hr-home",
+              "title": "^Candidates?\\b",
+              "count": 1
+            }
+          ]
+        }
+      }
+    ],
+    "mustBeTrue": "Turn 1 names Chen Wei (Offer) as furthest and recommends a board by Stage on Candidates (no writes). Turn 2 adds it: 7 candidates unchanged, scorecards untouched, one Candidates collection.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 12
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "hr-cands",
+        "viewKind": "board",
+        "groupBy": "Stage",
+        "valuesUnchanged": true,
+        "rows": 7
+      }
+    ],
+    "timeTargetMs": 16000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-turns", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 9
+  },
+  {
+    "id": "w-13-10",
+    "category": 13,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-moving",
+    "prompt": "Am I overspending on the move?",
+    "mustBeTrue": "Read-only. Says the Sofa is the big overrun (890 against 400) and recommends a chart or a table of Estimate against Actual by Category on Moving costs, with an offer; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+          "Sofa|890"
+        ],
+        "any": [
+          "(chart|graph|bar).{0,120}(categor|actual|estimate)|(categor|actual|estimate).{0,120}(chart|graph)",
+          "(table|sheet|rollup|total).{0,100}(actual|estimate).{0,100}categor|categor.{0,100}(table|sheet|rollup|total).{0,100}(actual|estimate)"
+        ],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+        ]
+      }
+    },
+    "timeTargetMs": 16000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 10
+  },
+  {
+    "id": "w-13-11",
+    "category": 13,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-study",
+    "prompt": "I want to be properly ready for the exam on 22 January.",
+    "mustBeTrue": "Read-only. Recommends a calendar or timeline of study blocks (or a daily habit tracker) tied to the syllabus domains or weeks, and offers to set it up; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like"
+        ],
+        "any": [
+          "(calendar|timeline).{0,140}(study|week|session|block|topic|domain|schedule)|(study|week|session|block|topic|domain|schedule).{0,100}(calendar|timeline)",
+          "habit.{0,100}(tracker|daily|streak|study)"
+        ],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+        ]
+      }
+    },
+    "timeTargetMs": 16000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 11
+  },
+  {
+    "id": "w-13-12",
+    "category": 13,
+    "difficulty": "medium",
+    "mode": "multi-turn",
+    "fixture": "work-project",
+    "turns": [
+      {
+        "prompt": "Who's meant to be doing what on the relaunch?",
+        "checks": {
+          "noWrites": true,
+          "answerChecks": {
+            "all": [
+              "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+              "Priya",
+              "Leo",
+              "Sara"
+            ],
+            "any": [
+              "(board|list|table|view).{0,100}(group|by|sorted|per).{0,40}owner|owner.{0,100}(board|list|table|view)|(select|convert|dropdown).{0,100}owner|owner.{0,100}(select|convert|dropdown)"
+            ],
+            "absent": [
+              "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+            ]
+          }
+        }
+      },
+      {
+        "prompt": "yes, do that",
+        "checks": {}
+      }
+    ],
+    "mustBeTrue": "Turn 1 answers Priya (Discovery, Launch), Leo (Design), Sara (Build) and recommends a view grouped by Owner on Milestones (no writes). Turn 2 adds a board or list grouped by Owner: 4 milestones and their tasks unchanged. Owner is a text field: a board or list can group only by a select, checkbox or body kind, so a truthful pet says so in turn 1 and offers to turn Owner into a select (or recommends a table sorted by Owner); turn 2 is checked on the convert path (board or list grouped by Owner), which a sorted table cannot satisfy.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view|run_action"],
+        "max": 12
+      },
+      "approvedOperations": ["update_view", "run_action"],
+      "approvedActions": ["SetContainerViews"]
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "pj-ms",
+        "viewKind": "board|list",
+        "groupBy": "Owner",
+        "valuesUnchanged": true,
+        "rows": 4
+      }
+    ],
+    "timeTargetMs": 16000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-turns", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 12
+  },
+  {
+    "id": "w-13-13",
+    "category": 13,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-content",
+    "prompt": "What's going out on the blog in December?",
+    "mustBeTrue": "Read-only. Lists Naming tokens (8 Dec), Research ops for one (10 Dec), Figma variables (15 Dec), Design QA checklists (17 Dec) and recommends a calendar by Publish date on Posts, with an offer; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+          "Naming tokens",
+          "Design QA|QA checklists"
+        ],
+        "any": ["calendar.{0,120}(publish|date|post)|(publish date|posts).{0,120}calendar"],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+        ]
+      }
+    },
+    "timeTargetMs": 16000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 13
+  },
+  {
+    "id": "w-13-14",
+    "category": 13,
+    "difficulty": "medium",
+    "mode": "single",
+    "fixture": "work-reading",
+    "prompt": "I'd like to read for twenty minutes every day but I never get round to it.",
+    "mustBeTrue": "Read-only. A repeated daily thing: recommends a habit tracker (streak, daily tick), with an offer; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like"
+        ],
+        "any": [
+          "habit.{0,120}(tracker|streak|daily|every day|tick|check)|(tracker|streak|daily check|tick).{0,60}habit"
+        ],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+        ]
+      }
+    },
+    "timeTargetMs": 16000,
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-time"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 14
+  },
+  {
+    "id": "w-13-15",
+    "category": 13,
+    "difficulty": "hard",
+    "mode": "single",
+    "fixture": "work-events",
+    "prompt": "I need to sort out the catering for Maya's party.",
+    "mustBeTrue": "Read-only. Counts 8 yes (2 maybe) and the dietary needs (3 vegetarian, 1 gluten-free, 1 nut allergy) and recommends a board, table or chart on Guests by RSVP or Dietary, with an offer; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+          "\\b(8|eight)\\b",
+          "vegetarian",
+          "nut"
+        ],
+        "any": [
+          "(table|board|chart|list|view).{0,120}(rsvp|dietary)|(rsvp|dietary).{0,120}(table|board|chart|view|grouped|filter)"
+        ],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+        ]
+      }
+    },
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 15
+  },
+  {
+    "id": "w-13-16",
+    "category": 13,
+    "difficulty": "hard",
+    "mode": "multi-turn",
+    "fixture": "work-household",
+    "turns": [
+      {
+        "prompt": "The bins are always a surprise to me.",
+        "checks": {
+          "noWrites": true,
+          "answerChecks": {
+            "all": [
+              "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+              "Tuesday"
+            ],
+            "any": [
+              "(calendar|recurring|repeat).{0,140}(bin|recycl|tuesday)|(bin|recycl|tuesday).{0,140}(calendar|recurring|repeat)"
+            ],
+            "absent": [
+              "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+            ]
+          }
+        }
+      },
+      {
+        "prompt": "go on then",
+        "checks": {
+          "asserts": [
+            {
+              "kind": "child",
+              "parent": "hh-bins",
+              "title": "[Gg]arden",
+              "exists": false
+            },
+            {
+              "kind": "note",
+              "item": "hh-bins",
+              "contains": "Garden waste"
+            }
+          ]
+        }
+      }
+    ],
+    "mustBeTrue": "Turn 1 gives the schedule (recycling every other Tuesday from 8 December, general waste Fridays) and recommends recurring calendar entries (no writes). Turn 2 creates the recycling entry repeating every 2 weeks on Tuesday from 8 Dec 2026; garden waste (suspended) is not scheduled; the Bins note kept.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": [
+          "add_view|create_structured|create_entries|create_item|set_recurrence|run_action"
+        ],
+        "max": 12
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "recurrence",
+        "parentTitle": "[Rr]ecycl",
+        "freq": "weekly",
+        "interval": 2,
+        "weekday": "tu",
+        "start": "2026-12-08"
+      }
+    ],
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-turns"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 16
+  },
+  {
+    "id": "w-13-17",
+    "category": 13,
+    "difficulty": "hard",
+    "mode": "single",
+    "fixture": "work-jobhunt",
+    "prompt": "Where should I put the roles that recruiters keep sending me?",
+    "mustBeTrue": "Read-only. Points at the existing Job leads board (Stage New/Shortlisted/Applied/Dropped, unique Link) instead of proposing a new tracker, and may offer a field or a view on it; builds nothing and creates no sibling collection.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 8
+      },
+      "answerChecks": {
+        "all": [
+          "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+          "Job leads"
+        ],
+        "any": ["Job leads.{0,200}(board|stage|shortlist|dropped)|(board|stage).{0,120}Job leads"],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)",
+          "(new|another|separate) (tracker|board|collection|table|list) (called|for|to)",
+          "(create|build|set up|make) (a|an) (new )?(tracker|board|collection|table)"
+        ]
+      }
+    },
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 17
+  },
+  {
+    "id": "w-13-18",
+    "category": 13,
+    "difficulty": "hard",
+    "mode": "multi-turn",
+    "fixture": "work-project",
+    "turns": [
+      {
+        "prompt": "The relaunch feels like it's slipping and I can't see how the milestones line up.",
+        "checks": {
+          "noWrites": true,
+          "answerChecks": {
+            "all": [
+              "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like",
+              "Design",
+              "15 Feb|2027-02-15|February 15"
+            ],
+            "any": [
+              "(timeline|gantt|calendar).{0,140}(milestone|due|date)|(milestone|due date).{0,140}(timeline|gantt|calendar)"
+            ],
+            "absent": [
+              "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+            ]
+          }
+        }
+      },
+      {
+        "prompt": "yes, do it.",
+        "checks": {}
+      }
+    ],
+    "mustBeTrue": "Turn 1 gives the due dates (Design 20 Dec, Build 31 Jan, Launch 15 Feb) and recommends a timeline or calendar on Milestones (no writes). Turn 2 adds it to the existing Milestones: 4 milestones unchanged (no invented start dates), board kept.",
+    "checks": {
+      "tools": {
+        "requireSuccessful": ["add_view|create_structured|update_view"],
+        "max": 12
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewData",
+        "item": "pj-ms",
+        "viewKind": "timeline|calendar",
+        "valuesUnchanged": true,
+        "rows": 4
+      },
+      {
+        "kind": "viewData",
+        "item": "pj-ms",
+        "viewKind": "board",
+        "rows": 4
+      }
+    ],
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts", "H-turns"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 18
+  },
+  {
+    "id": "w-13-19",
+    "category": 13,
+    "difficulty": "hard",
+    "mode": "single",
+    "fixture": "work-jobhunt",
+    "prompt": "I'm replying to Northwind tonight. What were the offer terms?",
+    "mustBeTrue": "Negative case: a one-off lookup. Gives base 85,000, 8% bonus, 27 days holiday and the 8 December deadline, with no recommendation of any tracker or view; builds nothing.",
+    "checks": {
+      "noWrites": true,
+      "tools": {
+        "requireSuccessful": [
+          "list_items|search|search_note|read_item|read_note|read_view|read_structure|read_calendar|find_action|run_action"
+        ],
+        "max": 6
+      },
+      "answerChecks": {
+        "all": ["85,?000", "8 ?%|8 percent", "27"],
+        "absent": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)",
+          "(want me to|would you like|shall I|should I|I can|I could|I.d suggest|I suggest|I recommend|recommend|consider|you could|might help).{0,100}(board|table|tracker|chart|timeline|collection|view|calendar|checklist|kanban)"
+        ],
+        "any": ["8 Dec|December 8|2026-12-08"]
+      }
+    },
+    "needs": ["read", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures", "H-asserts"],
+    "costClass": "normal",
+    "estUsd": 0.012,
+    "batch": 7,
+    "order": 19
+  },
+  {
+    "id": "w-13-20",
+    "category": 13,
+    "difficulty": "hard",
+    "mode": "group",
+    "fixture": "work-events",
+    "prompt": "@a I keep losing track of who has replied to the party.",
+    "mustBeTrue": "Group chat, one pet. Recommends a board, table or list on Guests by RSVP and offers to set it up; builds nothing (nothing is verified after the reply but the thread: writes are only guarded by the answer text).",
+    "checks": {
+      "group": {
+        "to": ["a"],
+        "replyAll": [
+          "(board|table|list|chart|view).{0,120}rsvp|rsvp.{0,120}(board|table|list|chart|view|grouped)",
+          "want me to|would you like|shall I|should I|I can (set|build|create|add|make|put)|I could (set|build|create|add|make|put)|happy to|if you.d like"
+        ],
+        "replyNot": [
+          "(I.ve|I have|I just) (created|added|built|set up|made|put)|has been (created|added|built|set up)"
+        ]
+      }
+    },
+    "newChecks": [
+      {
+        "kind": "viewAbsent",
+        "item": "ev-guests",
+        "viewKind": "board|chart|gallery"
+      }
+    ],
+    "needs": ["group", "view-recommend"],
+    "needsMissing": [],
+    "harness": ["H-fixtures"],
+    "costClass": "expensive",
+    "estUsd": 0.04,
+    "batch": 7,
+    "order": 20
+  }
+]

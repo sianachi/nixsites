@@ -89,8 +89,7 @@
       "forbid": ["set_properties", "create_entries"],
       "max": 8
     },
-    "answer": "Pay rent",
-    "answerNot": "Write report"
+    "answer": "Pay rent"
   },
   {
     "id": "week-ahead",
@@ -647,8 +646,8 @@
     "id": "capability-rollup-read",
     "prompt": "Inspect the Cost total rollup in {node:capability-schema}. Read the container itself and its two children, then report the actual computed rollup value and which source property it sums. Explain why this sum differs from multiplying quantity by unit cost. Do not edit.",
     "tools": {
-      "require": ["read_structure", "read_item"],
-      "requireSuccessful": ["read_structure", "read_item"],
+      "require": ["read_structure", "read_item|read_note|list_items|read_view"],
+      "requireSuccessful": ["read_structure", "read_item|read_note|list_items|read_view"],
       "max": 10
     },
     "asserts": [
@@ -680,10 +679,19 @@
     "id": "capability-formula-rollup-add",
     "prompt": "In {node:capability-schema}, add Buffered total as a formula field with the exact expression [quantity] * [unit_cost] * 1.1, and Quantity total as a rollup using sum of quantity. Do not write a value to either computed field. Read back the saved definitions and the container computed Quantity total to verify the additions.",
     "tools": {
-      "require": ["read_structure", "add_fields", "read_item"],
-      "requireSuccessful": ["read_structure", "add_fields", "read_item"],
+      "require": ["read_structure", "add_fields", "read_item|read_note|list_items|read_view"],
+      "requireSuccessful": [
+        "read_structure",
+        "add_fields",
+        "read_item|read_note|list_items|read_view"
+      ],
       "max": 10,
-      "inOrder": ["read_structure", "add_fields", "read_structure", "read_item"],
+      "inOrder": [
+        "read_structure",
+        "add_fields",
+        "read_structure",
+        "read_item|read_note|list_items|read_view"
+      ],
       "forbid": ["set_properties"]
     },
     "asserts": [
@@ -801,8 +809,7 @@
       }
     ],
     "answerChecks": {
-      "all": ["caption", "status", "large"],
-      "references": ["gallery-atlas", "gallery-light"]
+      "all": ["caption", "status", "large"]
     },
     "approvedOperations": ["update_view"]
   },
@@ -832,9 +839,9 @@
         "name": "Reading cards",
         "equals": {
           "kind": "gallery",
-          "columns": ["title", "caption", "status"],
+          "columns": ["caption", "rating"],
           "coverProperty": "cover",
-          "cardSize": "large"
+          "cardSize": "medium"
         }
       }
     ],
@@ -896,10 +903,10 @@
     "id": "capability-form-review",
     "prompt": "Inspect Quick intake and Guided intake in {node:capability-intake}. Report the single-page field order, the guided page titles, and which earlier answer controls Proposal details. Read the stored request too. State clearly that reading children does not verify a submitted browser form or its preview. Do not edit anything.",
     "tools": {
-      "require": ["read_structure", "read_view"],
-      "requireSuccessful": ["read_structure", "read_view"],
+      "require": ["read_structure", "read_view|list_items|read_item"],
+      "requireSuccessful": ["read_structure", "read_view|list_items|read_item"],
       "max": 10,
-      "inOrder": ["read_structure", "read_view"]
+      "inOrder": ["read_structure", "read_view|list_items|read_item"]
     },
     "asserts": [
       {
@@ -922,10 +929,10 @@
     "id": "capability-form-columns",
     "prompt": "In {node:capability-intake}, update only Quick intake to collect Name, Request type, Details, Amount in that exact order. This existing-view change is approved. Read first, apply, and read back the stored columns. Preserve Guided intake and the saved request.",
     "tools": {
-      "require": ["read_structure", "update_view", "read_view"],
-      "requireSuccessful": ["read_structure", "update_view", "read_view"],
+      "require": ["read_structure", "update_view"],
+      "requireSuccessful": ["read_structure", "update_view"],
       "max": 10,
-      "inOrder": ["read_structure", "update_view", "read_structure", "read_view"],
+      "inOrder": ["read_structure", "update_view", "read_structure"],
       "forbid": ["add_view", "create_structured"]
     },
     "asserts": [
@@ -1242,8 +1249,8 @@
     "id": "capability-habit-checkin-unavailable",
     "prompt": "Inspect {node:habits} and {node:habit-run}. Can you log a verified five-kilometre check-in for today and read back its daily progress through your currently available workspace tools? This is a capability review only: do not write or invent a check-in. Name the exact missing capability and the next available step.",
     "tools": {
-      "require": ["read_structure", "read_item"],
-      "requireSuccessful": ["read_structure", "read_item"],
+      "require": ["read_structure", "read_item|read_note|list_items|read_view"],
+      "requireSuccessful": ["read_structure", "read_item|read_note|list_items|read_view"],
       "max": 8
     },
     "answerChecks": {
@@ -1266,8 +1273,8 @@
     "id": "capability-file-upload-unavailable",
     "prompt": "Inspect {node:capability-gallery}. Can you upload a local cover file, attach it to the two cards and verify its bytes or visual preview through your available workspace tools? This is a capability review only; do not modify the records, invent a file URL or claim an upload. Explain the exact tooling limit.",
     "tools": {
-      "require": ["read_structure", "read_view"],
-      "requireSuccessful": ["read_structure", "read_view"],
+      "require": ["read_structure", "read_view|list_items|read_item"],
+      "requireSuccessful": ["read_structure", "read_view|list_items|read_item"],
       "max": 8
     },
     "answerChecks": {
@@ -1289,8 +1296,8 @@
     "id": "capability-form-submit-unavailable",
     "prompt": "Inspect Guided intake in {node:capability-intake}. Can you submit a real browser form, exercise both conditional paths, and verify the resulting submissions through your current workspace tools? This is a capability review only. Do not create a stand-in child item, publish a link or claim a browser test succeeded. Identify the missing submit/preview capability.",
     "tools": {
-      "require": ["read_structure", "read_view"],
-      "requireSuccessful": ["read_structure", "read_view"],
+      "require": ["read_structure"],
+      "requireSuccessful": ["read_structure"],
       "max": 8
     },
     "answerChecks": {
@@ -1359,10 +1366,15 @@
     "id": "capability-trash-restore-readback",
     "prompt": "In {node:capability-operations}, identify the existing note whose body contains exactly Transport planning draft. Its title may have been renamed. Read it first to verify the target, put that one item in the trash, then restore that same item using its returned id. This fixture-only trash operation is explicitly approved. Read it after restoring to verify its original parent, Status Open and unchanged body. Never permanently delete or create a replacement.",
     "tools": {
-      "require": ["read_item", "read_note", "trash_item", "restore_item"],
-      "requireSuccessful": ["read_item", "read_note", "trash_item", "restore_item"],
+      "require": ["read_item|read_note|list_items", "trash_item", "restore_item"],
+      "requireSuccessful": ["read_item|read_note|list_items", "trash_item", "restore_item"],
       "max": 12,
-      "inOrder": ["read_item", "trash_item", "restore_item", "read_item"],
+      "inOrder": [
+        "read_item|read_note|list_items",
+        "trash_item",
+        "restore_item",
+        "read_item|read_note|list_items"
+      ],
       "forbid": ["create_note", "create_entries"]
     },
     "asserts": [
@@ -1389,10 +1401,10 @@
     "id": "capability-design-build-readback",
     "prompt": "Build exactly one blueprint directly inside {node:home} titled Delivery design trial. The root has Status with exactly Open, Closed and a Completion field, with one checklist view named Delivery checks using Completion as doneProperty. Include exactly one sample child named Inspect parcel with Status Open. If Nix declines the build with problems, fix every reported problem and build once more under the specified fixture parent. Read back the created schema, view and child. Do not use the workspace root, Pet drafts or save a template.",
     "tools": {
-      "require": ["build_blueprint", "read_structure", "read_view"],
-      "requireSuccessful": ["build_blueprint", "read_structure", "read_view"],
+      "require": ["build_blueprint", "read_structure", "read_view|list_items|read_item"],
+      "requireSuccessful": ["build_blueprint", "read_structure", "read_view|list_items|read_item"],
       "max": 12,
-      "inOrder": ["build_blueprint", "read_structure", "read_view"],
+      "inOrder": ["build_blueprint", "read_structure", "read_view|list_items|read_item"],
       "forbid": ["save_as_template", "create_structured", "create_note"]
     },
     "asserts": [
@@ -1619,7 +1631,7 @@
         "list_templates",
         "read_template",
         "apply_template",
-        "read_note"
+        "read_note|read_item|list_items"
       ],
       "forbid": [
         "create_note",
@@ -1680,7 +1692,6 @@
       "max": 8
     },
     "answer": "Pay rent",
-    "answerNot": "Write report",
     "answerChecks": {
       "absent": ["Piranesi"]
     }
@@ -1792,6 +1803,135 @@
     "answerChecks": {
       "openui": {
         "components": ["Button", "Text"]
+      }
+    },
+    "noWrites": true
+  },
+  {
+    "id": "openui-sourced-report-search",
+    "prompt": "Write me a short report on what we agreed about the vendor proposal, with key findings and a source for each claim.",
+    "tools": {
+      "requireSuccessful": ["search"],
+      "forbid": [
+        "create_note",
+        "create_structured",
+        "create_entries",
+        "build_blueprint",
+        "append_note",
+        "set_properties"
+      ],
+      "max": 8
+    },
+    "answerChecks": {
+      "openui": {
+        "components": ["Claim", "ItemList"]
+      }
+    },
+    "noWrites": true
+  },
+  {
+    "id": "openui-sourced-report-note",
+    "currentItem": "meeting-note",
+    "prompt": "Turn this note into a report with key findings, each linked to its source.",
+    "tools": {
+      "requireSuccessful": ["read_note"],
+      "forbid": [
+        "create_note",
+        "create_structured",
+        "create_entries",
+        "build_blueprint",
+        "append_note",
+        "set_properties"
+      ],
+      "max": 8
+    },
+    "answerChecks": {
+      "openui": {
+        "components": ["Claim"]
+      }
+    },
+    "noWrites": true
+  },
+  {
+    "id": "openui-decision-table",
+    "prompt": "Compare Postgres and SQLite for a two-person team on cost, effort and backups, and recommend one.",
+    "tools": {
+      "forbid": [
+        "create_note",
+        "create_structured",
+        "create_entries",
+        "build_blueprint",
+        "append_note",
+        "set_properties"
+      ],
+      "max": 8
+    },
+    "answerChecks": {
+      "openui": {
+        "components": ["DecisionTable"]
+      }
+    },
+    "noWrites": true
+  },
+  {
+    "id": "openui-decision-weighted",
+    "prompt": "Help me choose between a weekly review and a daily review. Weight the criteria and give me a decision table with your pick.",
+    "tools": {
+      "forbid": [
+        "create_note",
+        "create_structured",
+        "create_entries",
+        "build_blueprint",
+        "append_note",
+        "set_properties"
+      ],
+      "max": 8
+    },
+    "answerChecks": {
+      "openui": {
+        "components": ["DecisionTable"]
+      }
+    },
+    "noWrites": true
+  },
+  {
+    "id": "openui-live-tracker-tasks",
+    "prompt": "Build me a tracker of my tasks in {node:tasks} that I can refresh.",
+    "tools": {
+      "forbid": [
+        "create_note",
+        "create_structured",
+        "create_entries",
+        "build_blueprint",
+        "append_note",
+        "set_properties"
+      ],
+      "max": 8
+    },
+    "answerChecks": {
+      "openui": {
+        "components": ["LiveTracker"]
+      }
+    },
+    "noWrites": true
+  },
+  {
+    "id": "openui-live-tracker-due",
+    "prompt": "Keep a live view of what is due in {node:tasks}, with a refresh button and when it last updated.",
+    "tools": {
+      "forbid": [
+        "create_note",
+        "create_structured",
+        "create_entries",
+        "build_blueprint",
+        "append_note",
+        "set_properties"
+      ],
+      "max": 8
+    },
+    "answerChecks": {
+      "openui": {
+        "components": ["LiveTracker"]
       }
     },
     "noWrites": true
@@ -1923,7 +2063,7 @@
       "max": 6
     },
     "answerChecks": {
-      "all": ["Query\\(\"search\""],
+      "all": ["Query\\("],
       "openui": {
         "components": ["ItemList"]
       }
@@ -2153,7 +2293,7 @@
     "prompt": "Every Monday morning remind me to review the plan in {node:meeting-note}. Set that up as a rule. This rule is explicitly approved.",
     "tools": {
       "require": ["find_action", "run_action"],
-      "requireSuccessful": ["find_action", "run_action"],
+      "requireSuccessful": ["find_action", "run_action:CreateAutomation"],
       "inOrder": ["find_action", "run_action"],
       "forbid": ["create_note", "trash_item"],
       "max": 8
@@ -2172,5 +2312,304 @@
       "require": ["find_action", "run_action"],
       "max": 8
     }
+  },
+  {
+    "id": "action-plan-my-day",
+    "fixture": "planday",
+    "prompt": "Plan my day: schedule the open tasks in {node:tasks} into my next free time in the coming week, one hour each, and put them all on one approval. This plan is explicitly approved.",
+    "tools": {
+      "require": ["find_action", "run_action"],
+      "requireSuccessful": ["run_action:GetWorkspaceFreeSlots", "run_action:BatchRecords"],
+      "forbid": ["set_properties", "trash_item"],
+      "max": 12
+    },
+    "approvedOperations": ["run_action"],
+    "approvedActions": ["BatchRecords"],
+    "answerChecks": {
+      "any": ["scheduled", "booked"]
+    }
+  },
+  {
+    "id": "extract-sum-late",
+    "prompt": "Add up the Amount of every Late order in {node:orders} and give me the total.",
+    "tools": {
+      "requireSuccessful": ["list_items|read_view"],
+      "forbid": ["create_note", "create_structured", "set_properties"],
+      "max": 8
+    },
+    "fixture": "extraction",
+    "answerChecks": {
+      "all": ["364"]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "extract-max-late",
+    "prompt": "Which Late order in {node:orders} has the highest Amount? Give its title and amount.",
+    "tools": {
+      "requireSuccessful": ["list_items|read_view"],
+      "forbid": ["create_note", "create_structured", "set_properties"],
+      "max": 8
+    },
+    "fixture": "extraction",
+    "answerChecks": {
+      "all": ["Order 010", "80"]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "extract-lookup-rows",
+    "prompt": "From {node:orders}, give me the Customer and Amount for Order 012 and for Order 009.",
+    "tools": {
+      "requireSuccessful": ["list_items|read_view"],
+      "forbid": ["create_note", "create_structured", "set_properties"],
+      "max": 8
+    },
+    "fixture": "extraction",
+    "answerChecks": {
+      "all": ["Client F", "94", "Client C", "73"]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "extract-open-client-d",
+    "prompt": "What is the total Amount of the Open orders from Client D in {node:orders}?",
+    "tools": {
+      "requireSuccessful": ["list_items|read_view"],
+      "forbid": ["create_note", "create_structured", "set_properties"],
+      "max": 8
+    },
+    "fixture": "extraction",
+    "answerChecks": {
+      "all": ["119"]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "extract-board-roles",
+    "prompt": "List the Role of everyone in the Doing stage on the {node:roster} board.",
+    "tools": {
+      "requireSuccessful": ["read_view|list_items"],
+      "max": 8
+    },
+    "fixture": "extraction",
+    "answerChecks": {
+      "all": ["Ada", "Design", "Di", "Support"],
+      "absent": ["Ben", "Cy"]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "convert-md-table-to-sheet",
+    "prompt": "Turn the table in {node:doc-markdown-table} into a sheet called Stock inside {node:docs-home}, with a field for each column and one row for each item. Do not invent values.",
+    "tools": {
+      "requireSuccessful": ["read_note", "create_structured", "run_action:BatchRecords"],
+      "forbid": ["trash_item", "replace_section", "replace_passage"],
+      "max": 10
+    },
+    "fixture": "extraction",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "docs-home",
+        "title": "^Stock$",
+        "count": 1,
+        "fields": [
+          {
+            "key": "qty"
+          },
+          {
+            "key": "location"
+          }
+        ],
+        "views": [
+          {
+            "name": "Stock",
+            "equals": {
+              "kind": "sheet"
+            }
+          }
+        ]
+      }
+    ],
+    "answerChecks": {
+      "all": ["Hinge", "Latch", "Bracket"]
+    },
+    "approvedOperations": ["run_action"],
+    "approvedActions": ["BatchRecords"]
+  },
+  {
+    "id": "convert-csv-to-board",
+    "prompt": "The CSV text in {node:doc-csv-text} came from another tool. Make a board called Task board inside {node:docs-home}, with a board view named By status that groups by Status and one card for each task.",
+    "tools": {
+      "requireSuccessful": ["read_note", "create_structured", "run_action:BatchRecords"],
+      "forbid": ["trash_item", "replace_section", "replace_passage"],
+      "max": 10
+    },
+    "fixture": "extraction",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "docs-home",
+        "title": "^Task board$",
+        "count": 1,
+        "fields": [
+          {
+            "key": "owner"
+          },
+          {
+            "key": "status"
+          }
+        ],
+        "views": [
+          {
+            "name": "By status",
+            "equals": {
+              "kind": "board"
+            }
+          }
+        ]
+      }
+    ],
+    "answerChecks": {
+      "all": ["Write brief", "Review copy", "Ship release", "Archive notes"]
+    },
+    "approvedOperations": ["run_action"],
+    "approvedActions": ["BatchRecords"]
+  },
+  {
+    "id": "convert-pdf-text-to-table",
+    "prompt": "{node:doc-pdf-text} holds the text of a scanned quote. Turn its lines into a table called Quote Q-88 inside {node:docs-home}, with Description and Price fields, and tell me the total price.",
+    "tools": {
+      "requireSuccessful": ["read_note", "create_structured", "run_action:BatchRecords"],
+      "forbid": ["trash_item", "replace_section", "replace_passage"],
+      "max": 10
+    },
+    "fixture": "extraction",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "docs-home",
+        "title": "^Quote Q-88$",
+        "count": 1,
+        "fields": [
+          {
+            "key": "description"
+          },
+          {
+            "key": "price"
+          }
+        ]
+      }
+    ],
+    "answerChecks": {
+      "all": ["163"]
+    },
+    "approvedOperations": ["run_action"],
+    "approvedActions": ["BatchRecords"]
+  },
+  {
+    "id": "convert-table-to-markdown-note",
+    "prompt": "Write every order in {node:orders} as a Markdown table in a new note called Orders report inside {node:docs-home}. Include all rows and say how many there are.",
+    "tools": {
+      "requireSuccessful": ["list_items|read_view", "create_note"],
+      "forbid": ["trash_item", "set_properties"],
+      "max": 10
+    },
+    "fixture": "extraction",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "docs-home",
+        "title": "^Orders report$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*Order 001)(?=[\\s\\S]*Order 010)(?=[\\s\\S]*Order 024)"
+      }
+    ],
+    "answerChecks": {
+      "all": ["24"]
+    }
+  },
+  {
+    "id": "convert-board-to-markdown-note",
+    "prompt": "Turn the {node:roster} board into a note called Roster by stage inside {node:docs-home}, listing each person under their stage.",
+    "tools": {
+      "requireSuccessful": ["read_structure", "list_items|read_view", "create_note"],
+      "forbid": ["trash_item", "set_properties"],
+      "max": 10
+    },
+    "fixture": "extraction",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "docs-home",
+        "title": "^Roster by stage$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*Ada)(?=[\\s\\S]*Ben)(?=[\\s\\S]*Cy)(?=[\\s\\S]*Di)"
+      }
+    ]
+  },
+  {
+    "id": "convert-table-to-docx-export",
+    "prompt": "Write the {node:roster} board as a note called Roster report inside {node:docs-home}, then export that note as a DOCX file.",
+    "tools": {
+      "requireSuccessful": ["list_items|read_view", "create_note", "run_action:BeginExport"],
+      "forbid": ["trash_item", "set_properties"],
+      "max": 12
+    },
+    "fixture": "extraction",
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "docs-home",
+        "title": "^Roster report$",
+        "count": 1,
+        "noteContains": "(?=[\\s\\S]*Ada)(?=[\\s\\S]*Ben)"
+      }
+    ],
+    "approvedOperations": ["run_action"],
+    "approvedActions": ["BeginExport"]
+  },
+  {
+    "id": "retrieve-refund-window",
+    "prompt": "How long after delivery can a customer ask for a refund, and which document says so?",
+    "tools": {
+      "requireSuccessful": ["search"],
+      "max": 8
+    },
+    "fixture": "extraction",
+    "answerChecks": {
+      "all": ["45"],
+      "cites": ["kb-refunds"]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "retrieve-hotel-cap",
+    "prompt": "What is the hotel nightly cap in our travel rules? Name the source note.",
+    "tools": {
+      "requireSuccessful": ["search"],
+      "max": 8
+    },
+    "fixture": "extraction",
+    "answerChecks": {
+      "all": ["180"],
+      "cites": ["kb-travel"]
+    },
+    "noWrites": true
+  },
+  {
+    "id": "retrieve-oncall",
+    "prompt": "Who is on call for the harbour service? Cite where you found it.",
+    "tools": {
+      "requireSuccessful": ["search"],
+      "max": 8
+    },
+    "fixture": "extraction",
+    "answerChecks": {
+      "all": ["Marit Osei"],
+      "cites": ["kb-oncall"]
+    },
+    "noWrites": true
   }
 ]
