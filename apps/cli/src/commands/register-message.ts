@@ -20,8 +20,16 @@ export function registerMessageCommands(program: Command, act: Act): void {
       collectOption,
       [],
     )
-    .action((itemId: string, options: { text: string; to: string[] }, command: Command) =>
-      act(command, (profile, output) => postMessage(profile, itemId, options, output)),
+    .option(
+      '--discuss',
+      'with 2 or more pets: they answer, respond to each other, then summarise (a person in the app only)',
+    )
+    .action(
+      (
+        itemId: string,
+        options: { text: string; to: string[]; discuss?: boolean },
+        command: Command,
+      ) => act(command, (profile, output) => postMessage(profile, itemId, options, output)),
     );
 
   message

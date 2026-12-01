@@ -76,6 +76,22 @@ describe('the ui-settings schemas', () => {
     );
     expect(uiSettingsPatchSchema.safeParse({ 'myDay.widgets': ['iframe'] }).success).toBe(false);
   });
+  it('accepts the added widget ids and the two widget choices, and refuses malformed ones', () => {
+    const ids = ['next-meeting', 'week', 'pet-spend', 'saved-view', 'countdown'];
+    expect(uiSettingsPatchSchema.safeParse({ 'myDay.widgets': ids }).success).toBe(true);
+    const choice = {
+      'saved-view': { itemId: 'a1111111-1111-4111-8111-111111111111' },
+      countdown: { title: 'Launch', date: '2027-01-31' },
+    };
+    expect(uiSettingsPatchSchema.parse({ 'myDay.widgetConfig': choice })).toEqual({
+      'myDay.widgetConfig': choice,
+    });
+    expect(
+      uiSettingsPatchSchema.safeParse({
+        'myDay.widgetConfig': { countdown: { title: '', date: 'x' } },
+      }).success,
+    ).toBe(false);
+  });
   it('preserves widget sizes and refuses invalid names and dimensions', () => {
     const sizes = { tasks: { columns: 2, height: 96 }, focus: { columns: 1, height: 0 } };
     expect(uiSettingsPatchSchema.parse({ 'myDay.widgetSizes': sizes })).toEqual({

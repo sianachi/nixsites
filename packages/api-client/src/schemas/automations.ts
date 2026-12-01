@@ -59,6 +59,7 @@ const afterPetRunSchema = z.union([
     type: z.literal('notify'),
     title: z.string().min(1).max(200),
     body: z.string().max(1_000).optional(),
+    onlyWhenChanged: z.boolean().optional(),
   }),
 ]);
 
@@ -99,6 +100,14 @@ export const petRoutineRuleInputSchema = scheduledPetRuleInputSchema
               .array(petAbilityIdSchema)
               .max(32)
               .refine((ids) => new Set(ids).size === ids.length, 'Select each ability once.')
+              .optional(),
+            autoWrites: z
+              .array(z.enum(['records.upsert', 'properties.set', 'note.append']))
+              .max(3)
+              .optional(),
+            webDomains: z
+              .array(z.string().regex(/^[a-z0-9.-]{3,253}$/))
+              .max(8)
               .optional(),
             autoRename: z
               .strictObject({ from: routineTitleSchema, to: routineTitleSchema })

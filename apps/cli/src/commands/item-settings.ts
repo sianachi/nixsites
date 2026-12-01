@@ -16,6 +16,7 @@ export interface ItemSettingsOptions {
   readonly suggesting?: string;
   readonly reviewStates?: string;
   readonly fullWidth?: string;
+  readonly hideChildren?: string;
 }
 
 function parseSwitch(value: string | undefined, flag: string): boolean | undefined {
@@ -33,11 +34,13 @@ function parseSettings(options: ItemSettingsOptions): ItemSettingsInput {
   const suggesting = parseSwitch(options.suggesting, '--suggesting');
   const reviewStates = parseSwitch(options.reviewStates, '--review-states');
   const fullWidth = parseSwitch(options.fullWidth, '--full-width');
+  const hideChildren = parseSwitch(options.hideChildren, '--hide-children');
   return {
     ...(comments === undefined ? {} : { comments }),
     ...(suggesting === undefined ? {} : { suggesting }),
     ...(reviewStates === undefined ? {} : { reviewStates }),
     ...(fullWidth === undefined ? {} : { fullWidth }),
+    ...(hideChildren === undefined ? {} : { hideChildren }),
   };
 }
 

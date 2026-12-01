@@ -20,6 +20,8 @@ export const searchHitSchema = z.object({
   parentId: z.string().nullable(),
   /** When the item was last modified (ISO 8601), for ranking by recency. */
   updatedAt: z.string(),
+  /** Present and true only for a password-locked item found by title; its content is withheld. */
+  locked: z.boolean().exactOptional(),
 });
 
 export type SearchHit = z.infer<typeof searchHitSchema>;

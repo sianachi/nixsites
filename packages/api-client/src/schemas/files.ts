@@ -35,6 +35,12 @@ export const fileRecordSchema = z.object({
   // The version the file shows: latest approved, else the current upload.
   shownVersionId: z.uuid().nullable().optional(),
 });
+export const fileTextSchema = z.object({
+  fileName: z.string(),
+  mediaType: z.string(),
+  text: z.string(),
+  truncated: z.boolean(),
+});
 export const fileUploadSchema = z.object({
   id: z.uuid(),
   status: z.string(),
@@ -90,6 +96,7 @@ void _fileThumbnailCapabilityContract;
 
 export type FileThumbnail = z.infer<typeof fileThumbnailSchema>;
 export type FileThumbnailCapability = z.infer<typeof fileThumbnailCapabilitySchema>;
+export type FileText = z.infer<typeof fileTextSchema>;
 export type FileRecord = z.infer<typeof fileRecordSchema>;
 export type FileVersion = z.infer<typeof fileVersionSchema>;
 export type FileUpload = z.infer<typeof fileUploadSchema>;

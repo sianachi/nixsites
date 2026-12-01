@@ -34,6 +34,8 @@ export const itemSettingsSchema = z.object({
   fullWidth: z.boolean().default(false),
   /** Whether this item is excluded from pet work and model inputs. */
   withholdFromPets: z.boolean().default(false),
+  /** Whether the explorer tree leaves this item's children out, for everyone; unset means the default for its kind. */
+  hideChildren: z.boolean().nullable().exactOptional(),
 });
 export type ItemSettings = z.infer<typeof itemSettingsSchema>;
 
@@ -54,7 +56,15 @@ export const itemTypeSchema = z.string();
  * and that claim is no longer any item's to make. `file` and `task` went with it as things that
  * were listed here and created nowhere - MVP-6 brings files back when there is a body to draw.
  */
-export const KNOWN_ITEM_TYPES = ['note', 'canvas', 'spreadsheet', 'artifact', 'message'] as const;
+export const KNOWN_ITEM_TYPES = [
+  'note',
+  'canvas',
+  'spreadsheet',
+  'artifact',
+  'message',
+  'link',
+  'chat',
+] as const;
 
 /** Where an item sits in the deletion lifecycle. Open for the same reason as the kind. */
 const itemLifecycleStateSchema = z.string();

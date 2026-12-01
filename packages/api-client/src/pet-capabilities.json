@@ -105,7 +105,8 @@
   "BatchRecords": {
     "mode": "review",
     "method": "POST",
-    "path": "/api/v1/workspaces/{workspaceId}/records/batch"
+    "path": "/api/v1/workspaces/{workspaceId}/records/batch",
+    "executor": "nix.action"
   },
   "BeginDocumentImport": {
     "mode": "review",
@@ -298,6 +299,11 @@
     "method": "POST",
     "path": "/api/v1/me/security/totp/confirm"
   },
+  "CopySkillToWorkspace": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/skills/copy"
+  },
   "CreateAccessToken": {
     "mode": "human",
     "method": "POST",
@@ -323,11 +329,26 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/conversations"
   },
+  "CreateGroupChat": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/group-chats"
+  },
   "CreateItem": {
     "mode": "review",
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/items",
     "executor": "nix.action"
+  },
+  "CreateLink": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/links"
+  },
+  "CreateMySkill": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/me/skills"
   },
   "CreatePetPlan": {
     "mode": "human",
@@ -368,6 +389,11 @@
     "mode": "human",
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/invitations"
+  },
+  "CreateWorkspaceSkill": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/skills"
   },
   "DecideOAuthConsent": {
     "mode": "human",
@@ -424,6 +450,11 @@
     "method": "DELETE",
     "path": "/api/v1/items/{itemId}"
   },
+  "DeleteMySkill": {
+    "mode": "human",
+    "method": "DELETE",
+    "path": "/api/v1/me/skills/{id}"
+  },
   "DeleteSite": {
     "mode": "review",
     "method": "DELETE",
@@ -433,6 +464,11 @@
     "mode": "review",
     "method": "DELETE",
     "path": "/api/v1/templates/{templateId}"
+  },
+  "DeleteWorkspaceSkill": {
+    "mode": "human",
+    "method": "DELETE",
+    "path": "/api/v1/workspaces/{workspaceId}/skills/{id}"
   },
   "DisablePerson": {
     "mode": "human",
@@ -544,6 +580,11 @@
     "method": "GET",
     "path": "/api/v1/items/{itemId}/file"
   },
+  "GetFileText": {
+    "mode": "read",
+    "method": "GET",
+    "path": "/api/v1/items/{itemId}/file/text"
+  },
   "GetFileUpload": {
     "mode": "read",
     "method": "GET",
@@ -603,6 +644,11 @@
     "mode": "read",
     "method": "GET",
     "path": "/api/v1/me/calendar"
+  },
+  "GetMySkill": {
+    "mode": "read",
+    "method": "GET",
+    "path": "/api/v1/me/skills/{id}"
   },
   "GetOperation": {
     "mode": "read",
@@ -749,6 +795,11 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/pet-protection"
   },
+  "GetWorkspaceSkill": {
+    "mode": "read",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/skills/{id}"
+  },
   "GetWorkspaceSyncChanges": {
     "mode": "human",
     "method": "GET",
@@ -869,6 +920,16 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/items"
   },
+  "ListItemSkills": {
+    "mode": "read",
+    "method": "GET",
+    "path": "/api/v1/items/{itemId}/skills"
+  },
+  "ListMySkills": {
+    "mode": "read",
+    "method": "GET",
+    "path": "/api/v1/me/skills"
+  },
   "ListNotifications": {
     "mode": "read",
     "method": "GET",
@@ -983,6 +1044,11 @@
     "mode": "read",
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/sites"
+  },
+  "ListWorkspaceSkills": {
+    "mode": "read",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/skills"
   },
   "LookupItemsByProperty": {
     "mode": "read",
@@ -1245,6 +1311,16 @@
     "method": "POST",
     "path": "/api/v1/me/pets/runtime"
   },
+  "PetWebRead": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/pets/web/read"
+  },
+  "PetWebSearch": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/pets/web/search"
+  },
   "PostMessage": {
     "mode": "human",
     "method": "POST",
@@ -1430,6 +1506,11 @@
     "mode": "review",
     "method": "POST",
     "path": "/api/v1/sites/{siteId}/approval"
+  },
+  "ResolveLink": {
+    "mode": "read",
+    "method": "GET",
+    "path": "/api/v1/items/{itemId}/link"
   },
   "ResolveReferences": {
     "mode": "read",
@@ -1660,6 +1741,11 @@
     "path": "/api/v1/items/{itemId}/settings",
     "executor": "nix.action"
   },
+  "SetItemSkills": {
+    "mode": "human",
+    "method": "PUT",
+    "path": "/api/v1/items/{itemId}/skills"
+  },
   "SetLocalPassword": {
     "mode": "human",
     "method": "POST",
@@ -1756,6 +1842,11 @@
     "method": "POST",
     "path": "/api/v1/me/security/sign-out-everywhere"
   },
+  "SnoozeNotification": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/me/notifications/{notificationId}/snooze"
+  },
   "StartAddLocalPasskey": {
     "mode": "human",
     "method": "POST",
@@ -1821,11 +1912,21 @@
     "method": "PATCH",
     "path": "/api/v1/me/calendar/links/{linkId}"
   },
+  "UpdateGroupChat": {
+    "mode": "human",
+    "method": "PUT",
+    "path": "/api/v1/items/{itemId}/group-chat"
+  },
   "UpdateItem": {
     "mode": "routine",
     "method": "PATCH",
     "path": "/api/v1/items/{itemId}",
     "executor": "nix.action"
+  },
+  "UpdateMySkill": {
+    "mode": "human",
+    "method": "PUT",
+    "path": "/api/v1/me/skills/{id}"
   },
   "UpdateSite": {
     "mode": "review",
@@ -1842,10 +1943,16 @@
     "method": "PUT",
     "path": "/api/v1/tenant/settings"
   },
+  "UpdateWorkspaceSkill": {
+    "mode": "human",
+    "method": "PUT",
+    "path": "/api/v1/workspaces/{workspaceId}/skills/{id}"
+  },
   "UpsertRecord": {
     "mode": "review",
     "method": "POST",
-    "path": "/api/v1/items/{parentId}/records/upsert"
+    "path": "/api/v1/items/{parentId}/records/upsert",
+    "executor": "nix.action"
   },
   "VerifySiteHostname": {
     "mode": "review",

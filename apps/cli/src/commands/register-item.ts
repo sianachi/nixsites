@@ -161,6 +161,7 @@ export function registerItemCommands(program: Command, act: Act): void {
     .option('--suggesting <on|off>', 'whether the editor offers suggesting')
     .option('--review-states <on|off>', "whether a file's versions carry review states")
     .option('--full-width <on|off>', 'whether a note uses the full pane width')
+    .option('--hide-children <on|off>', "whether the explorer tree leaves the item's children out")
     .action((itemId: string, options: ItemSettingsOptions, command: Command) =>
       act(command, (profile, output) => itemSettings(profile, itemId, options, output)),
     );

@@ -47,19 +47,45 @@ export const dayWidgetSchema = z.enum([
   'upcoming',
   'bookmarks',
   'recent',
+  'next-meeting',
+  'free-time',
+  'week',
+  'overdue',
+  'assigned',
+  'due-week',
+  'reminders',
+  'habit-streaks',
+  'messages',
+  'comments',
+  'notifications',
+  'pet-approvals',
+  'pet-activity',
+  'ask-pet',
+  'pet-spend',
+  'automations',
+  'recent-files',
+  'saved-view',
+  'countdown',
 ]);
 export const dayWidgetSizeSchema = z.strictObject({
   columns: z.union([z.literal(1), z.literal(2)]),
   height: z.union([z.literal(0), z.number().int().min(64).max(240).multipleOf(8)]),
 });
 
+/** What the two widgets that keep a choice remember: the saved view's item, the countdown's title and day. */
+export const dayWidgetConfigSchema = z.strictObject({
+  'saved-view': z.strictObject({ itemId: z.uuid() }).optional(),
+  countdown: z.strictObject({ title: z.string().min(1).max(80), date: z.iso.date() }).optional(),
+});
+
 /** The allow-list the server enforces; a key outside it is refused with 422. */
 const settingShapes = {
   'myDay.widgets': z
     .array(dayWidgetSchema)
-    .max(9)
+    .max(dayWidgetSchema.options.length)
     .refine((widgets) => new Set(widgets).size === widgets.length, 'Widgets must be unique'),
   'myDay.widgetSizes': z.partialRecord(dayWidgetSchema, dayWidgetSizeSchema),
+  'myDay.widgetConfig': dayWidgetConfigSchema,
   'editor.keyboardMode': z.enum(['standard', 'vim', 'emacs']),
   'editor.textWidth': z.enum(['reading', 'full']),
   'editor.pageGuides': z.boolean(),
@@ -84,6 +110,7 @@ const uiSettingsSchema = z.object(settingShapes).partial();
 export const uiSettingsPatchSchema = z.object({
   'myDay.widgets': settingShapes['myDay.widgets'].nullable().optional(),
   'myDay.widgetSizes': settingShapes['myDay.widgetSizes'].nullable().optional(),
+  'myDay.widgetConfig': settingShapes['myDay.widgetConfig'].nullable().optional(),
   'editor.keyboardMode': settingShapes['editor.keyboardMode'].nullable().optional(),
   'editor.textWidth': settingShapes['editor.textWidth'].nullable().optional(),
   'editor.pageGuides': settingShapes['editor.pageGuides'].nullable().optional(),

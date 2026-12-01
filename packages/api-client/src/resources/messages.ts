@@ -23,6 +23,8 @@ export interface PostMessageInput {
   readonly text: string;
   /** Explicit addressees: people who can read the item, your own pets, or your own agent tokens. The text is never parsed. */
   readonly to?: readonly { readonly id: string; readonly kind: 'person' | 'pet' | 'agent' }[];
+  /** Only for a person in the app addressing 2 to 5 of their own pets: they answer, respond to each other once, then summarise. */
+  readonly discuss?: boolean;
 }
 
 const itemPath = (itemId: string) => `/api/v1/items/${encodeURIComponent(itemId)}`;
@@ -42,7 +44,7 @@ export const post = (
     operation: 'messages.post',
     method: 'POST',
     path: `${itemPath(parentId)}/messages`,
-    body: { text: input.text, to: input.to ?? [] },
+    body: { text: input.text, to: input.to ?? [], ...(input.discuss ? { discuss: true } : {}) },
     schema: postedMessageSchema,
     invalidates: [
       ['items', parentId],

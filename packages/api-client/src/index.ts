@@ -209,13 +209,14 @@ export type {
 export * as bookmarks from './resources/bookmarks.js';
 export * as locks from './resources/locks.js';
 export * as items from './resources/items.js';
-export type { ItemSettingsInput } from './resources/items.js';
+export type { ItemSettingsInput, LinkResolution } from './resources/items.js';
 export * as workspaces from './resources/workspaces.js';
 export * as workspaceLocks from './resources/workspace-locks.js';
 export type { AssignableWorkspaceRole } from './resources/workspaces.js';
 export * as views from './resources/views.js';
 export * as structure from './resources/structure.js';
 export * as search from './resources/search.js';
+export * as petWeb from './resources/pet-web.js';
 export * as references from './resources/references.js';
 export * as attachments from './resources/attachments.js';
 export type {
@@ -294,6 +295,8 @@ export type { Comment, CommentThread, CommentsResponse } from './schemas/comment
 export * as messages from './resources/messages.js';
 export type { PostMessageInput } from './resources/messages.js';
 export { MESSAGE_ITEM_TYPE, MESSAGE_MAX_LENGTH, readMessage } from './schemas/messages.js';
+export { CHAT_ITEM_TYPE, readGroupChat } from './schemas/group-chat.js';
+export type { GroupChat } from './schemas/group-chat.js';
 export type {
   Message,
   MessageAddressee,
@@ -360,3 +363,6 @@ export type {
   PetPeerRegistration,
   PetPeerWork,
 } from './resources/pet-peers.js';
+
+export * as skills from './resources/skills.js';
+export type { SkillDetail, SkillFile, SkillInput, SkillSummary } from './schemas/skills.js';

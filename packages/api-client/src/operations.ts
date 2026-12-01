@@ -50,6 +50,7 @@ export const HUMAN_ONLY: readonly [RegExp, 'any' | 'write'][] = [
   // Approving or dismissing a pet's waiting turn is its owner's decision.
   [/^\/api\/v1\/items\/[^/]+\/pet-turns\/[^/]+\/(approve|dismiss)$/, 'any'],
   [/^\/api\/v1\/me\/(preferences|ui-settings|workspace-arrangement)(\/|$)/, 'write'],
+  [/^\/api\/v1\/me\/notifications\/[^/]+\/snooze$/, 'any'],
   [/^\/api\/v1\/conversations\/[^/]+\/(turns|configure|sources|cancel)$/, 'write'],
   [/^\/api\/v1\/workspaces\/[^/]+\/conversations(\/|$)/, 'write'],
   [/^\/api\/v1\/tenant\/admins(\/|$)/, 'any'],
@@ -65,10 +66,21 @@ export const HUMAN_ONLY: readonly [RegExp, 'any' | 'write'][] = [
   [/^\/api\/v1\/workspaces\/[^/]+\/(password|unlock|join)(\/|$)/, 'any'],
   // A device's offline copy holds what a pet may not see; replay would skip the per-item checks.
   [/^\/api\/v1\/workspaces\/[^/]+\/sync(\/|$)/, 'any'],
-  // Item lock passwords and protections are set by a person, for the same reason.
-  [/^\/api\/v1\/items\/[^/]+\/(lock|unlock|protection|pet-protection)(\/|$)/, 'any'],
+  // Item lock passwords and protections are set by a person, for the same reason. Reading whether
+  // an item is locked stays open: the companion's lock check fails closed without it.
+  [/^\/api\/v1\/items\/[^/]+\/lock(\/|$)/, 'write'],
+  [/^\/api\/v1\/items\/[^/]+\/(unlock|protection|pet-protection)(\/|$)/, 'any'],
   // A calendar feed URL is a secret a person hands to their own calendar app, not to a pet.
   [/^\/api\/v1\/workspaces\/[^/]+\/calendar-feed$/, 'any'],
+  // A link can point into a workspace the run may not cross; people make links, not assistants.
+  [/^\/api\/v1\/workspaces\/[^/]+\/links(\/|$)/, 'any'],
+  // A group chat names the person's own pets: people make and change them, a pet never does.
+  [/^\/api\/v1\/workspaces\/[^/]+\/group-chats$/, 'any'],
+  [/^\/api\/v1\/items\/[^/]+\/group-chat$/, 'any'],
+  // Skills are instructions a pet follows: people install and enable them, a pet never does (reads stay open).
+  [/^\/api\/v1\/me\/skills(\/|$)/, 'write'],
+  [/^\/api\/v1\/workspaces\/[^/]+\/skills(\/|$)/, 'write'],
+  [/^\/api\/v1\/items\/[^/]+\/skills$/, 'write'],
 ];
 
 export function isHumanOnlyOperation(entry: OperationEntry): boolean {

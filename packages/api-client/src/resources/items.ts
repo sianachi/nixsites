@@ -118,6 +118,95 @@ export const createItem = (workspaceId: string, input: CreateItemInput): Command
     invalidates: [workspaceTreeKey(workspaceId)],
   });
 
+/** What a link leads to; set only while the viewer may read the target. */
+const linkTargetSchema = z.object({
+  itemId: z.uuid(),
+  workspaceId: z.uuid(),
+  type: z.string(),
+  title: z.string().nullable(),
+});
+
+/** A link's own title and whether it works for this viewer. An unavailable link names nothing else. */
+export const linkResolutionSchema = z.object({
+  itemId: z.uuid(),
+  title: z.string(),
+  state: z.enum(['available', 'unavailable']),
+  target: linkTargetSchema.nullable(),
+});
+
+export type LinkResolution = z.infer<typeof linkResolutionSchema>;
+
+/** Where a link item leads, decided per viewer by Core. */
+export const linkOf = (itemId: string): QueryEndpoint<LinkResolution> =>
+  defineQuery<LinkResolution>({
+    operation: 'items.link',
+    path: `/api/v1/items/${itemId}/link`,
+    schema: linkResolutionSchema,
+    cacheKey: [...itemKey(itemId), 'link'],
+  });
+
+/** Creates a link item to one item the caller can read, in this workspace or another. */
+export const createLink = (
+  workspaceId: string,
+  input: {
+    readonly targetItemId: string;
+    readonly parentId?: string | null | undefined;
+    readonly title?: string | undefined;
+  },
+): CommandEndpoint<Item> =>
+  defineCommand<Item>({
+    operation: 'items.createLink',
+    method: 'POST',
+    path: `/api/v1/workspaces/${workspaceId}/links`,
+    schema: itemSchema,
+    body: {
+      targetItemId: input.targetItemId,
+      parentId: input.parentId ?? null,
+      title: input.title ?? null,
+    } satisfies components['schemas']['CreateLinkRequest'],
+    invalidates: [workspaceTreeKey(workspaceId)],
+  });
+
+/** Creates a group chat item holding the caller's own pets (1 to 5) as participants. */
+export const createGroupChat = (
+  workspaceId: string,
+  input: {
+    readonly petIds: readonly string[];
+    readonly parentId?: string | null | undefined;
+    readonly title?: string | undefined;
+  },
+): CommandEndpoint<Item> =>
+  defineCommand<Item>({
+    operation: 'items.createGroupChat',
+    method: 'POST',
+    path: `/api/v1/workspaces/${workspaceId}/group-chats`,
+    schema: itemSchema,
+    body: {
+      parentId: input.parentId ?? null,
+      title: input.title ?? null,
+      petIds: [...input.petIds],
+    } satisfies components['schemas']['CreateGroupChatRequest'],
+    invalidates: [workspaceTreeKey(workspaceId)],
+  });
+
+/** Renames a group chat and/or replaces its pets; a field left out stays as it is. */
+export const updateGroupChat = (
+  workspaceId: string,
+  itemId: string,
+  input: { readonly title?: string | undefined; readonly petIds?: readonly string[] | undefined },
+): CommandEndpoint<Item> =>
+  defineCommand<Item>({
+    operation: 'items.updateGroupChat',
+    method: 'PUT',
+    path: `/api/v1/items/${itemId}/group-chat`,
+    schema: itemSchema,
+    body: {
+      title: input.title ?? null,
+      petIds: input.petIds === undefined ? null : [...input.petIds],
+    } satisfies components['schemas']['UpdateGroupChatRequest'],
+    invalidates: [itemKey(itemId), workspaceTreeKey(workspaceId)],
+  });
+
 /**
  * The write callers only consume the created item and the public form URL. Core's accompanying
  * schema and view summary remain authoritative on their dedicated reads, so deliberately omit
@@ -262,6 +351,8 @@ export interface ItemSettingsInput {
   readonly reviewStates?: boolean;
   /** Whether a note's body uses the full pane width; omitted leaves it as it is. */
   readonly fullWidth?: boolean;
+  /** Whether the explorer tree leaves the item's children out, for everyone; omitted leaves it as it is. */
+  readonly hideChildren?: boolean;
 }
 
 /** Switches an item's optional features on or off. Anyone who may edit the item may call it. */
@@ -280,6 +371,7 @@ export const setItemSettings = (
       suggesting: input.suggesting ?? null,
       reviewStates: input.reviewStates ?? null,
       fullWidth: input.fullWidth ?? null,
+      hideChildren: input.hideChildren ?? null,
     } satisfies components['schemas']['SetItemSettingsRequest'],
     invalidates: [itemKey(itemId), workspaceTreeKey(workspaceId)],
   });

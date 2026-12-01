@@ -464,6 +464,29 @@ Responses: `200`.
 
 <a id="calendar"></a>
 
+### GET /api/v1/me/calendar
+
+<a id="getmycalendar"></a>
+
+The calendars of every workspace the caller belongs to, merged into one window
+
+Operation id: `GetMyCalendar`.
+
+**Can.** Read calendar events or calendar-sync state in the window or list the summary names.
+
+**Cannot.** Create an event, change a link, or edit a body. Synced events are ordinary items in the linked container.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Merges the workspace calendar read across the caller's workspaces, between 'from' and 'to' inclusive (yyyy-MM-dd, both required, same window bound as the workspace read). Each workspace is read through the workspace read itself, so the same permission, lock and sharing rules apply; a workspace closed by a password that is not unlocked contributes nothing. Every entry carries its workspace id and name. Entries are bounded at 2,000 overall, earliest first; 'entriesTruncated' is true when the ceiling was reached, when a workspace's own read was truncated, or when the caller belongs to more than 25 workspaces (only the first are read).
+
+Parameters:
+
+- `from` in query (optional, string)
+- `to` in query (optional, string)
+
+Responses: `200`, `400`.
+
 ### GET /api/v1/workspaces/{workspaceId}/calendar
 
 <a id="getworkspacecalendar"></a>
@@ -485,6 +508,95 @@ Parameters:
 - `workspaceId` in path (required, string (uuid))
 - `from` in query (optional, string)
 - `to` in query (optional, string)
+
+Responses: `200`, `400`, `404`.
+
+### GET /api/v1/workspaces/{workspaceId}/calendar-feed
+
+<a id="getcalendarfeed"></a>
+
+Whether the caller has a live calendar feed for the workspace
+
+Operation id: `GetCalendarFeed`.
+
+**Can.** Read calendar events or calendar-sync state in the window or list the summary names.
+
+**Cannot.** Create an event, change a link, or edit a body. Synced events are ordinary items in the linked container.
+
+**Token.** A personal access token cannot call this. Only an interactive browser session can.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Responses: `200`, `404`.
+
+### POST /api/v1/workspaces/{workspaceId}/calendar-feed
+
+<a id="createcalendarfeed"></a>
+
+Make the caller's calendar feed for the workspace, replacing any earlier one
+
+Operation id: `CreateCalendarFeed`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** A personal access token cannot call this. Only an interactive browser session can.
+
+Returns the feed address once. It carries a secret, serves titles and times only (the next 90 days and the past 30), and reads as the caller: losing access to the workspace ends it.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Responses: `200`, `404`.
+
+### DELETE /api/v1/workspaces/{workspaceId}/calendar-feed
+
+<a id="revokecalendarfeed"></a>
+
+Revoke the caller's calendar feed for the workspace
+
+Operation id: `RevokeCalendarFeed`.
+
+**Can.** Delete or revoke what the summary names.
+
+**Cannot.** Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.
+
+**Token.** A personal access token cannot call this. Only an interactive browser session can.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Responses: `204`, `404`.
+
+### GET /api/v1/workspaces/{workspaceId}/calendar/free-slots
+
+<a id="getworkspacefreeslots"></a>
+
+The earliest free working time in a workspace's calendar
+
+Operation id: `GetWorkspaceFreeSlots`.
+
+**Can.** Read calendar events or calendar-sync state in the window or list the summary names.
+
+**Cannot.** Create an event, change a link, or edit a body. Synced events are ordinary items in the linked container.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00) in the caller's own time zone from their preferences (UTC when unset). Built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriesTruncated' says when busy time may be missing. Only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. Slots start no earlier than the next half hour and are given as RFC 9557 timestamps, the form items store.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+- `from` in query (optional, string)
+- `to` in query (optional, string)
+- `durationMinutes` in query (optional, integer | string)
+- `dayStart` in query (optional, string)
+- `dayEnd` in query (optional, string)
 
 Responses: `200`, `400`, `404`.
 
@@ -5474,7 +5586,7 @@ Operation id: `GetContainerViews`.
 
 **Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
 
-Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline' and 'custom') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.
+Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties' and 'custom') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.
 
 Parameters:
 
@@ -5496,7 +5608,7 @@ Operation id: `SetContainerViews`.
 
 **Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
 
-A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'custom', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.
+A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.
 
 Parameters:
 

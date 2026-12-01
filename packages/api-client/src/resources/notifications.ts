@@ -76,6 +76,20 @@ export const markRead = (notificationId: string): CommandEndpoint<NotificationRe
     invalidates: [notificationsKey],
   });
 
+/** Hides a notification until `until` and returns it unread; `null` brings it back now (also undoes a mark-read). */
+export const snooze = (
+  notificationId: string,
+  until: string | null,
+): CommandEndpoint<NotificationReadResponse> =>
+  defineCommand({
+    operation: 'notifications.snooze',
+    method: 'POST',
+    path: `/api/v1/me/notifications/${notificationId}/snooze`,
+    schema: notificationReadResponseSchema,
+    body: { until } satisfies components['schemas']['SnoozeNotificationRequest'],
+    invalidates: [notificationsKey],
+  });
+
 export const markAllRead = (): CommandEndpoint<NotificationReadResponse> =>
   defineCommand({
     operation: 'notifications.markAllRead',
