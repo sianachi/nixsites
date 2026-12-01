@@ -167,7 +167,7 @@ internal static class NixImport
 
     // Keep this in lockstep with @nix/editor-schema's SCHEMA_VERSION. The importer preserves newer
     // ProseMirror content opaquely after checking the body envelope.
-    private const int SchemaMaximum = 7;
+    private const int SchemaMaximum = 8;
 
     private static readonly HashSet<string> PropertyTypes = new(StringComparer.Ordinal)
     {

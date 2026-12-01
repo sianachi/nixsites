@@ -28,7 +28,7 @@ public static class JobFamilies
         PetPlan => [PetPlanAdvance],
         Import =>
         [
-            "import.preview.nix", "import.preview.markdown", "import.preview.txt", "import.preview.docx", "import.preview.pdf",
+            .. Nix.Workers.Import.ImportPlanner.PreviewKinds,
             "import.commit", "template.preview", "template.commit", "template.files.copy", "file.publish", "object.cleanup",
         ],
         _ => [],

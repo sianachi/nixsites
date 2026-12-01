@@ -315,9 +315,9 @@ internal sealed class VerifiedEntryStream(Stream inner, long expectedLength, uin
 /// <summary>A planned DOCX asset streamed out of the source for commit. Disposing closes the archive.</summary>
 public sealed class AssetReader : IDisposable
 {
-    private readonly ZipArchive _archive;
+    private readonly ZipArchive? _archive;
 
-    private AssetReader(ZipArchive archive, Stream body, long size)
+    private AssetReader(ZipArchive? archive, Stream body, long size)
     {
         this._archive = archive;
         Body = body;
@@ -333,6 +333,11 @@ public sealed class AssetReader : IDisposable
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(assetPath);
         ArgumentNullException.ThrowIfNull(limits);
+        if (assetPath.StartsWith("inline/", StringComparison.Ordinal))
+        {
+            var bytes = ImportPlanner.ReadInlineAsset(source, assetPath, limits);
+            return new AssetReader(null, new MemoryStream(bytes, writable: false), bytes.Length);
+        }
         var archive = ImportArchive.Open(source.Path, limits, allowNixFileVersions: false);
         try
         {
@@ -353,7 +358,7 @@ public sealed class AssetReader : IDisposable
     public void Dispose()
     {
         Body.Dispose();
-        _archive.Dispose();
+        _archive?.Dispose();
     }
 }
 

@@ -17,6 +17,8 @@ internal static class DocxImport
 {
     public const string MediaType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     private const int MaxXmlTokens = 500_000;
+    private const int MaxListLevel = 8;
+    private const int MaxNotes = 5000;
 
     public static ImportPlan Parse(ImportSource source, ImportPlanLimits limits, CancellationToken cancellationToken)
     {
@@ -29,6 +31,12 @@ internal static class DocxImport
         }
         var (links, imageTargets) = ReadRelationships(archive, limits, maxDepth);
         var numbering = ReadNumbering(archive, limits, maxDepth);
+        var styles = ReadStyles(archive, limits, maxDepth);
+        var notes = ReadNotes(archive, "word/footnotes.xml", "footnote", limits, maxDepth);
+        foreach (var (key, text) in ReadNotes(archive, "word/endnotes.xml", "endnote", limits, maxDepth))
+        {
+            notes[key] = text;
+        }
         var assets = new Dictionary<string, (string SourceId, ImportFile File)>(StringComparer.Ordinal);
         foreach (var (relationId, target) in imageTargets)
         {
@@ -50,12 +58,13 @@ internal static class DocxImport
             assets[order[index]] = (string.Create(CultureInfo.InvariantCulture, $"asset-{index + 1:D4}"), assets[order[index]].File);
         }
 
-        var parser = new DocxParser(links, assets, numbering);
+        var parser = new DocxParser(links, assets, numbering, styles, notes);
         foreach (var entry in archive.Entries)
         {
             parser.Report(entry.FullName);
         }
         parser.Parse(document);
+        parser.AppendNotes();
         if (parser.Blocks.Count == 0)
         {
             parser.Blocks.Add(new Block { Kind = "paragraph" });
@@ -95,7 +104,7 @@ internal static class DocxImport
         };
     }
 
-    private static ImportFile? InspectAsset(ZipArchiveEntry entry, string fileName, CancellationToken cancellationToken)
+    internal static ImportFile? InspectAsset(ZipArchiveEntry entry, string fileName, CancellationToken cancellationToken)
     {
         FileMetadata metadata;
         string digest;
@@ -234,33 +243,37 @@ internal static class DocxImport
         return Encoding.UTF8.GetString([.. bytes]);
     }
 
-    private static Dictionary<string, string> ReadNumbering(ZipArchive archive, ImportPlanLimits limits, int maxDepth)
+    /// <summary>One list level: whether it counts, where it starts, and the box it draws when the list is a task list ("open", "done" or empty).</summary>
+    private sealed record NumLevel(bool Ordered, int Start, string Task);
+
+    private static readonly NumLevel BulletLevel = new(false, 1, string.Empty);
+
+    private static Dictionary<string, Dictionary<int, NumLevel>> ReadNumbering(ZipArchive archive, ImportPlanLimits limits, int maxDepth)
     {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var result = new Dictionary<string, Dictionary<int, NumLevel>>(StringComparer.Ordinal);
         if (ReadOptionalXml(archive, "word/numbering.xml", "DOCX numbering", limits, maxDepth) is not { } body)
         {
             return result;
         }
         var document = SafeXml.Root(body);
-        var abstracts = new Dictionary<string, string>(StringComparer.Ordinal);
+        var abstracts = new Dictionary<string, Dictionary<int, NumLevel>>(StringComparer.Ordinal);
         foreach (var value in document.Children("abstractNum"))
         {
-            var format = "bullet";
+            var levels = new Dictionary<int, NumLevel>();
             foreach (var level in value.Children("lvl"))
             {
                 var levelNumber = XmlInt(level.AttributeValue("ilvl"));
-                var levelFormat = string.Empty;
-                foreach (var numberFormat in level.Children("numFmt"))
+                var format = level.Children("numFmt").LastOrDefault()?.AttributeValue("val") ?? string.Empty;
+                var text = level.Children("lvlText").LastOrDefault()?.AttributeValue("val") ?? string.Empty;
+                var ordered = format.Length != 0 && format is not ("bullet" or "none");
+                var task = ordered ? string.Empty : text switch { "☐" => "open", "☒" or "☑" or "✓" or "✔" => "done", _ => string.Empty };
+                var start = level.Children("start").LastOrDefault() is { } startElement ? Atoi(startElement.AttributeValue("val")) : 1;
+                if (levelNumber is >= 0 and <= MaxListLevel)
                 {
-                    levelFormat = numberFormat.FindAttribute("val") ?? levelFormat;
-                }
-                if (levelNumber == 0 && levelFormat.Length != 0)
-                {
-                    format = levelFormat;
-                    break;
+                    levels[(int)levelNumber] = new NumLevel(ordered, start, task);
                 }
             }
-            abstracts[value.AttributeValue("abstractNumId")] = format;
+            abstracts[value.AttributeValue("abstractNumId")] = levels;
         }
         foreach (var value in document.Children("num"))
         {
@@ -269,7 +282,54 @@ internal static class DocxImport
             {
                 abstractId = reference.FindAttribute("val") ?? abstractId;
             }
-            result[value.AttributeValue("numId")] = abstracts.GetValueOrDefault(abstractId) ?? string.Empty;
+            var levels = new Dictionary<int, NumLevel>(abstracts.GetValueOrDefault(abstractId) ?? []);
+            foreach (var overrideLevel in value.Children("lvlOverride"))
+            {
+                var levelNumber = Atoi(overrideLevel.AttributeValue("ilvl"));
+                if (overrideLevel.Children("startOverride").LastOrDefault() is { } startOverride && levels.TryGetValue(levelNumber, out var existing))
+                {
+                    levels[levelNumber] = existing with { Start = Atoi(startOverride.AttributeValue("val")) };
+                }
+            }
+            result[value.AttributeValue("numId")] = levels;
+        }
+        return result;
+    }
+
+    /// <summary>The style names (letters and digits, lower case) by style id, so "heading 2" and "Heading2" read alike.</summary>
+    private static Dictionary<string, string> ReadStyles(ZipArchive archive, ImportPlanLimits limits, int maxDepth)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (ReadOptionalXml(archive, "word/styles.xml", "DOCX styles", limits, maxDepth) is { } body)
+        {
+            foreach (var style in SafeXml.Root(body).Children("style"))
+            {
+                result[style.AttributeValue("styleId")] = Normalize(style.Children("name").LastOrDefault()?.AttributeValue("val") ?? string.Empty);
+            }
+        }
+        return result;
+    }
+
+    private static string Normalize(string value) => new([.. value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
+
+    /// <summary>Footnote and endnote bodies as plain text by "kind:id", separators left out. shortcut: formatting inside a note is dropped.</summary>
+    private static Dictionary<string, string> ReadNotes(ZipArchive archive, string name, string kind, ImportPlanLimits limits, int maxDepth)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (ReadOptionalXml(archive, name, "DOCX " + kind + "s", limits, maxDepth) is not { } body)
+        {
+            return result;
+        }
+        foreach (var note in SafeXml.Root(body).Children(kind).Take(MaxNotes))
+        {
+            if (note.AttributeValue("type") is "separator" or "continuationSeparator" or "continuationNotice")
+            {
+                continue;
+            }
+            var paragraphs = note.Descendants().Where(element => element.Name.LocalName == "p")
+                .Select(paragraph => string.Concat(paragraph.Descendants().Where(element => element.Name.LocalName == "t").Select(element => element.Value)).Trim())
+                .Where(text => text.Length > 0);
+            result[kind + ":" + note.AttributeValue("id")] = string.Join(' ', paragraphs);
         }
         return result;
     }
@@ -301,15 +361,27 @@ internal static class DocxImport
         return 0;
     }
 
-    private sealed class DocxParser(Dictionary<string, string> links, Dictionary<string, (string SourceId, ImportFile File)> assets, Dictionary<string, string> numbering)
+    private sealed class DocxParser(
+        Dictionary<string, string> links,
+        Dictionary<string, (string SourceId, ImportFile File)> assets,
+        Dictionary<string, Dictionary<int, NumLevel>> numbering,
+        Dictionary<string, string> styles,
+        Dictionary<string, string> notes)
     {
-        private static readonly string[] Marks = ["bold", "italic", "underline", "strike"];
+        private static readonly string[] Marks = ["bold", "italic", "underline", "strike", "code", "highlight", "superscript", "subscript"];
+        private static readonly string[] MonospaceFonts = ["courier", "consolas", "menlo", "monaco", "mono", "lucida console", "cascadia"];
+        private static readonly HashSet<string> QuoteStyles = ["quote", "blocktext", "intensequote", "blockquote", "blockquotation"];
+        private static readonly HashSet<string> CodeStyles = ["sourcecode", "verbatimchar", "htmlpreformatted", "htmlcode", "code", "codechar", "preformattedtext", "htmltypewriter"];
         private readonly HashSet<string> _used = new(StringComparer.Ordinal);
+        private readonly List<(Block List, int Level, string NumId, bool Ordered)> _lists = [];
+        private readonly Dictionary<(string NumId, int Level), int> _counts = [];
+        private readonly List<string> _noteTexts = [];
         private HashSet<string> _runMarks = new(StringComparer.Ordinal);
         private Table? _table;
         private int _tableDepth;
         private Paragraph? _paragraph;
         private string _hyperlink = string.Empty;
+        private bool? _pendingTask;
         private bool _inRunProps;
         private bool _inParaProps;
         private bool _inText;
@@ -322,30 +394,37 @@ internal static class DocxImport
 
         public List<string> Omissions { get; } = [];
 
-        public void Lose(string value) => AddUnique(Loss, value);
+        public void Lose(string value) => ImportBuild.AddUnique(Loss, value);
 
         public void Report(string name)
         {
             if (name.StartsWith("word/header", StringComparison.Ordinal) && name.EndsWith(".xml", StringComparison.Ordinal))
             {
-                AddUnique(Omissions, "DOCX headers are retained only in the original file.");
+                ImportBuild.AddUnique(Omissions, "DOCX headers are retained only in the original file.");
             }
             else if (name.StartsWith("word/footer", StringComparison.Ordinal) && name.EndsWith(".xml", StringComparison.Ordinal))
             {
-                AddUnique(Omissions, "DOCX footers are retained only in the original file.");
-            }
-            else if (name is "word/footnotes.xml" or "word/endnotes.xml")
-            {
-                AddUnique(Omissions, "DOCX footnotes and endnotes are retained only in the original file.");
+                ImportBuild.AddUnique(Omissions, "DOCX footers are retained only in the original file.");
             }
             else if (name == "word/comments.xml")
             {
-                AddUnique(Omissions, "DOCX comments are retained only in the original file.");
+                ImportBuild.AddUnique(Omissions, "DOCX comments are retained only in the original file.");
             }
             else if (name == "word/styles.xml")
             {
-                Lose("DOCX named styles beyond supported headings are approximated using editable note formatting.");
+                Lose("DOCX named styles beyond headings, quotes and code are approximated using editable note formatting.");
             }
+        }
+
+        /// <summary>The notes the text referred to, as a final numbered "Notes" section.</summary>
+        public void AppendNotes()
+        {
+            if (_noteTexts.Count == 0)
+            {
+                return;
+            }
+            ImportBuild.AppendNotes(Blocks, _noteTexts);
+            Lose("DOCX footnotes and endnotes are listed at the end of the note as plain text.");
         }
 
         public void Parse(byte[] document)
@@ -382,12 +461,15 @@ internal static class DocxImport
             }
         }
 
+        private static bool Off(string value) => value is "0" or "false" or "off" or "none";
+
         private void Start(string name, XmlReader element)
         {
             switch (name)
             {
                 case "tbl":
                     _tableDepth++;
+                    _lists.Clear();
                     if (_tableDepth == 1)
                     {
                         _table = new Table();
@@ -408,10 +490,12 @@ internal static class DocxImport
                     {
                         _table.CurrentCell = [];
                         _table.InCell = true;
+                        _lists.Clear();
                     }
                     break;
                 case "p":
-                    _paragraph = new Paragraph();
+                    _paragraph = new Paragraph { Task = _pendingTask };
+                    _pendingTask = null;
                     break;
                 case "pPr":
                     _inParaProps = true;
@@ -425,7 +509,45 @@ internal static class DocxImport
                 case "b" or "i" or "u" or "strike" or "dstrike":
                     if (_inRunProps)
                     {
-                        _runMarks.Add(name switch { "b" => "bold", "i" => "italic", "u" => "underline", _ => "strike" });
+                        var mark = name switch { "b" => "bold", "i" => "italic", "u" => "underline", _ => "strike" };
+                        if (Off(element.AttributeValue("val")))
+                        {
+                            _runMarks.Remove(mark);
+                        }
+                        else
+                        {
+                            _runMarks.Add(mark);
+                        }
+                    }
+                    break;
+                case "highlight":
+                    if (_inRunProps && !Off(element.AttributeValue("val")))
+                    {
+                        _runMarks.Add("highlight");
+                    }
+                    break;
+                case "shd":
+                    if (_inRunProps && !_inParaProps && element.AttributeValue("fill") is not ("" or "auto" or "FFFFFF" or "ffffff"))
+                    {
+                        _runMarks.Add("highlight");
+                    }
+                    break;
+                case "vertAlign":
+                    if (_inRunProps && element.AttributeValue("val") is "superscript" or "subscript")
+                    {
+                        _runMarks.Add(element.AttributeValue("val"));
+                    }
+                    break;
+                case "rStyle":
+                    if (_inRunProps && IsCodeStyle(element.AttributeValue("val")))
+                    {
+                        _runMarks.Add("code");
+                    }
+                    break;
+                case "rFonts":
+                    if (_inRunProps && MonospaceFonts.Any(font => element.AttributeValue("ascii").Contains(font, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        _runMarks.Add("code");
                     }
                     break;
                 case "pStyle":
@@ -433,6 +555,30 @@ internal static class DocxImport
                     {
                         _paragraph.Style = element.AttributeValue("val");
                     }
+                    break;
+                case "pBdr":
+                    if (_inParaProps && _paragraph is not null)
+                    {
+                        _paragraph.HasBorder = true;
+                    }
+                    break;
+                case "rect":
+                    if (_paragraph is not null && element.AttributeValue("hr") is "t" or "true")
+                    {
+                        _paragraph.Rule = true;
+                    }
+                    break;
+                case "checkbox":
+                    SetTask(false);
+                    break;
+                case "checked":
+                    if (!Off(element.AttributeValue("val")))
+                    {
+                        SetTask(true);
+                    }
+                    break;
+                case "footnoteReference" or "endnoteReference":
+                    AddNote(name[..^"Reference".Length] + ":" + element.AttributeValue("id"));
                     break;
                 case "numId":
                     if (_inParaProps && _paragraph is not null)
@@ -471,10 +617,36 @@ internal static class DocxImport
                     Lose("DOCX dynamic fields are imported as their visible text where available.");
                     break;
                 case "altChunk" or "object" or "oleObject":
-                    AddUnique(Omissions, "Embedded DOCX objects and alternate content are retained only in the original file.");
+                    ImportBuild.AddUnique(Omissions, "Embedded DOCX objects and alternate content are retained only in the original file.");
                     break;
             }
         }
+
+        private void SetTask(bool isChecked)
+        {
+            if (_paragraph is not null)
+            {
+                _paragraph.Task = isChecked;
+            }
+            else
+            {
+                _pendingTask = isChecked;
+            }
+        }
+
+        private void AddNote(string key)
+        {
+            if (_paragraph is null || !notes.TryGetValue(key, out var text) || _noteTexts.Count >= MaxNotes)
+            {
+                return;
+            }
+            _noteTexts.Add(text);
+            _paragraph.Runs.Add(new Run { Text = string.Create(CultureInfo.InvariantCulture, $"[{_noteTexts.Count}]"), Styles = ["superscript"] });
+        }
+
+        private string StyleName(string id) => styles.GetValueOrDefault(id) ?? string.Empty;
+
+        private bool IsCodeStyle(string id) => CodeStyles.Contains(Normalize(id)) || CodeStyles.Contains(StyleName(id));
 
         private void End(string name)
         {
@@ -505,6 +677,7 @@ internal static class DocxImport
                         _table.CurrentRow.Add(_table.CurrentCell);
                         _table.CurrentCell = [];
                         _table.InCell = false;
+                        _lists.Clear();
                     }
                     break;
                 case "tr":
@@ -523,6 +696,7 @@ internal static class DocxImport
                     {
                         _tableDepth--;
                     }
+                    _lists.Clear();
                     break;
             }
         }
@@ -533,7 +707,8 @@ internal static class DocxImport
             {
                 return;
             }
-            var styles = Marks.Where(_runMarks.Contains).ToList();
+            // Word underlines links by convention; that is the link's look, not an underline the writer chose.
+            var styles = Marks.Where(mark => _runMarks.Contains(mark) && (mark != "underline" || _hyperlink.Length == 0)).ToList();
             _paragraph.Runs.Add(new Run { Text = text, Href = _hyperlink, Styles = styles.Count == 0 ? null : styles });
         }
 
@@ -545,22 +720,46 @@ internal static class DocxImport
             }
             var current = _paragraph;
             _paragraph = null;
+            var task = current.Task;
+            StripTaskGlyph(current, ref task);
             var node = new Block { Kind = "paragraph", Runs = current.Runs };
-            var upperStyle = current.Style.ToUpperInvariant();
-            if (upperStyle.StartsWith("HEADING", StringComparison.Ordinal)
-                && int.TryParse(upperStyle["HEADING".Length..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var level) && level is >= 1 and <= 6)
+            var styleId = Normalize(current.Style);
+            var styleName = StyleName(current.Style);
+            var level = HeadingLevel(current.Style.ToUpperInvariant()) ?? HeadingLevel(styleName.ToUpperInvariant());
+            if (level is { } headingLevel)
             {
                 node.Kind = "heading";
-                node.Level = level;
+                node.Level = headingLevel;
             }
-            if (current.NumId.Length != 0)
+            var hasText = current.Runs.Any(run => run.Text.Trim().Length > 0);
+            var isRule = current.Rule || (current.HasBorder && !hasText && current.Images.Count == 0);
+            if (isRule)
             {
-                var format = numbering.GetValueOrDefault(current.NumId) ?? string.Empty;
-                if (current.Level > 0)
+                AppendBlock(new Block { Kind = "rule" });
+            }
+            else if (current.NumId.Length != 0)
+            {
+                AddListItem(current, node, task);
+            }
+            else if (task is not null)
+            {
+                AddListItem(current, node, task);
+            }
+            else if (level is null && (CodeStyles.Contains(styleId) || CodeStyles.Contains(styleName) || AllCode(current.Runs)))
+            {
+                AppendCode(string.Concat(current.Runs.Select(run => run.Text)));
+            }
+            else if (level is null && (QuoteStyles.Contains(styleId) || QuoteStyles.Contains(styleName)))
+            {
+                var container = Container();
+                if (container.Count > 0 && container[^1] is { Kind: "quote" } quote)
                 {
-                    Lose("Nested DOCX list indentation is flattened while list semantics are retained.");
+                    quote.Blocks!.Add(node);
                 }
-                AppendBlock(new Block { Kind = "list", Ordered = format.Length != 0 && format != "bullet", Items = [new ListItem { Blocks = [node] }] });
+                else
+                {
+                    AppendBlock(new Block { Kind = "quote", Blocks = [node] });
+                }
             }
             else
             {
@@ -581,14 +780,100 @@ internal static class DocxImport
             }
         }
 
-        private void AppendBlock(Block node)
+        private static int? HeadingLevel(string style) =>
+            style.StartsWith("HEADING", StringComparison.Ordinal)
+            && int.TryParse(style["HEADING".Length..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var level) && level is >= 1 and <= 6
+                ? level
+                : null;
+
+        /// <summary>A paragraph whose every run is monospace is a code line.</summary>
+        private static bool AllCode(List<Run> runs)
         {
-            if (_table is { InCell: true })
+            var text = runs.Where(run => run.Text != "\n" && run.Text.Trim().Length > 0).ToList();
+            return text.Count > 0 && text.All(run => run.Has("code"));
+        }
+
+        private void AppendCode(string text)
+        {
+            var container = Container();
+            if (container.Count > 0 && container[^1] is { Kind: "code" } code)
             {
-                _table.CurrentCell.Add(node);
+                code.Text += "\n" + text;
                 return;
             }
-            Blocks.Add(node);
+            AppendBlock(new Block { Kind = "code", Text = text });
+        }
+
+        /// <summary>Drops the box a task item starts with ("☐", "☒") and keeps whether it was ticked.</summary>
+        private static void StripTaskGlyph(Paragraph paragraph, ref bool? task)
+        {
+            if (paragraph.Runs.Count == 0 || paragraph.Runs[0].Text.Length == 0 || paragraph.Runs[0].Text[0] is not ('☐' or '☒' or '☑'))
+            {
+                return;
+            }
+            var first = paragraph.Runs[0];
+            task ??= first.Text[0] != '☐';
+            first.Text = first.Text[1..].TrimStart();
+            if (first.Text.Length == 0)
+            {
+                paragraph.Runs.RemoveAt(0);
+                if (paragraph.Runs.Count > 0)
+                {
+                    paragraph.Runs[0].Text = paragraph.Runs[0].Text.TrimStart();
+                }
+            }
+        }
+
+        private List<Block> Container() => _table is { InCell: true } ? _table.CurrentCell : Blocks;
+
+        /// <summary>
+        /// Puts the paragraph in the open list of its level, or opens one: deeper levels nest in the last item
+        /// above, a shallower level closes the deeper lists, and a numbered list that changes its number
+        /// definition starts anew. Bullets of different definitions at one level stay one list.
+        /// </summary>
+        private void AddListItem(Paragraph paragraph, Block content, bool? task)
+        {
+            var level = Math.Clamp(paragraph.Level, 0, MaxListLevel);
+            var info = numbering.GetValueOrDefault(paragraph.NumId)?.GetValueOrDefault(level) ?? BulletLevel;
+            var numId = paragraph.NumId.Length == 0 ? "task" : paragraph.NumId;
+            task ??= info.Task.Length == 0 ? null : info.Task == "done";
+            while (_lists.Count > 0 && _lists[^1].Level > level)
+            {
+                _lists.RemoveAt(_lists.Count - 1);
+            }
+            if (_lists.Count > 0 && _lists[^1].Level == level && (_lists[^1].Ordered != info.Ordered || (info.Ordered && _lists[^1].NumId != numId)))
+            {
+                _lists.RemoveAt(_lists.Count - 1);
+            }
+            foreach (var key in _counts.Keys.Where(key => key.NumId == numId && key.Level > level).ToList())
+            {
+                _counts.Remove(key);
+            }
+            var item = new ListItem { Blocks = [content], Checked = task };
+            var seen = _counts.GetValueOrDefault((numId, level));
+            _counts[(numId, level)] = seen + 1;
+            if (_lists.Count > 0 && _lists[^1].Level == level)
+            {
+                _lists[^1].List.Items!.Add(item);
+                return;
+            }
+            var start = info.Start + seen;
+            var list = new Block { Kind = "list", Ordered = info.Ordered, Start = info.Ordered && start > 1 ? start : 0, Items = [item] };
+            if (_lists.Count > 0)
+            {
+                _lists[^1].List.Items![^1].Blocks.Add(list);
+            }
+            else
+            {
+                Container().Add(list);
+            }
+            _lists.Add((list, level, numId, info.Ordered));
+        }
+
+        private void AppendBlock(Block node)
+        {
+            _lists.Clear();
+            Container().Add(node);
         }
 
         private void FinishTable()
@@ -629,14 +914,6 @@ internal static class DocxImport
             Blocks.Add(new Block { Kind = "table", Rows = rows });
         }
 
-        private static void AddUnique(List<string> values, string value)
-        {
-            if (!values.Contains(value, StringComparer.Ordinal))
-            {
-                values.Add(value);
-            }
-        }
-
         private sealed class Paragraph
         {
             public string Style { get; set; } = string.Empty;
@@ -644,6 +921,12 @@ internal static class DocxImport
             public string NumId { get; set; } = string.Empty;
 
             public int Level { get; set; }
+
+            public bool? Task { get; set; }
+
+            public bool Rule { get; set; }
+
+            public bool HasBorder { get; set; }
 
             public List<Run> Runs { get; } = [];
 
@@ -781,14 +1064,32 @@ internal static class RenderJson
         {
             writer.WriteStartObject();
             writer.WriteString("text", run.Text);
-            if (run.Styles is { Count: > 0 })
+            var styles = Compatible(run);
+            if (styles is { Count: > 0 })
             {
-                WorkerJson.WriteStrings(writer, "styles", run.Styles);
+                WorkerJson.WriteStrings(writer, "styles", styles);
             }
             OptionalString(writer, "href", run.Href);
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The editor's code mark excludes every other mark and a link, and superscript excludes subscript, so a run
+    /// is written as plain code, or as a link keeping its other marks, and never with both.
+    /// </summary>
+    private static IList<string>? Compatible(Run run)
+    {
+        if (run.Styles is not { Count: > 0 } styles)
+        {
+            return run.Styles;
+        }
+        if (styles.Contains("code", StringComparer.Ordinal))
+        {
+            styles = string.IsNullOrEmpty(run.Href) ? ["code"] : [.. styles.Where(style => style != "code")];
+        }
+        return styles.Contains("superscript", StringComparer.Ordinal) ? [.. styles.Where(style => style != "subscript")] : styles;
     }
 
     private static void OptionalString(Utf8JsonWriter writer, string name, string? value)

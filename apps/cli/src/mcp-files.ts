@@ -20,7 +20,7 @@ export function registerDocumentAndFileTools(
     'import_document',
     {
       description:
-        'Import a local PDF, DOCX, UTF-8 TXT, Markdown file, or Markdown folder as editable Nix notes.',
+        'Import a local PDF, DOCX, ODT, RTF, HTML, EPUB, CSV, TSV, JSON, Jupyter notebook, OPML, plain-text (TXT, org, rst, tex, YAML and similar), Markdown or Nix archive file, or a Markdown folder, as editable Nix notes. Legacy .doc, .pages and .wps files are refused: save them as DOCX, ODT or RTF first.',
       inputSchema: {
         workspaceId: identifier,
         path: z.string().min(1),

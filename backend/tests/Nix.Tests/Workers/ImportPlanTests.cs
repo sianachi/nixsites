@@ -55,7 +55,7 @@ public sealed class ImportPlanTests
     [Fact]
     public async Task Unsupported_formats_carry_their_code()
     {
-        var error = await Assert.ThrowsAsync<ImportPlanException>(() => ImportPlanner.ParseAsync(Source("x.rtf", "rtf", Utf8("x")), Limits, Token));
+        var error = await Assert.ThrowsAsync<ImportPlanException>(() => ImportPlanner.ParseAsync(Source("x.xyz", "xyz", Utf8("x")), Limits, Token));
         Assert.Equal(ImportPlanException.FormatUnsupported, error.Code);
     }
 
@@ -195,10 +195,11 @@ public sealed class ImportPlanTests
     }
 
     [Theory]
+    [InlineData(8, true)]
     [InlineData(7, true)]
     [InlineData(1, true)]
     [InlineData(0, false)]
-    [InlineData(8, false)]
+    [InlineData(9, false)]
     public async Task Nix_manifest_accepts_current_schema_and_rejects_unsupported_versions(int schemaVersion, bool accepted)
     {
         var source = Zip(

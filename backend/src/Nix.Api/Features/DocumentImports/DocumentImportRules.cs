@@ -38,6 +38,8 @@ internal static class DocumentImportRules
             && value.All(character => character is >= (char)0x21 and <= (char)0x7e && character is not ';' and not '\\');
     }
 
+    internal static bool IsLegacyBinary(string value) => value.Trim().ToUpperInvariant() is "DOC" or "PAGES" or "WPS";
+
     internal static string NormalizeFormat(string value)
     {
         var trimmed = value.Trim();
@@ -51,7 +53,11 @@ internal static class DocumentImportRules
         {
             return "txt";
         }
-        foreach (var format in new[] { "pdf", "docx", "nix" })
+        if (trimmed.Equals("htm", StringComparison.OrdinalIgnoreCase) || trimmed.Equals("xhtml", StringComparison.OrdinalIgnoreCase))
+        {
+            return "html";
+        }
+        foreach (var format in new[] { "pdf", "docx", "nix", "html", "rtf", "odt", "epub", "csv", "tsv", "json", "ipynb", "opml" })
         {
             if (trimmed.Equals(format, StringComparison.OrdinalIgnoreCase))
             {

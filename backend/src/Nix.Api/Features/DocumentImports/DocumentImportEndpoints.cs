@@ -73,6 +73,10 @@ internal static class DocumentImportEndpoints
             return DocumentImportProblems.StorageUnavailable(context);
         }
         var format = DocumentImportRules.NormalizeFormat(request.Format);
+        if (DocumentImportRules.IsLegacyBinary(request.Format))
+        {
+            return TypedResults.Problem(DocumentImportProblems.Invalid(context, "imports.format_unsupported", Nix.Workers.Import.ImportPlanner.LegacyMessage));
+        }
         if (format.Length == 0
             || !DocumentImportRules.ValidName(request.FileName)
             || !DocumentImportRules.ValidMediaType(request.MediaType)

@@ -224,7 +224,9 @@ describe('the import dialog', () => {
 
     expect(screen.getByText(/Obsidian vault/i)).toBeInTheDocument();
     expect(screen.getByText(/Markdown folder|folder selection/)).toBeInTheDocument();
-    expect(screen.getByText(/PDF, Word documents, UTF-8 text files/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/PDF, Word, OpenDocument and RTF documents, HTML pages, EPUB books/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Nix archive/)).toBeInTheDocument();
     expect(screen.getByText(/original file stays attached/)).toBeInTheDocument();
     expect(screen.getByText(/Scanned pages need text recognition/)).toBeInTheDocument();

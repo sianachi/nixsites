@@ -1,7 +1,8 @@
 /**
  * `nixctl import`: preview and import a document or Markdown folder into a workspace.
  *
- * A single `.nix`, PDF, DOCX, or TXT document uses the durable Core/RabbitMQ/Go path and publishes
+ * A single `.nix`, PDF, DOCX, ODT, RTF, HTML, EPUB, CSV, TSV, JSON, notebook, OPML or plain-text
+ * document uses the durable Core worker path and publishes
  * atomically only after its body and retained files are ready. Markdown folders retain the existing
  * client-side traversal so their per-file mapping and partial-write report remain compatible.
  *
@@ -128,7 +129,9 @@ export async function runImport(
     throw new Error('--no-wait cannot be combined with --dry-run.');
   }
   if (options.noWait === true && documentFormat === null) {
-    throw new Error('--no-wait is available only for PDF, DOCX, TXT, and Nix document imports.');
+    throw new Error(
+      '--no-wait is available only for document imports (Nix, PDF, Word, OpenDocument, RTF, HTML, EPUB, CSV, TSV, JSON, notebook, OPML and plain-text files).',
+    );
   }
   if (documentFormat !== null) {
     await runWorkerDocumentImport(
@@ -347,19 +350,111 @@ export async function runImport(
   }
 }
 
-function asDocumentFormat(path: string): 'nix' | 'docx' | 'pdf' | 'txt' | null {
+type DocumentFormat =
+  | 'nix'
+  | 'docx'
+  | 'pdf'
+  | 'txt'
+  | 'html'
+  | 'rtf'
+  | 'odt'
+  | 'epub'
+  | 'csv'
+  | 'tsv'
+  | 'json'
+  | 'ipynb'
+  | 'opml';
+
+const DOCUMENT_FORMATS: Readonly<Record<string, DocumentFormat>> = {
+  '.nix': 'nix',
+  '.docx': 'docx',
+  '.pdf': 'pdf',
+  '.txt': 'txt',
+  '.html': 'html',
+  '.htm': 'html',
+  '.xhtml': 'html',
+  '.rtf': 'rtf',
+  '.odt': 'odt',
+  '.epub': 'epub',
+  '.csv': 'csv',
+  '.tsv': 'tsv',
+  '.json': 'json',
+  '.ipynb': 'ipynb',
+  '.opml': 'opml',
+};
+
+// Text markup and logs that read fine as plain text.
+const PLAIN_TEXT_EXTENSIONS = new Set([
+  '.org',
+  '.rst',
+  '.tex',
+  '.adoc',
+  '.asciidoc',
+  '.wiki',
+  '.textile',
+  '.log',
+  '.yaml',
+  '.yml',
+  '.toml',
+  '.ini',
+  '.xml',
+  '.srt',
+  '.vtt',
+]);
+
+const LEGACY_BINARY_EXTENSIONS = new Set(['.doc', '.pages', '.wps']);
+
+export const LEGACY_DOCUMENT_MESSAGE =
+  'Legacy binary documents (.doc, .pages, .wps) cannot be imported; save the file as DOCX, ODT or RTF first.';
+
+// Code and data files: imported as a fenced code block, since plain text would run them together
+// and read `<` as markup.
+const FENCED_LANGUAGES: Readonly<Record<string, string>> = {
+  '.xml': 'xml',
+  '.yaml': 'yaml',
+  '.yml': 'yaml',
+  '.toml': 'toml',
+  '.ini': 'ini',
+  '.log': 'text',
+  '.srt': 'text',
+  '.vtt': 'text',
+  '.tex': 'latex',
+};
+const FENCED_LIMIT = 8 * 1024 * 1024;
+
+/** The file as Markdown holding one fenced code block, or null for any other file (or one that is not UTF-8 text). */
+export async function fencedCodeText(path: string, size: number): Promise<Buffer | null> {
+  const language = FENCED_LANGUAGES[extname(path).toLowerCase()];
+  if (language === undefined || size > FENCED_LIMIT) return null;
+  const bytes = await readFile(path);
+  if (bytes.includes(0)) return null;
+  const text = bytes
+    .toString('utf8')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n');
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(Math.max(3, longest + 1));
+  return Buffer.from(`${fence}${language}\n${text.replace(/\n$/, '')}\n${fence}\n`, 'utf8');
+}
+
+const SUPPORTED_TYPES =
+  'Markdown (.md), PDF, DOCX, ODT, RTF, HTML, EPUB, CSV, TSV, JSON, Jupyter notebooks (.ipynb), OPML, Nix archives (.nix), and plain text (.txt, .org, .rst, .tex, .adoc, .yaml, .toml, .ini, .xml, .log, .srt, .vtt and similar)';
+
+export function unsupportedTypeReason(path: string): string {
   const extension = extname(path).toLowerCase();
-  if (extension === '.nix') return 'nix';
-  if (extension === '.docx') return 'docx';
-  if (extension === '.pdf') return 'pdf';
-  if (extension === '.txt') return 'txt';
-  return null;
+  return `${extension === '' ? 'this file type' : extension} is not a supported type; supported: ${SUPPORTED_TYPES}`;
+}
+
+export function asDocumentFormat(path: string): DocumentFormat | null {
+  const extension = extname(path).toLowerCase();
+  if (LEGACY_BINARY_EXTENSIONS.has(extension)) throw new Error(LEGACY_DOCUMENT_MESSAGE);
+  return DOCUMENT_FORMATS[extension] ?? (PLAIN_TEXT_EXTENSIONS.has(extension) ? 'txt' : null);
 }
 
 async function runWorkerDocumentImport(
   profileName: string | undefined,
   options: ImportOptions,
-  format: 'nix' | 'docx' | 'pdf' | 'txt',
+  format: DocumentFormat,
   deps: SessionDeps,
   writeResult: (value: unknown) => void,
   onStarted?: (importId: string) => void,
@@ -367,6 +462,9 @@ async function runWorkerDocumentImport(
   const info = await stat(options.path);
   if (!info.isFile() || info.size > 100 * 1024 * 1024)
     throw new Error('The document must be a file no larger than 100 MiB.');
+  const wrapped = await fencedCodeText(options.path, info.size);
+  const sentFormat: DocumentFormat | 'markdown' = wrapped === null ? format : 'markdown';
+  const sentSize = wrapped === null ? info.size : wrapped.length;
   const session = await resolveSession(profileName, deps);
   const title = basename(options.path, extname(options.path));
   let importId: string | null = null;
@@ -375,11 +473,11 @@ async function runWorkerDocumentImport(
       imports.beginDocumentImport({
         workspaceId: options.workspaceId,
         parentId: options.parentId ?? null,
-        format,
+        format: sentFormat,
         title,
         fileName: basename(options.path),
-        mediaType: documentMediaType(format),
-        byteLength: info.size,
+        mediaType: wrapped === null ? documentMediaType(format) : 'text/markdown',
+        byteLength: sentSize,
         idempotencyKey: `cli-document:${crypto.randomUUID()}`,
       }),
     );
@@ -401,10 +499,10 @@ async function runWorkerDocumentImport(
     }
     const uploaded = await (deps.fetchImpl ?? globalThis.fetch)(uploadUrl.toString(), {
       method: 'PUT',
-      body: createReadStream(options.path),
+      body: wrapped ?? createReadStream(options.path),
       headers: {
         'content-type': 'application/octet-stream',
-        'content-length': String(info.size),
+        'content-length': String(sentSize),
       },
       duplex: 'half',
       redirect: 'error',
@@ -493,13 +591,24 @@ async function runWorkerDocumentImport(
   }
 }
 
-function documentMediaType(format: 'nix' | 'docx' | 'pdf' | 'txt'): string {
-  if (format === 'pdf') return 'application/pdf';
-  if (format === 'txt') return 'text/plain';
-  if (format === 'docx') {
-    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  }
-  return 'application/vnd.nix.archive';
+const DOCUMENT_MEDIA_TYPES: Readonly<Record<DocumentFormat, string>> = {
+  nix: 'application/vnd.nix.archive',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  html: 'text/html',
+  rtf: 'application/rtf',
+  odt: 'application/vnd.oasis.opendocument.text',
+  epub: 'application/epub+zip',
+  csv: 'text/csv',
+  tsv: 'text/tab-separated-values',
+  json: 'application/json',
+  ipynb: 'application/x-ipynb+json',
+  opml: 'text/x-opml',
+};
+
+function documentMediaType(format: DocumentFormat): string {
+  return DOCUMENT_MEDIA_TYPES[format];
 }
 
 /** Declares an entry and its whole subtree as not attempted, with the reason. */
@@ -597,7 +706,7 @@ async function plan(
   }
 
   if (extname(path).toLowerCase() !== '.md') {
-    skipped.push({ path, reason: 'not a Markdown file' });
+    skipped.push({ path, reason: unsupportedTypeReason(path) });
     return null;
   }
   return planFile(path, failed);

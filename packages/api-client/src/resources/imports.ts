@@ -23,7 +23,21 @@ import { waitForOperation } from './operations.js';
 export interface BeginDocumentImportInput {
   readonly workspaceId: string;
   readonly parentId: string | null;
-  readonly format: 'nix' | 'markdown' | 'txt' | 'docx' | 'pdf';
+  readonly format:
+    | 'nix'
+    | 'markdown'
+    | 'txt'
+    | 'docx'
+    | 'pdf'
+    | 'html'
+    | 'rtf'
+    | 'odt'
+    | 'epub'
+    | 'csv'
+    | 'tsv'
+    | 'json'
+    | 'ipynb'
+    | 'opml';
   readonly title: string;
   readonly fileName: string;
   readonly mediaType: string;
