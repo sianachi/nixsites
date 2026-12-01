@@ -22,7 +22,7 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
   </ItemGroup>
 
-  <!-- The Go fonts (BSD, Fonts/LICENSE): the PDF and diagram renderers carry their own glyphs, as the Go worker did. -->
+  <!-- The Go fonts (BSD, Fonts/LICENSE), Source Serif 4, Noto Sans Symbols 2 and Noto Emoji (OFL, Fonts/LICENSE-*): the PDF and diagram renderers carry their own glyphs. -->
   <ItemGroup>
     <EmbeddedResource Include="Fonts/*.ttf" />
   </ItemGroup>

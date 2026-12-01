@@ -61,7 +61,7 @@ public static class Projection
 {
     private const int MaximumPortableDepth = 64;
 
-    public static async Task<Projected> ProjectAsync(Bundle bundle, int maximumBytes, ImageLoader? load, CancellationToken cancellationToken)
+    public static async Task<Projected> ProjectAsync(Bundle bundle, int maximumBytes, ImageLoader? load, bool includeProperties, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         if (maximumBytes <= 0)
@@ -118,7 +118,7 @@ public static class Projection
                 result.Losses.Add(loss);
             }
         }
-        var (sections, sectionLosses) = Sections(bundle, properties);
+        var (sections, sectionLosses) = Sections(bundle, properties, includeProperties);
         foreach (var block in sections)
         {
             result.Blocks.Add(block);
@@ -193,11 +193,12 @@ public static class Projection
     }
 
     // Sections the worker adds after the body. They are text the worker owns, not document content.
-    private static (List<Block> Blocks, List<string> Losses) Sections(Bundle bundle, JsonObject? properties)
+    private static (List<Block> Blocks, List<string> Losses) Sections(Bundle bundle, JsonObject? properties, bool includeProperties)
     {
         var blocks = new List<Block>();
         var losses = new List<string>();
-        if (PublicKeys(properties).Count > 0)
+        // A note whose only property is its title has nothing to list, whatever the option says.
+        if (includeProperties && PublicKeys(properties).Any(key => key != "title"))
         {
             blocks.Add(RenderTree.Heading(2, "Properties"));
             blocks.Add(PropertyList(properties));

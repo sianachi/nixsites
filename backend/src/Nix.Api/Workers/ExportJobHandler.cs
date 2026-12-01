@@ -69,6 +69,8 @@ public sealed class ExportJobHandler(
         }
 
         var limits = Limits;
+        // Jobs queued before page setup existed carry only a page size.
+        var page = payload.Options ?? new ExportOptions { PageSize = payload.PageSize };
         // The owner-only spool directory the sweeper cleans, so a crash mid-export leaves nothing readable for good.
         var spool = WorkSpool.Create(options.Value.SpoolDirectory, "nix-export-");
         var file = new FileStream(spool, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 64 * 1024, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
@@ -123,7 +125,7 @@ public sealed class ExportJobHandler(
                     }
                     else
                     {
-                        await ExportWriters.WriteAsync(format, Records(input, format, limits.MaxLine, projectionLoss, ImageLoader(job, basePath), cancellationToken), hashing, limits, payload.PageSize, cancellationToken).ConfigureAwait(false);
+                        await ExportWriters.WriteAsync(format, Records(input, format, limits.MaxLine, projectionLoss, ImageLoader(job, basePath), page.IncludeProperties, cancellationToken), hashing, limits, page, cancellationToken).ConfigureAwait(false);
                     }
                 }
                 catch (WorkerJobException)
@@ -285,11 +287,11 @@ public sealed class ExportJobHandler(
         }
     }
 
-    private static async IAsyncEnumerable<ExportRecord> Records(BundleReader input, string format, int maximumBodyBytes, List<string> losses, ImageLoader loader, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private static async IAsyncEnumerable<ExportRecord> Records(BundleReader input, string format, int maximumBodyBytes, List<string> losses, ImageLoader loader, bool includeProperties, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         while (await input.NextAsync(cancellationToken).ConfigureAwait(false) is { } bundle)
         {
-            var projected = await Projection.ProjectAsync(bundle, maximumBodyBytes, loader, cancellationToken).ConfigureAwait(false);
+            var projected = await Projection.ProjectAsync(bundle, maximumBodyBytes, loader, includeProperties, cancellationToken).ConfigureAwait(false);
             foreach (var loss in projected.Losses)
             {
                 AppendUnique(losses, loss);
@@ -341,6 +343,12 @@ public sealed class ExportJobHandler(
                 if (substituted)
                 {
                     AppendUnique(losses, "Characters not supported by the embedded PDF fonts were replaced in the PDF output.");
+                }
+                var shaping = ExportWriters.PdfTextNeedsShaping(bundle.Title);
+                RenderTree.Walk(projected.Blocks, block => shaping = shaping || ExportWriters.PdfTextNeedsShaping(RenderTree.Plain(block.Runs) + block.Text));
+                if (shaping)
+                {
+                    AppendUnique(losses, "Arabic, Hebrew and Indic scripts are not shaped or reordered in the PDF output, so their letters are replaced.");
                 }
             }
             yield return new ExportRecord { Id = bundle.Id, ParentId = bundle.ParentId ?? string.Empty, Title = bundle.Title, Blocks = projected.Blocks, Images = projected.Images };

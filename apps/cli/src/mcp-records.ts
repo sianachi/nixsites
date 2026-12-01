@@ -25,6 +25,7 @@ import {
   lookupByProperty,
   queryWorkspace,
 } from './commands/agent-records.ts';
+import { compactPageSetup, exportPageSetupShape } from './commands/export-page-setup.ts';
 import { identifier, jsonObjectInput, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
@@ -302,14 +303,25 @@ export function registerRecordTools(server: McpServer, { session }: McpToolDeps)
       description:
         'Export a note to PDF, DOCX or Markdown as a new version of a file item (a new file under the note, or ' +
         'a version of targetItemId), then wait for it to publish. The version is a draft that records the source ' +
-        'note and revision. Returns the file itemId and publishedVersionId.',
+        'note and revision. PDF and DOCX take page setup: page size (A4, Letter, book trims such as 6x9, or custom), ' +
+        'orientation, margins, font, size, and whether to keep the title, properties, page numbers or a table of ' +
+        'contents. Returns the file itemId and publishedVersionId.',
       inputSchema: {
         itemId: identifier,
         format: z.enum(['pdf', 'docx', 'md']),
         targetItemId: identifier.optional(),
+        ...exportPageSetupShape,
       },
     },
-    (input) => toolResult(async () => exportToFileValue(await session(), input)),
+    ({ itemId, format, targetItemId, ...page }) =>
+      toolResult(async () =>
+        exportToFileValue(await session(), {
+          itemId,
+          format,
+          targetItemId,
+          page: compactPageSetup(page),
+        }),
+      ),
   );
 
   server.registerTool(

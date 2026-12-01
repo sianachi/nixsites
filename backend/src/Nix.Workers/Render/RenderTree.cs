@@ -32,6 +32,13 @@ public sealed class Row
     public bool Header { get; set; }
 
     public IList<IList<Run>> Cells { get; set; } = [];
+
+    /// <summary>Per cell: left, center or right; null or missing is the default. Absent when no cell is aligned.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IList<string?>? Aligns { get; set; }
+
+    /// <summary>The alignment of one cell, or "left" when none is set or the value is not one this build knows.</summary>
+    public string AlignOf(int cell) => Aligns is not null && cell < Aligns.Count && Aligns[cell] is "center" or "right" ? Aligns[cell]! : "left";
 }
 
 /// <summary>

@@ -102,15 +102,15 @@ internal static class ExportEndpoints
     {
         var format = NormalizeFormat(request.Format);
         var scope = NormalizeScope(request.Scope);
-        var pageSize = request.PageSize ?? "a4";
+        var options = request.Options();
         if (format.Length == 0
             || scope.Length == 0
-            || pageSize is not ("a4" or "letter")
+            || options.Validate() is not null
             || string.IsNullOrWhiteSpace(request.IdempotencyKey)
             || request.IdempotencyKey.Length > 160
             || request.ItemId == Guid.Empty)
         {
-            return Problem(context, 400, "exports.request_invalid", "Export request invalid", "The item, format, scope, page size, and idempotency key must be valid.");
+            return Problem(context, 400, "exports.request_invalid", "Export request invalid", options.Validate() ?? "The item, format, scope, and idempotency key must be valid.");
         }
         var toFile = request.ToFile == true;
         if (!toFile && request.TargetItemId is not null)
@@ -210,10 +210,11 @@ internal static class ExportEndpoints
             descriptor.MediaType,
             descriptor.DeclaredLoss.ToArray(),
             request.IncludeComments,
-            pageSize,
+            options.PageSize,
             toFile,
             request.TargetItemId,
-            sourceSeq);
+            sourceSeq,
+            options);
         WorkerJobRecord job;
         try
         {

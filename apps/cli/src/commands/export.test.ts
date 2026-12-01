@@ -8,6 +8,7 @@ import { setupServer } from 'msw/node';
 
 import { outputOptions } from '../output.ts';
 import { runExport } from './export.ts';
+import { pageSetupFromFlags } from './export-page-setup.ts';
 import { captureJson, makeProfile } from './cli.test-helper.ts';
 
 const API = 'http://nix.test';
@@ -130,6 +131,87 @@ function sha256(bytes: Uint8Array): string {
 }
 
 describe('nixctl export', () => {
+  it('turns page setup flags into request fields and leaves unset ones to the server', () => {
+    expect(pageSetupFromFlags({})).toEqual({});
+    expect(
+      pageSetupFromFlags({
+        pageSize: 'custom',
+        pageWidthMm: 120,
+        pageHeightMm: 180,
+        orientation: 'landscape',
+        margins: 'custom',
+        marginMm: 15,
+        mirrorMargins: true,
+        font: 'serif',
+        fontSize: 12,
+        lineHeight: 1.5,
+        title: false,
+        properties: false,
+        pageNumbers: false,
+        toc: true,
+      }),
+    ).toEqual({
+      pageSize: 'custom',
+      pageWidthMm: 120,
+      pageHeightMm: 180,
+      orientation: 'landscape',
+      margins: 'custom',
+      marginMm: 15,
+      mirrorMargins: true,
+      font: 'serif',
+      fontSizePt: 12,
+      lineHeight: 1.5,
+      includeTitle: false,
+      includeProperties: false,
+      pageNumbers: false,
+      tableOfContents: true,
+    });
+    expect(pageSetupFromFlags({ title: true, properties: true, pageNumbers: true })).toEqual({});
+  });
+
+  it('sends the page setup with the export request', async () => {
+    const profile = await withProfile();
+    let requestBody: Record<string, unknown> | undefined;
+    server.use(
+      http.get(`${API}/api/v1/exports/formats`, () =>
+        HttpResponse.json(catalog(format('pdf', 'pdf', 'application/pdf'))),
+      ),
+      http.post(`${API}/api/v1/exports`, async ({ request }) => {
+        requestBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(
+          { code: 'exports.request_invalid', detail: 'Stop here.', status: 400 },
+          { status: 400, headers: { 'content-type': 'application/problem+json' } },
+        );
+      }),
+    );
+
+    await expect(
+      captureJson((json) =>
+        runExport(
+          'default',
+          ITEM,
+          {
+            format: 'pdf',
+            scope: 'item',
+            out: join(profile.dir, 'book.pdf'),
+            page: { pageSize: '6x9', font: 'serif', tableOfContents: true },
+          },
+          json,
+          { env: profile.env, randomUUID: () => REQUEST_ID },
+        ),
+      ),
+    ).rejects.toThrow('Stop here.');
+
+    expect(requestBody).toMatchObject({
+      itemId: ITEM,
+      format: 'pdf',
+      pageSize: '6x9',
+      font: 'serif',
+      tableOfContents: true,
+    });
+    await profile.done();
+  });
+
   it('discovers md through Core, polls with bounded backoff, and streams a verified file', async () => {
     const profile = await withProfile();
     const out = join(profile.dir, 'soup.md');

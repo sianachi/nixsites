@@ -18340,6 +18340,105 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "pageWidthMm": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "pageHeightMm": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "orientation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "margins": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "marginMm": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "mirrorMargins": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "font": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fontSizePt": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "lineHeight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "includeTitle": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "includeProperties": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "pageNumbers": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "tableOfContents": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "startEachItemOnNewPage": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

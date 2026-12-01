@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Nix.Workers.Export;
 
 namespace Nix.Features.Exports;
 
@@ -22,7 +23,42 @@ public sealed record BeginExportRequest(
     bool IncludeComments = false,
     string? PageSize = null,
     bool? ToFile = null,
-    Guid? TargetItemId = null);
+    Guid? TargetItemId = null,
+    double? PageWidthMm = null,
+    double? PageHeightMm = null,
+    string? Orientation = null,
+    string? Margins = null,
+    double? MarginMm = null,
+    bool? MirrorMargins = null,
+    string? Font = null,
+    double? FontSizePt = null,
+    double? LineHeight = null,
+    bool? IncludeTitle = null,
+    bool? IncludeProperties = null,
+    bool? PageNumbers = null,
+    bool? TableOfContents = null,
+    bool? StartEachItemOnNewPage = null)
+{
+    /// <summary>The page setup the request names; whatever it leaves out keeps the default.</summary>
+    public ExportOptions Options() => new()
+    {
+        PageSize = PageSize ?? "a4",
+        PageWidthMm = PageWidthMm,
+        PageHeightMm = PageHeightMm,
+        Orientation = Orientation ?? "portrait",
+        Margins = Margins ?? "normal",
+        MarginMm = MarginMm,
+        MirrorMargins = MirrorMargins ?? false,
+        Font = Font ?? "sans",
+        FontSizePt = FontSizePt ?? 11,
+        LineHeight = LineHeight ?? 1.45,
+        IncludeTitle = IncludeTitle ?? true,
+        IncludeProperties = IncludeProperties ?? true,
+        PageNumbers = PageNumbers ?? true,
+        TableOfContents = TableOfContents ?? false,
+        StartEachItemOnNewPage = StartEachItemOnNewPage ?? true,
+    };
+}
 
 public sealed record ExportResponse(
     Guid Id,
@@ -69,7 +105,8 @@ public sealed record ExportJobPayload(
     string PageSize = "a4",
     bool ToFile = false,
     Guid? TargetItemId = null,
-    long? SourceSeq = null);
+    long? SourceSeq = null,
+    ExportOptions? Options = null);
 
 public sealed record WorkerExportSourceResponse(
     Guid ExportId,
@@ -123,6 +160,7 @@ public sealed record WorkerExportResult(
 [JsonSerializable(typeof(ExportResponse))]
 [JsonSerializable(typeof(ExportDownloadCapabilityResponse))]
 [JsonSerializable(typeof(ExportJobPayload))]
+[JsonSerializable(typeof(ExportOptions))]
 [JsonSerializable(typeof(WorkerExportSourceResponse))]
 [JsonSerializable(typeof(WorkerExportFileHistoryResponse))]
 [JsonSerializable(typeof(WorkerExportDestinationResponse))]

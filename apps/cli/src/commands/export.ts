@@ -17,6 +17,7 @@ import {
   isNixApiError,
   NixApiError,
   NixErrorKind,
+  type ExportPageSetup,
   type TokenProvider,
 } from '@nix/api-client';
 import { z } from 'zod';
@@ -95,6 +96,8 @@ export interface ExportOptions {
   readonly scope: string;
   /** Where the bytes go; without it they go to stdout (refused on a terminal — they are binary). */
   readonly out?: string | undefined;
+  /** Page setup for PDF and DOCX exports; what is left out keeps Core's default. */
+  readonly page?: ExportPageSetup | undefined;
 }
 
 interface ExportDeps extends SessionDeps {
@@ -108,7 +111,7 @@ interface ExportDeps extends SessionDeps {
 interface CoreExportClient {
   readonly formats: (signal: AbortSignal) => Promise<ExportFormatCatalog>;
   readonly begin: (
-    input: {
+    input: ExportPageSetup & {
       readonly itemId: string;
       readonly format: string;
       readonly scope: ExportScope;
@@ -158,6 +161,7 @@ export async function runExport(
 
     latest = await core.begin(
       {
+        ...options.page,
         itemId,
         format: advertised.format,
         scope,
