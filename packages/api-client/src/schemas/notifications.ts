@@ -42,6 +42,10 @@ const notificationDtoSchema = z.object({
       kind: z.enum(['question', 'proposal']),
     })
     .nullish(),
+  /** The comment a comment notification is about, so a reply goes to its thread. */
+  commentId: z.uuid().nullish(),
+  /** A due task: the one kind a notification can mark done. */
+  taskDue: z.boolean().optional(),
   createdAt: z.iso.datetime({ offset: true }),
   readAt: z.iso.datetime({ offset: true }).nullable(),
 });

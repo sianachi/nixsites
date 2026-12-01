@@ -32,7 +32,11 @@ export function parseAddressee(value: string): { id: string; kind: 'person' | 'p
 export async function executePostMessage(
   session: Session,
   parentId: string,
-  input: { readonly text: string; readonly to?: readonly string[] | undefined },
+  input: {
+    readonly text: string;
+    readonly to?: readonly string[] | undefined;
+    readonly discuss?: boolean | undefined;
+  },
 ): Promise<PostedMessage> {
   const to = (input.to ?? []).map(parseAddressee);
   // Core treats a browser-approved login as a person, who may address pets with no scope, cap or approval.
@@ -40,7 +44,11 @@ export async function executePostMessage(
     assertTokenSession(session, 'Addressing a pet or an agent');
   const parent = await session.client.query(items.itemById(parentId), { forceRefresh: true });
   return session.client.execute(
-    messages.post(parent.workspaceId, parentId, { text: input.text, to }),
+    messages.post(parent.workspaceId, parentId, {
+      text: input.text,
+      to,
+      ...(input.discuss ? { discuss: true } : {}),
+    }),
   );
 }
 
@@ -112,7 +120,11 @@ export async function messageInbox(
 export async function postMessage(
   profileName: string | undefined,
   parentId: string,
-  input: { readonly text: string; readonly to?: readonly string[] | undefined },
+  input: {
+    readonly text: string;
+    readonly to?: readonly string[] | undefined;
+    readonly discuss?: boolean | undefined;
+  },
   output: OutputOptions,
   deps: SessionDeps = {},
 ): Promise<void> {

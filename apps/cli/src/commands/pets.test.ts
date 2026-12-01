@@ -506,7 +506,10 @@ describe('pet tools run', () => {
     'refuses eval auto-approval after %s before claiming',
     async (change) => {
       const calls: string[] = [];
-      const argumentsText = listItemsArgs();
+      const argumentsText =
+        change === 'locked read'
+          ? JSON.stringify({ operation: 'rename_item', itemId: String(item().id), title: 'x' })
+          : listItemsArgs();
       const tool = pendingTool({ arguments: argumentsText });
       server.use(
         http.post(`${CORE}/api/v1/me/pets/runtime`, async ({ request }) => {
@@ -536,6 +539,47 @@ describe('pet tools run', () => {
       expect(calls).toEqual(['read']);
     },
   );
+
+  it('does not hold an approved read after a locked read', async () => {
+    const argumentsText = listItemsArgs();
+    const tool = pendingTool({ arguments: argumentsText });
+    server.use(
+      http.post(`${CORE}/api/v1/me/pets/runtime`, () =>
+        HttpResponse.json({ ...runtimeResponse([tool]), lockedRead: true }),
+      ),
+    );
+    const session = openSession({
+      profile: { apiUrl: CORE, token: 'pat' },
+      bearerToken: 'session',
+    });
+    const failure = await executePetToolRun(session, WORKSPACE, PET, TOOL, 'approve', {
+      arguments: argumentsText,
+    }).catch((error: unknown) => error);
+    expect(String((failure as Error)?.message ?? '')).not.toContain('read locked content');
+  });
+
+  it('does not hold an owner-click write after a locked read', async () => {
+    const argumentsText = JSON.stringify({
+      operation: 'rename_item',
+      itemId: String(item().id),
+      title: 'x',
+    });
+    const tool = pendingTool({ arguments: argumentsText });
+    server.use(
+      http.post(`${CORE}/api/v1/me/pets/runtime`, () =>
+        HttpResponse.json({ ...runtimeResponse([tool]), lockedRead: true }),
+      ),
+    );
+    const session = openSession({
+      profile: { apiUrl: CORE, token: 'pat' },
+      bearerToken: 'session',
+    });
+    const failure = await executePetToolRun(session, WORKSPACE, PET, TOOL, 'approve', {
+      arguments: argumentsText,
+      ownerClick: true,
+    }).catch((error: unknown) => error);
+    expect(String((failure as Error)?.message ?? '')).not.toContain('read locked content');
+  });
 
   it('dry run prints the preview and performs no runtime write', async () => {
     const profile = await withProfile();

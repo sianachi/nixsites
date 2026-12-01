@@ -7,11 +7,13 @@ import {
 import {
   fileDownloadCapabilitySchema,
   fileRecordSchema,
+  fileTextSchema,
   fileThumbnailCapabilitySchema,
   fileUploadSchema,
   fileUploadStatusSchema,
   type FileDownloadCapability,
   type FileRecord,
+  type FileText,
   type FileThumbnailCapability,
   type FileUpload,
   type FileUploadStatus,
@@ -68,6 +70,14 @@ export const fileByItem = (itemId: string): QueryEndpoint<FileRecord> =>
     path: `/api/v1/items/${itemId}/file`,
     schema: fileRecordSchema,
     cacheKey: ['files', itemId],
+  });
+/** The text of a file's shown version (text, PDF, DOCX); Core answers 415 for any other file. */
+export const fileText = (itemId: string): QueryEndpoint<FileText> =>
+  defineQuery({
+    operation: 'files.text',
+    path: `/api/v1/items/${itemId}/file/text`,
+    schema: fileTextSchema,
+    staleAfterMs: 0,
   });
 export const downloadFile = (
   itemId: string,

@@ -27,7 +27,7 @@ describe('nixctl item settings', () => {
     });
     const session = { client: { execute } } as unknown as Session;
 
-    await executeItemSettings(session, ID, { comments: 'on' });
+    await executeItemSettings(session, ID, { comments: 'on', hideChildren: 'off' });
 
     const request = execute.mock.calls[0]?.[0] as { body: Record<string, unknown> };
     expect(request.body).toEqual({
@@ -35,6 +35,7 @@ describe('nixctl item settings', () => {
       suggesting: null,
       reviewStates: null,
       fullWidth: null,
+      hideChildren: false,
     });
   });
 });

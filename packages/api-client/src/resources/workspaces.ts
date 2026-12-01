@@ -120,6 +120,7 @@ export const setWorkspaceAgentPolicy = (
     readonly agentsMayApprove?: boolean;
     readonly agentsMayCreatePublicLinks?: boolean;
     readonly agentsAddressPets?: 'off' | 'ask' | 'on';
+    readonly petsReadWeb?: 'off' | 'ask' | 'on';
   },
 ): CommandEndpoint<Workspace> =>
   defineCommand({
@@ -130,6 +131,7 @@ export const setWorkspaceAgentPolicy = (
       agentsMayApprove: input.agentsMayApprove ?? null,
       agentsMayCreatePublicLinks: input.agentsMayCreatePublicLinks ?? null,
       agentsAddressPets: input.agentsAddressPets ?? null,
+      petsReadWeb: input.petsReadWeb ?? null,
     },
     schema: workspaceSchema,
     invalidates: [workspaceListKey, ['workspaces', workspaceId]],

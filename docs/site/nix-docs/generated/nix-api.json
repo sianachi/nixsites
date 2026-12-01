@@ -532,6 +532,54 @@
         }
       }
     },
+    "/api/v1/me/calendar": {
+      "get": {
+        "tags": [
+          "Calendar"
+        ],
+        "summary": "The calendars of every workspace the caller belongs to, merged into one window",
+        "description": "Merges the workspace calendar read across the caller's workspaces, between 'from' and 'to' inclusive (yyyy-MM-dd, both required, same window bound as the workspace read). Each workspace is read through the workspace read itself, so the same permission, lock and sharing rules apply; a workspace closed by a password that is not unlocked contributes nothing. Every entry carries its workspace id and name. Entries are bounded at 2,000 overall, earliest first; 'entriesTruncated' is true when the ceiling was reached, when a workspace's own read was truncated, or when the caller belongs to more than 25 workspaces (only the first are read).",
+        "operationId": "GetMyCalendar",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyCalendarResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items/{itemId}/views/{viewId}/public-link": {
       "get": {
         "tags": [
@@ -6266,7 +6314,7 @@
           "Structure"
         ],
         "summary": "The views a container offers",
-        "description": "Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline' and 'custom') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.",
+        "description": "Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties' and 'custom') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.",
         "operationId": "GetContainerViews",
         "parameters": [
           {
@@ -6307,7 +6355,7 @@
           "Structure"
         ],
         "summary": "Replace the views a container offers",
-        "description": "A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'custom', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.",
+        "description": "A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.",
         "operationId": "SetContainerViews",
         "parameters": [
           {
@@ -10577,6 +10625,215 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/calendar/free-slots": {
+      "get": {
+        "tags": [
+          "Calendar"
+        ],
+        "summary": "The earliest free working time in a workspace's calendar",
+        "description": "Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00) in the caller's own time zone from their preferences (UTC when unset). Built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriesTruncated' says when busy time may be missing. Only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. Slots start no earlier than the next half hour and are given as RFC 9557 timestamps, the form items store.",
+        "operationId": "GetWorkspaceFreeSlots",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "durationMinutes",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "dayStart",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dayEnd",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeSlotResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/calendar-feed": {
+      "get": {
+        "tags": [
+          "Calendar"
+        ],
+        "summary": "Whether the caller has a live calendar feed for the workspace",
+        "operationId": "GetCalendarFeed",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarFeedResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Calendar"
+        ],
+        "summary": "Make the caller's calendar feed for the workspace, replacing any earlier one",
+        "description": "Returns the feed address once. It carries a secret, serves titles and times only (the next 90 days and the past 30), and reads as the caller: losing access to the workspace ends it.",
+        "operationId": "CreateCalendarFeed",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarFeedResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Calendar"
+        ],
+        "summary": "Revoke the caller's calendar feed for the workspace",
+        "operationId": "RevokeCalendarFeed",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
           "404": {
             "description": "Not Found",
@@ -17402,6 +17659,32 @@
           }
         }
       },
+      "CalendarFeedResponse": {
+        "required": [
+          "active",
+          "createdAt",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CalendarLinkContainerRequest": {
         "required": [
           "itemId",
@@ -20414,6 +20697,52 @@
           }
         }
       },
+      "FreeSlot": {
+        "required": [
+          "start",
+          "end"
+        ],
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          }
+        }
+      },
+      "FreeSlotResults": {
+        "required": [
+          "timeZone",
+          "durationMinutes",
+          "slots",
+          "entriesTruncated"
+        ],
+        "type": "object",
+        "properties": {
+          "timeZone": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FreeSlot"
+            }
+          },
+          "entriesTruncated": {
+            "type": "boolean"
+          }
+        }
+      },
       "GraphLinkResponse": {
         "required": [
           "sourceId",
@@ -21437,6 +21766,12 @@
           "withholdFromPets": {
             "type": "boolean",
             "default": false
+          },
+          "hideChildren": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -22011,6 +22346,65 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "MyCalendarEntryResponse": {
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "entry"
+        ],
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/CalendarEntryResponse"
+          }
+        }
+      },
+      "MyCalendarResponse": {
+        "required": [
+          "from",
+          "to",
+          "entries",
+          "entryLimit",
+          "entriesTruncated",
+          "seriesTruncated"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyCalendarEntryResponse"
+            }
+          },
+          "entryLimit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "entriesTruncated": {
+            "type": "boolean"
+          },
+          "seriesTruncated": {
+            "type": "boolean"
           }
         }
       },
@@ -26651,7 +27045,8 @@
           "comments",
           "suggesting",
           "reviewStates",
-          "fullWidth"
+          "fullWidth",
+          "hideChildren"
         ],
         "type": "object",
         "properties": {
@@ -26674,6 +27069,11 @@
             ]
           },
           "fullWidth": {
+            "type": [
+              "null",
+              "boolean"
+            ]},
+          "hideChildren": {
             "type": [
               "null",
               "boolean"
@@ -31032,6 +31432,9 @@
       "name": "Conversations"
     },
     {
+      "name": "Calendar"
+    },
+    {
       "name": "Forms"
     },
     {
@@ -31096,9 +31499,6 @@
     },
     {
       "name": "Graph"
-    },
-    {
-      "name": "Calendar"
     },
     {
       "name": "Recurrence"

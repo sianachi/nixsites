@@ -230,6 +230,100 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/me/calendar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The calendars of every workspace the caller belongs to, merged into one window
+     * @description Merges the workspace calendar read across the caller's workspaces, between 'from' and 'to' inclusive (yyyy-MM-dd, both required, same window bound as the workspace read). Each workspace is read through the workspace read itself, so the same permission, lock and sharing rules apply; a workspace closed by a password that is not unlocked contributes nothing. Every entry carries its workspace id and name. Entries are bounded at 2,000 overall, earliest first; 'entriesTruncated' is true when the ceiling was reached, when a workspace's own read was truncated, or when the caller belongs to more than 25 workspaces (only the first are read).
+     */
+    get: operations['GetMyCalendar'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/links': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create a link item that points at one other item, in this workspace or another you can read */
+    post: operations['CreateLink'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/items/{itemId}/link': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Where a link leads, for this viewer
+     * @description State 'available' names the target; 'unavailable' (the target is missing, in the trash, locked, withheld or in a workspace the caller cannot read) names nothing about it.
+     */
+    get: operations['ResolveLink'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/group-chats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create a group chat item: one item whose children are the chat's messages, with 1 to 5 of the caller's own pets as participants
+     * @description The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Anyone who can read the item reads the chat and its participants.
+     */
+    post: operations['CreateGroupChat'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/items/{itemId}/group-chat': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Rename a group chat or change its pets (the app only) */
+    put: operations['UpdateGroupChat'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/items/{itemId}/views/{viewId}/public-link': {
     parameters: {
       query?: never;
@@ -1132,6 +1226,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/items/{itemId}/file/text': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the text of a file's shown version
+     * @description Text, CSV, Markdown, JSON, PDF and DOCX files only, with exactly the download's permission, lock and withheld checks. Returns at most 14,000 characters (truncated=true when cut). 415 files.text_unsupported for any other type or a PDF with no text layer, 413 files.text_too_large above the read limit, 404 as for a download.
+     */
+    get: operations['GetFileText'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/items/{itemId}/file/thumbnail': {
     parameters: {
       query?: never;
@@ -1699,12 +1813,12 @@ export interface paths {
     };
     /**
      * The views a container offers
-     * @description Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline' and 'custom') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.
+     * @description Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties' and 'custom') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.
      */
     get: operations['GetContainerViews'];
     /**
      * Replace the views a container offers
-     * @description A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'custom', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.
+     * @description A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.
      */
     put: operations['SetContainerViews'];
     post?: never;
@@ -2617,6 +2731,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/workspaces/{workspaceId}/pets/web/read': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Read a public web page as text for a pet
+     * @description Returns the page text (about 8,000 characters) and its links, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.
+     */
+    post: operations['PetWebRead'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/pets/web/search': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Search the web for a pet
+     * @description Returns result links only, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.
+     */
+    post: operations['PetWebSearch'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/conversations/{itemId}/configure': {
     parameters: {
       query?: never;
@@ -2771,6 +2925,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['MarkNotificationRead'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/notifications/{notificationId}/snooze': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SnoozeNotification'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3124,6 +3294,48 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/workspaces/{workspaceId}/calendar/free-slots': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The earliest free working time in a workspace's calendar
+     * @description Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00), leaving out the daily 'breaks' (up to 5 comma-separated HH:mm-HH:mm windows, such as lunch '12:30-13:15'), in the caller's own time zone from their preferences (UTC when unset). Built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriesTruncated' says when busy time may be missing. Only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. Slots start no earlier than the next half hour and are given as RFC 9557 timestamps, the form items store.
+     */
+    get: operations['GetWorkspaceFreeSlots'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/calendar-feed': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Whether the caller has a live calendar feed for the workspace */
+    get: operations['GetCalendarFeed'];
+    put?: never;
+    /**
+     * Make the caller's calendar feed for the workspace, replacing any earlier one
+     * @description Returns the feed address once. It carries a secret, serves titles and times only (the next 90 days and the past 30), and reads as the caller: losing access to the workspace ends it.
+     */
+    post: operations['CreateCalendarFeed'];
+    /** Revoke the caller's calendar feed for the workspace */
+    delete: operations['RevokeCalendarFeed'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/items/{itemId}/recurrence': {
     parameters: {
       query?: never;
@@ -3443,7 +3655,7 @@ export interface paths {
     put?: never;
     /**
      * Post a message under an item, or a reply under a message
-     * @description 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.
+     * @description 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.
      */
     post: operations['PostMessage'];
     delete?: never;
@@ -3551,6 +3763,104 @@ export interface paths {
     put?: never;
     /** Mark messages read in the calling agent token's inbox */
     post: operations['MarkMessagesRead'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/skills': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ListWorkspaceSkills'];
+    put?: never;
+    post: operations['CreateWorkspaceSkill'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/skills/copy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['CopySkillToWorkspace'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/skills/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['GetWorkspaceSkill'];
+    put: operations['UpdateWorkspaceSkill'];
+    post?: never;
+    delete: operations['DeleteWorkspaceSkill'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/skills': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ListMySkills'];
+    put?: never;
+    post: operations['CreateMySkill'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/skills/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['GetMySkill'];
+    put: operations['UpdateMySkill'];
+    post?: never;
+    delete: operations['DeleteMySkill'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/items/{itemId}/skills': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The skills enabled on an item that the caller's pets may use: workspace skills, and the caller's own personal skills */
+    get: operations['ListItemSkills'];
+    /** Replace the skills the caller enables on an item; other people's personal skills stay as they are */
+    put: operations['SetItemSkills'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -4744,6 +5054,12 @@ export interface components {
       endProperty: null | string;
       endValue: null | string;
     };
+    CalendarFeedResponse: {
+      active: boolean;
+      /** Format: date-time */
+      createdAt: null | string;
+      url: null | string;
+    };
     CalendarLinkContainerRequest: {
       /** Format: uuid */
       itemId: null | string;
@@ -5031,6 +5347,10 @@ export interface components {
       /** @default  */
       text: string;
     };
+    CopySkillRequest: {
+      /** Format: uuid */
+      personalSkillId: string;
+    };
     CreateAccessTokenRequest: {
       name: null | string;
       scopes: null | string[];
@@ -5065,6 +5385,12 @@ export interface components {
       token: string;
       details: components['schemas']['AccessTokenResponse'];
     };
+    CreateGroupChatRequest: {
+      /** Format: uuid */
+      parentId: null | string;
+      title: null | string;
+      petIds: string[];
+    };
     CreateItemRequest: {
       type: string;
       title: string;
@@ -5074,6 +5400,13 @@ export interface components {
       /** Format: uuid */
       idempotencyKey?: null | string;
       strict?: null | boolean;
+    };
+    CreateLinkRequest: {
+      /** Format: uuid */
+      targetItemId: string;
+      /** Format: uuid */
+      parentId: null | string;
+      title: null | string;
     };
     CreatePetPlanDecisionContextRequest: {
       /** Format: uuid */
@@ -5368,6 +5701,12 @@ export interface components {
       /** Format: uuid */
       shownVersionId?: null | string;
     };
+    FileTextResponse: {
+      fileName: string;
+      mediaType: string;
+      text: string;
+      truncated: boolean;
+    };
     FileThumbnailCapabilityResponse: {
       /** Format: uri */
       url: string;
@@ -5470,6 +5809,17 @@ export interface components {
       description: null | string;
       visibleWhen: components['schemas']['FormConditionContract'][];
       blocks: components['schemas']['FormBlockContract'][];
+    };
+    FreeSlot: {
+      start: string;
+      end: string;
+    };
+    FreeSlotResults: {
+      timeZone: string;
+      /** Format: int32 */
+      durationMinutes: number | string;
+      slots: components['schemas']['FreeSlot'][];
+      entriesTruncated: boolean;
     };
     GraphLinkResponse: {
       /** Format: uuid */
@@ -5733,6 +6083,10 @@ export interface components {
       fullWidth: boolean;
       /** @default false */
       withholdFromPets: boolean;
+      hideChildren?: null | boolean;
+    };
+    ItemSkillsRequest: {
+      skillIds: string[];
     };
     JsonArray: unknown[];
     JsonElement: unknown;
@@ -5760,6 +6114,21 @@ export interface components {
       workspaceId: string;
       /** Format: date-time */
       keptAt: string;
+    };
+    LinkResolution: {
+      /** Format: uuid */
+      itemId: string;
+      title: string;
+      state: string;
+      target: null | components['schemas']['LinkTarget'];
+    };
+    LinkTarget: {
+      /** Format: uuid */
+      itemId: string;
+      /** Format: uuid */
+      workspaceId: string;
+      type: string;
+      title: null | string;
     };
     LivenessResponse: {
       status: string;
@@ -5880,6 +6249,21 @@ export interface components {
       /** Format: uuid */
       workspaceId?: null | string;
     };
+    MyCalendarEntryResponse: {
+      /** Format: uuid */
+      workspaceId: string;
+      workspaceName: string;
+      entry: components['schemas']['CalendarEntryResponse'];
+    };
+    MyCalendarResponse: {
+      from: string;
+      to: string;
+      entries: components['schemas']['MyCalendarEntryResponse'][];
+      /** Format: int32 */
+      entryLimit: number | string;
+      entriesTruncated: boolean;
+      seriesTruncated: boolean;
+    };
     NativeFileSnapshot: {
       /** Format: uuid */
       versionId: string;
@@ -5966,6 +6350,10 @@ export interface components {
       /** Format: date-time */
       readAt: null | string;
       petDecision?: null | components['schemas']['NotificationPetDecisionDto'];
+      /** Format: uuid */
+      commentId?: null | string;
+      /** @default false */
+      taskDue: boolean;
     };
     NotificationPetDecisionDto: {
       /** Format: uuid */
@@ -6576,6 +6964,16 @@ export interface components {
       byModel: components['schemas']['PetUsageGroup'][];
       bySource: components['schemas']['PetUsageGroup'][];
     };
+    PetWebReadRequest: {
+      url: string;
+      /** @default false */
+      approved: boolean;
+    };
+    PetWebSearchRequest: {
+      query: string;
+      /** @default false */
+      approved: boolean;
+    };
     PetWorkspaceMapEntry: {
       /** Format: uuid */
       id: string;
@@ -6591,6 +6989,8 @@ export interface components {
     PostMessageRequest: {
       text: string;
       to: null | components['schemas']['MessageAddress'][];
+      /** @default false */
+      discuss: boolean;
     };
     PreferencesInput: {
       timeZone: string;
@@ -6961,6 +7361,7 @@ export interface components {
       parentId: null | string;
       /** Format: date-time */
       updatedAt: string;
+      locked?: boolean;
     };
     SearchResponse: {
       query: string;
@@ -6994,6 +7395,7 @@ export interface components {
       agentsMayApprove: null | boolean;
       agentsMayCreatePublicLinks: null | boolean;
       agentsAddressPets?: null | string;
+      petsReadWeb?: null | string;
     };
     SetFileVersionStateRequest: {
       state: string;
@@ -7021,6 +7423,7 @@ export interface components {
       suggesting: null | boolean;
       reviewStates: null | boolean;
       fullWidth: null | boolean;
+      hideChildren: null | boolean;
     };
     SetPropertiesRequest: {
       properties: components['schemas']['JsonObject'];
@@ -7218,6 +7621,40 @@ export interface components {
       spacing: string;
       /** Format: uuid */
       themeItemId?: null | string;
+    };
+    SkillDetail: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      description: string;
+      scope: string;
+      /** Format: date-time */
+      createdAt: string;
+      instructions: string;
+      files: components['schemas']['SkillFile'][];
+    };
+    SkillFile: {
+      path: string;
+      text: string;
+    };
+    SkillRequest: {
+      skillMd: string;
+      files: null | components['schemas']['SkillFile'][];
+    };
+    SkillSummary: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      description: string;
+      scope: string;
+      /** Format: int32 */
+      fileCount: number | string;
+      /** Format: date-time */
+      createdAt: string;
+    };
+    SnoozeNotificationRequest: {
+      /** Format: date-time */
+      until: null | string;
     };
     StartPetPlanRequest: {
       /** Format: uuid */
@@ -7623,6 +8060,10 @@ export interface components {
       /** Format: int32 */
       windowFutureDays: null | number | string;
     };
+    UpdateGroupChatRequest: {
+      title: null | string;
+      petIds: null | string[];
+    };
     UpdateItemRequest: {
       title: string;
     };
@@ -7937,6 +8378,7 @@ export interface components {
        * @default 0
        */
       storageUsedBytes: number | string;
+      petsReadWeb?: null | string;
     };
     WorkspaceSyncChanges: {
       cursor: string;
@@ -8370,6 +8812,237 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ConversationResponse'];
+        };
+      };
+    };
+  };
+  GetMyCalendar: {
+    parameters: {
+      query?: {
+        from?: string;
+        to?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MyCalendarResponse'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  CreateLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateLinkRequest'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ItemResponse'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  ResolveLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LinkResolution'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  CreateGroupChat: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateGroupChatRequest'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ItemResponse'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  UpdateGroupChat: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateGroupChatRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ItemResponse'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
         };
       };
     };
@@ -11169,6 +11842,64 @@ export interface operations {
       };
       /** @description Gone */
       410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  GetFileText: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FileTextResponse'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Payload Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };
@@ -14474,6 +15205,54 @@ export interface operations {
       };
     };
   };
+  PetWebRead: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PetWebReadRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  PetWebSearch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PetWebSearchRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   ConfigureConversation: {
     parameters: {
       query?: never;
@@ -14720,6 +15499,32 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotificationReadResponse'];
+        };
+      };
+    };
+  };
+  SnoozeNotification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        notificationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SnoozeNotificationRequest'];
+      };
+    };
     responses: {
       /** @description OK */
       200: {
@@ -15390,6 +16195,144 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['ProblemDetails'];
         };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  GetWorkspaceFreeSlots: {
+    parameters: {
+      query?: {
+        from?: string;
+        to?: string;
+        durationMinutes?: number | string;
+        dayStart?: string;
+        dayEnd?: string;
+        breaks?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FreeSlotResults'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  GetCalendarFeed: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CalendarFeedResponse'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  CreateCalendarFeed: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CalendarFeedResponse'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  RevokeCalendarFeed: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Not Found */
       404: {
@@ -16858,6 +17801,311 @@ export interface operations {
         };
         content: {
           'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  ListWorkspaceSkills: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SkillSummary'][];
+        };
+      };
+    };
+  };
+  CreateWorkspaceSkill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SkillRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SkillDetail'];
+        };
+      };
+    };
+  };
+  CopySkillToWorkspace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CopySkillRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SkillDetail'];
+        };
+      };
+    };
+  };
+  GetWorkspaceSkill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SkillDetail'];
+        };
+      };
+    };
+  };
+  UpdateWorkspaceSkill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SkillRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SkillDetail'];
+        };
+      };
+    };
+  };
+  DeleteWorkspaceSkill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  ListMySkills: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SkillSummary'][];
+        };
+      };
+    };
+  };
+  CreateMySkill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SkillRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SkillDetail'];
+        };
+      };
+    };
+  };
+  GetMySkill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SkillDetail'];
+        };
+      };
+    };
+  };
+  UpdateMySkill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SkillRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SkillDetail'];
+        };
+      };
+    };
+  };
+  DeleteMySkill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  ListItemSkills: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SkillSummary'][];
+        };
+      };
+    };
+  };
+  SetItemSkills: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ItemSkillsRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SkillSummary'][];
         };
       };
     };

@@ -77,3 +77,23 @@ describe('posting to a pet', () => {
     );
   });
 });
+
+describe('posting a discussion', () => {
+  it('sends the discuss flag only when asked', async () => {
+    const bodies: unknown[] = [];
+    const session = {
+      authKind: 'token',
+      client: {
+        query: () => Promise.resolve({ workspaceId: ID }),
+        execute: (endpoint: { body: unknown }) => {
+          bodies.push(endpoint.body);
+          return Promise.resolve({});
+        },
+      },
+    } as unknown as Session;
+    await executePostMessage(session, ID, { text: 'hi', to: [`pet:${ID}`], discuss: true });
+    await executePostMessage(session, ID, { text: 'hi', to: [`pet:${ID}`] });
+    expect(bodies).toMatchObject([{ discuss: true }, { text: 'hi' }]);
+    expect(bodies[1]).not.toHaveProperty('discuss');
+  });
+});

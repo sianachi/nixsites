@@ -70,6 +70,17 @@ describe('operation catalog', () => {
     expect(isHumanOnlyOperation(entry('SetFileVersionState'))).toBe(false);
   });
 
+  it('lets an assistant read lock state but never set or open a lock', () => {
+    const item = '/api/v1/items/22222222-2222-4222-8222-222222222222';
+    const op = (method: string, path: string): OperationEntry =>
+      ({ method, path }) as OperationEntry;
+    expect(isHumanOnlyOperation(op('GET', `${item}/lock`))).toBe(false);
+    expect(isHumanOnlyOperation(op('PUT', `${item}/lock`))).toBe(true);
+    expect(isHumanOnlyOperation(op('POST', `${item}/lock/remove`))).toBe(true);
+    expect(isHumanOnlyOperation(op('POST', `${item}/unlock`))).toBe(true);
+    expect(isHumanOnlyOperation(op('GET', `${item}/protection`))).toBe(true);
+  });
+
   it('keeps the shared human-only examples in step with the list', () => {
     // Core mirrors HUMAN_ONLY (PetTurnPolicy.cs) and replays this same fixture, so an entry
     // without an example, or an example the list misses, fails here or in the Core tests.

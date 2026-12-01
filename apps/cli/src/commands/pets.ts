@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { pets, type NixClient, type PetToolCall } from '@nix/api-client';
 import {
   createCompanionBodies,
+  createServerFiles,
   defaultClock,
   defaultIds,
   describeToolCall,
@@ -13,6 +14,8 @@ import {
   WorkspaceToolRefusal,
   type PreviewContext,
   type PreviewModel,
+  isReadCall,
+  webGateContext,
 } from '@nix/companion';
 import { printResult, type OutputOptions } from '../output.ts';
 import { openSession, type Session } from '../session.ts';
@@ -72,6 +75,13 @@ const UNCERTAIN_OUTCOME_RESULT =
 const DECLINED_RESULT = 'Declined by the user. Do not retry this change unless asked.';
 const HELD_AUTO_APPROVAL_RESULT =
   "Earlier reads need the owner's review before changes. No action ran. Do not retry without approval.";
+
+/** Files the CLI can read as text (text, CSV, PDF, DOCX, XLSX); anything else is for the app. */
+const cliFiles = (client: NixClient) =>
+  createServerFiles(
+    client,
+    () => new WorkspaceToolRefusal('This file cannot be read here. Ask the owner to open it.'),
+  );
 
 /**
  * Opens the named (or default) profile for a pet operation. Browser-approved profiles renew
@@ -222,6 +232,21 @@ export async function petCommand(
 
 export type PetToolDecision = 'approve' | 'decline' | 'preview';
 
+/** The server path's web gate context: addresses the conversation holds, and reads already taken. */
+export function webGate(
+  tools: readonly PetToolCall[] | null | undefined,
+  userTexts: readonly string[] | undefined,
+) {
+  return webGateContext(tools ?? [], userTexts ?? [], (raw) => {
+    try {
+      const args = JSON.parse(raw) as { operation?: string; query?: unknown };
+      return isReadCall(args.operation ?? '', args.query);
+    } catch {
+      return false;
+    }
+  });
+}
+
 /**
  * Previews, and on request executes, one pending workspace tool call the same way the web
  * companion panel does: claim before any write, run the exact claimed request through
@@ -239,8 +264,15 @@ export async function executePetToolRun(
   toolId: string,
   decision: PetToolDecision,
   /** Eval auto-approval binds execution to the request and preview that passed its holds. */
-  autoApproval?: { readonly arguments: string; readonly fingerprint?: string },
+  autoApproval?: {
+    readonly arguments: string;
+    readonly fingerprint?: string;
+    /** The case's approval stands for the owner's own card click, allowed after a locked read. */
+    readonly ownerClick?: boolean;
+  },
   scope?: NoteToolScope,
+  /** Everything the person sent this conversation: an address in it may be read without a card. */
+  userTexts?: readonly string[],
 ): Promise<unknown> {
   const client = session.client;
   const runtime = await client.execute(
@@ -253,10 +285,23 @@ export async function executePetToolRun(
   );
   const tool: PetToolCall | undefined = runtime.tools?.find((entry) => entry.id === toolId);
   if (tool?.status !== 'pending') throw new Error(`Tool ${toolId} is not pending.`);
+  // A read never writes, and a run_action always asks: the case's approval stands for the owner's
+  // card click, which the app allows after a locked read. Only unasked writes stay held.
+  const heldForLockedRead = (args: unknown) => {
+    const { operation, query } = (args ?? {}) as { operation?: string; query?: unknown };
+    return !(operation === 'run_action' || isReadCall(String(operation), query));
+  };
+  let callArgs: unknown;
+  try {
+    callArgs = JSON.parse(tool.arguments);
+  } catch {
+    callArgs = undefined;
+  }
+  const lockedHold = heldForLockedRead(callArgs);
   if (decision === 'approve' && autoApproval !== undefined) {
     if (tool.arguments !== autoApproval.arguments)
       throw new Error('Tool changed after evaluation preview.');
-    if (runtime.lockedRead)
+    if (runtime.lockedRead && lockedHold && !autoApproval.ownerClick)
       throw new Error('The conversation read locked content after evaluation preview.');
   }
 
@@ -276,6 +321,7 @@ export async function executePetToolRun(
     bodies: createCompanionBodies(collab),
     clock: defaultClock(),
     ids: defaultIds(),
+    files: cliFiles(session.client),
   };
   let previewContext: PreviewContext | undefined;
   let preview: PreviewModel | string;
@@ -321,7 +367,13 @@ export async function executePetToolRun(
   let toolSuccess = false;
   // Reported with the result so the worker marks the conversation (a read from under a lock).
   let toolLockedContent = false;
-  if (decision === 'approve' && autoApproval !== undefined && claimed.lockedRead) {
+  if (
+    decision === 'approve' &&
+    autoApproval !== undefined &&
+    claimed.lockedRead &&
+    lockedHold &&
+    !autoApproval.ownerClick
+  ) {
     // A protected read can settle while the preview loads. The claim receipt is the latest
     // conversation state; settle its hold before any automatic write starts.
     toolResult = HELD_AUTO_APPROVAL_RESULT;
@@ -334,12 +386,14 @@ export async function executePetToolRun(
           bodies: createCompanionBodies(collab),
           clock: defaultClock(),
           ids: defaultIds(),
+          files: cliFiles(session.client),
         },
         workspaceId,
         tool.arguments,
         AbortSignal.timeout(90000),
         {
           deferOpaqueViewSharingCheck: true,
+          ...webGate(runtime.tools, userTexts),
           ...(scope ? { scope } : {}),
           toolId,
           claimId: requestId,

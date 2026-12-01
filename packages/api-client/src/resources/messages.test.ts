@@ -30,6 +30,11 @@ describe('the messages resource', () => {
       ],
     });
     expect(post(WORKSPACE, ITEM, { text: 'hi' }).body).toEqual({ text: 'hi', to: [] });
+    expect(post(WORKSPACE, ITEM, { text: 'hi', discuss: true }).body).toEqual({
+      text: 'hi',
+      to: [],
+      discuss: true,
+    });
   });
 
   it('reads where each addressed pet stands, and approves or dismisses a waiting turn', () => {
