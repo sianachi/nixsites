@@ -5,7 +5,13 @@ import { describe, expect, it } from 'vitest';
 
 import { TEXT_COLORS, TOGGLE_LEVELS, nixSchema } from '@nix/editor-schema';
 
-import { calloutClass, headingClass, proseClasses, proseRoot } from '../../editor/prose';
+import {
+  calloutClass,
+  headingClass,
+  headingTag,
+  proseClasses,
+  proseRoot,
+} from '../../editor/prose';
 import {
   DOCUMENT_HEADING_STEP,
   DOCUMENT_BODY_STEP,
@@ -97,6 +103,18 @@ describe('headings', () => {
     // A hierarchy nobody can see is not a hierarchy. Distinct strings are the weakest form of that
     // assertion and the only one available without a browser.
     expect(new Set(levels).size).toBe(3);
+  });
+
+  it('gives levels 4 to 6 their own rank and element', () => {
+    const levels = [1, 2, 3, 4, 5, 6].map((level) => headingClass(level));
+    expect(new Set(levels).size).toBe(6);
+    expect([1, 4, 6, 9, 0].map((level) => headingTag(level))).toEqual([
+      'h1',
+      'h4',
+      'h6',
+      'h1',
+      'h1',
+    ]);
   });
 
   it('renders a level this build does not define rather than dropping it', () => {

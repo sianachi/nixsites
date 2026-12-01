@@ -1,6 +1,6 @@
 import { nixExtensions } from '@nix/editor-schema';
 
-import { headingClass, proseClasses } from './prose';
+import { headingClass, headingTag, proseClasses } from './prose';
 
 /**
  * The note schema with its clothes on, and none of its node views.
@@ -26,7 +26,7 @@ export const readingExtensions = nixExtensions.map((extension) => {
         HTMLAttributes: Record<string, unknown>;
       }) {
         const level = Number(node.attrs.level ?? 1);
-        return [`h${String(level)}`, { ...HTMLAttributes, class: headingClass(level) }, 0];
+        return [headingTag(level), { ...HTMLAttributes, class: headingClass(level) }, 0];
       },
     });
   }

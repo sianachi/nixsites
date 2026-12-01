@@ -178,6 +178,8 @@ export function renderProse(
       if (has('code')) out = `<code>${out}</code>`;
       if (has('strike')) out = `<s>${out}</s>`;
       if (has('underline')) out = `<u>${out}</u>`;
+      if (has('superscript')) out = `<sup>${out}</sup>`;
+      if (has('subscript')) out = `<sub>${out}</sub>`;
       if (has('italic')) out = `<em>${out}</em>`;
       if (has('bold')) out = `<strong>${out}</strong>`;
       if (has('highlight')) out = `<mark>${out}</mark>`;
@@ -204,7 +206,8 @@ export function renderProse(
     },
     hardBreak: () => '<br>',
     heading: (node, _ctx, children) => {
-      const level = Math.min(3, Math.max(1, readNumber(node.attrs, 'level') ?? 1)) + 1;
+      // The page title is the h1, so level n draws as h(n+1); HTML stops at h6, so levels 5 and 6 share it.
+      const level = Math.min(6, Math.max(1, readNumber(node.attrs, 'level') ?? 1) + 1);
       const text = plainText({ type: 'heading', content: node.content });
       const id = anchor(text);
       headings.push({ level, id, text });

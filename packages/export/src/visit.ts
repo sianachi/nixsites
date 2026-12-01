@@ -72,6 +72,8 @@ export const PROSE_MARKS = [
   'link',
   'textColor',
   'comment',
+  'superscript',
+  'subscript',
   'suggestionInsert',
   'suggestionDelete',
   'suggestionFormat',

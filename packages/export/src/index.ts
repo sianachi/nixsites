@@ -87,6 +87,7 @@ export {
   type RenderDocument,
   type RenderListItem,
   type RenderRun,
+  type CellAlign,
   type RenderTableRow,
   type RunStyle,
 } from './render.js';

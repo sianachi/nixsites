@@ -56,6 +56,8 @@ export const MARK_MIN_VERSION: Readonly<Record<string, number>> = Object.freeze(
   suggestionInsert: 7,
   suggestionDelete: 7,
   suggestionFormat: 7,
+  superscript: 8,
+  subscript: 8,
 });
 
 /** The image node existed at version 1; this attribute is only safe from version 3 onward. */
@@ -66,6 +68,8 @@ const ATTRIBUTE_MIN_VERSION: Readonly<Record<string, number>> = Object.freeze({
   'detailsSummary.textAlign': 5,
   'codeBlock.renderFileId': 6,
   'itemBlock.view': 7,
+  // Levels 1-3 are version 1; only a deeper heading raises the pin.
+  'heading.level>3': 8,
   // Every block type that can carry a suggestion; see `SUGGESTIBLE_BLOCKS`.
   ...Object.fromEntries(SUGGESTIBLE_BLOCKS.map((name) => [`${name}.suggestion`, 7])),
 });
@@ -142,6 +146,12 @@ export function measureDocument(
     const view: unknown = node.type.name === 'itemBlock' ? attributes.view : null;
     if (view !== null && view !== undefined) {
       const attributeMinimum = ATTRIBUTE_MIN_VERSION['itemBlock.view'];
+      if (attributeMinimum !== undefined && attributeMinimum > required)
+        required = attributeMinimum;
+    }
+
+    if (node.type.name === 'heading' && Number(attributes.level) > 3) {
+      const attributeMinimum = ATTRIBUTE_MIN_VERSION['heading.level>3'];
       if (attributeMinimum !== undefined && attributeMinimum > required)
         required = attributeMinimum;
     }

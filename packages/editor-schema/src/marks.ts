@@ -224,3 +224,65 @@ export const CommentMark = Mark.create({
     return ['span', mergeAttributes(HTMLAttributes), 0];
   },
 });
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    superscript: {
+      /** Raises the selected text, or lowers it back; clears subscript first. */
+      toggleSuperscript: () => ReturnType;
+    };
+    subscript: {
+      /** Lowers the selected text, or raises it back; clears superscript first. */
+      toggleSubscript: () => ReturnType;
+    };
+  }
+}
+
+/**
+ * Version 8. Raised text (`<sup>`), for footnote numbers and ordinals. Excludes subscript: text
+ * is one or the other, and an overlap has no rendering.
+ */
+export const SuperscriptMark = Mark.create({
+  name: 'superscript',
+  excludes: 'superscript subscript',
+  parseHTML() {
+    return [{ tag: 'sup' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['sup', mergeAttributes(HTMLAttributes), 0];
+  },
+  addCommands() {
+    return {
+      toggleSuperscript:
+        () =>
+        ({ commands }) =>
+          commands.toggleMark(this.name),
+    };
+  },
+  addKeyboardShortcuts() {
+    return { 'Mod-.': () => this.editor.commands.toggleSuperscript() };
+  },
+});
+
+/** Version 8. Lowered text (`<sub>`), for chemical formulae and indices. */
+export const SubscriptMark = Mark.create({
+  name: 'subscript',
+  excludes: 'superscript subscript',
+  parseHTML() {
+    return [{ tag: 'sub' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['sub', mergeAttributes(HTMLAttributes), 0];
+  },
+  addCommands() {
+    return {
+      toggleSubscript:
+        () =>
+        ({ commands }) =>
+          commands.toggleMark(this.name),
+    };
+  },
+  addKeyboardShortcuts() {
+    return { 'Mod-,': () => this.editor.commands.toggleSubscript() };
+  },
+});

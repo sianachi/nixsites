@@ -54,6 +54,9 @@ interface MarkdownEnvironment {
   readonly localImageTargets: string[];
   readonly obsidianBoundaries: Map<string, ObsidianBoundaries>;
   references?: Record<string, { href: string; title: string }>;
+  /** Footnote definitions by id, and the ids in order of first reference. */
+  readonly footnotes: Map<string, string>;
+  readonly footnoteOrder: string[];
 }
 
 interface ObsidianBoundaries {
@@ -119,6 +122,90 @@ tokenizer.inline.ruler.before('emphasis', 'nix_strong', (state, silent) => {
     state.push('strong_close', 'strong', -1);
   }
   state.pos = end + 2;
+  return true;
+});
+
+// The only inline HTML that becomes a mark: bare `<u>`, `<sup>` and `<sub>` pairs. A tag with an
+// attribute, an unpaired tag or any other tag stays escaped text, so Markdown cannot inject markup.
+// The pandoc spellings `^sup^`, `~sub~` and `==highlight==` are accepted too, only around text
+// without whitespace (and without whitespace at the edges for `==`), so prose such as `2^3 and 4^5`
+// or `~5 or ~6` is left alone. `~~strike~~` is never touched.
+function pairedMark(
+  name: string,
+  token: string,
+  open: string,
+  close: string,
+  accepts: (inside: string, src: string, pos: number, end: number) => boolean,
+): void {
+  tokenizer.inline.ruler.before('text', name, (state, silent) => {
+    const { src, pos } = state;
+    if (!src.startsWith(open, pos)) {
+      return false;
+    }
+    const end = src.indexOf(close, pos + open.length);
+    if (end === -1 || end > state.posMax - close.length) {
+      return false;
+    }
+    const inside = src.slice(pos + open.length, end);
+    if (inside.length === 0 || !accepts(inside, src, pos, end)) {
+      return false;
+    }
+    if (!silent) {
+      const inner: Token[] = [];
+      state.md.inline.parse(inside, state.md, state.env, inner);
+      state.push(`${token}_open`, token, 1);
+      state.tokens.push(...inner);
+      state.push(`${token}_close`, token, -1);
+    }
+    state.pos = end + close.length;
+    return true;
+  });
+}
+const anything = (): boolean => true;
+pairedMark('nix_underline', 'u', '<u>', '</u>', anything);
+pairedMark('nix_superscript', 'sup', '<sup>', '</sup>', anything);
+pairedMark('nix_subscript', 'sub', '<sub>', '</sub>', anything);
+// Not inside a word (`a==b and c==d` is code-ish prose, not a highlight).
+pairedMark(
+  'nix_highlight',
+  'mark',
+  '==',
+  '==',
+  (inside, src, pos, end) =>
+    !/^[\s=]|[\s=]$|\n/.test(inside) &&
+    !/\w/.test(src[pos - 1] ?? '') &&
+    !/\w/.test(src[end + 2] ?? ''),
+);
+pairedMark('nix_caret_superscript', 'sup', '^', '^', (inside) => !/[\s^]/.test(inside));
+pairedMark(
+  'nix_tilde_subscript',
+  'sub',
+  '~',
+  '~',
+  (inside, src, pos, end) => !/[\s~]/.test(inside) && src[pos - 1] !== '~' && src[end + 1] !== '~',
+);
+
+// `[^id]` is a footnote reference only when the document defines `id`; it becomes a raised number.
+// shortcut: footnotes are import-only sugar, there is no schema node for them. The definitions
+// are collected into a closing "Notes" list (see `appendNotes`) and export writes that list as
+// ordinary blocks. Upgrade when the schema gains a footnote node.
+tokenizer.inline.ruler.before('text', 'nix_footnote_reference', (state, silent) => {
+  const match = /^\[\^([^\]\s]+)\]/.exec(state.src.slice(state.pos));
+  const id = match?.[1];
+  const environment = state.env as MarkdownEnvironment;
+  if (match === null || id === undefined || !environment.footnotes.has(id)) {
+    return false;
+  }
+  if (!silent) {
+    let at = environment.footnoteOrder.indexOf(id);
+    if (at === -1) {
+      at = environment.footnoteOrder.push(id) - 1;
+    }
+    state.push('sup_open', 'sup', 1);
+    state.push('text', '', 0).content = String(at + 1);
+    state.push('sup_close', 'sup', -1);
+  }
+  state.pos += match[0].length;
   return true;
 });
 
@@ -476,6 +563,10 @@ const tokens: Record<string, ParseSpec> = {
   em: { mark: 'italic' },
   strong: { mark: 'bold' },
   s: { mark: 'strike' },
+  u: { mark: 'underline' },
+  mark: { mark: 'highlight' },
+  sup: { mark: 'superscript' },
+  sub: { mark: 'subscript' },
   link: {
     mark: 'link',
     getAttrs: (token) => ({
@@ -537,6 +628,66 @@ function stripDetails(markdown: string): string {
       (_match, summary: string) => `**${summary.trim()}**\n`,
     )
     .replace(/\s*<\/details>/g, '');
+}
+
+/**
+ * Pulls `[^id]: text` definitions (with indented continuation lines) out of the source, outside
+ * code fences, and returns the source without them.
+ */
+function takeFootnoteDefinitions(markdown: string, into: Map<string, string>): string {
+  const kept: string[] = [];
+  let fence: string | null = null;
+  let current: string | null = null;
+  for (const line of markdown.split('\n')) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (marker !== undefined) {
+      fence =
+        fence === null ? marker.slice(0, 3) : line.trimStart().startsWith(fence) ? null : fence;
+    }
+    const definition =
+      fence === null && marker === undefined ? /^\[\^([^\]\s]+)\]:\s*(.*)$/.exec(line) : null;
+    if (definition !== null) {
+      current = definition[1] ?? null;
+      if (current !== null && !into.has(current)) {
+        into.set(current, definition[2] ?? '');
+      }
+      continue;
+    }
+    if (current !== null && fence === null && /^( {2,}|\t)\S/.test(line)) {
+      into.set(current, `${into.get(current) ?? ''} ${line.trim()}`);
+      continue;
+    }
+    current = null;
+    kept.push(line);
+  }
+  return kept.join('\n');
+}
+
+/** The closing "Notes" section: a heading and an ordered list of the referenced definitions. */
+function notesSection(environment: MarkdownEnvironment): JsonNode[] {
+  if (environment.footnoteOrder.length === 0) {
+    return [];
+  }
+  const list = environment.footnoteOrder
+    .map((id, at) => `${String(at + 1)}. ${environment.footnotes.get(id) ?? ''}`)
+    .join('\n');
+  return (parser.parse(`## Notes\n\n${list}`, newEnvironment()).toJSON() as JsonNode).content ?? [];
+}
+
+function newEnvironment(): MarkdownEnvironment {
+  return {
+    importScan: {
+      unresolvedWikiLinks: 0,
+      unresolvedObsidianEmbeds: 0,
+      unresolvedLocalImages: 0,
+      unsupportedImageAddresses: 0,
+      inlineImagesFlattened: 0,
+    },
+    localImageTargets: [],
+    obsidianBoundaries: new Map(),
+    footnotes: new Map(),
+    footnoteOrder: [],
+  };
 }
 
 /** Depth-first rewrite of the parsed JSON: link -> reference and `[!tone]` blockquote -> callout. */
@@ -610,23 +761,15 @@ function asCallout(node: JsonNode): JsonNode | null {
  * @returns The document JSON, or the reason it could not be produced.
  */
 export function markdownToDocument(markdown: string): FromMarkdownResult {
-  const importScan: MutableMarkdownImportScan = {
-    unresolvedWikiLinks: 0,
-    unresolvedObsidianEmbeds: 0,
-    unresolvedLocalImages: 0,
-    unsupportedImageAddresses: 0,
-    inlineImagesFlattened: 0,
-  };
-  const environment: MarkdownEnvironment = {
-    importScan,
-    localImageTargets: [],
-    obsidianBoundaries: new Map(),
-  };
+  const environment = newEnvironment();
+  const { importScan } = environment;
 
   let json: JsonNode;
   try {
     // MarkdownParser.parse returns a document node or throws; it never returns null.
-    json = parser.parse(stripDetails(markdown), environment).toJSON() as JsonNode;
+    const source = takeFootnoteDefinitions(stripDetails(markdown), environment.footnotes);
+    json = parser.parse(source, environment).toJSON() as JsonNode;
+    json.content = [...(json.content ?? []), ...notesSection(environment)];
   } catch (error) {
     return {
       ok: false,

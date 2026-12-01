@@ -34,7 +34,16 @@ import {
 export const RENDER_FORMAT = 'nix-render';
 export const RENDER_VERSION = 1;
 
-export const RUN_STYLES = ['bold', 'italic', 'underline', 'strike', 'code', 'highlight'] as const;
+export const RUN_STYLES = [
+  'bold',
+  'italic',
+  'underline',
+  'strike',
+  'code',
+  'highlight',
+  'superscript',
+  'subscript',
+] as const;
 export type RunStyle = (typeof RUN_STYLES)[number];
 
 export interface RenderRun {
@@ -52,7 +61,11 @@ export interface RenderListItem {
 export interface RenderTableRow {
   readonly header: boolean;
   readonly cells: readonly (readonly RenderRun[])[];
+  /** Per cell, as the editor stores it; omitted when no cell is aligned. */
+  readonly aligns?: readonly (CellAlign | null)[];
 }
+
+export type CellAlign = 'left' | 'center' | 'right';
 
 export type RenderBlock =
   | {
@@ -170,6 +183,8 @@ function textRun(node: ProseNode, ctx: VisitContext): RenderRun {
       case 'strike':
       case 'code':
       case 'highlight':
+      case 'superscript':
+      case 'subscript':
         styles.push(mark.type);
         break;
       case 'link':
@@ -311,9 +326,14 @@ function buildHandlers(): NodeHandlers<Piece> {
             'Table cells were flattened to their text; blocks inside a cell were joined.',
           );
         }
+        const aligns = cells.map((cell): CellAlign | null => {
+          const align = isRecord(cell.attrs) ? cell.attrs.align : null;
+          return align === 'left' || align === 'center' || align === 'right' ? align : null;
+        });
         rows.push({
           header: cells.length > 0 && cells.every((cell) => cell.type === 'tableHeader'),
           cells: cells.map((cell) => [{ text: plainText(cell) }]),
+          ...(aligns.some((align) => align !== null) ? { aligns } : {}),
         });
       }
       return { kind: 'table', rows };

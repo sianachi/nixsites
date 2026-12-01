@@ -42,10 +42,18 @@ function text(run: RenderRun): Json | null {
   if (typeof run.text !== 'string' || run.text.length === 0) return null;
   if (run.text === '\n') return { type: 'hardBreak' };
   const marks: Json[] = [];
-  for (const style of run.styles ?? []) {
-    if ((RUN_STYLES as readonly string[]).includes(style)) marks.push({ type: style });
-  }
-  if (typeof run.href === 'string' && run.href.length > 0) {
+  const known = (run.styles ?? []).filter((style) =>
+    (RUN_STYLES as readonly string[]).includes(style),
+  );
+  // The schema's code mark excludes every other mark, and superscript excludes subscript.
+  const code = known.includes('code');
+  const styles = code
+    ? ['code']
+    : known.includes('superscript')
+      ? known.filter((style) => style !== 'subscript')
+      : known;
+  for (const style of styles) marks.push({ type: style });
+  if (!code && typeof run.href === 'string' && run.href.length > 0) {
     marks.push({
       type: 'link',
       attrs: {
@@ -154,10 +162,19 @@ function toNode(block: RenderBlock): Json {
         type: 'table',
         content: (Array.isArray(block.rows) ? block.rows : []).filter(isRecord).map((row) => ({
           type: 'tableRow',
-          content: (Array.isArray(row.cells) ? row.cells : []).map((cell) => ({
-            type: row.header === true ? 'tableHeader' : 'tableCell',
-            content: [paragraph(cell)],
-          })),
+          content: ((Array.isArray(row.cells) ? row.cells : []) as unknown[]).map((cell, index) => {
+            const aligns: unknown[] = Array.isArray(row.aligns) ? (row.aligns as unknown[]) : [];
+            const align = aligns[index];
+            const node: Json = {
+              type: row.header === true ? 'tableHeader' : 'tableCell',
+              content: [paragraph(cell)],
+            };
+            // Unknown values are ignored; the editor's cells carry left, center or right.
+            if (align === 'left' || align === 'center' || align === 'right') {
+              node.attrs = { colspan: 1, rowspan: 1, colwidth: null, align };
+            }
+            return node;
+          }),
         })),
       };
     case 'details': {

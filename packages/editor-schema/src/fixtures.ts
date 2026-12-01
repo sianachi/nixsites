@@ -431,6 +431,16 @@ const MARK_FIXTURES_SOURCE: Readonly<Record<string, unknown>> = {
       },
     ],
   },
+  superscript: {
+    type: 'paragraph',
+    attrs: { textAlign: null },
+    content: [{ type: 'text', marks: [{ type: 'superscript' }], text: 'raised' }],
+  },
+  subscript: {
+    type: 'paragraph',
+    attrs: { textAlign: null },
+    content: [{ type: 'text', marks: [{ type: 'subscript' }], text: 'lowered' }],
+  },
   suggestionInsert: suggested('suggestionInsert', 'proposed'),
   suggestionDelete: suggested('suggestionDelete', 'struck'),
   suggestionFormat: suggested('suggestionFormat', 'restyled', { before: '[]' }),

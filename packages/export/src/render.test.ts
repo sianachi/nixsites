@@ -32,6 +32,88 @@ describe('nix-render', () => {
     expect(tree.version).toBe(RENDER_VERSION);
   });
 
+  it('carries table cell alignment through the render tree and back, and ignores unknown values', () => {
+    const cell = (type: string, text: string, align: string | null) => ({
+      type,
+      attrs: { colspan: 1, rowspan: 1, colwidth: null, align },
+      content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+    });
+    const body = {
+      type: 'doc',
+      content: [
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                cell('tableHeader', 'A', null),
+                cell('tableHeader', 'B', 'center'),
+                cell('tableHeader', 'C', 'right'),
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                cell('tableCell', '1', null),
+                cell('tableCell', '2', 'center'),
+                cell('tableCell', '3', 'right'),
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const tree = render(body);
+    const table = tree.blocks[0];
+    if (table?.kind !== 'table') throw new Error('expected a table');
+    expect(table.rows.map((row) => row.aligns)).toEqual([
+      [null, 'center', 'right'],
+      [null, 'center', 'right'],
+    ]);
+    expect(render(documentFromRender(tree)).blocks).toEqual(tree.blocks);
+    const odd = parseRenderDocument({
+      format: 'nix-render',
+      version: 1,
+      blocks: [
+        { kind: 'table', rows: [{ header: false, cells: [[{ text: 'x' }]], aligns: ['justify'] }] },
+      ],
+    });
+    if (odd === null) throw new Error('expected the tree to parse');
+    expect(JSON.stringify(documentFromRender(odd))).not.toContain('justify');
+    const plain = render({
+      type: 'doc',
+      content: [
+        { type: 'table', content: [{ type: 'tableRow', content: [cell('tableCell', 'x', null)] }] },
+      ],
+    });
+    expect(JSON.stringify(plain)).not.toContain('aligns');
+  });
+
+  it('keeps a run with code, or with both superscript and subscript, inside what the schema accepts', () => {
+    const tree = parseRenderDocument({
+      format: 'nix-render',
+      version: 1,
+      blocks: [
+        {
+          kind: 'paragraph',
+          runs: [
+            { text: 'a', styles: ['code', 'highlight', 'bold'], href: 'https://example.com' },
+            { text: 'b', styles: ['subscript', 'superscript'] },
+          ],
+        },
+      ],
+    });
+    if (tree === null) throw new Error('expected the tree to parse');
+    const doc = documentFromRender(tree);
+    expect(() => {
+      nixSchema.nodeFromJSON(doc).check();
+    }).not.toThrow();
+    const marks = JSON.stringify(doc);
+    expect(marks).not.toContain('highlight');
+    expect(marks).not.toContain('subscript');
+  });
+
   it('draws every block kind the fixture document holds', () => {
     const kinds = new Set<string>();
     const walk = (blocks: RenderDocument['blocks']) => {
@@ -105,6 +187,40 @@ describe('nix-render', () => {
     expect(doc.content[2]).toMatchObject({
       type: 'taskList',
       content: [{ type: 'taskItem', attrs: { checked: true } }],
+    });
+  });
+
+  it('carries heading levels 1-6 and script styles both ways, clamping and ignoring the rest', () => {
+    const tree = parseRenderDocument({
+      format: 'nix-render',
+      version: 1,
+      blocks: [
+        { kind: 'heading', level: 5, runs: [{ text: 'Five' }] },
+        { kind: 'heading', level: 9, runs: [{ text: 'Nine' }] },
+        { kind: 'heading', level: 0, runs: [{ text: 'Zero' }] },
+        {
+          kind: 'paragraph',
+          runs: [
+            { text: 'x', styles: ['superscript', 'sparkle'] },
+            { text: 'y', styles: ['subscript'] },
+          ],
+        },
+      ],
+    });
+    if (tree === null) throw new Error('tree did not parse');
+    const doc = documentFromRender(tree) as { content: { attrs?: { level: number } }[] };
+    expect(doc.content.slice(0, 3).map((node) => node.attrs?.level)).toEqual([5, 6, 1]);
+    expect(() => {
+      nixSchema.nodeFromJSON(doc).check();
+    }).not.toThrow();
+
+    const again = render(doc);
+    expect(again.blocks[0]).toMatchObject({ kind: 'heading', level: 5 });
+    expect(again.blocks[3]).toMatchObject({
+      runs: [
+        { text: 'x', styles: ['superscript'] },
+        { text: 'y', styles: ['subscript'] },
+      ],
     });
   });
 

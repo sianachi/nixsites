@@ -22,6 +22,9 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
+  Heading5,
+  Heading6,
   Highlighter,
   Image as ImageIcon,
   Italic,
@@ -41,6 +44,8 @@ import {
   Sparkles,
   SquareCode,
   Strikethrough,
+  Subscript,
+  Superscript,
   Table as TableIcon,
   Trash2,
   Underline,
@@ -99,6 +104,16 @@ const navigatorPlatform: unknown =
   typeof navigator === 'undefined' ? undefined : Reflect.get(navigator, 'platform');
 const applePlatform =
   typeof navigatorPlatform === 'string' && /Mac|iP(hone|[oa]d)/.test(navigatorPlatform);
+/** Heading levels 4-6 (schema version 8), offered after the three the toolbar always had. */
+const DEEP_HEADINGS = [
+  { level: 4, icon: Heading4 },
+  { level: 5, icon: Heading5 },
+  { level: 6, icon: Heading6 },
+] as const;
+
+/** The marks shown on the bar itself, on desktop and in the phone's compact bar alike. */
+const PRIMARY_MARKS: readonly string[] = ['bold', 'italic', 'underline', 'link'];
+
 const ariaModifier = applePlatform ? 'Meta' : 'Control';
 const visibleModifier = applePlatform ? 'Command' : 'Ctrl';
 
@@ -284,6 +299,13 @@ export function EditorToolbar({
       active: editor.isActive('heading', { level: 3 }),
       run: () => void editor.chain().focus().toggleHeading({ level: 3 }).run(),
     },
+    ...DEEP_HEADINGS.map(({ level, icon }): Control => ({
+      id: `heading-${String(level)}`,
+      label: `Heading ${String(level)}`,
+      icon,
+      active: editor.isActive('heading', { level }),
+      run: () => void editor.chain().focus().toggleHeading({ level }).run(),
+    })),
   ];
 
   const alignmentIcons = {
@@ -394,6 +416,8 @@ export function EditorToolbar({
       label: 'Underline',
       icon: Underline,
       active: editor.isActive('underline'),
+      shortcut: `${visibleModifier}+U`,
+      ariaShortcut: `${ariaModifier}+U`,
       run: () =>
         void editor.chain().focus(undefined, { scrollIntoView: false }).toggleUnderline().run(),
     },
@@ -419,6 +443,26 @@ export function EditorToolbar({
       active: editor.isActive('highlight'),
       run: () =>
         void editor.chain().focus(undefined, { scrollIntoView: false }).toggleHighlight().run(),
+    },
+    {
+      id: 'superscript',
+      label: 'Superscript',
+      icon: Superscript,
+      active: editor.isActive('superscript'),
+      shortcut: `${visibleModifier}+.`,
+      ariaShortcut: `${ariaModifier}+.`,
+      run: () =>
+        void editor.chain().focus(undefined, { scrollIntoView: false }).toggleSuperscript().run(),
+    },
+    {
+      id: 'subscript',
+      label: 'Subscript',
+      icon: Subscript,
+      active: editor.isActive('subscript'),
+      shortcut: `${visibleModifier}+,`,
+      ariaShortcut: `${ariaModifier}+,`,
+      run: () =>
+        void editor.chain().focus(undefined, { scrollIntoView: false }).toggleSubscript().run(),
     },
     {
       id: 'link',
@@ -761,9 +805,7 @@ export function EditorToolbar({
             ...(writingMode === 'poetry' ? [{ label: 'Poetry', controls: poetry }] : []),
             {
               label: 'Text formatting',
-              controls: showAdvanced
-                ? marks
-                : marks.filter(({ id }) => ['bold', 'italic', 'link'].includes(id)),
+              controls: showAdvanced ? marks : marks.filter(({ id }) => PRIMARY_MARKS.includes(id)),
             },
             ...(review.length > 0 ? [{ label: 'Comment and AI', controls: review }] : []),
             ...(showAdvanced
@@ -819,7 +861,7 @@ export function EditorToolbar({
       />
       <Separator />
       <Group
-        controls={marks.filter((control) => ['bold', 'italic', 'link'].includes(control.id))}
+        controls={marks.filter((control) => PRIMARY_MARKS.includes(control.id))}
         label="Text formatting"
       />
       {review.length > 0 ? <Group controls={review} label="Comment and AI" /> : null}
@@ -839,7 +881,7 @@ export function EditorToolbar({
         sections={[
           {
             label: 'Text formatting',
-            controls: marks.filter((control) => !['bold', 'italic', 'link'].includes(control.id)),
+            controls: marks.filter((control) => !PRIMARY_MARKS.includes(control.id)),
           },
           { label: 'Colour', controls: colours },
           { label: 'Text alignment', controls: alignment },
