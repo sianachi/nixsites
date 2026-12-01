@@ -9,12 +9,35 @@ using UglyToad.PdfPig.Exceptions;
 namespace Nix.Workers.Import;
 
 /// <summary>
-/// Turns an uploaded source (nix, markdown, txt, docx, pdf) into a deterministic import plan, and
+/// Turns an uploaded source (nix, markdown, txt, docx, pdf, html, rtf, odt, epub, csv, tsv, json, ipynb, opml) into a deterministic import plan, and
 /// writes and verifies that plan. The port of the Go worker's importplan package; the parity
 /// goldens in fixtures/parity/import pin its bytes.
 /// </summary>
 public static class ImportPlanner
 {
+    public const string LegacyMessage = "Legacy binary documents (.doc, .pages, .wps) cannot be imported; save the file as DOCX, ODT or RTF first.";
+
+    /// <summary>The preview job kinds, one per import format.</summary>
+    public static IReadOnlyList<string> PreviewKinds { get; } =
+        Array.AsReadOnly(new[] { "nix", "markdown", "txt", "docx", "pdf", "html", "rtf", "odt", "epub", "csv", "tsv", "json", "ipynb", "opml" }
+            .Select(format => "import.preview." + format).ToArray());
+
+    /// <summary>The bytes of the image a plan keeps as <c>inline/NNNN</c>, found again by parsing the same source.</summary>
+    internal static byte[] ReadInlineAsset(ImportSource source, string assetPath, ImportPlanLimits limits)
+    {
+        var images = new List<byte[]>();
+        var token = CancellationToken.None;
+        _ = NormalizeFormat(source.Format) switch
+        {
+            "html" => HtmlImport.Parse(source, limits, token, images),
+            "ipynb" => DataImports.Notebook(source, limits, token, images),
+            _ => throw new ImportPlanException("planned import asset is missing or oversized"),
+        };
+        return int.TryParse(assetPath["inline/".Length..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) && number >= 1 && number <= images.Count
+            ? images[number - 1]
+            : throw new ImportPlanException("planned import asset is missing or oversized");
+    }
+
     public static async Task<ImportPlan> ParseAsync(ImportSource source, ImportPlanLimits limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -30,6 +53,16 @@ public static class ImportPlanner
                 "pdf" => await ParsePdfAsync(source, limits, cancellationToken).ConfigureAwait(false),
                 "docx" => DocxImport.Parse(source, limits, cancellationToken),
                 "nix" => NixImport.Parse(source, limits, cancellationToken),
+                "html" => HtmlImport.Parse(source, limits, cancellationToken),
+                "rtf" => RtfImport.Parse(source, limits, cancellationToken),
+                "odt" => OdtImport.Parse(source, limits, cancellationToken),
+                "epub" => EpubImport.Parse(source, limits, cancellationToken),
+                "csv" => DataImports.Delimited(source, limits, ',', cancellationToken),
+                "tsv" => DataImports.Delimited(source, limits, '\t', cancellationToken),
+                "json" => DataImports.Json(source, limits),
+                "ipynb" => DataImports.Notebook(source, limits, cancellationToken),
+                "opml" => DataImports.Opml(source, limits, cancellationToken),
+                "doc" or "pages" or "wps" => throw new ImportPlanException(ImportPlanException.FormatUnsupported, LegacyMessage),
                 _ => throw new ImportPlanException(ImportPlanException.FormatUnsupported, "unsupported import format: " + source.Format),
             };
         }
@@ -273,10 +306,22 @@ public static class ImportPlanner
         "PDF" => "pdf",
         "DOCX" => "docx",
         "NIX" => "nix",
+        "HTML" or "HTM" or "XHTML" => "html",
+        "RTF" => "rtf",
+        "ODT" => "odt",
+        "EPUB" => "epub",
+        "CSV" => "csv",
+        "TSV" => "tsv",
+        "JSON" => "json",
+        "IPYNB" => "ipynb",
+        "OPML" => "opml",
+        "DOC" => "doc",
+        "PAGES" => "pages",
+        "WPS" => "wps",
         _ => string.Empty,
     };
 
-    private static byte[] ReadFileBounded(string path, long maxBytes)
+    internal static byte[] ReadFileBounded(string path, long maxBytes)
     {
         using var file = File.OpenRead(path);
         return ReadBounded(file, maxBytes);

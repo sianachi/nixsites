@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { outputOptions } from '../output.ts';
-import { runImport } from './import.ts';
+import { asDocumentFormat, fencedCodeText, runImport, unsupportedTypeReason } from './import.ts';
 import { captureJson, makeProfile } from './cli.test-helper.ts';
 
 const API = 'http://nix.test';
@@ -736,7 +736,7 @@ describe('nixctl import', () => {
           { env },
         ),
       ),
-    ).rejects.toThrow(/not a Markdown file/);
+    ).rejects.toThrow(/\.bin is not a supported type/);
 
     await rm(dir, { recursive: true, force: true });
     await done();
@@ -767,5 +767,45 @@ describe('nixctl import', () => {
     ]);
     await rm(dir, { recursive: true, force: true });
     await done();
+  });
+});
+
+describe('asDocumentFormat', () => {
+  it.each([
+    ['a.html', 'html'],
+    ['a.epub', 'epub'],
+    ['a.csv', 'csv'],
+    ['a.ipynb', 'ipynb'],
+    ['a.org', 'txt'],
+    ['a.docx', 'docx'],
+    ['a.md', null],
+  ])('%s maps to %s', (path, format) => {
+    expect(asDocumentFormat(path)).toBe(format);
+  });
+
+  it('refuses legacy binary documents with a hint', () => {
+    expect(() => asDocumentFormat('a.doc')).toThrow(/save the file as DOCX, ODT or RTF/);
+  });
+});
+
+describe('unsupported types and code files', () => {
+  it('names the type and lists the supported ones', () => {
+    const reason = unsupportedTypeReason('book.fb2');
+    expect(reason).toContain('.fb2 is not a supported type');
+    expect(reason).toContain('EPUB');
+  });
+
+  it('wraps a code file in a fenced block and leaves prose alone', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'nix-fence-'));
+    try {
+      const xml = join(dir, 'a.xml');
+      await writeFile(xml, '<a>\n</a>\n');
+      expect((await fencedCodeText(xml, 10))?.toString()).toBe('```xml\n<a>\n</a>\n```\n');
+      const text = join(dir, 'a.txt');
+      await writeFile(text, 'hello');
+      expect(await fencedCodeText(text, 5)).toBeNull();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

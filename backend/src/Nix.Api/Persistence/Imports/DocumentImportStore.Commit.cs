@@ -88,7 +88,7 @@ public sealed partial class DocumentImportStore
             return null;
         }
         var sourceFiles = plannedFiles.Where(file => file.SourceKind == "source").ToArray();
-        var expectedSourceFiles = operation.Format is "pdf" or "docx" or "txt" ? 1 : 0;
+        var expectedSourceFiles = operation.Format is not ("markdown" or "nix") ? 1 : 0;
         if (sourceFiles.Length != expectedSourceFiles
             || plannedFiles.Count(file => file.SourceKind == "asset") != operation.AssetCount
             || sourceFiles.Any(file => file.ByteLength != upload.DeclaredByteLength

@@ -25,7 +25,7 @@ public sealed class DocumentImportHandler(WorkerLoopbackClient core, ObjectTrans
     private const int PlanResponseLimit = 1 << 20;
 
     public IReadOnlyList<string> Kinds { get; } =
-        ["import.preview.nix", "import.preview.markdown", "import.preview.txt", "import.preview.docx", "import.preview.pdf", "import.commit"];
+        [.. ImportPlanner.PreviewKinds, "import.commit"];
 
     /// <summary>The bounds the Go worker ran with, scaled by the configured source size.</summary>
     public static ImportPlanLimits Limits(WorkerOptions options)

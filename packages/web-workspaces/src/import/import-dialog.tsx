@@ -19,6 +19,12 @@ import {
 } from './import-plan';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { recordInterruptedImport } from '@nix/web-foundation/lib/import-interrupted-notice';
+import {
+  documentFormat,
+  documentMediaType,
+  fencedCodeFile,
+  unsupportedTypeMessage,
+} from './document-format';
 import { runImportPlan, undoImport, type ImportRunReport } from './import-run';
 import { useWorkspace } from '../workspaces/workspace-context';
 
@@ -43,7 +49,7 @@ import { useWorkspace } from '../workspaces/workspace-context';
  * with its reason. A partial import is said to be partial, in the service's own words where it
  * gave them.
  *
- * PDF, DOCX and TXT use the bounded document worker before entering the same preview and write
+ * PDF, Word, OpenDocument, RTF, HTML, EPUB, CSV, TSV, JSON, notebook, OPML and plain-text files use the bounded document worker before entering the same preview and write
  * path. Their source bytes and extracted images are retained as child file items after the note.
  */
 
@@ -169,7 +175,9 @@ export function ImportDialog({
     try {
       const document = files.length === 1 ? documentFormat(files[0]?.name ?? '') : null;
       if (document !== null && files[0] !== undefined) {
-        const file = files[0];
+        const original = files[0];
+        const wrapped = await fencedCodeFile(original);
+        const file = wrapped ?? original;
         abort.current?.abort();
         const controller = new AbortController();
         abort.current = controller;
@@ -178,10 +186,10 @@ export function ImportDialog({
           {
             workspaceId,
             parentId,
-            format: document,
+            format: wrapped === null ? document : 'markdown',
             title: withoutExtension(file.name),
             fileName: file.name,
-            mediaType: documentMediaType(document, file.type),
+            mediaType: wrapped === null ? documentMediaType(document, file.type) : 'text/markdown',
             byteLength: file.size,
             idempotencyKey: `web-document:${crypto.randomUUID()}`,
           },
@@ -196,6 +204,15 @@ export function ImportDialog({
           operation: preview.operation,
           plan: preview.plan,
         });
+        return;
+      }
+      const single = files.length === 1 ? files[0] : undefined;
+      if (
+        single !== undefined &&
+        !single.name.toLowerCase().endsWith('.md') &&
+        !single.type.startsWith('image/')
+      ) {
+        setPhase({ name: 'pick', reading: false, error: unsupportedTypeMessage(single.name) });
         return;
       }
       // Screen by path before reading. Attachments stay as browser files until upload; only
@@ -496,8 +513,10 @@ export function ImportDialog({
                   Choose files
                 </Button>
                 <Text tone="muted" variant="note">
-                  Markdown, PDF, Word documents, UTF-8 text files, and Nix archives. Documents
-                  become editable notes and the original file stays attached.
+                  Markdown, PDF, Word, OpenDocument and RTF documents, HTML pages, EPUB books, CSV
+                  and TSV tables, JSON, Jupyter notebooks, OPML outlines, UTF-8 text files, and Nix
+                  archives. Documents become editable notes and the original file stays attached.
+                  Old .doc, .pages and .wps files need saving as DOCX, ODT or RTF first.
                 </Text>
                 <Text tone="muted" variant="note">
                   PDF import reads existing text. Scanned pages need text recognition (OCR) before
@@ -910,24 +929,6 @@ function pathOf(file: File): string {
   return typeof file.webkitRelativePath === 'string' && file.webkitRelativePath.length > 0
     ? file.webkitRelativePath
     : file.name;
-}
-
-function documentFormat(name: string): 'nix' | 'docx' | 'pdf' | 'txt' | null {
-  const lower = name.toLowerCase();
-  if (lower.endsWith('.nix')) return 'nix';
-  if (lower.endsWith('.docx')) return 'docx';
-  if (lower.endsWith('.pdf')) return 'pdf';
-  if (lower.endsWith('.txt')) return 'txt';
-  return null;
-}
-
-function documentMediaType(format: 'nix' | 'docx' | 'pdf' | 'txt', browserType: string): string {
-  if (format === 'pdf') return 'application/pdf';
-  if (format === 'txt') return 'text/plain';
-  if (format === 'docx') {
-    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  }
-  return browserType || 'application/vnd.nix.archive';
 }
 
 function withoutExtension(name: string): string {
