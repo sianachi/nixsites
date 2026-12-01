@@ -97,8 +97,11 @@ internal sealed record PetRoutineBinding(Guid RuleId, long Revision)
 
 internal interface IPetRunRoutineAuthorization
 {
+    /// <param name="rowsUsed">Record rows this run's other automatic writes already carry.</param>
+    /// <param name="proposals">Every proposal of the run, oldest first, so a web read can be checked against what the run has seen.</param>
     public Task<bool> AllowsAsync(
-        PetRoutineBinding binding, PetRunRecord run, string capability, PetRunEffect effect, CancellationToken cancellationToken);
+        PetRoutineBinding binding, PetRunRecord run, string capability, PetRunEffect effect, int rowsUsed,
+        IReadOnlyList<PetRunProposal> proposals, CancellationToken cancellationToken);
 }
 
 internal sealed record ListPetRuns(ItemId? ItemId, WorkspaceId? WorkspaceId) : IQuery<Result<PetRunsResponse>>;

@@ -44,6 +44,9 @@ public sealed record SetItemProperties(ItemId ItemId, string Changes) : ICommand
     // And for the calendar sync pull, which alone may write $cal_ keys.
     internal bool CalendarWrite { get; init; }
 
+    // And for the group-chat route, which alone may write the $chat participants.
+    internal bool ChatWrite { get; init; }
+
     /// <summary>Refuse undeclared keys (built-ins aside) among the ones this write sets.</summary>
     public bool Strict { get; init; }
 }
@@ -85,7 +88,13 @@ public sealed class SetItemPropertiesHandler(
             return Result.Failure<Item>(ReservedPropertyKeys.Refusal("$chat_config"));
         }
 
-        if (FirstKeySet(changes, name => ReservedPropertyKeys.IsRefused(name, command.HabitWrite, command.CalendarWrite)) is { } reserved)
+        // A null value clears the participants too, so the key is refused whenever it is present.
+        if (!command.ChatWrite && ContainsKeyMatching(changes, name => name == ChatItem.Key))
+        {
+            return Result.Failure<Item>(ReservedPropertyKeys.Refusal(ChatItem.Key));
+        }
+
+        if (FirstKeySet(changes, name => !(command.ChatWrite && name == ChatItem.Key) && ReservedPropertyKeys.IsRefused(name, command.HabitWrite, command.CalendarWrite)) is { } reserved)
         {
             return Result.Failure<Item>(ReservedPropertyKeys.Refusal(reserved));
         }

@@ -322,6 +322,17 @@ internal static class M0SchemaSeed
                 VALUES ({Literal(rows.ItemId)}, {Literal(rows.TenantId)}, {Literal(rows.PrincipalId)},
                     {Literal(rows.ItemId)}, 'anthropic', 'claude-haiku-5-5', 'app', 1, 0, 0, 1, 0.01, now(), 1);
 
+                INSERT INTO pet_skill
+                    (id, tenant_id, workspace_id, name, description, instructions, created_by, created_at, updated_at)
+                VALUES ({Literal(rows.ItemId)}, {Literal(rows.TenantId)}, {Literal(rows.WorkspaceId)},
+                    'seed-skill', 'A seeded skill', 'Follow the seed.', {Literal(rows.PrincipalId)}, now(), now());
+
+                INSERT INTO chat_skill (tenant_id, chat_item_id, skill_id, enabled_by, created_at)
+                VALUES ({Literal(rows.TenantId)}, {Literal(rows.ItemId)}, {Literal(rows.ItemId)}, {Literal(rows.PrincipalId)}, now());
+
+                INSERT INTO item_link_target (tenant_id, item_id, target_item_id, created_by, created_at)
+                VALUES ({Literal(rows.TenantId)}, {Literal(rows.ItemId)}, {Literal(rows.ItemId)}, {Literal(rows.PrincipalId)}, now());
+
                 INSERT INTO message_pet_turn (tenant_id, message_id, pet_id, principal_id, status)
                 VALUES ({Literal(rows.TenantId)}, {Literal(rows.ItemId)}, {Literal(rows.ItemId)}, {Literal(rows.PrincipalId)}, 'working');
 

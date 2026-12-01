@@ -76,6 +76,18 @@ internal static class FileEndpoints
             .ProducesProblem(404)
             .ProducesProblem(410)
             .ProducesProblem(503);
+        files.MapGet("/text", ReadText)
+            .WithName("GetFileText")
+            .WithSummary("Read the text of a file's shown version")
+            .WithDescription(
+                "Text, CSV, Markdown, JSON, PDF and DOCX files only, with exactly the download's permission, lock and withheld checks. "
+                + "Returns at most 14,000 characters (truncated=true when cut). 415 files.text_unsupported for any other type or a PDF with no text layer, "
+                + "413 files.text_too_large above the read limit, 404 as for a download.")
+            .Produces<FileTextResponse>()
+            .ProducesProblem(404)
+            .ProducesProblem(413)
+            .ProducesProblem(415)
+            .ProducesProblem(503);
         files.MapGet("/thumbnail", AuthorizeThumbnail)
             .WithName("AuthorizeFileThumbnail")
             .Produces<FileThumbnailCapabilityResponse>()
@@ -257,6 +269,28 @@ internal static class FileEndpoints
     {
         var result = await files.GetAsync(ItemId.From(itemId), context.RequestAborted).ConfigureAwait(false);
         return result is null ? TypedResults.Problem(NotFound(context)) : TypedResults.Ok(result);
+    }
+
+    private static async Task<IResult> ReadText(
+        Guid itemId,
+        HttpContext context,
+        [FromServices] FileTextReader reader,
+        [FromServices] S3CapabilitySigner signer)
+    {
+        if (!signer.IsConfigured)
+        {
+            return StorageUnavailable(context);
+        }
+        var (status, text) = await reader.ReadAsync(ItemId.From(itemId), context.RequestAborted).ConfigureAwait(false);
+        return status switch
+        {
+            FileTextStatus.Ok => TypedResults.Ok(text),
+            FileTextStatus.Unsupported => TypedResults.Problem(ApiProblem.Create(
+                context, 415, "files.text_unsupported", "No text to read", "Only text, PDF and DOCX files with text can be read here.")),
+            FileTextStatus.TooLarge => TypedResults.Problem(ApiProblem.Create(
+                context, 413, "files.text_too_large", "File too large", "This file is too large to read.")),
+            _ => TypedResults.Problem(NotFound(context)),
+        };
     }
 
     private static async Task<IResult> AuthorizePublicDownload(

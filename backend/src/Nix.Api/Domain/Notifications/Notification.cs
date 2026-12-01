@@ -81,6 +81,12 @@ public sealed class Notification
     public DateTimeOffset? ReadAt { get; init; }
 
     /// <summary>
+    /// Gets when a snoozed notification comes back, or <see langword="null"/> when it was never snoozed.
+    /// While this is in the future the notification is hidden from the inbox and its unread count.
+    /// </summary>
+    public DateTimeOffset? SnoozedUntil { get; init; }
+
+    /// <summary>
     /// Gets the key that makes creating this notification idempotent: a duplicate create with the
     /// same key returns the row that already exists instead of writing a second one.
     /// </summary>

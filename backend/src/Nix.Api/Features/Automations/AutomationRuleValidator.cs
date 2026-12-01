@@ -70,6 +70,30 @@ public static class AutomationRuleValidator
             }
         }
 
+        foreach (var pet in actions.Value.OfType<StartPetRunAction>())
+        {
+            var unattended = !pet.AutoWrites.IsDefaultOrEmpty || !pet.WebDomains.IsDefaultOrEmpty;
+            if (unattended && trigger.Value is not ScheduleTrigger)
+            {
+                violations.Add(new AutomationViolation("actions", "unattended writes and web reads require a schedule"));
+            }
+
+            if (!pet.AutoWrites.IsDefaultOrEmpty && !pet.Abilities.Contains("nix.action", StringComparer.Ordinal))
+            {
+                violations.Add(new AutomationViolation("actions", "unattended writes require the nix.action ability"));
+            }
+
+            if (!pet.WebDomains.IsDefaultOrEmpty && !pet.Abilities.Contains("web.read", StringComparer.Ordinal))
+            {
+                violations.Add(new AutomationViolation("actions", "web domains require the web.read ability"));
+            }
+        }
+
+        if (actions.Value.Skip(1).OfType<NotifyAction>().Any(notify => notify.OnlyWhenChanged) && !actions.Value.Any(action => action is StartPetRunAction))
+        {
+            violations.Add(new AutomationViolation("actions", "onlyWhenChanged needs a start_pet_run before the notify"));
+        }
+
         if (actions.Value.OfType<StartPetRunAction>().Any(action =>
             action.AutoRename is not null && !action.Abilities.Contains("task.rename", StringComparer.Ordinal)))
         {

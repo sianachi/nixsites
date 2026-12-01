@@ -87,6 +87,11 @@ public sealed class MessageHandler(
                 : new NixError("messages.pets_interactive_only", "Only the app or a token with the agents scope can address a pet or an agent."));
         }
 
+        if (request.Discuss && DiscussRefusal(scope.IsInteractive, scope.IsTokenSession, petIds.Distinct().Count()) is { } notDiscussable)
+        {
+            return Result.Failure<PostedMessage>(notDiscussable);
+        }
+
         var context = session.Current ?? throw new InvalidOperationException("No session context; the pipeline must establish one.");
         var found = await visible.FindAsync(command.ParentId, ItemAccess.Write, cancellationToken).ConfigureAwait(false);
         if (found.IsFailure)
@@ -145,7 +150,7 @@ public sealed class MessageHandler(
             }
         }
 
-        var posted = await Post(parent, text, new MessageAuthor(context.PrincipalId.Value, "person", author?.DisplayName ?? "Someone", via, postingToken), recipients.Value, cancellationToken).ConfigureAwait(false);
+        var posted = await Post(parent, text, new MessageAuthor(context.PrincipalId.Value, "person", author?.DisplayName ?? "Someone", via, postingToken), recipients.Value, cancellationToken, request.Discuss).ConfigureAwait(false);
         if (posted.IsFailure)
         {
             return Result.Failure<PostedMessage>(posted.Error);
@@ -177,7 +182,12 @@ public sealed class MessageHandler(
             }
         }
 
-        if (status == "working")
+        if (status == "working" && request.Discuss)
+        {
+            // DiscussRefusal let only a person in the app through, so the policy is "on" and no token is involved.
+            pets.LaunchDiscussion(context, posted.Value.Id.Value, petIds);
+        }
+        else if (status == "working")
         {
             pets.Launch(context, posted.Value.Id.Value, petIds, agent ? new(PetUsageSources.Token(via), agentToken) : null);
         }
@@ -185,6 +195,12 @@ public sealed class MessageHandler(
         return Result.Success(new PostedMessage(posted.Value, await StatesAsync(posted.Value.Id.Value, cancellationToken).ConfigureAwait(false),
             await usage.BudgetAsync(cancellationToken).ConfigureAwait(false)));
     }
+
+    /// <summary>Why a discussion cannot start: only a person in a browser session may ask, and 2 to <see cref="MessagePetRunner.MaxDiscussionPets"/> pets must be addressed.</summary>
+    public static NixError? DiscussRefusal(bool interactive, bool tokenSession, int pets) =>
+        !interactive || tokenSession ? new NixError("messages.discuss_interactive_only", "Only a person in the app can start a discussion between pets.")
+        : pets is < 2 or > MessagePetRunner.MaxDiscussionPets ? new NixError("messages.discuss_needs_pets", $"A discussion needs 2 to {MessagePetRunner.MaxDiscussionPets} of your pets addressed.")
+        : null;
 
     private static NixError AgentsOnly => new("messages.agents_only", "Only a token with the agents scope has an inbox.");
 
@@ -403,7 +419,7 @@ public sealed class MessageHandler(
     /// Writes one message item. The poster's own author record is built by the caller; this is also
     /// the path a pet's reply takes.
     /// </summary>
-    public async Task<Result<Item>> Post(Item parent, string text, MessageAuthor author, IReadOnlyList<MessageRecipient> to, CancellationToken cancellationToken)
+    public async Task<Result<Item>> Post(Item parent, string text, MessageAuthor author, IReadOnlyList<MessageRecipient> to, CancellationToken cancellationToken, bool discuss = false)
     {
         ArgumentNullException.ThrowIfNull(parent);
         ArgumentNullException.ThrowIfNull(text);
@@ -414,6 +430,11 @@ public sealed class MessageHandler(
             ["author"] = JsonSerializer.SerializeToNode(author, MessageJson.Default.Options),
             ["to"] = JsonSerializer.SerializeToNode(to, MessageJson.Default.Options),
         };
+        if (discuss)
+        {
+            body["discuss"] = true;
+        }
+
         var line = text.ReplaceLineEndings(" ");
         var created = await dispatcher.SendAsync<CreateItem, Item>(
             new CreateItem(parent.WorkspaceId, MessageItem.Type, line.Length > 80 ? line[..80] : line, parent.Id,

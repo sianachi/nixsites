@@ -43,6 +43,7 @@ public sealed class NotificationStore(
         var now = clock.GetUtcNow();
         var query = db.Set<Notification>().AsNoTracking()
             .Where(row => row.TenantId == tenantId && row.PrincipalId == principalId)
+            .Where(row => row.SnoozedUntil == null || row.SnoozedUntil <= now)
             .Where(row => row.WorkspaceId == null
                 || row.Kind == NotificationKind.Invitation
                 || !db.Set<WorkspaceLock>().Any(closed => closed.TenantId == row.TenantId
@@ -62,11 +63,44 @@ public sealed class NotificationStore(
 
         // One row past the page tells whether another page exists, so the last page never hands
         // out a cursor that leads to an empty one.
+        // shortcut: a snoozed notification keeps its original place in the list (the cursor is the
+        // row's Seq), so it can return below the fold; re-sort by return time with a new cursor and index if that bites.
         var fetched = await query.OrderByDescending(row => row.Seq).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         var items = fetched.Count > limit ? fetched.GetRange(0, limit) : fetched;
         var (unread, revision) = await SummaryAsync(tenantId, principalId, cancellationToken).ConfigureAwait(false);
         var nextCursor = fetched.Count > limit ? items[^1].Seq.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
-        return new NotificationPage(items, nextCursor, unread, revision);
+        return new NotificationPage(items, nextCursor, unread, revision, await MarkableTasksAsync(tenantId, items, cancellationToken).ConfigureAwait(false));
+    }
+
+    // Mark done acts on the item itself, so it is offered only for a one-off task that is still open:
+    // completing a recurring one would close the whole series, and a finished one has nothing to do.
+    private async Task<IReadOnlySet<ItemId>> MarkableTasksAsync(TenantId tenantId, List<Notification> items, CancellationToken cancellationToken)
+    {
+        var due = items.Where(row => row.Kind == NotificationKind.Reminder && row.ItemId is not null
+            && row.DedupeKey.StartsWith("due:", StringComparison.Ordinal)).Select(row => row.ItemId!.Value).Distinct().ToList();
+        if (due.Count == 0)
+        {
+            return new HashSet<ItemId>();
+        }
+
+        var tasks = await db.Set<Item>().AsNoTracking()
+            .Where(item => item.TenantId == tenantId && due.Contains(item.Id) && item.Recurrence == null)
+            .Select(item => new { item.Id, item.Properties })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return tasks.Where(task => !IsComplete(task.Properties)).Select(task => task.Id).ToHashSet();
+    }
+
+    private static bool IsComplete(string? properties)
+    {
+        try
+        {
+            return System.Text.Json.Nodes.JsonNode.Parse(properties ?? "{}") is System.Text.Json.Nodes.JsonObject bag
+                && bag["completion"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue<bool>(out var done) && done;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     /// <inheritdoc />
@@ -78,6 +112,7 @@ public sealed class NotificationStore(
             SELECT
                 (SELECT count(*)::int FROM notification
                   WHERE tenant_id = {tenantId.Value} AND principal_id = {principalId.Value} AND read_at IS NULL
+                    AND (snoozed_until IS NULL OR snoozed_until <= {clock.GetUtcNow()})
                     AND (workspace_id IS NULL OR kind = 'invitation'
                          OR NOT EXISTS (
                             SELECT 1 FROM workspace_lock closed
@@ -120,11 +155,31 @@ public sealed class NotificationStore(
     }
 
     /// <inheritdoc />
+    public async Task<bool> SnoozeAsync(TenantId tenantId, PrincipalId principalId, Guid notificationId, DateTimeOffset? until, CancellationToken cancellationToken)
+    {
+        // Unread again either way: a snooze brings the notification back to be seen, and a null
+        // `until` is the undo of a snooze or of a mark-read.
+        var updated = await db.Set<Notification>()
+            .Where(row => row.TenantId == tenantId && row.PrincipalId == principalId && row.Id == notificationId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.SnoozedUntil, until).SetProperty(row => row.ReadAt, (DateTimeOffset?)null), cancellationToken)
+            .ConfigureAwait(false);
+        if (updated == 0)
+        {
+            return false;
+        }
+
+        await BumpRevisionAsync(tenantId, principalId, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <inheritdoc />
     public async Task MarkAllReadAsync(TenantId tenantId, PrincipalId principalId, CancellationToken cancellationToken)
     {
+        var now = clock.GetUtcNow();
         var updated = await db.Set<Notification>()
-            .Where(row => row.TenantId == tenantId && row.PrincipalId == principalId && row.ReadAt == null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.ReadAt, DateTimeOffset.UtcNow), cancellationToken)
+            .Where(row => row.TenantId == tenantId && row.PrincipalId == principalId && row.ReadAt == null
+                && (row.SnoozedUntil == null || row.SnoozedUntil <= now)) // hidden snoozed rows stay unread
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.ReadAt, now), cancellationToken)
             .ConfigureAwait(false);
         if (updated > 0)
         {

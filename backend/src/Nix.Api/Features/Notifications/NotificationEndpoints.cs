@@ -21,6 +21,8 @@ internal static class NotificationEndpoints
         me.MapGet("/notifications", ListNotifications).WithName("ListNotifications");
         me.MapPost("/notifications/{notificationId:guid}/read", MarkRead).WithName("MarkNotificationRead")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
+        me.MapPost("/notifications/{notificationId:guid}/snooze", Snooze).WithName("SnoozeNotification")
+            .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         me.MapPost("/notifications/read-all", MarkAllRead).WithName("MarkAllNotificationsRead")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
 
@@ -68,6 +70,17 @@ internal static class NotificationEndpoints
         return result.Match<Results<Ok<NotificationReadResponse>, ProblemHttpResult>>(
             value => TypedResults.Ok(value),
             error => TypedResults.Problem(ApiProblem.Create(context, StatusCodes.Status404NotFound, error.Code, "Notification is unavailable", error.Message)));
+    }
+
+    private static async Task<Results<Ok<NotificationReadResponse>, ProblemHttpResult>> Snooze(
+        Guid notificationId, SnoozeNotificationRequest request, HttpContext context, [FromServices] NixDispatcher dispatcher)
+    {
+        var result = await dispatcher.SendAsync<SnoozeNotification, NotificationReadResponse>(new(notificationId, request.Until), context.RequestAborted).ConfigureAwait(false);
+        return result.Match<Results<Ok<NotificationReadResponse>, ProblemHttpResult>>(
+            value => TypedResults.Ok(value),
+            error => TypedResults.Problem(ApiProblem.Create(context,
+                error.Code == "notifications.not_found" ? StatusCodes.Status404NotFound : StatusCodes.Status422UnprocessableEntity,
+                error.Code, "Notification could not be snoozed", error.Message)));
     }
 
     private static async Task<Ok<NotificationReadResponse>> MarkAllRead(HttpContext context, [FromServices] NixDispatcher dispatcher)

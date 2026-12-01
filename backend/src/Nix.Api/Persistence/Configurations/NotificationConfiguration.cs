@@ -42,6 +42,7 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         builder.Property(row => row.CreatedAt).HasColumnName("created_at");
         builder.Property(row => row.Seq).HasColumnName("seq").ValueGeneratedOnAdd();
         builder.Property(row => row.ReadAt).HasColumnName("read_at");
+        builder.Property(row => row.SnoozedUntil).HasColumnName("snoozed_until");
         builder.Property(row => row.DedupeKey).HasColumnName("dedupe_key").HasMaxLength(200).IsRequired();
 
         builder.HasOne<Principal>().WithMany()

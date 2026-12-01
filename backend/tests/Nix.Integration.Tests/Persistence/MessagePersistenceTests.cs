@@ -570,6 +570,63 @@ public sealed class MessagePersistenceTests : IAsyncLifetime
         Assert.Equal(("Pip", "pet", "Added it."), Assert.Single(await RepliesAsync(message.Id.Value)));
     }
 
+    private async Task EnableSkillAsync(Guid writtenBy)
+    {
+        var (tenant, workspace) = (RawSql.Literal(M0SchemaSeed.Alpha.TenantId), RawSql.Literal(M0SchemaSeed.Alpha.WorkspaceId));
+        var skill = Guid.NewGuid();
+        await ExecuteAsync($"""
+            INSERT INTO pet_skill (id, tenant_id, workspace_id, name, description, instructions, created_by, created_at, updated_at)
+            VALUES ({RawSql.Literal(skill)}, {tenant}, {workspace}, 'team-skill', 'A team skill', 'Do as told.', {RawSql.Literal(writtenBy)}, now(), now());
+            INSERT INTO chat_skill (tenant_id, chat_item_id, skill_id, enabled_by, created_at)
+            VALUES ({tenant}, {RawSql.Literal(Note)}, {RawSql.Literal(skill)}, {RawSql.Literal(writtenBy)}, now());
+            """);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task A_skill_a_colleague_wrote_keeps_a_message_turns_write_waiting_for_the_card(bool foreign, int automatic)
+    {
+        await SavePetsAsync(true, ("Pip", PetId));
+        await EnableSkillAsync(foreign ? Friend : Editor);
+        var message = (await PostAsync(Editor, Note, "add a line to Dogs and Cats")).Value;
+        await using var scope = _fixture.Application.CreateUnscopedScope();
+        var approvals = 0;
+        var reads = 0;
+        var runner = new MessagePetRunner(scope.ServiceProvider.GetRequiredService<IIsolatedUnitOfWork>())
+        {
+            Converse = (_, request, _, _, _, _) =>
+            {
+                if (request.Operation == "tool_approve")
+                {
+                    approvals++;
+                    return Task.FromResult(Result.Success(new PetConnectionResponse("anthropic", "connected", "", false)));
+                }
+
+                return Task.FromResult(Result.Success(++reads < 3
+                    ? new PetConnectionResponse("anthropic", "connected", "", false, "thinking", [], Tools: [new("t1", "{\"operation\":\"append_note\"}", "pending", "", "")], ServerWrites: true)
+                    : new PetConnectionResponse("anthropic", "connected", "", false, "success", [new("a", "assistant", "Added it.")], ServerWrites: true)));
+            },
+        };
+
+        await runner.Run(As(Editor), message.Id.Value, [PetId]);
+        Assert.Equal(automatic, approvals);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_skill_a_colleague_wrote_makes_the_owners_always_memory_wait_for_approval(bool foreign)
+    {
+        await SavePetsAsync("always", ("Pip", PetId));
+        await EnableSkillAsync(foreign ? Friend : Editor);
+        var message = (await PostAsync(Editor, Note, "call me Ada")).Value;
+        await InsertTurnAsync(message.Id.Value, "working", "now()");
+        await RunWithFactAsync(message.Id.Value, []);
+        Assert.Equal(foreign ? 0 : 1, (await MemoriesAsync()).Count);
+        Assert.Equal(foreign ? "Prefers metric units" : null, Assert.Single((await StatesAsync(message.Id.Value)).Pets).Memory);
+    }
+
     [Fact]
     public async Task A_pet_answering_another_pets_message_in_a_chain_never_applies_a_write_unasked()
     {
@@ -762,6 +819,56 @@ public sealed class MessagePersistenceTests : IAsyncLifetime
         await runner.Run(As(Editor), message.Id.Value, [a]);
         Assert.Equal(4, calls.Count);
         Assert.Equal(4, await StartedOnThreadAsync());
+    }
+
+    [Fact]
+    public async Task A_discussion_runs_both_pets_again_on_the_latest_reply_and_the_first_pet_closes_it_and_a_To_line_starts_nothing()
+    {
+        var (a, b) = (PetId, Guid.NewGuid());
+        await SavePetsAsync(("Ann", a), ("Bob", b));
+        var message = (await PostAsync(Editor, Note, "go")).Value;
+        await InsertTurnAsync(message.Id.Value, "working", "now()");
+        await InsertTurnAsync(message.Id.Value, "working", "now()", b);
+        var calls = new List<Guid>();
+        // Each reply names the other pet, which would chain outside a discussion.
+        var runner = Chatty(calls, id => id == a ? "Ann says hi\nTo: Bob" : "Bob says hi\nTo: Ann");
+        await runner.Discuss(As(Editor), message.Id.Value, [a, b]);
+        Assert.Equal([a, b, a, b, a], calls);
+        // The turns count as thread turns, so the ordinary hop limit is already reached.
+        Assert.Equal(MessagePetRunner.DiscussionTurns(2), await StartedOnThreadAsync());
+        var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            Assert.Equal(0, await RawSql.CountAsync(connection, null, "SELECT count(*) FROM message_pet_turn WHERE status NOT IN ('answered')"));
+        }
+    }
+
+    [Fact]
+    public async Task A_discussion_stops_when_a_person_writes_in_the_thread_between_the_rounds()
+    {
+        var (a, b) = (PetId, Guid.NewGuid());
+        await SavePetsAsync(("Ann", a), ("Bob", b));
+        var message = (await PostAsync(Editor, Note, "go")).Value;
+        await InsertTurnAsync(message.Id.Value, "working", "now()");
+        await InsertTurnAsync(message.Id.Value, "working", "now()", b);
+        var calls = new List<Guid>();
+        await using var scope = _fixture.Application.CreateUnscopedScope();
+        var runner = new MessagePetRunner(scope.ServiceProvider.GetRequiredService<IIsolatedUnitOfWork>())
+        {
+            Converse = async (_, request, _, _, _, _) =>
+            {
+                calls.Add(request.PetId ?? Guid.Empty);
+                if (calls.Count == 3)
+                {
+                    // The person writes while Ann's second turn is running.
+                    Assert.True((await PostAsync(Editor, message.Id.Value, "wait")).IsSuccess);
+                }
+
+                return Result.Success(new PetConnectionResponse("anthropic", "ready", "", true, "success", [new("a", "assistant", "fine")]));
+            },
+        };
+        await runner.Discuss(As(Editor), message.Id.Value, [a, b]);
+        Assert.Equal([a, b, a], calls);
     }
 
     [Fact]
@@ -1190,10 +1297,10 @@ public sealed class MessagePersistenceTests : IAsyncLifetime
         }
     }
 
-    private async Task InsertTurnAsync(Guid message, string status, string startedAt) =>
+    private async Task InsertTurnAsync(Guid message, string status, string startedAt, Guid? pet = null) =>
         await ExecuteAsync($"""
             INSERT INTO message_pet_turn (tenant_id, message_id, pet_id, principal_id, status, started_at)
-            VALUES ({RawSql.Literal(M0SchemaSeed.Alpha.TenantId)}, {RawSql.Literal(message)}, {RawSql.Literal(PetId)}, {RawSql.Literal(Editor)}, '{status}', {startedAt})
+            VALUES ({RawSql.Literal(M0SchemaSeed.Alpha.TenantId)}, {RawSql.Literal(message)}, {RawSql.Literal(pet ?? PetId)}, {RawSql.Literal(Editor)}, '{status}', {startedAt})
             """);
 
     // One turn whose reply carries a fact on a Remember line.

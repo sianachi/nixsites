@@ -13,13 +13,15 @@ namespace Nix.Features.Search;
 /// read returns, so a picker can rank siblings of the note being edited first.
 /// </param>
 /// <param name="UpdatedAt">When the item was last modified, for ranking by recency.</param>
+/// <param name="Locked">Set only when the item is password-locked and found by title alone; its content is withheld.</param>
 internal sealed record SearchHitResponse(
     Guid Id,
     Guid WorkspaceId,
     string Type,
     string? Title,
     Guid? ParentId,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Locked = false);
 
 /// <summary>What a search returned.</summary>
 /// <param name="Query">The query as it was interpreted, echoed so a client can discard a stale response.</param>

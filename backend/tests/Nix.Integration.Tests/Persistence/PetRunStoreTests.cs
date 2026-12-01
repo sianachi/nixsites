@@ -537,7 +537,7 @@ public sealed partial class PetRunStoreTests(NixPostgresFixture fixture) : IAsyn
             var status = state.RootElement.GetProperty("status").GetString();
             if (status is not ("queued" or "running"))
             {
-                Assert.Equal(expected, status);
+                Assert.True(expected == status, $"expected {expected}, got {status}: {(state.RootElement.TryGetProperty("failure", out var failure) ? failure.GetRawText() : "")}");
                 return state.RootElement.Clone();
             }
             await Task.Delay(TimeSpan.FromMilliseconds(100), timeout.Token);

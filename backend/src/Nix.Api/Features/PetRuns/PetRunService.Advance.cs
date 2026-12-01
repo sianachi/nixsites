@@ -20,6 +20,8 @@ internal sealed partial class PetRunService
     // Reserve room below the database limit to record the terminal receipt of spent approvals.
     private const int MaxCheckpointBytes = 960_000;
     private const int MaxReceiptBytes = 64_000;
+    private const string ActionRetryNote = "Nix refused your last action: ";
+    private const string StepRetryNote = "Nix could not use your last step: ";
 
     private sealed record Work(NixSessionContext Context, WorkerExecution Job, WorkerExecutionAuthorization Authorization, Guid RunId);
     private sealed record Step(PetRunRecord Run, PetRunCheckpoint State);
@@ -95,15 +97,26 @@ internal sealed partial class PetRunService
     private async Task<bool> AvailableAsync(Step step, CancellationToken cancellationToken) =>
         await FindAvailablePetAsync(step, cancellationToken).ConfigureAwait(false) is not null;
 
-    private async Task<PetProfile?> FindAvailablePetAsync(Step step, CancellationToken cancellationToken)
+    private async Task<PetProfile?> FindAvailablePetAsync(Step step, CancellationToken cancellationToken) =>
+        (await CheckAvailableAsync(step, cancellationToken).ConfigureAwait(false)).Pet;
+
+    // The same checks as before, but a refusal says which one failed so a stopped run can record it.
+    private async Task<(PetProfile? Pet, NixError? Error)> CheckAvailableAsync(Step step, CancellationToken cancellationToken)
     {
-        if (!IsEnabled(step.Run.WorkspaceId)
-            || !await RunScopeAvailableAsync(step.Run, cancellationToken).ConfigureAwait(false)
-            || await FindPetAsync(cancellationToken).ConfigureAwait(false) is not { } pet)
+        if (!IsEnabled(step.Run.WorkspaceId))
         {
-            return null;
+            return (null, new NixError("pet_runs.disabled", "Pet jobs are switched off for this workspace."));
         }
-        return pet.Id == step.State.PetId && pet.Provider == step.State.Provider ? pet : null;
+        if (!await RunScopeAvailableAsync(step.Run, cancellationToken).ConfigureAwait(false))
+        {
+            return (null, new NixError("pet_runs.scope_unavailable", "The job's item, sources or workspace are no longer available to the pet."));
+        }
+        if (await FindPetAsync(cancellationToken).ConfigureAwait(false) is not { } pet)
+        {
+            return (null, new NixError("pet_runs.pet_unavailable", "The pet is switched off or has no active profile."));
+        }
+        return pet.Id == step.State.PetId && pet.Provider == step.State.Provider ? (pet, null)
+            : (null, new NixError("pet_runs.pet_changed", "The pet or its provider changed after this job started."));
     }
 
     private async Task<IsolatedOutcome<Step?>> BeginAsync(Work work, CancellationToken cancellationToken)
@@ -133,9 +146,9 @@ internal sealed partial class PetRunService
             var saved = await StopAsync(step.Run, uncertain, "review_required", cancellationToken).ConfigureAwait(false);
             return new IsolatedOutcome<Step?>(null, saved);
         }
-        if (!await AvailableAsync(step, cancellationToken).ConfigureAwait(false))
+        if ((await CheckAvailableAsync(step, cancellationToken).ConfigureAwait(false)).Error is { } unavailable)
         {
-            var saved = await StopAsync(step.Run, step.State, "failed", cancellationToken).ConfigureAwait(false);
+            var saved = await StopAsync(step.Run, step.State with { Failure = RunFailure("planning", unavailable) }, "failed", cancellationToken).ConfigureAwait(false);
             return new IsolatedOutcome<Step?>(null, saved);
         }
         if (step.Run.Status == "running")
@@ -176,6 +189,7 @@ internal sealed partial class PetRunService
 
         PetRunEffect? preview = null;
         PetPlanPrepared? plan = null;
+        string? retry = null;
         var failure = decision.IsFailure ? RunFailure("planning", decision.Error) : null;
         if (step.State.PlanRequest is not null && decision.IsSuccess && decision.Value.Kind is "plan" or "action")
         {
@@ -222,14 +236,25 @@ internal sealed partial class PetRunService
                 decision = Result.Success(new PetTaskStep("scope", "Share the current note as a source so I can read its text before preparing the change.",
                     null, null, "source"));
             }
+            else if (result is { IsFailure: true } rejected && rejected.Error.Code == "pet_runs.invalid_action"
+                && step.State.Turns + 1 < MaxTurns && step.State.Answers.Count(answer => answer.StartsWith(ActionRetryNote, StringComparison.Ordinal)) < 2)
+            {
+                // Core's own validation message goes back to the pet so it can correct the action instead of failing the run.
+                retry = ActionRetryNote + Cut(rejected.Error.Message, 300) + " Send one corrected action.";
+            }
             else
             {
                 failure = RunFailure("preview", result is { IsFailure: true } invalid ? invalid.Error
                     : new NixError("pet_runs.preview_unavailable", "The draft could not be prepared."));
             }
         }
+        if (decision is { IsFailure: true, Error.Code: "pets.task_step_invalid" } && step.State.PlanRequest is null && step.State.Turns + 1 < MaxTurns
+            && !step.State.Answers.Any(answer => answer.StartsWith(StepRetryNote, StringComparison.Ordinal)))
+        {
+            retry = StepRetryNote + "reply with exactly one JSON object: an action naming an offered capability with its arguments, a question, or complete.";
+        }
 
-        await InWorkerScopeAsync(work, (handler, job, ct) => handler.RecordTurnAsync(job, step, decision, preview, failure, ct, plan),
+        await InWorkerScopeAsync(work, (handler, job, ct) => handler.RecordTurnAsync(job, step, decision, preview, failure, ct, plan, retry),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -331,7 +356,9 @@ internal sealed partial class PetRunService
         PetTaskCapability[] offered = [.. effective.Abilities
             .Where(_capabilities.ContainsKey)
             .Where(name => step.State.PlanRequest?.SourceReadOnly != true || PetWorkspaceToolCapability.ReadOnlyOperation(name))
-            .Select(name => new PetTaskCapability(name, _capabilities[name].Description, _capabilities[name].InputSchema))];
+            .Select(name => new PetTaskCapability(name,
+                step.State.Routine is not null && _capabilities[name] is NixActionPetCapability routineAction ? routineAction.RoutineDescription : _capabilities[name].Description,
+                _capabilities[name].InputSchema))];
         var scopeAbilities = step.State.IncludeTargetText is not null
             ? _capabilities.Keys.Except(effective.Abilities, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
             : null;
@@ -469,13 +496,22 @@ internal sealed partial class PetRunService
 
     private async Task<IsolatedOutcome<bool>> RecordTurnAsync(
         Work work, Step step, Result<PetTaskStep> decision, PetRunEffect? effect, PetRunFailure? failure, CancellationToken cancellationToken,
-        PetPlanPrepared? plan = null)
+        PetPlanPrepared? plan = null, string? retry = null)
     {
         if (!await HoldAsync(work, cancellationToken).ConfigureAwait(false)
             || await CurrentAsync(work, cancellationToken).ConfigureAwait(false) is not { } current
             || current.Run.Revision != step.Run.Revision)
         {
             return new IsolatedOutcome<bool>(false, false);
+        }
+        if (retry is not null)
+        {
+            var again = await QueueAsync(current.Run, current.State with
+            { Turns = current.State.Turns + 1, Answers = [.. current.State.Answers, retry] }, cancellationToken).ConfigureAwait(false);
+            if (again.IsSuccess)
+            {
+                return new IsolatedOutcome<bool>(true, true);
+            }
         }
 
         var state = current.State with { Turns = current.State.Turns + 1, ActiveJobId = null, Failure = failure };
@@ -582,12 +618,18 @@ internal sealed partial class PetRunService
             return new IsolatedOutcome<ExternalStep?>(null, false);
         }
         var undo = proposal.Status == "undo_pending";
-        if (!await AvailableAsync(current, cancellationToken).ConfigureAwait(false)
-            || !_capabilities.TryGetValue(proposal.Capability, out var capability)
+        var unavailable = (await CheckAvailableAsync(current, cancellationToken).ConfigureAwait(false)).Error;
+        var known = _capabilities.TryGetValue(proposal.Capability, out var found);
+        var capability = found!;
+        if (unavailable is not null
+            || !known
             || proposal.Automatic && !undo && !await AllowsRoutineAsync(current.Run, current.State, capability,
-                new PetRunEffect(proposal.Description, proposal.Preview), cancellationToken).ConfigureAwait(false))
+                new PetRunEffect(proposal.Description, proposal.Preview), cancellationToken, proposal.Id).ConfigureAwait(false))
         {
-            var stopped = await StopAsync(current.Run, Replace(current.State, proposal with { Status = "refused" }),
+            var refusal = unavailable ?? (known
+                ? new NixError("pet_runs.routine_refused", "The routine is no longer allowed to make this change.")
+                : new NixError("pet_runs.capability_missing", "This kind of change is no longer available."));
+            var stopped = await StopAsync(current.Run, Replace(current.State, proposal with { Status = "refused" }) with { Failure = RunFailure("apply", refusal) },
                 "failed", cancellationToken).ConfigureAwait(false);
             return new IsolatedOutcome<ExternalStep?>(null, stopped);
         }
@@ -619,7 +661,7 @@ internal sealed partial class PetRunService
         }
         var capability = _capabilities[staged.Proposal.Capability];
         if (staged.Proposal.Automatic && !staged.Undo && !await AllowsRoutineAsync(current.Run, current.State, capability,
-            new PetRunEffect(staged.Proposal.Description, staged.Proposal.Preview), cancellationToken).ConfigureAwait(false))
+            new PetRunEffect(staged.Proposal.Description, staged.Proposal.Preview), cancellationToken, staged.Proposal.Id).ConfigureAwait(false))
         {
             return new IsolatedOutcome<Result<string>?>(null, false);
         }
@@ -756,7 +798,12 @@ internal sealed partial class PetRunService
             // Only the pet's own finish runs the rule's follow-ups: not failed, cancelled or waiting, and not an
             // undo that returns a run to completed. shortcut: a plan run finishing elsewhere runs none, add a call there if routines use plans.
             await dispatcher.SendAsync<RunPetFollowUps, bool>(
-                new RunPetFollowUps(routine.RuleId, routine.Revision, routine.Depth, run.Id, anchor.Value), cancellationToken).ConfigureAwait(false);
+                new RunPetFollowUps(routine.RuleId, routine.Revision, routine.Depth, run.Id, anchor.Value, new PetRunOutcome(
+                    state.Results.LastOrDefault(result => !result.Reversible)?.Text ?? string.Empty,
+                    state.Proposals.Count(proposal => proposal.Status == "applied" && proposal.Capability != PetWebReadCapability.Id
+                        && _capabilities.TryGetValue(proposal.Capability, out var applied)
+                        && applied.RequiresApproval(new PetRunEffect(proposal.Description, proposal.Preview))))),
+                cancellationToken).ConfigureAwait(false);
         }
         return true;
     }
@@ -768,6 +815,7 @@ internal sealed partial class PetRunService
                 ? error.Code : "pet_runs.step_unavailable";
         // These messages originate in Core's argument parser and scope checks, never in provider output.
         var message = code == "pet_runs.invalid_action" && stage == "preview"
+            || code is "pet_runs.disabled" or "pet_runs.scope_unavailable" or "pet_runs.pet_unavailable" or "pet_runs.pet_changed" or "pet_runs.routine_refused" or "pet_runs.capability_missing"
             ? Cut(error.Message, 500)
             : code switch
             {
@@ -789,10 +837,13 @@ internal sealed partial class PetRunService
         Encoding.UTF8.GetByteCount(Serialize(checkpoint).GetRawText()) <= MaxCheckpointBytes;
 
     private async Task<bool> AllowsRoutineAsync(PetRunRecord run, PetRunCheckpoint state, IPetRunCapability capability,
-        PetRunEffect effect, CancellationToken cancellationToken) =>
-        capability.Reversible && capability.RoutineEligible(effect) && state.Routine is { } routine
+        PetRunEffect effect, CancellationToken cancellationToken, Guid? self = null) =>
+        capability.RoutineEligible(effect) && state.Routine is { } routine
         && services.GetService<IPetRunRoutineAuthorization>() is { } policy
-        && await policy.AllowsAsync(routine, run, capability.Name, effect, cancellationToken)
+        && await policy.AllowsAsync(routine, run, capability.Name, effect,
+            state.Proposals.Where(proposal => proposal.Automatic && proposal.Id != self && proposal.Status is "approved" or "applying" or "applied")
+                .Sum(proposal => PetRoutinePolicy.Rows(new PetRunEffect(proposal.Description, proposal.Preview))),
+            state.Proposals, cancellationToken)
             .ConfigureAwait(false);
 
     private static string Cut(string text, int limit) => TextCut.Cut(text, limit);

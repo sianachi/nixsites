@@ -48,6 +48,25 @@ public sealed class UiSettingsTests
     }
 
     [Fact]
+    public void My_day_accepts_the_twenty_added_widget_ids_and_their_choices()
+    {
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgets":["next-meeting","free-time","week","overdue","assigned","due-week","reminders","habit-streaks","messages","comments","notifications","pet-approvals","pet-activity","ask-pet","pet-spend","automations","recent-files","saved-view","countdown"]}""")));
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgetSizes":{"countdown":{"columns":2,"height":0}}}""")));
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgetConfig":{"saved-view":{"itemId":"a1111111-1111-4111-8111-111111111111"},"countdown":{"title":"Launch","date":"2027-01-31"}}}""")));
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgetConfig":null}""")));
+    }
+
+    [Theory]
+    [InlineData("""{"myDay.widgetConfig":{"tasks":{}}}""")]
+    [InlineData("""{"myDay.widgetConfig":{"saved-view":{"itemId":"nope"}}}""")]
+    [InlineData("""{"myDay.widgetConfig":{"countdown":{"title":"","date":"2027-01-31"}}}""")]
+    [InlineData("""{"myDay.widgetConfig":{"countdown":{"title":"Launch","date":"2027-02-30"}}}""")]
+    [InlineData("""{"myDay.widgetConfig":{"countdown":{"title":"Launch","date":"2027-01-31","x":1}}}""")]
+    [InlineData("""{"myDay.widgetConfig":[]}""")]
+    public void My_day_refuses_a_malformed_widget_choice(string json) =>
+        Assert.Equal(UiSettingsValidation.InvalidCode, UiSettingsValidation.Check(Patch(json))?.Code);
+
+    [Fact]
     public void My_day_sizes_accept_known_widgets_with_bounded_dimensions()
     {
         Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgetSizes":{"tasks":{"columns":2,"height":96},"focus":{"columns":1,"height":0}}}""")));

@@ -370,8 +370,9 @@ internal sealed partial class PetRunService(
         !configuration.GetValue<bool>("Nix:PetRuns:Enabled") && IsPilotWorkspace(configuration, workspace);
 
     private static bool IsPilotWorkspace(IConfiguration configuration, WorkspaceId workspace) =>
+        // "*" opens every workspace (a test stack's fresh workspaces); a deployment lists the ones it pilots.
         configuration.GetSection("Nix:PetRuns:AllowedWorkspaces").GetChildren()
-            .Any(entry => Guid.TryParse(entry.Value, out var allowed) && allowed == workspace.Value);
+            .Any(entry => entry.Value == "*" || Guid.TryParse(entry.Value, out var allowed) && allowed == workspace.Value);
 
     private async Task<PetProfile?> FindPetAsync(CancellationToken cancellationToken)
     {

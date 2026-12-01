@@ -38,9 +38,26 @@ public sealed class PetPlanProtocolTests
     }
 
     [Fact]
-    public void Legacy_mode_does_not_accept_a_whole_plan()
+    public void A_fenced_single_object_is_read_and_anything_else_around_it_is_not()
     {
-        Assert.Null(Parse("{\"kind\":\"plan\",\"summary\":\"A comment\",\"steps\":[{\"capability\":\"comment.add\",\"arguments\":{}}]}", planMode: false));
+        const string action = "{\"kind\":\"action\",\"capability\":\"comment.add\",\"arguments\":{}}";
+        Assert.Equal("action", Property(Parse("```json\n" + action + "\n```", planMode: false), "Kind"));
+        Assert.Equal("action", Property(Parse("<invoke name=\"x\">\n</invoke>\n" + action, planMode: false), "Kind"));
+        Assert.Null(Parse("Here you go: " + action + " thanks", planMode: false));
+        // Closing markup echoed after the one object (a model imitating tool-call syntax) is dropped too, even when nothing precedes the object.
+        Assert.Equal("action", Property(Parse("<invoke name=\"\">" + action + "</invoke>", planMode: false), "Kind"));
+        Assert.Equal("action", Property(Parse(action + "</invoke>", planMode: false), "Kind"));
+        Assert.Null(Parse(action + action, planMode: false));
+        Assert.Equal("action", Property(Parse(action + "}}", planMode: false), "Kind")); // a model that closes one brace too many
+    }
+
+    [Fact]
+    public void Legacy_mode_does_not_accept_a_whole_plan_but_runs_only_its_first_step_as_one_action()
+    {
+        var step = Parse("{\"kind\":\"plan\",\"summary\":\"Two comments\",\"steps\":[{\"capability\":\"comment.add\",\"arguments\":{}},{\"capability\":\"workspace.rename_item\",\"arguments\":{}}]}", planMode: false);
+        Assert.Equal("action", Property(step, "Kind"));
+        Assert.Equal("comment.add", Property(step, "Capability"));
+        Assert.Null(Property(step, "Steps"));
     }
 
     [Theory]
@@ -61,7 +78,7 @@ public sealed class PetPlanProtocolTests
 
     private static object? Parse(string output, bool planMode = true)
     {
-        var method = typeof(PetWorkerClient).GetMethod("ParseTaskStep", BindingFlags.Static | BindingFlags.NonPublic);
+        var method = typeof(PetWorkerClient).GetMethod("TryParseTaskStep", BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(method);
         var assembly = typeof(PetWorkerClient).Assembly;
         var requestType = assembly.GetType("Nix.Features.Pets.PetInlineWorkerRequest");

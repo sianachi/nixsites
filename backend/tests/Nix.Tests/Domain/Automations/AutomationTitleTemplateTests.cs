@@ -42,4 +42,15 @@ public sealed class AutomationTitleTemplateTests
     {
         Assert.Equal("ab", AutomationTitleTemplate.Render("{item.title}", Today, "a\u0000\nb", 200));
     }
+
+    [Fact]
+    public void A_pet_run_s_summary_and_change_count_render_cut_to_three_hundred_characters_and_only_after_a_run()
+    {
+        var date = new DateOnly(2027, 1, 4);
+        Assert.Equal("2 new: abc", AutomationTitleTemplate.Render("{run.changes} new: {run.summary}", date, null, 100, "abc", 2));
+        Assert.Equal(300, AutomationTitleTemplate.Render("{run.summary}", date, null, 1000, new string('x', 500), 1).Length);
+        Assert.Equal("{run.changes}", AutomationTitleTemplate.Render("{run.changes}", date, null, 100));
+        // Substituted text is never scanned again.
+        Assert.Equal("{run.changes}", AutomationTitleTemplate.Render("{run.summary}", date, null, 100, "{run.changes}", 3));
+    }
 }

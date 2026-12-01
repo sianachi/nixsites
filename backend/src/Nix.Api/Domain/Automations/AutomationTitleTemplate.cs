@@ -4,8 +4,10 @@ using System.Text;
 namespace Nix.Domain.Automations;
 
 /// <summary>
-/// Renders the two placeholders a title or body template may use - <c>{date}</c>, the owner's
-/// local date, and <c>{item.title}</c>, the triggering item's title - as plain text.
+/// Renders the placeholders a title or body template may use - <c>{date}</c>, the owner's
+/// local date, and <c>{item.title}</c>, the triggering item's title - as plain text. After a pet run,
+/// <c>{run.summary}</c> (its final text, first 300 characters) and <c>{run.changes}</c> (the count of
+/// writes it applied) also render.
 /// </summary>
 /// <remarks>
 /// One left-to-right pass: substituted text is never scanned again, so an item titled
@@ -16,13 +18,17 @@ public static class AutomationTitleTemplate
 {
     private const string DatePlaceholder = "{date}";
     private const string TitlePlaceholder = "{item.title}";
+    private const string SummaryPlaceholder = "{run.summary}";
+    private const string ChangesPlaceholder = "{run.changes}";
+    private const int SummaryLength = 300;
 
     /// <summary>Renders <paramref name="template"/>.</summary>
     /// <param name="template">The stored template.</param>
     /// <param name="localDate">The owner's local date at fire time.</param>
     /// <param name="itemTitle">The triggering item's title, or <see langword="null"/> when there is no item.</param>
     /// <param name="maximumLength">The field's bound.</param>
-    public static string Render(string template, DateOnly localDate, string? itemTitle, int maximumLength)
+    public static string Render(string template, DateOnly localDate, string? itemTitle, int maximumLength,
+        string? runSummary = null, int? runChanges = null)
     {
         ArgumentNullException.ThrowIfNull(template);
         var date = localDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -39,6 +45,16 @@ public static class AutomationTitleTemplate
             {
                 builder.Append(itemTitle ?? string.Empty);
                 index += TitlePlaceholder.Length;
+            }
+            else if (runChanges is not null && string.CompareOrdinal(template, index, SummaryPlaceholder, 0, SummaryPlaceholder.Length) == 0)
+            {
+                builder.Append(runSummary is { Length: > SummaryLength } ? runSummary[..SummaryLength] : runSummary);
+                index += SummaryPlaceholder.Length;
+            }
+            else if (runChanges is not null && string.CompareOrdinal(template, index, ChangesPlaceholder, 0, ChangesPlaceholder.Length) == 0)
+            {
+                builder.Append(runChanges.Value.ToString(CultureInfo.InvariantCulture));
+                index += ChangesPlaceholder.Length;
             }
             else
             {

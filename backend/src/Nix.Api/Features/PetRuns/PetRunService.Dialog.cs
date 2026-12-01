@@ -141,7 +141,7 @@ internal sealed partial class PetRunService
             ProtectedRead = state.PlanRequest?.ProtectedRead ?? false,
             TimeZone = state.PlanRequest?.TimeZone,
             BuildLedger = state.PlanRequest?.BuildLedger is { } ledger ? System.Text.Json.JsonSerializer.SerializeToElement(ledger, PetPlanJsonContext.Default.BuildLedger) : null,
-            ScopeRootItemId = state.PlanRequest?.ChatSource?.RootItemId ?? (state.PlanRequest?.SourceScope.Kind == "subtree" ? run.ItemId?.Value : null),
+            ScopeRootItemId = state.PlanRequest?.ChatSource?.RootItemId ?? (state.PlanRequest?.SourceScope.Kind == "subtree" || state.Routine is not null ? run.ItemId?.Value : null),
             WorkspaceScope = state.PlanRequest is null ? run.WorkspaceScope
                 : state.PlanRequest.SourceScope.Kind == "workspace" && state.PlanRequest.ChatSource?.RootItemId is null,
             SourceItemIds = state.PlanRequest?.SourceScope.ItemIds ?? run.SourceItemIds
@@ -149,6 +149,7 @@ internal sealed partial class PetRunService
         : run with
         {
             IncludeTargetText = state.IncludeTargetText,
+            ScopeRootItemId = state.Routine is not null ? run.ItemId?.Value : null, // a routine reads and writes inside its scope item's subtree
             ReadOnlySourceItemIds = ReadSources(run, state),
             SourceItemIds = [],
             Abilities = RunAbilities(run, state),

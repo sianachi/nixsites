@@ -418,6 +418,111 @@ public sealed class NotificationsPersistenceTests(NixPostgresFixture fixture) : 
     }
 
     [Fact]
+    public async Task Snoozing_hides_a_notification_and_its_unread_count_until_the_time_then_brings_it_back_unread()
+    {
+        Guid notificationId;
+        var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var created = await work.Resolve<INotificationWriter>().CreateAsync(TestTenants.AlphaContext.PrincipalId,
+                NotificationKind.Reminder, "Snooze me", "Body", null, null, "snooze-me", Cancellation);
+            notificationId = created.Notification.Id;
+            await work.CommitAsync(Cancellation);
+        }
+
+        work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var dispatcher = work.Resolve<NixDispatcher>();
+            await dispatcher.SendAsync<MarkNotificationRead, NotificationReadResponse>(new(notificationId), Cancellation);
+
+            var snoozed = await dispatcher.SendAsync<SnoozeNotification, NotificationReadResponse>(new(notificationId, DateTimeOffset.UtcNow.AddHours(3)), Cancellation);
+            Assert.True(snoozed.IsSuccess);
+            Assert.Equal(0, snoozed.Value.Unread);
+            Assert.Empty((await dispatcher.QueryAsync<GetNotifications, NotificationsPageResponse>(new(null, false), Cancellation)).Items);
+
+            var cleared = await dispatcher.SendAsync<SnoozeNotification, NotificationReadResponse>(new(notificationId, null), Cancellation);
+            Assert.Equal(1, cleared.Value.Unread);
+            var page = await dispatcher.QueryAsync<GetNotifications, NotificationsPageResponse>(new(null, false), Cancellation);
+            Assert.Null(Assert.Single(page.Items).ReadAt);
+            await work.CommitAsync(Cancellation);
+        }
+
+        // A snooze that has run out is visible again, unread, and dated by when it came back.
+        var connection = await fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, transaction: null,
+                $"UPDATE notification SET snoozed_until = now() - interval '1 minute' WHERE id = '{notificationId}'");
+        }
+
+        work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var page = await work.Resolve<NixDispatcher>().QueryAsync<GetNotifications, NotificationsPageResponse>(new(null, false), Cancellation);
+            var returned = Assert.Single(page.Items);
+            Assert.Equal(1, page.Unread);
+            Assert.True(returned.CreatedAt > DateTimeOffset.UtcNow.AddMinutes(-2));
+        }
+    }
+
+    [Fact]
+    public async Task Marking_all_read_leaves_a_hidden_snoozed_notification_unread()
+    {
+        Guid snoozedId;
+        var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var writer = work.Resolve<INotificationWriter>();
+            var snoozed = await writer.CreateAsync(TestTenants.AlphaContext.PrincipalId, NotificationKind.Reminder, "Later", "Body", null, null, "mark-all-snoozed", Cancellation);
+            snoozedId = snoozed.Notification.Id;
+            await work.Resolve<INotificationStore>().SnoozeAsync(TestTenants.AlphaContext.TenantId, TestTenants.AlphaContext.PrincipalId, snoozedId, DateTimeOffset.UtcNow.AddHours(2), Cancellation);
+            await work.Resolve<NixDispatcher>().SendAsync<MarkAllNotificationsRead, NotificationReadResponse>(new(), Cancellation);
+            await work.CommitAsync(Cancellation);
+        }
+
+        var connection = await fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, transaction: null,
+                $"UPDATE notification SET snoozed_until = now() - interval '1 minute' WHERE id = '{snoozedId}'");
+        }
+
+        work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var page = await work.Resolve<NixDispatcher>().QueryAsync<GetNotifications, NotificationsPageResponse>(new(null, true), Cancellation);
+            Assert.Contains(page.Items, row => row.Id == snoozedId);
+        }
+    }
+
+    [Fact]
+    public async Task Snoozing_refuses_someone_elses_notification_a_past_time_and_a_far_future_time()
+    {
+        Guid othersNotification;
+        var work = await fixture.Application.BeginUnitOfWorkAsync(SecondAlphaContext, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var created = await work.Resolve<INotificationWriter>().CreateAsync(SecondAlphaContext.PrincipalId,
+                NotificationKind.Reminder, "Theirs", "Body", null, null, "theirs-snooze", Cancellation);
+            othersNotification = created.Notification.Id;
+            await work.CommitAsync(Cancellation);
+        }
+
+        work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var dispatcher = work.Resolve<NixDispatcher>();
+            var theirs = await dispatcher.SendAsync<SnoozeNotification, NotificationReadResponse>(new(othersNotification, DateTimeOffset.UtcNow.AddHours(1)), Cancellation);
+            Assert.Equal("notifications.not_found", theirs.Error.Code);
+            var past = await dispatcher.SendAsync<SnoozeNotification, NotificationReadResponse>(new(othersNotification, DateTimeOffset.UtcNow.AddHours(-1)), Cancellation);
+            Assert.Equal("notifications.invalid_snooze", past.Error.Code);
+            var far = await dispatcher.SendAsync<SnoozeNotification, NotificationReadResponse>(new(othersNotification, DateTimeOffset.UtcNow.AddYears(2)), Cancellation);
+            Assert.Equal("notifications.invalid_snooze", far.Error.Code);
+        }
+    }
+
+    [Fact]
     public async Task Push_subscriptions_round_trip_and_refuse_a_bad_endpoint()
     {
         var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);

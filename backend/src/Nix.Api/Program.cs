@@ -96,6 +96,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.TypeInfoResolverChain.Add(PetPlanDispatchJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(PetPeerJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(PetBrowserJson.Default);
+    options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.PetWeb.PetWebJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(ConnectorJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(ConversationJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(NotificationsJsonContext.Default);
@@ -110,6 +111,9 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.TypeInfoResolverChain.Add(BookmarkJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(CommentsJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.Messages.MessageJson.Default);
+    options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.Links.LinkJson.Default);
+    options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.GroupChats.GroupChatJson.Default);
+    options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.Skills.SkillJson.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(LockJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(WorkspaceLockJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(TemplateJsonContext.Default);
@@ -494,6 +498,7 @@ SiteOptions.Bind(builder.Configuration).AssertValid(
     Uri.TryCreate(builder.Configuration["Nix:Bff:PublicOrigin"], UriKind.Absolute, out var appOrigin) ? appOrigin.Host : null,
     builder.Environment.IsDevelopment());
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<Nix.Features.PetWeb.PetWebReader>();
 
 // Persistence, when a connection string is configured.
 //
@@ -748,6 +753,7 @@ app.MapPetRunEndpoints();
 app.MapPetPeers();
 app.MapPetConnections();
 app.MapPetBrowserConnections();
+Nix.Features.PetWeb.PetWebEndpoints.MapPetWebEndpoints(app);
 app.MapConversationEndpoints();
 app.MapNotificationEndpoints();
 app.MapAutomationEndpoints();
@@ -762,6 +768,9 @@ app.MapChartEndpoints();
 app.MapBookmarkEndpoints();
 app.MapCommentEndpoints();
 app.MapMessageEndpoints();
+Nix.Features.Links.LinkEndpoints.MapLinkEndpoints(app);
+Nix.Features.GroupChats.GroupChatEndpoints.MapGroupChatEndpoints(app);
+Nix.Features.Skills.SkillEndpoints.MapSkillEndpoints(app);
 app.MapLockEndpoints();
 app.MapWorkspaceLockEndpoints();
 app.MapPublicFormEndpoints();

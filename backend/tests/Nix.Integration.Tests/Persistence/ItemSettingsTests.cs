@@ -78,6 +78,21 @@ public sealed class ItemSettingsTests(NixPostgresFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task Hide_children_starts_unset_is_written_by_an_editor_and_refused_to_a_viewer()
+    {
+        var note = await CreateNoteAsync(M0SchemaSeed.Alpha.PrincipalId);
+        Assert.Null(ItemSettings.Read(note.Settings).HideChildren);
+
+        Assert.Equal("items.not_found", (await SetAsync(Viewer, note.Id, hideChildren: true)).Error.Code);
+
+        var hidden = await SetAsync(Editor, note.Id, hideChildren: true);
+        Assert.True(ItemSettings.Read(hidden.Value.Settings).HideChildren);
+
+        var shown = await SetAsync(Editor, note.Id, hideChildren: false, comments: true);
+        Assert.Equal(new ItemSettings(Comments: true, HideChildren: false), ItemSettings.Read(shown.Value.Settings));
+    }
+
+    [Fact]
     public async Task A_reviewed_item_row_revision_changes_when_the_item_settings_change()
     {
         var owner = M0SchemaSeed.Alpha.PrincipalId;
@@ -313,8 +328,8 @@ public sealed class ItemSettingsTests(NixPostgresFixture fixture) : IAsyncLifeti
         (await SendAsync<CreateItem, Item>(who, new CreateItem(Workspace, "note", "Plan", parent, null))).Value;
 
     private Task<Result<Item>> SetAsync(
-        Guid who, ItemId item, bool? comments = null, bool? fullWidth = null) =>
-        SendAsync<SetItemSettings, Item>(who, new SetItemSettings(item, comments, null, null, fullWidth));
+        Guid who, ItemId item, bool? comments = null, bool? fullWidth = null, bool? hideChildren = null) =>
+        SendAsync<SetItemSettings, Item>(who, new SetItemSettings(item, comments, null, null, fullWidth, hideChildren));
 
     private Task<Result<CommentThreadDto>> CommentAsync(Guid who, ItemId note, string body) =>
         SendAsync<AddComment, CommentThreadDto>(who, new AddComment(note, new(body, null, null)));

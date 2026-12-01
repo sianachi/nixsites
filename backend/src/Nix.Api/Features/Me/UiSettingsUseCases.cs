@@ -28,6 +28,16 @@ public static class UiSettingsValidation
     private const string SidebarKey = "shell.sidebarHidden";
     private const string MyDayKey = "myDay.widgets";
     private const string MyDaySizesKey = "myDay.widgetSizes";
+    private const string MyDayConfigKey = "myDay.widgetConfig";
+
+    // Keep in step with dayWidgetSchema in packages/api-client/src/schemas/ui-settings.ts.
+    private static readonly FrozenSet<string> MyDayWidgets = new[]
+    {
+        "tasks", "habits", "schedule", "daily-note", "capture", "focus", "upcoming", "bookmarks", "recent",
+        "next-meeting", "free-time", "week", "overdue", "assigned", "due-week", "reminders", "habit-streaks",
+        "messages", "comments", "notifications", "pet-approvals", "pet-activity", "ask-pet", "pet-spend",
+        "automations", "recent-files", "saved-view", "countdown",
+    }.ToFrozenSet(StringComparer.Ordinal);
     private static readonly FrozenSet<string> OptionalDestinations = new[]
     {
         "daily", "calendar", "habits", "my-day", "graph", "bookmarks", "templates", "queries", "workspaces", "attachments", "import", "pet",
@@ -78,7 +88,7 @@ public static class UiSettingsValidation
 
         foreach (var (key, value) in patch)
         {
-            if (key is not (LayoutKey or SidebarKey or MyDayKey or MyDaySizesKey) && !Rules.ContainsKey(key))
+            if (key is not (LayoutKey or SidebarKey or MyDayKey or MyDaySizesKey or MyDayConfigKey) && !Rules.ContainsKey(key))
             {
                 // A key retired from the allow-list can still be deleted, so a stored row never becomes unrepairable.
                 if (value.ValueKind == JsonValueKind.Null && KeyShape.IsMatch(key))
@@ -106,6 +116,7 @@ public static class UiSettingsValidation
             SidebarKey => IsValidSidebar(value),
             MyDayKey => IsValidWidgets(value),
             MyDaySizesKey => IsValidWidgetSizes(value),
+            MyDayConfigKey => IsValidWidgetConfig(value),
             _ => Rules.TryGetValue(key, out var allowed) && (allowed is null
                 ? value.ValueKind is JsonValueKind.True or JsonValueKind.False
                 : value.ValueKind == JsonValueKind.String && allowed.Contains(value.GetString(), StringComparer.Ordinal)),
@@ -113,27 +124,27 @@ public static class UiSettingsValidation
 
     private static bool IsValidWidgets(JsonElement value)
     {
-        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > 9)
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > MyDayWidgets.Count)
         {
             return false;
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         return value.EnumerateArray().All(widget => widget.ValueKind == JsonValueKind.String
-            && widget.GetString() is "tasks" or "habits" or "schedule" or "daily-note" or "capture" or "focus" or "upcoming" or "bookmarks" or "recent"
+            && MyDayWidgets.Contains(widget.GetString()!)
             && seen.Add(widget.GetString()!));
     }
 
     private static bool IsValidWidgetSizes(JsonElement value)
     {
-        if (value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Count() > 9)
+        if (value.ValueKind != JsonValueKind.Object || value.EnumerateObject().Count() > MyDayWidgets.Count)
         {
             return false;
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         return value.EnumerateObject().All(entry =>
-            entry.Name is "tasks" or "habits" or "schedule" or "daily-note" or "capture" or "focus" or "upcoming" or "bookmarks" or "recent"
+            MyDayWidgets.Contains(entry.Name)
             && seen.Add(entry.Name)
             && entry.Value.ValueKind == JsonValueKind.Object
             && entry.Value.EnumerateObject().Count() == 2
@@ -141,6 +152,20 @@ public static class UiSettingsValidation
             && entry.Value.TryGetProperty("height", out var height) && height.ValueKind == JsonValueKind.Number && height.TryGetInt32(out var heightUnits)
             && (heightUnits == 0 || heightUnits is >= 64 and <= 240 && heightUnits % 8 == 0));
     }
+
+    // The two widgets that keep a choice: the saved view's item id and the countdown's title and day.
+    private static bool IsValidWidgetConfig(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Object
+        && value.EnumerateObject().All(entry => entry.Value.ValueKind == JsonValueKind.Object && entry.Name switch
+        {
+            "saved-view" => entry.Value.EnumerateObject().Count() == 1
+                && entry.Value.TryGetProperty("itemId", out var id) && id.ValueKind == JsonValueKind.String && Guid.TryParse(id.GetString(), out _),
+            "countdown" => entry.Value.EnumerateObject().Count() == 2
+                && entry.Value.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String && title.GetString() is { Length: > 0 and <= 80 }
+                && entry.Value.TryGetProperty("date", out var date) && date.ValueKind == JsonValueKind.String
+                && DateOnly.TryParseExact(date.GetString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _),
+            _ => false,
+        });
 
     private static bool IsValidSidebar(JsonElement value) => value.ValueKind switch
     {

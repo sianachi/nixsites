@@ -170,6 +170,10 @@ public enum ViewKind
     /// export or by a published site.
     /// </remarks>
     Custom = 17,
+
+    /// <summary>One card per child, with every property as an editable field.</summary>
+    /// <remarks>Requirement-free, like <see cref="List"/>: with no schema a card is just a title.</remarks>
+    Properties = 18,
 }
 
 /// <summary>
@@ -285,6 +289,9 @@ public static class ViewKinds
 
         // Titles and structure only, so like a list it needs nothing from the schema.
         new ViewKindDescriptor(ViewKind.Outline, "outline", Requirement: null),
+
+        // Like a list: cards of titles and whatever properties the schema has.
+        new ViewKindDescriptor(ViewKind.Properties, "properties", Requirement: null),
 
         // No requirement, like a list: the program decides what it reads.
         new ViewKindDescriptor(ViewKind.Custom, "custom", Requirement: null),

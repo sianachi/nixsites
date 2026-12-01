@@ -20,6 +20,18 @@ public sealed class PetTurnPolicyTests
         Assert.True(PetTurnPolicy.Allows(Request(method, path), Token(PetTurnMode.Read)));
 
     [Theory]
+    [InlineData(PetTurnMode.Read)]
+    [InlineData(PetTurnMode.Write)]
+    public void A_pet_reads_the_web_but_never_changes_the_web_switch(PetTurnMode mode)
+    {
+        var token = Token(mode);
+
+        Assert.True(PetTurnPolicy.Allows(Request("POST", Workspace + "/pets/web/read"), token));
+        Assert.True(PetTurnPolicy.Allows(Request("POST", Workspace + "/pets/web/search"), token));
+        Assert.False(PetTurnPolicy.Allows(Request("PUT", Workspace + "/agent-policy"), token));
+    }
+
+    [Theory]
     [InlineData("PATCH", Item)]
     [InlineData("DELETE", Item)]
     [InlineData("POST", Item + "/move")]
@@ -62,6 +74,23 @@ public sealed class PetTurnPolicyTests
         Assert.False(PetTurnPolicy.Allows(Request("POST", "/api/v1/sites/s/approval/approve/"), token));
         Assert.False(PetTurnPolicy.Allows(Request("POST", "/api/v1/tenant/admins"), token));
         Assert.False(PetTurnPolicy.Allows(Request("POST", Workspace + "/password"), token));
+        Assert.False(PetTurnPolicy.Allows(Request("POST", "/api/v1/me/notifications/11111111-1111-4111-8111-111111111111/snooze"), token));
+    }
+
+    [Theory]
+    [InlineData(PetTurnMode.Read)]
+    [InlineData(PetTurnMode.Write)]
+    [InlineData(PetTurnMode.Admin)]
+    public void Lock_state_is_readable_but_locks_are_never_set_or_opened(PetTurnMode mode)
+    {
+        var token = Token(mode);
+
+        Assert.True(PetTurnPolicy.Allows(Request("GET", Item + "/lock"), token));
+        Assert.False(PetTurnPolicy.Allows(Request("PUT", Item + "/lock"), token));
+        Assert.False(PetTurnPolicy.Allows(Request("POST", Item + "/lock/remove"), token));
+        Assert.False(PetTurnPolicy.Allows(Request("POST", Item + "/unlock"), token));
+        Assert.False(PetTurnPolicy.Allows(Request("DELETE", Item + "/unlock"), token));
+        Assert.False(PetTurnPolicy.Allows(Request("GET", Item + "/protection"), token));
     }
 
     [Fact]

@@ -104,6 +104,11 @@ public static class SearchSql
     /// 8,375 buffers, 29 ms warm, no JIT, below the 10,000-buffer and 40-ms gates.
     /// </para>
     /// <para>
+    /// <b>A pet sees a locked item as a title only.</b> The pet filter drops what sits under a lock
+    /// but keeps the locked item itself, flagged <c>locked</c>, so the pet can say "locked" rather
+    /// than "not there". It can only arrive through the title arm: the body arm still refuses it.
+    /// </para>
+    /// <para>
     /// The title arm alone reaches items with no document body at all, which is most of a freshly
     /// imported workspace. Its rank is a constant rather than a computed one - a title match is
     /// ordered ahead of every body match by <c>title_matched</c> before rank is consulted at all,
@@ -188,7 +193,8 @@ public static class SearchSql
                item.type,
                item.properties ->> 'title' AS title,
                item.parent_id,
-               item.last_modified_at
+               item.last_modified_at,
+               item.id = ANY(@lock_ids) AS locked
         -- Ordered before the per-row visibility probes below, so the probes run on the rows that
         -- reach LIMIT, not on every match. OFFSET 0 keeps the planner from flattening this away.
         FROM (SELECT item_id, title_matched, rank FROM ranked
@@ -206,6 +212,7 @@ public static class SearchSql
                  WHERE lock_edge.tenant_id = @tenant_id
                    AND lock_edge.descendant_id = item.id
                    AND lock_edge.ancestor_id = ANY(@lock_ids)
+                   AND lock_edge.depth > 0
              ))
          ))
          AND {{ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}}

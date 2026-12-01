@@ -167,6 +167,15 @@ public static class NixTables
     /// <summary>One finished pet turn; private to the person, kept 13 months.</summary>
     public const string PetUsage = "pet_usage";
 
+    /// <summary>A skill for pets in a workspace library or a person's own; a personal one is visible only to its owner.</summary>
+    public const string PetSkill = "pet_skill";
+
+    /// <summary>A skill an item enables for the pets answering under it.</summary>
+    public const string ChatSkill = "chat_skill";
+
+    /// <summary>Where a link item points; the target has no foreign key, so a purged target leaves the link unavailable.</summary>
+    public const string ItemLinkTarget = "item_link_target";
+
     /// <summary>Whether a pet's turn for one message is waiting, running, answered, failed, declined or expired; private to the pet's owner.</summary>
     public const string MessagePetTurn = "message_pet_turn";
 
@@ -368,6 +377,9 @@ public static class NixTables
         PetPlanConsent,
         PetPlanDecisionContext,
         PetUsage,
+        PetSkill,
+        ChatSkill,
+        ItemLinkTarget,
         MessagePetTurn,
         MessageAgentInbox,
         MessageTokenPost,
@@ -588,6 +600,9 @@ public static class NixTables
             [PetPlanDecisionContext] = FullDml,
             // Rows are only ever added and read as the person; the retention function deletes them.
             [PetUsage] = ImmutableRegistration,
+            [PetSkill] = FullDml,
+            [ChatSkill] = ReplaceableGrant,
+            [ItemLinkTarget] = ReplaceableGrant,
             [MessagePetTurn] = FullDml,
             [MessageAgentInbox] = FullDml,
             [MessageTokenPost] = FullDml,

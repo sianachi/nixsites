@@ -51,7 +51,8 @@ public sealed record CreateItemAction(AutomationItemReference Parent, string Ite
 }
 
 /// <summary>Sends the rule's owner an in-app (and push) notification.</summary>
-public sealed record NotifyAction(string Title, string Body) : AutomationAction
+/// <param name="OnlyWhenChanged">After a pet run: skip the notification when the run applied no write.</param>
+public sealed record NotifyAction(string Title, string Body, bool OnlyWhenChanged = false) : AutomationAction
 {
     /// <inheritdoc />
     public override string TypeText => "notify";
@@ -63,8 +64,11 @@ public sealed record PetRoutineRename(string From, string To);
 /// <summary>Hands a scheduled job to the rule owner's pet on the task in scope.</summary>
 public sealed record StartPetRunAction(
     string Brief, ImmutableArray<Guid> SourceItemIds, ImmutableArray<string> Abilities, PetRoutineRename? AutoRename,
-    bool? IncludeTargetText = null) : AutomationAction
+    bool? IncludeTargetText = null, ImmutableArray<string> AutoWrites = default, ImmutableArray<string> WebDomains = default) : AutomationAction
 {
+    /// <summary>The unattended writes an owner may allow: upsert records, set properties on children, append to notes.</summary>
+    public static readonly ImmutableArray<string> KnownAutoWrites = ["records.upsert", "properties.set", "note.append"];
+
     /// <summary>The action discriminator used in rules.</summary>
     public const string Type = "start_pet_run";
 
@@ -183,6 +187,11 @@ public static class AutomationActionJson
                 case NotifyAction notify:
                     entry["title"] = notify.Title;
                     entry["body"] = notify.Body;
+                    if (notify.OnlyWhenChanged)
+                    {
+                        entry["onlyWhenChanged"] = true;
+                    }
+
                     break;
                 case StartPetRunAction pet:
                     entry["brief"] = pet.Brief;
@@ -192,6 +201,16 @@ public static class AutomationActionJson
                     {
                         entry["includeTargetText"] = includeText;
                     }
+                    if (!pet.AutoWrites.IsDefaultOrEmpty)
+                    {
+                        entry["autoWrites"] = new JsonArray(pet.AutoWrites.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
+                    }
+
+                    if (!pet.WebDomains.IsDefaultOrEmpty)
+                    {
+                        entry["webDomains"] = new JsonArray(pet.WebDomains.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
+                    }
+
                     if (pet.AutoRename is { } rename)
                     {
                         entry["autoRename"] = new JsonObject { ["from"] = rename.From, ["to"] = rename.To };
@@ -267,7 +286,7 @@ public static class AutomationActionJson
 
     private static NotifyAction? ReadNotify(JsonObject entry, string path, List<AutomationViolation> violations)
     {
-        AutomationJsonRead.RefuseUnknown(entry, path, violations, "type", "title", "body");
+        AutomationJsonRead.RefuseUnknown(entry, path, violations, "type", "title", "body", "onlyWhenChanged");
         var title = AutomationJsonRead.String(entry, "title", path, violations);
         CheckTemplate(title, MaximumNotifyTitle, $"{path}.title", violations);
         var body = AutomationJsonRead.OptionalString(entry, "body", path, violations) ?? string.Empty;
@@ -276,12 +295,19 @@ public static class AutomationActionJson
             violations.Add(new AutomationViolation($"{path}.body", "must be at most 1000 characters"));
         }
 
-        return title is null ? null : new NotifyAction(title, body);
+        var onlyWhenChanged = false;
+        if (entry.TryGetPropertyValue("onlyWhenChanged", out var flag)
+            && !(flag is JsonValue flagValue && flagValue.TryGetValue(out onlyWhenChanged)))
+        {
+            violations.Add(new AutomationViolation($"{path}.onlyWhenChanged", "must be true or false"));
+        }
+
+        return title is null ? null : new NotifyAction(title, body, onlyWhenChanged);
     }
 
     private static StartPetRunAction? ReadStartPetRun(JsonObject entry, string path, List<AutomationViolation> violations)
     {
-        AutomationJsonRead.RefuseUnknown(entry, path, violations, "type", "brief", "sourceItemIds", "abilities", "autoRename", "includeTargetText");
+        AutomationJsonRead.RefuseUnknown(entry, path, violations, "type", "brief", "sourceItemIds", "abilities", "autoRename", "includeTargetText", "autoWrites", "webDomains");
         var brief = AutomationJsonRead.String(entry, "brief", path, violations);
         CheckTemplate(brief, 4000, $"{path}.brief", violations);
         if (brief is not null && (Encoding.UTF8.GetByteCount(brief) > 8000 || brief.Contains('\0', StringComparison.Ordinal)))
@@ -298,6 +324,9 @@ public static class AutomationActionJson
 
         var abilities = ReadRoutineValues(entry, "abilities", path, 32,
             text => text.Length is > 0 and <= 100 && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'), violations);
+
+        var autoWrites = ReadRoutineValues(entry, "autoWrites", path, 3, KnownAutoWriteText, violations);
+        var webDomains = ReadRoutineValues(entry, "webDomains", path, 8, ValidWebDomain, violations);
 
         PetRoutineRename? autoRename = null;
         if (entry.ContainsKey("autoRename"))
@@ -325,7 +354,7 @@ public static class AutomationActionJson
         }
 
         var includeText = ReadOptionalTargetText(entry, path, violations);
-        return brief is null ? null : new StartPetRunAction(brief, sources, abilities, autoRename, includeText);
+        return brief is null ? null : new StartPetRunAction(brief, sources, abilities, autoRename, includeText, autoWrites, webDomains);
     }
 
     private static bool? ReadOptionalTargetText(JsonObject entry, string path, List<AutomationViolation> violations)
@@ -341,6 +370,16 @@ public static class AutomationActionJson
         violations.Add(new AutomationViolation($"{path}.includeTargetText", "must be true or false"));
         return null;
     }
+
+    private static bool KnownAutoWriteText(string text) => StartPetRunAction.KnownAutoWrites.Contains(text);
+
+    // A bare host name (letters, digits, dots, hyphens), lower case, no scheme, port or path; matched exactly or as a parent domain.
+    // "*.domain" is the only way to allow subdomains.
+    private static bool ValidWebDomain(string text) => ValidHost(text.StartsWith("*.", StringComparison.Ordinal) ? text[2..] : text);
+
+    private static bool ValidHost(string text) =>
+        text.Length is >= 3 and <= 253 && text.Contains('.', StringComparison.Ordinal) && !text.StartsWith('.') && !text.EndsWith('.')
+        && text.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '.' or '-');
 
     internal static bool ValidPetTitle(string title) =>
         !string.IsNullOrWhiteSpace(title) && title.Length <= MaximumItemTitle && !title.Any(char.IsControl);

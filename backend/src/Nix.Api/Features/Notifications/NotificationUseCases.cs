@@ -38,6 +38,30 @@ public sealed class MarkNotificationReadHandler(INotificationStore store, INixSe
     }
 }
 
+/// <summary>Snoozes one of the session owner's own notifications until a time within the next year, or brings it back now.</summary>
+public sealed class SnoozeNotificationHandler(INotificationStore store, INixSessionContextAccessor session, TimeProvider clock) : ICommandHandler<SnoozeNotification, NotificationReadResponse>
+{
+    /// <inheritdoc />
+    public async ValueTask<Result<NotificationReadResponse>> HandleAsync(SnoozeNotification command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var context = session.Current ?? throw new InvalidOperationException("A session is required.");
+        var now = clock.GetUtcNow();
+        if (command.Until is { } until && (until <= now || until > now.AddYears(1)))
+        {
+            return Result.Failure<NotificationReadResponse>(new NixError("notifications.invalid_snooze", "Pick a time within the next year."));
+        }
+
+        if (!await store.SnoozeAsync(context.TenantId, context.PrincipalId, command.NotificationId, command.Until, cancellationToken).ConfigureAwait(false))
+        {
+            return Result.Failure<NotificationReadResponse>(new NixError("notifications.not_found", "That notification is unavailable."));
+        }
+
+        var (unread, _) = await store.SummaryAsync(context.TenantId, context.PrincipalId, cancellationToken).ConfigureAwait(false);
+        return Result.Success(new NotificationReadResponse(unread));
+    }
+}
+
 /// <summary>Marks every one of the session owner's unread notifications read.</summary>
 public sealed class MarkAllNotificationsReadHandler(INotificationStore store, INixSessionContextAccessor session) : ICommandHandler<MarkAllNotificationsRead, NotificationReadResponse>
 {
@@ -87,11 +111,21 @@ public sealed class WatchNotificationsHandler(INotificationStore store, INixSess
 
 internal static class NotificationsMapping
 {
+    // The comment trigger keys its notice 'comment:<comment id>'; the web needs the id to reply to the right thread.
+    private const string CommentKeyPrefix = "comment:";
+
     internal static NotificationsPageResponse ToResponse(NotificationPage page) => new(
         [.. page.Items.Select(row => new NotificationDto(row.Id, NotificationKindStorage.ToText(row.Kind),
-            row.Title, row.Body, row.ItemId?.Value, row.WorkspaceId?.Value, row.CreatedAt, row.ReadAt,
+            row.Title, row.Body, row.ItemId?.Value, row.WorkspaceId?.Value,
+            row.SnoozedUntil ?? row.CreatedAt, // a snoozed notification reads as new when it returns
+            row.ReadAt,
             row.ItemId is not null && row.WorkspaceId is not null && row.PetDecision is { } target
                 ? new(target.RunId, target.DecisionId, target.IsQuestion ? "question" : "proposal")
-                : null))],
+                : null,
+            row.Kind == NotificationKind.Comment && row.DedupeKey.StartsWith(CommentKeyPrefix, StringComparison.Ordinal)
+                && Guid.TryParse(row.DedupeKey.AsSpan(CommentKeyPrefix.Length), out var commentId) ? commentId : null,
+            row.Kind == NotificationKind.Reminder && row.ItemId is { } taskId
+                && row.DedupeKey.StartsWith("due:", StringComparison.Ordinal)
+                && page.MarkableTasks is { } markable && markable.Contains(taskId)))],
         page.NextCursor, page.Unread, page.Revision);
 }

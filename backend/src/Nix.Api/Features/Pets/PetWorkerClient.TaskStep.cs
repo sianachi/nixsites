@@ -125,11 +125,15 @@ public sealed partial class PetWorkerClient
                     using var payload = JsonDocument.Parse(entry.Data, new JsonDocumentOptions { AllowDuplicateProperties = false });
                     if (payload.RootElement.ValueKind == JsonValueKind.Object
                         && payload.RootElement.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String
-                        && ParseTaskStep(text.GetString() ?? "", prepared) is { } step)
+                        && TryParseTaskStep(text.GetString() ?? "", prepared) is { } step)
                     {
                         return Result.Success(step);
                     }
 
+                    var output = payload.RootElement.ValueKind == JsonValueKind.Object
+                        && payload.RootElement.TryGetProperty("text", out var raw) && raw.ValueKind == JsonValueKind.String ? raw.GetString() ?? "" : "";
+                    LogRejectedStep(output.Length, JsonErrorPosition(output));
+                    LogRejectedStepOutput(output.Length > 1_500 ? output[..1_500] : output);
                     return Result.Failure<PetTaskStep>(InvalidTaskStep());
                 }
             }
@@ -145,6 +149,52 @@ public sealed partial class PetWorkerClient
         }
 
         return Result.Failure<PetTaskStep>(TaskStepUnavailable());
+    }
+
+    // A model sometimes wraps its one JSON object in a Markdown fence; that is the only leniency, the object itself is still checked strictly.
+    private static PetTaskStep? TryParseTaskStep(string output, PreparedPetTaskStep prepared)
+    {
+        var trimmed = output.Trim();
+        if (trimmed.StartsWith("```", StringComparison.Ordinal) && trimmed.EndsWith("```", StringComparison.Ordinal) && trimmed.IndexOf('\n', StringComparison.Ordinal) is var newline and > 0)
+        {
+            trimmed = trimmed[newline..^3].Trim();
+        }
+
+        try
+        {
+            return ParseTaskStep(trimmed, prepared);
+        }
+        catch (JsonException)
+        {
+            // Stray text before the object (a model echoing tool-call markup): the last {"kind" to the last } must be the whole object.
+            var start = trimmed.LastIndexOf("{\"kind\"", StringComparison.Ordinal);
+            if (start < 0 || trimmed.IndexOf("{\"kind\"", StringComparison.Ordinal) != start)
+            {
+                return null;
+            }
+
+            // Also drop closing markup the model echoes after the object (for example </invoke>) and up to three surplus closing braces.
+            var tail = trimmed[start..];
+            var end = tail.LastIndexOf('}') + 1;
+            if (!ClosingTags().IsMatch(tail[end..]))
+            {
+                return null;
+            }
+
+            for (var surplus = 0; surplus < 4 && end - surplus > 0 && tail[end - surplus - 1] == '}'; surplus++)
+            {
+                try
+                {
+                    return ParseTaskStep(tail[..(end - surplus)], prepared);
+                }
+                catch (JsonException)
+                {
+                    // Try with one closing brace fewer.
+                }
+            }
+
+            return null;
+        }
     }
 
     private static PetTaskStep? ParseTaskStep(string output, PreparedPetTaskStep prepared)
@@ -177,7 +227,7 @@ public sealed partial class PetWorkerClient
             return new PetTaskStep(kind, null, name, arguments.Clone());
         }
 
-        if (kind == "plan" && prepared.AllowsPlans && members == 3
+        if (kind == "plan" && members == 3
             && root.TryGetProperty("summary", out var summaryField) && summaryField.ValueKind == JsonValueKind.String
             && summaryField.GetString() is { Length: >= 1 and <= 1_600 } summary && !string.IsNullOrWhiteSpace(summary)
             && root.TryGetProperty("steps", out var stepsField) && stepsField.ValueKind == JsonValueKind.Array
@@ -195,7 +245,10 @@ public sealed partial class PetWorkerClient
                 }
                 steps.Add(new PetTaskPlanStep(capability, argumentsField.Clone()));
             }
-            return new PetTaskStep("plan", summary, null, null, Steps: steps);
+            // shortcut: outside plan mode (a routine or job) a model that still answers with a plan runs its first step; the next turn plans the rest, upgrade by letting jobs hold plans.
+            return prepared.AllowsPlans
+                ? new PetTaskStep("plan", summary, null, null, Steps: steps)
+                : new PetTaskStep("action", null, steps[0].Capability, steps[0].Arguments);
         }
 
         if (kind == "scope" && !prepared.AllowsPlans && prepared.AllowsScopeRequests && root.TryGetProperty("scope", out var scopeField)
@@ -217,6 +270,22 @@ public sealed partial class PetWorkerClient
         }
 
         return null;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(\s*</[A-Za-z_:-]+>)*\s*$")]
+    private static partial System.Text.RegularExpressions.Regex ClosingTags();
+
+    // Model output can echo page or note text: Information carries its length and where JSON parsing failed, Debug the text.
+    [LoggerMessage(Level = LogLevel.Information, Message = "Rejected task step ({Length} characters, JSON error at {Position})")]
+    private partial void LogRejectedStep(int length, long position);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Rejected task step (model output): {Output}")]
+    private partial void LogRejectedStepOutput(string output);
+
+    private static long JsonErrorPosition(string text)
+    {
+        try { using var _ = JsonDocument.Parse(text); return -1; }
+        catch (JsonException error) { return error.BytePositionInLine ?? -1; }
     }
 
     private static bool IsTaskAbilityName(string? name) =>

@@ -71,7 +71,7 @@ internal static class AutomationEndpoints
         request.Actions is JsonArray actions && actions.OfType<JsonObject>().Any(action =>
             action["type"] is JsonValue field && field.TryGetValue<string>(out var type)
             && type is StartPetRunAction.Type)
-        && await browser.VerifyAsync(context, requireOrigin: true).ConfigureAwait(false) is not null;
+        && (await browser.VerifyAsync(context, requireOrigin: true).ConfigureAwait(false) is not null || browser.IsBearerPerson(context));
 
     private static async Task<Results<NoContent, ProblemHttpResult>> Delete(
         Guid ruleId, HttpContext context, [FromServices] NixDispatcher dispatcher)

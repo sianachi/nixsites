@@ -81,9 +81,9 @@ public sealed class CreateStructuredItemHandler(
             return Result.Failure<Item>(PropertyErrors.InvalidViews("A structured item needs a name and type."));
         }
 
-        if (command.Type == MessageItem.Type)
+        if (command.Type is MessageItem.Type or LinkItem.Type or ChatItem.Type)
         {
-            return Result.Failure<Item>(MessageItem.Reserved);
+            return Result.Failure<Item>(command.Type == LinkItem.Type ? LinkItem.Reserved : command.Type == ChatItem.Type ? ChatItem.Reserved : MessageItem.Reserved);
         }
 
         if (command.Views.IsDefaultOrEmpty)
