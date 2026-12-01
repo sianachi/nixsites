@@ -7,6 +7,7 @@
 import {
   agentRecords,
   exports as exportResource,
+  type ExportPageSetup,
   files,
   operations,
   workspaceQuery,
@@ -193,9 +194,15 @@ export async function completeUploadValue(session: Session, uploadId: string): P
 /** Exports a note to a file item and waits for the new version to publish. */
 export async function exportToFileValue(
   session: Session,
-  input: { itemId: string; format: string; targetItemId?: string | undefined },
+  input: {
+    itemId: string;
+    format: string;
+    targetItemId?: string | undefined;
+    page?: ExportPageSetup | undefined;
+  },
 ): Promise<unknown> {
   const finished = await exportResource.beginAndWait(session.client, {
+    ...input.page,
     itemId: input.itemId,
     format: input.format,
     scope: 'item',

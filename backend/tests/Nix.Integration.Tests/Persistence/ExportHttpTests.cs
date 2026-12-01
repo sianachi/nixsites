@@ -396,17 +396,31 @@ public sealed class ExportHttpTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Export_page_size_is_a4_or_letter_and_anything_else_is_refused()
+    public async Task Export_page_setup_is_validated_and_anything_unknown_is_refused()
     {
         var itemId = await CreateItemAsync("Page size", M0SchemaSeed.Alpha.ItemId);
         var token = await AccessTokenAsync();
-        using var refused = await SendAsync(
+        var refused = new object[]
+        {
+            new { itemId, format = "pdf", scope = "item", idempotencyKey = "export-http-page-a2", pageSize = "a2" },
+            new { itemId, format = "pdf", scope = "item", idempotencyKey = "export-http-page-custom", pageSize = "custom", pageWidthMm = 10, pageHeightMm = 200 },
+            new { itemId, format = "pdf", scope = "item", idempotencyKey = "export-http-page-font", font = "comic" },
+            new { itemId, format = "pdf", scope = "item", idempotencyKey = "export-http-page-size", fontSizePt = 40 },
+            new { itemId, format = "pdf", scope = "item", idempotencyKey = "export-http-page-margin", margins = "custom", marginMm = 500 },
+        };
+        foreach (var body in refused)
+        {
+            using var response = await SendAsync(HttpMethod.Post, "/api/v1/exports", token, body);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("exports.request_invalid", await HttpProblem.CodeAsync(response));
+        }
+
+        using var legal = await SendAsync(
             HttpMethod.Post,
             "/api/v1/exports",
             token,
-            new { itemId, format = "pdf", scope = "item", idempotencyKey = "export-http-page-legal", pageSize = "legal" });
-        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Equal("exports.request_invalid", await HttpProblem.CodeAsync(refused));
+            new { itemId, format = "pdf", scope = "item", idempotencyKey = "export-http-page-legal", pageSize = "legal", orientation = "landscape", margins = "wide", font = "serif", fontSizePt = 12, tableOfContents = true });
+        Assert.Equal(HttpStatusCode.Accepted, legal.StatusCode);
 
         using var letter = await SendAsync(
             HttpMethod.Post,

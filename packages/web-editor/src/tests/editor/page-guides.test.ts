@@ -27,18 +27,20 @@ describe('the exported page', () => {
     // keeps the mirror honest: change the margin there and this names the constant to change
     // here.
     const source = readFileSync(
-      join(repoRoot, 'backend', 'src', 'Nix.Workers', 'Export', 'PdfWriter.cs'),
+      join(repoRoot, 'backend', 'src', 'Nix.Workers', 'Export', 'ExportOptions.cs'),
       'utf8',
     );
     const [left, top, right, bottom] = EXPORT_PAGE.margins;
     expect(new Set([left, top, right, bottom]).size, 'the margin is uniform').toBe(1);
-    expect(source).toContain(`private const double Margin = ${String(left)}.0;`);
-    // A4 is the default page; Letter is an explicit per-export choice.
+    // The guides draw the default page setup; other sizes and margins are per-export choices.
+    expect(source).toContain(`_ => ${String(left)},`);
+    expect(source).toContain(`public string PageSize { get; init; } = "a4";`);
     expect(source).toContain(
-      `pageSize == "letter" ? PdfSharp.PageSize.Letter : PdfSharp.PageSize.A4`,
+      `public double FontSizePt { get; init; } = ${String(EXPORT_PAGE.bodySize)};`,
     );
-    expect(source).toContain(`XFontStyleEx.Regular, ${String(EXPORT_PAGE.bodySize)})`);
-    expect(source).toContain(`var lineHeight = size * ${String(EXPORT_PAGE.lineHeight)};`);
+    expect(source).toContain(
+      `public double LineHeight { get; init; } = ${String(EXPORT_PAGE.lineHeight)};`,
+    );
   });
 });
 

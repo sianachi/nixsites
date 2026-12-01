@@ -2,6 +2,11 @@ import type { Command } from 'commander';
 import { InvalidArgumentError } from 'commander';
 import { runSearch } from './search.ts';
 import { runExport } from './export.ts';
+import {
+  addPageSetupOptions,
+  pageSetupFromFlags,
+  type PageSetupFlags,
+} from './export-page-setup.ts';
 import { runImport } from './import.ts';
 import {
   cancelDocumentImport,
@@ -34,27 +39,34 @@ export function registerSearchTransferCommands(program: Command, act: Act): void
       ),
     );
 
-  program
-    .command('export <itemId>')
-    .description('Create a durable Core export and download its verified result.')
-    .option('--format <format>', 'an active worker format (md aliases markdown)', 'nix')
-    .option('--scope <scope>', 'item | subtree', 'item')
-    .option('-o, --out <file>', 'write the export here instead of stdout')
+  addPageSetupOptions(
+    program
+      .command('export <itemId>')
+      .description('Create a durable Core export and download its verified result.')
+      .option('--format <format>', 'an active worker format (md aliases markdown)', 'nix')
+      .option('--scope <scope>', 'item | subtree', 'item')
+      .option('-o, --out <file>', 'write the export here instead of stdout'),
+  )
     .addHelpText(
       'after',
-      '\nExamples:\n  nixctl export <itemId> --format md --scope subtree -o notes.md\n  nixctl export <itemId> --format nix -o item.nix',
+      '\nExamples:\n  nixctl export <itemId> --format md --scope subtree -o notes.md\n  nixctl export <itemId> --format nix -o item.nix\n  nixctl export <itemId> --format pdf --page-size 6x9 --font serif --mirror-margins --toc -o book.pdf',
     )
     .action(
       (
         itemId: string,
-        options: { format: string; scope: string; out?: string },
+        options: { format: string; scope: string; out?: string } & PageSetupFlags,
         command: Command,
       ) =>
         act(command, (profile, output) =>
           runExport(
             profile,
             itemId,
-            { format: options.format, scope: options.scope, out: options.out },
+            {
+              format: options.format,
+              scope: options.scope,
+              out: options.out,
+              page: pageSetupFromFlags(options),
+            },
             output,
           ),
         ),

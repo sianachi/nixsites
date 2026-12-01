@@ -40,7 +40,7 @@ public sealed class PdfCjkFontTests
     {
         Assert.SkipUnless(CjkFonts.Has("NotoSansSC"), "The PDF fallback fonts are not fetched (scripts/fetch-pdf-fonts.sh).");
         using var output = new MemoryStream();
-        await ExportWriters.WriteAsync("pdf", One(new ExportRecord { Id = "1", Title = "长段落", Blocks = [RenderTree.Paragraph(string.Concat(Enumerable.Repeat("这是一个没有空格的长句子", 30)))] }), output, Limits, "a4", TestContext.Current.CancellationToken);
+        await ExportWriters.WriteAsync("pdf", One(new ExportRecord { Id = "1", Title = "长段落", Blocks = [RenderTree.Paragraph(string.Concat(Enumerable.Repeat("这是一个没有空格的长句子", 30)))] }), output, Limits, new ExportOptions(), TestContext.Current.CancellationToken);
 
         using var document = PdfDocument.Open(output.ToArray());
         var page = document.GetPage(1);
@@ -52,7 +52,7 @@ public sealed class PdfCjkFontTests
     private static async Task<string> TextAsync(ExportRecord record)
     {
         using var output = new MemoryStream();
-        await ExportWriters.WriteAsync("pdf", One(record), output, Limits, "a4", TestContext.Current.CancellationToken);
+        await ExportWriters.WriteAsync("pdf", One(record), output, Limits, new ExportOptions(), TestContext.Current.CancellationToken);
         using var document = PdfDocument.Open(output.ToArray());
         return string.Concat(document.GetPages().SelectMany(page => page.Letters).Select(letter => letter.Value)).Replace(" ", string.Empty, StringComparison.Ordinal);
     }

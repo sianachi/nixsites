@@ -193,7 +193,69 @@ describe('the durable export job', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Page size' }), 'letter');
     await userEvent.click(screen.getByRole('button', { name: /^export/i }));
 
-    expect(request).toHaveBeenCalledWith(expect.objectContaining({ pageSize: 'letter' }));
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ pageSetup: { pageSize: 'letter' } }),
+    );
+  });
+
+  it('groups the page size choices, shows custom sizes only for Custom, and sends the whole setup', async () => {
+    const request = vi
+      .spyOn(archiveRequests, 'requestArchive')
+      .mockResolvedValue({ ok: false, error: 'stop', cancelled: false });
+    open();
+
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Format' }), 'pdf');
+    expect(screen.getByRole('group', { name: 'Standard' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Book' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Width (mm)')).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Page size' }), 'custom');
+    await userEvent.clear(screen.getByLabelText('Width (mm)'));
+    await userEvent.type(screen.getByLabelText('Width (mm)'), '120');
+    await userEvent.clear(screen.getByLabelText('Height (mm)'));
+    await userEvent.type(screen.getByLabelText('Height (mm)'), '180');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Font' }), 'serif');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Table of contents' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Include properties' }));
+    await userEvent.click(screen.getByRole('button', { name: /^export/i }));
+
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pageSetup: {
+          pageSize: 'custom',
+          pageWidthMm: 120,
+          pageHeightMm: 180,
+          font: 'serif',
+          includeProperties: false,
+          tableOfContents: true,
+        },
+      }),
+    );
+  });
+
+  it('refuses a setup Core would refuse and says why', async () => {
+    open();
+
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Format' }), 'pdf');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Page size' }), 'custom');
+    await userEvent.clear(screen.getByLabelText('Width (mm)'));
+    await userEvent.type(screen.getByLabelText('Width (mm)'), '20');
+
+    expect(screen.getByRole('alert')).toHaveTextContent('between 50 and 1500 mm');
+    expect(screen.getByRole('button', { name: /^export/i })).toBeDisabled();
+  });
+
+  it('offers Word the page setup but not the PDF-only choices', async () => {
+    client = fakeClient([
+      { ...pdfFormat, format: 'docx', label: 'Word', extension: 'docx' },
+      archiveFormat,
+    ]);
+    open();
+
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Format' }), 'docx');
+    expect(screen.getByRole('combobox', { name: 'Page size' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Table of contents' })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Page numbers' })).toBeInTheDocument();
   });
 
   it('offers the scope choice only when the item has children', async () => {

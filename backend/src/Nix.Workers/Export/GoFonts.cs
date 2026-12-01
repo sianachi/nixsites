@@ -46,7 +46,7 @@ public static class GoFonts
     /// <summary>Whether Go Regular has a glyph for the rune; the PDF substitutes "?" otherwise, as the Go worker did.</summary>
     public static bool HasGlyph(int rune) => RegularFont.Value.GetGlyph(rune) != 0;
 
-    private static byte[] Read(string name)
+    internal static byte[] Read(string name)
     {
         using var stream = typeof(GoFonts).Assembly.GetManifestResourceStream($"Nix.Workers.Fonts.{name}")
             ?? throw new MissingManifestResourceException($"font {name} is not embedded");

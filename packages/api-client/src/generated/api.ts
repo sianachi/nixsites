@@ -4996,6 +4996,25 @@ export interface components {
       toFile?: null | boolean;
       /** Format: uuid */
       targetItemId?: null | string;
+      /** Format: double */
+      pageWidthMm?: null | number | string;
+      /** Format: double */
+      pageHeightMm?: null | number | string;
+      orientation?: null | string;
+      margins?: null | string;
+      /** Format: double */
+      marginMm?: null | number | string;
+      mirrorMargins?: null | boolean;
+      font?: null | string;
+      /** Format: double */
+      fontSizePt?: null | number | string;
+      /** Format: double */
+      lineHeight?: null | number | string;
+      includeTitle?: null | boolean;
+      includeProperties?: null | boolean;
+      pageNumbers?: null | boolean;
+      tableOfContents?: null | boolean;
+      startEachItemOnNewPage?: null | boolean;
     };
     BeginFileUploadRequest: {
       /** Format: uuid */

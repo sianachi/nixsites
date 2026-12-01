@@ -105,7 +105,7 @@ public static class MarkdownRenderer
                             return prefix + "| " + string.Join(" | ", parts) + " |";
                         }
                         output.Append(Line(rows[0].Cells)).Append('\n');
-                        output.Append(prefix).Append('|').Append(string.Concat(Enumerable.Repeat(" --- |", width)));
+                        output.Append(prefix).Append('|').Append(string.Concat(Enumerable.Range(0, width).Select(column => rows[0].AlignOf(column) switch { "center" => " :---: |", "right" => " ---: |", _ => " --- |" })));
                         foreach (var row in rows.Skip(1))
                         {
                             output.Append('\n').Append(Line(row.Cells));
@@ -137,6 +137,14 @@ public static class MarkdownRenderer
         return string.Join('\n', lines);
     }
 
+    private static readonly (string Style, string Open, string Close)[] InlineMarks =
+    [
+        ("underline", "<u>", "</u>"),
+        ("superscript", "<sup>", "</sup>"),
+        ("subscript", "<sub>", "</sub>"),
+        ("highlight", "==", "=="),
+    ];
+
     public static string Inline(IList<Run> runs)
     {
         ArgumentNullException.ThrowIfNull(runs);
@@ -164,6 +172,14 @@ public static class MarkdownRenderer
             if (run.Has("bold"))
             {
                 text = "**" + text + "**";
+            }
+            // Inline HTML and ==marks== are what GitHub-flavoured and Obsidian-style readers show for these.
+            foreach (var (style, open, close) in InlineMarks)
+            {
+                if (run.Has(style))
+                {
+                    text = open + text + close;
+                }
             }
             if (!string.IsNullOrEmpty(run.Href))
             {

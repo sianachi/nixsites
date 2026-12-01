@@ -23,11 +23,13 @@ Paths are Core's paths. A deployed Nix forwards `/api/*` and `POST /public/v1/au
 - [Files](#files)
 - [Forms](#forms)
 - [Graph](#graph)
+- [GroupChats](#groupchats)
 - [Habits](#habits)
 - [Health](#health)
 - [Imports](#imports)
 - [Item locks](#item-locks)
 - [Items](#items)
+- [Links](#links)
 - [LocalSecurity](#localsecurity)
 - [Me](#me)
 - [Messages](#messages)
@@ -49,6 +51,7 @@ Paths are Core's paths. A deployed Nix forwards `/api/*` and `POST /public/v1/au
 - [Roles](#roles)
 - [Search](#search)
 - [Sites](#sites)
+- [Skills](#skills)
 - [Structure](#structure)
 - [Sync](#sync)
 - [Template imports](#template-imports)
@@ -587,7 +590,7 @@ Operation id: `GetWorkspaceFreeSlots`.
 
 **Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
 
-Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00) in the caller's own time zone from their preferences (UTC when unset). Built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriesTruncated' says when busy time may be missing. Only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. Slots start no earlier than the next half hour and are given as RFC 9557 timestamps, the form items store.
+Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00), leaving out the daily 'breaks' (up to 5 comma-separated HH:mm-HH:mm windows, such as lunch '12:30-13:15'), in the caller's own time zone from their preferences (UTC when unset). Built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriesTruncated' says when busy time may be missing. Only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. Slots start no earlier than the next half hour and are given as RFC 9557 timestamps, the form items store.
 
 Parameters:
 
@@ -597,6 +600,7 @@ Parameters:
 - `durationMinutes` in query (optional, integer | string)
 - `dayStart` in query (optional, string)
 - `dayEnd` in query (optional, string)
+- `breaks` in query (optional, string)
 
 Responses: `200`, `400`, `404`.
 
@@ -1447,6 +1451,28 @@ Parameters:
 
 Responses: `200`, `403`, `404`, `410`, `503`.
 
+### GET /api/v1/items/{itemId}/file/text
+
+<a id="getfiletext"></a>
+
+Read the text of a file's shown version
+
+Operation id: `GetFileText`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Text, CSV, Markdown, JSON, PDF and DOCX files only, with exactly the download's permission, lock and withheld checks. Returns at most 14,000 characters (truncated=true when cut). 415 files.text_unsupported for any other type or a PDF with no text layer, 413 files.text_too_large above the read limit, 404 as for a download.
+
+Parameters:
+
+- `itemId` in path (required, string (uuid))
+
+Responses: `200`, `404`, `413`, `415`, `503`.
+
 ### GET /api/v1/items/{itemId}/file/thumbnail
 
 <a id="authorizefilethumbnail"></a>
@@ -1611,6 +1637,56 @@ Parameters:
 - `workspaceId` in path (required, string (uuid))
 
 Responses: `200`, `404`.
+
+## GroupChats
+
+<a id="groupchats"></a>
+
+### PUT /api/v1/items/{itemId}/group-chat
+
+<a id="updategroupchat"></a>
+
+Rename a group chat or change its pets (the app only)
+
+Operation id: `UpdateGroupChat`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Parameters:
+
+- `itemId` in path (required, string (uuid))
+
+Request body: `UpdateGroupChatRequest`.
+
+Responses: `200`, `403`, `404`, `422`.
+
+### POST /api/v1/workspaces/{workspaceId}/group-chats
+
+<a id="creategroupchat"></a>
+
+Create a group chat item: one item whose children are the chat's messages, with 1 to 5 of the caller's own pets as participants
+
+Operation id: `CreateGroupChat`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Anyone who can read the item reads the chat and its participants.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Request body: `CreateGroupChatRequest`.
+
+Responses: `201`, `403`, `404`, `409`, `422`.
 
 ## Habits
 
@@ -2424,6 +2500,54 @@ Parameters:
 
 Responses: `200`, `404`.
 
+## Links
+
+<a id="links"></a>
+
+### GET /api/v1/items/{itemId}/link
+
+<a id="resolvelink"></a>
+
+Where a link leads, for this viewer
+
+Operation id: `ResolveLink`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+State 'available' names the target; 'unavailable' (the target is missing, in the trash, locked, withheld or in a workspace the caller cannot read) names nothing about it.
+
+Parameters:
+
+- `itemId` in path (required, string (uuid))
+
+Responses: `200`, `404`.
+
+### POST /api/v1/workspaces/{workspaceId}/links
+
+<a id="createlink"></a>
+
+Create a link item that points at one other item, in this workspace or another you can read
+
+Operation id: `CreateLink`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Request body: `CreateLinkRequest`.
+
+Responses: `201`, `404`, `409`, `422`.
+
 ## LocalSecurity
 
 <a id="localsecurity"></a>
@@ -2725,7 +2849,7 @@ Operation id: `PostMessage`.
 
 **Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
 
-'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.
+'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.
 
 Parameters:
 
@@ -2932,6 +3056,26 @@ Operation id: `MarkNotificationRead`.
 Parameters:
 
 - `notificationId` in path (required, string (uuid))
+
+Responses: `200`.
+
+### POST /api/v1/me/notifications/{notificationId}/snooze
+
+<a id="snoozenotification"></a>
+
+Operation id: `SnoozeNotification`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Parameters:
+
+- `notificationId` in path (required, string (uuid))
+
+Request body: `SnoozeNotificationRequest`.
 
 Responses: `200`.
 
@@ -4257,6 +4401,54 @@ Parameters:
 
 Responses: `200`, `422`.
 
+### POST /api/v1/workspaces/{workspaceId}/pets/web/read
+
+<a id="petwebread"></a>
+
+Read a public web page as text for a pet
+
+Operation id: `PetWebRead`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Returns the page text (about 8,000 characters) and its links, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Request body: `PetWebReadRequest`.
+
+Responses: `200`.
+
+### POST /api/v1/workspaces/{workspaceId}/pets/web/search
+
+<a id="petwebsearch"></a>
+
+Search the web for a pet
+
+Operation id: `PetWebSearch`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Returns result links only, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Request body: `PetWebSearchRequest`.
+
+Responses: `200`.
+
 ## PublicLinks
 
 <a id="publiclinks"></a>
@@ -5456,6 +5648,255 @@ Parameters:
 - `workspaceId` in path (required, string (uuid))
 
 Responses: `200`, `404`.
+
+## Skills
+
+<a id="skills"></a>
+
+### GET /api/v1/items/{itemId}/skills
+
+<a id="listitemskills"></a>
+
+The skills enabled on an item that the caller's pets may use: workspace skills, and the caller's own personal skills
+
+Operation id: `ListItemSkills`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Parameters:
+
+- `itemId` in path (required, string (uuid))
+
+Responses: `200`.
+
+### PUT /api/v1/items/{itemId}/skills
+
+<a id="setitemskills"></a>
+
+Replace the skills the caller enables on an item; other people's personal skills stay as they are
+
+Operation id: `SetItemSkills`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Parameters:
+
+- `itemId` in path (required, string (uuid))
+
+Request body: `ItemSkillsRequest`.
+
+Responses: `200`.
+
+### GET /api/v1/me/skills
+
+<a id="listmyskills"></a>
+
+Operation id: `ListMySkills`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Responses: `200`.
+
+### POST /api/v1/me/skills
+
+<a id="createmyskill"></a>
+
+Operation id: `CreateMySkill`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Request body: `SkillRequest`.
+
+Responses: `200`.
+
+### GET /api/v1/me/skills/{id}
+
+<a id="getmyskill"></a>
+
+Operation id: `GetMySkill`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Parameters:
+
+- `id` in path (required, string (uuid))
+
+Responses: `200`.
+
+### PUT /api/v1/me/skills/{id}
+
+<a id="updatemyskill"></a>
+
+Operation id: `UpdateMySkill`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Parameters:
+
+- `id` in path (required, string (uuid))
+
+Request body: `SkillRequest`.
+
+Responses: `200`.
+
+### DELETE /api/v1/me/skills/{id}
+
+<a id="deletemyskill"></a>
+
+Operation id: `DeleteMySkill`.
+
+**Can.** Delete or revoke what the summary names.
+
+**Cannot.** Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Parameters:
+
+- `id` in path (required, string (uuid))
+
+Responses: `204`.
+
+### GET /api/v1/workspaces/{workspaceId}/skills
+
+<a id="listworkspaceskills"></a>
+
+Operation id: `ListWorkspaceSkills`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Responses: `200`.
+
+### POST /api/v1/workspaces/{workspaceId}/skills
+
+<a id="createworkspaceskill"></a>
+
+Operation id: `CreateWorkspaceSkill`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Request body: `SkillRequest`.
+
+Responses: `200`.
+
+### POST /api/v1/workspaces/{workspaceId}/skills/copy
+
+<a id="copyskilltoworkspace"></a>
+
+Operation id: `CopySkillToWorkspace`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Request body: `CopySkillRequest`.
+
+Responses: `200`.
+
+### GET /api/v1/workspaces/{workspaceId}/skills/{id}
+
+<a id="getworkspaceskill"></a>
+
+Operation id: `GetWorkspaceSkill`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+- `id` in path (required, string (uuid))
+
+Responses: `200`.
+
+### PUT /api/v1/workspaces/{workspaceId}/skills/{id}
+
+<a id="updateworkspaceskill"></a>
+
+Operation id: `UpdateWorkspaceSkill`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+- `id` in path (required, string (uuid))
+
+Request body: `SkillRequest`.
+
+Responses: `200`.
+
+### DELETE /api/v1/workspaces/{workspaceId}/skills/{id}
+
+<a id="deleteworkspaceskill"></a>
+
+Operation id: `DeleteWorkspaceSkill`.
+
+**Can.** Delete or revoke what the summary names.
+
+**Cannot.** Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.
+
+**Token.** Requires a personal access token with the admin scope, or an interactive session. Admin covers sharing, membership, automations, sites, and moving an item.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+- `id` in path (required, string (uuid))
+
+Responses: `204`.
 
 ## Structure
 

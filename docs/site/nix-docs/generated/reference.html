@@ -24,7 +24,7 @@
 <p>Generated from <code>backend/openapi/nix-api.json</code>. Summaries and descriptions are the server's text. Can and Cannot say what each route changes. No route in this document replaces a note, canvas, or spreadsheet body.</p>
 <p>The guide to tokens, the first request, identifiers, resources, pagination, errors, rate limits, and versioning is <a href="../markdown/api/index.md">the API guide</a>.</p>
 <label>Filter <input id="filter" type="search" placeholder="Path, summary, or operation id"></label>
-<nav><a href="#accesstokens">AccessTokens</a><a href="#admin">Admin</a><a href="#attachments">Attachments</a><a href="#automations">Automations</a><a href="#bookmarks">Bookmarks</a><a href="#calendar">Calendar</a><a href="#calendarsync">CalendarSync</a><a href="#canvas">Canvas</a><a href="#charts">Charts</a><a href="#comments">Comments</a><a href="#conversations">Conversations</a><a href="#exports">Exports</a><a href="#files">Files</a><a href="#forms">Forms</a><a href="#graph">Graph</a><a href="#habits">Habits</a><a href="#health">Health</a><a href="#imports">Imports</a><a href="#item-locks">Item locks</a><a href="#items">Items</a><a href="#localsecurity">LocalSecurity</a><a href="#me">Me</a><a href="#messages">Messages</a><a href="#nativesync">NativeSync</a><a href="#notifications">Notifications</a><a href="#oauth">OAuth</a><a href="#operations">Operations</a><a href="#people">People</a><a href="#pet-connections">Pet Connections</a><a href="#pet-peers">Pet peers</a><a href="#pet-plans">Pet Plans</a><a href="#pet-runs">Pet Runs</a><a href="#pets">Pets</a><a href="#publiclinks">PublicLinks</a><a href="#query">Query</a><a href="#records">Records</a><a href="#recurrence">Recurrence</a><a href="#references">References</a><a href="#roles">Roles</a><a href="#search">Search</a><a href="#sites">Sites</a><a href="#structure">Structure</a><a href="#sync">Sync</a><a href="#template-imports">Template imports</a><a href="#templates">Templates</a><a href="#workspace-passwords">Workspace passwords</a><a href="#workspaces">Workspaces</a></nav>
+<nav><a href="#accesstokens">AccessTokens</a><a href="#admin">Admin</a><a href="#attachments">Attachments</a><a href="#automations">Automations</a><a href="#bookmarks">Bookmarks</a><a href="#calendar">Calendar</a><a href="#calendarsync">CalendarSync</a><a href="#canvas">Canvas</a><a href="#charts">Charts</a><a href="#comments">Comments</a><a href="#conversations">Conversations</a><a href="#exports">Exports</a><a href="#files">Files</a><a href="#forms">Forms</a><a href="#graph">Graph</a><a href="#groupchats">GroupChats</a><a href="#habits">Habits</a><a href="#health">Health</a><a href="#imports">Imports</a><a href="#item-locks">Item locks</a><a href="#items">Items</a><a href="#links">Links</a><a href="#localsecurity">LocalSecurity</a><a href="#me">Me</a><a href="#messages">Messages</a><a href="#nativesync">NativeSync</a><a href="#notifications">Notifications</a><a href="#oauth">OAuth</a><a href="#operations">Operations</a><a href="#people">People</a><a href="#pet-connections">Pet Connections</a><a href="#pet-peers">Pet peers</a><a href="#pet-plans">Pet Plans</a><a href="#pet-runs">Pet Runs</a><a href="#pets">Pets</a><a href="#publiclinks">PublicLinks</a><a href="#query">Query</a><a href="#records">Records</a><a href="#recurrence">Recurrence</a><a href="#references">References</a><a href="#roles">Roles</a><a href="#search">Search</a><a href="#sites">Sites</a><a href="#skills">Skills</a><a href="#structure">Structure</a><a href="#sync">Sync</a><a href="#template-imports">Template imports</a><a href="#templates">Templates</a><a href="#workspace-passwords">Workspace passwords</a><a href="#workspaces">Workspaces</a></nav>
 </header>
 <main>
 <section id="accesstokens"><h2>AccessTokens</h2><article id="listaccesstokens" data-search="get /api/v1/me/tokens listaccesstokens the caller's personal access tokens returns every token the calling principal has issued, newest first, revoked and expired ones included: the list is an audit of what has been able to act as this principal, and an audit that forgets is not one. the secret is never here - it was shown once, at creation, and only its hash is stored. accesstokens">
@@ -315,15 +315,15 @@
 
 <p>Responses: <code>204</code>, <code>404</code>.</p>
 </article>
-<article id="getworkspacefreeslots" data-search="get /api/v1/workspaces/{workspaceid}/calendar/free-slots getworkspacefreeslots the earliest free working time in a workspace's calendar returns up to 20 free slots of 'durationminutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-mm-dd, required, at most 60 days), on monday to friday between 'daystart' and 'dayend' (hh:mm, default 09:00 and 17:00) in the caller's own time zone from their preferences (utc when unset). built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriestruncated' says when busy time may be missing. only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. slots start no earlier than the next half hour and are given as rfc 9557 timestamps, the form items store. calendar">
+<article id="getworkspacefreeslots" data-search="get /api/v1/workspaces/{workspaceid}/calendar/free-slots getworkspacefreeslots the earliest free working time in a workspace's calendar returns up to 20 free slots of 'durationminutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-mm-dd, required, at most 60 days), on monday to friday between 'daystart' and 'dayend' (hh:mm, default 09:00 and 17:00), leaving out the daily 'breaks' (up to 5 comma-separated hh:mm-hh:mm windows, such as lunch '12:30-13:15'), in the caller's own time zone from their preferences (utc when unset). built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriestruncated' says when busy time may be missing. only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. slots start no earlier than the next half hour and are given as rfc 9557 timestamps, the form items store. calendar">
 <h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/calendar/free-slots</code></h3>
 <p>The earliest free working time in a workspace's calendar</p>
 <p class="id">Operation id: <code>GetWorkspaceFreeSlots</code></p>
 <p><strong>Can.</strong> Read calendar events or calendar-sync state in the window or list the summary names.</p>
 <p><strong>Cannot.</strong> Create an event, change a link, or edit a body. Synced events are ordinary items in the linked container.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00) in the caller's own time zone from their preferences (UTC when unset). Built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriesTruncated' says when busy time may be missing. Only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. Slots start no earlier than the next half hour and are given as RFC 9557 timestamps, the form items store.</p>
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>from</code> in query (optional, string)</li><li><code>to</code> in query (optional, string)</li><li><code>durationMinutes</code> in query (optional, integer | string)</li><li><code>dayStart</code> in query (optional, string)</li><li><code>dayEnd</code> in query (optional, string)</li></ul>
+<p>Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00), leaving out the daily 'breaks' (up to 5 comma-separated HH:mm-HH:mm windows, such as lunch '12:30-13:15'), in the caller's own time zone from their preferences (UTC when unset). Built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriesTruncated' says when busy time may be missing. Only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. Slots start no earlier than the next half hour and are given as RFC 9557 timestamps, the form items store.</p>
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>from</code> in query (optional, string)</li><li><code>to</code> in query (optional, string)</li><li><code>durationMinutes</code> in query (optional, integer | string)</li><li><code>dayStart</code> in query (optional, string)</li><li><code>dayEnd</code> in query (optional, string)</li><li><code>breaks</code> in query (optional, string)</li></ul>
 
 <p>Responses: <code>200</code>, <code>400</code>, <code>404</code>.</p>
 </article></section>
@@ -843,6 +843,18 @@
 
 <p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>410</code>, <code>503</code>.</p>
 </article>
+<article id="getfiletext" data-search="get /api/v1/items/{itemid}/file/text getfiletext read the text of a file's shown version text, csv, markdown, json, pdf and docx files only, with exactly the download's permission, lock and withheld checks. returns at most 14,000 characters (truncated=true when cut). 415 files.text_unsupported for any other type or a pdf with no text layer, 413 files.text_too_large above the read limit, 404 as for a download. files">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/file/text</code></h3>
+<p>Read the text of a file's shown version</p>
+<p class="id">Operation id: <code>GetFileText</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>Text, CSV, Markdown, JSON, PDF and DOCX files only, with exactly the download's permission, lock and withheld checks. Returns at most 14,000 characters (truncated=true when cut). 415 files.text_unsupported for any other type or a PDF with no text layer, 413 files.text_too_large above the read limit, 404 as for a download.</p>
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>, <code>404</code>, <code>413</code>, <code>415</code>, <code>503</code>.</p>
+</article>
 <article id="authorizefilethumbnail" data-search="get /api/v1/items/{itemid}/file/thumbnail authorizefilethumbnail   files">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/file/thumbnail</code></h3>
 <p></p>
@@ -938,6 +950,30 @@
 <ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
+</article></section>
+<section id="groupchats"><h2>GroupChats</h2><article id="updategroupchat" data-search="put /api/v1/items/{itemid}/group-chat updategroupchat rename a group chat or change its pets (the app only)  groupchats">
+<h3><span class="verb">PUT</span> <code>/api/v1/items/{itemId}/group-chat</code></h3>
+<p>Rename a group chat or change its pets (the app only)</p>
+<p class="id">Operation id: <code>UpdateGroupChat</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>UpdateGroupChatRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>422</code>.</p>
+</article>
+<article id="creategroupchat" data-search="post /api/v1/workspaces/{workspaceid}/group-chats creategroupchat create a group chat item: one item whose children are the chat's messages, with 1 to 5 of the caller's own pets as participants the app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). anyone who can read the item reads the chat and its participants. groupchats">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/group-chats</code></h3>
+<p>Create a group chat item: one item whose children are the chat's messages, with 1 to 5 of the caller's own pets as participants</p>
+<p class="id">Operation id: <code>CreateGroupChat</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+<p>The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Anyone who can read the item reads the chat and its participants.</p>
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>CreateGroupChatRequest</code>.</p>
+<p>Responses: <code>201</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
 </article></section>
 <section id="habits"><h2>Habits</h2><article id="gethabittracker" data-search="get /api/v1/items/{itemid}/habit gethabittracker   habits">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/habit</code></h3>
@@ -1383,6 +1419,30 @@
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
 </article></section>
+<section id="links"><h2>Links</h2><article id="resolvelink" data-search="get /api/v1/items/{itemid}/link resolvelink where a link leads, for this viewer state 'available' names the target; 'unavailable' (the target is missing, in the trash, locked, withheld or in a workspace the caller cannot read) names nothing about it. links">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/link</code></h3>
+<p>Where a link leads, for this viewer</p>
+<p class="id">Operation id: <code>ResolveLink</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>State 'available' names the target; 'unavailable' (the target is missing, in the trash, locked, withheld or in a workspace the caller cannot read) names nothing about it.</p>
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>, <code>404</code>.</p>
+</article>
+<article id="createlink" data-search="post /api/v1/workspaces/{workspaceid}/links createlink create a link item that points at one other item, in this workspace or another you can read  links">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/links</code></h3>
+<p>Create a link item that points at one other item, in this workspace or another you can read</p>
+<p class="id">Operation id: <code>CreateLink</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>CreateLinkRequest</code>.</p>
+<p>Responses: <code>201</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
+</article></section>
 <section id="localsecurity"><h2>LocalSecurity</h2><article id="getlocalsecurity" data-search="get /api/v1/me/security getlocalsecurity the caller's own sign-in methods  localsecurity">
 <h3><span class="verb">GET</span> <code>/api/v1/me/security</code></h3>
 <p>The caller's own sign-in methods</p>
@@ -1563,14 +1623,14 @@
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
 </article>
-<article id="postmessage" data-search="post /api/v1/items/{itemid}/messages postmessage post a message under an item, or a reply under a message 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. a token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). the response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. an agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. a token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app. messages">
+<article id="postmessage" data-search="post /api/v1/items/{itemid}/messages postmessage post a message under an item, or a reply under a message 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. a token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). the response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2n+1 turns. an agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. a token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app. messages">
 <h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/messages</code></h3>
 <p>Post a message under an item, or a reply under a message</p>
 <p class="id">Operation id: <code>PostMessage</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
 <p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-<p>'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.</p>
+<p>'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>PostMessageRequest</code>.</p>
 <p>Responses: <code>201</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>429</code>.</p>
@@ -1693,6 +1753,18 @@
 
 <ul><li><code>notificationId</code> in path (required, string (uuid))</li></ul>
 
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="snoozenotification" data-search="post /api/v1/me/notifications/{notificationid}/snooze snoozenotification   notifications">
+<h3><span class="verb">POST</span> <code>/api/v1/me/notifications/{notificationId}/snooze</code></h3>
+<p></p>
+<p class="id">Operation id: <code>SnoozeNotification</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>notificationId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>SnoozeNotificationRequest</code>.</p>
 <p>Responses: <code>200</code>.</p>
 </article>
 <article id="getpreferences" data-search="get /api/v1/me/preferences getpreferences   notifications">
@@ -2462,6 +2534,30 @@
 <ul><li><code>month</code> in query (optional, string)</li></ul>
 
 <p>Responses: <code>200</code>, <code>422</code>.</p>
+</article>
+<article id="petwebread" data-search="post /api/v1/workspaces/{workspaceid}/pets/web/read petwebread read a public web page as text for a pet returns the page text (about 8,000 characters) and its links, marked as untrusted. needs the workspace switch on, or ask with a person's approval. pets">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pets/web/read</code></h3>
+<p>Read a public web page as text for a pet</p>
+<p class="id">Operation id: <code>PetWebRead</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+<p>Returns the page text (about 8,000 characters) and its links, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.</p>
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>PetWebReadRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="petwebsearch" data-search="post /api/v1/workspaces/{workspaceid}/pets/web/search petwebsearch search the web for a pet returns result links only, marked as untrusted. needs the workspace switch on, or ask with a person's approval. pets">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pets/web/search</code></h3>
+<p>Search the web for a pet</p>
+<p class="id">Operation id: <code>PetWebSearch</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+<p>Returns result links only, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.</p>
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>PetWebSearchRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
 </article></section>
 <section id="publiclinks"><h2>PublicLinks</h2><article id="getpubliclink" data-search="get /api/v1/items/{itemid}/public-link getpubliclink   publiclinks">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/public-link</code></h3>
@@ -3110,6 +3206,162 @@
 <ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
+</article></section>
+<section id="skills"><h2>Skills</h2><article id="listitemskills" data-search="get /api/v1/items/{itemid}/skills listitemskills the skills enabled on an item that the caller's pets may use: workspace skills, and the caller's own personal skills  skills">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/skills</code></h3>
+<p>The skills enabled on an item that the caller's pets may use: workspace skills, and the caller's own personal skills</p>
+<p class="id">Operation id: <code>ListItemSkills</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="setitemskills" data-search="put /api/v1/items/{itemid}/skills setitemskills replace the skills the caller enables on an item; other people's personal skills stay as they are  skills">
+<h3><span class="verb">PUT</span> <code>/api/v1/items/{itemId}/skills</code></h3>
+<p>Replace the skills the caller enables on an item; other people's personal skills stay as they are</p>
+<p class="id">Operation id: <code>SetItemSkills</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>ItemSkillsRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="listmyskills" data-search="get /api/v1/me/skills listmyskills   skills">
+<h3><span class="verb">GET</span> <code>/api/v1/me/skills</code></h3>
+<p></p>
+<p class="id">Operation id: <code>ListMySkills</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="createmyskill" data-search="post /api/v1/me/skills createmyskill   skills">
+<h3><span class="verb">POST</span> <code>/api/v1/me/skills</code></h3>
+<p></p>
+<p class="id">Operation id: <code>CreateMySkill</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+
+<p>Request body: <code>SkillRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="getmyskill" data-search="get /api/v1/me/skills/{id} getmyskill   skills">
+<h3><span class="verb">GET</span> <code>/api/v1/me/skills/{id}</code></h3>
+<p></p>
+<p class="id">Operation id: <code>GetMySkill</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>id</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="updatemyskill" data-search="put /api/v1/me/skills/{id} updatemyskill   skills">
+<h3><span class="verb">PUT</span> <code>/api/v1/me/skills/{id}</code></h3>
+<p></p>
+<p class="id">Operation id: <code>UpdateMySkill</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>id</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>SkillRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="deletemyskill" data-search="delete /api/v1/me/skills/{id} deletemyskill   skills">
+<h3><span class="verb">DELETE</span> <code>/api/v1/me/skills/{id}</code></h3>
+<p></p>
+<p class="id">Operation id: <code>DeleteMySkill</code></p>
+<p><strong>Can.</strong> Delete or revoke what the summary names.</p>
+<p><strong>Cannot.</strong> Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>id</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>204</code>.</p>
+</article>
+<article id="listworkspaceskills" data-search="get /api/v1/workspaces/{workspaceid}/skills listworkspaceskills   skills">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/skills</code></h3>
+<p></p>
+<p class="id">Operation id: <code>ListWorkspaceSkills</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="createworkspaceskill" data-search="post /api/v1/workspaces/{workspaceid}/skills createworkspaceskill   skills">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/skills</code></h3>
+<p></p>
+<p class="id">Operation id: <code>CreateWorkspaceSkill</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>SkillRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="copyskilltoworkspace" data-search="post /api/v1/workspaces/{workspaceid}/skills/copy copyskilltoworkspace   skills">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/skills/copy</code></h3>
+<p></p>
+<p class="id">Operation id: <code>CopySkillToWorkspace</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>CopySkillRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="getworkspaceskill" data-search="get /api/v1/workspaces/{workspaceid}/skills/{id} getworkspaceskill   skills">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/skills/{id}</code></h3>
+<p></p>
+<p class="id">Operation id: <code>GetWorkspaceSkill</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>id</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="updateworkspaceskill" data-search="put /api/v1/workspaces/{workspaceid}/skills/{id} updateworkspaceskill   skills">
+<h3><span class="verb">PUT</span> <code>/api/v1/workspaces/{workspaceId}/skills/{id}</code></h3>
+<p></p>
+<p class="id">Operation id: <code>UpdateWorkspaceSkill</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>id</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>SkillRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="deleteworkspaceskill" data-search="delete /api/v1/workspaces/{workspaceid}/skills/{id} deleteworkspaceskill   skills">
+<h3><span class="verb">DELETE</span> <code>/api/v1/workspaces/{workspaceId}/skills/{id}</code></h3>
+<p></p>
+<p class="id">Operation id: <code>DeleteWorkspaceSkill</code></p>
+<p><strong>Can.</strong> Delete or revoke what the summary names.</p>
+<p><strong>Cannot.</strong> Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.</p>
+<p><strong>Token.</strong> Requires a personal access token with the admin scope, or an interactive session. Admin covers sharing, membership, automations, sites, and moving an item.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>id</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>204</code>.</p>
 </article></section>
 <section id="structure"><h2>Structure</h2><article id="setitemproperties" data-search="patch /api/v1/items/{itemid}/properties setitemproperties write property values onto an item merges the supplied properties into the item's bag: a member set to null clears that property, and anything not mentioned is left alone. this is what a board drag and a calendar drag both perform - the change is to the item, so it is visible in every view. fails with 'properties.invalid' when a value does not fit the schema in force. structure">
 <h3><span class="verb">PATCH</span> <code>/api/v1/items/{itemId}/properties</code></h3>

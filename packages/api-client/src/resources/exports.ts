@@ -15,15 +15,38 @@ import {
 } from '../schemas/exports.js';
 import { noContentSchema } from '../schemas/index.js';
 
-export interface BeginExportInput {
+/** How a PDF or DOCX is set up; whatever is left out keeps the server's default. */
+export interface ExportPageSetup {
+  /** a3, a4, a5, a6, b4, b5, letter, legal, tabloid, executive, statement, 5x8, 5.25x8, 5.5x8.5, 6x9, 7x10, 8.5x11 or custom. Default a4. */
+  readonly pageSize?: string;
+  /** With `pageSize: 'custom'`, 50 to 1500. */
+  readonly pageWidthMm?: number;
+  readonly pageHeightMm?: number;
+  readonly orientation?: 'portrait' | 'landscape';
+  readonly margins?: 'narrow' | 'normal' | 'wide' | 'custom';
+  /** With `margins: 'custom'`, 5 to 100. */
+  readonly marginMm?: number;
+  /** A wider inner margin on facing pages, for binding. */
+  readonly mirrorMargins?: boolean;
+  readonly font?: 'sans' | 'serif' | 'mono';
+  /** 8 to 16. */
+  readonly fontSizePt?: number;
+  /** 1.0 to 2.0. */
+  readonly lineHeight?: number;
+  readonly includeTitle?: boolean;
+  readonly includeProperties?: boolean;
+  readonly pageNumbers?: boolean;
+  readonly tableOfContents?: boolean;
+  readonly startEachItemOnNewPage?: boolean;
+}
+
+export interface BeginExportInput extends ExportPageSetup {
   readonly itemId: string;
   readonly format: string;
   readonly scope: 'item' | 'subtree';
   readonly idempotencyKey: string;
   /** Adds each note's comment threads to the export (Markdown, PDF, DOCX and .nix). */
   readonly includeComments?: boolean;
-  /** Paper size for PDF exports; the server defaults to A4. */
-  readonly pageSize?: 'a4' | 'letter';
   /** Save the result as a new version of a file item instead of a download. */
   readonly toFile?: boolean;
   /** With `toFile`, the existing file item that receives the version. */

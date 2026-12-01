@@ -34,6 +34,10 @@ Clients branch on `code` in the problem body. The codes named inside operation d
 
 - PUT /api/v1/items/{itemId}/settings
 
+### `group_chats.interactive_only`
+
+- POST /api/v1/workspaces/{workspaceId}/group-chats
+
 ### `health.check_not_found`
 
 - GET /api/v1/health/checks/{name}
@@ -125,6 +129,14 @@ Clients branch on `code` in the problem body. The codes named inside operation d
 ### `messages.agents_only`
 
 - GET /api/v1/me/message-inbox
+
+### `messages.discuss_interactive_only`
+
+- POST /api/v1/items/{itemId}/messages
+
+### `messages.discuss_needs_pets`
+
+- POST /api/v1/items/{itemId}/messages
 
 ### `messages.pet_turn_limit`
 
@@ -334,6 +346,7 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `comments.limit`
 - `comments.not_author`
 - `comments.not_found`
+- `group_chats.owner_only`
 - `identity.principal_not_found`
 - `items.body_conflict`
 - `items.body_rate_limited`
@@ -342,6 +355,7 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `items.read_only`
 - `items.schema_base_changed`
 - `items.sibling_not_in_destination`
+- `links.interactive_only`
 - `locks.busy`
 - `locks.credential_cannot_unlock`
 - `locks.not_locked`
@@ -359,6 +373,7 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `messages.pets_scope_required`
 - `messages.workspace_protected`
 - `notifications.invalid_preferences`
+- `notifications.invalid_snooze`
 - `notifications.invalid_subscription`
 - `notifications.not_found`
 - `notifications.preferences_conflict`
@@ -377,17 +392,23 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `pet_runs.browser_required`
 - `pet_runs.canvas_refused`
 - `pet_runs.canvas_stale`
+- `pet_runs.capability_missing`
 - `pet_runs.conflict`
 - `pet_runs.disabled`
 - `pet_runs.invalid`
+- `pet_runs.invalid_action`
 - `pet_runs.invalid_comment`
 - `pet_runs.invalid_rename`
 - `pet_runs.not_reversible`
 - `pet_runs.outcome_uncertain`
 - `pet_runs.outcome_unknown`
+- `pet_runs.pet_changed`
+- `pet_runs.pet_unavailable`
 - `pet_runs.plan_unavailable`
 - `pet_runs.preview_unavailable`
+- `pet_runs.routine_refused`
 - `pet_runs.routine_unavailable`
+- `pet_runs.scope_unavailable`
 - `pet_runs.stale_review`
 - `pet_runs.target_text_required`
 - `pets.invalid_key`
@@ -395,6 +416,8 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `pets.settings_conflict`
 - `pets.too_many_watches`
 - `pets.unknown_provider`
+- `pets.web_`
+- `pets.web_disabled`
 - `query.could_not_run`
 - `query.invalid_request`
 - `query.invalid_rules`

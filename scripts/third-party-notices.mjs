@@ -106,6 +106,27 @@ function bundled() {
       texts: [file('backend/src/Nix.Workers/Fonts/LICENSE')],
     },
     {
+      name: 'Source Serif 4',
+      version: '4.005, embedded in Nix.Workers',
+      licence: 'OFL-1.1',
+      source: 'bundled',
+      texts: [file('backend/src/Nix.Workers/Fonts/LICENSE-SourceSerif4')],
+    },
+    {
+      name: 'Noto Sans Symbols 2',
+      version: 'embedded in Nix.Workers',
+      licence: 'OFL-1.1',
+      source: 'bundled',
+      texts: [file('backend/src/Nix.Workers/Fonts/LICENSE-NotoSansSymbols2')],
+    },
+    {
+      name: 'Noto Emoji',
+      version: 'embedded in Nix.Workers',
+      licence: 'OFL-1.1',
+      source: 'bundled',
+      texts: [file('backend/src/Nix.Workers/Fonts/LICENSE-NotoEmoji')],
+    },
+    {
       name: 'Noto Sans SC and Noto Sans KR',
       version: 'scripts/fetch-pdf-fonts.sh',
       licence: 'OFL-1.1',

@@ -26,7 +26,7 @@
 
 /**
  * The exported page, in points: A4, the PDF writer's uniform `Margin`, and the body size and
- * leading it writes paragraphs with (`PdfWriter.cs`: 11 pt body, `size * 1.45` line height).
+ * leading it writes paragraphs with (`ExportOptions.cs` defaults: 11 pt body, 1.45 line height).
  */
 export const EXPORT_PAGE = {
   width: 595.28,

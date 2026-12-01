@@ -16,24 +16,25 @@ public static class ExportWriters
     };
 
     /// <summary>Writes records as <paramref name="format"/> (markdown, docx or pdf) within <paramref name="limits"/>.</summary>
-    public static Task WriteAsync(string format, IAsyncEnumerable<ExportRecord> records, Stream output, StreamLimits limits, string pageSize, CancellationToken cancellationToken)
+    public static Task WriteAsync(string format, IAsyncEnumerable<ExportRecord> records, Stream output, StreamLimits limits, ExportOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(format);
         ArgumentNullException.ThrowIfNull(limits);
+        ArgumentNullException.ThrowIfNull(options);
         if (limits.MaxBytes <= 0 || limits.MaxLine <= 0 || limits.MaxRecords <= 0)
         {
             throw new ArgumentException("export writer configuration is invalid", nameof(limits));
         }
         return format.ToUpperInvariant() switch
         {
-            "MARKDOWN" => WriteMarkdownAsync(output, records, limits, cancellationToken),
-            "DOCX" => DocxWriter.WriteAsync(output, records, limits, cancellationToken),
-            "PDF" => PdfWriter.WriteAsync(output, records, limits, pageSize, cancellationToken),
+            "MARKDOWN" => WriteMarkdownAsync(output, records, limits, options, cancellationToken),
+            "DOCX" => DocxWriter.WriteAsync(output, records, limits, options, cancellationToken),
+            "PDF" => PdfWriter.WriteAsync(output, records, limits, options, cancellationToken),
             _ => throw new ArgumentException($"unsupported streaming export format: {format}", nameof(format)),
         };
     }
 
-    private static async Task WriteMarkdownAsync(Stream output, IAsyncEnumerable<ExportRecord> records, StreamLimits limits, CancellationToken cancellationToken)
+    private static async Task WriteMarkdownAsync(Stream output, IAsyncEnumerable<ExportRecord> records, StreamLimits limits, ExportOptions options, CancellationToken cancellationToken)
     {
         using var limited = new LimitedStream(output, limits.MaxBytes);
         var count = 0;
@@ -49,7 +50,7 @@ public static class ExportWriters
                 throw new ArchiveFormatException("export record title is required");
             }
             var (title, _) = TextRules.ProjectTitle(record.Title);
-            var text = "# " + EscapeTitle(title) + "\n\n" + EmbedImages(record, MarkdownRenderer.Render(record.Blocks)) + "\n\n";
+            var text = (options.IncludeTitle ? "# " + EscapeTitle(title) + "\n\n" : string.Empty) + EmbedImages(record, MarkdownRenderer.Render(record.Blocks)) + "\n\n";
             await limited.WriteAsync(Encoding.UTF8.GetBytes(text), cancellationToken).ConfigureAwait(false);
         }
     }
@@ -80,6 +81,13 @@ public static class ExportWriters
 
     /// <summary>Which runs of a block need PDF glyph substitution, for the loss report.</summary>
     public static bool PdfTextRequiresSubstitution(string value) => PdfWriter.PdfText(value) != TextRules.Sanitize(value);
+
+    /// <summary>Whether the text has Arabic, Hebrew, Indic or Thai letters, which the PDF fonts draw unshaped and left to right.</summary>
+    public static bool PdfTextNeedsShaping(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.Any(c => c is (>= '\u0590' and <= '\u08FF') or (>= '\u0900' and <= '\u0E7F') or (>= '\uFB1D' and <= '\uFDFF') or (>= '\uFE70' and <= '\uFEFF'));
+    }
 
     /// <summary>The losses a format adds on its own, over what the projection and the manifest reported.</summary>
     public static string FormatLoss(string format) => format switch

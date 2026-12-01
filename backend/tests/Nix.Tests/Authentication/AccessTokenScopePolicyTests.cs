@@ -116,6 +116,7 @@ public sealed class AccessTokenScopePolicyTests
         ["GetFileUpload"] = Requirement.Read,
         ["AuthorizeFileDownload"] = Requirement.Read,
         ["AuthorizeFileThumbnail"] = Requirement.Read,
+        ["GetFileText"] = Requirement.Read,
         ["GetDocumentImport"] = Requirement.Read,
         ["AuthorizeDocumentImportPreview"] = Requirement.Read,
         ["GetTemplateImport"] = Requirement.Read,

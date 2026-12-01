@@ -24,6 +24,11 @@ import {
   queryWorkspace,
   readBatchFile,
 } from './agent-records.ts';
+import {
+  addPageSetupOptions,
+  pageSetupFromFlags,
+  type PageSetupFlags,
+} from './export-page-setup.ts';
 import { collect } from './program-support.ts';
 import { resolveSession, type Act, type SessionDeps } from './shared.ts';
 import { parseAssignments } from './structure.ts';
@@ -351,35 +356,37 @@ export function registerRecordExtensions(program: Command, act: Act): void {
         ),
     );
 
-  sub('note')
-    .command('export <itemId>')
-    .description('Export a note to PDF, DOCX or Markdown as a draft file version, and wait for it.')
-    .option('--to-file', 'save the export as a file item (required)', false)
-    .option('--format <format>', 'pdf | docx | md', 'pdf')
-    .option(
-      '--target <fileItemId>',
-      'add a version to this existing file instead of making a new one',
-    )
-    .action(
-      (
-        itemId: string,
-        options: { toFile?: boolean; format: string; target?: string },
-        command: Command,
-      ) =>
-        act(command, (profile, output) =>
-          withSession(profile, output, {}, (session) => {
-            if (options.toFile !== true)
-              throw new Error(
-                'Pass --to-file. To download an export instead, use `nixctl export`.',
-              );
-            return exportToFileValue(session, {
-              itemId,
-              format: options.format,
-              targetItemId: options.target,
-            });
-          }),
-        ),
-    );
+  addPageSetupOptions(
+    sub('note')
+      .command('export <itemId>')
+      .description(
+        'Export a note to PDF, DOCX or Markdown as a draft file version, and wait for it.',
+      )
+      .option('--to-file', 'save the export as a file item (required)', false)
+      .option('--format <format>', 'pdf | docx | md', 'pdf')
+      .option(
+        '--target <fileItemId>',
+        'add a version to this existing file instead of making a new one',
+      ),
+  ).action(
+    (
+      itemId: string,
+      options: { toFile?: boolean; format: string; target?: string } & PageSetupFlags,
+      command: Command,
+    ) =>
+      act(command, (profile, output) =>
+        withSession(profile, output, {}, (session) => {
+          if (options.toFile !== true)
+            throw new Error('Pass --to-file. To download an export instead, use `nixctl export`.');
+          return exportToFileValue(session, {
+            itemId,
+            format: options.format,
+            targetItemId: options.target,
+            page: pageSetupFromFlags(options),
+          });
+        }),
+      ),
+  );
 }
 
 export interface FilterQueryOptions {
