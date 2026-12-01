@@ -4,7 +4,6 @@ import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-prov
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { z } from 'zod';
 import { requestUrl } from '@nix/web-foundation/testing/request-url';
 import { usePetDialogJobs } from '../../panel/pet-runs-section';
 
@@ -20,6 +19,7 @@ function setup({
   readOnly = false,
   adoptionReadOnly = false,
   planAnchorItemId,
+  runStatus = 'waiting_for_input',
 }: {
   readonly refuse?: boolean;
   readonly adoptionRoot?: string | null;
@@ -27,6 +27,7 @@ function setup({
   readonly readOnly?: boolean;
   readonly adoptionReadOnly?: boolean;
   readonly planAnchorItemId?: string | null;
+  readonly runStatus?: string;
 } = {}) {
   const calls: { readonly path: string; readonly body: unknown }[] = [];
   const onStarted = vi.fn();
@@ -55,7 +56,7 @@ function setup({
           petId,
           brief,
           sourceScope: { kind: 'workspace' },
-          status: 'waiting_for_input',
+          status: runStatus,
           revision: 1,
           question: null,
           plan: null,
@@ -105,6 +106,7 @@ function setup({
         >
           Review stored batch
         </Button>
+        <Button onClick={() => jobs.startFresh?.()}>New conversation</Button>
         {jobs.panel(message)}
         {jobs.timeline.map((entry) => (
           <div key={entry.id}>{entry.content}</div>
@@ -121,29 +123,14 @@ function setup({
   return { calls, onStarted, focusComposer, user: userEvent.setup() };
 }
 
-it('prepares a workspace plan without choosing an unrelated item and preserves the timeline anchor', async () => {
+it('never starts a plan from the message itself: with plans on, every message is chat', async () => {
   const { calls, onStarted, user } = setup();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Prepare plan' })).toBeEnabled());
   await user.click(screen.getByRole('button', { name: 'Prepare plan' }));
 
-  await waitFor(() => {
-    expect(calls).toHaveLength(1);
-  });
-  expect(calls[0]).toMatchObject({
-    path: planRoute,
-    body: {
-      petId,
-      brief,
-      anchorItemId: null,
-      sourceScope: { kind: 'workspace' },
-      afterMessageId: 'confirmed-message',
-      requestId: z.object({ requestId: z.uuid() }).parse(calls[0]?.body).requestId,
-    },
-  });
-  expect(screen.queryByRole('searchbox', { name: 'Find a target' })).not.toBeInTheDocument();
-  await waitFor(() => {
-    expect(onStarted).toHaveBeenCalledTimes(1);
-  });
+  expect(calls).toHaveLength(0);
+  expect(onStarted).not.toHaveBeenCalled();
+  expect(screen.queryByRole('combobox', { name: 'Context for the next plan' })).toBeNull();
 });
 
 it.each([null, '5d849a57-bd08-487d-af5b-e0f69ac836a4'])(
@@ -193,22 +180,13 @@ it.each([false, true])(
   },
 );
 
-it('retains the original message when workspace plan creation is refused', async () => {
-  const { calls, onStarted, user } = setup({ refuse: true });
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Prepare plan' })).toBeEnabled());
-  await user.click(screen.getByRole('button', { name: 'Prepare plan' }));
-
-  expect(await screen.findByRole('alert')).toHaveTextContent('Plan could not start');
-  expect(calls).toHaveLength(1);
-  expect(onStarted).not.toHaveBeenCalled();
-});
-
 it('keeps a workspace plan visible with a null anchor while another pane item remains selected', async () => {
   const { calls, user } = setup({
+    adoptionRoot: null,
     currentItemId: '6d849a57-bd08-487d-af5b-e0f69ac836a4',
     planAnchorItemId: null,
   });
-  const action = screen.getByRole('button', { name: 'Prepare plan' });
+  const action = screen.getByRole('button', { name: 'Review stored batch' });
   await waitFor(() => {
     expect(action).toBeEnabled();
   });
@@ -219,3 +197,40 @@ it('keeps a workspace plan visible with a null anchor while another pane item re
   expect(calls[0]?.body).toMatchObject({ anchorItemId: null, sourceScope: { kind: 'workspace' } });
   expect(await screen.findByRole('region', { name: 'Companion plan' })).toBeVisible();
 });
+
+it('says so and offers a retry when the plan for a chat turn is refused', async () => {
+  const { calls, user } = setup({ refuse: true });
+  const action = screen.getByRole('button', { name: 'Review stored batch' });
+  await waitFor(() => {
+    expect(action).toBeEnabled();
+  });
+  await user.click(action);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Plan could not start');
+  expect(calls[0]?.path).toBe(planRoute);
+  expect(screen.getByRole('button', { name: 'Retry plan review' })).toBeVisible();
+});
+
+it.each([
+  ['cancelled', false],
+  ['waiting_for_input', true],
+])(
+  'a new conversation clears finished work and keeps what still waits: %s',
+  async (runStatus, kept) => {
+    localStorage.clear();
+    const { user } = setup({ runStatus });
+    const action = screen.getByRole('button', { name: 'Review stored batch' });
+    await waitFor(() => {
+      expect(action).toBeEnabled();
+    });
+    await user.click(action);
+    expect(await screen.findByRole('region', { name: 'Companion plan' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'New conversation' }));
+    await waitFor(() => {
+      expect(screen.queryAllByRole('region', { name: 'Companion plan' })).toHaveLength(
+        kept ? 1 : 0,
+      );
+    });
+  },
+);

@@ -177,7 +177,7 @@ it('watches a running plan until both observed receipts arrive', async () => {
   expect(await screen.findByText('Observed completed change 1')).toBeVisible();
   expect(screen.getByText('Observed completed change 2')).toBeVisible();
   expect(screen.getByRole('status', { name: 'Plan progress summary' })).toHaveTextContent(
-    '2 of 2 changes completed',
+    '2 of 2 changes done',
   );
 });
 

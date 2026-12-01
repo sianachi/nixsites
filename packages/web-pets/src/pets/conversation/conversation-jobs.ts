@@ -15,6 +15,8 @@ export interface ConversationPlanBatch {
 export interface ConversationJobEntry {
   readonly id: string;
   readonly afterMessageId?: string;
+  /** The work is over (done, stopped or cancelled): nothing is waiting on the person. */
+  readonly finished?: boolean;
   readonly content: ReactNode;
 }
 
@@ -40,6 +42,8 @@ export interface ConversationJobs {
   readonly submit: (message: ConversationJobMessage, force?: boolean) => boolean;
   readonly panel: (draft: ConversationJobDraft) => ReactNode;
   readonly timeline: readonly ConversationJobEntry[];
+  /** A new conversation begins: finished work so far leaves the timeline. */
+  readonly startFresh?: (() => void) | undefined;
   readonly options?: ReactNode;
   readonly attachMessage?: (text: string, draft: string) => string;
 }

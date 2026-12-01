@@ -219,7 +219,7 @@ it('reviews two prepared changes with one Continue and reports both observed rec
   expect(
     screen
       .getAllByRole('status')
-      .some((region) => region.textContent.includes('2 of 2 changes completed')),
+      .some((region) => region.textContent.includes('2 of 2 changes done')),
   ).toBe(true);
 });
 
@@ -285,7 +285,7 @@ it('shows partial and uncertain work without offering another execution decision
     },
   });
   expect(screen.getByText('Renamed the brief.')).toBeVisible();
-  expect(screen.getByText(/Nix will not repeat it automatically/u)).toBeVisible();
+  expect(screen.getByText(/I won't\s+repeat it on my own/u)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
   expect(requests).not.toHaveBeenCalled();
 });
@@ -420,7 +420,7 @@ it('renders the complete typed partial receipt while retaining literal result te
       ),
     },
   });
-  expect(screen.getByText('Partly completed. Remaining work stopped.')).toBeVisible();
+  expect(screen.getByText('Only partly made. The rest was not started.')).toBeVisible();
   expect(screen.getByRole('textbox', { name: 'Completed' })).toHaveValue('1');
   expect(screen.getByRole('textbox', { name: 'Skipped' })).toHaveValue('No');
   expect(screen.getByText('{"literal":"keep this exact result text"}')).toBeVisible();
@@ -516,7 +516,8 @@ it.each(['task.rename', 'canvas.edit'])(
     expect(screen.queryByRole('button', { name: 'Edit values' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change plan' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Undo /u })).not.toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'Plan progress' })).toHaveAttribute('max', '1');
+    // A single step shows no count; its own line says how it went.
+    expect(screen.queryByRole('progressbar', { name: 'Plan progress' })).not.toBeInTheDocument();
     expect(requests).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Read shared sources' }));
     expect(requests).toHaveBeenCalledExactlyOnceWith(
@@ -529,9 +530,7 @@ it.each(['task.rename', 'canvas.edit'])(
       }),
     );
     await waitFor(() => {
-      expect(screen.getByRole('status', { name: 'Plan progress summary' })).toHaveTextContent(
-        '1 of 1 reads completed',
-      );
+      expect(screen.getAllByText('Done').length).toBeGreaterThan(0);
     });
   },
 );

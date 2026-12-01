@@ -421,7 +421,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             request.Operation == "send" && (request.ConsentMode == "plan" ? request.ReadWithoutAsking : turnToken is not null),
             NullIfEmpty(request.Fingerprint), NullIfEmpty(request.EditedArguments), NullIfEmpty(request.EditNote), request.Automatic,
             NullIfEmpty(request.ApprovedOperation), sharingAttestation, NullIfEmpty(request.ConsentMode), request.ThinkHarder, pet is null ? null : usage?.Ticket(pet.Id, usageSource), budgetLine, request.MessageId?.ToString(),
-            request.MaxToolCalls), PetJsonContext.Default.PetWorkerRequest);
+            request.MaxToolCalls, NullIfEmpty((configuration["Nix:Bff:PublicOrigin"] ?? "").Trim().TrimEnd('/'))), PetJsonContext.Default.PetWorkerRequest);
         try
         {
             if (slot is not null)

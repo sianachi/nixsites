@@ -325,6 +325,7 @@ export function turnPrompt(
     prompt.sourceWorkspaceIds = r.sourceWorkspaceIds;
     prompt.readOnly = true;
   }
+  if (r.appOrigin !== '') prompt.appOrigin = r.appOrigin;
   if (r.budgetLine !== '') prompt.budget = r.budgetLine;
   if (r.items.length > 1) prompt.sharedItems = r.items;
   if (r.conversationItemId !== '' && newThread) prompt.earlierMessages = r.earlierMessages;
@@ -1244,6 +1245,7 @@ export class Account {
                 c.actor.itemId,
                 c.actor.rootItemId,
               ),
+              c.actor.appOrigin,
             ),
             32000,
           ),

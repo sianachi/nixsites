@@ -432,6 +432,7 @@ export function Conversation({
       context.setAutoPageOff(false);
       setContextChoice(null);
       const hadMessages = messages.length > 0;
+      jobs?.startFresh?.();
       void reset().then(() => {
         undoResume('Started a new conversation', hadMessages);
       });
@@ -746,7 +747,8 @@ export function Conversation({
             route={route}
             routeUnavailable={routeUnavailable}
             onFlip={
-              (route === 'job' ? connected : jobAllowed)
+              // With plans on there is one way to write: the chat. Its changes become the plan.
+              jobs?.consentMode !== 'plan' && (route === 'job' ? connected : jobAllowed)
                 ? () => {
                     setRouteOverride(route === 'job' ? 'chat' : 'job');
                     input.current?.focus();

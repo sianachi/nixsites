@@ -90,6 +90,8 @@ export interface Request {
   usageTicket: string;
   /** One line on the month's pet budget, appended to the turn's input after the cached prefix; empty with no limit. */
   budgetLine: string;
+  /** The address people open this install at, from Core; empty when Core has none set. */
+  appOrigin: string;
 }
 
 export function emptyRequest(): Request {
@@ -145,6 +147,7 @@ export function emptyRequest(): Request {
     thinkHarder: false,
     usageTicket: '',
     budgetLine: '',
+    appOrigin: '',
   };
 }
 

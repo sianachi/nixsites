@@ -17,6 +17,7 @@ it('offers Group chat beside Chat and closes after choosing it', async () => {
       onClose={onClose}
       onCreate={vi.fn()}
       onCreateLink={vi.fn()}
+      onSearchItems={vi.fn()}
       onChat={vi.fn()}
       onGroupChat={onGroupChat}
       onRequest={vi.fn()}
@@ -44,6 +45,7 @@ it('creates a link from a pasted item link of another workspace', async () => {
       onClose={vi.fn()}
       onCreate={vi.fn()}
       onCreateLink={onCreateLink}
+      onSearchItems={vi.fn()}
       onChat={vi.fn()}
       onGroupChat={vi.fn()}
       onRequest={vi.fn()}
@@ -62,6 +64,37 @@ it('creates a link from a pasted item link of another workspace', async () => {
   );
   await user.click(screen.getByRole('button', { name: 'Create link' }));
   expect(onCreateLink).toHaveBeenCalledWith(null, '22222222-2222-4222-8222-222222222222', '');
+});
+
+it('finds the target by name and names the link after it', async () => {
+  const onCreateLink = vi.fn();
+  const hit = { id: '22222222-2222-4222-8222-222222222222', title: 'Budget', detail: 'Home' };
+  render(
+    <NewItemDialog
+      childDestination={null}
+      initialTitle=""
+      insideByDefault={false}
+      templates={[]}
+      templateStatus="ready"
+      onClose={vi.fn()}
+      onCreate={vi.fn()}
+      onCreateLink={onCreateLink}
+      onSearchItems={vi.fn().mockResolvedValue([hit])}
+      onChat={vi.fn()}
+      onGroupChat={vi.fn()}
+      onRequest={vi.fn()}
+      onUpload={vi.fn()}
+      onStartStructured={vi.fn()}
+      onStartTemplate={vi.fn()}
+      onBrowseTemplates={vi.fn()}
+    />,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: /^Link/ }));
+  await user.type(screen.getByLabelText('Link to'), 'budg');
+  await user.click(await screen.findByRole('button', { name: /Budget/ }));
+  await user.click(screen.getByRole('button', { name: 'Create link' }));
+  expect(onCreateLink).toHaveBeenCalledWith(null, hit.id, 'Budget');
 });
 
 it('reads an item id from a pasted link or a bare id and nothing else', () => {

@@ -382,10 +382,10 @@ internal sealed partial class PetRunService :
         {
             "applied" => step.Effect.Description,
             "undone" => "Undid " + step.Effect.Description,
-            "partial" => "Part of this change completed. Review the observed results.",
-            "unknown" => step.UndoId is null ? "The complete result could not be confirmed. Review the observed results."
+            "partial" => "Only part of this change was made. Check the result below.",
+            "unknown" => step.UndoId is null ? "I can't tell whether this change went through. Check the result below."
                 : "The undo result could not be confirmed. The original applied receipt is retained.",
-            _ => "This change stopped. Review the observed results.",
+            _ => "This change stopped. Check the result below.",
         };
         if (step.Capability.StartsWith("workspace.", StringComparison.Ordinal) || step.Capability is "sheet.edit" or "canvas.edit")
         {

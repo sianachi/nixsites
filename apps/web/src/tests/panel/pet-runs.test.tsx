@@ -1138,6 +1138,7 @@ it('saves a named routine with an exact task rename, then pauses that same rule'
         abilities: ['task.rename'],
         autoRename: { from: 'Review the estimate', to: 'Estimate reviewed' },
       },
+      { type: 'notify', title: 'Done: {item.title}', body: '{run.summary}' },
     ],
   };
   expect(calls[0]).toEqual({ path: routinesRoute, body: rule });
@@ -1184,7 +1185,7 @@ it('saves a routine with a notice and a property to set after the job finishes',
   await user.click(work.getByRole('checkbox', { name: rename.name }));
   await user.type(work.getByRole('textbox', { name: 'Routine name' }), 'Comment digest');
   await user.selectOptions(work.getByRole('combobox', { name: 'Run' }), 'comment_added');
-  await user.click(work.getByRole('checkbox', { name: 'Notify me when the job finishes' }));
+  expect(work.getByRole('checkbox', { name: 'Tell me when it is done' })).toBeChecked();
   await user.type(work.getByRole('textbox', { name: 'When it finishes, set property' }), 'status');
   await user.type(work.getByRole('textbox', { name: 'Value' }), 'summarised');
   await user.click(work.getByRole('button', { name: 'Save routine' }));
@@ -1243,6 +1244,7 @@ it('saves a routine that runs when a date arrives and offers no automatic rename
           includeTargetText: false,
           abilities: ['task.rename'],
         },
+        { type: 'notify', title: 'Done: {item.title}', body: '{run.summary}' },
       ],
     },
   });
@@ -1277,6 +1279,6 @@ it('fills the routine form from a meeting preset and keeps it editable', async (
     trigger: { type: 'date_arrives', key: 'due_date', offsetMinutes: -1440 },
   });
   expect(calls[0]?.body).toMatchObject({
-    actions: [{ brief: expect.stringContaining('still missing') }],
+    actions: [{ brief: expect.stringContaining('still missing') }, { type: 'notify' }],
   });
 }, 30_000);

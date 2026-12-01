@@ -7,10 +7,9 @@ import {
   type NixClient,
   type PetRunAbility,
   type PetRunResponse,
-  type PetPlanSourceScope,
   type SearchHit,
 } from '@nix/api-client';
-import { Button, Checkbox, Field, Input, Select, Text, focusRing } from '@nix/ui';
+import { Button, Checkbox, Field, Input, Text, focusRing } from '@nix/ui';
 import type {
   ConversationJobDraft,
   ConversationJobMessage,
@@ -90,6 +89,16 @@ interface PetDialogJobs extends ConversationJobs {
   readonly enabled: boolean;
 }
 
+const finishedStatuses = ['completed', 'failed', 'cancelled'];
+
+function readFresh(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function usePetDialogJobs({
   workspaceId,
   petId,
@@ -112,17 +121,12 @@ export function usePetDialogJobs({
   const [quote, setQuote] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const startPending = useRef(false);
-  const startRequests = useRef(new Map<string, string>());
-  const [planSelection, setPlanSelection] = useState<{
-    readonly key: string;
-    readonly kind: 'workspace' | 'selected' | 'subtree';
-    readonly sources: readonly Source[];
-  } | null>(null);
-  const selectionKey = `${workspaceId}:${itemId ?? ''}`;
-  const planScope =
-    planSelection?.key === selectionKey
-      ? planSelection
-      : { key: selectionKey, kind: 'workspace' as const, sources: [] };
+  // "New conversation" hides the finished work before it; kept per device so a reload agrees.
+  const freshKey = `nix.pet-fresh:${workspaceId}:${petId ?? ''}:${planAnchorItemId ?? ''}`;
+  const [freshSince, setFreshSince] = useState<{ key: string; at: string } | null>(null);
+  const hiddenBefore = freshSince?.key === freshKey ? freshSince.at : readFresh(freshKey);
+  const shown = (run: { status: string; createdAt: string }): boolean =>
+    !(finishedStatuses.includes(run.status) && run.createdAt < hiddenBefore);
   const [error, setError] = useState<string | null>(null);
   const adoptionAttempts = useRef(new Map<string, 'pending' | 'done' | 'failed'>());
   const [failedBatch, setFailedBatch] = useState<ConversationPlanBatch | null>(null);
@@ -142,9 +146,9 @@ export function usePetDialogJobs({
   const availabilityKnown = feed.status === 'ready' || feed.status === 'unavailable';
   const runs =
     showTimeline && itemId !== null && feed.status === 'ready'
-      ? [...feed.data.runs].sort(
-          (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-        )
+      ? [...feed.data.runs]
+          .filter(shown)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
       : [];
   const legacyTimeline =
     client === null
@@ -152,6 +156,7 @@ export function usePetDialogJobs({
       : runs.map((run) => ({
           id: run.id,
           ...(run.afterMessageId == null ? {} : { afterMessageId: run.afterMessageId }),
+          finished: finishedStatuses.includes(run.status),
           content: (
             <JobEntry
               run={run}
@@ -167,11 +172,14 @@ export function usePetDialogJobs({
     planClient === null || plans.feed.status !== 'ready'
       ? []
       : plans.feed.data.runs
-          .filter((run) => run.petId === petId && run.anchorItemId === planAnchorItemId)
+          .filter(
+            (run) => run.petId === petId && run.anchorItemId === planAnchorItemId && shown(run),
+          )
           .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
           .map((run) => ({
             id: run.id,
             ...(run.afterMessageId == null ? {} : { afterMessageId: run.afterMessageId }),
+            finished: finishedStatuses.includes(run.status),
             content: (
               <>
                 <PetPlanCard client={planClient} run={run} onUpdate={plans.update} />
@@ -190,7 +198,8 @@ export function usePetDialogJobs({
       .map((line) => (line.length === 0 ? '>' : `> ${line}`))
       .join('\n');
     const next = [draft, excerpt].filter(Boolean).join('\n\n');
-    if (!validBrief(next)) {
+    // Only a job's brief has a length limit; with plans on the quote goes into an ordinary chat message.
+    if (!planEnabled && !validBrief(next)) {
       setError('This quote would make the message too long for a job. Shorten the message first.');
       return draft;
     }
@@ -236,62 +245,6 @@ export function usePetDialogJobs({
         isNixApiError(reason)
           ? reason.message
           : 'Could not confirm the job started. Check the conversation before trying again.',
-      );
-    } finally {
-      startPending.current = false;
-      setSending(false);
-    }
-  }
-
-  async function startPlan(message: ConversationJobMessage): Promise<void> {
-    if (plans.client === null || petId === undefined || startPending.current) return;
-    if (readOnly) {
-      setError('This note is read only. Allow changes to this note before preparing a task.');
-      return;
-    }
-    startPending.current = true;
-    setSending(true);
-    setError(null);
-    const sourceScope: PetPlanSourceScope =
-      planScope.kind === 'workspace'
-        ? { kind: 'workspace' }
-        : planScope.kind === 'subtree' && itemId !== null
-          ? { kind: 'subtree', itemIds: [itemId] }
-          : { kind: 'selected', itemIds: planScope.sources.map(({ id }) => id).sort() };
-    const requestKey = JSON.stringify([
-      petId,
-      planAnchorItemId,
-      message.afterMessageId,
-      message.text,
-      sourceScope,
-    ]);
-    let requestId = startRequests.current.get(requestKey);
-    if (requestId === undefined) {
-      requestId = crypto.randomUUID();
-      startRequests.current.set(requestKey, requestId);
-    }
-    try {
-      const run = await plans.client.execute(
-        petPlans.start(workspaceId, {
-          petId,
-          brief: message.text.trim(),
-          anchorItemId: planAnchorItemId,
-          sourceScope,
-          ...(message.afterMessageId === undefined
-            ? {}
-            : { afterMessageId: message.afterMessageId }),
-          requestId,
-        }),
-      );
-      plans.update(run);
-      message.onStarted();
-      setQuote(null);
-      message.focusComposer();
-    } catch (reason) {
-      setError(
-        isNixApiError(reason)
-          ? reason.message
-          : 'Could not confirm the plan started. Keep this message and check the conversation before trying again.',
       );
     } finally {
       startPending.current = false;
@@ -351,7 +304,12 @@ export function usePetDialogJobs({
   }
 
   function submit(message: ConversationJobMessage, force?: boolean): boolean {
-    if ((force !== true && !isJob(message.text)) || (availabilityKnown && !enabled)) {
+    // With plans on, every message is chat: the companion's own changes become the plan to review.
+    if (
+      planEnabled ||
+      (force !== true && !isJob(message.text)) ||
+      (availabilityKnown && !enabled)
+    ) {
       setError(null);
       return false;
     }
@@ -365,10 +323,6 @@ export function usePetDialogJobs({
           ? `This message is ${over.toLocaleString('en')} characters over the ${maxBriefLength.toLocaleString('en')} a job can take. Shorten it to start a job.`
           : 'Shorten the message to start a job.',
       );
-    } else if (planEnabled && planScope.kind === 'selected' && planScope.sources.length === 0) {
-      setError('Choose at least one source for this plan.');
-    } else if (planEnabled) {
-      void startPlan(message);
     } else if (target === null) {
       setError(null);
       setNeedsTarget(message);
@@ -384,9 +338,18 @@ export function usePetDialogJobs({
     ...(planEnabled ? { adoptTools } : {}),
     ready: enabled,
     busy: sending || needsTarget !== null,
-    canSubmit: (text) => enabled && isJob(text),
+    canSubmit: (text) => enabled && !planEnabled && isJob(text),
     submit,
     timeline,
+    startFresh: () => {
+      const at = new Date().toISOString();
+      setFreshSince({ key: freshKey, at });
+      try {
+        localStorage.setItem(freshKey, at);
+      } catch {
+        // Private windows may refuse storage; the cards then return after a reload.
+      }
+    },
     ...(enabled ? { attachMessage } : {}),
     panel: (message): ReactNode =>
       client === null || (feed.status === 'loading' && error === null) ? null : (
@@ -398,12 +361,12 @@ export function usePetDialogJobs({
           (feed.status === 'unavailable' ||
             (feed.status === 'ready' && feed.activeRunUnavailable === true)) ? (
             <Text variant="note" role="status">
-              This job is unavailable.
+              This work is no longer available.
             </Text>
           ) : null}
           {feed.status === 'error' || (feed.status === 'ready' && feed.refreshFailed === true) ? (
             <div className="flex flex-wrap items-center gap-2" role="status">
-              <Text variant="note">Could not refresh the jobs.</Text>
+              <Text variant="note">Could not refresh.</Text>
               <Button type="button" variant="ghost" onClick={retry}>
                 Retry
               </Button>
@@ -428,73 +391,9 @@ export function usePetDialogJobs({
           )}
           {sending ? (
             <Text variant="note" role="status">
-              Starting job…
+              Starting…
             </Text>
           ) : null}
-          {planEnabled ? (
-            <div className="flex min-w-0 flex-col gap-2">
-              <Field label="Context for the next plan">
-                {(control) => (
-                  <Select
-                    {...control}
-                    value={planScope.kind}
-                    disabled={sending}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      if (value === 'workspace' || value === 'selected' || value === 'subtree')
-                        setPlanSelection({ ...planScope, kind: value });
-                    }}
-                  >
-                    <option value="workspace">Current readable workspace</option>
-                    {itemId === null ? null : (
-                      <option value="subtree">This item and its readable children</option>
-                    )}
-                    <option value="selected">Only selected sources</option>
-                  </Select>
-                )}
-              </Field>
-              {planScope.kind === 'selected' ? (
-                <SourcePicker
-                  client={client}
-                  workspaceId={workspaceId}
-                  itemId={null}
-                  sources={planScope.sources}
-                  setSources={(sources) => {
-                    setPlanSelection({ ...planScope, sources });
-                  }}
-                  disabled={sending}
-                />
-              ) : null}
-            </div>
-          ) : null}
-          {planEnabled && message.restore !== undefined
-            ? plans.feed.data.runs
-                .filter(
-                  (run) =>
-                    run.petId === petId &&
-                    run.anchorItemId === planAnchorItemId &&
-                    (run.status === 'cancelled' || run.status === 'review_required'),
-                )
-                .slice(-1)
-                .map((run) => (
-                  <div key={run.id} className="flex flex-col gap-2">
-                    <Text variant="note">
-                      To change its context, prepare a fresh plan from the original request.
-                    </Text>
-                    <div>
-                      <Button
-                        variant="ghost"
-                        disabled={message.text.trim() !== ''}
-                        onClick={() => {
-                          message.restore?.(run.brief);
-                        }}
-                      >
-                        Revise this plan request
-                      </Button>
-                    </div>
-                  </div>
-                ))
-            : null}
           {needsTarget === null ? null : (
             <>
               <Text variant="bodySmall" role="status">
