@@ -1,5 +1,9 @@
 import type { PetToolCall } from '@nix/api-client';
-import type { WorkspaceToolArgs } from '@nix/companion/tool-args';
+import {
+  READ_ONLY_OPERATIONS,
+  workspaceToolSchema,
+  type WorkspaceToolArgs,
+} from '@nix/companion/tool-args';
 import {
   CHANGES_REQUESTED,
   DECLINED_BY_USER,
@@ -52,6 +56,22 @@ function readPhrase(args: WorkspaceToolArgs): ReadPhrase {
         base: `Look for ${target}`,
         progressive: `Looking for ${target}`,
         past: `Looked for ${target}`,
+      };
+    }
+    case 'web_search': {
+      const target = `the web for "${args.query}"`;
+      return {
+        base: `Search ${target}`,
+        progressive: `Searching ${target}`,
+        past: `Searched ${target}`,
+      };
+    }
+    case 'web_read': {
+      const target = args.query;
+      return {
+        base: `Read the page ${target}`,
+        progressive: `Reading the page ${target}`,
+        past: `Read the page ${target}`,
       };
     }
     case 'read_structure':
@@ -110,6 +130,34 @@ function lowerFirst(text: string): string {
  * fix U3): a question while it waits for approval, present-progressive while it runs, past tense
  * once it is done, and "Didn't"/"Couldn't" once it is declined or failed - the same five-way
  * pattern for every read operation. */
+/** The count of rows in a read's JSON result ("6 results"), or nothing when it has no list. */
+function resultCount(result: string): string {
+  try {
+    const value: unknown = JSON.parse(result);
+    const list = Array.isArray(value)
+      ? value
+      : Object.values((value ?? {}) as Record<string, unknown>).find(Array.isArray);
+    return Array.isArray(list)
+      ? `, ${String(list.length)} ${list.length === 1 ? 'result' : 'results'}`
+      : '';
+  } catch {
+    return '';
+  }
+}
+
+/** What the pet is doing now, for the one status line while it works. */
+export function workingSentence(tool: PetToolCall | undefined): string {
+  if (tool === undefined) return 'Thinking…';
+  try {
+    const parsed = workspaceToolSchema.safeParse(JSON.parse(tool.arguments));
+    if (parsed.success && READ_ONLY_OPERATIONS.has(parsed.data.operation))
+      return `${readPhrase(parsed.data).progressive}…`;
+  } catch {
+    // An unreadable request falls through to the general line.
+  }
+  return 'Working on a change…';
+}
+
 export function describeReadSentence(
   tool: PetToolCall,
   args: WorkspaceToolArgs,
@@ -122,7 +170,12 @@ export function describeReadSentence(
     return autoRun ? phrase.progressive : `${phrase.base}?`;
   }
   if (tool.status === 'claimed') return phrase.progressive;
-  if (tool.status === 'completed') return phrase.past;
+  if (tool.status === 'completed') {
+    const count = ['search', 'list_items', 'search_note'].includes(args.operation)
+      ? resultCount(tool.result)
+      : '';
+    return `${phrase.past}${count}`;
+  }
   if (tool.status === 'failed' && revisionFeedback(tool.result) !== undefined) return phrase.base;
   if (tool.status === 'failed' && tool.result === DECLINED_BY_USER)
     return `Didn't ${lowerFirst(phrase.base)}`;

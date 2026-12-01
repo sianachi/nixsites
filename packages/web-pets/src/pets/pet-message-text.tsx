@@ -287,6 +287,17 @@ function messageNode(
   }
 }
 
+/** A reply that is only a JSON object or array: a failed structured reply, never prose. */
+function isJsonBlob(text: string): boolean {
+  const t = text.trim();
+  if (!/^[[{]/.test(t)) return false;
+  try {
+    return typeof JSON.parse(t) === 'object';
+  } catch {
+    return false;
+  }
+}
+
 /** Assistant Markdown is formatting only; citations navigate within explicitly supplied workspaces. */
 export function PetMessageText({
   text,
@@ -362,6 +373,20 @@ export function PetMessageText({
     readOnly,
     generatedUi,
   ]);
+  if (!streaming && isJsonBlob(text))
+    return (
+      <details className="min-w-0">
+        <summary className={`cursor-default ${focusRing}`}>
+          <Text as="span">This reply could not be shown as text. </Text>
+          <Text as="span" variant="note" tone="muted">
+            Show details
+          </Text>
+        </summary>
+        <Text variant="note" className="max-h-60 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
+          {text}
+        </Text>
+      </details>
+    );
   if (!tree) {
     return (
       <Text className="min-w-0 whitespace-pre-wrap wrap-anywhere">

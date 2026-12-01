@@ -3,7 +3,7 @@ import {
   workspaceCalendar as coreCalendar,
   type MyCalendar,
 } from '@nix/api-client';
-import { Button, Text } from '@nix/ui';
+import { Button } from '@nix/ui';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { addDays, type CalendarDay } from '@nix/web-collections/core/calendar-dates';
@@ -12,21 +12,18 @@ import {
   LoadingPanel,
   PartialNotice,
 } from '@nix/web-foundation/components/states/status-panels';
-import { useDocumentTitle } from '@nix/web-foundation/lib/use-document-title';
-import { paneScroller } from '@nix/web-foundation/layout/regions';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { writeSelectedItem } from '@nix/web-platform/routing/selected-item';
-import { AgendaView } from '../calendar/agenda-view';
-import { anchorOf, anchorText, windowFor } from '../calendar/calendar-window';
-import { bucketByDay } from '../calendar/collated-entries';
+import { AgendaView } from './agenda-view';
+import { anchorOf, anchorText, windowFor } from './calendar-window';
+import { bucketByDay } from './collated-entries';
 
 /**
- * Every workspace's calendar for the next seven days, read-only: the agenda, with each entry's
- * workspace named beside its container. Moving, adding and completing stay in each workspace's own
- * Calendar, because those writes belong to one workspace.
+ * The Calendar page's "All my workspaces" mode: the next seven days of every workspace, read-only,
+ * with each entry's workspace named beside its container. Moving, adding and completing, and the
+ * note filter, stay in "This workspace", because those belong to one workspace.
  */
-export function MyCalendarPage(): ReactElement {
-  useDocumentTitle('My calendar');
+export function AllWorkspacesCalendar(): ReactElement {
   const client = useApiClient();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -77,7 +74,7 @@ export function MyCalendarPage(): ReactElement {
   const step = (days: number): void => {
     const next = new URLSearchParams(params);
     next.set('on', anchorText(addDays(anchor, days)));
-    setParams(next);
+    setParams(next, { replace: true });
   };
 
   const open = (itemId: string): void => {
@@ -90,11 +87,8 @@ export function MyCalendarPage(): ReactElement {
 
   const loading = state.key !== key;
   return (
-    <div className={`${paneScroller} flex min-w-0 flex-col gap-3 p-3 sm:p-4`}>
-      <header className="flex flex-wrap items-center gap-2">
-        <Text variant="h4" as="h1" className="mr-auto">
-          My calendar
-        </Text>
+    <>
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="secondary"
           onClick={() => {
@@ -106,7 +100,9 @@ export function MyCalendarPage(): ReactElement {
         <Button
           variant="secondary"
           onClick={() => {
-            setParams(new URLSearchParams());
+            const next = new URLSearchParams(params);
+            next.delete('on');
+            setParams(next, { replace: true });
           }}
         >
           Today
@@ -119,7 +115,7 @@ export function MyCalendarPage(): ReactElement {
         >
           Later
         </Button>
-      </header>
+      </div>
       {loading ? (
         <LoadingPanel label="your calendars" />
       ) : state.calendar === null ? (
@@ -144,6 +140,6 @@ export function MyCalendarPage(): ReactElement {
           <AgendaView byDay={byDay} anchor={anchor} today={today} onOpen={open} stackContainer />
         </>
       )}
-    </div>
+    </>
   );
 }

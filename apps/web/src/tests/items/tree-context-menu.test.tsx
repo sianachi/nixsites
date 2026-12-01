@@ -1,13 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClientProvider } from '@nix/web-platform/api/api-client-provider';
 import { AuthProvider } from '@nix/web-platform/auth/auth-provider';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { browserStorage } from '@nix/web-foundation/lib/browser-storage';
-import { hiddenItemsKey, writeHiddenItems } from '@nix/web-foundation/lib/view-hidden-items';
 import { itemLandmarksKey } from '@nix/web-foundation/lib/item-landmarks';
 import { WorkspaceSidebar } from '../../items/workspace-sidebar';
 import { MobileWorkspaceBrowser } from '../../items/mobile-workspace-browser';
@@ -248,7 +247,7 @@ describe('the sidebar row context menu', () => {
       expect.stringContaining('Select'),
       'Open in a new tab',
       expect.stringContaining('Open beside'),
-      'Hide children from tree',
+      'Hide children in tree',
       'Bookmark',
       'Copy link',
       'Mute reminders',
@@ -415,22 +414,44 @@ describe('the sidebar row context menu', () => {
   });
 });
 
-it.each(['desktop', 'mobile'] as const)(
-  'toggles children in the %s tree menu without hiding the parent',
-  async (view) => {
-    vi.stubGlobal('localStorage', memoryStorage());
-    signedIn();
-    writeHiddenItems(hiddenItemsKey('test-subject', STUB_WORKSPACE.id) + ':tree-children', []);
-    const user = userEvent.setup();
-    renderSidebar(treeOf(vi.fn(), [{ ...ROOT_A, hasChildren: true }, CHILD]), null, {}, view);
+describe.each(['desktop', 'mobile'] as const)(
+  'hide-children choice in the %s tree menu',
+  (view) => {
     const control = view === 'desktop' ? 'Expand First' : 'Browse children of First';
-    expect(screen.getByRole('button', { name: control })).toBeVisible();
-    rightClick('First');
-    await user.click(screen.getByRole('menuitem', { name: 'Hide children from tree' }));
-    expect(screen.getByRole('button', { name: 'First' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: control })).not.toBeInTheDocument();
-    rightClick('First');
-    await user.click(screen.getByRole('menuitem', { name: 'Show children in tree' }));
-    expect(screen.getByRole('button', { name: control })).toBeVisible();
+    const withChildren = { ...ROOT_A, hasChildren: true };
+
+    beforeEach(() => {
+      vi.stubGlobal('localStorage', memoryStorage());
+      signedIn();
+    });
+
+    it('stores the choice with the item', async () => {
+      const user = userEvent.setup();
+      const setHideChildren = vi.fn().mockResolvedValue({ refusal: null });
+      renderSidebar({ ...treeOf(vi.fn(), [withChildren, CHILD]), setHideChildren }, null, {}, view);
+      expect(screen.getByRole('button', { name: control })).toBeVisible();
+      rightClick('First');
+      await user.click(screen.getByRole('menuitem', { name: 'Hide children in tree' }));
+      expect(setHideChildren).toHaveBeenCalledWith(ROOT_A.id, true, null);
+    });
+
+    it('follows the stored value and offers to show them again', async () => {
+      const user = userEvent.setup();
+      const setHideChildren = vi.fn().mockResolvedValue({ refusal: null });
+      renderSidebar(
+        {
+          ...treeOf(vi.fn(), [{ ...withChildren, hideChildren: true }, CHILD]),
+          setHideChildren,
+        },
+        null,
+        {},
+        view,
+      );
+      expect(screen.getByRole('button', { name: 'First' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: control })).not.toBeInTheDocument();
+      rightClick('First');
+      await user.click(screen.getByRole('menuitem', { name: 'Show children in tree' }));
+      expect(setHideChildren).toHaveBeenCalledWith(ROOT_A.id, false, true);
+    });
   },
 );

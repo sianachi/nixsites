@@ -6,6 +6,7 @@ import { withViewTransition } from '@nix/web-foundation/lib/view-transition';
 export type DayWidget = NonNullable<UiSettings['myDay.widgets']>[number];
 export type DayWidgetSizes = NonNullable<UiSettings['myDay.widgetSizes']>;
 export type DayWidgetSize = NonNullable<DayWidgetSizes[DayWidget]>;
+export type DayWidgetConfig = NonNullable<UiSettings['myDay.widgetConfig']>;
 export const DEFAULT_WIDGET_SIZE: DayWidgetSize = { columns: 1, height: 0 };
 export const DEFAULT_WIDGETS: DayWidget[] = ['tasks', 'habits', 'schedule', 'daily-note'];
 export const WIDGET_CATALOG: DayWidget[] = [
@@ -15,6 +16,25 @@ export const WIDGET_CATALOG: DayWidget[] = [
   'upcoming',
   'bookmarks',
   'recent',
+  'next-meeting',
+  'free-time',
+  'week',
+  'overdue',
+  'assigned',
+  'due-week',
+  'reminders',
+  'habit-streaks',
+  'messages',
+  'comments',
+  'notifications',
+  'pet-approvals',
+  'pet-activity',
+  'ask-pet',
+  'pet-spend',
+  'automations',
+  'recent-files',
+  'saved-view',
+  'countdown',
 ];
 export const WIDGET_NAMES: Record<DayWidget, string> = {
   tasks: 'Tasks',
@@ -26,6 +46,25 @@ export const WIDGET_NAMES: Record<DayWidget, string> = {
   upcoming: 'Upcoming tasks',
   bookmarks: 'Bookmarks',
   recent: 'Recently opened',
+  'next-meeting': 'Next meeting',
+  'free-time': 'Free time today',
+  week: 'Week at a glance',
+  overdue: 'Overdue tasks',
+  assigned: 'Assigned to me',
+  'due-week': 'Due this week',
+  reminders: 'Reminders',
+  'habit-streaks': 'Habit streaks',
+  messages: 'Unread messages',
+  comments: 'Comments waiting for my reply',
+  notifications: 'Notifications',
+  'pet-approvals': 'Pet approvals waiting',
+  'pet-activity': 'Recent pet activity',
+  'ask-pet': 'Ask my pet',
+  'pet-spend': 'Pet spend this month',
+  automations: 'Automation runs and failures',
+  'recent-files': 'Recent files',
+  'saved-view': 'Saved view',
+  countdown: 'Countdown to a date',
 };
 
 /** The existing /me settings boundary keeps each person's dashboard private. */
@@ -33,6 +72,8 @@ export function useMyDayWidgets(): {
   readonly widgets: DayWidget[];
   readonly sizes: DayWidgetSizes;
   readonly saveSizes: (change: (sizes: DayWidgetSizes) => DayWidgetSizes) => Promise<boolean>;
+  readonly config: DayWidgetConfig;
+  readonly saveConfig: (change: (config: DayWidgetConfig) => DayWidgetConfig) => Promise<boolean>;
   readonly status: 'loading' | 'ready' | 'error';
   readonly error: string | null;
   readonly saving: boolean;
@@ -43,6 +84,8 @@ export function useMyDayWidgets(): {
   const [widgets, setWidgets] = useState<DayWidget[]>([]);
   const [sizes, setSizes] = useState<DayWidgetSizes>({});
   const currentSizes = useRef(sizes);
+  const [config, setConfig] = useState<DayWidgetConfig>({});
+  const currentConfig = useRef(config);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -64,6 +107,9 @@ export function useMyDayWidgets(): {
         const nextSizes = result.settings['myDay.widgetSizes'] ?? {};
         currentSizes.current = nextSizes;
         setSizes(nextSizes);
+        const nextConfig = result.settings['myDay.widgetConfig'] ?? {};
+        currentConfig.current = nextConfig;
+        setConfig(nextConfig);
         setStatus('ready');
         setError(null);
       })
@@ -92,19 +138,33 @@ export function useMyDayWidgets(): {
     return enqueue(() => persist('myDay.widgetSizes', change(currentSizes.current)));
   }
 
+  function saveConfig(change: (config: DayWidgetConfig) => DayWidgetConfig): Promise<boolean> {
+    return enqueue(() => persist('myDay.widgetConfig', change(currentConfig.current)));
+  }
+
   async function persist(
-    ...[key, next]: ['myDay.widgets', DayWidget[]] | ['myDay.widgetSizes', DayWidgetSizes]
+    ...[key, next]:
+      | ['myDay.widgets', DayWidget[]]
+      | ['myDay.widgetSizes', DayWidgetSizes]
+      | ['myDay.widgetConfig', DayWidgetConfig]
   ): Promise<boolean> {
     setSaving(true);
     setError(null);
-    const before = { widgets: current.current, sizes: currentSizes.current };
+    const before = {
+      widgets: current.current,
+      sizes: currentSizes.current,
+      config: currentConfig.current,
+    };
     const transition = withViewTransition(() => {
       if (key === 'myDay.widgets') {
         current.current = next;
         setWidgets(next);
-      } else {
+      } else if (key === 'myDay.widgetSizes') {
         currentSizes.current = next;
         setSizes(next);
+      } else {
+        currentConfig.current = next;
+        setConfig(next);
       }
     });
     try {
@@ -117,9 +177,12 @@ export function useMyDayWidgets(): {
           if (key === 'myDay.widgets') {
             current.current = before.widgets;
             setWidgets(before.widgets);
-          } else {
+          } else if (key === 'myDay.widgetSizes') {
             currentSizes.current = before.sizes;
             setSizes(before.sizes);
+          } else {
+            currentConfig.current = before.config;
+            setConfig(before.config);
           }
         });
         await rollback?.finished;
@@ -137,6 +200,8 @@ export function useMyDayWidgets(): {
     widgets,
     sizes,
     saveSizes,
+    config,
+    saveConfig,
     status,
     error,
     saving,

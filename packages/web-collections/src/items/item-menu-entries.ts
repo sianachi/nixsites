@@ -4,7 +4,7 @@ import { Link, Star } from 'lucide-react';
 import { useBookmarksStore } from './use-bookmarks';
 import { copyItemLink } from '@nix/web-foundation/lib/item-link';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
-import type { HiddenItemsPreference } from './use-hidden-items';
+import { childrenHiddenInTree, type TreeItem, type WorkspaceTree } from './use-workspace-tree';
 
 /**
  * Menu entries that mean the same thing wherever an item appears - a sidebar row, a tab, a list
@@ -44,18 +44,26 @@ export function copyLinkEntry(workspaceId: string, itemId: string, title: string
   };
 }
 
-export function treeChildrenEntry(
-  preference: Pick<HiddenItemsPreference, 'enabled' | 'hiddenSet' | 'show' | 'hide'>,
-  itemId: string,
-  title: string,
-): MenuAction {
+/** Hides or shows an item's children in the tree for everyone, with an Undo notice. */
+export function treeChildrenEntry(tree: WorkspaceTree, item: TreeItem): MenuAction {
+  const hidden = childrenHiddenInTree(item);
+  const title = item.title || 'Untitled';
+  const apply = (hide: boolean, undo: boolean): void => {
+    void tree.setHideChildren(item.id, hide, item.hideChildren ?? null).then(({ refusal }) => {
+      publishNotice({
+        key: 'item-visibility',
+        message: refusal ?? `${title}: children ${hide ? 'hidden from' : 'shown in'} tree.`,
+        ...(refusal === null && undo
+          ? { action: { label: 'Undo', onAction: () => apply(!hide, false) } }
+          : {}),
+      });
+    });
+  };
   return {
     key: 'tree-children',
-    label: preference.hiddenSet.has(itemId) ? 'Show children in tree' : 'Hide children from tree',
-    disabled: !preference.enabled,
+    label: hidden ? 'Show children in tree' : 'Hide children in tree',
     onSelect: () => {
-      if (preference.hiddenSet.has(itemId)) preference.show(itemId, title);
-      else preference.hide(itemId, title);
+      apply(!hidden, true);
     },
   };
 }

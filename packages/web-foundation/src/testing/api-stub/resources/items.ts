@@ -12,7 +12,7 @@ export interface StubItem {
   /** The item's optional features; absent means a server from before them, so everything off. */
   readonly settings?: Readonly<
     Record<'comments' | 'suggesting' | 'reviewStates' | 'fullWidth' | 'withholdFromPets', boolean>
-  >;
+  > & { readonly hideChildren?: boolean | null };
   readonly createdAt: string;
   readonly updatedAt: string;
 }

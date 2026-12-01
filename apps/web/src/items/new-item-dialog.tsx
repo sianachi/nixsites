@@ -13,7 +13,9 @@ import {
 } from '@nix/ui';
 import {
   LayoutTemplate,
+  Link2,
   MessageSquare,
+  MessagesSquare,
   PencilRuler,
   Sheet,
   Sparkles,
@@ -34,7 +36,17 @@ import {
 type NewItemKind = 'canvas' | 'spreadsheet';
 
 type NewItemDialogMode =
-  { readonly kind: 'item'; readonly type: NewItemKind } | { readonly kind: 'structured' };
+  | { readonly kind: 'item'; readonly type: NewItemKind }
+  | { readonly kind: 'structured' }
+  | { readonly kind: 'link' };
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+
+/** The item a pasted Nix link (`...?item=<id>`) or a bare id names, or null. */
+export function pastedItemId(text: string): string | null {
+  const found = new RegExp(`(?:[?&]item=|^)(${UUID})(?:&|$)`, 'i').exec(text.trim());
+  return found?.[1]?.toLowerCase() ?? null;
+}
 
 /** What each plain kind is called, in the dialog's title and button and as its default title. */
 const NEW_ITEM_KINDS: Readonly<
@@ -53,7 +65,9 @@ export interface NewItemDialogProps {
   readonly templateStatus: TemplateLibraryStatus;
   readonly onClose: () => void;
   readonly onCreate: (parentId: string | null, title: string, type: NewItemKind) => void;
+  readonly onCreateLink: (parentId: string | null, targetItemId: string, title: string) => void;
   readonly onChat: (parentId: string | null) => void;
+  readonly onGroupChat: () => void;
   readonly onRequest: (parentId: string | null, prompt: string) => void;
   readonly onUpload: (parentId: string | null) => void;
   readonly onStartStructured: (parentId: string | null, recipe: StructuredRecipeId) => void;
@@ -69,6 +83,8 @@ function titleOf(mode: NewItemDialogMode): string {
       return `New ${NEW_ITEM_KINDS[mode.type].noun}`;
     case 'structured':
       return 'New list, board or tracker';
+    case 'link':
+      return 'New link';
   }
 }
 
@@ -112,6 +128,7 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
   const [place, setPlace] = useState<Place>(props.insideByDefault ? 'inside' : 'root');
   const [title, setTitle] = useState(props.initialTitle);
   const [prompt, setPrompt] = useState('');
+  const [target, setTarget] = useState('');
   const titleRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLUListElement>(null);
   // Naming starts at once, including after a canvas or sheet is picked from the structured list.
@@ -147,6 +164,71 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
         />
       </div>
     );
+
+  if (mode.kind === 'link') {
+    const targetId = pastedItemId(target);
+    const submit = (event: SyntheticEvent): void => {
+      event.preventDefault();
+      if (targetId === null) return;
+      done(() => {
+        props.onCreateLink(parentId, targetId, title.trim());
+      });
+    };
+    return (
+      <Dialog
+        open
+        title={titleOf(mode)}
+        onClose={onClose}
+        initialFocus={titleRef}
+        actions={
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" form="new-link-form" disabled={targetId === null}>
+              Create link
+            </Button>
+          </>
+        }
+      >
+        <form id="new-link-form" onSubmit={submit} className="flex min-w-0 flex-col gap-4">
+          <Field
+            label="Link to"
+            hint="Paste the link of any item you can read, in this workspace or another."
+            error={
+              target.trim() !== '' && targetId === null ? 'That is not a Nix item link.' : null
+            }
+          >
+            {(control) => (
+              <Input
+                {...control}
+                ref={titleRef}
+                value={target}
+                placeholder="https://…?item=…"
+                onChange={(event) => {
+                  setTarget(event.currentTarget.value);
+                }}
+              />
+            )}
+          </Field>
+          <Field label="Title" hint="Left empty, the link is called Link.">
+            {(control) => (
+              <Input
+                {...control}
+                value={title}
+                placeholder="Link"
+                maxLength={240}
+                onChange={(event) => {
+                  setTitle(event.currentTarget.value);
+                }}
+              />
+            )}
+          </Field>
+          {placeControl}
+        </form>
+      </Dialog>
+    );
+  }
 
   if (mode.kind === 'item') {
     const kind = NEW_ITEM_KINDS[mode.type];
@@ -304,6 +386,14 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
               }}
             />
             <Choice
+              label="Link"
+              icon={Link2}
+              detail="Point at an item in this workspace or another."
+              onChoose={() => {
+                setMode({ kind: 'link' });
+              }}
+            />
+            <Choice
               label="Chat"
               icon={MessageSquare}
               detail="Start a saved companion conversation."
@@ -311,6 +401,14 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
                 done(() => {
                   props.onChat(parentId);
                 });
+              }}
+            />
+            <Choice
+              label="Group chat"
+              icon={MessagesSquare}
+              detail="Message several people and companions together."
+              onChoose={() => {
+                done(props.onGroupChat);
               }}
             />
             <Choice

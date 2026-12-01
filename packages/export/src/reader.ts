@@ -489,6 +489,7 @@ const VIEW_KINDS = new Set([
   'checklist',
   'matrix',
   'outline',
+  'properties',
   'custom',
 ]);
 /** Per-kind text fields added after archive v1; carried only when the stored view sets them. */

@@ -43,7 +43,7 @@ function ActivityRow({
   sentenceId,
   status,
   details,
-  detailsLabel = 'Result details',
+  detailsLabel = 'Show details',
   detailsExtra,
   actions,
   anchor = false,
@@ -105,7 +105,7 @@ function ActivityRow({
               className="shrink-0 text-muted motion-safe:transition-transform group-open:rotate-90"
             />
             {line}
-            <Text as="span" variant="note" className="sr-only">
+            <Text as="span" variant="note" tone="muted" className="shrink-0">
               {detailsLabel}
             </Text>
           </summary>
@@ -180,7 +180,7 @@ export function ReadActivityRow({
       sentenceId={sentenceId}
       status={readStatusText(tool, autoRun, submitted)}
       details={(feedback ?? tool.result) || undefined}
-      detailsLabel={feedback === undefined ? 'Result details' : 'Feedback'}
+      detailsLabel={feedback === undefined ? 'Show details' : 'Feedback'}
       anchor={anchor && needsClick}
       rowRef={row}
       actions={
@@ -306,7 +306,7 @@ export function WriteReceiptRow({
             : applied
               ? 'What was applied'
               : feedback === undefined
-                ? 'Result details'
+                ? 'Show details'
                 : 'Feedback'
       }
       detailsExtra={applied}

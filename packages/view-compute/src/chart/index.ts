@@ -23,6 +23,7 @@ const VIEW_KINDS = [
   'drive',
   'checklist',
   'outline',
+  'properties',
   'custom',
   'matrix',
   'chart',

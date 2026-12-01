@@ -155,6 +155,35 @@ export const CONTRACTS = {
       empty: z.string().optional(),
     }),
   },
+  Claim: {
+    description:
+      'A sentence or short paragraph of a report with the Nix items it rests on, each as {id, title} from an item you read this turn. Use it for every factual statement in a sourced report.',
+    props: z.object({
+      text: z.string(),
+      sources: z.array(z.object({ id: z.string(), title: z.string() })).optional(),
+    }),
+  },
+  DecisionTable: {
+    description:
+      'Options compared on criteria: one row per criterion, one column per option. cells[row][column] is text, a rating number or true/false (shown Yes/No). A criterion with a weight adds a weighted score row (ratings and Yes count 1 to the rating). recommendation highlights the pick and why.',
+    props: z.object({
+      caption: z.string(),
+      options: z.array(z.string()),
+      criteria: z.array(z.object({ label: z.string(), weight: z.number().optional() })),
+      cells: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+      recommendation: z.object({ option: z.string(), reason: z.string() }).optional(),
+    }),
+  },
+  LiveTracker: {
+    description:
+      'A table over live Query rows that shows when it was last updated and has a Refresh button. rows is a Query result (items.items); each column reads a row field or property by key ("title" links to the item). refresh is Action([@Run(query)]).',
+    props: z.object({
+      caption: z.string(),
+      columns: z.array(z.object({ label: z.string(), key: z.string() })),
+      rows: z.array(z.any()),
+      refresh: action(),
+    }),
+  },
 } as const;
 
 export type ContractName = keyof typeof CONTRACTS;

@@ -135,7 +135,7 @@ describe('an item nobody has configured', () => {
     expect(screen.queryByRole('menuitem', { name: 'Ask pet' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Bookmark' })).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('menuitem', { name: 'Hide children from tree' }),
+      screen.queryByRole('menuitem', { name: 'Hide children in tree' }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Export' })).toBeVisible();
   });

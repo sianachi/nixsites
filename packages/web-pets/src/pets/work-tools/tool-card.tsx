@@ -1,10 +1,6 @@
 import type { PetMemoryMode } from '../memory-mode';
 import { type PetToolCall, type NixClient } from '@nix/api-client';
-import {
-  READ_ONLY_OPERATIONS,
-  WorkspaceToolRefusal,
-  workspaceToolSchema,
-} from '@nix/companion/tool-args';
+import { isReadCall, WorkspaceToolRefusal, workspaceToolSchema } from '@nix/companion/tool-args';
 import type { Problem } from '@nix/structure-spec';
 import { Text, cn, focusRing } from '@nix/ui';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
@@ -117,7 +113,7 @@ export function PetWorkToolCard({
   // Reads never write. There is nothing here for the owner to approve after the fact - only
   // whether it ran at all, which `readReadWithoutAsking` governs - so they are never shown as a
   // card, and never load a mutation preview.
-  const isReadOp = args !== undefined && READ_ONLY_OPERATIONS.has(args.operation);
+  const isReadOp = args !== undefined && isReadCall(args.operation, args.query);
   const isBodyEdit = args !== undefined && BODY_EDIT_OPERATIONS.has(args.operation);
   const settledBodyEdit = isBodyEdit && tool.status !== 'pending';
 
@@ -134,7 +130,11 @@ export function PetWorkToolCard({
     // them at all.
     // A body edit that already has an outcome is never previewed again: a fresh plan would
     // describe the note as it is now, after the edit, not the text that was approved.
-    if (!current.success || READ_ONLY_OPERATIONS.has(current.data.operation) || settledBodyEdit) {
+    if (
+      !current.success ||
+      isReadCall(current.data.operation, current.data.query) ||
+      settledBodyEdit
+    ) {
       return () => {
         controller.abort();
       };
@@ -184,7 +184,10 @@ export function PetWorkToolCard({
   // A memory follows its own setting, never "read without asking": with `always` it saves on its
   // own and offers Undo, with `ask` it waits for the owner's click.
   const autoRun =
-    isReadOp && (args.operation === 'remember' ? memoryMode === 'always' : readWithoutAsking);
+    isReadOp &&
+    (args.operation === 'remember'
+      ? memoryMode === 'always' && !followsLockedRead
+      : readWithoutAsking);
 
   // Invalid writes go straight back to the pet: once a structure write's preview proves it has
   // problems, decline it automatically, once per tool id, in both modes, rather than making the

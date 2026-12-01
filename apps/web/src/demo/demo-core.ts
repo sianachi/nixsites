@@ -1203,7 +1203,7 @@ export function createDemoFetch(): typeof fetch {
         const entry = itemAt(id);
         if (id === undefined || entry === undefined) return null;
         const changed = Object.fromEntries(
-          ['comments', 'suggesting', 'reviewStates', 'fullWidth'].flatMap((key) => {
+          ['comments', 'suggesting', 'reviewStates', 'fullWidth', 'hideChildren'].flatMap((key) => {
             const value = field(body, key);
             return typeof value === 'boolean' ? [[key, value]] : [];
           }),

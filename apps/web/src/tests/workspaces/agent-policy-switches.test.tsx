@@ -59,6 +59,7 @@ describe('agent policy switches', () => {
       agentsMayApprove: null,
       agentsMayCreatePublicLinks: true,
       agentsAddressPets: null,
+      petsReadWeb: null,
     });
     await waitFor(() => {
       expect(updated).toHaveBeenCalled();
@@ -91,7 +92,48 @@ describe('agent policy switches', () => {
     await userEvent.selectOptions(select, 'ask');
     await waitFor(() => {
       expect(bodies).toEqual([
-        { agentsMayApprove: null, agentsMayCreatePublicLinks: null, agentsAddressPets: 'ask' },
+        {
+          agentsMayApprove: null,
+          agentsMayCreatePublicLinks: null,
+          agentsAddressPets: 'ask',
+          petsReadWeb: null,
+        },
+      ]);
+    });
+  });
+
+  it('sets "pets may read the web" alone, off by default', async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+        bodies.push(JSON.parse(typeof init?.body === 'string' ? init.body : 'null'));
+        return Promise.resolve(Response.json({ ...STUB_WORKSPACE, petsReadWeb: 'on' }));
+      }),
+    );
+    const client = createNixClient({
+      baseUrl: 'http://localhost',
+      tokens: {
+        getAccessToken: () => Promise.resolve('token'),
+        refreshAccessToken: () => Promise.resolve(null),
+      },
+    });
+    render(
+      <ApiClientOverrideProvider client={client}>
+        <SharingSwitches />
+      </ApiClientOverrideProvider>,
+    );
+    const select = screen.getByRole('combobox', { name: 'Pets may read the web' });
+    expect(select).toHaveValue('off');
+    await userEvent.selectOptions(select, 'on');
+    await waitFor(() => {
+      expect(bodies).toEqual([
+        {
+          agentsMayApprove: null,
+          agentsMayCreatePublicLinks: null,
+          agentsAddressPets: null,
+          petsReadWeb: 'on',
+        },
       ]);
     });
   });

@@ -28,6 +28,10 @@ export interface NotificationsInboxState {
   readonly loadingMore: boolean;
   readonly loadMore: () => void;
   readonly markRead: (id: string) => void;
+  /** Hides a notification until `until`; it comes back unread. Resolves false (and restores the row) when refused. */
+  readonly snooze: (id: string, until: Date) => Promise<boolean>;
+  /** Brings a read or snoozed notification back as unread: the undo of `markRead` and `snooze`. */
+  readonly bringBack: (id: string) => Promise<void>;
   readonly markAllRead: () => void;
   readonly reload: () => void;
   /** Registers a listener called with newly-arrived notifications (never ones merely re-read as
@@ -176,9 +180,51 @@ export function useNotificationsInbox(): NotificationsInboxState {
         setUnread(response.unread);
       })
       .catch((cause: unknown) => {
-        // Not fatal to the panel - the next watch tick reconciles the true state.
-        if (!isCanceledError(cause)) return;
+        if (isCanceledError(cause)) return;
+        // Put the row back as it was; the next watch tick reconciles anything else.
+        if (wasUnread) {
+          setItems((current) =>
+            current.map((entry) => (entry.id === id ? { ...entry, readAt: null } : entry)),
+          );
+          setUnread((current) => current + 1);
+        }
       });
+  }
+
+  async function snooze(id: string, until: Date): Promise<boolean> {
+    const entry = items.find((candidate) => candidate.id === id);
+    if (entry === undefined) return false;
+    setItems((current) => current.filter((candidate) => candidate.id !== id));
+    if (entry.readAt === null) setUnread((current) => Math.max(0, current - 1));
+    try {
+      const response = await client.execute(notifications.snooze(id, until.toISOString()));
+      setUnread(response.unread);
+      return true;
+    } catch (cause) {
+      if (isCanceledError(cause)) return false;
+      setItems((current) =>
+        [...current, entry].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      );
+      if (entry.readAt === null) setUnread((current) => current + 1);
+      return false;
+    }
+  }
+
+  async function bringBack(id: string): Promise<void> {
+    const wasRead = items.some((entry) => entry.id === id && entry.readAt !== null);
+    if (wasRead) {
+      setItems((current) =>
+        current.map((entry) => (entry.id === id ? { ...entry, readAt: null } : entry)),
+      );
+      setUnread((current) => current + 1);
+    }
+    try {
+      await client.execute(notifications.snooze(id, null));
+    } catch (cause) {
+      if (isCanceledError(cause)) return;
+    }
+    // Whatever happened, the server's list is the truth.
+    if (lifetime.current && !lifetime.current.signal.aborted) await load(lifetime.current.signal);
   }
 
   function markAllRead(): void {
@@ -231,6 +277,8 @@ export function useNotificationsInbox(): NotificationsInboxState {
     loadingMore,
     loadMore,
     markRead,
+    snooze,
+    bringBack,
     markAllRead,
     reload: () => {
       if (lifetime.current && !lifetime.current.signal.aborted) void load(lifetime.current.signal);

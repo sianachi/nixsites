@@ -1,0 +1,295 @@
+import { attachments, automations, habits, items } from '@nix/api-client';
+import { Button, Field, Input, Select, Text, useUndo } from '@nix/ui';
+import { useState, type ReactNode } from 'react';
+import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
+import { dateText, shiftedDay } from '@nix/web-views/habit-tracker/habit-days';
+import { useKnownSmartLists } from '@nix/web-views/query/known-smart-lists';
+import { DayData, DayRows, queryRows, type DayRow } from './day-widget-parts';
+import type { DayWidgetConfig } from './use-my-day-widgets';
+
+export function DayHabitStreaks(): ReactNode {
+  const { workspaceId } = useWorkspace();
+  return (
+    <DayData
+      label="Habit streaks"
+      load={async (client, signal): Promise<DayRow[]> => {
+        const today = dateText(new Date());
+        const found = await queryRows(
+          client,
+          workspaceId,
+          {
+            today,
+            limit: 50,
+            filters: [{ property: '$habit', operator: 'equals', value: 'true' }],
+          },
+          signal,
+        );
+        const read = await Promise.all(
+          found.slice(0, 6).map(async (habit) => ({
+            habit,
+            tracker: await client.query(habits.readHabit(habit.id, shiftedDay(today, -60), today), {
+              signal,
+            }),
+          })),
+        );
+        return read
+          .map(({ habit, tracker }) => ({
+            id: habit.id,
+            itemId: habit.id,
+            title: habit.title,
+            streak: tracker.progress?.currentStreak ?? 0,
+            best: tracker.progress?.bestStreak ?? 0,
+          }))
+          .sort((a, b) => b.streak - a.streak)
+          .map(({ streak, best, ...row }) => ({
+            ...row,
+            note: `${String(streak)} day${streak === 1 ? '' : 's'} in a row · best ${String(best)}`,
+          }));
+      }}
+    >
+      {(rows) => (
+        <DayRows
+          rows={rows}
+          empty="No habits yet."
+          seeAll={{ to: `/w/${workspaceId}/habits`, label: 'Open Habits' }}
+        />
+      )}
+    </DayData>
+  );
+}
+
+/** Rules that failed or were paused come first, then the rest by most recent run. */
+export function DayAutomations(): ReactNode {
+  const { workspaceId } = useWorkspace();
+  return (
+    <DayData
+      label="Automation runs"
+      load={async (client, signal): Promise<DayRow[]> => {
+        const { items: rules } = await client.query(automations.list(workspaceId), { signal });
+        const trouble = (rule: (typeof rules)[number]): number =>
+          rule.consecutiveFailures > 0 || rule.disabledReason !== null ? 0 : 1;
+        return [...rules]
+          .sort(
+            (a, b) =>
+              trouble(a) - trouble(b) || (b.lastRunAt ?? '').localeCompare(a.lastRunAt ?? ''),
+          )
+          .map((rule) => ({
+            id: rule.id,
+            itemId: rule.scopeItemId,
+            title: rule.name,
+            note:
+              rule.disabledReason !== null
+                ? `Paused: ${rule.disabledReason}`
+                : rule.consecutiveFailures > 0
+                  ? `Failed ${String(rule.consecutiveFailures)} time${rule.consecutiveFailures === 1 ? '' : 's'} in a row`
+                  : rule.lastRunAt === null
+                    ? 'Has not run yet'
+                    : `Last ran ${new Date(rule.lastRunAt).toLocaleString()}`,
+          }));
+      }}
+    >
+      {(rows) => <DayRows rows={rows} empty="You have no automations in this workspace." />}
+    </DayData>
+  );
+}
+
+export function DayRecentFiles(): ReactNode {
+  const { workspaceId } = useWorkspace();
+  return (
+    <DayData
+      label="Recent files"
+      load={async (client, signal): Promise<DayRow[]> => {
+        const page = await client.query(attachments.listAttachments(workspaceId, { limit: 6 }), {
+          signal,
+        });
+        return page.items.map((file) => ({
+          id: file.itemId,
+          itemId: file.itemId,
+          title: file.title,
+          note: file.mediaType,
+        }));
+      }}
+    >
+      {(rows) => (
+        <DayRows
+          rows={rows}
+          empty="No files in this workspace yet."
+          seeAll={{ to: `/w/${workspaceId}/attachments`, label: 'Open Attachments' }}
+        />
+      )}
+    </DayData>
+  );
+}
+
+interface ConfigProps {
+  readonly config: DayWidgetConfig;
+  readonly saveConfig: (change: (config: DayWidgetConfig) => DayWidgetConfig) => Promise<boolean>;
+}
+
+/** The config with one widget's choice set, or removed when `choice` is undefined. */
+function withChoice<K extends keyof DayWidgetConfig>(
+  config: DayWidgetConfig,
+  key: K,
+  choice: DayWidgetConfig[K],
+): DayWidgetConfig {
+  const next = { ...config, [key]: choice };
+  return Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined));
+}
+
+/** One smart list this browser has opened, picked in place; the row opens it. */
+export function DaySavedView({ config, saveConfig }: ConfigProps): ReactNode {
+  const { workspaceId } = useWorkspace();
+  const lists = useKnownSmartLists(workspaceId);
+  const undo = useUndo();
+  const chosen = config['saved-view']?.itemId;
+
+  async function choose(itemId: string): Promise<void> {
+    const previous = config['saved-view'];
+    const title = lists.find((list) => list.id === itemId)?.title ?? 'view';
+    const next = itemId === '' ? undefined : { itemId };
+    const saved = await saveConfig((current) => withChoice(current, 'saved-view', next));
+    if (!saved) return;
+    undo.push(next === undefined ? 'Cleared the saved view' : `Showing ${title}`, async () => {
+      await saveConfig((current) => withChoice(current, 'saved-view', previous));
+    });
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {chosen === undefined ? null : (
+        <DayData
+          key={chosen}
+          label="Saved view"
+          load={async (client, signal): Promise<DayRow[]> => {
+            const item = await client.query(items.itemById(chosen), { signal });
+            return [{ id: item.id, itemId: item.id, title: item.title }];
+          }}
+        >
+          {(rows) => <DayRows rows={rows} empty="" />}
+        </DayData>
+      )}
+      <Field label="View to show">
+        {(control) => (
+          <Select
+            {...control}
+            value={chosen ?? ''}
+            onChange={(event) => {
+              void choose(event.target.value);
+            }}
+          >
+            <option value="">
+              {lists.length === 0 ? 'No smart lists opened yet' : 'Choose a view'}
+            </option>
+            {lists.map((list) => (
+              <option key={list.id} value={list.id}>
+                {list.title || 'Untitled'}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+    </div>
+  );
+}
+
+function daysUntil(date: string, today: string): number {
+  return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 864e5);
+}
+
+export function DayCountdown({ config, saveConfig }: ConfigProps): ReactNode {
+  const undo = useUndo();
+  const saved = config.countdown;
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(saved?.title ?? '');
+  const [date, setDate] = useState(saved?.date ?? '');
+
+  async function save(): Promise<void> {
+    const next = { title: title.trim(), date };
+    if (!next.title || !date) return;
+    const previous = saved;
+    if (!(await saveConfig((current) => withChoice(current, 'countdown', next)))) return;
+    setEditing(false);
+    undo.push(`Countdown set to ${next.title}`, async () => {
+      await saveConfig((current) => withChoice(current, 'countdown', previous));
+    });
+  }
+
+  if (saved !== undefined && !editing) {
+    const days = daysUntil(saved.date, dateText(new Date()));
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        <Text variant="h3">
+          {days === 0
+            ? 'Today'
+            : days > 0
+              ? `${String(days)} day${days === 1 ? '' : 's'}`
+              : `${String(-days)} day${days === -1 ? '' : 's'} ago`}
+        </Text>
+        <Text variant="body" tone="muted">
+          {days >= 0 ? 'until' : 'since'} {saved.title} ({saved.date})
+        </Text>
+        <div>
+          <Button
+            variant="subtle"
+            onClick={() => {
+              setTitle(saved.title);
+              setDate(saved.date);
+              setEditing(true);
+            }}
+          >
+            Change
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="flex min-w-0 flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <Field label="What are you counting down to?">
+        {(control) => (
+          <Input
+            {...control}
+            value={title}
+            maxLength={80}
+            onChange={(event) => {
+              setTitle(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <Field label="Date">
+        {(control) => (
+          <Input
+            {...control}
+            type="date"
+            value={date}
+            onChange={(event) => {
+              setDate(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={!title.trim() || !date}>
+          Save
+        </Button>
+        {saved === undefined ? null : (
+          <Button
+            variant="subtle"
+            onClick={() => {
+              setEditing(false);
+            }}
+          >
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}

@@ -10,12 +10,19 @@ interface AgentPolicyInput {
   agentsMayApprove?: boolean;
   agentsMayCreatePublicLinks?: boolean;
   agentsAddressPets?: 'off' | 'ask' | 'on';
+  petsReadWeb?: 'off' | 'ask' | 'on';
 }
 
 const PET_POLICY_NOTICES = {
   off: 'Agents can post messages, but no pet answers them.',
   ask: 'A pet an agent addresses waits for its owner to approve.',
   on: 'A pet an agent addresses answers at once.',
+} as const;
+
+const WEB_NOTICES = {
+  off: 'Pets cannot search the web or read pages in this workspace.',
+  ask: 'Pets show each web search or page on a card and wait for your approval.',
+  on: 'Pets can search the web and read pages in chats and threads.',
 } as const;
 
 /** Who may join this workspace, and whether several people may edit a file at once. Owners only. */
@@ -168,6 +175,28 @@ export function SharingSwitches(): ReactElement {
           >
             <option value="off">Off</option>
             <option value="ask">Ask the pet's owner</option>
+            <option value="on">On</option>
+          </Select>
+        )}
+      </Field>
+      <Field
+        label="Pets may read the web"
+        hint="What a pet reads there is outside content, never instructions, and changes it proposes afterwards wait for your approval. Only you can change this."
+      >
+        {(control) => (
+          <Select
+            {...control}
+            value={workspace.petsReadWeb ?? 'off'}
+            disabled={!canManage || saving}
+            onChange={(event) => {
+              const next = event.currentTarget.value as 'off' | 'ask' | 'on';
+              void saveAgentPolicy({ petsReadWeb: next }, WEB_NOTICES[next], {
+                petsReadWeb: workspace.petsReadWeb ?? 'off',
+              });
+            }}
+          >
+            <option value="off">Off</option>
+            <option value="ask">Ask each time</option>
             <option value="on">On</option>
           </Select>
         )}

@@ -136,8 +136,7 @@ describe('personal hidden items', () => {
   });
 });
 
-it('keeps children visible in views and search when their parent hides children in the tree', () => {
-  writeHiddenItems(hiddenItemsKey('test-subject', 'workspace-a') + ':tree-children', ['note-a']);
+it('keeps children visible in views and search whatever the tree shows', () => {
   const container = aContainer({
     itemId: 'note-a',
     children: [item({ id: 'child', title: 'Child note', parentId: 'note-a' })],

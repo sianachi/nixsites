@@ -242,3 +242,16 @@ describe('pet result links', () => {
     expect(screen.getByRole('button', { name: 'Copy code' })).toBeInTheDocument();
   });
 });
+
+describe('a reply that is only JSON', () => {
+  it('shows a plain line with the raw text behind a closed disclosure', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <PetMessageText workspaceId={workspace} text={'{"component":"Card","props":{}}'} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('This reply could not be shown as text.')).toBeInTheDocument();
+    expect(screen.getByText('Show details')).toBeInTheDocument();
+    expect(container.querySelector('details')).not.toHaveAttribute('open');
+  });
+});

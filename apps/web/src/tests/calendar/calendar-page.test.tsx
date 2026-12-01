@@ -106,6 +106,20 @@ describe('the calendar destination', () => {
     );
   });
 
+  it('switches to every workspace from the address, without the workspace-only controls', async () => {
+    stubCoreApi({ calendarEntries: ENTRIES });
+    renderAt(<App />, '/w/00000000-0000-4000-8000-000000000001/calendar?scope=all');
+
+    await screen.findByRole('group', { name: 'Calendar scope' });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'All my workspaces' })).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+    });
+    expect(screen.queryByRole('group', { name: /calendar period/i })).toBeNull();
+  });
+
   it('falls back to the agenda for a grain this build does not know', async () => {
     stubCoreApi({ calendarEntries: ENTRIES });
     renderAt(<App />, '/calendar?grain=fortnight');

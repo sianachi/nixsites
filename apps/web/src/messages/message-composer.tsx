@@ -1,5 +1,5 @@
 import { isNixApiError, messages, type MessageAddressee, type Item } from '@nix/api-client';
-import { Button, Icon, Input, Text, Textarea, focusRing } from '@nix/ui';
+import { Button, Checkbox, Icon, Input, Text, Textarea, focusRing } from '@nix/ui';
 import { AtSign, SendHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
@@ -12,6 +12,7 @@ const REFUSALS: Record<string, string> = {
   'messages.thread_agent_limit':
     'Agents and pets have written the last 30 messages here. Write a message yourself first.',
   'messages.token_message_limit': 'This token has posted its 500 messages for today.',
+  'messages.discuss_needs_pets': 'A discussion needs 2 to 5 of your pets addressed.',
   'pets.budget_exhausted': "This month's pet budget is used up. Raise it in Settings > Pets.",
 };
 
@@ -36,6 +37,7 @@ export function MessageComposer({
   label = 'Message',
   focusOnMount = false,
   replyTo = [],
+  discussByDefault = false,
   onPosted,
 }: {
   readonly workspaceId: string;
@@ -44,6 +46,8 @@ export function MessageComposer({
   readonly focusOnMount?: boolean;
   /** Who a reply goes to unless removed: the chat's other participants. */
   readonly replyTo?: readonly MessageAddressee[];
+  /** A group chat: the Discuss option is always shown and on unless unticked for one message. */
+  readonly discussByDefault?: boolean;
   readonly onPosted: (message: Item, addressedPet: boolean) => void;
 }): ReactNode {
   const client = useApiClient();
@@ -56,9 +60,22 @@ export function MessageComposer({
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = useState(0);
   const [directory, setDirectory] = useState<readonly MessageAddressee[]>([]);
+  const [discussChoice, setDiscussChoice] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+
+  // The chat's participants (unless removed), plus anyone picked and still named in the text.
+  const named = [
+    ...replying,
+    ...to.filter(
+      (entry) => text.includes(`@${entry.name}`) && !replying.some((item) => item.id === entry.id),
+    ),
+  ];
+  // Pets can discuss only when 2 to 5 are addressed.
+  const petsNamed = named.filter((entry) => entry.kind === 'pet').length;
+  const canDiscuss = petsNamed >= 2 && petsNamed <= 5;
+  const discuss = discussChoice ?? discussByDefault;
 
   useEffect(() => {
     if (focusOnMount) input.current?.focus();
@@ -87,22 +104,16 @@ export function MessageComposer({
     setBusy(true);
     setError(null);
     try {
-      // The chat's participants (unless removed), plus anyone picked and still named in the text.
-      const named = [
-        ...replying,
-        ...to.filter(
-          (entry) =>
-            body.includes(`@${entry.name}`) && !replying.some((item) => item.id === entry.id),
-        ),
-      ];
       const posted = await client.execute(
         messages.post(workspaceId, parentId, {
           text: body,
           to: named.map(({ id, kind }) => ({ id, kind })),
+          ...(discuss && canDiscuss ? { discuss: true } : {}),
         }),
       );
       setText('');
       setTo([]);
+      setDiscussChoice(null);
       onPosted(
         posted.message,
         named.some((entry) => entry.kind === 'pet'),
@@ -251,6 +262,26 @@ export function MessageComposer({
           <Icon icon={SendHorizontal} size="sm" />
         </Button>
       </div>
+      {canDiscuss || discussByDefault ? (
+        <div className="flex flex-wrap items-center gap-x-3">
+          <Checkbox
+            label="Discuss"
+            checked={canDiscuss && discuss}
+            disabled={!canDiscuss}
+            aria-describedby="message-discuss-hint"
+            onChange={(event) => {
+              setDiscussChoice(event.target.checked);
+            }}
+          />
+          <Text as="span" id="message-discuss-hint" variant="note" tone="muted">
+            {canDiscuss
+              ? 'Pets answer, then respond to each other and summarise'
+              : petsNamed > 5
+                ? `A discussion takes 2 to 5 pets; ${String(petsNamed)} are addressed.`
+                : 'A discussion needs 2 to 5 of your pets addressed.'}
+          </Text>
+        </div>
+      ) : null}
       {mention !== null ? (
         <ul
           id="message-mentions"

@@ -46,6 +46,7 @@ import { PreferencesSection } from '@nix/web-settings/settings/preferences/Prefe
 import { NotificationsSection } from '@nix/web-settings/settings/notifications/notifications-section';
 import { WorkspaceManagementSection } from '@nix/web-workspaces/workspaces/workspace-management-section';
 import { PetSettingsSection } from '@nix/web-pets/pets/pet-settings-section';
+import { SkillLibrary } from '@nix/web-settings/settings/skills/skill-library';
 import { useCapabilities, type Capabilities } from '@nix/web-platform/session/capabilities-context';
 import {
   DEFAULT_SETTINGS_TAB,
@@ -159,7 +160,12 @@ function SectionBody(props: { readonly id: SettingsTab }): ReactElement | null {
   const navigation = useContext(SettingsNavigationContext);
   switch (props.id) {
     case 'workspace':
-      return <WorkspaceManagementSection dailyNotesSwitch={<DailyNotesSwitch />} />;
+      return (
+        <>
+          <WorkspaceManagementSection dailyNotesSwitch={<DailyNotesSwitch />} />
+          <SkillLibrary scope="workspace" />
+        </>
+      );
     case 'editor':
       return <EditorPreferencesSection />;
     case 'preferences':
@@ -169,7 +175,12 @@ function SectionBody(props: { readonly id: SettingsTab }): ReactElement | null {
     case 'daily-notes':
       return <DailyNotesSection />;
     case 'pets':
-      return <PetSettingsSection />;
+      return (
+        <>
+          <PetSettingsSection />
+          <SkillLibrary scope="personal" />
+        </>
+      );
     case 'integrations':
       return <CalendarsSection />;
     case 'connections':

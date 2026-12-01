@@ -11,7 +11,6 @@ import { NewChatNote } from '@nix/web-pets/pets/chat/new-chat-note';
 import { BookmarksPage } from './pages/bookmarks-page';
 import { CalendarPage } from './pages/calendar-page';
 import { HabitsPage } from './pages/habits-page';
-import { MyCalendarPage } from './pages/my-calendar-page';
 import { MyDayPage } from './pages/my-day-page';
 import { EditorPage } from './pages/editor-page';
 import { PetPage } from './pages/pet-page';
@@ -235,7 +234,6 @@ export function AppRoutes(): ReactElement {
             ever flash. */}
                 <Route path="calendar" element={<CalendarPage />} />
                 <Route path="habits" element={<HabitsPage />} />
-                <Route path="my-calendar" element={<MyCalendarPage />} />
                 <Route path="my-day" element={<MyDayPage />} />
                 <Route path="daily" element={<DailyNotePage />} />
                 <Route path="daily/:date" element={<DailyNotePage />} />

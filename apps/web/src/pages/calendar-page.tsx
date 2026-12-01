@@ -1,10 +1,11 @@
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { useItemDialog } from '@nix/web-foundation/lib/item-dialog-context';
-import { Button, Text, useUndo } from '@nix/ui';
+import { Button, Segmented, Text, useUndo } from '@nix/ui';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
 
+import { AllWorkspacesCalendar } from '../calendar/all-workspaces-calendar';
 import { anchorOf, anchorText, grainOf, windowFor } from '../calendar/calendar-window';
 import { CollatedCalendar } from '../calendar/collated-calendar';
 import {
@@ -60,12 +61,30 @@ import type { ShellContext } from '../shell/shell-context';
  * exactly the moments they most need to know where they landed.
  */
 function CalendarFrame({ children }: { readonly children: ReactNode }): ReactElement {
+  const [params, setParams] = useSearchParams();
+  const scope = params.get('scope') === 'all' ? 'all' : 'this';
   return (
     <div className={`${paneScroller} flex min-w-0 flex-col gap-3 p-3 sm:p-4`}>
-      <Text variant="h4" as="h1">
-        Calendar
-      </Text>
-      {children}
+      <header className="flex flex-wrap items-center gap-2">
+        <Text variant="h4" as="h1" className="mr-auto">
+          Calendar
+        </Text>
+        <Segmented
+          label="Calendar scope"
+          value={scope}
+          options={[
+            { value: 'this', label: 'This workspace' },
+            { value: 'all', label: 'All my workspaces' },
+          ]}
+          onChange={(next) => {
+            const updated = new URLSearchParams(params);
+            if (next === 'all') updated.set('scope', 'all');
+            else updated.delete('scope');
+            setParams(updated, { replace: true });
+          }}
+        />
+      </header>
+      {scope === 'all' ? <AllWorkspacesCalendar /> : children}
     </div>
   );
 }
@@ -77,6 +96,15 @@ function todayHere(): CalendarDay {
 }
 
 export function CalendarPage(): ReactElement {
+  const [params] = useSearchParams();
+  // The workspace calendar's own read and hooks stay unmounted while the all-workspaces mode shows.
+  if (params.get('scope') === 'all') {
+    return <CalendarFrame>{null}</CalendarFrame>;
+  }
+  return <WorkspaceCalendar />;
+}
+
+function WorkspaceCalendar(): ReactElement {
   const client = useApiClient();
   const { tree } = useOutletContext<ShellContext>();
   const visibility = useHiddenItems();

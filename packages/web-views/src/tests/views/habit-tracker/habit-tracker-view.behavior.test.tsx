@@ -163,6 +163,7 @@ function CommandHarness({ action }: { readonly action: 'move' | 'delete' }) {
     remove: () => Promise.resolve({ refusal: null }),
     restore: () => Promise.resolve({ refusal: null }),
     setProtection: () => Promise.resolve({ refusal: null }),
+    setHideChildren: () => Promise.resolve({ refusal: null }),
     reload: () => Promise.resolve(),
   };
 

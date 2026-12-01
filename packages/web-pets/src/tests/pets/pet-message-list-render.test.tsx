@@ -219,7 +219,7 @@ describe('message list turn error', () => {
   it('shows a message being sent and the working line before the server answers', () => {
     renderList([], { running: false, sending: 'Hello there' });
     expect(screen.getByText('Hello there')).toBeTruthy();
-    expect(screen.getByText(/is thinking/)).toBeTruthy();
+    expect(screen.getByText(/Thinking…/)).toBeTruthy();
   });
 
   it('drops the sending row once the real message arrives, even when an earlier turn said the same', () => {
@@ -252,7 +252,7 @@ describe('message list turn error', () => {
       { running: true, sending: '' },
     );
     expect(screen.getAllByText('Checking the notes')).toHaveLength(1);
-    expect(screen.queryByText(/is thinking/)).toBeNull();
+    expect(screen.queryByText(/Thinking…/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save as note' })).toBeNull();
   });
 });

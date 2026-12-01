@@ -1,11 +1,14 @@
 import { conversationMemorySource, type PetMemoryMode } from '../memory-mode';
-import { pets, type PetConnection, type PetToolCall, type NixClient } from '@nix/api-client';
-import { APP_ONLY_OPERATIONS } from '@nix/companion/auto-apply';
 import {
-  READ_ONLY_OPERATIONS,
-  WorkspaceToolRefusal,
-  workspaceToolSchema,
-} from '@nix/companion/tool-args';
+  pets,
+  workspaces,
+  type PetConnection,
+  type PetToolCall,
+  type NixClient,
+} from '@nix/api-client';
+import { APP_ONLY_OPERATIONS } from '@nix/companion/auto-apply';
+import { knownWebUrls } from '@nix/companion/web-urls';
+import { isReadCall, WorkspaceToolRefusal, workspaceToolSchema } from '@nix/companion/tool-args';
 import type { StructureFingerprint } from '@nix/companion';
 import { Text } from '@nix/ui';
 import type { WorkspaceToolArgs } from '@nix/companion/tool-args';
@@ -32,6 +35,11 @@ import { PetWorkToolCard } from './tool-card';
 
 const LOCKED_IN_THREAD =
   'That content is locked. A pet in a chat thread cannot read locked notes, because everyone in the thread would see the reply.';
+
+/** Whether a tool call reads the open web (nix_web_search or nix_web_read). */
+function isWebTool(tool: PetToolCall): boolean {
+  return /"operation"\s*:\s*"web_(?:read|search)"/.test(tool.arguments);
+}
 
 function PetWorkToolsView({
   runtime,
@@ -82,6 +90,40 @@ function PetWorkToolsView({
   const [progress, setProgress] = useState<Record<string, string>>({});
   const [buildLedger, setBuildLedger] = useState<BuildLedger | undefined>(undefined);
   const [readWithoutAsking, setReadWithoutAsking] = useState(() => readReadWithoutAsking());
+  // A workspace set to "ask each time" shows every web search or page on a card, whatever the device's
+  // "read without asking" says. Unknown counts as ask: a failed lookup never opens the web.
+  const [webAsk, setWebAsk] = useState(true);
+  const hasWebTool = (runtime.tools ?? []).some(isWebTool);
+  useEffect(() => {
+    if (!hasWebTool) return;
+    let current = true;
+    void client
+      .query(workspaces.workspaceById(workspaceId))
+      .then((workspace) => {
+        if (current) setWebAsk(workspace.petsReadWeb !== 'on');
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [client, workspaceId, hasWebTool]);
+  // shortcut: the browser knows only addresses from earlier web results, not the person's own words, so a typed address
+  // gets a card here; upgrade when the runtime carries the conversation's messages.
+  const webResults = (runtime.tools ?? []).filter(isWebTool);
+  const webKnownUrls = knownWebUrls(
+    [],
+    webResults.map((t) => t.result),
+  );
+  const isUnknownWebRead = (tool: PetToolCall) => {
+    if (!/"operation"\s*:\s*"web_read"/.test(tool.arguments)) return false;
+    try {
+      return !webKnownUrls.has(String(JSON.parse(tool.arguments).query ?? '').trim());
+    } catch {
+      return true;
+    }
+  };
+  const readsWithoutAsking = (tool: PetToolCall) =>
+    readWithoutAsking && !(webAsk && isWebTool(tool)) && !isUnknownWebRead(tool);
   // Whether a pending write's own preview has problems, reported by each `PetWorkToolCard` once
   // its preview loads. A write with problems is auto-declined (see `hasProblems` below) rather
   // than shown to the owner, so it must never count towards `needsDecision` either.
@@ -157,8 +199,10 @@ function PetWorkToolsView({
       }
       if (!parsed.success) return true;
       if (
-        READ_ONLY_OPERATIONS.has(parsed.data.operation) &&
-        (parsed.data.operation === 'remember' ? memoryMode === 'always' : readWithoutAsking)
+        isReadCall(parsed.data.operation, parsed.data.query) &&
+        (parsed.data.operation === 'remember'
+          ? memoryMode === 'always' && !conversationReadLockedContent
+          : readsWithoutAsking(tool))
       )
         return false;
       return !(
@@ -373,6 +417,16 @@ function PetWorkToolsView({
                 : {}),
               ...(noteScope ? { scope: noteScope } : {}),
               ...(source ? { memorySource: source } : {}),
+              // A card the owner clicked approves this exact web read; an auto-run never does.
+              ...(isWebTool(tool)
+                ? {
+                    webApproved: !withoutAsking,
+                    webKnownUrls,
+                    webReadsWithoutCard: webResults.filter(
+                      (t) => t.status === 'completed' && /"web_read"/.test(t.arguments),
+                    ).length,
+                  }
+                : {}),
               toolId: tool.id,
               claimId: requestId,
               ...(fence === undefined ? {} : { fence }),
@@ -512,7 +566,7 @@ function PetWorkToolsView({
             noteScope={noteScope}
             petName={petName}
             busy={busy}
-            readWithoutAsking={readWithoutAsking}
+            readWithoutAsking={readsWithoutAsking(tool)}
             memoryMode={memoryMode}
             applyWithoutAsking={appliesWithoutAsking(tool)}
             followsLockedRead={conversationReadLockedContent || held.has(tool.id)}

@@ -5,6 +5,10 @@
   "type": "module",
   "description": "Settings sections: access tokens, administrators, API, backups, calendars, daily notes, editor preferences, MCP, members, notifications, preferences, publishing, site approvals",
   "exports": {
+    "./settings/skills/skill-library": {
+      "types": "./src/settings/skills/skill-library.tsx",
+      "default": "./src/settings/skills/skill-library.tsx"
+    },
     "./settings/people/people-section": {
       "types": "./src/settings/people/people-section.tsx",
       "default": "./src/settings/people/people-section.tsx"

@@ -1,6 +1,7 @@
 import { LayoutGrid } from 'lucide-react';
 import { NewItemDialog } from '../items/new-item-dialog';
 import { uploadErrorText, uploadWorkspaceEntries } from '../items/drop-upload';
+import { items } from '@nix/api-client';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { NewChatNote } from '@nix/web-pets/pets/chat/new-chat-note';
 import { NoteCapture } from '../items/note-capture';
@@ -1101,6 +1102,9 @@ export function AppShell({
           onChat={(parentId) => {
             setChatDestination({ parentId, title: structuredOpen.title ?? '' });
           }}
+          onGroupChat={() => {
+            void navigate(`/w/${workspaceId}/pet/group/new`);
+          }}
           onUpload={(parentId) => {
             if (uploading.current) {
               notify('An upload is already in progress.');
@@ -1120,6 +1124,18 @@ export function AppShell({
                 },
               },
             });
+          }}
+          onCreateLink={(parentId, targetItemId, title) => {
+            void client
+              .execute(items.createLink(workspaceId, { targetItemId, parentId, title }))
+              .then(
+                (link) => {
+                  notify(`Linked "${link.title}".`);
+                },
+                () => {
+                  notify('Could not create the link. Check that you can read what it points at.');
+                },
+              );
           }}
           onCreate={(parentId, title, type) => {
             void tree.create(parentId, title, type).then(({ id, refusal }) => {

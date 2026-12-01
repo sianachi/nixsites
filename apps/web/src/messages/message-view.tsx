@@ -4,6 +4,7 @@ import {
   notifications,
   pets as petsResource,
   principal as principalResource,
+  readGroupChat,
   readMessage,
   type Item,
   type Message,
@@ -29,9 +30,11 @@ import { Link } from 'react-router';
 import { formatRelativeTime } from '@nix/web-foundation/lib/date-format';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { PetAvatar } from '@nix/web-pets/pets/pet-avatar';
+import { ChatSkills } from '@nix/web-pets/pets/chat/chat-skills';
 import { NewGroupChatLink } from '@nix/web-pets/pets/chat/new-group-chat-link';
 import { PetMessageText } from '@nix/web-pets/pets/pet-message-text';
 
+import { GroupChatEditor } from './group-chat-editor';
 import { MessageComposer } from './message-composer';
 
 const PetWorkTools = lazy(async () => ({
@@ -517,18 +520,24 @@ export function chatParticipants(
   return [...found.values()];
 }
 
-/** The thread as one chronological column. `root` is the thread's first message; replies post under it. */
+/**
+ * The thread as one chronological column. `root` is the thread's first message, and replies post under it; or it is
+ * a group chat item, which holds the messages itself: the first message posts under the chat, the rest under that one.
+ */
 function Chat({
   root,
   unread,
   viewerId,
   pets,
+  onRootChanged,
 }: {
   readonly root: Item;
   readonly unread: ReadonlySet<string>;
   readonly viewerId: string | null;
   readonly pets: readonly PetProfile[];
+  readonly onRootChanged: (item: Item) => void;
 }): ReactNode {
+  const holder = root.type === 'chat';
   const [version, setVersion] = useState(0);
   const [pollUntil, setPollUntil] = useState(0);
   // Turns still working keep the thread re-read, past the window after a post; when one ends, read once more.
@@ -546,11 +555,23 @@ function Chat({
     else if (working.current.delete(itemId)) setVersion((current) => current + 1);
   }, []);
   const replies = useThread(root.workspaceId, root.id, version, shouldPoll);
-  const thread = useMemo(() => [root, ...(replies ?? [])], [root, replies]);
-  const participants = useMemo(
-    () => chatParticipants(thread, viewerId, pets),
-    [thread, viewerId, pets],
+  const thread = useMemo(
+    () => (holder ? [...(replies ?? [])] : [root, ...(replies ?? [])]),
+    [holder, root, replies],
   );
+  // A group chat addresses its own pets in every message; anyone else who joined the thread is added.
+  const participants = useMemo(() => {
+    const own = new Set(pets.map((pet) => pet.id));
+    const fixed: MessageAddressee[] = (readGroupChat(root)?.pets ?? [])
+      .filter((pet) => own.has(pet.id))
+      .map((pet) => ({ id: pet.id, name: pet.name, kind: 'pet' }));
+    return [
+      ...fixed,
+      ...chatParticipants(thread, viewerId, pets).filter(
+        (entry) => !fixed.some((pet) => pet.id === entry.id),
+      ),
+    ];
+  }, [root, thread, viewerId, pets]);
   const end = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -594,12 +615,31 @@ function Chat({
           <NewGroupChatLink workspaceId={root.workspaceId} />
         </div>
       ) : null}
+      {holder ? (
+        <div className="flex justify-end border-b border-divider px-3">
+          <GroupChatEditor chat={root} pets={pets} onChanged={onRootChanged} />
+        </div>
+      ) : null}
+      {/* Skills belong to the item that holds the thread (a group chat is its own holder); a thread with no holder has nowhere to keep them. */}
+      {holder || root.parentId ? (
+        <div className="border-b border-divider">
+          <ChatSkills
+            itemId={holder ? root.id : (root.parentId ?? '')}
+            workspaceId={root.workspaceId}
+          />
+        </div>
+      ) : null}
       <div
         role="log"
         aria-label="Conversation"
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3 md:px-8"
       >
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-1">
+          {holder && replies !== null && thread.length === 0 ? (
+            <Text tone="muted" role="status">
+              No messages yet. Write the first one below.
+            </Text>
+          ) : null}
           {thread.map((item, index) => {
             const message = readMessage(item);
             const prior = thread[index - 1];
@@ -635,16 +675,20 @@ function Chat({
       </div>
       <footer ref={footer} className="shrink-0 border-t border-divider px-4 py-3 md:px-8">
         <div className="mx-auto w-full max-w-3xl">
-          <MessageComposer
-            workspaceId={root.workspaceId}
-            parentId={root.id}
-            label="Message"
-            replyTo={participants}
-            onPosted={(_posted, addressedPet) => {
-              if (addressedPet) startPolling();
-              else setVersion((current) => current + 1);
-            }}
-          />
+          {holder && replies === null ? null : (
+            <MessageComposer
+              workspaceId={root.workspaceId}
+              parentId={holder ? (replies?.[0]?.id ?? root.id) : root.id}
+              label="Message"
+              focusOnMount={holder}
+              replyTo={participants}
+              discussByDefault={participants.filter((entry) => entry.kind === 'pet').length >= 2}
+              onPosted={(_posted, addressedPet) => {
+                if (addressedPet) startPolling();
+                else setVersion((current) => current + 1);
+              }}
+            />
+          )}
         </div>
       </footer>
     </div>
@@ -693,11 +737,16 @@ export function MessageView({ itemId }: { readonly itemId: string }): ReactNode 
       .then(async (opened) => {
         // A notice can link to a reply deep in a thread; the chat is the whole thread, so start at its first message.
         let top = opened;
-        for (let depth = 0; top.parentId && depth < MAX_DEPTH; depth += 1) {
+        for (
+          let depth = 0;
+          top.type === 'message' && top.parentId && depth < MAX_DEPTH;
+          depth += 1
+        ) {
           const parent = await client.query(items.itemById(top.parentId), {
             signal: controller.signal,
           });
-          if (parent.type !== 'message') break;
+          // A message in a group chat opens the whole chat.
+          if (parent.type !== 'message' && parent.type !== 'chat') break;
           top = parent;
         }
         if (!controller.signal.aborted) setItem(top);
@@ -732,5 +781,13 @@ export function MessageView({ itemId }: { readonly itemId: string }): ReactNode 
 
   if (item === undefined) return <Skeleton shape="block" />;
   if (item === null) return <Text tone="muted">This message is unavailable.</Text>;
-  return <Chat root={item} unread={unread} viewerId={viewerId} pets={petProfiles} />;
+  return (
+    <Chat
+      root={item}
+      unread={unread}
+      viewerId={viewerId}
+      pets={petProfiles}
+      onRootChanged={setItem}
+    />
+  );
 }

@@ -1,7 +1,15 @@
 import { memoryModeOf } from '../../memory-mode';
 import { type PetConnection, type PetProfile, type PetSettings } from '@nix/api-client';
 import { Button, Text } from '@nix/ui';
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from 'react';
 import { type NixClient } from '@nix/api-client';
 import { type ProgramPiece } from '../../../openui/fence';
 import { PetAvatar } from '../../pet-avatar';
@@ -11,7 +19,26 @@ import { type ConversationJobEntry } from '../conversation-jobs';
 import { PetEmptyState } from './empty-state';
 import { PetMessageEditor } from './message-editor';
 import { PetMessageRow } from './message-row';
+import { workingSentence } from '../../work-tools/read-sentence';
 import { toolInsertIndex } from './tool-insert-index';
+
+/** The one status line while the pet works: what it is doing, plus whole seconds elapsed. */
+function WorkingText({ sentence }: { readonly sentence: string }): ReactElement {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSeconds((value) => value + 1);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  return (
+    <Text variant="note" tone="muted" className="min-w-0 truncate motion-safe:animate-pulse">
+      {seconds > 0 ? `${sentence} ${String(seconds)}s` : sentence}
+    </Text>
+  );
+}
 
 type Message = NonNullable<PetConnection['messages']>[number];
 
@@ -281,9 +308,17 @@ export function MessageList({
             label={`${pet.name}: thinking`}
             size="compact"
           />
-          <Text variant="note" tone="muted" className="min-w-0 truncate">
-            {reasoningLine === '' ? `${pet.name} is thinking` : reasoningLine}
-          </Text>
+          <WorkingText
+            sentence={
+              reasoningLine === ''
+                ? workingSentence(
+                    runtime.tools?.findLast(
+                      (t) => t.status === 'claimed' || t.status === 'pending',
+                    ),
+                  )
+                : reasoningLine
+            }
+          />
         </div>
       ) : null}
     </PetChatViewport>

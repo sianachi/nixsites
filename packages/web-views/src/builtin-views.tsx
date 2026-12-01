@@ -12,6 +12,7 @@ import {
   ChartGantt,
   ListFilter,
   MousePointerClick,
+  SlidersHorizontal,
   Table2,
 } from 'lucide-react';
 import { lazy } from 'react';
@@ -48,6 +49,9 @@ const MatrixView = lazy(async () => ({
 }));
 const OutlineView = lazy(async () => ({
   default: (await import('./outline/outline-view')).OutlineView,
+}));
+const PropertiesView = lazy(async () => ({
+  default: (await import('./properties-view/properties-view')).PropertiesView,
 }));
 const CalendarView = lazy(async () => ({
   default: (await import('./calendar/calendar-view')).CalendarView,
@@ -532,6 +536,17 @@ const BUILTIN_VIEW_KINDS: readonly ViewKindDescriptor[] = [
     ),
     configures: [],
     chooses: [],
+  },
+  {
+    // One card per child showing every property as an editable field. Requirement-free like a
+    // list: with no schema a card is just its title.
+    kind: 'properties',
+    label: 'Properties',
+    icon: SlidersHorizontal,
+    render: (props) => <PropertiesView {...props} />,
+    configures: [],
+    chooses: [],
+    appliesSavedFilters: true,
   },
 ];
 

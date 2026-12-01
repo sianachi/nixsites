@@ -1,8 +1,9 @@
 import { type NotificationDto } from '@nix/api-client';
-import { Button, Dialog, Text } from '@nix/ui';
-import type { ReactElement } from 'react';
+import { Button, Dialog, Segmented, Text } from '@nix/ui';
+import { useState, type ReactElement } from 'react';
 
-import { formatRelativeTime } from '@nix/web-foundation/lib/date-format';
+import { groupByDay } from './group-notifications';
+import { NotificationRow } from './notification-row';
 import { petDecisionNotificationHref } from './pet-decision-notification-href';
 import type { NotificationsInboxState } from './use-notifications-inbox';
 
@@ -29,6 +30,10 @@ export function NotificationInboxPanel({
   onOpenPetDecision,
   onOpenWorkspace,
 }: NotificationInboxPanelProps): ReactElement {
+  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const shown =
+    filter === 'unread' ? inbox.items.filter((entry) => entry.readAt === null) : inbox.items;
+
   // Core's typed identifiers supply destinations. Untrusted titles and bodies are plain text.
   function openNotification(notification: NotificationDto): void {
     if (notification.readAt === null) inbox.markRead(notification.id);
@@ -87,47 +92,42 @@ export function NotificationInboxPanel({
       ) : null}
       {!inbox.loading && inbox.error === null && inbox.items.length === 0 ? (
         <Text variant="note" tone="muted">
-          No notifications yet. Reminders and other notices will show up here.
+          No notifications yet. Reminders, replies and pet requests will show up here.
         </Text>
       ) : null}
       {inbox.items.length > 0 ? (
-        <ul className="flex flex-col gap-1">
-          {inbox.items.map((notification) => {
-            const unread = notification.readAt === null;
-            return (
-              <li key={notification.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    openNotification(notification);
-                  }}
-                  className={`flex w-full flex-col gap-0.5 rounded-md px-3 py-2 text-left hover:bg-foreground/7 ${unread ? 'bg-surface' : ''}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <Text variant="bodySmall" className="min-w-0 flex-1">
-                      {notification.title}
-                    </Text>
-                    {unread ? (
-                      <span
-                        aria-hidden="true"
-                        className="mt-1.5 size-1.5 shrink-0 rounded-full bg-accent-fill"
-                      />
-                    ) : null}
-                  </div>
-                  {notification.body.length > 0 ? (
-                    <Text variant="note" tone="muted" className="line-clamp-2">
-                      {notification.body}
-                    </Text>
-                  ) : null}
-                  <Text variant="caption" tone="muted">
-                    {formatRelativeTime(new Date(notification.createdAt))}
-                  </Text>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <Segmented
+          label="Show notifications"
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'unread', label: 'Unread' },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
       ) : null}
+      {inbox.items.length > 0 && shown.length === 0 ? (
+        <Text variant="note" tone="muted">
+          You are all caught up. Nothing unread.
+        </Text>
+      ) : null}
+      {groupByDay(shown).map((day) => (
+        <section key={day.key} aria-label={day.label} className="flex flex-col gap-1">
+          <Text as="h3" variant="caption" tone="muted" className="px-3 pt-2">
+            {day.label}
+          </Text>
+          <ul className="flex flex-col gap-1">
+            {day.items.map((notification) => (
+              <NotificationRow
+                key={notification.id}
+                notification={notification}
+                inbox={inbox}
+                onOpen={openNotification}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
       {inbox.hasMore ? (
         <div>
           <Button

@@ -137,6 +137,19 @@ export function compiledViews(draft: StudioDraft): readonly View[] {
   return companion === null ? [primary] : [primary, companion];
 }
 
+/**
+ * The views a newly created item starts with: what was designed, plus a Properties view of its
+ * subitems. Only for a new item; adding or editing a view on an existing one never calls this.
+ */
+export function newItemViews(draft: StudioDraft): readonly View[] {
+  const views = compiledViews(draft);
+  const recipe = findStructuredRecipe('properties');
+  if (recipe === null || draft.view.kind === recipe.viewKind) return views;
+  const taken = new Set(views.map((view) => view.id));
+  const extra = viewForRecipe(recipe, []);
+  return taken.has(extra.id) ? views : [...views, extra];
+}
+
 export function refreshViewProperties(view: View, properties: readonly PropertyDefinition[]): View {
   const select = properties.find((property) => property.type === 'select');
   const dates = properties.filter((property) => isDateShaped(property.type));

@@ -26,7 +26,7 @@ function eventDate(value: unknown, zone: string): string | null {
   return day === null ? null : dayLabel(day);
 }
 
-function meetingAddress(value: unknown): string | null {
+export function meetingAddress(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   try {
     const address = new URL(value.trim());
