@@ -40,8 +40,8 @@ export const VIEW_CAPABILITIES: Readonly<Record<string, ViewCapabilities>> = {
   calendar: { ...ACTIONS, drag: 'date' },
   timeline: ACTIONS,
   outline: { ...ACTIONS, drag: 'parent-order' },
-  // Cards edit their own properties in place; there are no row actions around them.
-  properties: NONE,
+  // Cards edit their own properties in place, so there is no rename; select, move and delete work.
+  properties: { ...ACTIONS, rename: false },
   drive: { ...ACTIONS, rename: false },
   // Query rows are other containers' items shown in place; they keep their own location.
   query: { ...ACTIONS, select: false, move: false },

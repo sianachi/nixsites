@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aView, item, property, schemaOf } from '@nix/web-collections/testing/view-fixture';
 import { aContainer } from '@nix/web-collections/testing/container-fixture';
+import { ItemSelectionContext } from '@nix/web-collections/core/item-selection-context';
 import { PropertiesView } from '../../../properties-view/properties-view';
 
 const SCHEMA = schemaOf(property('done', 'Done', 'checkbox'), property('owner', 'Owner', 'text'));
@@ -66,5 +67,37 @@ describe('PropertiesView', () => {
       <PropertiesView container={aContainer({ schema: SCHEMA })} view={view} onOpen={vi.fn()} />,
     );
     expect(screen.getByText('No subitems yet')).toBeVisible();
+  });
+
+  it('reports what it shows and offers a select box on each card', async () => {
+    const toggle = vi.fn();
+    const show = vi.fn();
+    renderAt(
+      <ItemSelectionContext.Provider
+        value={{
+          selected: new Set(['b']),
+          toggle,
+          capabilities: { select: true, move: true, rename: false, delete: true, drag: null },
+          shown: [],
+          show,
+          setTrayActions: vi.fn(),
+        }}
+      >
+        <PropertiesView
+          container={aContainer({
+            schema: SCHEMA,
+            children: [item('a', 'Alpha', 1), item('b', 'Bravo', 2)],
+          })}
+          view={view}
+          onOpen={vi.fn()}
+        />
+      </ItemSelectionContext.Provider>,
+    );
+    await waitFor(() => {
+      expect(show).toHaveBeenCalledWith(['a', 'b']);
+    });
+    expect(screen.getByRole('checkbox', { name: 'Select Bravo' })).toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Alpha' }));
+    expect(toggle).toHaveBeenCalledWith('a', [], false);
   });
 });

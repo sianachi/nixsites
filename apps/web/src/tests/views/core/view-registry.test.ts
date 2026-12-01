@@ -29,6 +29,7 @@ const KINDS_IN_PICKER_ORDER = [
   'checklist',
   'matrix',
   'outline',
+  'properties',
   'custom',
 ];
 

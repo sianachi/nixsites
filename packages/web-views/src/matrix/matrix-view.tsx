@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'rea
 
 import { useNarrowViewport } from '@nix/web-foundation/layout/viewport';
 import type { Item, View } from '@nix/web-collections/core/container-model';
+import { ShownItems } from '@nix/web-collections/core/item-selection-context';
 import { CreateItemControl } from '../core/create-item-control';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { groupItems, type AxisGroup } from '@nix/web-collections/core/view-axis';
@@ -244,6 +245,7 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
         </div>
       )}
 
+      <ShownItems ids={chrome.items.map((item) => item.id)} />
       {chrome.notice}
 
       <div className="flex flex-wrap items-center gap-2">

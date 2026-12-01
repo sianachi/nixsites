@@ -470,6 +470,7 @@ const BUILTIN_VIEW_KINDS: readonly ViewKindDescriptor[] = [
         fallback: DEFAULT_DRIVE_LAYOUT,
       } satisfies TypedChoice<'layout'>,
     ],
+    appliesSavedFilters: true,
   },
   {
     // One line per child with a box to tick (plan 3.4). Requirement-free like a list: named
