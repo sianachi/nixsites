@@ -8,6 +8,8 @@ import {
   FileText,
   FileVideo,
   Folder,
+  Link2,
+  MessagesSquare,
   PenTool,
   Sheet,
   type LucideIcon,
@@ -40,6 +42,10 @@ export function bodyKindIcon(item: Pick<Item, 'type' | 'title'>, info?: DriveFil
       return PenTool;
     case 'artifact':
       return Blocks;
+    case 'link':
+      return Link2;
+    case 'chat':
+      return MessagesSquare;
     case 'note':
       return FileText;
     default:

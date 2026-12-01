@@ -515,7 +515,7 @@ export const ViewReadActivity = {
   play: async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
     const canvas = within(canvasElement);
     await canvas.findByText('Read a view');
-    canvas.getByText('Result details').click();
+    canvas.getByText('Show details').click();
     canvas.getByText(/Returned 5 of 18 matching items/);
     canvas.getByText(/does not reproduce temporary browser filters or personally hidden items/);
     if (canvas.queryByRole('button', { name: 'Read view' }) !== null)

@@ -35,6 +35,7 @@ export const nativeItemSnapshotSchema = z.object({
       suggesting: z.boolean().default(false),
       reviewStates: z.boolean().default(false),
       fullWidth: z.boolean().default(false),
+      hideChildren: z.boolean().nullish(),
     })
     .nullable()
     .optional(),

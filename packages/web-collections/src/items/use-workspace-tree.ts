@@ -59,6 +59,24 @@ export interface TreeItem {
    * lifted in settings, so the tree offers no toggle for it.
    */
   readonly managedBy?: string | null;
+
+  /** The item's stored "hide children in the tree" choice, for everyone; unset uses the kind's default. */
+  readonly hideChildren?: boolean | null;
+}
+
+/**
+ * Whether the explorer tree leaves an item's children out. The stored choice wins; otherwise chats,
+ * calendars and message threads hide them, because their children are the content of the view, not
+ * things to browse. Boards and tables keep showing theirs.
+ */
+export function childrenHiddenInTree(item: TreeItem): boolean {
+  return (
+    item.hideChildren ??
+    (item.type === 'message' ||
+      item.type === 'chat' ||
+      item.defaultViewKind === 'chat' ||
+      item.defaultViewKind === 'calendar')
+  );
 }
 
 export type TreeStatus = 'loading' | 'ready' | 'error';
@@ -195,6 +213,13 @@ export interface WorkspaceTree {
       readonly collaboration?: boolean;
     },
   ) => Promise<MutationOutcome>;
+
+  /** Stores whether the tree hides an item's children, shown at once and put back to `before` if Core refuses. */
+  readonly setHideChildren: (
+    itemId: string,
+    hide: boolean,
+    before: boolean | null,
+  ) => Promise<MutationOutcome>;
   readonly restore: (itemId: string) => Promise<MutationOutcome>;
   readonly reload: () => Promise<void>;
 }
@@ -213,6 +238,7 @@ function toItem(payload: Item): TreeItem {
     noChildren: payload.noChildren,
     collaboration: payload.collaboration,
     managedBy: payload.managedBy,
+    hideChildren: payload.settings?.hideChildren ?? null,
   };
 }
 
@@ -967,6 +993,27 @@ export function useWorkspaceTree(): WorkspaceTree {
     [client, workspaceId],
   );
 
+  const setHideChildren = useCallback(
+    async (itemId: string, hide: boolean, before: boolean | null): Promise<MutationOutcome> => {
+      const patch = (value: boolean | null): void => {
+        setItems((current) =>
+          current.map((item) => (item.id === itemId ? { ...item, hideChildren: value } : item)),
+        );
+      };
+      patch(hide);
+      try {
+        await client.execute(
+          coreItems.setItemSettings(workspaceId, itemId, { hideChildren: hide }),
+        );
+        return { refusal: null };
+      } catch (reason) {
+        if (mounted.current) patch(before);
+        return { refusal: apiFailure(reason, 'The tree setting could not be saved.') };
+      }
+    },
+    [client, workspaceId],
+  );
+
   const restore = useCallback(
     async (itemId: string): Promise<MutationOutcome> => {
       const controller = new AbortController();
@@ -1073,6 +1120,7 @@ export function useWorkspaceTree(): WorkspaceTree {
     move,
     remove,
     setProtection,
+    setHideChildren,
     restore,
     reload: load,
   };

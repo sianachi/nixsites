@@ -39,6 +39,9 @@ describe('the pet’s OpenUI instructions', () => {
       'Chart',
       'Form',
       'TextArea',
+      'Claim',
+      'DecisionTable',
+      'LiveTracker',
       '@Today',
       '@DaysBetween',
     ])

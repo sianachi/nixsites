@@ -22,6 +22,7 @@ import {
   FALLBACK_RECIPE,
   compiledViews,
   draftFor,
+  newItemViews,
   draftKey,
   readDraft,
   validateDraft,
@@ -245,7 +246,7 @@ function CreationStudio(): ReactNode {
       parentId,
       title: draft.title.trim(),
       properties: draft.properties,
-      views: compiledViews(draft),
+      views: newItemViews(draft),
       defaultView: draft.view.id,
       publishInteractiveFormViewId:
         draft.publish && draft.view.kind === 'interactive_form' ? draft.view.id : null,

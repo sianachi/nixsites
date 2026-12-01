@@ -92,6 +92,24 @@ describe('a message that addressed a pet', () => {
     });
   });
 
+  it('offers the skills of the item that holds the chat, and reads them from that item', async () => {
+    const HOLDER = '44444444-4444-4444-8444-444444444444';
+    query.mockImplementation((endpoint: { path?: string }) => {
+      if (endpoint.path?.endsWith('/pet-turns')) return Promise.resolve({ pets: [] });
+      if (endpoint.path?.endsWith('/notifications')) return Promise.resolve({ items: [] });
+      if (endpoint.path?.endsWith('/skills')) return Promise.resolve([]);
+      if (endpoint.path?.endsWith(HOLDER)) return Promise.resolve({ id: HOLDER, type: 'note' });
+      return Promise.resolve({ ...message, parentId: HOLDER });
+    });
+    render(<MessageView itemId={ITEM} />);
+    expect(await screen.findByRole('button', { name: /Skills/ })).toBeTruthy();
+    await waitFor(() => {
+      expect(
+        query.mock.calls.some(([endpoint]) => endpoint.path === `/api/v1/items/${HOLDER}/skills`),
+      ).toBe(true);
+    });
+  });
+
   it('reserves the taller reply footer across panes and clears it on exit', async () => {
     const property = '--message-composer-clearance';
     const clearance = () => document.documentElement.style.getPropertyValue(property);
@@ -295,6 +313,142 @@ describe('the chat', () => {
       expect(JSON.stringify(paginate.mock.calls)).toContain(ITEM);
     });
     expect(JSON.stringify(paginate.mock.calls)).not.toContain(REPLY);
+  });
+
+  describe('on a group chat item', () => {
+    const CHAT = ITEM;
+    const chat = {
+      id: CHAT,
+      workspaceId: message.workspaceId,
+      type: 'chat',
+      title: 'Planning',
+      parentId: null,
+      createdAt: '2026-11-27T00:00:00.000Z',
+      properties: { $chat: JSON.stringify({ pets: [{ id: PET, name: 'Pip' }] }) },
+    };
+    const pets = {
+      settings: { profiles: [{ id: PET, name: 'Pip', appearance: {} }] },
+    };
+    const onChat = (path: string): unknown =>
+      path === `/api/v1/items/${CHAT}`
+        ? chat
+        : path.endsWith('/pets/settings')
+          ? pets
+          : path.endsWith('/skills')
+            ? []
+            : undefined;
+
+    it('shows an empty chat with the composer focused and its pets already addressed', async () => {
+      open([], [], onChat);
+      expect(
+        (await screen.findAllByText('No messages yet. Write the first one below.')).length,
+      ).toBeGreaterThan(0);
+      const composer = await screen.findByRole('textbox', { name: 'Message' });
+      expect(composer).toHaveFocus();
+      expect(await screen.findByRole('button', { name: "Don't send to Pip" })).toBeTruthy();
+    });
+
+    it('keeps the chat item as the holder: skills are read from it and the first message posts under it', async () => {
+      const user = userEvent.setup();
+      open([], [], onChat);
+      execute.mockResolvedValue({ message: { id: ITEM, type: 'message' }, pets: [], budget: null });
+      await waitFor(() => {
+        expect(
+          query.mock.calls.some(
+            ([e]) => (e as { path?: string }).path === `/api/v1/items/${CHAT}/skills`,
+          ),
+        ).toBe(true);
+      });
+      await user.type(await screen.findByRole('textbox', { name: 'Message' }), 'hello');
+      await user.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalled();
+      });
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        path: `/api/v1/items/${CHAT}/messages`,
+        body: { to: [{ id: PET, kind: 'pet' }] },
+      });
+    });
+
+    it('posts later messages under the first one so a pet reads the whole chat', async () => {
+      const user = userEvent.setup();
+      const FIRST = '55555555-5555-4555-8555-555555555555';
+      open(
+        [],
+        [
+          reply(
+            FIRST,
+            { id: ME, kind: 'person', name: 'Ada' },
+            'first',
+            '2026-11-27T00:00:00.000Z',
+          ),
+        ],
+        onChat,
+      );
+      execute.mockResolvedValue({ message: { id: ITEM, type: 'message' }, pets: [], budget: null });
+      expect(await screen.findByText('first')).toBeTruthy();
+      await user.type(screen.getByRole('textbox', { name: 'Message' }), 'again');
+      await user.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalled();
+      });
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({ path: `/api/v1/items/${FIRST}/messages` });
+    });
+
+    it('starts with Discuss on when it has two pets', async () => {
+      const second = '77777777-7777-4777-8777-777777777777';
+      const two = {
+        ...chat,
+        properties: {
+          $chat: JSON.stringify({
+            pets: [
+              { id: PET, name: 'Pip' },
+              { id: second, name: 'Moss' },
+            ],
+          }),
+        },
+      };
+      open([], [], (path) =>
+        path === `/api/v1/items/${CHAT}`
+          ? two
+          : path.endsWith('/pets/settings')
+            ? {
+                settings: {
+                  profiles: [
+                    { id: PET, name: 'Pip', appearance: {} },
+                    { id: second, name: 'Moss', appearance: {} },
+                  ],
+                },
+              }
+            : path.endsWith('/skills')
+              ? []
+              : undefined,
+      );
+      expect(await screen.findByRole('checkbox', { name: 'Discuss' })).toBeChecked();
+    });
+
+    it('renames the chat and changes its pets from the header', async () => {
+      const user = userEvent.setup();
+      open([], [], onChat);
+      execute.mockResolvedValue({ ...chat, title: 'Roadmap' });
+      await user.click(await screen.findByRole('button', { name: 'Edit group chat' }));
+      const name = await screen.findByRole('textbox', { name: 'Name' });
+      await user.clear(name);
+      await user.type(name, 'Roadmap');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalled();
+      });
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        method: 'PUT',
+        path: `/api/v1/items/${CHAT}/group-chat`,
+        body: { title: 'Roadmap' },
+      });
+      // Only a changed selection is sent, so a rename never asks to change the pets.
+      expect(
+        (execute.mock.calls[0]?.[0] as { body: { petIds?: unknown } }).body.petIds ?? null,
+      ).toBeNull();
+    });
   });
 
   it('keeps the newest 300 messages of a long chat', async () => {

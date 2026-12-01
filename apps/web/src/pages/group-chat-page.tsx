@@ -1,5 +1,7 @@
-import { isNixApiError, items, messages, type PetProfile } from '@nix/api-client';
-import { Button, Checkbox, Field, Input, Text, Textarea, focusRing } from '@nix/ui';
+import { isNixApiError, items, skills, type PetProfile } from '@nix/api-client';
+import { Button, Checkbox, Field, Input, Text, focusRing } from '@nix/ui';
+import { PetAvatar } from '@nix/web-pets/pets/pet-avatar';
+import { SkillChecklist } from '@nix/web-pets/pets/chat/chat-skills';
 import { TemplateItemPicker } from '@nix/web-collections/items/template-item-picker';
 import { paneScroller } from '@nix/web-foundation/layout/regions';
 import { isAborted } from '@nix/web-foundation/lib/guards';
@@ -65,18 +67,18 @@ function GroupChatForm({
   const [parentId, setParentId] = useState<string | null>(null);
   const [title, setTitle] = useState('Group chat');
   const [petIds, setPetIds] = useState<readonly string[]>([]);
-  const [draft, setDraft] = useState('');
+  const [skillIds, setSkillIds] = useState<readonly string[]>([]);
   const [error, setError] = useState('');
   const [createdId, setCreatedId] = useState<string | null>(null);
-  const [postedUnder, setPostedUnder] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const creation = useRef({ title: '', key: '' });
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
-  const recipients = petIds.filter((id) => profiles.some((pet) => pet.id === id));
-  const ready =
-    recipients.length > 0 && draft.trim() !== '' && (parentId !== null || title.trim() !== '');
-  const checkId = postedUnder ?? (error ? createdId : null);
+  const recipients = profiles.filter((pet) => petIds.includes(pet.id));
+  const ready = recipients.length > 0 && title.trim() !== '';
+
+  function toggle(id: string, on: boolean): void {
+    setPetIds((current) => (on ? [...current, id] : current.filter((entry) => entry !== id)));
+  }
 
   async function start(): Promise<void> {
     if (!ready || pending.current) return;
@@ -85,65 +87,33 @@ function GroupChatForm({
     const options = { signal: controller.signal };
     setBusy(true);
     setError('');
-    setPostedUnder(null);
-    let destination = createdId ?? parentId;
-    let posting = false;
     try {
-      if (!destination) {
-        const name = title.trim();
-        if (name !== creation.current.title)
-          creation.current = { title: name, key: crypto.randomUUID() };
-        const note = await client.execute(
-          items.createItem(workspaceId, {
-            title: name,
-            type: 'note',
-            idempotencyKey: creation.current.key,
-          }),
+      // The chat is one item at the chosen place. A retry after a failed skills step reuses it.
+      let chatId = createdId;
+      if (!chatId) {
+        const chat = await client.execute(
+          items.createGroupChat(workspaceId, { petIds, parentId, title: title.trim() }),
           options,
         );
-        notifyItemChildrenChanged(workspaceId, null);
+        notifyItemChildrenChanged(workspaceId, parentId);
         if (isAborted(controller.signal)) return;
-        destination = note.id;
-        setCreatedId(note.id);
-      } else if (!createdId) {
-        const item = await client.query(items.itemById(destination), {
-          ...options,
-          forceRefresh: true,
-        });
-        if (item.workspaceId !== workspaceId || item.type === 'message') {
-          setError('Choose a workspace item outside an existing message thread.');
-          return;
-        }
+        chatId = chat.id;
+        setCreatedId(chat.id);
       }
-      if (isAborted(controller.signal)) return;
-      posting = true;
-      const posted = await client.execute(
-        messages.post(workspaceId, destination, {
-          text: draft.trim(),
-          to: recipients.map((id) => ({ id, kind: 'pet' })),
-        }),
-        options,
-      );
-      notifyItemChildrenChanged(workspaceId, destination);
-      if (!isAborted(controller.signal))
-        void navigate(`/w/${workspaceId}?item=${posted.message.id}`, { replace: true });
+      if (skillIds.length > 0) {
+        await client.execute(skills.setEnabled(chatId, [...skillIds]), options);
+      }
+      if (!isAborted(controller.signal)) void navigate(`/w/${workspaceId}?item=${chatId}`);
     } catch (cause) {
       if (controller.signal.aborted) return;
-      if (
+      setError(
         isNixApiError(cause) &&
-        cause.status !== undefined &&
-        cause.status >= 400 &&
-        cause.status < 500
-      ) {
-        setError(cause.detail ?? 'Check your destination and companions, then try again.');
-      } else if (posting) {
-        setPostedUnder(destination);
-        setError(
-          'The first message could not be confirmed. Check the destination for your thread before sending again.',
-        );
-      } else {
-        setError('The destination could not be confirmed. Check your connection and try again.');
-      }
+          cause.status !== undefined &&
+          cause.status >= 400 &&
+          cause.status < 500
+          ? (cause.detail ?? 'Check your location and companions, then try again.')
+          : 'The chat could not be started. Check your connection and try again.',
+      );
     } finally {
       pending.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -155,7 +125,7 @@ function GroupChatForm({
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (postedUnder === null) void start();
+        void start();
       }}
     >
       <fieldset disabled={busy} className="flex flex-col gap-2">
@@ -164,109 +134,111 @@ function GroupChatForm({
             Companions
           </Text>
         </legend>
-        {profiles.map((pet) => (
-          <Checkbox
-            key={pet.id}
-            label={pet.name}
-            checked={recipients.includes(pet.id)}
-            onChange={(event) => {
-              const checked = event.currentTarget.checked;
-              setPetIds((current) =>
-                checked ? [...current, pet.id] : current.filter((id) => id !== pet.id),
-              );
-            }}
-          />
-        ))}
+        <Participants pets={recipients} onRemove={(id) => toggle(id, false)} />
+        <ul className="m-0 grid list-none gap-1 p-0 sm:grid-cols-2">
+          {profiles.map((pet) => (
+            <li key={pet.id}>
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-border px-2 py-1 has-[:checked]:border-foreground has-[:focus-visible]:ring-2">
+                <Checkbox
+                  aria-label={pet.name}
+                  checked={petIds.includes(pet.id)}
+                  onChange={(event) => {
+                    toggle(pet.id, event.currentTarget.checked);
+                  }}
+                />
+                <PetAvatar appearance={pet.appearance} motion="reduced" size="header" label="" />
+                <Text as="span">{pet.name}</Text>
+              </label>
+            </li>
+          ))}
+        </ul>
       </fieldset>
       {profiles.length === 1 ? (
         <Link className={`underline ${focusRing}`} to={`/w/${workspaceId}/settings?tab=pets`}>
           Add another companion in Settings
         </Link>
       ) : null}
-      <Field label="First message">
-        {(control) => (
-          <Textarea
-            {...control}
-            value={draft}
-            disabled={busy}
-            rows={4}
-            maxLength={16000}
-            onChange={(event) => {
-              setDraft(event.currentTarget.value);
-            }}
-          />
-        )}
-      </Field>
-      <fieldset
-        disabled={busy || Boolean(checkId) || Boolean(createdId)}
-        className="flex flex-col gap-3"
-      >
+      <fieldset disabled={busy} className="flex flex-col gap-2">
+        <legend>
+          <Text as="span" variant="kicker">
+            Skills for this chat
+          </Text>
+        </legend>
+        <SkillChecklist
+          workspaceId={workspaceId}
+          chosen={skillIds}
+          onToggle={(skill, on) => {
+            setSkillIds((current) =>
+              on ? [...current, skill.id] : current.filter((id) => id !== skill.id),
+            );
+          }}
+        />
+      </fieldset>
+      <fieldset disabled={busy} className="flex flex-col gap-3">
         <TemplateItemPicker
-          label="Find a destination"
+          label="Find a location"
           choiceLabel="Save chat under"
-          noneLabel="New top-level note"
+          noneLabel="Workspace top level"
           value={parentId ?? ''}
-          loadedItems={tree.items.filter((item) => item.type !== 'message')}
+          loadedItems={tree.items.filter((item) => item.type !== 'message' && item.type !== 'chat')}
           onChange={setParentId}
         />
-        {!parentId ? (
-          <Field label="New note title">
-            {(control) => (
-              <Input
-                {...control}
-                value={title}
-                maxLength={240}
-                onChange={(event) => {
-                  setTitle(event.currentTarget.value);
-                }}
-              />
-            )}
-          </Field>
-        ) : null}
+        <Field label="Chat name">
+          {(control) => (
+            <Input
+              {...control}
+              value={title}
+              maxLength={240}
+              onChange={(event) => {
+                setTitle(event.currentTarget.value);
+              }}
+            />
+          )}
+        </Field>
       </fieldset>
       <Text variant="note" tone="muted">
-        Anyone who can read the destination can read this thread and the companions’ replies.
+        Anyone who can read this chat can read its messages and the companions’ replies.
       </Text>
       {error ? <Text role="alert">{error}</Text> : null}
-      {checkId ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            className={`underline ${focusRing}`}
-            target="_blank"
-            rel="noreferrer"
-            to={`/w/${workspaceId}?item=${checkId}`}
-          >
-            Open destination note
-          </Link>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setPostedUnder(null);
-              setCreatedId(null);
-              setParentId(null);
-              creation.current = { title: '', key: '' };
-              setError('');
-            }}
-          >
-            Change destination
-          </Button>
-        </div>
-      ) : null}
-      {postedUnder ? (
-        <Button
-          type="button"
-          disabled={busy || !ready}
-          onClick={() => {
-            void start();
-          }}
-        >
-          I checked the destination. Send again
-        </Button>
-      ) : (
-        <Button type="submit" disabled={busy || !ready}>
-          {busy ? 'Starting…' : 'Start group chat'}
-        </Button>
-      )}
+      <Button type="submit" disabled={busy || !ready}>
+        {busy ? 'Starting…' : 'Start group chat'}
+      </Button>
     </form>
+  );
+}
+
+/** The chosen companions as avatar chips; with `onRemove` each has a button to drop it. */
+function Participants({
+  pets,
+  onRemove,
+}: {
+  readonly pets: readonly PetProfile[];
+  readonly onRemove?: (id: string) => void;
+}): ReactElement | null {
+  if (pets.length === 0) return null;
+  return (
+    <ul aria-label="In this chat" className="m-0 flex list-none flex-wrap gap-2 p-0">
+      {pets.map((pet) => (
+        <li
+          key={pet.id}
+          className="flex items-center gap-1 rounded-md border border-border py-0.5 pl-1 pr-2"
+        >
+          <PetAvatar appearance={pet.appearance} motion="reduced" size="header" label="" />
+          <Text as="span">{pet.name}</Text>
+          {onRemove ? (
+            <button
+              type="button"
+              className={`ml-1 rounded-sm px-1 ${focusRing}`}
+              aria-label={`Remove ${pet.name}`}
+              onClick={() => {
+                onRemove(pet.id);
+              }}
+            >
+              ×
+            </button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }

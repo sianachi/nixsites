@@ -15,7 +15,10 @@ import {
 import { useRef, useState, type ReactNode } from 'react';
 import { PaneViewport } from '@nix/web-foundation/layout/pane-viewport';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
-import type { WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
+import {
+  childrenHiddenInTree,
+  type WorkspaceTree,
+} from '@nix/web-collections/items/use-workspace-tree';
 import { useItemLandmarks } from './use-item-landmarks';
 import { BookmarkButton } from '../bookmarks/bookmark-button';
 import { useBookmarksStore } from '@nix/web-collections/items/use-bookmarks';
@@ -44,7 +47,6 @@ export function MobileWorkspaceBrowser({
   const commands = useOptionalItemCommands();
   const move = useUndoableMove(tree);
   const [movingId, setMovingId] = useState<string | null>(null);
-  const treeChildren = useHiddenItems('tree-children');
   const landmarks = useItemLandmarks();
   const iconReturnFocus = useRef<HTMLButtonElement | null>(null);
   const [iconItem, setIconItem] = useState<{
@@ -55,13 +57,14 @@ export function MobileWorkspaceBrowser({
   const { roots, shortcuts } = useExplorerPins(tree);
   const keptIds = useBookmarksStore((state) => state.keptIds);
   const keep = useBookmarksStore((state) => state.keep);
+  const parent = parentId === null ? null : tree.find(parentId);
+  const parentHidden = parent !== null && childrenHiddenInTree(parent);
   const visible =
     parentId === null
       ? roots
-      : treeChildren.hiddenSet.has(parentId)
+      : parentHidden
         ? []
         : tree.childrenOf(parentId).filter((item) => !visibility.hiddenSet.has(item.id));
-  const parent = parentId === null ? null : tree.find(parentId);
   const loading =
     tree.status === 'loading' || (parentId !== null && tree.isLoadingChildren(parentId));
   return (
@@ -179,7 +182,7 @@ export function MobileWorkspaceBrowser({
                       },
                     },
                   ]),
-              treeChildrenEntry(treeChildren, item.id, item.title),
+              treeChildrenEntry(tree, item),
               ...(landmarks.enabled
                 ? [
                     {
@@ -269,7 +272,7 @@ export function MobileWorkspaceBrowser({
                     </Button>
                   )}
                 </Menu>
-                {item.hasChildren && !treeChildren.hiddenSet.has(item.id) ? (
+                {item.hasChildren && !childrenHiddenInTree(item) ? (
                   <Button
                     variant="subtle"
                     className="min-h-(--control-lg) min-w-(--control-lg)"
@@ -293,7 +296,7 @@ export function MobileWorkspaceBrowser({
           visible.length === 0 &&
           (parentId !== null || shortcuts.length === 0) ? (
             <Text as="p" variant="note" tone="muted" className="p-3">
-              {parentId !== null && treeChildren.hiddenSet.has(parentId)
+              {parentHidden
                 ? 'Children are hidden from the tree. Open this item to see them in its views.'
                 : tree.childrenOf(parentId).length > 0
                   ? 'Items here are hidden for you.'

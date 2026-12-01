@@ -33,7 +33,11 @@ import {
   useSelectionShortcuts,
 } from '@nix/web-collections/core/use-item-selection';
 import { capabilitiesOf } from '@nix/web-collections/core/view-capabilities';
-import type { TreeItem, WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
+import {
+  childrenHiddenInTree,
+  type TreeItem,
+  type WorkspaceTree,
+} from '@nix/web-collections/items/use-workspace-tree';
 import { useItemLandmarks } from './use-item-landmarks';
 import { ItemLandmarkDialog } from './item-landmark-dialog';
 import { SharePublicLinkDialog } from './share-public-link-dialog';
@@ -555,8 +559,7 @@ function TreeNode(props: TreeNodeProps): ReactNode {
 
   // Loading/revealing children must not opt the sidebar into showing them.
   const [expanded, setExpanded] = useState(false);
-  const treeChildren = useHiddenItems('tree-children');
-  const childrenHidden = treeChildren.hiddenSet.has(item.id);
+  const childrenHidden = childrenHiddenInTree(item);
   const visibility = useHiddenItems();
   const children = tree.childrenOf(item.id).filter((child) => !visibility.hiddenSet.has(child.id));
   const selected = selectedId === item.id;

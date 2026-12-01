@@ -361,6 +361,10 @@
       "types": "./src/matrix/matrix-view.tsx",
       "default": "./src/matrix/matrix-view.tsx"
     },
+    "./properties-view/properties-view": {
+      "types": "./src/properties-view/properties-view.tsx",
+      "default": "./src/properties-view/properties-view.tsx"
+    },
     "./outline/outline-draft-field": {
       "types": "./src/outline/outline-draft-field.tsx",
       "default": "./src/outline/outline-draft-field.tsx"

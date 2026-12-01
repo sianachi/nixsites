@@ -1,9 +1,4 @@
-import {
-  attachments as attachmentsApi,
-  isNixApiError,
-  items,
-  type ItemSettings,
-} from '@nix/api-client';
+import { attachments as attachmentsApi, isNixApiError, items } from '@nix/api-client';
 import { Button, Checkbox, Dialog, Field, Select, Text } from '@nix/ui';
 import { useState, type ReactNode } from 'react';
 
@@ -85,7 +80,7 @@ export function ItemSettingsPane({
   const views = container.views;
   const choices = views?.views.filter((view) => !views.unrenderable.includes(view.id)) ?? [];
 
-  async function apply(change: Partial<ItemSettings>): Promise<void> {
+  async function apply(change: Partial<Record<SettingKey, boolean>>): Promise<void> {
     setProblem(null);
     const refused = await details.setSettings(change);
     if (refused !== null) {

@@ -293,6 +293,31 @@ type RoutineFeed =
 const readRoutine = (rule: AutomationRuleResponse) =>
   automations.petRoutineRuleInputSchema.safeParse(rule);
 
+const writeLabels: Record<string, string> = {
+  'records.upsert': 'add or update records (up to 25 a run)',
+  'properties.set': 'set properties on existing items',
+  'note.append': 'append to notes',
+};
+
+/** What an owner agrees to by turning on a proposed routine, in plain words. */
+function proposalSummary(rule: AutomationRuleResponse): string {
+  const pet = rule.actions[0] as {
+    brief?: string;
+    autoWrites?: readonly string[];
+    webDomains?: readonly string[];
+  };
+  const writes = pet.autoWrites?.map((write) => writeLabels[write] ?? write) ?? [];
+  return [
+    `Task: ${pet.brief ?? ''}`,
+    writes.length > 0
+      ? `May change without asking, inside this item only: ${writes.join(', ')}.`
+      : 'Every change waits for your approval.',
+    pet.webDomains?.length ? `May read: ${pet.webDomains.join(', ')}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 export function PetRoutines({
   client,
   itemId,
@@ -330,7 +355,8 @@ export function PetRoutines({
     };
   }, [client, itemId, workspaceId, open, revision, refresh]);
 
-  async function pause(rule: AutomationRuleResponse): Promise<void> {
+  // Turning on a pet's draft is the owner's call: the card lists what it may do before saving.
+  async function setEnabled(rule: AutomationRuleResponse, enabled: boolean): Promise<void> {
     if (busy !== null) return;
     const parsed = readRoutine(rule);
     if (!parsed.success) return;
@@ -338,7 +364,7 @@ export function PetRoutines({
     setBusy(rule.id);
     try {
       const saved = await client.execute(
-        automations.update(rule.id, rule.revision, { ...parsed.data, enabled: false }),
+        automations.update(rule.id, rule.revision, { ...parsed.data, enabled }),
       );
       setFeed((shown) =>
         shown.status === 'ready'
@@ -379,16 +405,34 @@ export function PetRoutines({
                 {feed.rules.map((rule) => (
                   <li key={rule.id} className="flex flex-wrap items-baseline justify-between gap-2">
                     <Text variant="note" className="wrap-anywhere">
-                      {rule.name} · {rule.enabled ? 'Active' : 'Paused'}
+                      {rule.name} ·{' '}
+                      {rule.enabled
+                        ? 'Active'
+                        : rule.disabledReason === 'proposed'
+                          ? 'Proposed by your pet, off until you turn it on'
+                          : 'Paused'}
                     </Text>
+                    {rule.disabledReason === 'proposed' ? (
+                      <Text variant="note" tone="muted" className="w-full wrap-anywhere">
+                        {proposalSummary(rule)}
+                      </Text>
+                    ) : null}
                     {rule.enabled ? (
                       <Button
                         variant="secondary"
                         aria-label={`Pause ${rule.name}`}
                         disabled={busy !== null}
-                        onClick={() => void pause(rule)}
+                        onClick={() => void setEnabled(rule, false)}
                       >
                         {busy === rule.id ? 'Pausing…' : 'Pause'}
+                      </Button>
+                    ) : rule.disabledReason === 'proposed' ? (
+                      <Button
+                        aria-label={`Turn on ${rule.name}`}
+                        disabled={busy !== null}
+                        onClick={() => void setEnabled(rule, true)}
+                      >
+                        {busy === rule.id ? 'Turning on…' : 'Turn on'}
                       </Button>
                     ) : null}
                   </li>
@@ -406,7 +450,7 @@ export function PetRoutines({
           )}
           {failure ? (
             <Text variant="note" role="alert">
-              The routine could not be paused.
+              The routine could not be changed. Open Nix in your signed-in browser and try again.
             </Text>
           ) : null}
         </div>

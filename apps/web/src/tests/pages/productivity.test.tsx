@@ -256,7 +256,7 @@ it('adds, reorders and removes personal widgets with undo, and reloads the saved
   expect(screen.queryByRole('region', { name: 'Tasks' })).not.toBeInTheDocument();
 });
 
-it('offers all nine widgets and keeps the expanded layout after reopening My Day', async () => {
+it('offers every catalog widget and keeps the expanded layout after reopening My Day', async () => {
   stubCoreApi({ uiSettings: { 'myDay.widgets': [] } });
   const mounted = renderAt(<App />, `${HOME}/my-day`);
   const user = userEvent.setup();

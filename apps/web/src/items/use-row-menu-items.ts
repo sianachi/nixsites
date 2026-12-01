@@ -80,7 +80,6 @@ export function useRowMenuItems(args: RowMenuArgs): () => MenuEntry[] {
   const { publicLinks } = useCapabilities();
   const canPublish = useCanPublishSites();
   const muteRemindersEntry = useMuteRemindersEntry();
-  const treeChildren = useHiddenItems('tree-children');
   const visibility = useHiddenItems();
   const rowSelection = useOptionalItemSelection();
   const inSelection = rowSelection?.selected.has(item.id) === true;
@@ -149,7 +148,7 @@ export function useRowMenuItems(args: RowMenuArgs): () => MenuEntry[] {
             },
           ]
         : []),
-      treeChildrenEntry(treeChildren, item.id, title),
+      treeChildrenEntry(tree, item),
       bookmarkEntry(item.id),
       ...(onChooseIcon === undefined
         ? []

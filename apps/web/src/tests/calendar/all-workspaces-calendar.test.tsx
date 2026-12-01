@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
-import { MyCalendarPage } from '../../pages/my-calendar-page';
+import { AllWorkspacesCalendar } from '../../calendar/all-workspaces-calendar';
 
 const client = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock('@nix/web-platform/api/api-client-provider', () => ({ useApiClient: () => client }));
@@ -42,7 +42,7 @@ it('shows each entry with its workspace and offers no Move control', async () =>
 
   render(
     <MemoryRouter>
-      <MyCalendarPage />
+      <AllWorkspacesCalendar />
     </MemoryRouter>,
   );
 

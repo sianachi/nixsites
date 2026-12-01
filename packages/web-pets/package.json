@@ -69,6 +69,10 @@
       "types": "./src/pets/chat/chat-save-to.tsx",
       "default": "./src/pets/chat/chat-save-to.tsx"
     },
+    "./pets/chat/chat-skills": {
+      "types": "./src/pets/chat/chat-skills.tsx",
+      "default": "./src/pets/chat/chat-skills.tsx"
+    },
     "./pets/chat/chat-sources": {
       "types": "./src/pets/chat/chat-sources.tsx",
       "default": "./src/pets/chat/chat-sources.tsx"

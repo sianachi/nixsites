@@ -153,7 +153,7 @@ describe('companion live wiring', () => {
     expect(draftContainer).toHaveAttribute('aria-live', 'off');
     expect(draftContainer?.querySelector('[aria-hidden="true"]')).toBeTruthy();
     expect(screen.getByRole('status')).toHaveTextContent('Writing');
-    expect(screen.queryByText(/is thinking/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Thinking…/)).not.toBeInTheDocument();
   });
 
   it('badges the closed launcher for a pending tool and names it "(needs approval)"', async () => {

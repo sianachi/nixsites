@@ -18,6 +18,8 @@ function baseState(overrides: Partial<NotificationsInboxState> = {}): Notificati
     loadingMore: false,
     loadMore: noop,
     markRead: noop,
+    snooze: () => Promise.resolve(true),
+    bringBack: () => Promise.resolve(),
     markAllRead: noop,
     reload: noop,
     onArrived: () => noop,

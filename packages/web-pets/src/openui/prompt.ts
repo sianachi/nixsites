@@ -147,6 +147,27 @@ Start from this program and build on it:
 \`\`\`${OPENUI_LANGUAGE}
 ${STARTER_PROGRAM}
 \`\`\``;
+const KNOWLEDGE_EXAMPLES = [
+  `root = Stack([title, finding, risks, sources])
+title = Text("Launch readiness", "title")
+finding = Card("Key findings", [Claim("The importer is the last open blocker.", [{id: "<id you read>", title: "Importer plan"}])])
+risks = Card("Risks", [Claim("QA has no owner yet.", [{id: "<id you read>", title: "Weekly sync"}]), Claim("Dates are unconfirmed.")])
+sources = Card("Sources", [ItemList([{id: "<id you read>", title: "Importer plan"}, {id: "<id you read>", title: "Weekly sync"}])])`,
+  `root = Stack([DecisionTable("Hosting options", ["Own server", "Managed"], [{label: "Cost", weight: 3}, {label: "Effort", weight: 2}, {label: "Backups included"}], [[4, 2], [2, 5], [false, true]], {option: "Managed", reason: "Less effort outweighs the cost for a team of two."})])`,
+  `root = Stack([title, table])
+title = Text("Open tasks", "title")
+tasks = Query("list_items", {parentId: "<container id>"}, {items: []})
+table = LiveTracker("Open tasks", [{label: "Task", key: "title"}, {label: "Due", key: "dueDate"}], tasks.items, Action([@Run(tasks)]))`,
+];
+
+const KNOWLEDGE = `## Knowledge artifacts
+
+For research, reports, decisions and trackers, write one of these as a component; the owner can save it as an artifact.
+- Sourced report ("summarise", "report on", "what do we know about"): read the notes first, then write sections as Card, headings as Text, and every factual statement as Claim(text, [{id, title}]) citing the notes it came from. Cite only ids returned by a read in this turn, never an id from memory or the owner's message alone. Leave sources off a statement that is your own conclusion. End with a "Sources" Card holding ItemList of the items cited.
+- Comparison or decision ("compare", "which should I choose"): DecisionTable with options, criteria, one cell per pair (text, a rating number, or true/false), a weight on a criterion only when the owner stated importance, and a recommendation with its reasoning. Ratings are your judgement: say what they rest on in the reason.
+- Tracker ("track", "status of", "what is still open"): a Query over the container plus LiveTracker, whose refresh is Action([@Run(query)]). Rows are fetched again each time it opens, as whoever opens it, so never type rows in.
+${KNOWLEDGE_EXAMPLES.map((example) => `\`\`\`${OPENUI_LANGUAGE}\n${example}\n\`\`\``).join('\n')}`;
+
 // A form-style tool, a live query, and a stepped quiz: between them every pattern the owner's
 // requests need (bound inputs, expressions, Query, @Set state machines, conditional parts).
 const EXAMPLES = [
@@ -221,7 +242,7 @@ const MOCK_DATA_RULE =
   "CRITICAL: Use ONLY the tools listed above in Query() and Mutation() calls. Do NOT invent or guess tool names. If the user asks for functionality that doesn't match any available tool, use realistic mock data instead of fabricating a tool call.";
 
 /** Every program the prompt teaches by example; each must parse cleanly (openui-prompt.test.ts). */
-export const PROMPT_EXAMPLES: readonly string[] = EXAMPLES_WITH_TOOLS;
+export const PROMPT_EXAMPLES: readonly string[] = [...EXAMPLES_WITH_TOOLS, ...KNOWLEDGE_EXAMPLES];
 
 export function openUiPrompt(): string {
   const generated = nixLibrary.prompt({
@@ -245,6 +266,6 @@ export function openUiPrompt(): string {
     .split(/\n(?=## )/)
     .filter((section) => !DROPPED.has(/^## (.+)/.exec(section)?.[1]?.trim() ?? ''));
   const signatures = sections.findIndex((section) => section.startsWith('## Built-in Functions'));
-  sections.splice(signatures, 0, ACTIONS, MUTATIONS, FORMS, EDITING, CUSTOM_VIEWS);
+  sections.splice(signatures, 0, ACTIONS, MUTATIONS, FORMS, EDITING, KNOWLEDGE, CUSTOM_VIEWS);
   return sections.join('\n');
 }

@@ -1,5 +1,6 @@
 import { NewChatNote } from './new-chat-note';
 import { NewGroupChatLink } from './new-group-chat-link';
+import { ChatSkills } from './chat-skills';
 import { ChatMessage } from './chat-message';
 import { SaveInsightNote, type SavedInsight } from './save-insight-note';
 import {
@@ -253,6 +254,7 @@ export function ChatView({
                   </Button>
                 ) : null}
               </div>
+              {chat.canEdit ? <ChatSkills itemId={itemId} workspaceId={workspaceId} /> : null}
               {chat.canEdit && editingSources ? (
                 <ScrollRegion
                   aria-label="Chat sources"

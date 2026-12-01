@@ -35,4 +35,6 @@ export const approvalLabels = {
   remember: 'Save memory',
   find_action: 'Find action',
   run_action: 'Run action',
+  web_search: 'Search the web',
+  web_read: 'Read the page',
 } satisfies Record<WorkspaceToolArgs['operation'], string>;

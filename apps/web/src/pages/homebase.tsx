@@ -103,13 +103,6 @@ export function Homebase({
       icon: LayoutDashboard,
       to: `${home}/my-day`,
     },
-    {
-      key: 'my-calendar',
-      label: 'My calendar',
-      detail: 'Every workspace, one week at a time',
-      icon: CalendarDays,
-      to: `${home}/my-calendar`,
-    },
 
     {
       key: 'note',

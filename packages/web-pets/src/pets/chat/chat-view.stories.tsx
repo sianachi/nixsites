@@ -47,34 +47,42 @@ function Example({
     query: (endpoint) =>
       Promise.resolve(
         endpoint.schema.parse(
-          endpoint.operation === 'conversations.messages'
-            ? {
-                items: [
-                  {
-                    id,
-                    role: 'assistant',
-                    text: message,
-                    seq: '1',
-                    createdAt: '2026-01-01T00:00:00Z',
-                    authorId: null,
-                    sourceWorkspaceIds: [id],
-                  },
-                ],
-                nextCursor: null,
-              }
-            : {
-                itemId: id,
-                workspaceId: id,
-                title: 'Shared priorities',
-                sourceWorkspaceIds: [id],
-                petId: id,
-                revision: 1,
-                canSend: !reader,
-                canEdit: !reader,
-                turn: streaming
-                  ? { id, requestId: id, status: 'running', error: null, text: 'Drafting the plan' }
-                  : null,
-              },
+          endpoint.operation.startsWith('skills.')
+            ? []
+            : endpoint.operation === 'conversations.messages'
+              ? {
+                  items: [
+                    {
+                      id,
+                      role: 'assistant',
+                      text: message,
+                      seq: '1',
+                      createdAt: '2026-01-01T00:00:00Z',
+                      authorId: null,
+                      sourceWorkspaceIds: [id],
+                    },
+                  ],
+                  nextCursor: null,
+                }
+              : {
+                  itemId: id,
+                  workspaceId: id,
+                  title: 'Shared priorities',
+                  sourceWorkspaceIds: [id],
+                  petId: id,
+                  revision: 1,
+                  canSend: !reader,
+                  canEdit: !reader,
+                  turn: streaming
+                    ? {
+                        id,
+                        requestId: id,
+                        status: 'running',
+                        error: null,
+                        text: 'Drafting the plan',
+                      }
+                    : null,
+                },
         ),
       ),
     paginate: async function* (endpoint) {

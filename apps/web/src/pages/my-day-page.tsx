@@ -13,12 +13,34 @@ import { DaySchedule } from '../productivity/day-schedule';
 import { DayCapture } from '../productivity/day-capture';
 import { DayFocus } from '../productivity/day-focus';
 import { DayBookmarks, DayRecent } from '../productivity/day-shortcuts';
+import { DayAssigned, DayDueWeek, DayOverdue } from '../productivity/day-task-lists';
+import { DayFreeTime, DayNextMeeting, DayWeek } from '../productivity/day-calendar-widgets';
+import {
+  DayComments,
+  DayMessages,
+  DayNotifications,
+  DayReminders,
+} from '../productivity/day-inbox-widgets';
+import {
+  DayAskPet,
+  DayPetActivity,
+  DayPetApprovals,
+  DayPetSpend,
+} from '../productivity/day-pet-widgets';
+import {
+  DayAutomations,
+  DayCountdown,
+  DayHabitStreaks,
+  DayRecentFiles,
+  DaySavedView,
+} from '../productivity/day-more-widgets';
 import {
   DEFAULT_WIDGET_SIZE,
   WIDGET_CATALOG,
   WIDGET_NAMES,
   useMyDayWidgets,
   type DayWidget,
+  type DayWidgetConfig,
   type DayWidgetSize,
 } from '../productivity/use-my-day-widgets';
 
@@ -229,7 +251,12 @@ function DayDashboard({ day }: { readonly day: string }): ReactNode {
               void moveWidget(dragging, before);
             }}
           >
-            <WidgetContent widget={widget} day={day} />
+            <WidgetContent
+              widget={widget}
+              day={day}
+              config={layout.config}
+              saveConfig={layout.saveConfig}
+            />
           </DayWidgetFrame>
         ))}
       </div>
@@ -240,9 +267,13 @@ function DayDashboard({ day }: { readonly day: string }): ReactNode {
 function WidgetContent({
   widget,
   day,
+  config,
+  saveConfig,
 }: {
   readonly widget: DayWidget;
   readonly day: string;
+  readonly config: DayWidgetConfig;
+  readonly saveConfig: (change: (config: DayWidgetConfig) => DayWidgetConfig) => Promise<boolean>;
 }): ReactNode {
   const { workspaceId, workspace } = useWorkspace();
   const home = `/w/${workspaceId}`;
@@ -260,6 +291,44 @@ function WidgetContent({
       return <DayBookmarks />;
     case 'recent':
       return <DayRecent />;
+    case 'next-meeting':
+      return <DayNextMeeting />;
+    case 'free-time':
+      return <DayFreeTime />;
+    case 'week':
+      return <DayWeek />;
+    case 'overdue':
+      return <DayOverdue />;
+    case 'assigned':
+      return <DayAssigned />;
+    case 'due-week':
+      return <DayDueWeek />;
+    case 'reminders':
+      return <DayReminders />;
+    case 'habit-streaks':
+      return <DayHabitStreaks />;
+    case 'messages':
+      return <DayMessages />;
+    case 'comments':
+      return <DayComments />;
+    case 'notifications':
+      return <DayNotifications />;
+    case 'pet-approvals':
+      return <DayPetApprovals />;
+    case 'pet-activity':
+      return <DayPetActivity />;
+    case 'ask-pet':
+      return <DayAskPet />;
+    case 'pet-spend':
+      return <DayPetSpend />;
+    case 'automations':
+      return <DayAutomations />;
+    case 'recent-files':
+      return <DayRecentFiles />;
+    case 'saved-view':
+      return <DaySavedView config={config} saveConfig={saveConfig} />;
+    case 'countdown':
+      return <DayCountdown config={config} saveConfig={saveConfig} />;
     case 'habits':
       return (
         <>

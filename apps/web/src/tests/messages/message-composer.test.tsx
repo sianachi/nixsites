@@ -46,6 +46,88 @@ describe('the message composer', () => {
     execute.mockClear();
   });
 
+  it('offers Discuss only when 2 or more pets are addressed, and sends the flag when ticked', async () => {
+    execute.mockReset();
+    execute.mockResolvedValue({ message: { id: 'new' }, pets: [], budget: null });
+    const other = '66666666-6666-4666-8666-666666666666';
+    const pets = [
+      { id: PET, name: 'Pip', kind: 'pet' as const },
+      { id: other, name: 'Rex', kind: 'pet' as const },
+    ];
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <MessageComposer
+        workspaceId="w"
+        parentId="p"
+        onPosted={vi.fn()}
+        replyTo={pets.slice(0, 1)}
+      />,
+    );
+    expect(screen.queryByRole('checkbox', { name: 'Discuss' })).toBeNull();
+
+    rerender(<MessageComposer workspaceId="w" parentId="p" onPosted={vi.fn()} replyTo={pets} />);
+    await user.click(screen.getByRole('checkbox', { name: 'Discuss' }));
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'which one?');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalled();
+    });
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({
+      body: { text: 'which one?', discuss: true },
+    });
+    execute.mockClear();
+  });
+
+  it('in a group chat, Discuss is always shown, on by default, and explains why it is off beyond 5 pets', async () => {
+    execute.mockReset();
+    execute.mockResolvedValue({ message: { id: 'new' }, pets: [], budget: null });
+    const pets = ['a', 'b', 'c', 'd', 'e', 'f'].map((name, index) => ({
+      id: `${String(index)}6666666-6666-4666-8666-666666666666`,
+      name,
+      kind: 'pet' as const,
+    }));
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <MessageComposer
+        workspaceId="w"
+        parentId="p"
+        onPosted={vi.fn()}
+        replyTo={pets}
+        discussByDefault
+      />,
+    );
+    expect(screen.getByRole('checkbox', { name: 'Discuss' })).toBeDisabled();
+    expect(screen.getByText('A discussion takes 2 to 5 pets; 6 are addressed.')).toBeVisible();
+
+    rerender(
+      <MessageComposer
+        workspaceId="w"
+        parentId="p"
+        onPosted={vi.fn()}
+        replyTo={pets.slice(0, 2)}
+        discussByDefault
+      />,
+    );
+    expect(screen.getByRole('checkbox', { name: 'Discuss' })).toBeChecked();
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'one');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledTimes(1);
+    });
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({ body: { text: 'one', discuss: true } });
+
+    await user.click(screen.getByRole('checkbox', { name: 'Discuss' }));
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'two');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledTimes(2);
+    });
+    expect(execute.mock.calls[1]?.[0].body).not.toHaveProperty('discuss');
+    expect(screen.getByRole('checkbox', { name: 'Discuss' })).toBeChecked();
+    execute.mockClear();
+  });
+
   it('takes the participants from the thread: not the viewer, only their own pets, a token post as its agent', () => {
     const msg = (author: object, to: object[] = []) => ({
       type: 'message',

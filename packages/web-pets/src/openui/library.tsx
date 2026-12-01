@@ -25,7 +25,7 @@ import {
   cn,
   type TableColumn,
 } from '@nix/ui';
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { z } from 'zod';
 
@@ -36,9 +36,10 @@ import { CONTRACTS, type ContractName, type ContractProps } from './contracts';
 import { DesignFrame, OpenUiDesign } from './design-frame';
 import { isContainer } from './designer-model';
 import { NIX_FUNCTIONS } from './functions';
+import { Claim, DecisionTable, LiveTracker } from './knowledge';
+import { OpenUiScope } from './scope';
 
-/** The workspaces a block may link into: the conversation's, or the artifact's own. */
-export const OpenUiScope = createContext<readonly string[]>([]);
+export { OpenUiScope } from './scope';
 
 const UUID = /^[a-f0-9-]{36}$/;
 
@@ -333,6 +334,9 @@ const renderers: { [N in ContractName]: ComponentRenderer<ContractProps<N>> } = 
   },
   Chart: ({ props }) => <OpenUiChart {...props} />,
   ItemList: ({ props }) => <OpenUiItemList {...props} />,
+  Claim: ({ props }) => <Claim {...props} />,
+  DecisionTable: ({ props }) => <DecisionTable {...props} />,
+  LiveTracker: ({ props }) => <LiveTracker {...props} />,
 };
 
 function OpenUiForm({
@@ -487,6 +491,9 @@ export const nixLibrary = createLibrary({
     bind('Table', CONTRACTS.Table, renderers.Table),
     bind('Chart', CONTRACTS.Chart, renderers.Chart),
     bind('ItemList', CONTRACTS.ItemList, renderers.ItemList),
+    bind('Claim', CONTRACTS.Claim, renderers.Claim),
+    bind('DecisionTable', CONTRACTS.DecisionTable, renderers.DecisionTable),
+    bind('LiveTracker', CONTRACTS.LiveTracker, renderers.LiveTracker),
     bind('Form', CONTRACTS.Form, renderers.Form),
   ],
 });

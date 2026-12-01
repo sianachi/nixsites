@@ -15,6 +15,7 @@ const KINDS = [
   'drive',
   'checklist',
   'outline',
+  'properties',
   'custom',
   'matrix',
   'chart',
