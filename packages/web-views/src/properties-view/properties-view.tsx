@@ -1,10 +1,15 @@
-import { Text, focusRing } from '@nix/ui';
+import { Text, cn, focusRing } from '@nix/ui';
 import type { ReactNode } from 'react';
 
 import { PropertyPanel } from '@nix/web-collections/properties/property-panel';
+import {
+  ShownItems,
+  useOptionalItemSelection,
+} from '@nix/web-collections/core/item-selection-context';
 import { useViewState } from '@nix/web-collections/core/view-state';
 import { CreateItemControl } from '../core/create-item-control';
 import { drawable, useViewChrome } from '../core/view-chrome';
+import { SelectCheckbox } from '../core/select-checkbox';
 import type { ViewRendererProps } from '../core/view-kinds';
 
 /**
@@ -16,6 +21,7 @@ import type { ViewRendererProps } from '../core/view-kinds';
 export function PropertiesView(props: ViewRendererProps): ReactNode {
   const { container, view, onOpen } = props;
   const viewState = useViewState();
+  const selection = useOptionalItemSelection();
   const properties = container.schema?.properties ?? [];
 
   const chrome = useViewChrome({
@@ -41,24 +47,32 @@ export function PropertiesView(props: ViewRendererProps): ReactNode {
 
   return (
     <div className="flex flex-col gap-3">
+      <ShownItems ids={chrome.items.map((item) => item.id)} />
       {chrome.notice}
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {chrome.items.map((item) => (
           <li
             key={item.id}
-            className="flex flex-col gap-3 rounded-md border border-divider bg-surface p-3"
+            className={cn(
+              'group flex flex-col gap-3 rounded-md border border-divider bg-surface p-3',
+              selection?.selected.has(item.id) === true &&
+                'bg-accent/10 outline-2 -outline-offset-2 outline-accent',
+            )}
           >
-            <button
-              type="button"
-              onClick={() => {
-                onOpen(item.id);
-              }}
-              className={`w-fit text-left hover:underline pointer-coarse:min-h-(--control-lg) ${focusRing}`}
-            >
-              <Text variant="h6" as="span">
-                {item.title === '' ? 'Untitled' : item.title}
-              </Text>
-            </button>
+            <div className="flex items-start gap-2">
+              <SelectCheckbox item={item} />
+              <button
+                type="button"
+                onClick={() => {
+                  onOpen(item.id);
+                }}
+                className={`w-fit text-left hover:underline pointer-coarse:min-h-(--control-lg) ${focusRing}`}
+              >
+                <Text variant="h6" as="span">
+                  {item.title === '' ? 'Untitled' : item.title}
+                </Text>
+              </button>
+            </div>
             <PropertyPanel
               item={item}
               properties={properties}

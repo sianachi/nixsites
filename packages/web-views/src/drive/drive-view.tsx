@@ -11,15 +11,12 @@ import {
 } from 'react';
 
 import {
-  EmptyPanel,
-  ErrorPanel,
-  LoadingPanel,
-} from '@nix/web-foundation/components/states/status-panels';
-import {
   ShownItems,
   useOptionalItemSelection,
 } from '@nix/web-collections/core/item-selection-context';
 import { CreateItemControl } from '../core/create-item-control';
+import { drawable, useViewChrome } from '../core/view-chrome';
+import { useViewState } from '@nix/web-collections/core/view-state';
 import { useItemContextActions } from '@nix/web-collections/core/use-item-context-actions';
 import type { Item } from '@nix/web-collections/core/container-model';
 import type { ViewRendererProps } from '../core/view-kinds';
@@ -43,6 +40,8 @@ import { useDriveTransfers } from './use-drive-transfers';
  * type) itself, lazily, because `Item` does not carry them (`use-drive-file-info.ts`); and it is
  * the one view whose rows can be dragged into each other rather than only into the sidebar.
  */
+
+const NO_ITEMS: readonly Item[] = [];
 
 export function DriveView(props: ViewRendererProps): ReactNode {
   const { container, view, onOpen } = props;
@@ -68,12 +67,40 @@ export function DriveView(props: ViewRendererProps): ReactNode {
   );
   const fileInfo = useDriveFileInfo(fileItemIds);
 
+  const viewState = useViewState();
+  // Search, address filters and the view's saved filters narrow the rows like any other view. A
+  // sort chosen in the view options orders them; otherwise the column headers do.
+  const chrome = useViewChrome({
+    container,
+    viewState,
+    subject: 'this drive',
+    drawable: drawable(null),
+    emptyTitle: 'Nothing in here yet',
+    emptyDetail: 'Items added to this one, or files dropped onto this drive, appear here.',
+    filtered: (total) => ({
+      title: 'No items match the filters',
+      detail: `This holds ${String(total)} ${total === 1 ? 'item' : 'items'}. The filters in the address are hiding ${total === 1 ? 'it' : 'all of them'}.`,
+    }),
+    savedRules: view.filters,
+    view,
+    sortBy: viewState.sortBy,
+    descending: viewState.direction === 'descending',
+  });
+  const visible = chrome.kind === 'items' ? chrome.items : NO_ITEMS;
+  const optionsSort = viewState.sortBy !== null;
+
   const rows = useMemo(
-    () => [...container.children].sort((a, b) => compareRows(a, b, sort, fileInfo)),
-    [container.children, sort, fileInfo],
+    () => (optionsSort ? visible : [...visible].sort((a, b) => compareRows(a, b, sort, fileInfo))),
+    [visible, optionsSort, sort, fileInfo],
   );
 
   function changeSort(key: SortKey): void {
+    // A header click takes over from the sort chosen in the view options, starting ascending.
+    if (optionsSort) {
+      viewState.clearSort();
+      setSort({ key, direction: 'ascending' });
+      return;
+    }
     setSort((current) =>
       current.key === key
         ? { key, direction: current.direction === 'ascending' ? 'descending' : 'ascending' }
@@ -167,15 +194,6 @@ export function DriveView(props: ViewRendererProps): ReactNode {
     ]);
   }
 
-  if (container.status === 'loading') return <LoadingPanel label="this drive" />;
-  if (container.status === 'error')
-    return (
-      <ErrorPanel
-        title="This drive could not be read"
-        detail={container.error ?? 'Something went wrong reading this container.'}
-      />
-    );
-
   // Out of the tab order and the a11y tree: the Upload button is the control, and a focusable but
   // invisible input is a focus ring nobody can see. This is the one file input for the whole
   // drive, so it works from a phone, which has no drag-and-drop to fall back on.
@@ -226,19 +244,19 @@ export function DriveView(props: ViewRendererProps): ReactNode {
         onDismiss={dismissUploads}
       />
 
-      {rows.length === 0 ? (
-        <EmptyPanel
-          title="Nothing in here yet"
-          detail="Items added to this one, or files dropped onto this drive, appear here."
-          action={
+      {chrome.kind === 'chrome' ? (
+        <>
+          {chrome.node}
+          {container.status === 'ready' && container.children.length === 0 ? (
             <div className="flex flex-wrap gap-2">
               <CreateItemControl label="Add the first item" onCreate={container.create} />
               {uploadButton}
             </div>
-          }
-        />
+          ) : null}
+        </>
       ) : (
         <>
+          {chrome.notice}
           <ShownItems ids={rows.map((row) => row.id)} />
 
           {/* Above the list, so Upload is in reach on a phone without scrolling past every file. */}

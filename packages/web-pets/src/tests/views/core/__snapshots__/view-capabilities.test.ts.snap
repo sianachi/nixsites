@@ -11,6 +11,7 @@ exports[`view capabilities > matches the documented capability matrix 1`] = `
   "| calendar | yes | yes | yes | yes | date |",
   "| timeline | yes | yes | yes | yes | none |",
   "| outline | yes | yes | yes | yes | parent-order |",
+  "| properties | yes | yes | no | yes | none |",
   "| drive | yes | yes | no | yes | none |",
   "| query | no | no | yes | yes | none |",
   "| habit_tracker | yes | yes | yes | yes | none |",

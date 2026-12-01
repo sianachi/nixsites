@@ -8,9 +8,11 @@ import type {
   PropertyValue,
 } from '@nix/web-collections/core/container-model';
 import { useItemOpenProps } from '@nix/web-collections/core/item-open-click';
+import { useOptionalItemSelection } from '@nix/web-collections/core/item-selection-context';
 import { useItemContextActions } from '@nix/web-collections/core/use-item-context-actions';
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
 import { CardFields } from '../core/card-property-summary';
+import { SelectCheckbox } from '../core/select-checkbox';
 import { cellValue, type CellAddress } from './matrix-axes';
 
 export interface CellChoice {
@@ -60,6 +62,7 @@ export function MatrixCard(props: MatrixCardProps): ReactNode {
   const compact = useCompactCollection();
   const itemActions = useItemContextActions(onOpen);
   const openProps = useItemOpenProps(onOpen);
+  const isSelected = useOptionalItemSelection()?.selected.has(item.id) === true;
   const title = item.title.length > 0 ? item.title : 'Untitled';
 
   return (
@@ -76,9 +79,11 @@ export function MatrixCard(props: MatrixCardProps): ReactNode {
               'group flex flex-col gap-1.5 bg-background p-3',
               tint,
               dragging ? 'opacity-45' : '',
+              isSelected && 'outline-2 -outline-offset-2 outline-accent',
             )}
           >
             <div className="flex items-start gap-1">
+              <SelectCheckbox item={item} />
               <div
                 className="flex min-w-0 flex-1 cursor-grab items-start gap-0.5 active:cursor-grabbing"
                 draggable

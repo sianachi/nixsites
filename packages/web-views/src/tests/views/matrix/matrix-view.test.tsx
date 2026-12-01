@@ -14,6 +14,7 @@ import type {
 } from '@nix/web-collections/core/container-model';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { StatusLine, UndoProvider } from '@nix/ui';
+import { ItemSelectionContext } from '@nix/web-collections/core/item-selection-context';
 import { MatrixView } from '../../../matrix/matrix-view';
 
 const URGENCY: PropertyDefinition = {
@@ -228,5 +229,37 @@ describe('MatrixView', () => {
     renderMatrix();
 
     expect(screen.getAllByText('1 item').length).toBeGreaterThan(0);
+  });
+
+  it('reports what it shows and offers a select box on each card', async () => {
+    const toggle = vi.fn();
+    const show = vi.fn();
+    renderAt(
+      <ItemSelectionContext.Provider
+        value={{
+          selected: new Set(['mail']),
+          toggle,
+          capabilities: { select: true, move: true, rename: true, delete: true, drag: null },
+          shown: [],
+          show,
+          setTrayActions: vi.fn(),
+        }}
+      >
+        <MatrixView
+          container={aContainer({ schema: SCHEMA, children: CARDS })}
+          view={aView({ kind: 'matrix', groupBy: 'urgency', rowBy: 'important', columns: [] })}
+          onOpen={vi.fn()}
+        />
+      </ItemSelectionContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(show).toHaveBeenCalledWith(expect.arrayContaining(['fire', 'plan', 'mail']));
+    });
+    expect(screen.getByRole('checkbox', { name: 'Select Answer mail' })).toBeChecked();
+    await userEvent
+      .setup()
+      .click(screen.getByRole('checkbox', { name: 'Select Put out the fire' }));
+    expect(toggle).toHaveBeenCalledWith('fire', [], false);
   });
 });

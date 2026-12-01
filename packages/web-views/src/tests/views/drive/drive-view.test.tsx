@@ -353,6 +353,26 @@ describe('the drive view', () => {
     expect(names).toEqual(['Delta file', 'Bravo note', 'Alpha folder']);
   });
 
+  it('narrows the rows with the title search', () => {
+    render(driveOf({ items: [FILE_B, NOTE, FOLDER] }), '/?search=bravo');
+
+    expect(screen.getByRole('button', { name: 'Bravo note' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Alpha folder' })).toBeNull();
+  });
+
+  it('orders by the sort chosen in the view options, and a header click takes over', () => {
+    render(driveOf({ items: [FILE_B, NOTE, FOLDER] }), '/?sort=title&dir=descending');
+
+    const names = () =>
+      screen
+        .getAllByRole('button', { name: /^\w+ (note|folder|file)$/i })
+        .map((b) => b.textContent);
+    expect(names()).toEqual(['Delta file', 'Bravo note', 'Alpha folder']);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Name/ }));
+    expect(names()).toEqual(['Alpha folder', 'Bravo note', 'Delta file']);
+  });
+
   it('uses the shared selection tray and downloads only selected files', async () => {
     render(selectableDriveOf({ items: [NOTE, FILE_A, FILE_B] }));
 
