@@ -3,6 +3,7 @@ import { render, renderHook, screen } from '@testing-library/react';
 import { Profiler, type ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ConversationJobEntry } from '../../pets/conversation/conversation-jobs';
 import { MessageList } from '../../pets/conversation/messages/message-list';
 import { useReplyAnnouncer } from '../../pets/conversation/state/use-reply-announcer';
 import { useStablePieces } from '../../pets/conversation/state/use-stable-pieces';
@@ -170,14 +171,14 @@ describe('message list turn error', () => {
 
   function renderList(
     messages: { id: string; role: string; text: string }[],
-    props: { running: boolean; sending: string },
+    props: { running: boolean; sending: string; jobEntries?: readonly ConversationJobEntry[] },
   ) {
     return render(listElement(messages, props));
   }
 
   function listElement(
     messages: { id: string; role: string; text: string }[],
-    props: { running: boolean; sending: string },
+    props: { running: boolean; sending: string; jobEntries?: readonly ConversationJobEntry[] },
   ) {
     return (
       <MemoryRouter>
@@ -211,10 +212,26 @@ describe('message list turn error', () => {
           resendTurn={noop}
           retryLastTurn={noop}
           onSaveInsight={noop}
+          jobEntries={props.jobEntries}
         />
       </MemoryRouter>
     );
   }
+
+  it('leaves finished work of an earlier conversation out of a new one, and keeps what still waits', () => {
+    renderList([{ id: 'now', role: 'user', text: 'Fresh start' }], {
+      running: false,
+      sending: '',
+      jobEntries: [
+        { id: 'old-done', afterMessageId: 'gone', finished: true, content: 'Old finished work' },
+        { id: 'old-waiting', afterMessageId: 'gone', finished: false, content: 'Still waiting' },
+        { id: 'here', afterMessageId: 'now', finished: true, content: 'Work of this chat' },
+      ],
+    });
+    expect(screen.queryByText('Old finished work')).toBeNull();
+    expect(screen.getByText('Still waiting')).toBeTruthy();
+    expect(screen.getByText('Work of this chat')).toBeTruthy();
+  });
 
   it('shows a message being sent and the working line before the server answers', () => {
     renderList([], { running: false, sending: 'Hello there' });

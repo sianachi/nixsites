@@ -267,6 +267,14 @@ internal sealed partial class PetRunService
             var waiting = await StopAsync(current.Run, current.State, "waiting_for_handoff", cancellationToken).ConfigureAwait(false);
             return new(waiting, waiting);
         }
+        // Core issues every write a server-run step sends, so a runner that stopped on an error with none issued changed nothing.
+        var active = current.State.Plan!.Steps.Single(candidate => candidate.Id == step.Id);
+        if (outcome.Status == "failed" && active.Executor == "server" && active.Status is "claimed" or "applying"
+            && active.Capability.StartsWith("workspace.", StringComparison.Ordinal)
+            && active.Execution?.Children is null or { Count: 0 })
+        {
+            outcome = new("refused", null, new NixError("pet_plans.refused", "I couldn't make this change. Nothing was changed."));
+        }
         var result = outcome.Status == "applied" && outcome.Receipt is not null ? Result.Success(outcome.Receipt)
             : Result.Failure<string>(outcome.Failure ?? new NixError("pet_plans.outcome_unknown", "This step did not confirm its complete effect."));
         var saved = await FinishPlanStepAsync(current, step, result, true, cancellationToken, outcome.Receipt,

@@ -307,9 +307,10 @@ internal sealed class PetWorkspaceToolCapability(string name, PetWorkspaceToolCa
             if (state is "partial" or "failed" or "unknown" or "refused")
             {
                 var status = state == "partial" ? "partial" : state == "refused" ? "refused" : "unknown";
-                return new(status, receipt, new("pet_plans." + status, status == "partial"
+                // "failed" means the runner stopped on an error; whether anything was sent is decided where the step is recorded.
+                return new(state == "failed" ? "failed" : status, receipt, new("pet_plans." + status, status == "partial"
                     ? "Part of this operation completed. Review its receipt before planning more changes."
-                    : "The operation stopped or its result is uncertain. Inspect Nix before retrying."));
+                    : "I can't tell whether this change went through. Check the result before asking again."));
             }
             if (state == "waiting" || Executor(effect) == "client")
             {
@@ -319,7 +320,7 @@ internal sealed class PetWorkspaceToolCapability(string name, PetWorkspaceToolCa
             result = await PollExecutionAsync(run, cancellationToken).ConfigureAwait(false);
         }
         return new("unknown", null, result.IsFailure ? result.Error
-            : new("pet_plans.execution_uncertain", "The operation has not confirmed its result. Inspect Nix before retrying."));
+            : new("pet_plans.execution_uncertain", "I can't tell whether this change went through. Check the result before asking again."));
     }
 
     public string? ModelObservation(PetRunEffect effect, string receipt) => ReadOnlyOperation(Name) ? receipt : null;

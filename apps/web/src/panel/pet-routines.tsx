@@ -33,7 +33,8 @@ export function routineDraft(title: string): RoutineDraft {
     autoRename: false,
     from: title,
     to: '',
-    thenNotify: false,
+    // On by default: the result should come to the owner, not wait to be looked for.
+    thenNotify: true,
     thenKey: '',
     thenValue: '',
   };
@@ -56,7 +57,9 @@ export function routineFollowUps(draft: RoutineDraft, taskId: string): Record<st
             value: draft.thenValue,
           },
         ]),
-    ...(draft.thenNotify ? [{ type: 'notify', title: 'Pet job finished: {item.title}' }] : []),
+    ...(draft.thenNotify
+      ? [{ type: 'notify', title: 'Done: {item.title}', body: '{run.summary}' }]
+      : []),
   ];
 }
 
@@ -241,7 +244,7 @@ export function RoutineFields({
         </>
       ) : null}
       <Checkbox
-        label="Notify me when the job finishes"
+        label="Tell me when it is done"
         checked={draft.thenNotify}
         disabled={disabled}
         onChange={(event) => {

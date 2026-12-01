@@ -116,7 +116,7 @@ describe('the automation schemas', () => {
     const then = [
       { type: 'set_property', target: 'triggering_item', key: 'status', value: 'reviewed' },
       { type: 'set_property', target: { itemId: ITEM }, key: 'done', value: true },
-      { type: 'notify', title: 'Pet job finished: {item.title}' },
+      { type: 'notify', title: 'Done: {item.title}', body: '{run.summary}' },
     ];
     const routine = { ...petRoutine, actions: [petAction, ...then] };
     expect(petRoutineRuleInputSchema.parse(routine)).toEqual(routine);

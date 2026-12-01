@@ -291,7 +291,7 @@ function PlanReview({
         </Text>
       ) : null}
       <Text variant="note" tone="muted">
-        {run.status.replaceAll('_', ' ')}
+        {runStatus(run.status)}
       </Text>
       <Text variant="note" tone="muted">
         Context:{' '}
@@ -493,18 +493,23 @@ function PlanReview({
               </li>
             ))}
           </ol>
-          <progress
-            aria-label="Plan progress"
-            max={progressSteps.length}
-            value={completed}
-            className="h-2 w-full accent-accent"
-          />
-          <div role="status" aria-label="Plan progress summary">
-            <Text variant="note">
-              {String(completed)} of {String(progressSteps.length)}{' '}
-              {readPhase ? 'reads' : 'changes'} completed
-            </Text>
-          </div>
+          {/* One change needs no count: its own line already says how it went. */}
+          {progressSteps.length < 2 ? null : (
+            <>
+              <progress
+                aria-label="Plan progress"
+                max={progressSteps.length}
+                value={completed}
+                className="h-2 w-full accent-accent"
+              />
+              <div role="status" aria-label="Plan progress summary">
+                <Text variant="note">
+                  {String(completed)} of {String(progressSteps.length)}{' '}
+                  {readPhase ? 'reads' : 'changes'} done
+                </Text>
+              </div>
+            </>
+          )}
           {run.status === 'waiting_for_handoff' ? (
             <Text variant="note">
               Keep this conversation open to continue the step that needs your device. The remaining
@@ -513,8 +518,8 @@ function PlanReview({
           ) : null}
           {plan.steps.some((step) => step.status === 'unknown') ? (
             <Text variant="note">
-              A change may have reached its destination. Inspect its result before preparing another
-              plan. Nix will not repeat it automatically.
+              I can't tell whether a change went through. Check it before asking again; I won't
+              repeat it on my own.
             </Text>
           ) : null}
           {reviewable ? (
@@ -719,26 +724,48 @@ function PlanReview({
   );
 }
 
+/** The run's state in the words of a chat, not of the job that carries it. */
+function runStatus(status: string): string {
+  switch (status) {
+    case 'review_required':
+    case 'waiting_for_approval':
+      return 'Waiting for you';
+    case 'running':
+    case 'queued':
+      return 'Working…';
+    case 'waiting_for_handoff':
+      return 'Waiting for this device';
+    case 'completed':
+      return 'Done';
+    case 'failed':
+      return 'Stopped';
+    case 'cancelled':
+      return 'Cancelled';
+    default:
+      return status.replaceAll('_', ' ');
+  }
+}
+
 function stepStatus(status: string): string {
   switch (status) {
     case 'pending':
-      return 'Ready after you continue';
+      return 'Ready when you approve';
     case 'claimed':
       return 'Waiting to start';
     case 'applying':
       return 'Applying this change…';
     case 'applied':
-      return 'Completed';
+      return 'Done';
     case 'undone':
       return 'Undone';
     case 'unknown':
-      return 'Outcome needs inspection';
+      return 'Not sure this went through';
     case 'partial':
-      return 'Partly completed. Remaining work stopped.';
+      return 'Only partly made. The rest was not started.';
     case 'stale':
       return 'The preview changed. Review a fresh plan.';
     case 'refused':
-      return 'This change was refused. Remaining work stopped.';
+      return 'Not made. Nothing was changed.';
     case 'cancelled':
       return 'Cancelled';
     default:

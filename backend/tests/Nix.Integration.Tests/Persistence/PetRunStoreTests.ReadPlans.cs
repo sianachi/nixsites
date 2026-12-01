@@ -399,6 +399,11 @@ public sealed partial class PetRunStoreTests
                     {
                         throw new InvalidOperationException("A read phase must never dispatch a write.");
                     }
+                    if (WriteOutcome == "failed-before-dispatch")
+                    {
+                        // The runner stopped on an error before asking Core to issue anything.
+                        return Json(new { ok = true, state = "failed", receipt = "The runner stopped." });
+                    }
                     using (var arguments = JsonDocument.Parse(root.GetProperty("prepared").GetProperty("arguments").GetString()!))
                     {
                         var target = arguments.RootElement.GetProperty("itemId").GetGuid();

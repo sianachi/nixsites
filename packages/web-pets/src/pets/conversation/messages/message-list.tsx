@@ -153,7 +153,9 @@ export function MessageList({
   for (const entry of jobEntries ?? []) {
     const anchor = entry.afterMessageId;
     if (anchor === undefined || !messageIds.has(anchor)) {
-      detachedEntries.push(entry);
+      // Finished work that hangs off a message of an earlier conversation stays out of a new one;
+      // anything still waiting on the person is kept wherever its message went.
+      if (anchor === undefined || entry.finished !== true) detachedEntries.push(entry);
       continue;
     }
     const anchored = entriesByMessage.get(anchor) ?? [];

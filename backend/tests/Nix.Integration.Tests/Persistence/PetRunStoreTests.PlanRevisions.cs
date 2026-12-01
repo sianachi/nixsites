@@ -14,6 +14,8 @@ public sealed partial class PetRunStoreTests
     [InlineData(3, "completed")]
     [InlineData(3, "partial")]
     [InlineData(3, "unknown")]
+    // The runner stops on an error before Core issues anything: Core knows nothing was changed.
+    [InlineData(3, "failed-before-dispatch")]
     public async Task A_changed_step_count_rebinds_both_original_calls_and_retains_truthful_observed_outcomes(int revisedCount, string outcome)
     {
         var prepared = await CreatePreparedPairAsync();
@@ -97,13 +99,14 @@ public sealed partial class PetRunStoreTests
         var steps = final.GetProperty("plan").GetProperty("steps").EnumerateArray().ToArray();
         var dispatched = outcome == "completed" ? revisedCount : 1;
         Assert.Equal(dispatched, adapter.WriteDispatches);
-        Assert.Equal(dispatched, adapter.WrittenReceipts.Count);
+        var nothingSent = outcome == "failed-before-dispatch";
+        Assert.Equal(nothingSent ? 0 : dispatched, adapter.WrittenReceipts.Count);
         Assert.Equal(1, adapter.ModelCalls);
         Assert.Equal(0, adapter.ReadCalls);
         for (var index = 0; index < revisedCount; index++)
         {
-            Assert.Equal(index < dispatched ? outcome == "completed" ? "applied" : outcome : "cancelled", steps[index].GetProperty("status").GetString());
-            if (index < dispatched)
+            Assert.Equal(index < dispatched ? outcome == "completed" ? "applied" : nothingSent ? "refused" : outcome : "cancelled", steps[index].GetProperty("status").GetString());
+            if (index < dispatched && !nothingSent)
             {
                 Assert.Equal($"Reviewed revision {index + 1}", await ReadPreparedTitleAsync(targets[index]));
                 Assert.Equal(adapter.WrittenReceipts.ElementAt(index), steps[index].GetProperty("receipt").GetString());

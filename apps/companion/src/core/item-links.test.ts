@@ -18,4 +18,13 @@ describe('fixItemLinks', () => {
     const t = `See [Plan](/w/${WS}?item=01a22fb2-92a9-7000-8000-bbbbbbbbbbbb).`;
     expect(fixItemLinks(t, WS, seen)).toBe('See Plan.');
   });
+  it('replaces a made-up host with the real one, and drops it inside a markdown link', () => {
+    const t = `[Plan](https://nix.local/w/${WS}?item=${ITEM}) or http://nix.local/w/${WS}?item=${ITEM}`;
+    expect(fixItemLinks(t, WS, seen, 'https://notes.example')).toBe(
+      `[Plan](/w/${WS}?item=${ITEM}) or https://notes.example/w/${WS}?item=${ITEM}`,
+    );
+    expect(fixItemLinks(`https://nix.local/w/${WS}?item=${ITEM}`, WS, seen)).toBe(
+      `/w/${WS}?item=${ITEM}`,
+    );
+  });
 });

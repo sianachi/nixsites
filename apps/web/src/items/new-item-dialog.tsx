@@ -48,6 +48,13 @@ export function pastedItemId(text: string): string | null {
   return found?.[1]?.toLowerCase() ?? null;
 }
 
+/** An item offered as a link target: `detail` says where it is when that is another workspace. */
+export interface LinkTargetHit {
+  readonly id: string;
+  readonly title: string;
+  readonly detail: string | null;
+}
+
 /** What each plain kind is called, in the dialog's title and button and as its default title. */
 const NEW_ITEM_KINDS: Readonly<
   Record<NewItemKind, { readonly noun: string; readonly untitled: string }>
@@ -66,6 +73,11 @@ export interface NewItemDialogProps {
   readonly onClose: () => void;
   readonly onCreate: (parentId: string | null, title: string, type: NewItemKind) => void;
   readonly onCreateLink: (parentId: string | null, targetItemId: string, title: string) => void;
+  /** Items whose title or text matches, across every workspace the person can read. */
+  readonly onSearchItems: (
+    needle: string,
+    signal: AbortSignal,
+  ) => Promise<readonly LinkTargetHit[]>;
   readonly onChat: (parentId: string | null) => void;
   readonly onGroupChat: () => void;
   readonly onRequest: (parentId: string | null, prompt: string) => void;
@@ -129,6 +141,32 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
   const [title, setTitle] = useState(props.initialTitle);
   const [prompt, setPrompt] = useState('');
   const [target, setTarget] = useState('');
+  const [picked, setPicked] = useState<LinkTargetHit | null>(null);
+  const [hits, setHits] = useState<{
+    readonly needle: string;
+    readonly found: readonly LinkTargetHit[] | 'failed';
+  } | null>(null);
+  const { onSearchItems } = props;
+  // Three characters is the shortest search Core runs; a pasted link or id is not searched.
+  const needle = target.trim().length >= 3 && pastedItemId(target) === null ? target.trim() : '';
+  useEffect(() => {
+    if (needle === '') return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      onSearchItems(needle, controller.signal).then(
+        (found) => {
+          if (!controller.signal.aborted) setHits({ needle, found });
+        },
+        () => {
+          if (!controller.signal.aborted) setHits({ needle, found: 'failed' });
+        },
+      );
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [needle, onSearchItems]);
   const titleRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLUListElement>(null);
   // Naming starts at once, including after a canvas or sheet is picked from the structured list.
@@ -166,7 +204,8 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
     );
 
   if (mode.kind === 'link') {
-    const targetId = pastedItemId(target);
+    const targetId = picked?.id ?? pastedItemId(target);
+    const found = hits?.needle === needle ? hits.found : null;
     const submit = (event: SyntheticEvent): void => {
       event.preventDefault();
       if (targetId === null) return;
@@ -192,25 +231,82 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
         }
       >
         <form id="new-link-form" onSubmit={submit} className="flex min-w-0 flex-col gap-4">
-          <Field
-            label="Link to"
-            hint="Paste the link of any item you can read, in this workspace or another."
-            error={
-              target.trim() !== '' && targetId === null ? 'That is not a Nix item link.' : null
-            }
-          >
-            {(control) => (
-              <Input
-                {...control}
-                ref={titleRef}
-                value={target}
-                placeholder="https://…?item=…"
-                onChange={(event) => {
-                  setTarget(event.currentTarget.value);
-                }}
-              />
-            )}
-          </Field>
+          {picked !== null ? (
+            <div className="flex flex-col gap-1.5">
+              <span className={fieldLabel}>Link to</span>
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <Text variant="body" className="wrap-anywhere">
+                  {picked.title}
+                  {picked.detail === null ? null : (
+                    <Text as="span" variant="caption" tone="muted">
+                      {' '}
+                      in {picked.detail}
+                    </Text>
+                  )}
+                </Text>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setPicked(null);
+                  }}
+                >
+                  Change
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex min-w-0 flex-col gap-1">
+              <Field
+                label="Link to"
+                hint="Search by name, in this workspace or another. A pasted item link works too."
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    ref={titleRef}
+                    type="search"
+                    value={target}
+                    placeholder="Find an item"
+                    onChange={(event) => {
+                      setTarget(event.currentTarget.value);
+                    }}
+                  />
+                )}
+              </Field>
+              {needle === '' ? null : found === null ? (
+                <Text variant="note" tone="muted" role="status">
+                  Finding items…
+                </Text>
+              ) : found === 'failed' ? (
+                <Text variant="note" tone="muted" role="status">
+                  The search did not work. Try again.
+                </Text>
+              ) : found.length === 0 ? (
+                <Text variant="note" tone="muted" role="status">
+                  Nothing matches.
+                </Text>
+              ) : (
+                <ul
+                  aria-label="Matching items"
+                  className="max-h-64 overflow-y-auto rounded-md border border-divider"
+                >
+                  {found.map((hit) => (
+                    <Choice
+                      key={hit.id}
+                      label={hit.title}
+                      detail={hit.detail}
+                      icon={Link2}
+                      onChoose={() => {
+                        setPicked(hit);
+                        // The link takes its target's name unless one was already typed.
+                        if (title.trim() === '') setTitle(hit.title.slice(0, 240));
+                      }}
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           <Field label="Title" hint="Left empty, the link is called Link.">
             {(control) => (
               <Input

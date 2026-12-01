@@ -1,7 +1,7 @@
 import { LayoutGrid } from 'lucide-react';
 import { NewItemDialog } from '../items/new-item-dialog';
 import { uploadErrorText, uploadWorkspaceEntries } from '../items/drop-upload';
-import { items } from '@nix/api-client';
+import { items, search } from '@nix/api-client';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { NewChatNote } from '@nix/web-pets/pets/chat/new-chat-note';
 import { NoteCapture } from '../items/note-capture';
@@ -29,6 +29,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  useCallback,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { Outlet, useLocation, useNavigate } from 'react-router';
@@ -155,7 +156,7 @@ export function AppShell({
   readonly closeSettings?: (() => void) | undefined;
 } = {}): ReactNode {
   const navigate = useNavigate();
-  const { workspaceId, workspace, reload: reloadWorkspaces } = useWorkspace();
+  const { workspaceId, workspace, workspaces, reload: reloadWorkspaces } = useWorkspace();
   useRememberLocation(workspaceId);
   useOpenDailyOnLaunch();
   const [dailyCaptureOpen, setDailyCaptureOpen] = useState(false);
@@ -163,6 +164,21 @@ export function AppShell({
   const { getAccessToken } = useAuth();
   const tree = useWorkspaceTree();
   const client = useApiClient();
+  // What the New link dialog offers: anything readable, with the workspace named when it is another.
+  const searchLinkTargets = useCallback(
+    async (needle: string, signal: AbortSignal) =>
+      (await client.query(search.searchItems(needle, 25), { signal })).results
+        .filter((hit) => hit.type !== 'link')
+        .map((hit) => ({
+          id: hit.id,
+          title: hit.title ?? 'Untitled',
+          detail:
+            hit.workspaceId === workspaceId
+              ? null
+              : (workspaces.find(({ id }) => id === hit.workspaceId)?.name ?? 'Another workspace'),
+        })),
+    [client, workspaceId, workspaces],
+  );
   const principal = useCurrentPrincipal();
   const capabilities = useMemo(
     () =>
@@ -1125,6 +1141,7 @@ export function AppShell({
               },
             });
           }}
+          onSearchItems={searchLinkTargets}
           onCreateLink={(parentId, targetItemId, title) => {
             void client
               .execute(items.createLink(workspaceId, { targetItemId, parentId, title }))

@@ -1,6 +1,8 @@
 const U = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID = new RegExp(U, 'gi');
 const LINK = new RegExp(`/w/(${U})\\?item=(${U})`, 'gi');
+// The host a model wrote before an item link; it is never told one it may make up.
+const HOST = new RegExp(`https?://[^\\s/()\\[\\]<>"']+(?=/w/${U}\\?item=${U})`, 'gi');
 const MD_LINK = /\[([^\]]*)\]\(([^)]*)\)/g;
 
 /** The ids a turn has really seen: anything uuid-shaped in its tool results, messages and input. */
@@ -24,8 +26,15 @@ function repair(id: string, workspaceId: string, seen: Set<string>): string | nu
 }
 
 /** Rewrites item links in a final answer so each opens a readable item: a markdown link to an
- * unknown item keeps its text only; an unknown target elsewhere (openui) is left as written. */
-export function fixItemLinks(text: string, workspaceId: string, seen: Set<string>): string {
+ * unknown item keeps its text only; an unknown target elsewhere (openui) is left as written.
+ * A markdown link loses any host (the app opens the path itself); a bare link gets `origin`,
+ * the install's real address, in place of whatever host was written. */
+export function fixItemLinks(
+  text: string,
+  workspaceId: string,
+  seen: Set<string>,
+  origin = '',
+): string {
   if (workspaceId === '' || !text.includes('/w/')) return text;
   const fix = (url: string) => {
     let dropped = false;
@@ -39,8 +48,9 @@ export function fixItemLinks(text: string, workspaceId: string, seen: Set<string
   return text
     .replace(MD_LINK, (whole, label: string, url: string) => {
       if (!url.includes('/w/')) return whole;
-      const { out, dropped } = fix(url);
+      const { out, dropped } = fix(url.replace(HOST, ''));
       return dropped ? label : `[${label}](${out})`;
     })
-    .replace(LINK, (whole, _ws: string, id: string) => repair(id, workspaceId, seen) ?? whole);
+    .replace(LINK, (whole, _ws: string, id: string) => repair(id, workspaceId, seen) ?? whole)
+    .replace(HOST, origin);
 }

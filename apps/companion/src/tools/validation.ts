@@ -62,6 +62,7 @@ const FIELDS: Readonly<Record<keyof Request, Kind>> = {
   thinkHarder: 'boolean',
   usageTicket: 'string',
   budgetLine: 'string',
+  appOrigin: 'string',
 };
 
 /** Decodes an object whose every key is in `keys` and whose values pass `check`; null otherwise. */

@@ -23,6 +23,15 @@ import { flattenToolCall, validateToolArguments } from './flatten.ts';
 import { workspacePlanOutcome } from './plan-workspace-outcome.ts';
 import { ownerClock } from './server-tools.ts';
 
+/** The request headers Core's plan dispatch accepts (`PetPlanDispatchService.AllowedHeader`). */
+const BOUND_HEADERS = [
+  'content-type',
+  'if-match',
+  'idempotency-key',
+  'x-nix-idempotency-key',
+  'x-nix-pet-item-revisions',
+];
+
 const scope = z.strictObject({ rootItemId: z.uuid(), readOnly: z.boolean() });
 const actor = { tenantId: z.uuid(), principalId: z.uuid(), workspaceId: z.uuid() };
 const binding = z.strictObject({
@@ -325,7 +334,11 @@ export function createWorkspacePlanRpc(
               method,
               target: target.pathname + target.search,
               body: init?.body ?? null,
-              headers: Object.fromEntries(headers),
+              // Core binds only these and refuses anything else; the HTTP client adds its own
+              // (accept, user-agent), which still travel on the request itself.
+              headers: Object.fromEntries(
+                [...headers].filter(([name]) => BOUND_HEADERS.includes(name.toLowerCase())),
+              ),
               executor: action.prepared.execution,
             },
             signal,
@@ -434,7 +447,21 @@ export function createWorkspacePlanRpc(
             entry.state === 'unknown',
           );
         },
-        () => {
+        (error: unknown) => {
+          // The owner only sees "uncertain"; without this line the cause is lost.
+          console.error(
+            JSON.stringify({
+              at: new Date().toISOString(),
+              level: 'error',
+              message: 'pet plan step failed',
+              operation: action.prepared.operation,
+              error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+              cause:
+                error instanceof Error && error.cause instanceof Error
+                  ? error.cause.message
+                  : undefined,
+            }),
+          );
           entry.state = 'failed';
           entry.receipt =
             'The operation failed or its result is uncertain. Inspect Nix before retrying a write.';
