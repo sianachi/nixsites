@@ -6,10 +6,11 @@ Every item can hold children. There is no special folder type: a note can contai
 
 An item's body is one of:
 
-- **Note**: rich text with headings, lists, task lists, quotes, code, callouts, tables, images, links, columns, collapsible sections, colour, page breaks and embedded live sections of other notes.
+- **Note**: rich text with six heading levels, superscript, subscript, lists, task lists, quotes, code, callouts, tables, images, links, columns, collapsible sections, colour, page breaks and embedded live sections of other notes.
 - **Canvas**: a shared drawing surface. See [Canvas and diagrams](nix://item/01a130b0-0b36-7fdb-b62b-91fa0f4cd7d5).
 - **Spreadsheet**: a grid with A1 formulas. See [Sheets](nix://item/01a130b0-0ff5-73d0-a7fd-ea8eb993feb7).
 - **File**: an uploaded file with immutable versions and a preview.
+- **Link**: points at any item you can read, in this workspace or another. Opening it goes to the target. If the target is missing, in the trash, locked or not shared with the viewer, the link shows "Unavailable" and reveals nothing about it. Add one from New > Link by searching for the item or pasting its link.
 
 Deleting an item moves it to the trash, with an Undo straight away and a restore later. Items can be bookmarked, or hidden from your own tree without affecting anyone else.
 
@@ -51,9 +52,10 @@ A view shows a container's children. Every container can have several views, and
 | Smart list | A saved query across containers, such as Today, Next 7 days, Overdue or Assigned to me |
 | Chart | Column, pie, line or area charts, or a year grid, counting or totalling a property |
 | Checklist | A list of boxes that tick a checkbox property |
-| Matrix | Cards placed in a grid by two select or checkbox properties |
+| Matrix | Cards placed in a grid by two select or checkbox properties. Select several cards to move or delete them together |
+| Properties | Each subitem as a card with all of its properties as editable fields. Select several to move or delete them together |
 | Outline | The subtree as an indented, keyboard-driven outline |
-| Drive | Files as a sortable list or a grid of tiles |
+| Drive | Files as a sortable list or a grid of tiles, with search and saved filters |
 | Habit tracker | Habits with check-ins, streaks and charts |
 | Chat | Messages as child items, in a conversation |
 | Custom | A small program drawn over the children, written in a code editor or a visual designer |

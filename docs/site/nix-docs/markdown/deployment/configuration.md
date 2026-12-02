@@ -138,7 +138,6 @@ Optional. Add `mcp` to `COMPOSE_PROFILES` to run the MCP service. The one-line i
 | NIX\_PET\_RUNS\_ENABLED | Set to true for companion jobs in one pilot workspace. Defaults to false |
 | NIX\_PET\_RUNS\_PILOT\_WORKSPACE | The workspace ID jobs are limited to |
 | NIX\_PET\_BROWSER\_URL, NIX\_PET\_BROWSER\_INTERNAL\_SECRET | The optional browser worker (the pet-browser profile) and the random secret shared by it and Core |
-| NIX\_PET\_GOOGLE\_, NIX\_PET\_MICROSOFT\_, NIX\_PET\_SLACK\_, NIX\_PET\_GITHUB\_, NIX\_PET\_LINEAR\_\* | CLIENT\_ID and CLIENT\_SECRET for each connection a companion can use. Register /auth/pet-connections/callback on the public origin. NIX\_PET\_MICROSOFT\_TENANT defaults to organizations |
 
 ## Tunnel
 
