@@ -115,6 +115,8 @@ export interface CollabSyncOptions {
   readonly bodyCache?: BodyCacheStore;
   /** Told when the saved copy has been painted, so the footer can say what is on screen. */
   readonly onLocalCopy?: () => void;
+  /** The native mirror knows the document exists but has not downloaded its contents. */
+  readonly onMissingBody?: () => void;
   readonly onDraftState?: (state: DraftState) => void;
   readonly itemId: string;
   /** Overrides the ordinary item WebSocket route for staged or library-only document aliases. */
@@ -264,7 +266,9 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
     cache === null || cacheScope === undefined
       ? undefined
       : cache
-          .read(cacheScope)
+          .read(cacheScope, () => {
+            if (!isDestroyed()) options.onMissingBody?.();
+          })
           .then((record) => {
             if (record === null || isDestroyed()) return;
             if (sharedCache && !cacheWriteAdmitted()) return;

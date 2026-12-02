@@ -233,6 +233,32 @@ describe('query semantics', () => {
 });
 
 describe('smart lists over every readable workspace', () => {
+  it('includes results when a second fully synced workspace has no items', async () => {
+    const fixture = JSON.parse(
+      readFileSync(join(folder, '02-smart-list-saved-sort.json'), 'utf8'),
+    ) as Fixture;
+    const source = contextSource(fixture, {
+      workspaceIds: () => Promise.resolve([fixtureId('workspace'), fixtureId('empty')]),
+      workspaceComplete: (id) => Promise.resolve(id === fixtureId('empty')),
+    });
+    expect(await ask(fixture, source)).toEqual(await ask(fixture, contextSource(fixture)));
+  });
+
+  it('returns empty results and a zero count for a fully synced empty workspace', async () => {
+    const fixture = { ...base, items: [] };
+    const source = contextSource(fixture, { workspaceComplete: () => Promise.resolve(true) });
+    expect(await ask(fixture, source)).toMatchObject({ status: 200, body: { results: [] } });
+    const count = {
+      ...fixture,
+      request: {
+        ...fixture.request,
+        path: '/api/v1/workspaces/{workspace}/query/aggregate',
+        body: { aggregate: { function: 'count' } },
+      },
+    };
+    expect(await ask(count, source)).toMatchObject({ status: 200, body: { total: 0 } });
+  });
+
   it('ask Core when a readable workspace is missing from the synced copy', async () => {
     const fixture = JSON.parse(
       readFileSync(join(folder, '02-smart-list-saved-sort.json'), 'utf8'),

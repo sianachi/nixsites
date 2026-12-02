@@ -77,6 +77,7 @@ import { TemplateLibraryProvider } from '@nix/web-templates/templates/template-l
 import { ShellHeader, type HeaderAccount } from './shell-header';
 import { PhoneNavbar } from './phone/phone-navbar';
 import { PhoneTopRow } from './phone/phone-top-row';
+import { PhoneWorkspaceSwitch } from './phone/phone-workspace-switch';
 import { SettingsNavigationContext } from '../pages/settings-navigation-context';
 import { TabSwitcher } from './phone/tab-switcher';
 import { usePhoneTabs } from './phone/use-phone-tabs';
@@ -808,8 +809,15 @@ export function AppShell({
               {phone ? (
                 <PhoneTopRow
                   companion={companionSlot}
+                  workspaceSwitch={
+                    layoutPreferences.preview.active ? null : <PhoneWorkspaceSwitch />
+                  }
                   profile={
-                    <ProfileMenu principal={principal} layoutPreferences={layoutPreferences} />
+                    <ProfileMenu
+                      principal={principal}
+                      layoutPreferences={layoutPreferences}
+                      showWorkspaceMenu={false}
+                    />
                   }
                   sidebarToggleRef={sidebarToggleRef}
                   sidebarVisible={sidebar.visible}

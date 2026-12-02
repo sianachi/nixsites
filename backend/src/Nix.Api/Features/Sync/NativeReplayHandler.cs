@@ -75,7 +75,15 @@ public sealed class NativeReplayHandler(
                 {
                     return Result.Success(Refused(request));
                 }
-                saved = saved with { Item = current, Revision = current.Revision };
+                // The snapshot must reflect current access and content. A dependent queued edit may
+                // use its revision as a base only if this operation actually produced that revision.
+                saved = saved with
+                {
+                    Item = current,
+                    Revision = current.Revision,
+                    Code = saved.Status == "applied" && saved.Revision != current.Revision
+                        ? "sync.item_changed_after_replay" : saved.Code
+                };
             }
             return Result.Success(saved);
         }

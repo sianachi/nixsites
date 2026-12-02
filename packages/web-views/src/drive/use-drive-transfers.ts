@@ -3,6 +3,7 @@ import { useUndo } from '@nix/ui';
 import { useCallback, useState } from 'react';
 
 import { announce } from '@nix/web-foundation/a11y/announcer';
+import { saveFile } from '@nix/web-foundation/native/save-file';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useWorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
@@ -58,13 +59,7 @@ export function useDriveTransfers(
           // downloaded on its own, one at a time, exactly as opening the file page and clicking
           // Download would do.
           const { blob } = await fileResources.fetchFileContent(client, item.id);
-          const url = URL.createObjectURL(blob);
-          const anchor = document.createElement('a');
-          anchor.href = url;
-          anchor.download = item.title || 'download';
-          anchor.click();
-          URL.revokeObjectURL(url);
-          downloaded += 1;
+          if (await saveFile(blob, item.title || 'download')) downloaded += 1;
         } catch {
           // One file's refusal must not stop the rest of the selection from downloading, but the
           // announcement below has to count it as failed rather than claim it succeeded.

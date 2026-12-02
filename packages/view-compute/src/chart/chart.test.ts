@@ -41,6 +41,14 @@ describe('chart answers it cannot give exactly with null', () => {
   it('answers a tie between plain lowercase values', async () => {
     expect(await run(fixture([{ size: 'b' }, { size: 'a' }]))).toMatchObject({ status: 200 });
   });
+
+  it('orders equally frequent multiword labels by their first differing letter', async () => {
+    const answer = await run(fixture([{ size: 'In review' }, { size: 'In progress' }]));
+    expect(answer).toMatchObject({
+      status: 200,
+      body: { buckets: [{ value: 'In progress' }, { value: 'In review' }] },
+    });
+  });
 });
 
 const ctxFolder = join(import.meta.dirname, '..', '..', 'fixtures', 'chart', 'ctx');

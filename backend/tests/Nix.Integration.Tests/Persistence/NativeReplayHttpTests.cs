@@ -272,6 +272,32 @@ public sealed class NativeReplayHttpTests(NixPostgresFixture fixture) : IAsyncLi
     }
 
     [Fact]
+    public async Task A_retried_receipt_marks_a_revision_advanced_by_another_editor()
+    {
+        var bearer = await AccessTokenAsync();
+        await SeedViewerAsync();
+        await ExecuteAsync("UPDATE workspace_member SET role='editor' WHERE workspace_id=@workspace AND subject_id=@member",
+            new NpgsqlParameter("workspace", M0SchemaSeed.Alpha.WorkspaceId), new NpgsqlParameter("member", Viewer));
+        var other = await AccessTokenAsync(Viewer, [AccessTokenScopes.Read, AccessTokenScopes.Write]);
+        var itemId = await CreateAsync(bearer, "Capture", null);
+        var rename = Operation("rename", itemId, (await SnapshotAsync(itemId)).Revision, new { title = "First offline edit" });
+        using var first = await SendAsync(HttpMethod.Post, ReplayPath, bearer, rename);
+        var applied = await ReadAsync(first);
+        Assert.Equal("applied", applied["status"]!.GetValue<string>());
+        Assert.Null(applied["code"]);
+
+        using var changed = await SendAsync(HttpMethod.Patch, $"/api/v1/items/{itemId:D}", other,
+            new { title = "Another editor" });
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        using var retry = await SendAsync(HttpMethod.Post, ReplayPath, bearer, rename);
+        var receipt = await ReadAsync(retry);
+        Assert.Equal("applied", receipt["status"]!.GetValue<string>());
+        Assert.Equal("Another editor", receipt["item"]!["title"]!.GetValue<string>());
+        Assert.NotEqual(applied["revision"]!.GetValue<string>(), receipt["revision"]!.GetValue<string>());
+        Assert.Equal("sync.item_changed_after_replay", receipt["code"]?.GetValue<string>());
+    }
+
+    [Fact]
     public async Task A_stale_revision_returns_current_authorized_metadata_and_does_not_overwrite_it()
     {
         var bearer = await AccessTokenAsync();

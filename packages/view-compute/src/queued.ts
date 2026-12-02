@@ -1,5 +1,8 @@
 import type { MirrorItem } from '@nix/sync-core/mirror';
 
+import { formatDay, parseDay } from './recurrence/days';
+import { occurrences } from './recurrence/expand';
+import { isCompleted, MAXIMUM_COMPLETED, readRule } from './recurrence/rule';
 import type { ViewSource } from './types';
 
 /**
@@ -17,38 +20,51 @@ export interface QueuedRequest {
 
 const CHECK_IN = /^\/api\/v1\/items\/([0-9a-fA-F-]{36})\/habit\/check-ins\/(\d{4}-\d{2}-\d{2})$/;
 const COMPLETION = /^\/api\/v1\/items\/([0-9a-fA-F-]{36})\/recurrence\/completions$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 
 const checkInDay = (item: MirrorItem): unknown => item.properties.$habit_check_in_date;
 
-/** The item's rule with the days queued as completed marked, as Core's completion leaves it. */
-function withCompletions(item: MirrorItem, ops: readonly QueuedRequest[]): MirrorItem {
-  if (item.recurrence === null) return item;
-  const days = new Set<string>();
-  for (const op of ops) {
-    const day = record(op.body).occurredOn;
-    if (
-      op.itemId === item.id &&
-      op.method === 'POST' &&
-      COMPLETION.test(op.path) &&
-      typeof day === 'string' &&
-      DAY.test(day)
-    )
-      days.add(day);
+/** Apply one occurrence the same way as Core's RecurrenceWrites.ApplyCompletion. */
+export function completeRecurrence(item: MirrorItem, day: unknown): MirrorItem | null {
+  const stored = item.recurrence;
+  const rule = readRule(stored);
+  const due = item.properties.due_date;
+  const anchor = typeof due === 'string' ? parseDay(due.slice(0, 10)) : null;
+  const occurredOn = parseDay(day);
+  if (rule === null || anchor === null || occurredOn === null) return null;
+  if (isCompleted(rule, occurredOn)) return item;
+  if (occurrences(rule, anchor, occurredOn, occurredOn).next().done) return null;
+
+  const completed = new Set([...rule.completed, occurredOn]);
+  let through = rule.completedThrough;
+  // Core starts folding a contiguous run into the watermark at 64 recorded days.
+  if (completed.size >= 64) {
+    const from = through === null ? anchor : through + 1;
+    for (const next of occurrences(rule, anchor, from, Math.max(...completed))) {
+      if (!completed.delete(next)) break;
+      through = next;
+    }
   }
-  if (days.size === 0) return item;
-  const through = item.recurrence.completedThrough;
-  const kept = Array.isArray(item.recurrence.completed)
-    ? (item.recurrence.completed as unknown[]).filter(
-        (day): day is string => typeof day === 'string',
-      )
-    : [];
-  const completed = [...new Set([...kept, ...days])]
-    .filter((day) => typeof through !== 'string' || day > through)
-    .sort();
-  return { ...item, recurrence: { ...item.recurrence, completed } };
+  if (completed.size > MAXIMUM_COMPLETED) return null;
+  return {
+    ...item,
+    recurrence: {
+      ...stored,
+      completedThrough: through === null ? null : formatDay(through),
+      completed: [...completed].sort((a, b) => a - b).map(formatDay),
+    },
+  };
+}
+
+/** Project the same pending rule on the calendar and in subsequent completion responses. */
+export function withCompletions(item: MirrorItem, ops: readonly QueuedRequest[]): MirrorItem {
+  if (item.recurrence === null) return item;
+  for (const op of ops) {
+    if (op.itemId === item.id && op.method === 'POST' && COMPLETION.test(op.path))
+      item = completeRecurrence(item, record(op.body).occurredOn) ?? item;
+  }
+  return item;
 }
 
 /** A habit's check-in children with the queued sets and undos applied, in Core's order. */

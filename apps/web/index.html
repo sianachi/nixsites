@@ -51,7 +51,7 @@
 
         python3 -c "import hashlib,base64,re,pathlib; s=pathlib.Path('apps/web/index.html').read_text(); m=re.findall(r'<script>(.*?)</script>', s, re.S)[-1]; print('sha256-'+base64.b64encode(hashlib.sha256(m.encode()).digest()).decode())"
 
-      Three directives are looser than the rest, each for a reason:
+      These directives support the following application features:
 
       - style-src allows 'unsafe-inline' because inline style *attributes* fall under it, and about
         ten places carry runtime geometry in one: hour-row heights and timed-item offsets in the
@@ -65,6 +65,7 @@
         UI reports an address the server just accepted as wrong. It also allows blob: because the
         file viewer turns an authorized image download into a revocable blob URL. img-src cannot
         execute anything, which is what makes the loosest directive here the cheapest one.
+      - connect-src allows blob: so WebKit can fetch file bytes from the native offline copy.
       - media-src is its own directive: audio and video do not inherit from img-src, and without it
         they fall back to default-src 'self', which blocks the signed object-store URL an audio
         player sets as its src. It admits the app, blob: (the video viewer plays an object URL made
@@ -78,7 +79,7 @@
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'sha256-x6R7oXXV7iZmzJKQHUidIlBlydeS0qsIuGzmbKhi2jE='; style-src 'self' 'unsafe-inline'; img-src 'self' http: https: data: blob:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' 'sha256-x6R7oXXV7iZmzJKQHUidIlBlydeS0qsIuGzmbKhi2jE='; style-src 'self' 'unsafe-inline'; img-src 'self' http: https: data: blob:; font-src 'self'; connect-src 'self' blob:; media-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
       data-nix-csp-fallback
     />
 

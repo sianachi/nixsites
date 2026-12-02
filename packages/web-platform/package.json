@@ -82,6 +82,7 @@
   },
   "dependencies": {
     "@nix/api-client": "workspace:*",
+    "@nix/structure-spec": "workspace:*",
     "@nix/sync-core": "workspace:*",
     "@nix/sync-sqlite": "workspace:*",
     "@nix/ui": "workspace:*",

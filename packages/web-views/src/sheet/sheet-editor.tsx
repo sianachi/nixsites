@@ -1,4 +1,5 @@
 import { SHEET_CELLS_KEY } from '@nix/sheet';
+import { Text } from '@nix/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { Awareness } from 'y-protocols/awareness';
@@ -7,11 +8,8 @@ import * as Y from 'yjs';
 import { useAuth } from '@nix/web-platform/auth/auth-provider';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { documentScope } from '@nix/web-foundation/lib/body-cache';
-import {
-  startCollabSync,
-  type CollabSync,
-  type SyncState,
-} from '@nix/web-editor/editor/collab-sync';
+import { startCollabSync, type CollabSync } from '@nix/web-editor/editor/collab-sync';
+import { useConnectedBody } from '@nix/web-editor/editor/use-connected-body';
 import { PresenceList } from '@nix/web-editor/editor/presence-list';
 import {
   DocumentIssueDialog,
@@ -80,8 +78,7 @@ export function SheetEditor({
   const { getAccessToken } = useAuth();
   const profile = useSessionStore((state) => state.profile);
   const { workspaceId } = useParams<{ workspaceId: string }>();
-  const [syncState, setSyncState] = useState<SyncState>('connecting');
-  const [readOnly, setReadOnly] = useState(false);
+  const { syncState, report, readOnly, showBody, notice } = useConnectedBody('sheet');
   const [refusal, setRefusal] = useState<string | null>(null);
   const [noticeCode, setNoticeCode] = useState<string | null>(null);
   // A stale local copy must remain read-only until the current version is loaded.
@@ -107,16 +104,16 @@ export function SheetEditor({
       fragmentName: SHEET_CELLS_KEY,
       getAccessToken,
       onState: (state) => {
-        if (state === 'readonly') setReadOnly(true);
-        else if (state === 'live') setReadOnly(false);
         // A fresh connection means whatever was refused before may not apply to what is
         // about to be resynced - the error is for the last update, not a standing fact.
         if (state === 'live') {
           setRefusal(null);
           setNoticeCode(null);
         }
-        setSyncState(state);
+        report(state);
       },
+      onLocalCopy: () => report('local-copy'),
+      onInitialSync: () => report('initial-sync'),
       onNotice: (notice) => {
         setNoticeCode(notice.code);
         if (notice.code === LOCAL_COPY_STALE) setStale(true);
@@ -141,6 +138,7 @@ export function SheetEditor({
     profile?.subject,
     workspaceId,
     cacheBody,
+    report,
   ]);
 
   useEffect(() => {
@@ -164,10 +162,12 @@ export function SheetEditor({
         {itemControls}
       </div>
 
-      {/* The server's read-only mode and stale copies cannot save cell edits. */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col" inert={stale || readOnly}>
-        <SheetGrid sheet={sheet} />
-      </div>
+      {notice ? (
+        <Text as="p" variant="note" role="status" className="px-4 py-2">
+          {notice}
+        </Text>
+      ) : null}
+      {showBody ? <SheetGrid sheet={sheet} readOnly={stale || readOnly} /> : null}
 
       <DocumentIssueDialog
         noun="sheet"

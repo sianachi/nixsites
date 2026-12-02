@@ -9,6 +9,7 @@ class ShellViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(NixShellPlugin())
         configureWebView()
         let controller = bridge?.webView?.configuration.userContentController
+        controller?.addScriptMessageHandler(NixFileExportHandler(presenter: self), contentWorld: .page, name: NixFileExportHandler.name)
         controller?.addScriptMessageHandler(NixStoreHandler(), contentWorld: .page, name: NixStoreHandler.name)
         if let webView = bridge?.webView {
             BackgroundSync.webView = webView
@@ -254,5 +255,83 @@ final class NixPickerHandler: NSObject, WKScriptMessageHandlerWithReply {
         default:
             replyHandler(nil, "Unknown request.")
         }
+    }
+}
+
+/// Saves an already authorised file from the page to a location chosen in Files.
+@MainActor final class NixFileExportHandler: NSObject, WKScriptMessageHandlerWithReply, WKDownloadDelegate, UIDocumentPickerDelegate {
+    static let name = "nixFileExport"
+    private weak var presenter: UIViewController?
+    private var destination: URL?
+    private var reply: ((Any?, String?) -> Void)?
+
+    init(presenter: UIViewController) {
+        self.presenter = presenter
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, let webView = message.webView,
+              let origin = NixStoreHandler.origin(of: message.frameInfo.securityOrigin),
+              NixShellPlugin.savedOrigins.contains(origin),
+              let body = message.body as? [String: String],
+              let raw = body["url"], raw.hasPrefix("blob:\(origin)/"),
+              UUID(uuidString: String(raw.dropFirst("blob:\(origin)/".count))) != nil,
+              let url = URL(string: raw) else { return replyHandler(nil, "Invalid file download.") }
+        guard reply == nil, let presenter, presenter.viewIfLoaded?.window != nil,
+              presenter.presentedViewController == nil else { return replyHandler(nil, "Files is busy. Try again.") }
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                   attributes: [.protectionKey: FileProtectionType.complete])
+        } catch {
+            return replyHandler(nil, error.localizedDescription)
+        }
+        destination = directory.appendingPathComponent(Self.fileName(body["fileName"]))
+        reply = replyHandler
+        webView.startDownload(using: URLRequest(url: url)) { [self] download in
+            download.delegate = self
+        }
+    }
+
+    private static func fileName(_ value: String?) -> String {
+        let separators = CharacterSet(charactersIn: "/\\:").union(.controlCharacters)
+        let name = (value ?? "").components(separatedBy: separators).joined(separator: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty || name == "." || name == ".." || name.utf8.count > 255 ? "download" : name
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        completionHandler(destination)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        finish(error: error.localizedDescription)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let destination, let presenter, presenter.viewIfLoaded?.window != nil,
+              presenter.presentedViewController == nil else { return finish(error: "Could not open Files.") }
+        let picker = UIDocumentPickerViewController(forExporting: [destination], asCopy: true)
+        picker.delegate = self
+        presenter.present(picker, animated: true)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        finish(saved: !urls.isEmpty)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        finish(saved: false)
+    }
+
+    private func finish(saved: Bool = false, error: String? = nil) {
+        if let destination { try? FileManager.default.removeItem(at: destination.deletingLastPathComponent()) }
+        destination = nil
+        let handler = reply
+        reply = nil
+        handler?(error == nil ? saved : nil, error)
     }
 }

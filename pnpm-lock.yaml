@@ -1404,6 +1404,9 @@ importers:
       '@nix/api-client':
         specifier: workspace:*
         version: link:../api-client
+      '@nix/structure-spec':
+        specifier: workspace:*
+        version: link:../structure-spec
       '@nix/sync-core':
         specifier: workspace:*
         version: link:../sync-core

@@ -7,7 +7,8 @@ import { useAuth } from '@nix/web-platform/auth/auth-provider';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { createCanvasBinding, type CanvasElement } from './canvas-binding';
 import { documentScope } from '@nix/web-foundation/lib/body-cache';
-import { startCollabSync, type CollabSync, type SyncState } from './collab-sync';
+import { startCollabSync, type CollabSync } from './collab-sync';
+import { useConnectedBody } from './use-connected-body';
 import { sceneFingerprint } from './nix-canvas-model';
 import { PresenceList } from './presence-list';
 import { DocumentIssueDialog, LOCAL_COPY_STALE } from './document-issue-dialog';
@@ -64,8 +65,7 @@ function CanvasEditorSession({
   if (!narrow && presentation === 'unopened') setPresentation('spatial');
   const spatial = presentation === 'spatial';
   const { workspaceId } = useParams<{ workspaceId: string }>();
-  const [syncState, setSyncState] = useState<SyncState>('connecting');
-  const [readOnly, setReadOnly] = useState(false);
+  const { syncState, report, readOnly, showBody, notice } = useConnectedBody('canvas');
   const [elements, setElements] = useState<CanvasElement[]>([]);
   const [initialFitElementIds, setInitialFitElementIds] = useState<readonly string[]>();
   // A stale local copy must remain read-only until the current version is loaded.
@@ -97,15 +97,15 @@ function CanvasEditorSession({
       fragmentName: 'elements',
       getAccessToken,
       onState: (state) => {
-        if (state === 'readonly') setReadOnly(true);
-        else if (state === 'live') setReadOnly(false);
         if (state === 'live') {
           setRefusal(null);
           setNoticeCode(null);
         }
-        setSyncState(state);
+        report(state);
       },
+      onLocalCopy: () => report('local-copy'),
       onInitialSync: () => {
+        report('initial-sync');
         const ids = binding
           .snapshot()
           .filter((element) => !element.isDeleted)
@@ -136,6 +136,7 @@ function CanvasEditorSession({
     profile?.subject,
     workspaceId,
     cacheBody,
+    report,
   ]);
 
   useEffect(() => {
@@ -161,7 +162,7 @@ function CanvasEditorSession({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-4 py-1.5 sm:px-8">
-        {narrow ? (
+        {narrow && showBody ? (
           <div className="mr-auto flex gap-2" role="group" aria-label="Canvas presentation">
             <Button
               variant="ghost"
@@ -187,8 +188,13 @@ function CanvasEditorSession({
         <PresenceList awareness={awareness} />
         {itemControls}
       </div>
+      {notice ? (
+        <Text as="p" variant="note" role="status" className="px-4 py-2">
+          {notice}
+        </Text>
+      ) : null}
       <div className="min-h-0 min-w-0 flex-1">
-        {narrow && !spatial ? (
+        {showBody && narrow && !spatial ? (
           <CanvasBrowser
             elements={elements}
             onOpen={openItem}
@@ -198,7 +204,7 @@ function CanvasEditorSession({
             loading={syncState === 'connecting'}
           />
         ) : null}
-        {presentation !== 'unopened' ? (
+        {showBody && presentation !== 'unopened' ? (
           <div className={narrow && !spatial ? 'hidden h-full' : 'h-full'}>
             <Suspense fallback={<Text as="p">Loading spatial canvas…</Text>}>
               <NixCanvas
@@ -210,6 +216,7 @@ function CanvasEditorSession({
                 readOnly={readOnly || stale}
                 allowFileUploads={documentPath === undefined}
                 onChange={(nextElements) => {
+                  if (readOnly || stale) return;
                   const binding = bindingRef.current;
                   if (binding === null) {
                     setElements((current) =>

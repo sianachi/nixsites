@@ -1,6 +1,6 @@
 import * as bodies from '@nix/web-foundation/lib/body-cache';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,11 +22,12 @@ const json = (value: unknown, status = 200): Response =>
     status,
     headers: { 'content-type': 'application/json; charset=utf-8' },
   });
-const signedIn = (): Response =>
+const signedIn = (name = 'Stored Person', mode = 'oidc'): Response =>
   json({
     authenticated: true,
     configured: true,
-    profile: { subject: 'person-1', name: 'Stored Person' },
+    profile: { subject: 'person-1', name },
+    mode,
     accessToken: 'token',
     expiresAt: '2099-01-01T00:00:00+00:00',
   });
@@ -55,6 +56,7 @@ function Harness() {
   return (
     <div>
       <output>{status}</output>
+      <span>{auth.mode}</span>
       <button type="button" onClick={() => void auth.signOut()}>
         Sign out
       </button>
@@ -86,6 +88,19 @@ afterEach(() => {
 });
 
 describe('the shell without a network', () => {
+  it.each([
+    () =>
+      new Response('<html>Connect to Wi-Fi</html>', { headers: { 'content-type': 'text/html' } }),
+    () => Response.json({ portal: true }),
+  ])('opens the synced copy when a gateway answers the initial session check', async (gateway) => {
+    const wipe = fakeMirror(stored);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(gateway()));
+    mount();
+    await screen.findByText('authenticated');
+    expect(getOfflineState().bootOffline).toBe(true);
+    expect(wipe).not.toHaveBeenCalled();
+  });
+
   it('opens signed in on the synced copy when Core cannot be reached and a profile is stored', async () => {
     fakeMirror(stored);
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Load failed')));
@@ -185,6 +200,36 @@ describe('an online launch that the server refuses', () => {
 });
 
 describe('an owed logout the server refuses', () => {
+  it('finishes an interrupted local wipe before clearing the logout marker', async () => {
+    const wipe = fakeMirror(stored);
+    localStorage.setItem(MARKER, '1');
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockRejectedValueOnce(new Error('disconnected again'));
+    vi.stubGlobal('fetch', fetch);
+    mount();
+    await screen.findByText('unreachable');
+    expect(wipe).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(MARKER)).toBeNull();
+    expect(getOfflineState().bootOffline).toBe(false);
+  });
+
+  it.each([
+    () => Promise.reject(new Error('offline')),
+    () => Promise.resolve(new Response('<html>Connect to Wi-Fi</html>')),
+  ])('keeps a leftover copy closed while a logout is pending', async (gateway) => {
+    fakeMirror(stored);
+    localStorage.setItem(MARKER, '1');
+    const fetch = vi.fn(gateway);
+    vi.stubGlobal('fetch', fetch);
+    mount();
+    await screen.findByText('unreachable');
+    expect(urls(fetch)).toEqual(['/auth/logout']);
+    expect(localStorage.getItem(MARKER)).toBe('1');
+    expect(getOfflineState().bootOffline).toBe(false);
+  });
+
   it('keeps the marker and does not sign in on a 403', async () => {
     fakeMirror(null);
     localStorage.setItem(MARKER, '1');
@@ -198,6 +243,45 @@ describe('an owed logout the server refuses', () => {
 });
 
 describe('the recheck after an offline launch', () => {
+  it('restores the server account settings and profile when the copy reconnects', async () => {
+    fakeMirror(stored);
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue(signedIn('Updated Person', 'local')),
+    );
+    mount();
+    await screen.findByText('authenticated');
+    window.dispatchEvent(new Event('online'));
+    await screen.findByText('local');
+    expect(useSessionStore.getState().profile?.name).toBe('Updated Person');
+    expect(getOfflineState().bootOffline).toBe(false);
+  });
+
+  it('ignores a reconnect response that finishes after the provider unmounts', async () => {
+    fakeMirror(stored);
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const fetch = vi.fn().mockRejectedValueOnce(new Error('offline')).mockReturnValue(pending);
+    vi.stubGlobal('fetch', fetch);
+    mount();
+    await screen.findByText('authenticated');
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+    cleanup();
+    await act(async () => {
+      finish(signedIn());
+      await pending;
+    });
+    expect(getOfflineState().bootOffline).toBe(true);
+  });
+
   it('treats a 2xx that is not JSON (a captive portal) as still offline', async () => {
     fakeMirror(stored);
     const fetch = vi
@@ -240,6 +324,7 @@ describe('the recheck after an offline launch', () => {
 describe('signing out in the shell', () => {
   it('wipes the synced copy', async () => {
     const wipe = fakeMirror(stored);
+    setOfflineState({ lastSyncedAt: 100, lastCompleteSyncAt: 100, onlineOnlyFiles: 4 });
     vi.stubGlobal(
       'fetch',
       vi
@@ -253,6 +338,11 @@ describe('signing out in the shell', () => {
     await screen.findByText('anonymous');
     expect(wipe).toHaveBeenCalled();
     expect(localStorage.getItem(MARKER)).toBeNull();
+    expect(getOfflineState()).toMatchObject({
+      lastSyncedAt: null,
+      lastCompleteSyncAt: null,
+      onlineOnlyFiles: 0,
+    });
   });
 
   it('offline: wipes, signs out locally, and leaves a marker for the server logout', async () => {

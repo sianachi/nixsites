@@ -1,7 +1,15 @@
 import { routes } from './routes';
 import type { ViewAnswer, ViewRequest, ViewSource } from './types';
 
-export { withQueuedRequests, type QueuedRequest } from './queued';
+export {
+  completeRecurrence,
+  withCompletions,
+  withQueuedRequests,
+  type QueuedRequest,
+} from './queued';
+export { dayNumber, localDay } from './shared/dates';
+export { dailyNoteIds } from './daily-note-ids';
+export { readStoredViews } from './stored-views';
 export type { ViewAnswer, ViewCompute, ViewRequest, ViewRoute, ViewSource } from './types';
 
 /** Whether the request is one of Core's computed reads, so a caller can skip preparing a source for the rest. */

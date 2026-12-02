@@ -60,6 +60,7 @@ export function planWrite(method: string, path: string, body: unknown): PlannedW
     if (
       typeof record.type !== 'string' ||
       typeof record.title !== 'string' ||
+      record.strict === true ||
       parentId === undefined ||
       (key !== undefined && typeof uuidOrNull(key) !== 'string')
     )
@@ -84,7 +85,7 @@ export function planWrite(method: string, path: string, body: unknown): PlannedW
       ? { kind: 'rename', itemId, title: record.title }
       : null;
   if (part === '/properties' && method === 'PATCH')
-    return isRecord(record.properties)
+    return isRecord(record.properties) && record.strict !== true
       ? { kind: 'properties', itemId, changes: record.properties }
       : null;
   if (part === '/move' && method === 'POST') {

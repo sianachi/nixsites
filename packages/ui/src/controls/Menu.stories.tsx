@@ -1,7 +1,7 @@
 import { type Meta, type StoryObj } from '@storybook/react-vite';
 import { Archive, KeyRound, LogOut, Plus, Settings, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import { focusRing } from '../primitives/interaction';
 import { Input } from './Input';
@@ -408,6 +408,60 @@ export const MobileBottomSheet: Story = {
     await expect(canvas.getByRole('menu', { name: 'Workspace actions' })).toBeVisible();
   },
   parameters: { viewport: { defaultViewport: 'mobile1' } },
+};
+
+export const LongPhoneMenu: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: {
+    items: [
+      { label: 'Notifications', onSelect: fn() },
+      { kind: 'separator' },
+      ...[
+        'Homebase',
+        'My Day',
+        'Daily notes',
+        'Calendar',
+        'Habits',
+        'Graph',
+        'Bookmarks',
+        'Templates',
+        'Workspaces',
+        'Attachments',
+        'Trash',
+        'Import',
+        'Settings',
+      ].map((label) => ({ label, onSelect: fn() })),
+      { kind: 'separator' },
+      { label: 'New smart list', onSelect: fn() },
+      { kind: 'separator' },
+      { label: 'Enter Zen mode', onSelect: fn() },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const document = canvasElement.ownerDocument;
+    const canvas = within(document.body);
+    const trigger = canvas.getByRole('button', { name: 'Actions' });
+    await userEvent.click(trigger);
+    const panel = canvas.getByRole('menu', { name: 'Workspace actions' });
+    const settings = within(panel).getByRole('menuitem', { name: 'Settings' });
+    await waitFor(() => expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight));
+    panel.scrollTop += settings.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+    await waitFor(async () => {
+      const { left, width, top, bottom, height } = settings.getBoundingClientRect();
+      await expect(height).toBeGreaterThanOrEqual(44);
+      for (const y of [top + 1, bottom - 1]) {
+        await expect(settings.contains(document.elementFromPoint(left + width / 2, y))).toBe(true);
+      }
+    });
+    await userEvent.click(settings);
+    await expect(panel).not.toBeInTheDocument();
+
+    await userEvent.click(trigger);
+    await userEvent.keyboard('{End}');
+    await expect(canvas.getByRole('menuitem', { name: 'Enter Zen mode' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await expect(trigger).toHaveFocus();
+  },
 };
 
 /** The panel on ink: same hairline frame, same shadow, no colour anywhere that does not cross the ramp. */

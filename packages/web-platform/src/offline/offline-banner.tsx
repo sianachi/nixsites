@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { getNativeMirror } from './native-mirror';
 import { OfflineConflicts } from './offline-conflicts';
 import { coalesced, setOfflineState, useOfflineState } from './offline-state';
+import { useServerItemIds } from './server-item-ids';
 
 /**
  * A small notice that the screen shows the synced copy, how many changes are still waiting to be
@@ -30,6 +31,7 @@ function useUnsentCount(): number {
 
 export function OfflineBanner(): ReactNode {
   const { bootOffline, networkDown, syncProblem } = useOfflineState();
+  useServerItemIds();
   const unsent = useUnsentCount();
   const waiting =
     unsent === 0

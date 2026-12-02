@@ -49,7 +49,8 @@ export interface BodyCacheRecord {
 }
 
 export interface BodyCacheStore {
-  read: (scope: string) => Promise<BodyCacheRecord | null>;
+  /** A known server body without local contents must not open as a new blank note. */
+  read: (scope: string, onMissingBody?: () => void) => Promise<BodyCacheRecord | null>;
   write: (record: BodyCacheRecord, admitted?: () => boolean) => Promise<void>;
   discard: (scope: string) => Promise<void>;
   /** Known access refusal, which must also refuse later writes from another provider. */

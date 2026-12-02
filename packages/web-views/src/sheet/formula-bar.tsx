@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
  */
 
 export interface FormulaBarProps {
+  readonly readOnly?: boolean;
   readonly active: CellRef;
   /** The text being edited, or the cell's stored raw text outside an edit. */
   readonly text: string;
@@ -34,6 +35,7 @@ export function FormulaBar(props: FormulaBarProps): ReactNode {
 
       <input
         aria-label="Formula"
+        readOnly={props.readOnly}
         value={text}
         maxLength={SHEET_LIMITS.maxRawLength}
         onFocus={() => {
@@ -53,7 +55,7 @@ export function FormulaBar(props: FormulaBarProps): ReactNode {
             onCancel();
           }
         }}
-        placeholder="Type a value, or = to start a formula"
+        placeholder={props.readOnly ? undefined : 'Type a value, or = to start a formula'}
         className={`min-h-(--control-md) min-w-0 flex-1 bg-transparent text-lg any-pointer-coarse:min-h-(--control-lg) ${focusRing}`}
       />
       {editing ? (

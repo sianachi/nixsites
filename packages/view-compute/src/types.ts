@@ -6,6 +6,10 @@ export interface ViewSource {
   readonly item: (id: string) => Promise<MirrorItem | undefined>;
   /** Every active item of one workspace, siblings in Core's order. */
   readonly workspaceItems: (workspaceId: string) => Promise<readonly MirrorItem[]>;
+  /** A committed snapshot distinguishes an empty workspace from a copy that is still downloading. */
+  readonly workspaceComplete?: (workspaceId: string) => Promise<boolean>;
+  /** The workspace's daily-note feature and calendar setting together; unknown until downloaded. */
+  readonly dailyNotesOnCalendar?: (workspaceId: string) => Promise<boolean | undefined>;
   /**
    * One parent's active children, in the same order. Optional: a source that already keeps a
    * lookup by parent answers without the caller scanning the whole workspace.
@@ -47,6 +51,15 @@ export interface ViewRoute {
   readonly method: ViewRequest['method'];
   readonly pattern: RegExp;
   readonly compute: ViewCompute;
+}
+
+/** Only treat an empty list as authoritative after the source has committed its snapshot. */
+export async function syncedWorkspaceItems(
+  source: ViewSource,
+  workspaceId: string,
+): Promise<readonly MirrorItem[] | null> {
+  const items = await source.workspaceItems(workspaceId);
+  return items.length > 0 || (await source.workspaceComplete?.(workspaceId)) ? items : null;
 }
 
 /** One parent's active children, through the source's own lookup when it has one. */

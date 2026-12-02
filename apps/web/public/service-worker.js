@@ -1,15 +1,16 @@
 /* global self, caches, fetch, URL, Response, atob */
 const VERSION = 'nix-pwa-dev';
-// VERSION, ASSETS, SHELL_ASSETS and SHELL_ENTRY are placeholders the build replaces (vite.config.ts)
+// VERSION, ASSETS, SHELL_ASSETS, NATIVE_ASSETS and SHELL_ENTRY are replaced at build time
 // with this build's own values, so one worker version always serves one coherent application: its
 // own document, and the scripts and styles that document names.
 const PUSH_KEY_CACHE = 'nix-push-key';
 const PUSH_KEY_REQUEST = '/__push-key';
 const ASSETS = ['/offline.html', '/nix-icon-192.png', '/nix-icon-512.png'];
 const SHELL_ASSETS = ['/offline.html', '/nix-icon-192.png', '/nix-icon-512.png'];
+const NATIVE_ASSETS = [];
 const SHELL_ENTRY = null;
 const SHELL_DOCUMENT = '/index.html';
-const knownAssets = new Set(ASSETS);
+const knownAssets = new Set([...ASSETS, ...NATIVE_ASSETS]);
 // Client-side routes the shell may answer. An allowlist, not "anything without an extension":
 // the object store's capability URLs are served from this origin under a deployment-chosen path,
 // and a navigation to one must reach the network rather than be swallowed by the application.
@@ -22,6 +23,10 @@ function isAppNavigation(url) {
 }
 
 async function precacheShell() {
+  const native = self.location.search === '?native-offline=1';
+  if (native && (SHELL_ENTRY === null || NATIVE_ASSETS.length === 0)) {
+    throw new Error('Native offline editors and viewers require a built application.');
+  }
   const cache = await caches.open(VERSION);
   await cache.addAll(SHELL_ASSETS);
   if (SHELL_ENTRY === null) return;
@@ -32,6 +37,15 @@ async function precacheShell() {
   if (!text.includes(SHELL_ENTRY)) {
     await cache.delete(SHELL_DOCUMENT);
     throw new Error('The application document does not match this worker build.');
+  }
+  if (native) {
+    // A failed install may have already downloaded some batches. Finish the missing ones
+    // before activating, so the native UI can use activation as its readiness signal.
+    const stored = new Set((await cache.keys()).map((request) => new URL(request.url).pathname));
+    const missing = NATIVE_ASSETS.filter((path) => !stored.has(path));
+    for (let start = 0; start < missing.length; start += 16) {
+      await cache.addAll(missing.slice(start, start + 16));
+    }
   }
 }
 

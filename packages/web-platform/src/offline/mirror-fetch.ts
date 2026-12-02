@@ -1,17 +1,22 @@
 import type { MirrorItem } from '@nix/sync-core/mirror';
+import { createOfflineFileUrl } from '@nix/web-foundation/lib/offline-file-url';
 import type { SqliteMirrorStore } from '@nix/sync-sqlite';
+import { canChartBy, canGroupBy, canSectionBy, isDateShaped } from '@nix/structure-spec';
 
 import {
   computeView,
   isComputedView,
+  readStoredViews,
   withQueuedRequests,
   type ViewAnswer,
   type ViewRequest,
 } from '@nix/view-compute';
 
+import { datedNoteRoute, findDailyNote } from './daily-note';
+import { dailySettingsWorkspace, readDailySettings, rememberDailySettings } from './daily-settings';
 import { planWrite, type PlannedWrite } from './mirror-writes';
 import { planViewWrite } from './view-writes';
-import { closedByPassword } from './workspace-closed';
+import { closedByPassword, PROTECTED_SETTING, WORKSPACES_SETTING } from './workspace-closed';
 
 /**
  * Core, answered from the iOS shell's synced copy. The API client's `fetch` goes through
@@ -25,10 +30,12 @@ import { closedByPassword } from './workspace-closed';
 export type MirrorReader = Pick<
   SqliteMirrorStore,
   | 'readItems'
+  | 'resolveItemId'
   | 'listItems'
   | 'searchItems'
   | 'readWorkspaceList'
   | 'getSetting'
+  | 'getCheckpoint'
   | 'setSetting'
   | 'enqueue'
   | 'listOutbox'
@@ -61,21 +68,46 @@ type Json = Record<string, unknown>;
 
 function storedViews(value: unknown) {
   const raw = isRecord(value) ? value : {};
-  const listed = (Array.isArray(raw.views) ? raw.views : []).filter(
-    (view): view is Json =>
-      isRecord(view) &&
-      typeof view.id === 'string' &&
-      typeof view.name === 'string' &&
-      typeof view.kind === 'string',
-  );
-  const views = listed.filter(
-    (view, index) => listed.findIndex((other) => other.id === view.id) === index,
-  );
+  const views = readStoredViews(raw);
   // A missing default opens the document, or the first view if the document tab is hidden.
   const hideDocument = raw.hideDocument === true && views.length > 0;
   const mainView =
     views.find((view) => view.id === raw.default) ?? (hideDocument ? views[0] : undefined);
   return { views, hideDocument, mainView };
+}
+
+/** Core's ViewDefinition.CanRender uses the schema at the container, including inherited fields. */
+function canRender(view: Json, fields: Map<string, Json>): boolean {
+  const fieldType = (key: unknown): string => {
+    const type = typeof key === 'string' ? fields.get(key)?.type : undefined;
+    return typeof type === 'string' ? type : '';
+  };
+  switch (view.kind) {
+    case 'board':
+      return canGroupBy(fieldType(view.groupBy));
+    case 'matrix':
+      return canSectionBy(fieldType(view.groupBy)) && canSectionBy(fieldType(view.rowBy));
+    case 'chart':
+      return canChartBy(fieldType(view.groupBy));
+    case 'calendar':
+    case 'timeline':
+      return isDateShaped(fieldType(view.dateProperty));
+    case 'chat': {
+      const role = fields.get('chat_role');
+      const options = role?.options;
+      return (
+        role?.type === 'select' &&
+        role.choiceSource == null &&
+        Array.isArray(options) &&
+        ['user', 'assistant', 'system'].every((option) => options.includes(option)) &&
+        fieldType('chat_text') === 'text' &&
+        fieldType('chat_created_at') === 'date' &&
+        fieldType('chat_author') === 'text'
+      );
+    }
+    default:
+      return true;
+  }
 }
 
 /** Small account-level reads the app makes at boot; kept from the last online run. */
@@ -85,8 +117,7 @@ export const REMEMBERED = new Set([
   '/api/v1/me/ui-settings',
   '/api/v1/me/workspace-arrangement',
 ]);
-export const WORKSPACES_SETTING = 'offline.workspaces';
-export const PROTECTED_SETTING = 'offline.protected-workspaces';
+export { PROTECTED_SETTING, WORKSPACES_SETTING } from './workspace-closed';
 export const rememberKey = (path: string): string => `offline.cache:${path}`;
 const MAX_REMEMBERED_BYTES = 256 * 1024;
 const MAX_OFFLINE_OPEN_BYTES = 150 * 1024 * 1024;
@@ -145,6 +176,18 @@ function isRecord(value: unknown): value is Json {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function creationInput(payload: unknown): string {
+  return JSON.stringify(payload, (_key, value: unknown) =>
+    isRecord(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, value[key]]),
+        )
+      : value,
+  );
+}
+
 /** A stored schema's properties in Core's response shape (stored entries omit empty fields). */
 const definitions = (schema: Json | null): Json[] =>
   (isRecord(schema) && Array.isArray(schema.properties) ? schema.properties : [])
@@ -161,6 +204,7 @@ const definitions = (schema: Json | null): Json[] =>
       type: entry.type,
       options: Array.isArray(entry.options) ? entry.options : [],
       required: entry.required === true,
+      ...(entry.unique === true ? { unique: true } : {}),
       choiceSource: entry.choiceSource ?? null,
       expression: entry.expression ?? null,
       aggregate: entry.aggregate ?? null,
@@ -193,19 +237,26 @@ function withCreateKey(
 }
 
 export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
-  const indexes = new Map<string, Promise<WorkspaceIndex>>();
-  const watched = new WeakSet<object>();
+  const stores = new WeakMap<
+    MirrorReader,
+    {
+      indexes: Map<string, Promise<WorkspaceIndex>>;
+      settings: Map<string, Promise<string | null>>;
+    }
+  >();
 
-  const settings = new Map<string, Promise<string | null>>();
-
-  /** Everything derived from the store is dropped when the store says it changed. */
-  function watch(store: MirrorReader): void {
-    if (watched.has(store)) return;
-    watched.add(store);
+  function storeCache(store: MirrorReader) {
+    const existing = stores.get(store);
+    if (existing !== undefined) return existing;
+    const indexes = new Map<string, Promise<WorkspaceIndex>>();
+    const settings = new Map<string, Promise<string | null>>();
+    const cache = { indexes, settings };
+    stores.set(store, cache);
     store.subscribe(() => {
       indexes.clear();
       settings.clear();
     });
+    return cache;
   }
 
   /**
@@ -213,23 +264,28 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
    * every offline request, and each ask was two reads of the shell's store.
    */
   function setting(store: MirrorReader, key: string): Promise<string | null> {
-    watch(store);
+    const { settings } = storeCache(store);
     let value = settings.get(key);
     if (value === undefined) {
       value = store.getSetting(key);
       settings.set(key, value);
       // A failed read is not kept: the next ask tries again.
-      value.catch(() => settings.delete(key));
+      value.catch(() => {
+        if (settings.get(key) === value) settings.delete(key);
+      });
     }
     return value;
   }
 
   function workspaceIndex(store: MirrorReader, workspaceId: string): Promise<WorkspaceIndex> {
-    watch(store);
+    const { indexes } = storeCache(store);
     let index = indexes.get(workspaceId);
     if (index === undefined) {
       index = store.listItems(workspaceId).then(indexOf);
       indexes.set(workspaceId, index);
+      index.catch(() => {
+        if (indexes.get(workspaceId) === index) indexes.delete(workspaceId);
+      });
     }
     return index;
   }
@@ -287,12 +343,13 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
     } catch {
       /* An unreadable list states nothing; the recorded ids below decide. */
     }
-    const recorded = await setting(store, PROTECTED_SETTING).catch(() => null);
-    if (recorded === null) return closed;
     try {
+      const recorded = await setting(store, PROTECTED_SETTING);
+      if (recorded === null) return closed;
       const ids: unknown = JSON.parse(recorded);
-      for (const id of Array.isArray(ids) ? ids : [])
-        if (!stated.has(String(id))) closed.add(String(id));
+      if (!Array.isArray(ids) || !ids.every((id): id is string => typeof id === 'string'))
+        throw new Error('Invalid list of protected workspaces');
+      for (const id of ids) if (!stated.has(id)) closed.add(id);
     } catch {
       for (const workspace of await store.readWorkspaceList())
         if (!stated.has(workspace.id)) closed.add(workspace.id);
@@ -330,7 +387,8 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
   }
 
   async function readCachedWorkspaces(store: MirrorReader): Promise<Json[]> {
-    const present = new Set((await store.readWorkspaceList()).map((workspace) => workspace.id));
+    const listed = await store.readWorkspaceList();
+    const missing = new Map(listed.map((workspace) => [workspace.id, workspace]));
     const raw = await store.getSetting(WORKSPACES_SETTING);
     let workspaces: Json[] = [];
     try {
@@ -339,8 +397,12 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
     } catch {
       /* An unreadable list falls back to the mirror's own names below. */
     }
-    if (workspaces.length === 0)
-      return (await store.readWorkspaceList()).map((workspace) => ({
+    // Membership may have been refreshed just before a sync pass was interrupted. Old metadata
+    // enriches only those workspaces that are still present, in its original order.
+    const current = workspaces.filter((workspace) => missing.delete(String(workspace.id)));
+    return [
+      ...current,
+      ...Array.from(missing.values(), (workspace) => ({
         id: workspace.id,
         name: workspace.name,
         versionRetentionDays: 0,
@@ -354,22 +416,29 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
         pendingInvitationId: null,
         lifecycleState: 'active',
         archivedAt: null,
-      }));
-    return workspaces.filter(
-      (workspace) => present.size === 0 || present.has(String(workspace.id)),
-    );
+      })),
+    ];
   }
 
-  /** The item and its ancestors, nearest first, for inheriting schemas. */
-  async function chain(store: MirrorReader, item: MirrorItem): Promise<MirrorItem[]> {
-    const found: MirrorItem[] = [];
+  /** Resolve as Core does: nearer declarations override keys in place, and inherit:false stops the walk. */
+  async function effectiveFields(
+    store: MirrorReader,
+    item: MirrorItem,
+  ): Promise<Map<string, Json>> {
+    const layers: Json[][] = [];
+    const visited = new Set<string>();
     let current: MirrorItem | undefined = item;
-    while (current !== undefined && found.length < 64) {
-      found.push(current);
+    while (current !== undefined && !visited.has(current.id)) {
+      visited.add(current.id);
+      layers.push(definitions(current.schema));
+      if (current.schema?.inherit === false) break;
       current =
         current.parentId === null ? undefined : (await store.readItems([current.parentId]))[0];
     }
-    return found;
+    const fields = new Map<string, Json>();
+    for (const layer of layers.reverse())
+      for (const field of layer) fields.set(String(field.key), field);
+    return fields;
   }
 
   /** `{ [key]: value }`, or nothing when the value is unknown (optional fields stay absent). */
@@ -399,7 +468,9 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
         {
           item: async (id) => {
             const found = (await store.readItems([id]))[0];
-            return found !== undefined && closed.has(found.workspaceId) ? undefined : found;
+            return found?.lifecycleState === 'active' && !closed.has(found.workspaceId)
+              ? found
+              : undefined;
           },
           workspaceItems: async (workspaceId) =>
             closed.has(workspaceId)
@@ -416,6 +487,17 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
             (await store.readWorkspaceList())
               .map((entry) => entry.id)
               .filter((id) => !closed.has(id)),
+          workspaceComplete: async (id) => {
+            if (closed.has(id)) return false;
+            const checkpoint = await store.getCheckpoint(id);
+            return !checkpoint.sealed && checkpoint.cursor !== null;
+          },
+          dailyNotesOnCalendar: async (id) => {
+            const saved = await readDailySettings(store, id);
+            return saved === null
+              ? undefined
+              : saved.settings.enabled && saved.settings.showOnCalendar;
+          },
         },
         // Habit check-ins and completions still waiting to be sent show as Core will show them.
         async (workspaceId) =>
@@ -467,18 +549,33 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
 
     const closed = await closedWorkspaceIds(store);
 
+    const dailyWorkspace = dailySettingsWorkspace(path);
+    if (dailyWorkspace !== undefined) {
+      if (
+        closed.has(dailyWorkspace) ||
+        !(await store.readWorkspaceList()).some((entry) => entry.id === dailyWorkspace)
+      )
+        return problem(404, 'workspaces.not_found', 'This workspace is unavailable.');
+      const saved = await readDailySettings(store, dailyWorkspace);
+      return saved === null ? null : json(saved.settings);
+    }
+
     const listMatch = /^\/api\/v1\/workspaces\/([^/]+)\/items$/.exec(path);
     if (listMatch?.[1] !== undefined) {
       if (closed.has(listMatch[1]))
         return problem(404, 'workspaces.not_found', 'This workspace is locked.');
       const index = await workspaceIndex(store, listMatch[1]);
       const siblings = index.byParent.get(query.get('parentId') ?? null) ?? [];
-      const limit = Math.max(1, Math.min(Number(query.get('limit')) || 100, 500));
-      const offset = Math.max(0, Number(query.get('cursor')) || 0);
-      const page = siblings.slice(offset, offset + limit);
+      const limit = Math.max(1, Math.min(Number(query.get('limit') ?? 50), 200));
+      // Core cursors carry the last sibling sequence. The previous page may have come from Core.
+      const cursor = query.get('cursor')?.trim();
+      const after = cursor && /^[+-]?\d+$/.test(cursor) ? BigInt(cursor) : null;
+      const first = after === null ? 0 : siblings.findIndex((item) => seqOf(item) > after);
+      const page = first < 0 ? [] : siblings.slice(first, first + limit);
+      const last = page.at(-1);
       return json({
         items: page.map((item) => toItem(item, index)),
-        nextCursor: offset + limit < siblings.length ? String(offset + limit) : null,
+        nextCursor: last !== undefined && first + limit < siblings.length ? String(last.seq) : null,
       });
     }
 
@@ -533,23 +630,17 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
       // re-validated. Upgrade if offline forms look wrong.
       const own = definitions(item.schema);
       const inherit = !isRecord(item.schema) || item.schema.inherit !== false;
-      const properties = new Map<string, Json>();
-      const layers: Json[][] = [];
-      for (const level of await chain(store, item)) {
-        layers.unshift(definitions(level.schema));
-        if (isRecord(level.schema) && level.schema.inherit === false) break;
-      }
-      for (const layer of layers)
-        for (const property of layer) properties.set(String(property.key), property);
+      const properties = await effectiveFields(store, item);
       return json({ properties: [...properties.values()], declared: own, inherit });
     }
 
     if (part === 'views') {
       const { views, hideDocument, mainView } = storedViews(item.views);
+      const fields =
+        views.length > 0 ? await effectiveFields(store, item) : new Map<string, Json>();
       return json({
         views,
-        // shortcut: whether a view's property still exists is not re-derived offline.
-        unrenderable: [],
+        unrenderable: views.filter((view) => !canRender(view, fields)).map((view) => view.id),
         default: mainView?.id ?? 'document',
         hideDocument,
         version: item.viewsVersion ?? null,
@@ -612,6 +703,8 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
         'This file is too large to keep offline. Connect to open it.',
       );
     const bytes = await deps.readFile(item.id, file.versionId);
+    if (deps.store() !== store)
+      return problem(404, 'file.not_found', 'This file version is not in the synced copy.');
     if (bytes === null)
       return problem(
         503,
@@ -624,10 +717,11 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
       part === 'file/thumbnail' ||
       (query.get('preview') === 'true' && isInlineType(file.mediaType));
     const servedType = inline ? file.mediaType : 'application/octet-stream';
+    const expires = Date.now() + 60_000;
     const blobUrl =
       deps.createBlobUrl?.(bytes, servedType) ??
-      URL.createObjectURL(new Blob([bytes.slice().buffer], { type: servedType }));
-    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+      createOfflineFileUrl(new Blob([bytes.slice().buffer], { type: servedType }), expires);
+    const expiresAt = new Date(expires).toISOString();
     // shortcut: the thumbnail's size is not known without decoding the image, and the app reads
     // only its bytes; give real dimensions if a screen ever lays out by them.
     if (part === 'file/thumbnail')
@@ -647,6 +741,7 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
 
   /** Queues a supported write for replay and answers with the item as Core would. */
   async function write(store: MirrorReader, plan: PlannedWrite): Promise<Response> {
+    const { indexes } = storeCache(store);
     // A workspace a password has closed takes no new edits on this device either: nothing of it is
     // shown, so nothing should be typed into it. What is already queued stays queued.
     const closed = await closedWorkspaceIds(store);
@@ -679,23 +774,30 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
     try {
       if (plan.kind === 'create') {
         const operationId = plan.key ?? crypto.randomUUID();
-        // A retry of a create whose answer was lost finds the one already queued.
-        const queued = (await store.listOutbox(plan.workspaceId)).find(
-          (entry) => entry.operationId === operationId,
-        );
-        if (queued !== undefined) return await respondWith(queued.itemId, 201);
         const itemId = crypto.randomUUID();
-        await store.enqueue(plan.workspaceId, {
-          kind: 'create',
-          operationId,
-          itemId,
-          payload: {
-            type: plan.type,
-            title: plan.title,
-            parentId: await real(plan.parentId),
-            ...(plan.properties === undefined ? {} : { properties: { ...plan.properties } }),
-          },
-        });
+        const payload = {
+          type: plan.type,
+          title: plan.title,
+          parentId: await real(plan.parentId),
+          ...(plan.properties === undefined ? {} : { properties: { ...plan.properties } }),
+        };
+        try {
+          await store.enqueue(plan.workspaceId, { kind: 'create', operationId, itemId, payload });
+        } catch (error) {
+          // SQLite serializes concurrent retries. Only the matching creation may reuse its result.
+          const queued = (await store.listOutbox(plan.workspaceId)).find(
+            (entry) => entry.operationId === operationId,
+          );
+          if (queued === undefined) throw error;
+          return queued.kind === 'create' &&
+            creationInput(queued.payload) === creationInput(payload)
+            ? await respondWith(queued.itemId, 201)
+            : problem(
+                409,
+                'items.idempotency_conflict',
+                'This request UUID belongs to a different creation.',
+              );
+        }
         return await respondWith(itemId, 201);
       }
       const item = (await store.readItems([plan.itemId]))[0];
@@ -789,16 +891,26 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
     for (const key of ['parentId', 'afterId'])
       await resolve(typeof parsed?.[key] === 'string' ? parsed[key] : null);
     if (map.size === 0) return null;
-    const swap = (text: string): string => {
-      let out = text;
-      for (const [from, to] of map) out = out.split(from).join(to);
-      return out;
-    };
-    const next = new URL(swap(url.href));
-    return {
-      url: next,
-      init: body === null || init === undefined ? init : { ...init, body: swap(body) },
-    };
+    const next = new URL(url);
+    next.pathname = url.pathname
+      .split('/')
+      .map((segment) => map.get(segment) ?? segment)
+      .join('/');
+    const parent = map.get(url.searchParams.get('parentId') ?? '');
+    if (parent !== undefined) next.searchParams.set('parentId', parent);
+    if (parsed !== null && init !== undefined) {
+      let changed = false;
+      for (const key of ['parentId', 'afterId']) {
+        const value = parsed[key];
+        const id = typeof value === 'string' ? map.get(value) : undefined;
+        if (id !== undefined) {
+          parsed[key] = id;
+          changed = true;
+        }
+      }
+      if (changed) return { url: next, init: { ...init, body: JSON.stringify(parsed) } };
+    }
+    return { url: next, init };
   }
 
   function remember(store: MirrorReader, path: string, response: Response): void {
@@ -827,6 +939,7 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
     const method = (
       sentInit?.method ?? (input instanceof Request ? input.method : 'GET')
     ).toUpperCase();
+    const computedPost = method === 'POST' && isComputedView({ method, url });
     const init = withCreateKey(method, url, sentInit);
     if (url.origin !== globalThis.location.origin) return deps.inner(input, init);
     if (!url.pathname.startsWith('/api/v1/'))
@@ -835,11 +948,40 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
         ? problem(503, 'offline.unavailable', 'This is not available offline.')
         : deps.inner(input, init);
 
+    // An old parent id can yield a successful but empty list, so resolve it before either read.
+    const parent = url.searchParams.get('parentId');
+    if (method === 'GET' && parent !== null) {
+      const workspace = /^\/api\/v1\/workspaces\/([^/]+)\/items$/.exec(url.pathname)?.[1];
+      const store = deps.store();
+      if (workspace !== undefined && store !== null) {
+        const resolved = await store.resolveItemId(workspace, parent).catch(() => parent);
+        if (resolved !== parent) {
+          url.searchParams.set('parentId', resolved);
+          input = input instanceof Request ? new Request(url, input) : url.href;
+        }
+      }
+    }
+    const daily = method === 'PUT' ? datedNoteRoute(url.pathname) : null;
+    const settingsWorkspace = dailySettingsWorkspace(url.pathname);
+    const settingsStore = settingsWorkspace === undefined ? null : deps.store();
     let unreachable: Response | null = null;
     if (!deps.isBootOffline()) {
       try {
-        const response = await deps.inner(input, init);
-        if (!(method === 'GET' && GATEWAY_DOWN.has(response.status) && deps.store() !== null)) {
+        let response = await deps.inner(input, init);
+        const store = deps.store();
+        if (
+          store !== null &&
+          !(input instanceof Request) &&
+          [400, 404, 409, 422].includes(response.status)
+        ) {
+          const swapped = await withServerIds(store, url, init).catch(() => null);
+          if (swapped !== null) response = await deps.inner(swapped.url.href, swapped.init);
+        }
+        if (!(
+          (method === 'GET' || daily !== null || computedPost) &&
+          GATEWAY_DOWN.has(response.status) &&
+          deps.store() !== null
+        )) {
           deps.onReachability(true);
           const unlocked = /^\/api\/v1\/items\/([^/]+)\/unlock$/.exec(url.pathname)?.[1];
           if (method === 'POST' && response.ok && unlocked !== undefined)
@@ -851,18 +993,17 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
             !/\/query(\/aggregate)?$/.test(url.pathname)
           )
             deps.onWritten?.();
-          const store = deps.store();
-          if (store !== null && method === 'GET') remember(store, url.pathname, response);
-          // A screen still addressing an item by the temporary id it was created under, after the
-          // server's replacement landed: ask again with the real one.
+          const current = deps.store();
           if (
-            store !== null &&
-            !(input instanceof Request) &&
-            [400, 404, 409, 422].includes(response.status)
-          ) {
-            const swapped = await withServerIds(store, url, init).catch(() => null);
-            if (swapped !== null) return await deps.inner(swapped.url.href, swapped.init);
-          }
+            settingsWorkspace !== undefined &&
+            current !== null &&
+            current === settingsStore &&
+            (method === 'GET' || (method === 'PUT' && response.ok))
+          )
+            await rememberDailySettings(current, settingsWorkspace, response).catch(
+              () => undefined,
+            );
+          if (current !== null && method === 'GET') remember(current, url.pathname, response);
           return response;
         }
         unreachable = response;
@@ -882,6 +1023,47 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
     if (store === null) {
       return unreachable ?? problem(503, 'offline.unavailable', 'Nix cannot reach the server.');
     }
+    if (daily !== null) {
+      const workspace = (await cachedWorkspaces(store)).find(
+        (entry) => entry.id === daily.workspace,
+      );
+      if (workspace?.canUseDailyNotes !== true || workspace.lifecycleState !== 'active')
+        return problem(
+          404,
+          'workspaces.not_found',
+          'Daily notes are unavailable in this workspace.',
+        );
+      if ((await readDailySettings(store, daily.workspace))?.settings.enabled === false)
+        return problem(
+          409,
+          'workspaces.daily_notes_disabled',
+          'Daily notes are switched off for this workspace.',
+        );
+      const found = await findDailyNote(
+        (ids) => store.readItems(ids),
+        daily.workspace,
+        daily.day,
+      ).catch(() => 'unavailable' as const);
+      if (found === 'locked')
+        return problem(
+          423,
+          'workspaces.daily_note_locked',
+          'Unlock this daily note or its folder to open it.',
+        );
+      if (found === 'trash')
+        return problem(
+          409,
+          'workspaces.daily_note_in_trash',
+          'Restore this daily note or its folder from Trash to open it.',
+        );
+      if (found === 'unavailable')
+        return problem(
+          503,
+          'offline.unavailable',
+          'Connect to open this day. Its daily note is not available in the synced copy.',
+        );
+      return json({ itemId: found.itemId, created: false });
+    }
     if (method !== 'GET') {
       let body: unknown = null;
       try {
@@ -889,9 +1071,9 @@ export function createMirrorFetch(deps: MirrorFetchDeps): typeof fetch {
       } catch {
         /* An unreadable body is not a write we can queue. */
       }
-      if (method === 'POST') {
+      if (computedPost) {
         const read = await computed(store, { method: 'POST', url, body }).catch(() => null);
-        if (read !== null) return read;
+        return read ?? problem(503, 'offline.unavailable', 'This query needs a connection.');
       }
       const plan =
         planWrite(method, url.pathname, body) ??

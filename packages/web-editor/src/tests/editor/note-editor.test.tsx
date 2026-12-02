@@ -250,6 +250,29 @@ it.each(['body_access_unavailable', 'access_revoked'])(
   },
 );
 
+it('waits for a known missing body without offering a blank note to edit', async () => {
+  await open();
+  const sync = syncOptions;
+  if (!sync) throw new Error('The editor must start document sync');
+  act(() => {
+    sync.onMissingBody?.();
+    sync.onState('offline');
+  });
+  expect(screen.queryByRole('textbox', { name: 'Note body' })).not.toBeInTheDocument();
+  expect(screen.getByText('Connect to download this note before editing it.')).toBeInTheDocument();
+  act(() => {
+    sync.onState('live');
+  });
+  expect(screen.queryByRole('textbox', { name: 'Note body' })).not.toBeInTheDocument();
+  act(() => {
+    sync.onInitialSync?.();
+  });
+  expect(screen.getByRole('textbox', { name: 'Note body' })).toHaveAttribute(
+    'contenteditable',
+    'true',
+  );
+});
+
 it('reports sync and save failures in one dialog without a footer or warning banners', async () => {
   await open();
   const sync = syncOptions;

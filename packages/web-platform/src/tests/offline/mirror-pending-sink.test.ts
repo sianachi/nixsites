@@ -17,16 +17,24 @@ function typed(text: string): Uint8Array {
 function fakeMirror(options: { locked?: boolean; known?: string[]; maxBytes?: number } = {}) {
   const queued: { itemId: string; clientId: string; update: Uint8Array }[] = [];
   const aliases = new Map<string, string>();
+  const docIds = new Map<string, string>();
   const known = new Set(options.known ?? ['local-1', 'server-1']);
   return {
     queued,
     aliases,
+    docIds,
     store: {
       // Like the mirror: an aliased temporary id reads as the server's item.
       readItems: ([itemId = '']: string[]) =>
         Promise.resolve(
           known.has(itemId)
-            ? [{ id: aliases.get(itemId) ?? itemId, locked: options.locked === true } as never]
+            ? [
+                {
+                  id: aliases.get(itemId) ?? itemId,
+                  locked: options.locked === true,
+                  bodyDocId: docIds.get(itemId) ?? null,
+                } as never,
+              ]
             : [],
         ),
       enqueueBodyUpdate: (
@@ -84,6 +92,46 @@ describe('the shell pending sink', () => {
     const replayed = new Y.Doc();
     Y.applyUpdate(replayed, mirror.queued[0]?.update ?? new Uint8Array());
     expect(replayed.getText('note').toJSON()).toBe('typed');
+  });
+
+  it('drops a typing burst when the account or its mirror changes before the timer fires', async () => {
+    vi.useFakeTimers();
+    try {
+      const first = fakeMirror();
+      const second = fakeMirror();
+      let current = first.store;
+      let subject = 'me';
+      const sink = createMirrorPendingSink(
+        () => current,
+        () => subject,
+      );
+      await sink(scope('server-1'), typed('from first account'));
+      current = second.store;
+      subject = 'another account';
+      await vi.runAllTimersAsync();
+      expect(first.queued).toHaveLength(0);
+      expect(second.queued).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a delayed edit out of a replacement body on the same item', async () => {
+    vi.useFakeTimers();
+    try {
+      const mirror = fakeMirror();
+      const sink = createMirrorPendingSink(
+        () => mirror.store,
+        () => 'me',
+      );
+      mirror.docIds.set('server-1', 'first-doc');
+      await sink(scope('server-1'), typed('old draft'));
+      mirror.docIds.set('server-1', 'replacement-doc');
+      await vi.runAllTimersAsync();
+      expect(mirror.queued).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('queues the parts one by one when the burst is too large as a whole', async () => {

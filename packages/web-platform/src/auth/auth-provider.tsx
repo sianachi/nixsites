@@ -43,7 +43,12 @@ import {
   getNativeMirror,
   nativeBootSession,
 } from '../offline/native-mirror';
-import { isBootOffline, setOfflineState, useOfflineState } from '../offline/offline-state';
+import {
+  isBootOffline,
+  resetOfflineState,
+  setOfflineState,
+  useOfflineState,
+} from '../offline/offline-state';
 import { canSignInNatively, nativeSignIn, sameOriginPath } from './native-sign-in';
 import { getServiceWorkerRegistration } from '../pwa/register-service-worker';
 import { useSessionStore, type SessionProfile } from '@nix/web-foundation/lib/session-store';
@@ -290,7 +295,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
       const closing = wipe
         ? discardNativeMirror().then((wiped) => (wiped ? 'wiped' : 'failed'))
         : expireNativeMirror();
-      setOfflineState({ bootOffline: false, networkDown: false, syncProblem: null });
+      resetOfflineState();
       signedOut(reason);
       void closing.then((outcome) => {
         if (outcome === 'failed') signInFailed(OFFLINE_COPY_NOT_REMOVED);
@@ -304,7 +309,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
   // profile it last signed in with; otherwise show the unreachable screen as everywhere else.
   const unreachableAtLaunch = useCallback(
     async (cause: 'offline' | 'server', isAborted: () => boolean): Promise<void> => {
-      if (getNativeMirror() === null) {
+      if (markedPending() || getNativeMirror() === null) {
         sessionUnreachable(cause, null);
         return;
       }
@@ -375,7 +380,13 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
           );
         }
 
-        return browserSessionSchema.parse(await readJson(response));
+        try {
+          return browserSessionSchema.parse(await readJson(response));
+        } catch (error) {
+          // A gateway's login page can answer a cold launch just as it can a reconnect.
+          if (getNativeMirror() !== null) throw new CoreUnreachable('server');
+          throw error;
+        }
       })
       .then(async (session) => {
         if (session === null || isAborted()) {
@@ -471,10 +482,14 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
   const { bootOffline } = useOfflineState();
   useEffect(() => {
     if (!bootOffline) return;
+    const controller = new AbortController();
+    const generation = sessionGeneration.current;
+    const isCurrent = (): boolean =>
+      !controller.signal.aborted && generation === sessionGeneration.current;
     let checking = false;
     const recheck = async (): Promise<void> => {
       const subject = useSessionStore.getState().profile?.subject;
-      if (checking || subject === undefined) return;
+      if (checking || subject === undefined || !isCurrent()) return;
       checking = true;
       try {
         const response = await fetch('/auth/session', {
@@ -482,6 +497,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
           credentials: 'include',
           cache: 'no-store',
           headers: { Accept: 'application/json' },
+          signal: controller.signal,
         }).catch(() => null);
         // No answer, or one that settles nothing (a gateway error): still offline.
         if (
@@ -501,6 +517,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
         }
         // JSON that is not Core's session shape (a portal, a proxy) is no answer either: closing
         // here wipes the synced copy and every change still queued in it.
+        if (!isCurrent() || useSessionStore.getState().profile?.subject !== subject) return;
         if (response.ok && session?.success !== true) return;
         if (
           session?.success !== true ||
@@ -520,6 +537,11 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
           value: session.data.accessToken,
           expiresAt: Date.parse(session.data.expiresAt),
         };
+        setMode(session.data.mode);
+        setAccountUrl(session.data.accountUrl ?? null);
+        setConfigured(session.data.configured);
+        setSetupRequired(session.data.setupRequired);
+        signInSucceeded(toProfile(session.data.profile));
         setOfflineState({ bootOffline: false });
         window.dispatchEvent(new Event(BACK_ONLINE_EVENT));
       } finally {
@@ -532,10 +554,11 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
     const timer = setInterval(check, 15_000);
     window.addEventListener('online', check);
     return () => {
+      controller.abort();
       clearInterval(timer);
       window.removeEventListener('online', check);
     };
-  }, [bootOffline, closeSession]);
+  }, [bootOffline, closeSession, signInSucceeded]);
 
   useEffect(() => {
     const clearSession = (event: Event): void => {
@@ -576,7 +599,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
       void clearRetiredRecordings().catch(() => undefined);
       clearRetiredOfflineNotes();
       void discardNativeMirror();
-      setOfflineState({ bootOffline: false, networkDown: false, syncProblem: null });
+      resetOfflineState();
     };
     window.addEventListener('nix:signed-out-elsewhere', clearSession);
     return () => {
@@ -672,7 +695,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
             cache: 'no-store',
             headers: { Accept: 'application/json' },
           });
-          if (response.ok) clearLogoutPending();
+          if (response.status === 204) clearLogoutPending();
         } catch (error) {
           // Offline in the shell: signed out here, and the server is told at the next launch.
           if (!logoutOwed) throw error;
@@ -681,7 +704,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
           refreshRef.current = null;
           signedOut();
           signingOutRef.current = false;
-          setOfflineState({ bootOffline: false, networkDown: false, syncProblem: null });
+          resetOfflineState();
           if (!mirrorWiped) signInFailed(OFFLINE_COPY_NOT_REMOVED);
           else if (!draftsCleared)
             signInFailed(

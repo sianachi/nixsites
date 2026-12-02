@@ -91,6 +91,12 @@ describe('the shell', () => {
     expect(
       await screen.findByRole('button', { name: /^test person(?!'s workspace)/i }),
     ).toBeVisible();
+    // The workspace, and the way to another, is in the top row itself on every page.
+    const controls = screen.getByRole('banner', { name: 'Workspace controls' });
+    const workspaceSwitch = within(controls).getByRole('button', { name: /'s workspace/i });
+    await userEvent.setup().click(workspaceSwitch);
+    expect(workspaceSwitch).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.setup().keyboard('{Escape}');
     const pill = screen.getByRole('navigation', { name: 'Mobile navigation' });
     for (const name of [
       'Back',

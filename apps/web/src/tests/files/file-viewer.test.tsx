@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createNixClient, NixApiError, type NixClient } from '@nix/api-client';
+import * as pdf from '@nix/web-collections/thumbnails/pdf-first-page';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FileViewer } from '../../files/file-viewer';
@@ -221,6 +222,41 @@ describe('the file item viewer', () => {
     render(<FileViewer itemId={ITEM} />);
 
     expect(await screen.findByTitle('document.pdf')).toHaveAttribute('src', 'blob:nix-preview');
+  });
+
+  it('renders each PDF page from the downloaded bytes in the iOS shell', async () => {
+    client = fakeClient(true, 'application/pdf');
+    vi.stubGlobal('Capacitor', { getPlatform: () => 'ios' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response('payload', {
+            headers: { 'content-type': 'application/pdf' },
+          }),
+        ),
+      ),
+    );
+    const draw = vi.spyOn(pdf, 'renderPdfPage').mockImplementation((_bytes, { pageNumber }) =>
+      Promise.resolve({
+        image: new Blob(['pixels']),
+        pages: 2,
+        text: `Page text ${String(pageNumber)}`,
+      }),
+    );
+    try {
+      render(<FileViewer itemId={ITEM} />);
+      expect(await screen.findByRole('img', { name: 'document.pdf, page 1' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Previous PDF page' })).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Next PDF page' }));
+      expect(await screen.findByRole('img', { name: 'document.pdf, page 2' })).toBeVisible();
+      expect(screen.getByText('Page text 2')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Next PDF page' })).toBeDisabled();
+      expect(draw.mock.calls[1]?.[0]).toBe(draw.mock.calls[0]?.[0]);
+    } finally {
+      draw.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps download available when an authorized preview is refused', async () => {

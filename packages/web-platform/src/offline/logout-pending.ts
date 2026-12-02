@@ -1,4 +1,5 @@
 import { inNativeShell } from '../pwa/install-nix';
+import { discardNativeMirror } from './native-mirror';
 
 /**
  * Signing out with no network wipes the synced copy but cannot end the server session, so its
@@ -20,7 +21,9 @@ const storage = (): Storage | null => {
 export function markLogoutPending(): boolean {
   if (!inNativeShell) return false;
   try {
-    storage()?.setItem(KEY, '1');
+    const local = storage();
+    if (local === null) return false;
+    local.setItem(KEY, '1');
     return true;
   } catch {
     return false;
@@ -45,19 +48,21 @@ export function clearLogoutPending(): void {
 
 /**
  * Ends the server session if a sign-out is still owed. True when nothing is owed or the logout
- * went through (a 2xx; any other answer, such as a refused Origin, keeps the marker); false when
+ * went through (Core's 204; a proxy's login page cannot acknowledge a logout); false when
  * the logout did not complete, in which case no session may be treated as signed in yet.
  */
 export async function completePendingLogout(): Promise<boolean> {
   if (!isLogoutPending()) return true;
   try {
+    // A launch may have been interrupted just after setting the marker, before clearing the copy.
+    if (!(await discardNativeMirror())) return false;
     const response = await fetch('/auth/logout', {
       method: 'POST',
       credentials: 'include',
       cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
-    if (!response.ok) return false;
+    if (response.status !== 204) return false;
   } catch {
     return false;
   }

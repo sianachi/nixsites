@@ -237,7 +237,7 @@ function tabStops(root: HTMLElement): HTMLElement[] {
 const itemClass = cn(
   'flex min-h-(--control-md) w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-foreground',
   'any-pointer-coarse:min-h-(--control-lg) any-pointer-coarse:text-base',
-  'max-sm:min-h-(--control-lg) max-sm:gap-3 max-sm:px-4 max-sm:text-base',
+  'max-sm:min-h-(--control-lg) max-sm:gap-3 max-sm:rounded-md max-sm:px-3 max-sm:text-base',
   inkWashStates,
   focusRingInset,
   disabledState,
@@ -512,25 +512,16 @@ export function MenuPanel(props: MenuPanelProps): ReactNode {
     }
   };
 
-  const groups: (
-    | { readonly separator: true }
-    | {
-        readonly separator?: false;
-        readonly entries: { entry: MenuEntry; index: number }[];
-      }
-  )[] = [];
-  items.forEach((entry, index) => {
-    if (entry.kind === 'separator') {
-      groups.push({ separator: true });
-      return;
-    }
-    const last = groups[groups.length - 1];
-    if (last && !last.separator) last.entries.push({ entry, index });
-    else groups.push({ entries: [{ entry, index }] });
-  });
-
   const renderEntry = (entry: MenuEntry, index: number): ReactNode => {
-    if (entry.kind === 'separator') return null;
+    if (entry.kind === 'separator') {
+      return (
+        <div
+          key={`separator-${String(index)}`}
+          role="separator"
+          className="my-1 border-t border-divider max-sm:mx-3 max-sm:my-2"
+        />
+      );
+    }
     if (entry.kind === 'content') {
       const node =
         typeof entry.content === 'function'
@@ -639,11 +630,11 @@ export function MenuPanel(props: MenuPanelProps): ReactNode {
     'min-w-[220px] max-w-[calc(100vw-16px)]',
     // Below `sm` the panel drops the anchored position entirely and becomes a bottom sheet: full
     // width, safe-area padding, same device concession as `Dialog.tsx`'s `presentation="standard"`.
-    'max-sm:rounded-b-none max-sm:pb-[max(var(--spacing)*1,env(safe-area-inset-bottom))]',
-    // Phone sheet in Obsidian's shape: a drag handle, then groups as rounded cards (see the group
-    // wrappers below, which are `contents` and so invisible from `sm` up).
-    'max-sm:rounded-t-2xl max-sm:bg-surface max-sm:px-3 max-sm:pt-2 max-sm:shadow-lg',
-    "max-sm:before:mx-auto max-sm:before:mb-2 max-sm:before:block max-sm:before:h-1 max-sm:before:w-9 max-sm:before:shrink-0 max-sm:before:rounded-full max-sm:before:bg-foreground/20 max-sm:before:content-['']",
+    'max-sm:rounded-b-none max-sm:pb-[max(var(--spacing)*3,env(safe-area-inset-bottom))]',
+    // Normal flow lets the whole sheet scroll while each row keeps its touch target.
+    'max-sm:block max-sm:overscroll-y-contain max-sm:rounded-t-lg max-sm:bg-surface max-sm:px-3 max-sm:pt-2 max-sm:shadow-lg',
+    "max-sm:before:mx-auto max-sm:before:mb-3 max-sm:before:block max-sm:before:h-1 max-sm:before:w-9 max-sm:before:rounded-full max-sm:before:bg-foreground/20 max-sm:before:content-['']",
+    'max-sm:motion-safe:transition-transform max-sm:motion-safe:duration-150 max-sm:motion-safe:ease-out max-sm:motion-safe:starting:translate-y-2',
     className,
   );
 
@@ -667,25 +658,10 @@ export function MenuPanel(props: MenuPanelProps): ReactNode {
       }}
     >
       {/* Phone only: the menu's name as the sheet's title line. */}
-      <div aria-hidden="true" className="truncate px-2 pb-2 text-sm text-muted sm:hidden">
+      <div aria-hidden="true" className="truncate px-3 pb-2 text-base font-semibold sm:hidden">
         {label}
       </div>
-      {groups.map((group, groupIndex) =>
-        group.separator ? (
-          <div
-            key={`separator-${String(groupIndex)}`}
-            role="separator"
-            className="my-1 border-t border-divider max-sm:hidden"
-          />
-        ) : (
-          <div
-            key={`group-${String(groupIndex)}`}
-            className="contents max-sm:mb-2 max-sm:block max-sm:overflow-hidden max-sm:rounded-xl max-sm:bg-background"
-          >
-            {group.entries.map(({ entry, index }) => renderEntry(entry, index))}
-          </div>
-        ),
-      )}
+      {items.map(renderEntry)}
     </div>
   );
 }

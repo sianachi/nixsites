@@ -413,6 +413,24 @@ describe('resumable sync engine with real SQLite', () => {
       expect((await requireBody(store, value.id)).docId).not.toBeNull();
   });
 
+  it('takes a change page that names one item once for each of its changes', async () => {
+    const { store, api } = await setup();
+    await sync(store, api);
+    // Core's feed has a row for every change marker, so an item that changed three times since the
+    // cursor comes back three times with the same current metadata.
+    const renamed = item({ title: 'Renamed', revision: '4' });
+    api.items.set(renamed.id, renamed);
+    api.revision = 4n;
+    const once = api.changes.bind(api);
+    api.changes = async (input) => {
+      const page = (await once(input)) as NativeChangesPage;
+      return { ...page, items: [...page.items, ...page.items, ...page.items] };
+    };
+    const result = await sync(store, api);
+    expect(result).toMatchObject({ status: 'complete', cursor: '4' });
+    expect((await store.listItems(workspaceId)).map((value) => value.title)).toEqual(['Renamed']);
+  });
+
   it('resumes a paged bootstrap after a process dies without publishing partial rows', async () => {
     const first = item({ id: id(10) });
     const second = item({ id: id(11) });
@@ -632,7 +650,21 @@ describe('resumable sync engine with real SQLite', () => {
 
     expect((await store.listItems(workspaceId)).map((entry) => entry.id)).toEqual([]);
     expect(await store.searchItems(workspaceId, 'Ghost')).toEqual([]);
-    expect((await requireBody(store, localId)).pending).toEqual([]);
+    expect(await store.readItems([localId])).toEqual([]);
+    expect(await store.readBody(workspaceId, localId)).toBeNull();
+    const lateEdit = new Y.Doc();
+    try {
+      lateEdit.getText('note').insert(0, 'Typed as the server refused the create');
+      await expect(
+        store.enqueueBodyUpdate(workspaceId, localId, {
+          clientId: 'late-edit',
+          update: Y.encodeStateAsUpdate(lateEdit),
+        }),
+      ).rejects.toThrow('not admitted');
+    } finally {
+      lateEdit.destroy();
+    }
+    expect(await store.countUnsent()).toBe(0);
     const conflicts = await store.listConflicts(workspaceId);
     expect(conflicts.map((entry) => entry.kind).sort()).toEqual(['body', 'metadata']);
     const bodyConflict = conflicts.find((entry) => entry.kind === 'body');
@@ -779,6 +811,44 @@ describe('resumable sync engine with real SQLite', () => {
         operation: { payload: { title: 'Offline title' } },
       },
     ]);
+  });
+
+  it('preserves another editor’s rename after an acknowledgement is lost between queued edits', async () => {
+    const { store, api, reopen } = await setup();
+    await sync(store, api);
+    for (const [i, title] of ['First offline edit', 'Second offline edit'].entries())
+      await store.enqueue(workspaceId, {
+        kind: 'rename',
+        operationId: id(100 + i),
+        itemId: id(10),
+        expectedRevision: '1',
+        payload: { title },
+      });
+    const replay = api.replay.bind(api);
+    api.replay = async (input) => {
+      await replay(input);
+      throw new Error('Response lost');
+    };
+    await expect(sync(store, api)).rejects.toThrow('Response lost');
+    const current = item({ revision: '3', title: 'Another editor' });
+    api.items.set(current.id, current);
+    api.revision = 3n;
+    api.replay = (input) => {
+      const receipt = api.receipts.get(input.operation.operationId);
+      return receipt === undefined
+        ? replay(input)
+        : Promise.resolve({
+            ...receipt,
+            item: current,
+            revision: current.revision,
+            code: 'sync.item_changed_after_replay',
+          } satisfies NativeReplayResult);
+    };
+    const resumed = await reopen();
+    expect(await sync(resumed, api)).toMatchObject({ replayedOperations: 1, conflicts: 1 });
+    expect(api.items.get(current.id)?.title).toBe('Another editor');
+    expect(await resumed.listOutbox(workspaceId)).toEqual([]);
+    expect(await resumed.listConflicts(workspaceId)).toMatchObject([{ id: id(101) }]);
   });
 
   it('acks only uploaded body edits and preserves a concurrent local update across reopen', async () => {

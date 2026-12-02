@@ -1,8 +1,10 @@
+import { isNixApiError, type DailyNoteSettings } from '@nix/api-client';
 import { runSyncPass } from '@nix/sync-core';
 import { MirrorHttpError, MirrorUnreachableError } from '@nix/sync-core/fetch-api';
 import type { MirrorApi } from '@nix/sync-core/mirror';
 import type { SqliteMirrorStore } from '@nix/sync-sqlite';
 
+import { readDailySettings, saveDailySettings } from './daily-settings';
 import { MAX_OFFLINE_FILE_BYTES, PROTECTED_SETTING, WORKSPACES_SETTING } from './mirror-fetch';
 import type { NativeMirror } from './native-mirror';
 import { closedByPassword } from './workspace-closed';
@@ -27,11 +29,13 @@ export interface SyncDeps {
       id: string;
       name: string;
       lifecycleState: string;
+      canUseDailyNotes?: boolean;
       passwordProtected?: boolean | null;
       unlockedUntil?: string | null;
     }[]
   >;
   readonly capability: (itemId: string, versionId: string) => Promise<FileCapability>;
+  readonly loadDailySettings?: (workspaceId: string) => Promise<DailyNoteSettings>;
   readonly signal?: AbortSignal;
   readonly concurrency?: number;
   /** Called when a pass replayed queued changes or found conflicts, so screens can refetch. */
@@ -40,6 +44,8 @@ export interface SyncDeps {
 
 /** What a full sync could not do, for the person to hear about. */
 export interface SyncReport {
+  /** Every eligible workspace finished and its offline files are ready. */
+  readonly complete: boolean;
   /** Names of workspaces whose pass failed. */
   readonly failedWorkspaces: readonly string[];
   readonly failedFiles: number;
@@ -69,6 +75,10 @@ export function downloadable(url: string): boolean {
   }
 }
 
+function checkActive(signal: AbortSignal | undefined): void {
+  if (signal?.aborted === true) throw new DOMException('Sync cancelled', 'AbortError');
+}
+
 /**
  * Resolves with how many files could not be stored this time (each is retried on the next pass)
  * and how many are above the size cap and so stay online-only.
@@ -91,15 +101,16 @@ export async function syncFiles(
       }
   const kept = new Set<string>();
   for (const workspaceId of unsettled)
-    for (const item of await deps.store.listFileItems(workspaceId).catch(() => []))
-      kept.add(item.id);
+    for (const item of await deps.store.listFileItems(workspaceId)) kept.add(item.id);
 
   const index: Record<string, string> = {};
   // Files of items that left the mirror, and versions that were replaced, go.
   for (const [itemId, versionId] of Object.entries(await deps.mirror.fileIndex())) {
+    checkActive(deps.signal);
     if (wanted.get(itemId)?.versionId === versionId || kept.has(itemId)) index[itemId] = versionId;
     else await deps.mirror.fileDelete(itemId, versionId);
   }
+  checkActive(deps.signal);
   await deps.mirror.setFileIndex(index);
 
   const todo = [...wanted].filter(([itemId, file]) => index[itemId] !== file.versionId);
@@ -107,6 +118,7 @@ export async function syncFiles(
   const fetchOne = async ([itemId, file]: (typeof todo)[number]): Promise<void> => {
     try {
       const capability = await deps.capability(itemId, file.versionId);
+      checkActive(deps.signal);
       // A version that changed since the mirror saw it is the next pass's to fetch.
       if (capability.sha256 !== file.sha256) return;
       if (!downloadable(capability.url)) {
@@ -114,6 +126,7 @@ export async function syncFiles(
         return;
       }
       const stored = await deps.mirror.fileDownload(itemId, file.versionId, capability.url);
+      checkActive(deps.signal);
       if (stored === null) return;
       // The bytes on disk must be the bytes Core named, not just as many of them.
       if (
@@ -139,11 +152,14 @@ export async function syncFiles(
     }
   };
   await Promise.all(Array.from({ length: deps.concurrency ?? 2 }, worker));
+  checkActive(deps.signal);
   return { failed, onlineOnly };
 }
 
 export async function runFullSync(deps: SyncDeps): Promise<SyncOutcome> {
+  checkActive(deps.signal);
   const all = await deps.listWorkspaces();
+  checkActive(deps.signal);
   const workspaces = all.filter((workspace) => workspace.lifecycleState === 'active');
   // Drops workspaces the account no longer reaches before any pass tries them.
   await deps.store.replaceWorkspaceList(
@@ -166,8 +182,7 @@ export async function runFullSync(deps: SyncDeps): Promise<SyncOutcome> {
   const settled: string[] = [];
   const unsettled: string[] = [];
   for (const workspace of workspaces) {
-    if (deps.signal?.aborted === true)
-      return { failedWorkspaces, failedFiles: 0, onlineOnlyFiles: 0, unreachable, more: false };
+    checkActive(deps.signal);
     // Closed, not revoked: no pass, so nothing is wiped. The next pass after an unlock picks it up.
     if (closedByPassword(workspace)) continue;
     // One workspace failing (a lost connection, a bad page) must not hold up the others.
@@ -196,6 +211,30 @@ export async function runFullSync(deps: SyncDeps): Promise<SyncOutcome> {
       return null;
     });
     if (result?.status === 'revoked' && result.scope === 'account') return 'revoked';
+    if (
+      (result?.status === 'complete' || result?.status === 'partial') &&
+      workspace.canUseDailyNotes === true &&
+      deps.loadDailySettings
+    ) {
+      checkActive(deps.signal);
+      try {
+        const saved = await readDailySettings(deps.store, workspace.id);
+        // Refresh during an ordinary periodic pass, without a request on every queued edit.
+        if (saved === null || Date.now() - saved.savedAt >= 5 * 60_000) {
+          const settings = await deps.loadDailySettings(workspace.id);
+          checkActive(deps.signal);
+          await saveDailySettings(deps.store, workspace.id, settings);
+        }
+      } catch (error) {
+        checkActive(deps.signal);
+        if (isNixApiError(error)) {
+          if ([401, 403, 404, 423].includes(error.status ?? 0))
+            await saveDailySettings(deps.store, workspace.id, null);
+          if (error.kind === 'network' || error.kind === 'timeout') unreachable = true;
+        }
+        failedWorkspaces.push(workspace.name);
+      }
+    }
     // A workspace the server took away is in neither list: its copy is gone, so its files go too.
     if (result === null || result.status === 'busy') unsettled.push(workspace.id);
     else if (result.status !== 'revoked') settled.push(workspace.id);
@@ -209,12 +248,15 @@ export async function runFullSync(deps: SyncDeps): Promise<SyncOutcome> {
   }
   // Downloaded copies of a closed workspace's files go until it is unlocked: they are bytes of a
   // workspace this session may not read. Queued edits live in the outbox and are not touched.
+  checkActive(deps.signal);
   const { failed: failedFiles, onlineOnly: onlineOnlyFiles } = await syncFiles(
     deps,
     settled,
     unsettled,
   );
-  return { failedWorkspaces, failedFiles, onlineOnlyFiles, unreachable, more };
+  const complete =
+    unsettled.length === 0 && failedWorkspaces.length === 0 && !more && failedFiles === 0;
+  return { complete, failedWorkspaces, failedFiles, onlineOnlyFiles, unreachable, more };
 }
 
 /** One line for the person, or null when the report has nothing to say. */
@@ -267,7 +309,7 @@ export function createSyncScheduler(
         if (document.visibilityState === 'visible') void trigger();
       };
       const online = (): void => {
-        void trigger();
+        void trigger(true);
       };
       document.addEventListener('visibilitychange', visible);
       window.addEventListener('online', online);

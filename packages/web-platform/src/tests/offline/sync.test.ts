@@ -96,6 +96,27 @@ describe('file sync', () => {
     expect(stored).toEqual({ a: 'v1', b: 'v1' });
   });
 
+  it('preserves the file cache when an unsettled workspace cannot be enumerated', async () => {
+    const { deps, mirror, stored } = setup([], { cached: 'v1' });
+    vi.spyOn(deps.store, 'listFileItems').mockRejectedValueOnce(new Error('store unavailable'));
+    await expect(syncFiles(deps, [], ['ws'])).rejects.toThrow('store unavailable');
+    expect(stored).toEqual({ cached: 'v1' });
+    expect(mirror.fileDelete).not.toHaveBeenCalled();
+  });
+
+  it('does not start a download after the syncing account changes', async () => {
+    const { deps, mirror, capability } = setup([fileItem('a', 'v1')], {});
+    const controller = new AbortController();
+    capability.mockImplementationOnce(() => {
+      controller.abort();
+      return Promise.resolve({ url: 'https://files.example/a/v1', byteLength: 3, sha256: 'h' });
+    });
+    await expect(syncFiles({ ...deps, signal: controller.signal }, ['ws'])).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(mirror.fileDownload).not.toHaveBeenCalled();
+  });
+
   it('skips a version that changed under it and removes a short download', async () => {
     const changed = setup([fileItem('a', 'v1')], {});
     changed.capability.mockResolvedValueOnce({
@@ -148,6 +169,30 @@ describe('file sync', () => {
 });
 
 describe('sync scheduler', () => {
+  it('checks again when the network returns during an unfinished pass', async () => {
+    let finish: () => void = () => undefined;
+    const run = vi.fn<() => Promise<boolean>>().mockResolvedValue(false);
+    run.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve(false);
+          };
+        }),
+    );
+    const scheduler = createSyncScheduler(run);
+    const stop = scheduler.start();
+    try {
+      window.dispatchEvent(new Event('online'));
+      finish();
+      await vi.waitFor(() => {
+        expect(run).toHaveBeenCalledTimes(2);
+      });
+    } finally {
+      stop();
+    }
+  });
+
   it('runs one pass at a time', async () => {
     let release: () => void = () => undefined;
     const run = vi.fn(
@@ -219,6 +264,7 @@ describe('full sync report', () => {
       listWorkspaces: () => Promise.resolve(workspaces),
     });
     expect(report).toEqual({
+      complete: false,
       failedWorkspaces: ['Work'],
       failedFiles: 0,
       onlineOnlyFiles: 0,
@@ -249,6 +295,7 @@ describe('full sync report', () => {
         Promise.resolve([{ id: 'Home', name: 'Home', lifecycleState: 'active' }]),
     });
     expect(report).toEqual({
+      complete: false,
       failedWorkspaces: [],
       failedFiles: 0,
       onlineOnlyFiles: 0,
@@ -314,6 +361,7 @@ describe('full sync report', () => {
   it('says nothing when everything synced', () => {
     expect(
       describeSyncProblem({
+        complete: true,
         failedWorkspaces: [],
         failedFiles: 0,
         onlineOnlyFiles: 0,
@@ -323,6 +371,7 @@ describe('full sync report', () => {
     ).toBe(null);
     expect(
       describeSyncProblem({
+        complete: false,
         failedWorkspaces: ['Work'],
         failedFiles: 2,
         onlineOnlyFiles: 0,

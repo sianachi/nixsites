@@ -12,7 +12,7 @@
 // during tests - component tests assert behaviour and roles, never computed
 // styles, so compiling Tailwind for them would only cost time.
 import { createHash } from 'node:crypto';
-import { cp, readFile } from 'node:fs/promises';
+import { cp, readdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,11 +39,12 @@ function hasErrorCode(error: unknown, code: string): boolean {
 }
 
 /** PDF support files stay on this origin and are fetched only when a page needs them. */
+const pdfDirectories = {
+  fonts: fileURLToPath(new URL('./node_modules/pdfjs-dist/standard_fonts/', import.meta.url)),
+  cmaps: fileURLToPath(new URL('./node_modules/pdfjs-dist/cmaps/', import.meta.url)),
+};
+
 function pdfSupportAssets(): Plugin {
-  const sources = {
-    fonts: fileURLToPath(new URL('./node_modules/pdfjs-dist/standard_fonts/', import.meta.url)),
-    cmaps: fileURLToPath(new URL('./node_modules/pdfjs-dist/cmaps/', import.meta.url)),
-  };
   let outputDirectory: string;
   return {
     name: 'nix:pdf-support-assets',
@@ -61,7 +62,7 @@ function pdfSupportAssets(): Plugin {
           next();
           return;
         }
-        const directory = match?.[1] === 'fonts' ? sources.fonts : sources.cmaps;
+        const directory = match?.[1] === 'fonts' ? pdfDirectories.fonts : pdfDirectories.cmaps;
         void readFile(resolve(directory, filename))
           .then((data) => {
             response.setHeader('Content-Type', 'application/octet-stream');
@@ -74,7 +75,7 @@ function pdfSupportAssets(): Plugin {
       });
     },
     async writeBundle() {
-      for (const [name, source] of Object.entries(sources)) {
+      for (const [name, source] of Object.entries(pdfDirectories)) {
         await cp(source, resolve(outputDirectory, 'pdf-assets', name), { recursive: true });
       }
     },
@@ -166,12 +167,16 @@ function excalidrawFontAssets(): Plugin {
 
 /**
  * The scripts and styles the application needs before it can paint: the entry chunk, the chunk it
- * loads the application from, and everything those import statically. Feature chunks are cached on
- * first use.
+ * loads the application from, and everything those import statically. Native installations also
+ * prepare the features that read the workspace mirror.
  */
-export function startupGraph(bundle: Rollup.OutputBundle): {
+export function startupGraph(
+  bundle: Rollup.OutputBundle,
+  getModuleInfo: Rollup.PluginContext['getModuleInfo'],
+): {
   readonly entry: string;
   readonly startup: readonly string[];
+  readonly native: readonly string[];
 } {
   const chunks = Object.values(bundle).filter(
     (output): output is Rollup.OutputChunk => output.type === 'chunk',
@@ -187,6 +192,7 @@ export function startupGraph(bundle: Rollup.OutputBundle): {
     if (!chunk) return;
     for (const css of chunk.viteMetadata?.importedCss ?? []) files.add(css);
     for (const asset of chunk.viteMetadata?.importedAssets ?? []) files.add(asset);
+    for (const reference of chunk.referencedFiles) files.add(reference);
     for (const imported of chunk.imports) visit(imported);
   };
   visit(entry.fileName);
@@ -199,7 +205,50 @@ export function startupGraph(bundle: Rollup.OutputBundle): {
     );
   }
   for (const dynamic of entry.dynamicImports) visit(dynamic);
-  return { entry: `/${entry.fileName}`, startup: [...files].map((file) => `/${file}`) };
+  const startup = new Set(files);
+
+  // Resolve the lazy modules from their importers, since Rollup can put a diagram renderer in
+  // the same chunk as the app. Following that whole chunk would also install every studio.
+  const nativeRoots = [
+    '/packages/sync-sqlite/src/mirror.ts',
+    '/packages/web-views/src/builtin-views.tsx',
+    '/packages/web-views/src/core/create-item-control.tsx',
+    '/packages/web-editor/src/plugins/built-in-file-viewers.ts',
+    '/packages/web-editor/src/editor/markdown-mode-panel.tsx',
+    '/packages/web-collections/src/thumbnails/pdf-first-page.ts',
+  ];
+  const chunksByModule = new Map<string, string>();
+  for (const chunk of chunks) {
+    for (const id of [...chunk.moduleIds, ...Object.keys(chunk.modules)]) {
+      chunksByModule.set(id, chunk.fileName);
+      if (
+        /\/apps\/web\/src\/pages\/(settings|trash|attachments)-page\.tsx$/u.test(id) ||
+        id.endsWith('/packages/web-editor/src/editor/canvas-editor.tsx')
+      )
+        visit(chunk.fileName);
+    }
+  }
+  const reachable = new Set(
+    [...chunksByModule.keys()].filter((id) => nativeRoots.some((root) => id.endsWith(root))),
+  );
+  for (const id of reachable) {
+    const file = chunksByModule.get(id);
+    if (file) visit(file);
+    const info = getModuleInfo(id);
+    if (info) {
+      for (const dependency of info.importedIds) reachable.add(dependency);
+      for (const dependency of info.dynamicallyImportedIds) reachable.add(dependency);
+    }
+  }
+  // Vite's ?worker module contains the worker URL as generated text.
+  for (const file of Object.keys(bundle)) {
+    if (/^assets\/pdf\.worker\.min-[^/]+\.js$/u.test(file)) files.add(file);
+  }
+  return {
+    entry: `/${entry.fileName}`,
+    startup: [...startup].map((file) => `/${file}`),
+    native: [...files].filter((file) => !startup.has(file)).map((file) => `/${file}`),
+  };
 }
 
 function replaceExactlyOnce(source: string, pattern: string | RegExp, replacement: string): string {
@@ -249,7 +298,7 @@ export function parseObjectStorePublicOrigin(value: string): string {
 
 export function contentSecurityPolicy(objectStorePublicOrigin: string): string {
   const origin = parseObjectStorePublicOrigin(objectStorePublicOrigin);
-  return `default-src 'self'; script-src 'self' 'sha256-x6R7oXXV7iZmzJKQHUidIlBlydeS0qsIuGzmbKhi2jE='; style-src 'self' 'unsafe-inline'; img-src 'self' http: https: data: blob:; font-src 'self'; connect-src 'self' ${origin}; media-src 'self' blob: ${origin}; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`;
+  return `default-src 'self'; script-src 'self' 'sha256-x6R7oXXV7iZmzJKQHUidIlBlydeS0qsIuGzmbKhi2jE='; style-src 'self' 'unsafe-inline'; img-src 'self' http: https: data: blob:; font-src 'self'; connect-src 'self' blob: ${origin}; media-src 'self' blob: ${origin}; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`;
 }
 
 const objectStorePublicOrigin = parseObjectStorePublicOrigin(
@@ -333,15 +382,25 @@ export default defineConfig({
           new URL('./public/service-worker.js', import.meta.url),
           'utf8',
         );
+        const { entry, startup, native } = startupGraph(bundle, (id) => this.getModuleInfo(id));
+        const nativeAssets = [...native];
+        for (const [name, directory] of Object.entries(pdfDirectories)) {
+          for (const file of (await readdir(directory)).sort()) {
+            if (/\.(?:bcmap|pfb|ttf)$/u.test(file))
+              nativeAssets.push(`/pdf-assets/${name}/${file}`);
+          }
+        }
         const version = createHash('sha256')
           .update(JSON.stringify(assets))
+          .update(JSON.stringify(nativeAssets))
+          // The offline shell caches index.html with its CSP response header.
+          .update(browserPolicy)
           .update(worker)
           .update(offline)
           .digest('hex')
           .slice(0, 16);
         const offlineCss = assets.find((name) => /^\/assets\/index-.*\.css$/.test(name));
         if (!offlineCss) throw new Error('The offline screen stylesheet is missing.');
-        const { entry, startup } = startupGraph(bundle);
         const baseShellFiles = ['/offline.html', '/nix-icon-192.png', '/nix-icon-512.png'];
         this.emitFile({
           type: 'asset',
@@ -357,6 +416,10 @@ export default defineConfig({
           [
             /const SHELL_ASSETS = \[.*?\];/su,
             `const SHELL_ASSETS = ${JSON.stringify([...new Set([...baseShellFiles, '/index.html', offlineCss, ...startup])])};`,
+          ],
+          [
+            /const NATIVE_ASSETS = \[.*?\];/su,
+            `const NATIVE_ASSETS = ${JSON.stringify(nativeAssets)};`,
           ],
           [
             /const ASSETS = \[.*?\];/su,
