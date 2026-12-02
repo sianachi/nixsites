@@ -28030,7 +28030,8 @@
             "format": "date-time"
           },
           "locked": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           }
         }
       },

@@ -567,13 +567,16 @@ export async function scoreAnswer(
 ): Promise<string[]> {
   if (!checks) return [];
   const failures: string[] = [];
-  for (const pattern of checks.all)
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a scenario file may leave the list out
+  for (const pattern of checks.all ?? [])
     if (!matches(pattern, answer))
       failures.push(`${label}: answer lacks required signal /${pattern}/`);
-  const any = checks.any;
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a scenario file may leave the list out
+  const any = checks.any ?? [];
   if (any.length > 0 && !any.some((pattern) => matches(pattern, answer)))
     failures.push(`${label}: answer lacks every alternative signal`);
-  for (const pattern of checks.absent)
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a scenario file may leave the list out
+  for (const pattern of checks.absent ?? [])
     if (matches(pattern, answer))
       failures.push(`${label}: answer contains forbidden signal /${pattern}/`);
   if (checks.openui)

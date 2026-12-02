@@ -70,7 +70,7 @@ public sealed partial class PetRunStoreTests
         await using var host = CreatePetHost();
         // The capability types are internal to Core, so they are reached by reflection.
         var contract = typeof(NixDispatcher).Assembly.GetType("Nix.Features.PetRuns.IPetRunCapability")!;
-        var routine = NewRun(note, JsonDocument.Parse("{}").RootElement) with { SourceItemIds = [], ScopeRootItemId = note.Value };
+        var routine = NewRun(note, JsonElement.Parse("{}")) with { SourceItemIds = [], ScopeRootItemId = note.Value };
         var args = JsonSerializer.SerializeToElement(new
         {
             operationId = "ListItems",
@@ -117,7 +117,7 @@ public sealed partial class PetRunStoreTests
         }
         await using var host = CreatePetHost();
         var contract = typeof(NixDispatcher).Assembly.GetType("Nix.Features.PetRuns.IPetRunCapability")!;
-        var routine = NewRun(note, JsonDocument.Parse("{}").RootElement) with
+        var routine = NewRun(note, JsonElement.Parse("{}")) with
         {
             SourceItemIds = [],
             ReadOnlySourceItemIds = [folder.Id.Value],
@@ -158,7 +158,7 @@ public sealed partial class PetRunStoreTests
         var (note, _) = await CreateNoteWithPetAsync();
         await using var host = CreatePetHost();
         var contract = typeof(NixDispatcher).Assembly.GetType("Nix.Features.PetRuns.IPetRunCapability")!;
-        var routine = NewRun(note, JsonDocument.Parse("{}").RootElement) with { SourceItemIds = [], ScopeRootItemId = note.Value };
+        var routine = NewRun(note, JsonElement.Parse("{}")) with { SourceItemIds = [], ScopeRootItemId = note.Value };
 
         var (listing, listingIgnored, write) = await host.InScopeAsync(TestTenants.AlphaContext, async provider =>
         {

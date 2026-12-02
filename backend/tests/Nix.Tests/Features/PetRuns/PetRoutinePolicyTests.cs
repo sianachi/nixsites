@@ -104,7 +104,7 @@ public sealed class PetRoutinePolicyTests
     [Fact]
     public async Task A_batch_row_with_keys_that_differ_only_in_case_waits()
     {
-        var row = JsonDocument.Parse($$"""{"parentId":"{{Target.Value}}","keyField":"link","keyValue":"u","itemId":null,"ItemId":"{{Child.Value}}"}""").RootElement;
+        var row = JsonElement.Parse($$"""{"parentId":"{{Target.Value}}","keyField":"link","keyValue":"u","itemId":null,"ItemId":"{{Child.Value}}"}""");
         Assert.False(await AllowsAsync("schedule", Unattended, "nix.action", Action("BatchRecords", new { workspaceId = Workspace.Value }, new { rows = new[] { row } })));
     }
 

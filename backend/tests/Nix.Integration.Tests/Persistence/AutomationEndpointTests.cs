@@ -164,7 +164,7 @@ public sealed class AutomationEndpointTests : IAsyncLifetime
         var admin = await AccessTokenAsync("admin", [AccessTokenScopes.Read, AccessTokenScopes.Write, AccessTokenScopes.Admin]);
         using var scope = await SendAsync(HttpMethod.Post, $"/api/v1/workspaces/{TestTenants.AlphaWorkspace:D}/items", admin, new { type = "note", title = "Leads" });
         Assert.Equal(HttpStatusCode.Created, scope.StatusCode);
-        var scopeId = JsonDocument.Parse(await scope.Content.ReadAsStringAsync(Cancellation)).RootElement.GetProperty("id").GetGuid();
+        var scopeId = JsonElement.Parse(await scope.Content.ReadAsStringAsync(Cancellation)).GetProperty("id").GetGuid();
         object Routine(bool enabled, string brief) => new
         {
             name = "Check the board",
