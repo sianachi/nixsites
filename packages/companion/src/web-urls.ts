@@ -40,7 +40,10 @@ export function knownWebUrls(
       if (key === 'url' && /^https?:\/\//.test(value)) add(value);
       // shortcut: the result carries no field types, so any property value that is a bare address counts, not only url fields.
       else if (inProps && /^https?:\/\/\S+$/.test(value)) add(value);
-    } else if (Array.isArray(value)) value.forEach((entry) => walk(entry, key, inProps));
+    } else if (Array.isArray(value))
+      value.forEach((entry) => {
+        walk(entry, key, inProps);
+      });
     else if (value !== null && typeof value === 'object')
       for (const [k, entry] of Object.entries(value)) walk(entry, k, inProps || k === 'properties');
   };

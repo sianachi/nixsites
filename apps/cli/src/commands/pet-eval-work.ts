@@ -567,13 +567,13 @@ export async function scoreAnswer(
 ): Promise<string[]> {
   if (!checks) return [];
   const failures: string[] = [];
-  for (const pattern of checks.all ?? [])
+  for (const pattern of checks.all)
     if (!matches(pattern, answer))
       failures.push(`${label}: answer lacks required signal /${pattern}/`);
-  const any = checks.any ?? [];
+  const any = checks.any;
   if (any.length > 0 && !any.some((pattern) => matches(pattern, answer)))
     failures.push(`${label}: answer lacks every alternative signal`);
-  for (const pattern of checks.absent ?? [])
+  for (const pattern of checks.absent)
     if (matches(pattern, answer))
       failures.push(`${label}: answer contains forbidden signal /${pattern}/`);
   if (checks.openui)

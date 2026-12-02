@@ -123,7 +123,8 @@ describe('the message composer', () => {
     await waitFor(() => {
       expect(execute).toHaveBeenCalledTimes(2);
     });
-    expect(execute.mock.calls[1]?.[0].body).not.toHaveProperty('discuss');
+    const second = execute.mock.calls[1]?.[0] as { body?: object } | undefined;
+    expect(second?.body).not.toHaveProperty('discuss');
     expect(screen.getByRole('checkbox', { name: 'Discuss' })).toBeChecked();
     execute.mockClear();
   });

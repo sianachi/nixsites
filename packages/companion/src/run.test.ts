@@ -45,7 +45,14 @@ function setup() {
   fake.execute.mockResolvedValue({ id: itemId, title: 'Plan' });
   fake.paginate.mockImplementation(async function* () {
     await Promise.resolve();
-    yield { id: itemId, workspaceId: workspace, type: 'note', isDeleted: true };
+    yield {
+      id: itemId,
+      workspaceId: workspace,
+      type: 'note',
+      title: 'Existing',
+      properties: {},
+      isDeleted: true,
+    };
   });
   return fake;
 }
@@ -1855,7 +1862,7 @@ describe('workspace-scoped companion tools', () => {
       ),
     );
     paginate.mockImplementation(() =>
-      (async function* () {
+      (function* () {
         yield { id: workspace, title: 'Milk', properties: {} };
       })(),
     );
@@ -1873,7 +1880,14 @@ describe('workspace-scoped companion tools', () => {
 
   it('refuses create_entries that fills a unique field and points to keyed upserts', async () => {
     const { ports, query, execute, signal } = setup();
-    const link = { key: 'link', label: 'Link', type: 'url', unique: true };
+    const link = {
+      key: 'link',
+      label: 'Link',
+      type: 'url',
+      options: [],
+      required: false,
+      unique: true,
+    };
     query.mockImplementation((endpoint: { operation: string }) =>
       Promise.resolve(
         endpoint.operation === 'schema.get'

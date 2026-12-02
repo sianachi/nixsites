@@ -63,8 +63,9 @@ function fixture(items: MirrorItem[], entry: Record<string, unknown> = {}, serve
     disable: () =>
       saveDailySettings(
         {
-          setSetting: async (key, value) => {
+          setSetting: (key, value) => {
             settings.set(key, value);
+            return Promise.resolve();
           },
         },
         workspace,

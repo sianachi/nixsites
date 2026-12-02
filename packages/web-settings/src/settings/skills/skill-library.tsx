@@ -66,13 +66,16 @@ export function SkillLibrary({
       return `Added “${made.name}”.`;
     }, 'The skill could not be added.');
 
-  const view = (row: SkillSummary): Promise<void> =>
-    open?.id === row.id
-      ? Promise.resolve(setOpen(null))
-      : run(async () => {
-          setOpen(await client.query(skills.get(row.id, library)));
-          return '';
-        }, 'The skill could not be opened.');
+  const view = (row: SkillSummary): Promise<void> => {
+    if (open?.id === row.id) {
+      setOpen(null);
+      return Promise.resolve();
+    }
+    return run(async () => {
+      setOpen(await client.query(skills.get(row.id, library)));
+      return '';
+    }, 'The skill could not be opened.');
+  };
 
   const remove = (row: SkillSummary): Promise<void> =>
     run(async () => {
@@ -88,9 +91,6 @@ export function SkillLibrary({
       return `Copied “${row.name}” to this workspace. The copy is separate from yours.`;
     }, 'The skill could not be copied. Only someone who manages the workspace can add skills.');
 
-  const pick = (input: React.RefObject<HTMLInputElement | null>) => (): void => {
-    input.current?.click();
-  };
   const onPicked = (event: React.ChangeEvent<HTMLInputElement>): void => {
     const input = event.currentTarget;
     void add(input.files).then(() => {
@@ -174,10 +174,22 @@ export function SkillLibrary({
       {problem === '' ? null : <Text role="alert">{problem}</Text>}
       {notice === '' ? null : <Text role="status">{notice}</Text>}
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" disabled={busy} onClick={pick(files)}>
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => {
+            files.current?.click();
+          }}
+        >
           Add files
         </Button>
-        <Button variant="secondary" disabled={busy} onClick={pick(folder)}>
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => {
+            folder.current?.click();
+          }}
+        >
           Add a folder
         </Button>
       </div>

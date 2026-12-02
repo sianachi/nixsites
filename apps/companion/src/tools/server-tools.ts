@@ -1,9 +1,4 @@
-import {
-  createDirectCollabClient,
-  createNixClient,
-  NixApiError,
-  type NixClient,
-} from '@nix/api-client';
+import { createDirectCollabClient, createNixClient, NixApiError } from '@nix/api-client';
 import {
   createCompanionBodies,
   createServerFiles,

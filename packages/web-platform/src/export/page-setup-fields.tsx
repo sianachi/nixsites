@@ -1,4 +1,4 @@
-import { Checkbox, Field, Input, Select } from '@nix/ui';
+import { Checkbox, Field, Input, Select, Text } from '@nix/ui';
 import type { ReactNode } from 'react';
 
 import { BOOK_PAGE_SIZES, STANDARD_PAGE_SIZES, type PageSetup } from './page-setup';
@@ -207,9 +207,9 @@ export function PageSetupFields({
         </>
       ) : null}
       {error === null ? null : (
-        <p role="alert" className="text-sm text-muted">
+        <Text as="p" variant="note" tone="muted" role="alert">
           {error}
-        </p>
+        </Text>
       )}
     </fieldset>
   );

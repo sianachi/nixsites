@@ -118,7 +118,10 @@ async function bodyCounts(
     return {
       chars: read.markdown.length,
       listLines: lines.filter((line) => /^\s*([-*+]|\d+[.)])\s+/.test(line)).length,
-      taskLines: { total: tasks.length, done: tasks.filter((line) => !/\[ \]/.test(line)).length },
+      taskLines: {
+        total: tasks.length,
+        done: tasks.filter((line) => !line.includes('[ ]')).length,
+      },
     };
   } catch {
     return undefined;

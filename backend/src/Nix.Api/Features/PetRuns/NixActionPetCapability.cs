@@ -283,8 +283,10 @@ internal sealed partial class NixActionPetCapability(
             {
                 var operation = args.ValueKind == JsonValueKind.Object && args.TryGetProperty("operationId", out var id) && id.ValueKind == JsonValueKind.String
                     && PetCapabilities.Find(id.GetString()!) is not null ? id.GetString()! : "unknown";
-                LogRefused(log, exception.Message, operation, Keys(args, "path"), Keys(args, "query"), Keys(args, "body"));
-                LogRefusedArgs(log, args.GetRawText().Length > 1_500 ? args.GetRawText()[..1_500] : args.GetRawText());
+                var (path, query, body) = (Keys(args, "path"), Keys(args, "query"), Keys(args, "body"));
+                var raw = args.GetRawText();
+                LogRefused(log, exception.Message, operation, path, query, body);
+                LogRefusedArgs(log, raw.Length > 1_500 ? raw[..1_500] : raw);
             }
             return Result.Failure<PetRunEffect>(exception.Error);
         }

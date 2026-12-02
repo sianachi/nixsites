@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/explicit-module-boundary-types -- Node runs this script directly without TypeScript syntax, so return types cannot be written */
 // Two fixtures for the category 4 additions (batch 5): work-trip and work-studio. Registered in build-fixtures.mjs.
 // The helpers repeat the small ones of build-fixtures.mjs, which does not export them.
 

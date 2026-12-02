@@ -236,7 +236,7 @@ export type PetToolDecision = 'approve' | 'decline' | 'preview';
 export function webGate(
   tools: readonly PetToolCall[] | null | undefined,
   userTexts: readonly string[] | undefined,
-) {
+): ReturnType<typeof webGateContext> {
   return webGateContext(tools ?? [], userTexts ?? [], (raw) => {
     try {
       const args = JSON.parse(raw) as { operation?: string; query?: unknown };

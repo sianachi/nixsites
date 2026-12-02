@@ -555,7 +555,7 @@ describe('pet tools run', () => {
     const failure = await executePetToolRun(session, WORKSPACE, PET, TOOL, 'approve', {
       arguments: argumentsText,
     }).catch((error: unknown) => error);
-    expect(String((failure as Error)?.message ?? '')).not.toContain('read locked content');
+    expect(failure instanceof Error ? failure.message : '').not.toContain('read locked content');
   });
 
   it('does not hold an owner-click write after a locked read', async () => {
@@ -578,7 +578,7 @@ describe('pet tools run', () => {
       arguments: argumentsText,
       ownerClick: true,
     }).catch((error: unknown) => error);
-    expect(String((failure as Error)?.message ?? '')).not.toContain('read locked content');
+    expect(failure instanceof Error ? failure.message : '').not.toContain('read locked content');
   });
 
   it('dry run prints the preview and performs no runtime write', async () => {

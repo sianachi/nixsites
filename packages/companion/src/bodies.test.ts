@@ -117,7 +117,7 @@ describe('companion note bodies', () => {
     const note = noteFrom({ type: 'doc', content: [{ type: 'paragraph' }] });
     const result = (await note.bodies.append(
       itemId,
-      'Some <u>secret</u> here',
+      'Some <kbd>secret</kbd> here',
       new AbortController().signal,
     )) as { markdownChanges: { rawSyntax?: Record<string, number> }; rawSyntaxNote?: string };
     expect(result.markdownChanges.rawSyntax).toEqual({ 'html-tag': 2 });

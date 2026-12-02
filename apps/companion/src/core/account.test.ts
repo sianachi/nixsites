@@ -317,7 +317,9 @@ describe('conversation protocol', () => {
   it('keeps 128 conversations in memory and drops the oldest one outside a turn', () => {
     const h = harness();
     for (let i = 0; i < 128; i++) h.account.load(`k${String(i)}`);
-    h.account.conversations.get('k0')!.state = 'thinking';
+    const oldest = h.account.conversations.get('k0');
+    if (!oldest) throw new Error('The oldest conversation was not loaded');
+    oldest.state = 'thinking';
     h.account.load('one-more');
     expect(h.account.conversations.size).toBe(128);
     expect(h.account.conversations.has('k0')).toBe(true);

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { readConfig } from '../core/config.ts';
 import { jsonResponse, startServer, type FakeServer } from '../testing/testing.ts';

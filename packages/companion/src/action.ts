@@ -82,11 +82,9 @@ function withoutEventUnattended(
     ...body,
     actions: body.actions.map((action: unknown) => {
       if ((action as { type?: unknown } | null)?.type !== 'start_pet_run') return action;
-      const {
-        autoWrites: _writes,
-        webDomains: _domains,
-        ...rest
-      } = action as Record<string, unknown>;
+      const rest = { ...(action as Record<string, unknown>) };
+      delete rest.autoWrites;
+      delete rest.webDomains;
       return rest;
     }),
   };
@@ -258,20 +256,25 @@ function batchRowLines(run: ActionRun): string[] {
   const rows = (run.call.body as { rows?: unknown } | undefined)?.rows;
   if (!Array.isArray(rows)) return [];
   return rows.slice(0, 100).map((row: unknown, index) => {
-    const { itemId, keyValue, properties, title, type } = (row ?? {}) as Record<string, unknown>;
-    const id = String(itemId ?? keyValue ?? 'new record');
+    const { itemId, keyValue, properties, title, type } = (row ?? {}) as {
+      itemId?: string;
+      keyValue?: string;
+      properties?: unknown;
+      title?: string;
+      type?: string;
+    };
+    const id = itemId ?? keyValue ?? 'new record';
     const name = run.titles?.[id];
     const values = [
-      ...(title === undefined ? [] : [`title ${String(title)}`]),
-      ...(type === undefined ? [] : [`type ${String(type)}`]),
+      ...(title === undefined ? [] : [`title ${title}`]),
+      ...(type === undefined ? [] : [`type ${type}`]),
       ...Object.entries((properties ?? {}) as Record<string, unknown>).map(
         ([key, value]) => `${key} ${String(value)}`,
       ),
     ].join(', ');
-    return shown(`${index + 1}. ${name === undefined ? '' : `“${name}” `}${id}: ${values}`).slice(
-      1,
-      -1,
-    );
+    return shown(
+      `${String(index + 1)}. ${name === undefined ? '' : `“${name}” `}${id}: ${values}`,
+    ).slice(1, -1);
   });
 }
 

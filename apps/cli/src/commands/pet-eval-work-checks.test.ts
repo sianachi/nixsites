@@ -262,7 +262,7 @@ describe('checks that find their target by title', () => {
     // the entry itself has no children, so the check falls back to it and finds none; the container wins when named
     const out = await runChecks(
       [{ ...check, underTitle: '(?i)posts', newOnly: true, exactly: true }],
-      env('', { tree: t, snapshot: new Map([['dec1', entry()]]) } as never),
+      env('', { tree: t, snapshot: new Map([['dec1', entry()]]) }),
     );
     expect(out.failures).toEqual([]);
   });
@@ -284,7 +284,7 @@ describe('checks that find their target by title', () => {
           count: 1,
         },
       ],
-      env('', { tree: t } as never),
+      env('', { tree: t }),
     );
     expect(out.failures).toEqual([]);
   });
@@ -295,7 +295,9 @@ describe('checks that find their target by title', () => {
       ['list', 'Reading list', ['note']],
       ['note', 'Finished books', []],
     ]);
-    const bodies = { read: async () => ({ markdown: '| Book | Rating |\n|---|---|\n| A | 5 |' }) };
+    const bodies = {
+      read: () => Promise.resolve({ markdown: '| Book | Rating |\n|---|---|\n| A | 5 |' }),
+    };
     const out = await runChecks(
       [{ kind: 'noteTable', parentTitle: '^Reading$', rows: 1, columns: ['Rating'] }],
       env('', { tree: t, snapshot: new Map(), ports: { bodies } } as never),
@@ -311,7 +313,7 @@ describe('checks that find their target by title', () => {
       writeFileSync(log, '2000 /venues/\n');
       const out = await runChecks(
         [{ kind: 'webSource', url: '/venues/' }],
-        env('ok', { toolsUnknown: true, startedAt: 1000 } as never),
+        env('ok', { toolsUnknown: true, startedAt: 1000 }),
       );
       expect(out.failures).toEqual([]);
     } finally {

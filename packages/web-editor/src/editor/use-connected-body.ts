@@ -2,10 +2,10 @@ import { useReducer } from 'react';
 import { useOfflineState } from '@nix/web-platform/offline/offline-state';
 import type { SyncState } from './collab-sync';
 
-type BodyState = {
+interface BodyState {
   connection: SyncState;
   copy: 'missing' | 'cached' | 'current';
-};
+}
 
 function reduceBody(state: BodyState, event: SyncState | 'local-copy' | 'initial-sync'): BodyState {
   if (event === 'local-copy')
@@ -18,8 +18,16 @@ function reduceBody(state: BodyState, event: SyncState | 'local-copy' | 'initial
   return state.connection === event && state.copy === copy ? state : { connection: event, copy };
 }
 
+interface ConnectedBody {
+  report: (event: SyncState | 'local-copy' | 'initial-sync') => void;
+  syncState: SyncState;
+  showBody: boolean;
+  readOnly: boolean;
+  notice: string | null;
+}
+
 /** Canvas and sheet bodies can cache a confirmed copy, but have no durable offline draft journal. */
-export function useConnectedBody(noun: 'canvas' | 'sheet') {
+export function useConnectedBody(noun: 'canvas' | 'sheet'): ConnectedBody {
   const [state, report] = useReducer(reduceBody, { connection: 'connecting', copy: 'missing' });
   const { networkDown, bootOffline } = useOfflineState();
   const disconnected =

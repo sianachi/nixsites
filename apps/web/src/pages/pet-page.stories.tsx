@@ -68,7 +68,8 @@ export const NewGroupChatPhone = {
     const canvas = within(canvasElement);
     await canvas.findByRole('checkbox', { name: 'Pip' });
     canvas.getByRole('checkbox', { name: 'Moss' });
-    canvas.getByRole('textbox', { name: 'First message' });
+    canvas.getByRole('textbox', { name: 'Chat name' });
+    canvas.getByRole('button', { name: 'Start group chat' });
   },
 };
 

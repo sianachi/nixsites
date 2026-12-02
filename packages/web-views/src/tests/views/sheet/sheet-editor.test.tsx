@@ -6,7 +6,9 @@ import { expect, it, vi } from 'vitest';
 import { SheetEditor } from '../../../sheet/sheet-editor';
 
 const { start, token } = vi.hoisted(() => ({
-  start: vi.fn((_options: CollabSyncOptions) => ({ destroy: vi.fn() })),
+  start: vi.fn<(options: CollabSyncOptions) => { destroy: () => void }>(() => ({
+    destroy: vi.fn(),
+  })),
   token: vi.fn(() => Promise.resolve('token')),
 }));
 vi.mock('@nix/web-editor/editor/collab-sync', () => ({ startCollabSync: start }));
@@ -19,8 +21,8 @@ it('opens a cached sheet read-only offline and permits edits after the server do
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      observe() {}
-      disconnect() {}
+      observe = vi.fn();
+      disconnect = vi.fn();
     },
   );
   render(
@@ -30,7 +32,9 @@ it('opens a cached sheet read-only offline and permits edits after the server do
   );
   const sync = start.mock.lastCall?.[0];
   if (!sync) throw new Error('The sheet did not start collaboration.');
-  act(() => sync.onState('offline'));
+  act(() => {
+    sync.onState('offline');
+  });
   expect(screen.getByText('Reconnect to open this sheet.')).toBeVisible();
   expect(screen.queryByRole('grid')).toBeNull();
 
@@ -44,7 +48,9 @@ it('opens a cached sheet read-only offline and permits edits after the server do
   fireEvent.keyDown(screen.getByRole('grid'), { key: 'Delete' });
   expect(readCells(sync.doc).get('A1')).toBe('Original');
 
-  act(() => sync.onState('live'));
+  act(() => {
+    sync.onState('live');
+  });
   expect(screen.getByRole('textbox', { name: 'Formula' })).toHaveAttribute('readonly');
   act(() => sync.onInitialSync?.());
   expect(screen.getByRole('textbox', { name: 'Formula' })).not.toHaveAttribute('readonly');

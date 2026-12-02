@@ -1263,15 +1263,15 @@ it('fills the routine form from a meeting preset and keeps it editable', async (
   expect(work.getByRole('combobox', { name: 'Run' })).toHaveValue('date_arrives');
   expect(work.getByRole('textbox', { name: 'Date property' })).toHaveValue('start');
   expect(work.getByRole('spinbutton', { name: 'Minutes before' })).toHaveValue(30);
-  expect(
-    (dialog.getByRole('textbox', { name: 'Message Owl' }) as HTMLTextAreaElement).value,
-  ).toContain('open questions');
+  expect(dialog.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message Owl' }).value).toContain(
+    'open questions',
+  );
   await user.click(work.getByRole('button', { name: 'Check what is missing before a due date' }));
   expect(work.getByRole('textbox', { name: 'Date property' })).toHaveValue('due_date');
   expect(work.getByRole('spinbutton', { name: 'Minutes before' })).toHaveValue(1440);
-  expect(
-    (dialog.getByRole('textbox', { name: 'Message Owl' }) as HTMLTextAreaElement).value,
-  ).toContain('still missing');
+  expect(dialog.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message Owl' }).value).toContain(
+    'still missing',
+  );
 
   await user.click(work.getByRole('button', { name: 'Save routine' }));
   expect(await work.findByText('Saved routine “Due date check”.')).toBeVisible();
@@ -1279,6 +1279,6 @@ it('fills the routine form from a meeting preset and keeps it editable', async (
     trigger: { type: 'date_arrives', key: 'due_date', offsetMinutes: -1440 },
   });
   expect(calls[0]?.body).toMatchObject({
-    actions: [{ brief: expect.stringContaining('still missing') }, { type: 'notify' }],
+    actions: [{ brief: expect.stringContaining('still missing') as string }, { type: 'notify' }],
   });
 }, 30_000);

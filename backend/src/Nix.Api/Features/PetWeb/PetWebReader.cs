@@ -98,7 +98,10 @@ public sealed partial class PetWebReader : IDisposable
         }
 
         var (final, html) = await FetchAsync(start, hostAllowed, cancellationToken).ConfigureAwait(false);
-        _log.LogInformation("Pet web read {Url}", final.GetLeftPart(UriPartial.Path));
+        if (_log.IsEnabled(LogLevel.Information))
+        {
+            _log.LogInformation("Pet web read {Url}", final.GetLeftPart(UriPartial.Path));
+        }
         string? title;
         List<PetWebLink> links;
         string text;
@@ -127,7 +130,10 @@ public sealed partial class PetWebReader : IDisposable
         }
 
         var (_, html) = await FetchAsync(new Uri(_searchUrl, "?q=" + Uri.EscapeDataString(query)), null, cancellationToken).ConfigureAwait(false);
-        _log.LogInformation("Pet web search ({Length} characters)", query.Length);
+        if (_log.IsEnabled(LogLevel.Information))
+        {
+            _log.LogInformation("Pet web search ({Length} characters)", query.Length);
+        }
         var hits = new List<PetWebHit>();
         try
         {

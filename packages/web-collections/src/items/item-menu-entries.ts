@@ -54,7 +54,14 @@ export function treeChildrenEntry(tree: WorkspaceTree, item: TreeItem): MenuActi
         key: 'item-visibility',
         message: refusal ?? `${title}: children ${hide ? 'hidden from' : 'shown in'} tree.`,
         ...(refusal === null && undo
-          ? { action: { label: 'Undo', onAction: () => apply(!hide, false) } }
+          ? {
+              action: {
+                label: 'Undo',
+                onAction: () => {
+                  apply(!hide, false);
+                },
+              },
+            }
           : {}),
       });
     });

@@ -94,7 +94,7 @@ describe('offline journal recovery without reopening its editor', () => {
     Y.applyUpdate(copy, mirrored);
     if (!recovered) throw new Error('Recovery did not queue the missing edit');
     Y.applyUpdate(copy, recovered);
-    expect(copy.getText('note').toString().endsWith('tail')).toBe(true);
+    expect(copy.getText('note').toJSON().endsWith('tail')).toBe(true);
   });
 
   it.each(['create', 'daily-note'])(

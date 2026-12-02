@@ -17,8 +17,8 @@ describe('fitNestedItems', () => {
     expect(out.items[0]?.children?.[0]?.properties).toBeDefined();
   });
   it('drops values, then the deepest level, to fit', () => {
-    const leaves = Array.from({ length: 20 }, (_, i) => row(`leaf-${i}`));
-    const mids = Array.from({ length: 20 }, (_, i) => row(`mid-${i}`, leaves));
+    const leaves = Array.from({ length: 20 }, (_, i) => row(`leaf-${String(i)}`));
+    const mids = Array.from({ length: 20 }, (_, i) => row(`mid-${String(i)}`, leaves));
     const out = fitNestedItems([row('top', mids)], false);
     expect(JSON.stringify(out).length).toBeLessThanOrEqual(15_000);
     expect(out.truncated).toBe(true);

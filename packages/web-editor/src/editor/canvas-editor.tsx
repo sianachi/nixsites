@@ -103,7 +103,9 @@ function CanvasEditorSession({
         }
         report(state);
       },
-      onLocalCopy: () => report('local-copy'),
+      onLocalCopy: () => {
+        report('local-copy');
+      },
       onInitialSync: () => {
         report('initial-sync');
         const ids = binding

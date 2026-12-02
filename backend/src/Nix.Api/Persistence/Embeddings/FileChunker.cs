@@ -1,9 +1,9 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
-using Npgsql;
 using Nix.Persistence.Sql;
 using Nix.Workers.Import;
 using Nix.Workers.Transfer;
+using Npgsql;
 
 namespace Nix.Persistence.Embeddings;
 
@@ -151,7 +151,8 @@ public sealed class FileChunker(
 #pragma warning disable CA1031 // Justification: one bad file must not stop indexing for everyone; it is marked done with no passages.
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            FileChunkerLog.Skipped(_logger, file.ItemId, exception.GetType().Name);
+            var kind = exception.GetType().Name;
+            FileChunkerLog.Skipped(_logger, file.ItemId, kind);
             return [];
         }
 #pragma warning restore CA1031
