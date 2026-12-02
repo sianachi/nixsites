@@ -7380,7 +7380,8 @@ export interface components {
       parentId: null | string;
       /** Format: date-time */
       updatedAt: string;
-      locked?: boolean;
+      /** @default false */
+      locked: boolean;
     };
     SearchResponse: {
       query: string;
