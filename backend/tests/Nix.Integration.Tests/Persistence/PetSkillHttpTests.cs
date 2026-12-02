@@ -250,7 +250,7 @@ public sealed class PetSkillHttpTests : IAsyncLifetime
         var personal = await CreateSkillAsync(owner, "/api/v1/me/skills", Md("portable", "Original text."));
         using var copied = await SendAsync(HttpMethod.Post, $"/api/v1/workspaces/{WorkspaceA:D}/skills/copy", owner, new { personalSkillId = personal });
         Assert.Equal(HttpStatusCode.OK, copied.StatusCode);
-        var copy = JsonDocument.Parse(await copied.Content.ReadAsStringAsync(Cancellation)).RootElement.GetProperty("id").GetGuid();
+        var copy = JsonElement.Parse(await copied.Content.ReadAsStringAsync(Cancellation)).GetProperty("id").GetGuid();
         Assert.NotEqual(personal, copy);
         var chat = await CreateNoteAsync(owner, "Chat");
         using (var enable = await SendAsync(HttpMethod.Put, $"/api/v1/items/{chat}/skills", owner, new { skillIds = new[] { copy, personal } }))

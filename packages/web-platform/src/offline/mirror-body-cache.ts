@@ -41,7 +41,8 @@ export function createMirrorBodyCache(
         fallback.read(scope).catch(() => null),
       ]);
       if (body === null) return browser;
-      if (body.item.locked || !body.item.canPersistBody) return null;
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-boolean-literal-compare -- a copy saved before the field existed lacks it and may persist
+      if (body.item.locked || body.item.canPersistBody === false) return null;
       const local =
         (body.docId === null || body.docId === browser?.docId) &&
         (body.schemaVersion === null || body.schemaVersion === browser?.schemaVersion)

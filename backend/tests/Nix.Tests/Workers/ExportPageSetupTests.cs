@@ -434,7 +434,7 @@ public sealed class ExportPageSetupTests
             Type = "note",
             Title = "Plain",
             Properties = new System.Text.Json.Nodes.JsonObject([.. properties.Select(property => KeyValuePair.Create<string, System.Text.Json.Nodes.JsonNode?>(property.Key, property.Value))]),
-            Render = JsonDocument.Parse("{\"format\":\"nix-render\",\"version\":1,\"blocks\":[{\"kind\":\"paragraph\",\"runs\":[{\"text\":\"Body\"}]}]}").RootElement,
+            Render = JsonElement.Parse("{\"format\":\"nix-render\",\"version\":1,\"blocks\":[{\"kind\":\"paragraph\",\"runs\":[{\"text\":\"Body\"}]}]}"),
         };
         var titleOnly = await Projection.ProjectAsync(Note(("title", "Plain")), 1 << 20, null, true, TestContext.Current.CancellationToken);
         Assert.DoesNotContain(titleOnly.Blocks, block => block.Kind == "heading");
@@ -467,7 +467,7 @@ public sealed class ExportPageSetupTests
         using var docx = new MemoryStream();
         await ExportWriters.WriteAsync("docx", One(record), docx, Limits, new ExportOptions(), TestContext.Current.CancellationToken);
         var xml = Part(docx.ToArray(), "word/document.xml");
-        Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(xml, "<w:jc w:val=\"center\"|<w:jc w:val=\"right\"").Count);
+        Assert.Equal(6, System.Text.RegularExpressions.Regex.Count(xml, "<w:jc w:val=\"center\"|<w:jc w:val=\"right\""));
 
         using var pdf = PdfDocument.Open(await PdfAsync(new ExportOptions(), record));
         var words = pdf.GetPage(1).GetWords().ToList();
