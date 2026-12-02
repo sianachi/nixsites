@@ -1,4 +1,10 @@
-import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFWorker, RenderTask } from 'pdfjs-dist';
+import type {
+  PDFDocumentLoadingTask,
+  PDFDocumentProxy,
+  PDFPageProxy,
+  PDFWorker,
+  RenderTask,
+} from 'pdfjs-dist';
 
 /**
  * A PDF's first page as a JPEG, drawn in this tab.
@@ -106,12 +112,27 @@ export async function renderPdfFirstPage(
   bytes: ArrayBuffer | Blob,
   options: RenderPdfFirstPageOptions,
 ): Promise<Blob> {
+  return (await renderPdfPage(bytes, { ...options, pageNumber: 1 })).image;
+}
+
+async function pageText(page: PDFPageProxy): Promise<string> {
+  return (await page.getTextContent()).items
+    .map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : ''))
+    .join('')
+    .trim();
+}
+
+/** Render just the requested page. The viewer also requests its text for screen readers. */
+export async function renderPdfPage(
+  bytes: ArrayBuffer | Blob,
+  options: RenderPdfFirstPageOptions & { pageNumber: number; includeText?: boolean },
+): Promise<{ image: Blob; pages: number; text: string }> {
   if (!Number.isFinite(options.maxSide) || options.maxSide < 1) {
     throw new RangeError('maxSide must be a positive number of pixels.');
   }
   const maxSide = Math.min(Math.floor(options.maxSide), PDF_THUMBNAIL_MAX_SIDE_LIMIT);
   return withPdf(bytes, options.signal, async (pdf, stop) => {
-    const page = await pdf.getPage(1);
+    const page = await pdf.getPage(options.pageNumber);
     stop.throwIfAborted();
     const natural = page.getViewport({ scale: 1 });
     const longer = Math.max(natural.width, natural.height);
@@ -144,7 +165,8 @@ export async function renderPdfFirstPage(
 
     const blob = await surface.encode();
     if (blob === null) throw new PdfThumbnailError('failed');
-    return blob;
+    const text = options.includeText === true ? await pageText(page).catch(() => '') : '';
+    return { image: blob, pages: pdf.numPages, text };
   });
 }
 
@@ -160,12 +182,9 @@ export async function extractPdfText(
     for (let number = 1; number <= pages && text.length < options.maxChars; number++) {
       const page = await pdf.getPage(number);
       stop.throwIfAborted();
-      const content = await page.getTextContent();
+      const line = await pageText(page);
       stop.throwIfAborted();
-      const line = content.items
-        .map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : ''))
-        .join('');
-      text += `${text ? '\n\n' : ''}${line.trim()}`;
+      text += `${text ? '\n\n' : ''}${line}`;
     }
     return {
       text: text.slice(0, options.maxChars),
@@ -199,6 +218,7 @@ async function withPdf<T>(
   }, PDF_THUMBNAIL_TIMEOUT_MS);
 
   let worker: PDFWorker | undefined;
+  let port: Worker | undefined;
   let task: PDFDocumentLoadingTask | undefined;
 
   const abandoned = new Promise<never>((_, reject) => {
@@ -223,9 +243,10 @@ async function withPdf<T>(
 
     // A worker of our own per file, destroyed with it: nothing one file did in a worker survives
     // to the next.
+    port = createWorker();
     worker = new pdfjs.PDFWorker({
       // The published types give `port` as null-only; the implementation takes a Worker.
-      port: createWorker() as unknown as null,
+      port: port as unknown as null,
     });
     task = pdfjs.getDocument({
       data,
@@ -278,5 +299,7 @@ async function withPdf<T>(
     stop.abort(abortError());
     void task?.destroy().catch(() => undefined);
     worker?.destroy();
+    // pdf.js owns its wrapper, but leaves a caller-supplied Worker running.
+    port?.terminate();
   }
 }

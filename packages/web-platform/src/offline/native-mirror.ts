@@ -9,9 +9,11 @@ import {
   type NixStorePost,
 } from '@nix/sync-sqlite/webkit-driver';
 import type { SqliteMirrorStore } from '@nix/sync-sqlite';
+import { clearOfflineFileUrls } from '@nix/web-foundation/lib/offline-file-url';
 import { z } from 'zod';
 
 import { inNativeShell } from '../pwa/install-nix';
+import { WORKSPACES_SETTING } from './workspace-closed';
 
 /**
  * The iOS shell's offline mirror for this server: which account it holds, whether it may be read,
@@ -69,12 +71,12 @@ export class NativeMirror {
     this.admitted = !this.locked();
   }
 
-  /** The open mirror, or null while admission is closed. */
   /** The principal the open mirror belongs to, or null. */
   principalId(): string | null {
     return this.account?.principalId ?? null;
   }
 
+  /** The open mirror, or null while admission is closed. */
   current(): SqliteMirrorStore | null {
     return this.admitted ? this.store : null;
   }
@@ -110,8 +112,10 @@ export class NativeMirror {
       this.account.principalId === account.principalId
     )
       return this.store;
-    await this.store?.close();
+    const previous = this.store;
     this.store = null;
+    clearOfflineFileUrls();
+    await previous?.close();
     const scope = { serverOrigin: this.deps.origin, ...account };
     // The browser and the home-screen app never get here, so the store loads only in the shell.
     const { openSqliteMirror } = await import('@nix/sync-sqlite/mirror');
@@ -143,18 +147,28 @@ export class NativeMirror {
 
   /** Reopens the mirror last used on this device, for a launch with no network. Never a locked one. */
   async openStored(): Promise<SqliteMirrorStore | null> {
-    try {
-      const pointer = this.locked() ? null : this.pointer();
-      return pointer === null ? null : await this.open(pointer);
-    } catch {
-      return null;
-    }
+    return this.serial(async () => {
+      try {
+        if (!this.admitted || this.locked()) return null;
+        const pointer = this.pointer();
+        return pointer === null ? null : await this.openNow(pointer);
+      } catch {
+        return null;
+      }
+    });
   }
 
   async session(): Promise<StoredSession | null> {
     const store = this.current();
     if (store === null) return null;
     try {
+      // The profile is saved before the first sync pass. Until a workspace list exists, the
+      // local copy cannot distinguish a new account from an interrupted first download.
+      if (
+        (await store.getSetting(WORKSPACES_SETTING)) === null &&
+        (await store.readWorkspaceList()).length === 0
+      )
+        return null;
       const raw = await store.getSetting(SESSION_KEY);
       const parsed = raw === null ? null : sessionSchema.safeParse(JSON.parse(raw));
       return parsed?.success === true ? parsed.data : null;
@@ -174,6 +188,7 @@ export class NativeMirror {
   wipe(): Promise<boolean> {
     // Closed before queueing, so a read in flight behind another operation is already refused.
     this.admitted = false;
+    clearOfflineFileUrls();
     this.wipeOwed = true;
     return this.serial(() => this.wipeNow());
   }
@@ -186,6 +201,7 @@ export class NativeMirror {
    */
   expire(): Promise<'kept' | 'wiped' | 'failed'> {
     this.admitted = false;
+    clearOfflineFileUrls();
     return this.serial(async () => {
       try {
         const account = this.store === null ? this.pointer() : null;

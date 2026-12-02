@@ -75,7 +75,7 @@ import { setMentionContext, UnlinkedMentions } from './unlinked-mentions';
 import { MoveBlock } from './move-block';
 import { useKeyboardModeStore } from './keyboard-mode-store';
 import { useLayoutKind } from '@nix/web-foundation/layout/viewport';
-import { documentScope } from '@nix/web-foundation/lib/body-cache';
+import { currentPendingBodySink, documentScope } from '@nix/web-foundation/lib/body-cache';
 import { FRAGMENT_NAME, startCollabSync, type CollabSync, type SyncState } from './collab-sync';
 import { PresenceList } from './presence-list';
 import { remoteCursor } from './remote-cursor';
@@ -521,7 +521,9 @@ export function NoteEditor({
   const suggestAs = me.status === 'loading' ? '' : (me.principal?.id ?? subject ?? '');
   const [draftState, setDraftState] = useState<DraftState | undefined>();
   const [syncState, setSyncState] = useState<SyncState>('connecting');
-  const [readOnly, setReadOnly] = useState(false);
+  const [serverReadOnly, setReadOnly] = useState(false);
+  const [waitingForBody, setWaitingForBody] = useState(false);
+  const readOnly = serverReadOnly || waitingForBody;
   // Markdown editing (requirement 8): `confirming` holds the snapshot while the losses dialog is
   // up; `open` holds it while the textarea is. Taken once, when the person asks, so the dialog and
   // the text agree. Never persisted: a mode is a way of looking at this session's note.
@@ -1086,6 +1088,7 @@ export function NoteEditor({
       awareness,
       fragmentName: FRAGMENT_NAME,
       getAccessToken,
+      onMissingBody: () => setWaitingForBody(true),
       onState: (state) => {
         if (state === 'readonly') setReadOnly(true);
         else if (state === 'live') setReadOnly(false);
@@ -1099,6 +1102,7 @@ export function NoteEditor({
       },
       onInitialSync: () => {
         setSynced(true);
+        setWaitingForBody(false);
       },
       onNotice: (notice) => {
         setNoticeCode(notice.code);
@@ -1491,9 +1495,11 @@ export function NoteEditor({
                     : WRITING_MODES[writingMode].measure
                 }`}
               >
-                {bodyUnavailable ? (
+                {bodyUnavailable || waitingForBody ? (
                   <Text variant="note" tone="muted" role="status">
-                    Nix can no longer show this note. Restore access and reopen it to continue.
+                    {bodyUnavailable
+                      ? 'Nix can no longer show this note. Restore access and reopen it to continue.'
+                      : 'Connect to download this note before editing it.'}
                   </Text>
                 ) : (
                   <MermaidCaptureContext.Provider value={captureDiagram}>
@@ -1696,6 +1702,14 @@ export function NoteEditor({
             noun="note"
             state={syncState}
             draftState={draftState}
+            canEditOffline={
+              cacheBody &&
+              documentPath === undefined &&
+              subject !== undefined &&
+              workspaceId !== undefined &&
+              currentPendingBodySink() !== undefined &&
+              typeof indexedDB !== 'undefined'
+            }
             stale={stale}
             refusal={refusal}
             paused={addressRequest !== null || itemRequest !== null}

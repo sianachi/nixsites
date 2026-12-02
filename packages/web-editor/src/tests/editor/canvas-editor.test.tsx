@@ -56,6 +56,19 @@ function currentCanvasProps(): NixCanvasProps {
   return canvasHarness.props;
 }
 
+function activeSync(): CollabSyncOptions {
+  const sync = canvasHarness.syncStarted.mock.lastCall?.[0];
+  if (!sync) throw new Error('Collaboration did not start.');
+  return sync;
+}
+
+function receiveCurrentBody(): void {
+  act(() => {
+    activeSync().onState('live');
+    activeSync().onInitialSync?.();
+  });
+}
+
 function element(id: string): CanvasElement {
   return { id, type: 'rectangle', version: 1, versionNonce: 1, index: 'a0' };
 }
@@ -64,6 +77,35 @@ describe('canvas document identity', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     canvasHarness.props = null;
+  });
+
+  it('requires a connection to open an uncached canvas and keeps a cached canvas read-only', async () => {
+    render(
+      <MemoryRouter>
+        <CanvasEditor itemId="canvas" />
+      </MemoryRouter>,
+    );
+    const sync = activeSync();
+    act(() => sync.onState('offline'));
+    expect(screen.getByText('Reconnect to open this canvas.')).toBeVisible();
+    expect(screen.queryByTestId('canvas-elements')).toBeNull();
+
+    act(() => {
+      sync.doc.getMap<CanvasElement>('elements').set('stored', element('stored'));
+      sync.onLocalCopy?.();
+    });
+    expect(await screen.findByTestId('canvas-elements')).toHaveTextContent('stored');
+    expect(screen.getByText('Reconnect to edit this canvas.')).toBeVisible();
+    expect(currentCanvasProps().readOnly).toBe(true);
+    act(() => currentCanvasProps().onChange([element('lost-edit')]));
+    expect(sync.doc.getMap('elements').has('lost-edit')).toBe(false);
+
+    act(() => sync.onState('live'));
+    expect(currentCanvasProps().readOnly).toBe(true);
+    act(() => sync.onInitialSync?.());
+    expect(currentCanvasProps().readOnly).toBe(false);
+    act(() => sync.onState('offline'));
+    expect(currentCanvasProps().readOnly).toBe(true);
   });
 
   it.each([
@@ -99,6 +141,7 @@ describe('canvas document identity', () => {
       </MemoryRouter>,
     );
     await screen.findByTestId('canvas-elements');
+    receiveCurrentBody();
     const firstAwareness = currentCanvasProps().awareness;
 
     act(() => {
@@ -125,6 +168,7 @@ describe('canvas document identity', () => {
         <CanvasEditor itemId="10000000-0000-4000-8000-000000000001" />
       </MemoryRouter>,
     );
+    receiveCurrentBody();
     const first = element('drawn-shape');
 
     act(() => {
@@ -154,6 +198,7 @@ describe('canvas document identity', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Spatial canvas' }));
     await screen.findByTestId('canvas-elements');
+    receiveCurrentBody();
     const firstAwareness = currentCanvasProps().awareness;
     const spatialElement = screen.getByTestId('canvas-elements');
     act(() => {

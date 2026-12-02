@@ -101,6 +101,221 @@ afterEach(async () => {
 });
 
 describe('SQLite mirror with real SQLite', () => {
+  it('drops scoped settings when a workspace leaves, including late network responses', async () => {
+    const { store } = await setup();
+    const key = `workspace:${workspace}:daily-note-settings`;
+    await store.replaceWorkspaceList([{ id: workspace, name: 'Home' }]);
+    await store.setSetting(key, 'private template');
+    expect(await store.getSetting(key)).toBe('private template');
+    await store.sealWorkspace(workspace);
+    expect(await store.getSetting(key)).toBeNull();
+    await snapshot(store, [item()]);
+    await store.unsealWorkspace(workspace);
+    expect(await store.getSetting(key)).toBe('private template');
+    await store.replaceWorkspaceList([]);
+    expect(await store.getSetting(key)).toBeNull();
+    await store.setSetting(key, 'late response');
+    expect(await store.getSetting(key)).toBeNull();
+  });
+
+  it('finds a cached title while its last word is still being typed', async () => {
+    const { store } = await setup();
+    await snapshot(store, [item({ title: 'Mountain itinerary' })]);
+    expect((await store.searchItems(workspace, 'mountain iti')).map((hit) => hit.id)).toEqual([
+      itemId,
+    ]);
+    expect(await store.searchItems(workspace, 'ocean iti')).toEqual([]);
+  });
+
+  it('keeps titles in sync across offline creates, file renames, property edits and search', async () => {
+    const { store, reopen, driver } = await setup();
+    await snapshot(store, [
+      item({
+        type: 'file',
+        title: 'Before.txt',
+        properties: { title: 'Before.txt', tag: 'kept' },
+        file: {
+          versionId: docId,
+          fileName: 'Before.txt',
+          mediaType: 'text/plain',
+          byteLength: 4,
+          sha256: 'a'.repeat(64),
+        },
+      }),
+    ]);
+    await store.enqueue(workspace, {
+      operationId,
+      itemId: canonicalId,
+      kind: 'create',
+      payload: {
+        type: 'prose',
+        title: 'Created',
+        properties: { title: 'Ignored' },
+        parentId: null,
+      },
+    });
+    expect((await store.readItems([canonicalId]))[0]?.properties.title).toBe('Created');
+    await store.enqueue(workspace, {
+      operationId: crypto.randomUUID(),
+      itemId,
+      expectedRevision: '1',
+      kind: 'rename',
+      payload: { title: 'Renamed' },
+    });
+    expect((await store.readItems([itemId]))[0]).toMatchObject({
+      title: 'Renamed',
+      properties: { title: 'Renamed', tag: 'kept' },
+      file: { fileName: 'Renamed.txt' },
+    });
+    await store.enqueue(workspace, {
+      operationId: crypto.randomUUID(),
+      itemId,
+      expectedRevision: '1',
+      kind: 'properties',
+      payload: { changes: { title: 'Through property' } },
+    });
+    // Older versions indexed only explicit renames. Reopen that on-disk state.
+    const oldDatabase = driver.open();
+    await oldDatabase.execute('UPDATE mirror_search SET title=? WHERE item_id=?', [
+      'Renamed',
+      itemId,
+    ]);
+    oldDatabase.close();
+    const again = await reopen();
+    expect((await again.readItems([itemId]))[0]).toMatchObject({
+      title: 'Through property',
+      properties: { title: 'Through property' },
+    });
+    expect((await again.searchItems(workspace, 'Through')).map((held) => held.id)).toEqual([
+      itemId,
+    ]);
+    expect(await again.searchItems(workspace, 'Renamed')).toEqual([]);
+    await again.enqueue(workspace, {
+      operationId: crypto.randomUUID(),
+      itemId,
+      expectedRevision: '1',
+      kind: 'properties',
+      payload: { changes: { title: null } },
+    });
+    const [cleared] = await again.readItems([itemId]);
+    expect(cleared?.title).toBe('');
+    expect(cleared?.properties).toEqual({ tag: 'kept' });
+    expect(await again.searchItems(workspace, 'Through')).toEqual([]);
+  });
+  it('projects sibling order after an offline create and repeated moves, including after reopen', async () => {
+    const { store, reopen } = await setup();
+    await snapshot(store, [item({ seq: 1 }), item({ id: secondId, seq: 2 })]);
+    await store.enqueue(workspace, {
+      kind: 'create',
+      itemId: canonicalId,
+      operationId,
+      payload: { type: 'prose', title: 'Newest', parentId: null },
+    });
+    const order = async (mirror: SqliteMirrorStore) =>
+      (await mirror.listItems(workspace))
+        .sort((a, b) => Number(a.seq) - Number(b.seq))
+        .map((row) => row.id);
+    expect(await order(store)).toEqual([itemId, secondId, canonicalId]);
+    await store.enqueue(workspace, {
+      kind: 'move',
+      itemId: canonicalId,
+      operationId: crypto.randomUUID(),
+      expectedRevision: '0',
+      payload: { parentId: null, afterId: itemId },
+    });
+    expect(await order(store)).toEqual([itemId, canonicalId, secondId]);
+    await store.enqueue(workspace, {
+      kind: 'move',
+      itemId: secondId,
+      operationId: crypto.randomUUID(),
+      expectedRevision: '1',
+      payload: { parentId: null, afterId: null },
+    });
+    await store.close();
+    expect(await order(await reopen())).toEqual([secondId, itemId, canonicalId]);
+  });
+
+  it('hides descendants of a queued deletion from the tree, direct reads and search', async () => {
+    const { store } = await setup();
+    await snapshot(store, [item(), item({ id: secondId, parentId: itemId, title: 'Nested' })]);
+    await store.enqueue(workspace, {
+      kind: 'archive',
+      itemId,
+      operationId,
+      expectedRevision: '1',
+      payload: {},
+    });
+    expect(await store.readItems([itemId])).toMatchObject([{ lifecycleState: 'deleted' }]);
+    expect(await store.readItems([secondId])).toEqual([]);
+    expect(await store.readBody(workspace, secondId)).toBeNull();
+    expect(await store.searchItems(workspace, 'Nested')).toEqual([]);
+    expect(await store.searchItems(workspace, 'Original')).toEqual([]);
+    expect(
+      (await store.listItems(workspace)).filter((row) => row.lifecycleState === 'active'),
+    ).toEqual([]);
+  });
+
+  it('rejects cycles, invalid anchors and moves under queued deletions without adding outbox work', async () => {
+    const { store } = await setup();
+    await snapshot(store, [item(), item({ id: secondId }), item({ id: canonicalId })]);
+    const move = (id: string, parentId: string | null, afterId: string | null = null) =>
+      store.enqueue(workspace, {
+        kind: 'move',
+        itemId: id,
+        operationId: crypto.randomUUID(),
+        expectedRevision: '1',
+        payload: { parentId, afterId },
+      });
+    await move(secondId, itemId);
+    await expect(move(itemId, secondId)).rejects.toThrow();
+    await expect(move(itemId, itemId)).rejects.toThrow();
+    await expect(move(itemId, null, secondId)).rejects.toThrow();
+    await store.enqueue(workspace, {
+      kind: 'archive',
+      itemId,
+      operationId,
+      expectedRevision: '1',
+      payload: {},
+    });
+    await expect(move(canonicalId, secondId)).rejects.toThrow();
+    expect(await store.listOutbox(workspace)).toHaveLength(2);
+  });
+
+  it('checks pending protection and deletion before taking another structural change', async () => {
+    const { store } = await setup();
+    await snapshot(store, [item(), item({ id: secondId, parentId: itemId, noDelete: true })]);
+    const trash = (id: string) =>
+      store.enqueue(workspace, {
+        kind: 'archive',
+        itemId: id,
+        operationId: crypto.randomUUID(),
+        expectedRevision: '1',
+        payload: {},
+      });
+    await expect(trash(itemId)).rejects.toThrow(/protected/);
+    await store.enqueue(workspace, {
+      kind: 'request',
+      itemId: secondId,
+      operationId,
+      expectedRevision: null,
+      payload: {
+        method: 'PUT',
+        path: `/api/v1/items/${secondId}/protection`,
+        body: { noDelete: false, base: { noDelete: true, noChildren: false } },
+      },
+    });
+    await trash(itemId);
+    await expect(
+      store.enqueue(workspace, {
+        kind: 'create',
+        itemId: canonicalId,
+        operationId: crypto.randomUUID(),
+        payload: { parentId: secondId, title: 'Hidden', type: 'prose' },
+      }),
+    ).rejects.toThrow();
+    expect(await store.readBody(workspace, itemId)).toBeNull();
+  });
+
   it('stages incomplete snapshots, resumes them after reopen and retains the published cursor until completion', async () => {
     const setupResult = await setup();
     let store = setupResult.store;
@@ -363,6 +578,48 @@ describe('SQLite mirror with real SQLite', () => {
       } finally {
         empty.destroy();
       }
+    } finally {
+      local.destroy();
+    }
+  });
+
+  it('allows an open offline note and its draft journal to use the original ID after replay', async () => {
+    const { store, reopen } = await setup();
+    await store.enqueue(workspace, {
+      operationId,
+      itemId,
+      kind: 'create',
+      payload: { type: 'note', title: 'Captured', parentId: null },
+    });
+    await store.recordReplayResult(workspace, {
+      operationId,
+      status: 'applied',
+      itemId: canonicalId,
+      revision: '1',
+      item: item({ id: canonicalId }),
+      code: null,
+    });
+    const restored = await reopen();
+    const local = new Y.Doc();
+    try {
+      local.getText('content').insert(0, 'Typed during reconnect');
+      const edit = { clientId: 'reconnecting', update: Y.encodeStateAsUpdate(local) };
+      await restored.enqueueBodyUpdate(workspace, itemId, edit);
+      await restored.enqueueBodyUpdate(workspace, canonicalId, edit);
+      expect((await restored.readBody(workspace, canonicalId))?.pending).toHaveLength(1);
+      await restored.commitBodySync(workspace, {
+        ...response(local, [edit.clientId]),
+        itemId: canonicalId,
+      });
+      await restored.requestBody(workspace, itemId);
+      expect(
+        (await restored.listBodyCandidates(workspace, null, 10)).map((entry) => entry.item.id),
+      ).toEqual([canonicalId]);
+      const confirmed = await restored.readBody(workspace, itemId);
+      expect(confirmed?.docId).toBe(docId);
+      expect(confirmed?.confirmedUpdate).toEqual(edit.update);
+      expect(confirmed?.pending).toEqual([]);
+      expect(await restored.readBody(secondId, itemId)).toBeNull();
     } finally {
       local.destroy();
     }
@@ -632,6 +889,20 @@ describe('SQLite mirror with real SQLite', () => {
     ]);
     expect((await store.readItems([itemId]))[0]?.title).toBe('C');
     expect((await store.searchItems(workspace, 'C')).map((held) => held.id)).toEqual([itemId]);
+  });
+
+  it('keeps a recovered edit out of a replacement document even when the item id is unchanged', async () => {
+    const { store } = await setup();
+    await snapshot(store, [item({ bodyDocId: canonicalId })]);
+    const doc = new Y.Doc();
+    doc.getText('note').insert(0, 'old revision');
+    const pending = { clientId: 'draft:1', update: Y.encodeStateAsUpdate(doc) };
+    await expect(store.enqueueBodyUpdate(workspace, itemId, pending, docId)).rejects.toThrow(
+      'document changed',
+    );
+    expect((await store.readBody(workspace, itemId))?.pending).toHaveLength(0);
+    await store.enqueueBodyUpdate(workspace, itemId, pending, canonicalId);
+    expect((await store.readBody(workspace, itemId))?.pending).toHaveLength(1);
   });
 
   it('reads pending updates through an index on the item', async () => {

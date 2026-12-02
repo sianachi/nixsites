@@ -1,0 +1,62 @@
+{
+  "name": "query: sum decimal inputs before rounding",
+  "now": "2026-03-10T12:00:00Z",
+  "items": [
+    {
+      "key": "a0",
+      "parent": null,
+      "type": "note",
+      "title": "test",
+      "properties": {
+        "hours": 1000000000000000,
+        "status": "active"
+      }
+    },
+    {
+      "key": "a1",
+      "parent": null,
+      "type": "note",
+      "title": "test",
+      "properties": {
+        "hours": 0.1,
+        "status": "active"
+      }
+    },
+    {
+      "key": "a2",
+      "parent": null,
+      "type": "note",
+      "title": "test",
+      "properties": {
+        "hours": -1000000000000000,
+        "status": "active"
+      }
+    }
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspace}/query/aggregate",
+    "body": {
+      "aggregate": {
+        "function": "avg",
+        "property": "hours"
+      }
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "workspaceId": "{workspace}",
+      "today": null,
+      "function": "avg",
+      "property": "hours",
+      "groupBy": null,
+      "groups": [],
+      "total": 0.033333,
+      "count": 3,
+      "skipped": 0,
+      "groupCount": 1,
+      "truncated": true
+    }
+  }
+}

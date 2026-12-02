@@ -108,6 +108,21 @@ async function rawItem(
   return row ? parseItem(row.snapshot) : null;
 }
 
+/** An open editor and its draft journal may still name a note by its original offline ID. */
+async function editorItem(
+  tx: SqliteTransaction,
+  workspaceId: string,
+  itemId: string,
+): Promise<MirrorItem | null> {
+  const row = itemRows.parse(
+    await tx.execute(
+      `SELECT snapshot FROM mirror_item WHERE workspace_id=? AND id=coalesce((SELECT server_id FROM mirror_alias WHERE workspace_id=? AND local_id=?),?) AND ${notGhost('mirror_item')}`,
+      [workspaceId, workspaceId, itemId, itemId],
+    ),
+  )[0];
+  return row ? parseItem(row.snapshot) : null;
+}
+
 async function purgeItem(
   tx: SqliteTransaction,
   workspaceId: string,
@@ -134,15 +149,33 @@ async function purgeBody(tx: SqliteTransaction, itemId: string): Promise<void> {
   await tx.execute("UPDATE mirror_search SET body_text='' WHERE item_id=?", [itemId]);
 }
 
+function changedTitle(operation: OutboxOperation): string | undefined {
+  if (operation.kind === 'rename') return operation.payload.title;
+  if (operation.kind !== 'properties' || !Object.hasOwn(operation.payload.changes, 'title'))
+    return undefined;
+  const value = operation.payload.changes.title;
+  return typeof value === 'string' ? value : '';
+}
+
+/** A bare display title keeps the uploaded file's extension, as in Core's FileNaming. */
+function renamedFile(file: MirrorItem['file'], title: string): MirrorItem['file'] {
+  const trimmed = title.trim();
+  if (file === null || trimmed === '') return file;
+  const extension = /\.[^./]+$/u.exec(file.fileName)?.[0] ?? '';
+  const fileName = trimmed.toLowerCase().endsWith(extension.toLowerCase())
+    ? trimmed
+    : trimmed + extension;
+  return { ...file, fileName };
+}
+
 async function projectedTitle(tx: SqliteTransaction, item: MirrorItem): Promise<string> {
   const row = textRows.parse(
     await tx.execute(
-      "SELECT operation_json AS value FROM mirror_outbox WHERE workspace_id=? AND item_id=? AND json_extract(operation_json,'$.kind')='rename' ORDER BY seq DESC LIMIT 1",
+      "SELECT operation_json AS value FROM mirror_outbox WHERE workspace_id=? AND item_id=? AND (json_extract(operation_json,'$.kind')='rename' OR json_type(operation_json,'$.payload.changes.title') IS NOT NULL) ORDER BY seq DESC LIMIT 1",
       [item.workspaceId, item.id],
     ),
   )[0];
-  const operation = row ? parseOperation(row.value) : null;
-  return operation?.kind === 'rename' ? operation.payload.title : item.title;
+  return row ? (changedTitle(parseOperation(row.value)) ?? item.title) : item.title;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -177,12 +210,11 @@ function projectRequest(
   return { ...item, schema: { properties: body.properties, inherit: body.inherit } };
 }
 
-async function projectItems(
+async function queuedOperations(
   tx: SqliteTransaction,
   workspaceId: string,
-  items: MirrorItem[],
-): Promise<MirrorItem[]> {
-  const operations = textRows
+): Promise<OutboxOperation[]> {
+  return textRows
     .parse(
       await tx.execute(
         'SELECT operation_json AS value FROM mirror_outbox WHERE workspace_id=? ORDER BY seq',
@@ -190,47 +222,199 @@ async function projectItems(
       ),
     )
     .map((row) => parseOperation(row.value));
+}
+
+/** Core assigns the durable sibling sequences. Until replay, project queue order onto the
+ * affected sibling lists, keeping the same order for single-item, search and full-tree reads. */
+async function projectTree(
+  tx: SqliteTransaction,
+  workspaceId: string,
+  operations: OutboxOperation[],
+  validateChange = false,
+) {
+  // Reordering needs only the items being placed and their destination siblings. In particular,
+  // typing into a new note in a large workspace must not carry every item's tree row over WebKit.
+  const places = operations.filter(
+    (op) => op.kind === 'move' || op.kind === 'create' || op.kind === 'daily-note',
+  );
+  const destinations = new Set(
+    places.map((op) => (op.kind === 'daily-note' ? null : op.payload.parentId)),
+  );
+  const placedIds = places.map((op) => op.itemId);
+  const archivedIds = operations.filter((op) => op.kind === 'archive').map((op) => op.itemId);
+  // A subtree can have moved into a trashed branch, or out of it. Walk the original descendants
+  // of each changed branch in SQL, then decide final visibility from the queued moves below.
+  const branches = archivedIds.length === 0 ? [] : [...archivedIds, ...placedIds];
+  const restriction = validateChange
+    ? ''
+    : `AND (id IN (SELECT value FROM json_each(?))
+    OR parent_id IN (SELECT value FROM json_each(?)) OR (parent_id IS NULL AND ?=1)
+    OR id IN (WITH RECURSIVE branch(id) AS (
+       SELECT value FROM json_each(?) UNION
+       SELECT child.id FROM mirror_item child JOIN branch ON child.parent_id=branch.id
+       WHERE child.workspace_id=?) SELECT id FROM branch))`;
+  const rows = z
+    .array(
+      z.object({
+        id: z.string(),
+        parent_id: z.string().nullable(),
+        lifecycle: z.string(),
+        noDelete: z.number(),
+      }),
+    )
+    .parse(
+      await tx.execute(
+        `SELECT id,parent_id,json_extract(snapshot,'$.lifecycleState') AS lifecycle,
+                json_extract(snapshot,'$.noDelete') AS noDelete FROM mirror_item
+         WHERE workspace_id=? ${restriction} ORDER BY CAST(json_extract(snapshot,'$.seq') AS INTEGER),id`,
+        validateChange
+          ? [workspaceId]
+          : [
+              workspaceId,
+              JSON.stringify(placedIds),
+              JSON.stringify([...destinations]),
+              destinations.has(null) ? 1 : 0,
+              JSON.stringify(branches),
+              workspaceId,
+            ],
+      ),
+    );
+  const parents = new Map<string, string | null>();
+  const children = new Map<string | null, string[]>();
+  const deleted = new Set<string>();
+  const protectedIds = new Set<string>();
+  function siblings(parentId: string | null): string[] {
+    let list = children.get(parentId);
+    if (list === undefined) {
+      list = [];
+      children.set(parentId, list);
+    }
+    return list;
+  }
+  for (const row of rows) {
+    parents.set(row.id, row.parent_id);
+    siblings(row.parent_id).push(row.id);
+    if (row.lifecycle !== 'active') deleted.add(row.id);
+    if (row.noDelete) protectedIds.add(row.id);
+  }
+  const reordered = new Set<string | null>();
+  for (const op of operations) {
+    if (op.kind === 'archive') deleted.add(op.itemId);
+    if (
+      op.kind === 'request' &&
+      op.payload.method === 'PUT' &&
+      op.payload.path.endsWith('/protection') &&
+      isRecord(op.payload.body)
+    ) {
+      if (op.payload.body.noDelete === true) protectedIds.add(op.itemId);
+      if (op.payload.body.noDelete === false) protectedIds.delete(op.itemId);
+    }
+    if (op.kind !== 'move' && op.kind !== 'create' && op.kind !== 'daily-note') continue;
+    const from = parents.get(op.itemId);
+    if (from === undefined) continue;
+    const previous = siblings(from);
+    previous.splice(previous.indexOf(op.itemId), 1);
+    const to = op.kind === 'daily-note' ? null : op.payload.parentId;
+    const dest = siblings(to);
+    // Core appends a creation. Moving with no anchor puts the item first.
+    const after = op.kind === 'move' ? (op.payload.afterId ?? null) : null;
+    let at = dest.length;
+    if (op.kind === 'move') at = after === null ? 0 : dest.indexOf(after) + 1;
+    dest.splice(at, 0, op.itemId);
+    parents.set(op.itemId, to);
+    reordered.add(to);
+  }
+  const sequence = new Map<string, number>();
+  for (const parent of reordered)
+    siblings(parent).forEach((id, index) => sequence.set(id, index + 1));
+  const hidden = new Set<string>();
+  const pending = [...deleted];
+  while (pending.length > 0) {
+    const parent = pending.pop();
+    if (parent === undefined) break;
+    for (const child of children.get(parent) ?? []) {
+      if (!hidden.has(child)) {
+        hidden.add(child);
+        pending.push(child);
+      }
+    }
+  }
+  return { parents, sequence, hidden, deleted, protectedIds, children };
+}
+
+async function projectItems(
+  tx: SqliteTransaction,
+  workspaceId: string,
+  items: MirrorItem[],
+): Promise<MirrorItem[]> {
+  const operations = await queuedOperations(tx, workspaceId);
+  const tree = operations.some((op) =>
+    ['archive', 'move', 'create', 'daily-note'].includes(op.kind),
+  )
+    ? await projectTree(tx, workspaceId, operations)
+    : null;
   const byItem = new Map<string, OutboxOperation[]>();
   for (const operation of operations) {
     const group = byItem.get(operation.itemId) ?? [];
     group.push(operation);
     byItem.set(operation.itemId, group);
   }
-  return items.map((item) => {
-    let current = item;
-    for (const operation of byItem.get(item.id) ?? []) {
-      switch (operation.kind) {
-        case 'daily-note':
-        case 'create':
-          break;
-        case 'request':
-          current = projectRequest(current, operation);
-          break;
-        case 'rename':
-          current = { ...current, title: operation.payload.title };
-          break;
-        case 'move':
-          current = { ...current, parentId: operation.payload.parentId };
-          break;
-        case 'archive':
-          current = { ...current, lifecycleState: 'archived' };
-          break;
-        case 'properties': {
-          const properties = { ...current.properties };
-          for (const [key, value] of Object.entries(operation.payload.changes)) {
-            if (value === null) Reflect.deleteProperty(properties, key);
-            else properties[key] = value;
+  return items
+    .filter((item) => !tree?.hidden.has(item.id))
+    .map((item) => {
+      const seq = tree?.sequence.get(item.id);
+      let current = seq === undefined ? item : { ...item, seq };
+      for (const operation of byItem.get(item.id) ?? []) {
+        switch (operation.kind) {
+          case 'daily-note':
+          case 'create':
+            current = { ...current, properties: { ...current.properties, title: current.title } };
+            break;
+          case 'request':
+            current = projectRequest(current, operation);
+            break;
+          case 'rename':
+            current = {
+              ...current,
+              title: operation.payload.title,
+              properties: { ...current.properties, title: operation.payload.title },
+              file: renamedFile(current.file, operation.payload.title),
+            };
+            break;
+          case 'move':
+            current = { ...current, parentId: operation.payload.parentId };
+            break;
+          case 'archive':
+            current = { ...current, lifecycleState: 'deleted' };
+            break;
+          case 'properties': {
+            const properties = { ...current.properties };
+            for (const [key, value] of Object.entries(operation.payload.changes)) {
+              if (value === null) Reflect.deleteProperty(properties, key);
+              else properties[key] = value;
+            }
+            current = {
+              ...current,
+              title: changedTitle(operation) ?? current.title,
+              properties,
+            };
+            break;
           }
-          current = {
-            ...current,
-            properties,
-          };
-          break;
         }
       }
-    }
-    return current;
-  });
+      return current;
+    });
+}
+
+async function activeItem(
+  tx: SqliteTransaction,
+  workspaceId: string,
+  id: string,
+): Promise<MirrorItem | undefined> {
+  const raw = await rawItem(tx, workspaceId, id);
+  if (!raw) return undefined;
+  const [item] = await projectItems(tx, workspaceId, [raw]);
+  return item?.lifecycleState === 'active' ? item : undefined;
 }
 
 async function upsertItem(tx: SqliteTransaction, item: MirrorItem, local: boolean): Promise<void> {
@@ -408,7 +592,7 @@ function remapOperation(
   operation: OutboxOperation,
   localId: string,
   serverId: string,
-  revision: string,
+  revision: string | null,
 ): OutboxOperation {
   const itemId = operation.itemId === localId ? serverId : operation.itemId;
   switch (operation.kind) {
@@ -428,7 +612,8 @@ function remapOperation(
       return {
         ...operation,
         itemId,
-        expectedRevision: itemId === serverId ? revision : operation.expectedRevision,
+        expectedRevision:
+          itemId === serverId && revision !== null ? revision : operation.expectedRevision,
         payload: {
           ...operation.payload,
           parentId: operation.payload.parentId === localId ? serverId : operation.payload.parentId,
@@ -441,7 +626,8 @@ function remapOperation(
       return {
         ...operation,
         itemId,
-        expectedRevision: itemId === serverId ? revision : operation.expectedRevision,
+        expectedRevision:
+          itemId === serverId && revision !== null ? revision : operation.expectedRevision,
       };
   }
 }
@@ -499,6 +685,22 @@ export class SqliteMirrorStore implements MirrorStore {
           await tx.execute(
             "INSERT INTO mirror_meta(key,value) VALUES('schema','1') ON CONFLICT(key) DO NOTHING",
           );
+          // Earlier clients indexed renames but missed title changes made through property cells.
+          // Leave already-correct rows untouched, including after opening the same copy again.
+          await tx.execute(`
+            WITH titles AS (
+              SELECT item_id, row_number() OVER (PARTITION BY item_id ORDER BY seq DESC) AS latest,
+                CASE WHEN json_extract(operation_json,'$.kind')='rename'
+                  THEN json_extract(operation_json,'$.payload.title')
+                  WHEN json_type(operation_json,'$.payload.changes.title')='text'
+                  THEN json_extract(operation_json,'$.payload.changes.title') ELSE '' END AS value
+              FROM mirror_outbox
+              WHERE json_extract(operation_json,'$.kind')='rename'
+                OR json_type(operation_json,'$.payload.changes.title') IS NOT NULL
+            )
+            UPDATE mirror_search SET title=titles.value FROM titles
+            WHERE titles.latest=1 AND titles.item_id=mirror_search.item_id AND mirror_search.title<>titles.value
+          `);
           const disabled = textRows.parse(
             await tx.execute(
               "SELECT key AS value FROM mirror_setting WHERE key LIKE 'mirrorOff:%' AND value='true'",
@@ -936,14 +1138,7 @@ export class SqliteMirrorStore implements MirrorStore {
   listOutbox(workspaceId: string): Promise<OutboxOperation[]> {
     return this.forWorkspace(workspaceId, async (tx) => {
       if (this.sealedWorkspaces.has(workspaceId)) return [];
-      return textRows
-        .parse(
-          await tx.execute(
-            'SELECT operation_json AS value FROM mirror_outbox WHERE workspace_id=? ORDER BY seq',
-            [workspaceId],
-          ),
-        )
-        .map((row) => parseOperation(row.value));
+      return queuedOperations(tx, workspaceId);
     }).then((operations) => (this.sealedWorkspaces.has(workspaceId) ? [] : operations));
   }
 
@@ -1094,7 +1289,7 @@ export class SqliteMirrorStore implements MirrorStore {
             parseOperation(entry.value),
             localId,
             serverId,
-            response.revision,
+            response.code === 'sync.item_changed_after_replay' ? null : response.revision,
           );
           await tx.execute('UPDATE mirror_outbox SET operation_json=? WHERE operation_id=?', [
             JSON.stringify(next),
@@ -1146,8 +1341,12 @@ export class SqliteMirrorStore implements MirrorStore {
   }
 
   searchItems(workspaceId: string, query: string): Promise<MirrorItem[]> {
-    const phrase = `"${query.replace(/"/g, '""')}"`;
-    if (query.trim() === '') return this.listItems(workspaceId);
+    // FTS5 applies a trailing star outside the quoted phrase to its last token only.
+    const phrase = `"${query.trim().replace(/"/g, '""')}"*`;
+    if (query.trim() === '')
+      return this.listItems(workspaceId).then((items) =>
+        items.filter((item) => item.lifecycleState === 'active'),
+      );
     return this.forWorkspace(workspaceId, async (tx) => {
       if (this.sealedWorkspaces.has(workspaceId)) return [];
       const items = itemRows
@@ -1158,23 +1357,25 @@ export class SqliteMirrorStore implements MirrorStore {
           ),
         )
         .map((row) => parseItem(row.snapshot));
-      return projectItems(tx, workspaceId, items);
+      return (await projectItems(tx, workspaceId, items)).filter(
+        (item) => item.lifecycleState === 'active',
+      );
     }).then((items) => (this.sealedWorkspaces.has(workspaceId) ? [] : items));
   }
 
   readBody(workspaceId: string, itemId: string): Promise<MirrorBody | null> {
     return this.forWorkspace(workspaceId, async (tx) => {
       if (this.sealedWorkspaces.has(workspaceId)) return null;
-      const item = await rawItem(tx, workspaceId, itemId);
+      const item = await editorItem(tx, workspaceId, itemId);
       if (!item) return null;
       const projected = (await projectItems(tx, workspaceId, [item]))[0];
-      return projected ? bodyForItem(tx, projected) : null;
+      return projected?.lifecycleState === 'active' ? bodyForItem(tx, projected) : null;
     }).then((body) => (this.sealedWorkspaces.has(workspaceId) ? null : body));
   }
 
   async requestBody(workspaceId: string, itemId: string): Promise<void> {
     const changed = await this.forWorkspace(workspaceId, async (tx) => {
-      const item = await rawItem(tx, workspaceId, itemId);
+      const item = await editorItem(tx, workspaceId, itemId);
       if (!item?.canPersistBody) throw new Error('Body is not admitted to persistent storage');
       await tx.execute(
         'INSERT INTO mirror_body_request(item_id) VALUES(?) ON CONFLICT(item_id) DO NOTHING',
@@ -1209,7 +1410,7 @@ export class SqliteMirrorStore implements MirrorStore {
         if (operation.kind === 'create' || operation.kind === 'daily-note') {
           const parentId = operation.kind === 'create' ? operation.payload.parentId : null;
           if (parentId !== null) {
-            const parent = await rawItem(tx, workspaceId, parentId);
+            const parent = await activeItem(tx, workspaceId, parentId);
             if (!parent?.canWrite || parent.noChildren)
               throw new Error('Parent is not admitted for offline creation');
           }
@@ -1247,14 +1448,57 @@ export class SqliteMirrorStore implements MirrorStore {
             true,
           );
         } else {
-          const item = await rawItem(tx, workspaceId, operation.itemId);
+          const item = await activeItem(tx, workspaceId, operation.itemId);
           if (!item?.canWrite) throw new Error('Item is not admitted for offline writes');
-          if (operation.kind === 'archive' && item.noDelete)
-            throw new Error('Item is protected against archive');
-          if (operation.kind === 'move' && operation.payload.parentId !== null) {
-            const parent = await rawItem(tx, workspaceId, operation.payload.parentId);
-            if (!parent?.canWrite || parent.noChildren)
-              throw new Error('Destination is not admitted for offline writes');
+          if (operation.kind === 'archive') {
+            const tree = await projectTree(
+              tx,
+              workspaceId,
+              await queuedOperations(tx, workspaceId),
+              true,
+            );
+            const remaining = [item.id];
+            const seen = new Set<string>();
+            while (remaining.length) {
+              const id = remaining.pop();
+              if (id === undefined || seen.has(id) || tree.deleted.has(id)) continue;
+              seen.add(id);
+              if (tree.protectedIds.has(id))
+                throw new Error('The item or a descendant is protected against deletion');
+              for (const child of tree.children.get(id) ?? []) remaining.push(child);
+            }
+          }
+          if (operation.kind === 'move') {
+            const { parentId, afterId = null } = operation.payload;
+            const tree = await projectTree(
+              tx,
+              workspaceId,
+              await queuedOperations(tx, workspaceId),
+              true,
+            );
+            if (parentId !== null) {
+              const parent = await activeItem(tx, workspaceId, parentId);
+              if (
+                !parent?.canWrite ||
+                (parent.noChildren && tree.parents.get(item.id) !== parentId)
+              )
+                throw new Error('Destination is not admitted for offline writes');
+              const visited = new Set([item.id]);
+              let ancestor: string | null = parentId;
+              while (ancestor !== null) {
+                if (visited.has(ancestor)) throw new Error('Moving the item would create a cycle');
+                visited.add(ancestor);
+                ancestor = tree.parents.get(ancestor) ?? null;
+              }
+            }
+            if (
+              afterId !== null &&
+              (afterId === item.id ||
+                tree.parents.get(afterId) !== parentId ||
+                tree.hidden.has(afterId) ||
+                tree.deleted.has(afterId))
+            )
+              throw new Error('The chosen sibling is not in the destination');
           }
         }
         // A title or property edited again before the last edit was sent replaces it in the queue
@@ -1293,9 +1537,10 @@ export class SqliteMirrorStore implements MirrorStore {
             'INSERT INTO mirror_outbox(operation_id,workspace_id,item_id,operation_json) VALUES(?,?,?,?)',
             [operation.operationId, workspaceId, operation.itemId, JSON.stringify(operation)],
           );
-        if (operation.kind === 'rename')
+        const title = changedTitle(operation);
+        if (title !== undefined)
           await tx.execute('UPDATE mirror_search SET title=? WHERE item_id=?', [
-            operation.payload.title,
+            title,
             operation.itemId,
           ]);
       },
@@ -1307,6 +1552,7 @@ export class SqliteMirrorStore implements MirrorStore {
     workspaceId: string,
     itemId: string,
     pending: PendingBodyUpdate,
+    expectedDocId?: string | null,
   ): Promise<void> {
     z.string().min(1).max(200).parse(pending.clientId);
     if (pending.update.byteLength > BODY_SYNC_LIMITS.updateBytes)
@@ -1316,9 +1562,11 @@ export class SqliteMirrorStore implements MirrorStore {
       workspaceId,
       async (tx) => {
         if (this.sealedWorkspaces.has(workspaceId)) throw new MirrorAccessRevokedError('workspace');
-        const item = await rawItem(tx, workspaceId, itemId);
+        const item = await editorItem(tx, workspaceId, itemId);
         if (!item?.canWrite || !item.canPersistBody)
           throw new Error('Body is not admitted for offline edits');
+        if (expectedDocId !== undefined && item.bodyDocId !== expectedDocId)
+          throw new Error('The note document changed before the edit was queued');
         const existing = z
           .array(z.object({ item_id: z.string(), workspace_id: z.string(), update_blob: blob }))
           .parse(
@@ -1330,7 +1578,7 @@ export class SqliteMirrorStore implements MirrorStore {
         if (existing) {
           const bytes = new Uint8Array(existing.update_blob);
           if (
-            existing.item_id !== itemId ||
+            existing.item_id !== item.id ||
             existing.workspace_id !== workspaceId ||
             bytes.length !== pending.update.length ||
             !bytes.every((byte, index) => byte === pending.update[index])
@@ -1340,7 +1588,7 @@ export class SqliteMirrorStore implements MirrorStore {
         }
         await tx.execute(
           'INSERT INTO mirror_pending(item_id,doc_id,client_id,update_blob) VALUES(?,?,?,?)',
-          [itemId, item.bodyDocId, pending.clientId, pending.update],
+          [item.id, item.bodyDocId, pending.clientId, pending.update],
         );
         await refreshBodySearch(tx, item);
       },
@@ -1470,7 +1718,7 @@ export class SqliteMirrorStore implements MirrorStore {
       const items = itemRows
         .parse(
           await tx.execute(
-            `SELECT snapshot FROM mirror_item WHERE id IN (${placeholders}) OR id IN (SELECT server_id FROM mirror_alias WHERE local_id IN (${placeholders}))`,
+            `SELECT snapshot FROM mirror_item WHERE (id IN (${placeholders}) OR id IN (SELECT server_id FROM mirror_alias WHERE local_id IN (${placeholders}))) AND ${notGhost('mirror_item')}`,
             [...itemIds, ...itemIds],
           ),
         )
@@ -1520,20 +1768,36 @@ export class SqliteMirrorStore implements MirrorStore {
   }
 
   getSetting(key: string): Promise<string | null> {
+    const workspace = /^workspace:([^:]+):/.exec(key)?.[1];
+    const closed = () =>
+      workspace !== undefined &&
+      (this.disabledWorkspaces.has(workspace) || this.sealedWorkspaces.has(workspace));
+    if (closed()) return Promise.resolve(null);
     return this.transact(
       async (tx) =>
         textRows.parse(await tx.execute('SELECT value FROM mirror_setting WHERE key=?', [key]))[0]
           ?.value ?? null,
-    );
+    ).then((value) => (closed() ? null : value));
   }
 
   async setSetting(key: string, value: string | null): Promise<void> {
+    const scopedWorkspace = /^workspace:([^:]+):/.exec(key)?.[1];
     const workspaceId = key.startsWith('mirrorOff:')
       ? z.uuid().parse(key.slice('mirrorOff:'.length))
       : null;
     if (workspaceId !== null && value === 'true') this.disabledWorkspaces.add(workspaceId);
     await this.transact(async (tx) => {
       if (workspaceId !== null && value === 'true') await this.dropWorkspace(tx, workspaceId);
+      // A settings read can finish after the workspace was revoked or removed from this device.
+      if (
+        scopedWorkspace !== undefined &&
+        value !== null &&
+        (this.disabledWorkspaces.has(scopedWorkspace) ||
+          this.sealedWorkspaces.has(scopedWorkspace) ||
+          (await tx.execute('SELECT id FROM mirror_workspace WHERE id=?', [scopedWorkspace]))
+            .length === 0)
+      )
+        return;
       if (value === null) await tx.execute('DELETE FROM mirror_setting WHERE key=?', [key]);
       else
         await tx.execute(
@@ -1545,6 +1809,7 @@ export class SqliteMirrorStore implements MirrorStore {
   }
 
   private async dropWorkspace(tx: SqliteTransaction, workspaceId: string): Promise<void> {
+    await tx.execute('DELETE FROM mirror_setting WHERE key LIKE ?', [`workspace:${workspaceId}:%`]);
     await tx.execute('DELETE FROM mirror_item WHERE workspace_id=?', [workspaceId]);
     await tx.execute('DELETE FROM mirror_outbox WHERE workspace_id=?', [workspaceId]);
     await tx.execute('DELETE FROM mirror_conflict WHERE workspace_id=?', [workspaceId]);

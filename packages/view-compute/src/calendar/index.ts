@@ -1,9 +1,10 @@
 import type { MirrorItem } from '@nix/sync-core/mirror';
 
+import { dailyRootIds } from '../daily-note-ids';
 import { formatDay, parseDay } from '../recurrence/days';
 import { mergeOccurrences, type Series } from '../recurrence/expand';
 import { readRule } from '../recurrence/rule';
-import type { ViewAnswer, ViewCompute } from '../types';
+import { syncedWorkspaceItems, type ViewAnswer, type ViewCompute, type ViewSource } from '../types';
 
 // Core's GetWorkspaceCalendarHandler ceilings.
 const MAXIMUM_ENTRIES = 2_000;
@@ -64,6 +65,57 @@ function calendarView(item: MirrorItem): Record<string, unknown> | null {
   return (found ?? null) as Record<string, unknown> | null;
 }
 
+/** Core includes dated notes under the provisioned roots, through any year/month folders. */
+async function dailyEntries(
+  source: ViewSource,
+  workspaceId: string,
+  items: readonly MirrorItem[],
+  placed: ReadonlySet<string>,
+  from: string,
+  to: string,
+): Promise<{ child: MirrorItem; entry: Entry }[] | null> {
+  const marked = items.flatMap((child) => {
+    const day = text(bag(child).$daily);
+    return day !== null && DAILY_DAY.test(day) && day >= from && day <= to && !placed.has(child.id)
+      ? [{ child, day }]
+      : [];
+  });
+  if (marked.length === 0) return [];
+  const enabled = await source.dailyNotesOnCalendar?.(workspaceId);
+  if (enabled === false) return [];
+  const roots = new Set(await dailyRootIds(workspaceId));
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const result: { child: MirrorItem; entry: Entry }[] = [];
+  for (const { child, day } of marked) {
+    const parent = child.parentId === null ? undefined : byId.get(child.parentId);
+    let ancestor = parent;
+    const seen = new Set<string>();
+    while (ancestor !== undefined && !roots.has(ancestor.id) && !seen.has(ancestor.id)) {
+      seen.add(ancestor.id);
+      ancestor = ancestor.parentId === null ? undefined : byId.get(ancestor.parentId);
+    }
+    if (parent === undefined || ancestor === undefined || !roots.has(ancestor.id)) continue;
+    if (enabled === undefined) return null;
+    result.push({
+      child,
+      entry: {
+        itemId: child.id,
+        title: child.title,
+        containerId: parent.id,
+        containerTitle: parent.title,
+        dateProperty: '$daily',
+        value: day,
+        kind: 'date',
+        generated: false,
+        completed: null,
+        endProperty: null,
+        endValue: null,
+      },
+    });
+  }
+  return result;
+}
+
 export const computeCalendar: ViewCompute = async (source, request, match) => {
   const from = request.url.searchParams.get('from');
   const to = request.url.searchParams.get('to');
@@ -82,12 +134,10 @@ export const computeCalendar: ViewCompute = async (source, request, match) => {
       `The window covers ${String(last - first + 1)} days, and the most one read may cover is ${String(MAXIMUM_WINDOW_DAYS)}.`,
     );
 
-  const workspaceId = match[1] ?? '';
-  const items = (await source.workspaceItems(workspaceId)).filter(
-    (item) => item.lifecycleState === 'active',
-  );
-  // A readable workspace always holds items; none means we cannot tell "empty" from "not synced".
-  if (items.length === 0) return null;
+  const workspaceId = (match[1] ?? '').toLowerCase();
+  const synced = await syncedWorkspaceItems(source, workspaceId);
+  if (synced === null) return null;
+  const items = synced.filter((item) => item.lifecycleState === 'active');
 
   const children = new Map<string, MirrorItem[]>();
   for (const item of items) {
@@ -99,15 +149,6 @@ export const computeCalendar: ViewCompute = async (source, request, match) => {
 
   // A lock's withheld metadata (views, recurrence) cannot be told from "none"; never guess.
   if (items.some((item) => item.locked && children.has(item.id))) return null;
-
-  // The daily-notes arm needs the workspace's showOnCalendar/enabled settings, not in the mirror.
-  if (
-    items.some((item) => {
-      const day = text(bag(item).$daily);
-      return day !== null && DAILY_DAY.test(day) && day >= from && day <= to;
-    })
-  )
-    return null;
 
   const chosen = items.flatMap((container) => {
     const view = calendarView(container);
@@ -144,33 +185,42 @@ export const computeCalendar: ViewCompute = async (source, request, match) => {
     return null;
 
   // Concrete entries: the earliest MAXIMUM_ENTRIES by (value, seq, id), then listed by (value, id).
-  const concrete = dated
-    .flatMap(({ container, dateProperty, endProperty }) =>
-      (children.get(container.id) ?? []).flatMap((child) => {
-        const value = text(bag(child)[dateProperty]);
-        const day = value?.slice(0, 10);
-        return value === null || day === undefined || day < from || day > to
-          ? []
-          : [
-              {
-                child,
-                entry: {
-                  itemId: child.id,
-                  title: child.title,
-                  containerId: container.id,
-                  containerTitle: container.title,
-                  dateProperty,
-                  value,
-                  kind: value.length === 10 ? 'date' : 'timestamp',
-                  generated: false,
-                  completed: null,
-                  endProperty,
-                  endValue: endProperty === null ? null : text(bag(child)[endProperty]),
-                } satisfies Entry,
-              },
-            ];
-      }),
-    )
+  const placed = dated.flatMap(({ container, dateProperty, endProperty }) =>
+    (children.get(container.id) ?? []).flatMap((child) => {
+      const value = text(bag(child)[dateProperty]);
+      const day = value?.slice(0, 10);
+      return value === null || day === undefined || day < from || day > to
+        ? []
+        : [
+            {
+              child,
+              entry: {
+                itemId: child.id,
+                title: child.title,
+                containerId: container.id,
+                containerTitle: container.title,
+                dateProperty,
+                value,
+                kind: value.length === 10 ? 'date' : 'timestamp',
+                generated: false,
+                completed: null,
+                endProperty,
+                endValue: endProperty === null ? null : text(bag(child)[endProperty]),
+              } satisfies Entry,
+            },
+          ];
+    }),
+  );
+  const daily = await dailyEntries(
+    source,
+    workspaceId,
+    items,
+    new Set(placed.map(({ child }) => child.id)),
+    from,
+    to,
+  );
+  if (daily === null) return null;
+  const concrete = [...placed, ...daily]
     .sort(
       (a, b) =>
         order(a.entry.value, b.entry.value) ||
@@ -234,8 +284,11 @@ export const computeCalendar: ViewCompute = async (source, request, match) => {
   let next = 0;
   for (const occurrence of merge.occurrences) {
     const value = formatDay(occurrence.day);
-    while (next < concrete.length && order((concrete[next] as Entry).value, value) <= 0)
-      rows.push(concrete[next++] as Entry);
+    let stored = concrete[next];
+    while (stored !== undefined && order(stored.value, value) <= 0) {
+      rows.push(stored);
+      stored = concrete[++next];
+    }
     const { child, container, dateProperty } = occurrence.owner;
     rows.push({
       itemId: child.id,

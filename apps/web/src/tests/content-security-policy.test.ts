@@ -99,14 +99,18 @@ describe('the content security policy', () => {
   it('keeps provider communication out of the browser', () => {
     // Core owns discovery, token exchange and UserInfo. The browser reaches only its own origin,
     // so a compromised provider page cannot become an admitted script connection or frame.
-    expect(meta.get('connect-src')).toEqual(["'self'"]);
+    expect(meta.get('connect-src')).toEqual(["'self'", 'blob:']);
     expect(meta.get('frame-src')).toEqual(["'self'", 'blob:']);
     expect(caddy.get('frame-src')).toEqual(["'self'", 'blob:']);
   });
 
-  it('admits exactly the configured object-store origin in deployed browser policies', () => {
+  it('allows cached files to be fetched via blob URLs and remote files from the configured store', () => {
     for (const policy of [caddy, productionCaddy, kubernetesCaddy]) {
-      expect(policy.get('connect-src')).toEqual(["'self'", '{$NIX_OBJECT_STORE_PUBLIC_ORIGIN}']);
+      expect(policy.get('connect-src')).toEqual([
+        "'self'",
+        'blob:',
+        '{$NIX_OBJECT_STORE_PUBLIC_ORIGIN}',
+      ]);
     }
   });
 
@@ -116,9 +120,7 @@ describe('the content security policy', () => {
     // rule is media from their own file storage only, so a widening to https: or a wildcard fails
     // here. The document policy has no object-store origin in connect-src, so none in media-src.
     for (const policy of [meta, caddy, productionCaddy, kubernetesCaddy]) {
-      const connect = (policy.get('connect-src') ?? []).filter((source) => source !== "'self'");
-
-      expect(policy.get('media-src')).toEqual(["'self'", 'blob:', ...connect]);
+      expect(policy.get('media-src')).toEqual(policy.get('connect-src'));
     }
   });
 

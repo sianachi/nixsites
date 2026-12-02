@@ -37,6 +37,34 @@ describe('mirror body cache', () => {
     expect(record).toMatchObject({ docId: 'doc', schemaVersion: 1, serverSeq: '4' });
   });
 
+  it('uses the native copy when the browser cache cannot be read', async () => {
+    const sqlite = body();
+    const browser = {
+      ...fallback(null),
+      read: () => Promise.reject(new Error('Cache unavailable')),
+    };
+    const combined = createMirrorBodyCache(
+      () => ({ readBody: () => Promise.resolve(sqlite) }) as never,
+      browser,
+      () => 'me',
+    );
+    expect((await combined.read(scope('note')))?.update).toEqual(sqlite.confirmedUpdate);
+  });
+
+  it('does not fall back to an old browser body after the mirror learns of a lock or replacement', async () => {
+    const old = {
+      scope: scope('note'),
+      docId: 'old',
+      schemaVersion: 1,
+      savedAt: 1,
+      update: update('old'),
+    };
+    expect(await cache(body({ item: { locked: true } }), old).read(old.scope)).toBeNull();
+    expect(
+      await cache(body({ docId: 'replacement', confirmedUpdate: null }), old).read(old.scope),
+    ).toBeNull();
+  });
+
   it('never reads a locked body, an unsynced one, or another kind of document', async () => {
     expect(await cache(body({ item: { locked: true } })).read(scope('note'))).toBeNull();
     expect(await cache(body({ confirmedUpdate: null })).read(scope('note'))).toBeNull();
@@ -44,6 +72,15 @@ describe('mirror body cache', () => {
     expect(
       await cache(body()).read(JSON.stringify(['someone-else', 'ws', 'item', 'note'])),
     ).toBeNull();
+  });
+
+  it('distinguishes a known server body awaiting download from a newly created blank note', async () => {
+    const missing = vi.fn();
+    await cache(body({ confirmedUpdate: null })).read(scope('note'), missing);
+    expect(missing).toHaveBeenCalledOnce();
+    missing.mockClear();
+    await cache(body({ confirmedUpdate: null, docId: null })).read(scope('note'), missing);
+    expect(missing).not.toHaveBeenCalled();
   });
 
   it('merges with the browser copy of the same document and falls back otherwise', async () => {

@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto';
-import { SCHEMA_VERSION } from '@nix/editor-schema';
+import { nixSchema, SCHEMA_VERSION } from '@nix/editor-schema';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
+import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from 'y-prosemirror';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BodyCacheRecord, BodyCacheStore } from '@nix/web-foundation/lib/body-cache';
@@ -266,6 +267,49 @@ describe('durable offline notes', () => {
     expect(reopened.doc.getText('body').toJSON()).toBe('Saved offline again');
     reopened.sync.destroy();
     first.destroy();
+  });
+
+  it('recovers rich text edits from two disconnected editors of the same note', async () => {
+    const prose = (heading: string, body: string, bold = false) =>
+      nixSchema.node('doc', null, [
+        nixSchema.node('heading', { level: 2 }, nixSchema.text(heading)),
+        nixSchema.node(
+          'paragraph',
+          null,
+          nixSchema.text(body, bold ? [nixSchema.mark('bold')] : []),
+        ),
+      ]);
+    const edit = (doc: Y.Doc, content: ReturnType<typeof prose>) => {
+      updateYFragment(doc, doc.getXmlFragment('default'), content, {
+        mapping: new Map(),
+        isOMark: new Map(),
+      });
+    };
+    const baseline = new Y.Doc();
+    edit(baseline, prose('First heading', 'First paragraph'));
+    const cache = memoryCache(recordOf(baseline));
+    const offline = { draftScope: SCOPE, getAccessToken: () => Promise.resolve(null) };
+    const first = start(cache, new Y.Doc(), offline);
+    const second = start(cache, new Y.Doc(), offline);
+    await Promise.all([first.sync.flushLocal(), second.sync.flushLocal()]);
+    edit(first.doc, prose('Revised heading', 'First paragraph'));
+    edit(second.doc, prose('First heading', 'Formatted paragraph', true));
+    await Promise.all([first.sync.flushLocal(), second.sync.flushLocal()]);
+    first.sync.destroy();
+    second.sync.destroy();
+
+    const reopened = start(cache, new Y.Doc(), offline);
+    try {
+      await reopened.sync.flushLocal();
+      const fragment = reopened.doc.getXmlFragment('default');
+      expect(yXmlFragmentToProseMirrorRootNode(fragment, nixSchema).toJSON()).toEqual(
+        prose('Revised heading', 'Formatted paragraph', true).toJSON(),
+      );
+      expect(reopened.sockets).toHaveLength(0);
+    } finally {
+      reopened.sync.destroy();
+      baseline.destroy();
+    }
   });
 
   it('retains a draft but sends no document bytes when its cache is gone and the server identity changed', async () => {

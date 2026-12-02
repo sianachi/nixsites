@@ -220,9 +220,14 @@ export async function runSyncPass(input: SyncPassInput): Promise<SyncPassResult>
     let restarts = 0;
     for (;;) {
       const after = cursor;
-      const page = nativeChangesPageSchema.parse(
+      const fetched = nativeChangesPageSchema.parse(
         await request(() => api.changes({ workspaceId, after, limit: pageSize })),
       );
+      // The feed has a row for each change, all carrying the item's current metadata: one is kept.
+      const page = {
+        ...fetched,
+        items: [...new Map(fetched.items.map((item) => [item.id, item])).values()],
+      };
       checkItems(page.items, workspaceId);
       if (page.resync) {
         if (++restarts > 3) throw new Error('Workspace changed repeatedly during reconciliation');

@@ -1,25 +1,5 @@
+import { readStoredViews } from '../stored-views';
 import type { Rule } from './rules';
-
-const KINDS = [
-  'list',
-  'chat',
-  'habit_tracker',
-  'board',
-  'calendar',
-  'gallery',
-  'timeline',
-  'sheet',
-  'form',
-  'query',
-  'interactive_form',
-  'drive',
-  'checklist',
-  'outline',
-  'properties',
-  'custom',
-  'matrix',
-  'chart',
-];
 
 export interface StoredQueryView {
   readonly id: string;
@@ -72,32 +52,13 @@ export function readQueryView(
   views: Record<string, unknown> | null,
   viewId: string,
 ): StoredQueryView | 'missing' | 'not-query' {
-  const stored = views?.views;
-  if (!Array.isArray(stored)) return 'missing';
-  const seen = new Set<string>();
-  for (const entry of stored as unknown[]) {
-    if (!isObject(entry)) continue;
-    const id = text(entry.id);
-    const kind = text(entry.kind);
-    if (id === null || id.length === 0 || kind === null || !KINDS.includes(kind)) continue;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    if (id !== viewId) continue;
-    if (kind !== 'query') return 'not-query';
-
-    let sortBy = text(entry.sortBy);
-    let sortDescending = entry.sortDescending === true;
-    const sorts = Array.isArray(entry.sorts) ? (entry.sorts as unknown[]) : [];
-    const first = sorts.find((sort) => {
-      if (!isObject(sort)) return false;
-      const property = text(sort.property);
-      return property !== null && property.length > 0;
-    }) as Record<string, unknown> | undefined;
-    if (first !== undefined) {
-      sortBy = text(first.property);
-      sortDescending = first.descending === true;
-    }
-    return { id, filters: readFilters(entry.filters), sortBy, sortDescending };
-  }
-  return 'missing';
+  const view = readStoredViews(views).find((entry) => entry.id === viewId);
+  if (!view) return 'missing';
+  if (view.kind !== 'query') return 'not-query';
+  return {
+    id: view.id,
+    filters: readFilters(view.filters),
+    sortBy: view.sortBy,
+    sortDescending: view.sortDescending,
+  };
 }

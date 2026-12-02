@@ -1,3 +1,5 @@
+import { completeRecurrence, withCompletions } from '@nix/view-compute';
+
 import type { PlanViewWrite } from '../mirror-writes';
 
 const COMPLETION = /^\/api\/v1\/items\/([0-9a-fA-F-]{36})\/recurrence\/completions$/;
@@ -5,8 +7,8 @@ const COMPLETION = /^\/api\/v1\/items\/([0-9a-fA-F-]{36})\/recurrence\/completio
 /**
  * Offline completion of one occurrence of a repeating item, queued as the request itself: it
  * rewrites the item's `recurrence` rule, which no plain item write carries. Setting or clearing
- * the rule stays online-only. Whether the day is one the series lands on, and whether the item
- * has a due date to anchor it, is Core's to judge on replay (a refusal shows as a conflict).
+ * the rule stays online-only. Both the immediate response and the calendar include earlier
+ * queued completions until Core acknowledges them.
  */
 export const planRecurrenceWrite: PlanViewWrite = async (store, method, path, body) => {
   const itemId = COMPLETION.exec(path)?.[1];
@@ -22,21 +24,22 @@ export const planRecurrenceWrite: PlanViewWrite = async (store, method, path, bo
   )
     return null;
   const item = (await store.readItems([itemId]))[0];
-  const rule = item?.recurrence;
   if (
     item?.id !== itemId ||
-    !rule ||
+    item.recurrence === null ||
     item.revision === '0' ||
     item.lifecycleState !== 'active' ||
     item.locked ||
     !item.canWrite
   )
     return null;
-  const through = typeof rule.completedThrough === 'string' ? rule.completedThrough : null;
-  const kept = Array.isArray(rule.completed) ? (rule.completed as string[]) : [];
-  const completed = [...new Set([...kept, day])]
-    .filter((d) => through === null || d > through)
-    .sort();
+  const queued = (await store.listOutbox(item.workspaceId)).flatMap((op) =>
+    op.kind === 'request' && op.itemId === itemId
+      ? [{ operationId: op.operationId, itemId, ...op.payload }]
+      : [],
+  );
+  const rule = completeRecurrence(withCompletions(item, queued), day)?.recurrence;
+  if (!rule) return null;
   return {
     kind: 'request',
     operationId: crypto.randomUUID(),
@@ -52,8 +55,8 @@ export const planRecurrenceWrite: PlanViewWrite = async (store, method, path, bo
           interval: rule.interval,
           weekdays: rule.weekdays ?? [],
           until: rule.until ?? null,
-          completedThrough: through,
-          completed,
+          completedThrough: rule.completedThrough ?? null,
+          completed: rule.completed ?? [],
         },
         occurredOn: day,
       },

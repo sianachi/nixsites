@@ -79,8 +79,11 @@ function fakeStore(
 ): MirrorReader {
   const outbox = extra.outbox ?? [];
   return {
+    resolveItemId: (_workspaceId, id) => Promise.resolve(extra.aliases?.[id] ?? id),
     enqueue: (_ws, operation) => {
       if (extra.refuse !== undefined) return Promise.reject(new Error(extra.refuse));
+      if (outbox.some((entry) => entry.operationId === operation.operationId))
+        return Promise.reject(new Error('Outbox operation id already exists'));
       outbox.push(operation);
       if (operation.kind === 'create')
         items.push(item(operation.itemId, { title: operation.payload.title, revision: '0' }));
@@ -97,6 +100,7 @@ function fakeStore(
     searchItems: (_ws, q) => Promise.resolve(items.filter((entry) => entry.title.includes(q))),
     readWorkspaceList: () => Promise.resolve([{ id: WS, name: 'Home' }]),
     getSetting: (key) => Promise.resolve(settings[key] ?? null),
+    getCheckpoint: () => Promise.resolve({ cursor: null, snapshot: null, sealed: false }),
     setSetting: (key, value) => {
       if (value !== null) settings[key] = value;
       return Promise.resolve();
@@ -128,6 +132,38 @@ function setup(
 }
 
 describe('mirror fetch router', () => {
+  it('reads shared workspace rows from the current account after a store switch', async () => {
+    const first = fakeStore();
+    const second = { ...fakeStore(), listItems: () => Promise.resolve([]) };
+    let active = first;
+    const run = createMirrorFetch({
+      inner: vi.fn(),
+      store: () => active,
+      readFile: vi.fn(),
+      isBootOffline: () => true,
+      onReachability: vi.fn(),
+    });
+    const url = `${location.origin}/api/v1/workspaces/${WS}/items`;
+    expect(await (await run(url)).json()).toMatchObject({
+      items: [expect.objectContaining({ id: ROOT })],
+    });
+    active = second;
+    expect(await (await run(url)).json()).toMatchObject({ items: [] });
+  });
+
+  it('retries a workspace read after a temporary local storage error', async () => {
+    const store = {
+      ...fakeStore(),
+      listItems: vi.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(items),
+    };
+    const { get } = setup({ store, bootOffline: true });
+    const url = `/api/v1/workspaces/${WS}/items`;
+    await get(url).catch(() => undefined);
+    expect(await (await get(url)).json()).toMatchObject({
+      items: [expect.objectContaining({ id: ROOT })],
+    });
+  });
+
   it.each([`/api/v1/workspaces/${WS}/items`, `/collab/documents/${ROOT}/updates`])(
     'sends a bound plan request to %s exactly once without consulting the mirror',
     async (path) => {
@@ -303,6 +339,82 @@ describe('mirror fetch router', () => {
     expect(rest).toMatchObject({ items: [{ id: CHILD }], nextCursor: null });
   });
 
+  it('resumes a partially downloaded list from Core’s last sibling sequence', async () => {
+    const rows = [item(CHILD, { seq: 1000 }), item(FILE, { seq: 2000 })];
+    const { get } = setup({ store: { ...fakeStore(), listItems: () => Promise.resolve(rows) } });
+    const page = await get(`/api/v1/workspaces/${WS}/items?limit=50&cursor=1000`);
+    expect(await page.json()).toMatchObject({ items: [{ id: FILE }], nextCursor: null });
+  });
+
+  it('preserves a full switcher and marks views whose inherited fields no longer fit', async () => {
+    const configured = [
+      { kind: 'list' },
+      { kind: 'sheet' },
+      { kind: 'gallery' },
+      { kind: 'board', groupBy: 'gone' },
+      { kind: 'timeline', dateProperty: 'status' },
+      { kind: 'calendar', dateProperty: 'due' },
+      { kind: 'matrix', groupBy: 'status', rowBy: 'missing' },
+      { kind: 'chart', groupBy: 'status' },
+      { kind: 'checklist' },
+      { kind: 'outline' },
+      { kind: 'query' },
+      { kind: 'chat' },
+    ].map((entry) => ({ ...entry, id: entry.kind, name: entry.kind }));
+    const rows = [
+      item(ROOT, {
+        schema: {
+          properties: [
+            { key: 'status', type: 'select', options: ['Ready'] },
+            { key: 'due', type: 'date' },
+          ],
+        },
+      }),
+      item(CHILD, {
+        parentId: ROOT,
+        views: { views: configured, default: 'sheet', hideDocument: true },
+      }),
+    ];
+    const { get } = setup({
+      store: {
+        ...fakeStore(),
+        readItems: (ids) => Promise.resolve(rows.filter((row) => ids.includes(row.id))),
+      },
+    });
+    const response = await get(`/api/v1/items/${CHILD}/views`);
+    expect(await response.json()).toMatchObject({
+      views: configured,
+      unrenderable: ['board', 'timeline', 'matrix', 'chat'],
+      default: 'sheet',
+      hideDocument: true,
+    });
+  });
+
+  it('returns not found when a chart belongs to a trashed item', async () => {
+    const removed = item(ROOT, { lifecycleState: 'deleted' });
+    const { get } = setup({
+      bootOffline: true,
+      store: { ...fakeStore(), readItems: () => Promise.resolve([removed]) },
+    });
+    const response = await get(`/api/v1/items/${ROOT}/chart?view=removed`);
+    expect(response.status).toBe(404);
+  });
+
+  it('keeps workspace query rows and aggregates available across a gateway outage', async () => {
+    const { get, onReachability } = setup({
+      inner: () => Promise.resolve(new Response(null, { status: 502 })),
+    });
+    const path = `/api/v1/workspaces/${WS}/query`;
+    const rows = await get(path, { method: 'POST', body: '{}' });
+    expect(rows.status).toBe(200);
+    const count = await get(`${path}/aggregate`, {
+      method: 'POST',
+      body: JSON.stringify({ aggregate: { function: 'count' } }),
+    });
+    expect(await count.json()).toMatchObject({ count: items.length });
+    expect(onReachability).toHaveBeenCalledWith(false);
+  });
+
   it('lists workspaces from the kept list and searches the mirror', async () => {
     const kept = [{ id: WS, name: 'Home', kind: 'shared' }];
     const { get } = setup({
@@ -318,6 +430,18 @@ describe('mirror fetch router', () => {
       results: { id: string }[];
     };
     expect(found.results.map((hit) => hit.id)).toEqual([ROOT]);
+  });
+
+  it('honors a refreshed empty workspace list even when older display metadata remains', async () => {
+    const store = {
+      ...fakeStore({
+        [WORKSPACES_SETTING]: JSON.stringify([{ id: WS, name: 'Archived workspace' }]),
+      }),
+      readWorkspaceList: () => Promise.resolve([]),
+    };
+    const { get } = setup({ bootOffline: true, store });
+    expect(await (await get('/api/v1/workspaces')).json()).toEqual({ items: [], nextCursor: null });
+    expect((await get(`/api/v1/workspaces/${WS}`)).status).toBe(404);
   });
 
   it('requires Core to search for pet sources', async () => {
@@ -338,6 +462,25 @@ describe('mirror fetch router', () => {
     expect(capability.byteLength).toBe(3);
     const missing = await get(`/api/v1/items/${FILE}/file/download?versionId=other`);
     expect(missing.status).toBe(404);
+  });
+
+  it('refuses a file read if its account closes while bytes are in flight', async () => {
+    let admitted: MirrorReader | null = fakeStore();
+    const createBlobUrl = vi.fn();
+    const run = createMirrorFetch({
+      inner: vi.fn(),
+      store: () => admitted,
+      readFile: () => {
+        admitted = null;
+        return Promise.resolve(new Uint8Array([1, 2, 3]));
+      },
+      isBootOffline: () => true,
+      onReachability: () => undefined,
+      createBlobUrl,
+    });
+    const reply = await run(`${location.origin}/api/v1/items/${FILE}/file/download`);
+    expect(reply.status).toBe(404);
+    expect(createBlobUrl).not.toHaveBeenCalled();
   });
 
   it('follows the download rule: html is an attachment, only a preview of a safe type is inline', async () => {
@@ -547,6 +690,29 @@ describe('mirror fetch router', () => {
       expect(outbox[0]).toMatchObject({ kind: 'create', operationId: key });
     });
 
+    it('refuses a reused offline create key when its original input differs', async () => {
+      const outbox: OutboxOperation[] = [];
+      const { get } = setup({ bootOffline: true, store: fakeStore({}, { outbox }) });
+      const create = async (title: string, properties: Record<string, string>) => {
+        const { path, init } = post(`/api/v1/workspaces/${WS}/items`, {
+          type: 'note',
+          title,
+          properties,
+          idempotencyKey: '0199a000-0000-7000-8000-0000000000ac',
+        });
+        return get(path, init);
+      };
+      const [first, retry] = await Promise.all([
+        create('Original', { a: 'A', b: 'B' }),
+        create('Original', { b: 'B', a: 'A' }),
+      ]);
+      expect(retry.status).toBe(201);
+      expect(await retry.json()).toEqual(await first.json());
+      expect((await create('Changed', { a: 'A', b: 'B' })).status).toBe(409);
+      expect((await create('Original', { a: 'other', b: 'B' })).status).toBe(409);
+      expect(outbox).toHaveLength(1);
+    });
+
     it('queues trash as archive and property edits as changes', async () => {
       const outbox: OutboxOperation[] = [];
       const { get } = setup({ store: fakeStore({}, { outbox }) });
@@ -611,6 +777,51 @@ describe('mirror fetch router', () => {
         expect.stringContaining(`/api/v1/items/${CHILD}`),
         undefined,
       );
+    });
+
+    it('preserves a title containing a temporary id when a rename needs the server id', async () => {
+      const temp = '0199a000-0000-7000-8000-0000000000bb';
+      const inner = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(null, { status: 404 }))
+        .mockResolvedValueOnce(Response.json({ id: CHILD }));
+      const { get, onWritten } = setup({
+        inner,
+        store: fakeStore({}, { aliases: { [temp]: CHILD } }),
+      });
+      const { path, init } = post(`/api/v1/items/${temp}`, { title: `Reference ${temp}` }, 'PATCH');
+      expect((await get(path, init)).status).toBe(200);
+      expect(inner).toHaveBeenLastCalledWith(`${location.origin}/api/v1/items/${CHILD}`, init);
+      expect(onWritten).toHaveBeenCalledOnce();
+    });
+
+    it('lists children under a remapped parent even when Core answers an unknown parent with an empty page', async () => {
+      const temp = '0199a000-0000-7000-8000-0000000000bb';
+      const inner = vi.fn<typeof fetch>((input) => {
+        const href = input instanceof Request ? input.url : new URL(input).href;
+        return Promise.resolve(Response.json({ items: href.includes(ROOT) ? [CHILD] : [] }));
+      });
+      const store = fakeStore({}, { aliases: { [temp]: ROOT } });
+      const path = `/api/v1/workspaces/${WS}/items?parentId=${temp}`;
+      expect(await (await setup({ inner, store }).get(path)).json()).toEqual({ items: [CHILD] });
+      const local = await setup({ bootOffline: true, store }).get(path);
+      const page = (await local.json()) as { items: { id: string }[] };
+      expect(page.items.map((entry) => entry.id)).toContain(CHILD);
+    });
+
+    it('refuses strict create and property changes when replay cannot preserve strict validation', async () => {
+      const outbox: OutboxOperation[] = [];
+      const { get } = setup({ bootOffline: true, store: fakeStore({}, { outbox }) });
+      for (const req of [
+        post(`/api/v1/workspaces/${WS}/items`, { type: 'note', title: 'Strict', strict: true }),
+        post(
+          `/api/v1/items/${CHILD}/properties`,
+          { properties: { memo: 'value' }, strict: true },
+          'PATCH',
+        ),
+      ])
+        expect((await get(req.path, req.init)).status).toBe(503);
+      expect(outbox).toEqual([]);
     });
   });
 
@@ -681,6 +892,26 @@ describe('mirror fetch router', () => {
       expect(set).toMatchObject({ default: 'v1', hideDocument: true, unrenderable: [] });
     });
 
+    it('keeps an imported view with no name and ignores unknown kinds before resolving duplicate ids', async () => {
+      const imported = item(ROOT, {
+        views: {
+          hideDocument: true,
+          views: [
+            { id: 'grid', kind: 'unknown', name: 'Unknown' },
+            { id: 'grid', kind: 'sheet', sorts: [{ property: 'title', descending: true }] },
+          ],
+        },
+      });
+      const { get } = setup({
+        store: { ...fakeStore(), readItems: () => Promise.resolve([imported]) },
+      });
+      const response = await get(`/api/v1/items/${ROOT}/views`);
+      expect(await response.json()).toMatchObject({
+        default: 'grid',
+        views: [{ id: 'grid', name: 'grid', kind: 'sheet', sortBy: 'title', sortDescending: true }],
+      });
+    });
+
     it('answers the file record and the thumbnail capability', async () => {
       const record = await client.query(files.fileByItem(FILE), { forceRefresh: true });
       expect(record.current).toMatchObject({ fileName: 'p.png', previewable: true });
@@ -749,6 +980,23 @@ describe('a workspace a password has closed', () => {
 
   it('keeps a recorded protected workspace closed when the cached list is unreadable, and ordinary ones open', async () => {
     const path = `/api/v1/items/${CHILD}`;
+    const unreadable = {
+      ...fakeStore(),
+      getSetting: (key: string) =>
+        key === PROTECTED_SETTING ? Promise.reject(new Error('disk busy')) : Promise.resolve(null),
+    };
+    expect((await setup({ store: unreadable, bootOffline: true }).get(path)).status).toBe(404);
+    expect(await status({ [PROTECTED_SETTING]: '{}' }, path)).toBe(404);
+    expect(
+      await status(
+        {
+          [WORKSPACES_SETTING]: JSON.stringify([
+            entry({ passwordProtected: true, unlockedUntil: 'invalid date' }),
+          ]),
+        },
+        path,
+      ),
+    ).toBe(404);
     expect(
       await status(
         { [WORKSPACES_SETTING]: '{not json', [PROTECTED_SETTING]: JSON.stringify([WS]) },
@@ -791,7 +1039,11 @@ describe('habit and recurrence writes offline', () => {
           $habit_reminder_time: null,
         },
       }),
-      item(TASK, { revision: '6', recurrence: { freq: 'daily', interval: 1 } }),
+      item(TASK, {
+        revision: '6',
+        properties: { due_date: '2026-03-01' },
+        recurrence: { freq: 'daily', interval: 1 },
+      }),
     ];
     items.push(...added);
     try {

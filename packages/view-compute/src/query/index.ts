@@ -1,7 +1,13 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion, @typescript-eslint/restrict-template-expressions, @typescript-eslint/prefer-optional-chain, @typescript-eslint/no-unnecessary-condition -- ported refusal text interpolates Core's numeric limits; request-shape checks are narrowed by hand */
 import type { MirrorItem } from '@nix/sync-core/mirror';
 
-import type { ViewAnswer, ViewCompute, ViewRequest, ViewSource } from '../types';
+import {
+  syncedWorkspaceItems,
+  type ViewAnswer,
+  type ViewCompute,
+  type ViewRequest,
+  type ViewSource,
+} from '../types';
 import { readQueryView } from './stored-view';
 import {
   type Order,
@@ -152,13 +158,11 @@ async function runItemQuery(
   if (source.workspaceIds === undefined)
     throw new Unanswerable('the readable workspaces are not known');
   const perWorkspace = await Promise.all(
-    (await source.workspaceIds()).map((id) => source.workspaceItems(id)),
+    (await source.workspaceIds()).map((id) => syncedWorkspaceItems(source, id)),
   );
-  // An empty workspace is one being resealed or not yet synced: leaving it out would be a quiet
-  // wrong answer, so ask Core.
-  if (perWorkspace.some((items) => items.length === 0))
+  if (perWorkspace.some((items) => items === null))
     throw new Unanswerable('a readable workspace is not in the synced copy');
-  const all = perWorkspace.flat();
+  const all = perWorkspace.flatMap((items) => items ?? []);
   const { rows, byId } = candidates(all, source.now());
   const sorted = sortRows(match(rows, byId, spec), spec);
   return ok({
@@ -241,7 +245,7 @@ function filtersFrom(raw: unknown): { rules: Rule[] } | { refusal: string } {
 }
 
 interface Prepared {
-  workspaceId: string;
+  items: readonly MirrorItem[];
   spec: Spec;
   today: string | null;
 }
@@ -335,10 +339,8 @@ async function prepare(
     grouping = { key: groupProperty, order };
   }
 
-  // The mirror holds only workspaces the caller may read, so an empty one cannot be told from a
-  // workspace Core would refuse: that is for the server to say.
-  const items = await source.workspaceItems(workspaceId);
-  if (items.length === 0) throw new Unanswerable('workspace not in the synced copy');
+  const items = await syncedWorkspaceItems(source, workspaceId);
+  if (items === null) throw new Unanswerable('workspace not in the synced copy');
 
   let scopeSpec: Spec['scope'];
   if (scope !== null) {
@@ -369,7 +371,7 @@ async function prepare(
     ...(scopeSpec === undefined ? {} : { scope: scopeSpec }),
     ...(grouping === undefined ? {} : { grouping }),
   };
-  return { workspaceId, spec, today: todayText };
+  return { items, spec, today: todayText };
 }
 
 async function runWorkspaceQuery(
@@ -399,7 +401,7 @@ async function runWorkspaceQuery(
   if ('status' in prepared) return prepared;
   const { spec, today } = prepared;
 
-  const { rows, byId } = candidates(await source.workspaceItems(workspaceId), source.now());
+  const { rows, byId } = candidates(prepared.items, source.now());
   const matched = match(rows, byId, spec);
   const groupBy = spec.grouping?.key ?? null;
 

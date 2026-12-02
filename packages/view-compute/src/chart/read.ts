@@ -3,7 +3,8 @@
  * the same grouping, ranking, folding and ordering, over the children held in memory.
  */
 
-import { MAXIMUM_SERIES, round6, type Cell, type Cells } from './fold';
+import { aggregateMicros, microsNumber } from '../shared/aggregate-number';
+import { MAXIMUM_SERIES, type Cell, type Cells } from './fold';
 
 export const MAXIMUM_BUCKETS = 100;
 export const MAXIMUM_CELLS = 10_000;
@@ -32,12 +33,8 @@ function measureOf(properties: Properties, key: string | null): number | null {
 }
 
 /** round(CappedSum(...), 6): null with nothing to add or a total past 1e28. */
-function total(measures: readonly (number | null)[], measuring: boolean): number | null {
-  if (!measuring) return null;
-  const numbers = measures.filter((m): m is number => m !== null);
-  if (numbers.length === 0) return null;
-  const sum = numbers.reduce((a, b) => a + b, 0);
-  return Math.abs(sum) <= 1e28 ? round6(sum) : null;
+function total(measures: readonly (number | null)[], measuring: boolean): bigint | null {
+  return measuring ? aggregateMicros(measures.filter((value) => value !== null)) : null;
 }
 
 /**
@@ -46,12 +43,14 @@ function total(measures: readonly (number | null)[], measuring: boolean): number
  */
 function compareText(a: string, b: string): number {
   if (a === b) return 0;
-  if (!/^[A-Za-z0-9]+$/.test(a) || !/^[A-Za-z0-9]+$/.test(b))
-    throw new Unfaithful('collation order');
   let i = 0;
   while (i < a.length && i < b.length && a[i] === b[i]) i++;
   const x = a[i];
   const y = b[i];
+  // Spaces in a shared prefix (or later in a label) do not affect a tie broken by letters.
+  // Keep refusing comparisons that actually turn on punctuation, accents, or case.
+  if ((x !== undefined && !/[A-Za-z0-9]/.test(x)) || (y !== undefined && !/[A-Za-z0-9]/.test(y)))
+    throw new Unfaithful('collation order');
   if (x !== undefined && y !== undefined) {
     const lower = (c: string) => !/[A-Z]/.test(c);
     if (lower(x) !== lower(y)) throw new Unfaithful('collation order');
@@ -107,7 +106,7 @@ export function bucketByProperty(
     buckets: ordered.slice(0, MAXIMUM_BUCKETS).map(([value, g]) => ({
       value,
       children: g.count,
-      total: total(g.measures, measureKey !== null),
+      total: microsNumber(total(g.measures, measureKey !== null)),
     })),
     distinct: groups.size,
     children: children.length,

@@ -1,16 +1,9 @@
+import { aggregateMicros, microsNumber } from '../shared/aggregate-number';
 import { type Row, groupComparator, groupKey } from './run';
 import { jsonType, textOf } from './text';
 
 const VALUE_BOUND = 1e15; // NumberSql.ValueBound
-const TOTAL_BOUND = 1e28; // NumberSql.TotalBound
 const MAXIMUM_GROUPS = 100;
-
-// shortcut: sums run in doubles, then round to six places like Core; a column of values near
-// 1e15 with fractions can lose digits Postgres numeric keeps. Upgrade to scaled BigInt if needed.
-function round6(x: number): number {
-  const y = Number(Math.abs(x).toPrecision(15));
-  return Math.sign(x) * (Math.round(y * 1e6) / 1e6);
-}
 
 interface Tally {
   count: number;
@@ -20,21 +13,13 @@ interface Tally {
 
 function fold(fn: string, tally: Tally): number | null {
   const { values } = tally;
-  switch (fn) {
-    case 'count':
-      return tally.count;
-    case 'sum': {
-      if (values.length === 0) return null;
-      const sum = values.reduce((a, b) => a + b, 0);
-      return Math.abs(sum) <= TOTAL_BOUND ? round6(sum) : null;
-    }
-    case 'avg':
-      return values.length === 0 ? null : round6(values.reduce((a, b) => a + b, 0) / values.length);
-    case 'min':
-      return values.length === 0 ? null : round6(values.reduce((a, b) => Math.min(a, b)));
-    default:
-      return values.length === 0 ? null : round6(values.reduce((a, b) => Math.max(a, b)));
+  if (fn === 'count') return tally.count;
+  if (values.length === 0) return null;
+  if (fn === 'min' || fn === 'max') {
+    const pick = fn === 'min' ? Math.min : Math.max;
+    return microsNumber(aggregateMicros([values.reduce((a, b) => pick(a, b))]));
   }
+  return microsNumber(aggregateMicros(values, fn === 'avg'));
 }
 
 function add(tally: Tally, row: Row, fn: string, property: string | null): void {

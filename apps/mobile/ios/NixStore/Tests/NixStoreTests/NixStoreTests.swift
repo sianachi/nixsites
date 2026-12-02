@@ -199,6 +199,19 @@ final class NixStoreTests: XCTestCase {
         } catch {}
     }
 
+    func testDownloadableIsHttpsOrThisMachineInDebug() {
+        let ok = { (text: String) in Store.downloadable(URL(string: text)!) }
+        XCTAssertTrue(ok("https://files.example/x"))
+        XCTAssertFalse(ok("https://user:pw@files.example/x"))
+        XCTAssertFalse(ok("http://files.example/x"))
+        XCTAssertFalse(ok("http://localhost.example/x"))
+        XCTAssertFalse(ok("file:///etc/hosts"))
+        #if DEBUG
+        XCTAssertTrue(ok("http://localhost:9000/x"))
+        XCTAssertTrue(ok("http://127.0.0.1:9000/x"))
+        #endif
+    }
+
     func testDownloadStreamsToFileWithoutCredentials() async throws {
         StubProtocol.seen = nil
         let stores = stubbedStores()

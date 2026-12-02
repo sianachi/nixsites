@@ -31,14 +31,14 @@ test('accepts one exact safe object-store origin and refuses ambiguous values', 
   }
 });
 
-test('the browser CSP admits only self and the configured object-store connection origin', () => {
+test('the browser CSP admits local blob reads and exactly the configured object-store origin', () => {
   const policy = contentSecurityPolicy('https://objects.example.test:9443');
   const connectSource = policy
     .split(';')
     .map((directive) => directive.trim())
     .find((directive) => directive.startsWith('connect-src '));
 
-  assert.equal(connectSource, "connect-src 'self' https://objects.example.test:9443");
+  assert.equal(connectSource, "connect-src 'self' blob: https://objects.example.test:9443");
   assert.doesNotMatch(connectSource ?? '', /(?:^|\s)(?:https:|http:|\*)($|\s)/u);
 });
 
@@ -79,8 +79,8 @@ test('Caddy policies use the exact configured origin placeholder', async () => {
 
     assert.equal(
       connectSource,
-      "connect-src 'self' {$NIX_OBJECT_STORE_PUBLIC_ORIGIN}",
-      `${path} must admit only the configured object-store origin`,
+      "connect-src 'self' blob: {$NIX_OBJECT_STORE_PUBLIC_ORIGIN}",
+      `${path} must allow cached blobs and only the configured object-store origin`,
     );
   }
 });

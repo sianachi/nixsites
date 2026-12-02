@@ -1,3 +1,5 @@
+import { dayNumber, localDay } from '@nix/view-compute';
+
 import type { PlanViewWrite } from '../mirror-writes';
 
 const CHECK_IN = /^\/api\/v1\/items\/([0-9a-fA-F-]{36})\/habit\/check-ins\/(\d{4}-\d{2}-\d{2})$/;
@@ -18,7 +20,13 @@ export const planHabitWrite: PlanViewWrite = async (store, method, path, body, r
   const match = CHECK_IN.exec(path);
   const itemId = match?.[1];
   const day = match?.[2];
-  if (itemId === undefined || day === undefined || (method !== 'PUT' && method !== 'DELETE'))
+  const occurredOn = day === undefined ? null : dayNumber(day);
+  if (
+    itemId === undefined ||
+    day === undefined ||
+    occurredOn === null ||
+    (method !== 'PUT' && method !== 'DELETE')
+  )
     return null;
   const item = (await store.readItems([itemId]))[0];
   // An item still waiting to be created has no server id to name in the request.
@@ -57,11 +65,13 @@ export const planHabitWrite: PlanViewWrite = async (store, method, path, body, r
     occurrence.scheduled !== true ||
     typeof occurrence.target !== 'number' ||
     typeof zone !== 'string' ||
-    day > new Date().toLocaleDateString('en-CA', { timeZone: zone })
+    occurredOn > localDay(new Date(), zone)
   )
     return null;
   // Core derives it: a quantity at or above the target is a completed day, whatever was sent.
   const completed = quantity === null ? sent.completed : quantity >= occurrence.target;
+  const existing = record((Array.isArray(view.checkIns) ? view.checkIns : [])[0]);
+  const id = typeof existing.id === 'string' ? existing.id : operationId;
   return {
     kind: 'request',
     operationId,
@@ -71,7 +81,7 @@ export const planHabitWrite: PlanViewWrite = async (store, method, path, body, r
     body: { completed, quantity },
     answer: {
       status: 200,
-      body: { id: operationId, occurredOn: day, completed, quantity },
+      body: { id, occurredOn: day, completed, quantity },
     },
   };
 };

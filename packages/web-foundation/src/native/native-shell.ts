@@ -10,6 +10,7 @@ type Call = (options?: Record<string, unknown>) => Promise<unknown>;
 
 interface CapacitorGlobal {
   readonly isNativePlatform?: () => boolean;
+  readonly getPlatform?: () => string;
   readonly Plugins?: Readonly<Record<string, Readonly<Record<string, Call>> | undefined>>;
 }
 
@@ -19,6 +20,10 @@ function capacitor(): CapacitorGlobal | undefined {
 
 export function isNativeShell(): boolean {
   return capacitor()?.isNativePlatform?.() === true;
+}
+
+export function isIosShell(): boolean {
+  return capacitor()?.getPlatform?.() === 'ios';
 }
 
 function pluginCall(name: string, method: string): Call | undefined {

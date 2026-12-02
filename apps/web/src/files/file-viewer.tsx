@@ -9,6 +9,9 @@ import {
   useCacheInvalidation,
 } from '@nix/web-platform/api/use-cache-invalidation';
 import { useOverlayDetails } from '@nix/web-foundation/layout/viewport';
+import { saveFile } from '@nix/web-foundation/native/save-file';
+import { isIosShell } from '@nix/web-foundation/native/native-shell';
+import { PdfPreview } from './pdf-preview';
 import { csvViewerPlugin } from '@nix/web-editor/plugins/csv-viewer';
 import { findBuiltInFileViewer } from '@nix/web-editor/plugins/built-in-file-viewers';
 import { CsvSheetViewer } from '@nix/web-views/sheet/csv-sheet-viewer';
@@ -138,9 +141,12 @@ export function FileViewer({
       .fetchFileContent(client, itemId, undefined, true, controller.signal)
       .then(async ({ blob }) => {
         if (viewerWantsText) {
-          setPreview({ versionId, url: null, source: await blob.text(), failed: false });
+          const source = await blob.text();
+          if (!controller.signal.aborted)
+            setPreview({ versionId, url: null, source, failed: false });
           return;
         }
+        if (controller.signal.aborted) return;
         url = URL.createObjectURL(blob);
         setPreview({ versionId, url, source: null, blob, failed: false });
       })
@@ -169,16 +175,11 @@ export function FileViewer({
     setError(null);
     try {
       const { blob } = await fileResources.fetchFileContent(client, itemId, versionId);
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download =
+      const fileName =
         versionId === undefined
-          ? (visibleRecord?.current.fileName ?? 'download')
-          : (visibleRecord?.versions.find((version) => version.id === versionId)?.fileName ??
-            'download');
-      anchor.click();
-      URL.revokeObjectURL(url);
+          ? visibleRecord?.current.fileName
+          : visibleRecord?.versions.find((version) => version.id === versionId)?.fileName;
+      await saveFile(blob, fileName ?? 'download');
     } catch (reason) {
       setError({ itemId, message: refusal(reason, 'The download was refused.') });
     } finally {
@@ -487,6 +488,8 @@ function Stage({
     }
   }
   if (preview.url !== null && file.mediaType === 'application/pdf') {
+    if (isIosShell() && preview.blob !== undefined)
+      return <PdfPreview key={file.id} blob={preview.blob} name={file.fileName} />;
     return <iframe title={file.fileName} src={preview.url} className="h-full w-full flex-1" />;
   }
   if (preview.url !== null && file.mediaType.startsWith('image/')) {

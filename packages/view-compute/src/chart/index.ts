@@ -1,5 +1,6 @@
 import type { MirrorItem } from '@nix/sync-core/mirror';
 
+import { readStoredViews } from '../stored-views';
 import { childrenOf, type ViewAnswer, type ViewCompute, type ViewSource } from '../types';
 import * as dates from './dates';
 import type { Period } from './dates';
@@ -8,26 +9,6 @@ import { Unfaithful, bucketByDay, bucketByProperty, bucketBySeries } from './rea
 
 /** GET /api/v1/items/{id}/chart, ported from Core's RunItemChartHandler; null when it cannot be exact. */
 
-const VIEW_KINDS = [
-  'list',
-  'chat',
-  'habit_tracker',
-  'board',
-  'calendar',
-  'gallery',
-  'timeline',
-  'sheet',
-  'form',
-  'query',
-  'interactive_form',
-  'drive',
-  'checklist',
-  'outline',
-  'properties',
-  'custom',
-  'matrix',
-  'chart',
-];
 const CHART_KINDS = ['bar', 'column', 'pie', 'line', 'area', 'year'];
 
 type Json = Record<string, unknown>;
@@ -91,21 +72,6 @@ function readOptions(node: unknown): Options {
   };
 }
 
-/** The first valid, first-of-its-id view entry, as ViewDefinitionsJson.Read keeps them. */
-function findView(views: Json | null, id: string): Json | null {
-  const seen = new Set<string>();
-  const entries = Array.isArray(views?.views) ? (views.views as unknown[]) : [];
-  for (const entry of entries) {
-    if (!isObject(entry)) continue;
-    const entryId = str(entry.id);
-    if (entryId === null || entryId === '' || !VIEW_KINDS.includes(str(entry.kind) ?? '')) continue;
-    if (seen.has(entryId)) continue;
-    seen.add(entryId);
-    if (entryId === id) return entry.kind === 'chart' ? entry : null;
-  }
-  return null;
-}
-
 /** The container must be readable whole: active, unlocked, and under no locked or removed ancestor. */
 async function readable(source: ViewSource, item: MirrorItem): Promise<boolean> {
   let node: MirrorItem | undefined = item;
@@ -154,7 +120,7 @@ function dayIn(instant: Date, zone: string | null): number {
 const iso = (day: number | null): string | null => (day === null ? null : dates.format(day));
 
 export const computeChart: ViewCompute = async (source, request, match) => {
-  const itemId = match[1] ?? '';
+  const itemId = (match[1] ?? '').toLowerCase();
   const viewId = request.url.searchParams.get('view');
   if (viewId === null || viewId === '')
     return refuse(404, 'chart.view_not_found', 'Name the view to draw: ?view=<view id>.');
@@ -164,8 +130,8 @@ export const computeChart: ViewCompute = async (source, request, match) => {
   // A lock, a trashed ancestor or a withheld child changes the answer in ways the copy cannot show.
   if (!(await readable(source, item))) return null;
 
-  const view = findView(item.views, viewId);
-  if (view === null)
+  const view = readStoredViews(item.views).find((entry) => entry.id === viewId);
+  if (view?.kind !== 'chart')
     return refuse(404, 'chart.view_not_found', `Item ${itemId} has no chart view '${viewId}'.`);
 
   const name = str(view.name) ?? viewId;

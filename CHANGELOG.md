@@ -177,6 +177,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- The homepage of an install that shows one is redesigned: one project recorded in three views (brief, board, calendar) on a desktop and a phone, with stills for anyone who asks for less motion, every other view behind a list, and sections on import, export and publishing. A phone shows the phone recording alone. It starts in the device's light or dark appearance and has a switch for the other. The video tour, the apps section and the AI agents section are gone from it.
 - Working with a companion is one conversation. Where reviewed plans are on, every message is chat: the switch between chat and job is gone, and so is the "Context for the next plan" control. When a reply needs to change something, the companion's own changes become the plan you review in the conversation. Starting a plan straight from a message's wording no longer happens.
 - A companion's changes read as chat. A step that failed before anything was sent now says "Not made. Nothing was changed." instead of asking you to inspect an uncertain result; a result that really is uncertain says so in one sentence. A single change no longer shows a "0 of 1" count.
 - A routine tells you when it is done by default, with the run's summary in the notification. Untick "Tell me when it is done" to turn that off.
@@ -325,6 +326,14 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- On iOS, cached files can be previewed without a server connection and downloaded to Files. An installed app picks up the updated file policy with its next shell update.
+- Offline item views report missing fields, and child lists keep their place when a connection drops during paging. Smart lists can include an empty workspace that has finished syncing.
+- Offline note editing keeps its pending status visible without interrupting typing when edits are safely stored on the device. Offline search finds a title while the last word is still being typed.
+- The offline copy retries an interrupted first sync and records the last successful sync only when a pass finishes. Queued changes preserve local item order and pending edits when a newly created item receives its server ID.
+
+- Offline sync in the iOS and desktop apps no longer stops for a workspace after one of its items changes more than once between two syncs. The affected workspace showed "could not be synced" and a change that never finished sending.
+- A note created offline in the iOS app stays open once it has been sent. Before, the open note said it could no longer be shown, and reopening the app said the item could not be found, although the note was saved.
+- Long phone menus now scroll through every destination at its full tap height. The sheet opens with a short transition and uses thin dividers between groups.
 - A change a companion makes on the server after you approve its plan (for example creating a note) no longer fails with "the result is uncertain". The companion asked Core to authorize headers Core does not accept, so every such change was refused before it started. The cause of a failed step is now written to the companion's log.
 - Companions no longer invent a web address (such as `nix.local`) for links to your items. Core tells the companion the address the install is opened at, a link in a reply opens inside the app, and a full link uses the real address.
 - Automations: when several servers fire one rule at once, the 200-runs-an-hour and 20-pet-runs-a-day limits now hold exactly, and a rule is turned off after exactly five failures in a row, not six.

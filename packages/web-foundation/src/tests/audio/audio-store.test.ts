@@ -27,6 +27,34 @@ function element(): FakeAudio {
 }
 
 describe('audio playback across navigation', () => {
+  it('expires offline file URLs and keeps the playing source until its track changes', async () => {
+    const { createOfflineFileUrl, clearOfflineFileUrls } =
+      await import('../../lib/offline-file-url');
+    const revoke = vi.fn();
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn().mockReturnValueOnce('blob:preview').mockReturnValueOnce('blob:song'),
+      revokeObjectURL: revoke,
+    });
+    vi.useFakeTimers();
+    try {
+      const expiresAt = Date.now() + 60_000;
+      createOfflineFileUrl(new Blob(['preview']), expiresAt);
+      const url = createOfflineFileUrl(new Blob(['audio']), expiresAt);
+      store.play({ ...track, url });
+      vi.advanceTimersByTime(60_000);
+      expect(revoke.mock.calls).toEqual([['blob:preview']]);
+      store.pause();
+      store.seek(10);
+      store.resume();
+      expect(element().src).toBe(url);
+      store.play({ ...track, itemId: 'other' });
+      expect(revoke.mock.calls).toEqual([['blob:preview'], [url]]);
+    } finally {
+      clearOfflineFileUrls();
+      vi.useRealTimers();
+    }
+  });
+
   it('uses one media element and keeps playing when the viewer unmounts', () => {
     const unregister = store.registerAudioViewer(track.itemId);
     store.play(track);

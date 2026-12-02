@@ -1,5 +1,6 @@
 /** Port of Core's ChartFolding: what a chart may claim from the cells a read returns. */
 
+import { microsNumber } from '../shared/aggregate-number';
 import * as dates from './dates';
 import type { Period, PeriodRange } from './dates';
 
@@ -10,7 +11,7 @@ export interface Cell {
   readonly bucket: string | null;
   readonly series: string | null;
   readonly children: number;
-  readonly total: number | null;
+  readonly total: bigint | null;
   readonly other: boolean;
 }
 
@@ -50,29 +51,25 @@ export interface Folded {
   readonly outsideWindow: number;
 }
 
-const DECIMAL_MAX = 7.922816251426434e28;
-
-/** Postgres round(x, 6); the sums are of at most six-place values so this only cleans float noise. */
-export function round6(value: number): number {
-  const scaled = Math.round(Math.abs(value) * 1e6) / 1e6;
-  return value < 0 ? -scaled : scaled;
-}
+const DECIMAL_MAX_MICROS = ((1n << 96n) - 1n) * 1_000_000n;
 
 /** Core's TotalAccumulator: null when nothing was added, or when the sum cannot be represented. */
 class Total {
-  private sum = 0;
-  private any = false;
+  private sum: bigint | null = null;
   private overflowed = false;
 
-  get value(): number | null {
-    return this.any && !this.overflowed ? round6(this.sum) : null;
+  get micros(): bigint | null {
+    return this.overflowed ? null : this.sum;
   }
 
-  add(value: number | null): void {
+  get value(): number | null {
+    return microsNumber(this.micros);
+  }
+
+  add(value: bigint | null): void {
     if (value === null || this.overflowed) return;
-    this.sum += value;
-    this.any = true;
-    if (Math.abs(this.sum) > DECIMAL_MAX) this.overflowed = true;
+    this.sum = (this.sum ?? 0n) + value;
+    this.overflowed = this.sum > DECIMAL_MAX_MICROS || this.sum < -DECIMAL_MAX_MICROS;
   }
 }
 
@@ -151,7 +148,7 @@ function pickSeries(cells: readonly Cell[], seriesValues: number): Pick {
     }
     foldedHere++;
     otherChildren += entry.children;
-    otherTotal.add(entry.total.value);
+    otherTotal.add(entry.total.micros);
   }
 
   if (!foldedByRead && foldedHere === 0)

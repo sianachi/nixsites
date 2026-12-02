@@ -53,6 +53,32 @@ describe('habit writes offline', () => {
     expect(planned).toMatchObject({ kind: 'request', method: 'DELETE', answer: { status: 204 } });
   });
 
+  it('retains the check-in id when changing the quantity for the same day', async () => {
+    const existing = '0192f6e0-0000-7000-8000-000000000002';
+    const planned = await planHabitWrite(
+      store(habit()),
+      'PUT',
+      checkIn,
+      { completed: true, quantity: 2 },
+      () => view({ checkIns: [{ id: existing, occurredOn: '2026-03-01' }] }),
+    );
+    expect(planned).toMatchObject({
+      answer: { body: { id: existing, completed: false, quantity: 2 } },
+    });
+  });
+
+  it('refuses to queue an undo for a nonexistent calendar date', async () => {
+    expect(
+      await planHabitWrite(
+        store(habit()),
+        'DELETE',
+        checkIn.replace('03-01', '02-30'),
+        undefined,
+        () => view(),
+      ),
+    ).toBeNull();
+  });
+
   it.each([
     ['a paused habit', view({ status: 'paused' })],
     ['a day that is not scheduled', view({ occurrences: [{ scheduled: false, target: 8 }] })],

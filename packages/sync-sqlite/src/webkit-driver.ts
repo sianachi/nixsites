@@ -78,14 +78,14 @@ export function androidChannelPost(
   return post;
 }
 
-export function windowNixStorePost(): NixStorePost {
+export function findNixStorePost(): NixStorePost | undefined {
   const handler: { postMessage(message: unknown): Promise<unknown> } | undefined =
     (globalThis as unknown as WebkitWindow).webkit?.messageHandlers?.nixStore ??
     (() => {
       const post = androidChannelPost('nixStoreAndroid');
       return post && { postMessage: post };
     })();
-  if (!handler) throw new Error('The nixStore message handler is not available');
+  if (!handler) return undefined;
   return async (request) => {
     try {
       return await handler.postMessage(request);
@@ -94,6 +94,12 @@ export function windowNixStorePost(): NixStorePost {
       throw error instanceof Error ? error : new Error(`nixStore ${request.op}: ${String(error)}`);
     }
   };
+}
+
+export function windowNixStorePost(): NixStorePost {
+  const post = findNixStorePost();
+  if (!post) throw new Error('The nixStore message handler is not available');
+  return post;
 }
 
 function encode(value: SqliteValue): WireValue {

@@ -14,7 +14,7 @@ export interface RecurrenceRule {
 
 const WEEKDAYS = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'];
 const MAXIMUM_INTERVAL = 366;
-const MAXIMUM_COMPLETED = 200;
+export const MAXIMUM_COMPLETED = 200;
 
 export const isCompleted = (rule: RecurrenceRule, day: Day): boolean =>
   (rule.completedThrough !== null && day <= rule.completedThrough) || rule.completed.includes(day);

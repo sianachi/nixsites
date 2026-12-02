@@ -177,7 +177,7 @@ export function SheetGrid({ sheet: editable, readOnly = false }: SheetGridProps)
     : `${cellKey({ row: range.startRow, col: range.startCol })}:${cellKey({ row: range.endRow, col: range.endCol })}`;
 
   function commitDraft(then: 'down' | 'right' | 'stay'): void {
-    if (selection.mode !== 'edit' || editSettledRef.current) {
+    if (readOnly || selection.mode !== 'edit' || editSettledRef.current) {
       return;
     }
     editSettledRef.current = true;
@@ -342,8 +342,12 @@ export function SheetGrid({ sheet: editable, readOnly = false }: SheetGridProps)
   };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      inert={readOnly && selection.mode === 'edit'}
+    >
       <FormulaBar
+        readOnly={readOnly}
         active={selection.active}
         text={selection.mode === 'edit' ? selection.draft : activeRaw}
         editing={selection.mode === 'edit'}

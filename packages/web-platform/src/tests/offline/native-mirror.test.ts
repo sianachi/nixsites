@@ -2,6 +2,29 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { NativeMirror } from '../../offline/native-mirror';
 
+describe('offline launch readiness', () => {
+  it.each([
+    { list: null, rows: [], ready: false },
+    { list: '[]', rows: [], ready: true },
+    { list: null, rows: [{ id: 'w', name: 'Workspace' }], ready: true },
+  ])('uses a previously enumerated workspace list ($ready)', async ({ list, rows, ready }) => {
+    const mirror = new NativeMirror({
+      origin: 'https://nix.example',
+      post: vi.fn(),
+      storage: null,
+    });
+    const session = { profile: { subject: 'p', name: 'Person', email: null } };
+    Object.assign(mirror, {
+      store: {
+        getSetting: (key: string) =>
+          Promise.resolve(key === 'offline.session' ? JSON.stringify(session) : list),
+        readWorkspaceList: () => Promise.resolve(rows),
+      },
+    });
+    expect(await mirror.session()).toEqual(ready ? session : null);
+  });
+});
+
 function setup(wipeResults: boolean[]) {
   const events: string[] = [];
   const storage = {
@@ -119,6 +142,16 @@ describe('a session that ended without a sign-out', () => {
     await opening;
     expect(await expiring).toBe('kept');
     expect(mirror.current()).toBeNull();
+  });
+
+  it('keeps an offline open queued during expiry from unlocking unsent work', async () => {
+    const { mirror, kept } = ended(2);
+    const expiring = mirror.expire();
+    const opening = mirror.openStored();
+    expect(await expiring).toBe('kept');
+    expect(await opening).toBeNull();
+    expect(mirror.current()).toBeNull();
+    expect(kept.get('nix.offline.locked')).toBe('1');
   });
 
   it('gives the copy back when the same account signs in again', async () => {

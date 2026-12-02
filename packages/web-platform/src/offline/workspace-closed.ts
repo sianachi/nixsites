@@ -1,3 +1,7 @@
+/** Written after the workspace list has been enumerated, including for an account with none. */
+export const WORKSPACES_SETTING = 'offline.workspaces';
+export const PROTECTED_SETTING = 'offline.protected-workspaces';
+
 /**
  * Whether a workspace password has closed the workspace to this session, judged from a workspace
  * list entry. A closed workspace is still the person's - it stays in the mirror with every
@@ -10,5 +14,5 @@ export function closedByPassword(workspace: {
   unlockedUntil?: string | null;
 }): boolean {
   if (workspace.passwordProtected !== true) return false;
-  return workspace.unlockedUntil == null || Date.parse(workspace.unlockedUntil) <= Date.now();
+  return workspace.unlockedUntil == null || !(Date.parse(workspace.unlockedUntil) > Date.now());
 }

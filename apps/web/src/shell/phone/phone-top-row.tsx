@@ -16,6 +16,8 @@ export interface PhoneTopRowProps {
   /** Whether an item is open, so there are details to show. */
   readonly hasItem: boolean;
   readonly onToggleSidebar: () => void;
+  /** The current workspace and the way to another; sits between the two button groups. */
+  readonly workspaceSwitch?: ReactNode;
   readonly profile: ReactNode;
   readonly companion?: ReactNode;
 }
@@ -26,7 +28,7 @@ const round = cn(
   focusRing,
 );
 
-/** Phone workspace controls: Explorer and Home on the left, details and profile on the right. */
+/** Phone workspace controls: Explorer and Home on the left, the workspace in the middle, details and profile on the right. */
 export function PhoneTopRow({
   sidebarToggleRef,
   sidebarVisible,
@@ -37,6 +39,7 @@ export function PhoneTopRow({
   onToggleNavigation,
   hasItem,
   onToggleSidebar,
+  workspaceSwitch,
   profile,
   companion,
 }: PhoneTopRowProps): ReactNode {
@@ -45,7 +48,7 @@ export function PhoneTopRow({
     // design-token-exempt: device safe-area inset keeps the row below the status bar.
     <header
       aria-label="Workspace controls"
-      className="flex items-center justify-between px-3 pb-1 pt-[max(env(safe-area-inset-top),var(--spacing)*2)]"
+      className="flex items-center justify-between gap-2 px-3 pb-1 pt-[max(env(safe-area-inset-top),var(--spacing)*2)]"
     >
       <div className="flex shrink-0 items-center gap-2">
         <button
@@ -76,7 +79,9 @@ export function PhoneTopRow({
           <Icon icon={navigationHidden ? PanelBottomOpen : PanelBottomClose} size="sm" />
         </button>
       </div>
-      <div className={cn('flex items-center rounded-full px-1', surface)}>
+      {/* Takes the space left over and gives it up first: a long name truncates, the buttons never do. */}
+      <div className="flex min-w-0 flex-1 justify-center">{workspaceSwitch}</div>
+      <div className={cn('flex shrink-0 items-center rounded-full px-1', surface)}>
         {hasItem ? (
           <button
             type="button"

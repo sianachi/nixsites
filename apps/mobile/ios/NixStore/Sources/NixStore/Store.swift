@@ -270,12 +270,24 @@ public actor Store {
     /// Core token is ever attached. Redirects off https are refused. Returns the stored size and the
     /// hex SHA-256 of the stored file, read back in chunks so the page can verify the bytes.
     public func fileDownload(key: String, url: URL) async throws -> (bytes: Int64, sha256: String) {
-        guard url.scheme?.lowercased() == "https", url.host != nil else { throw StoreError.invalid("Downloads must use https.") }
+        guard Self.downloadable(url) else { throw StoreError.invalid("Downloads must use https.") }
         try Self.prepareDirectory(filesURL)
         let dest = fileURL(key)
         try await downloads.download(url, to: "\(filesURL.lastPathComponent)/\(dest.lastPathComponent)")
         let size = (try? FileManager.default.attributesOfItem(atPath: dest.path)[.size] as? Int64) ?? 0
         return (size, try Self.fileSha256Hex(dest))
+    }
+
+    /// https only. A Debug build also takes plain http from this machine, where a dev stack's
+    /// object store answers; the page's own check (`downloadable` in offline/sync.ts) allows the same.
+    static func downloadable(_ url: URL) -> Bool {
+        guard let host = url.host, url.user == nil, url.password == nil else { return false }
+        if url.scheme?.lowercased() == "https" { return true }
+        #if DEBUG
+        return url.scheme?.lowercased() == "http" && (host == "localhost" || host == "127.0.0.1")
+        #else
+        return false
+        #endif
     }
 
     private static func fileSha256Hex(_ url: URL) throws -> String {

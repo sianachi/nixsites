@@ -1,0 +1,120 @@
+{
+  "name": "chart: preserve decimal sums across series and bucket totals",
+  "now": "2026-06-15T12:00:00Z",
+  "items": [
+    {
+      "key": "root",
+      "parent": null,
+      "type": "note",
+      "title": "Work",
+      "views": {
+        "views": [
+          {
+            "id": "c1",
+            "name": "Chart",
+            "kind": "chart",
+            "groupBy": "status",
+            "measure": "sum",
+            "measureProperty": "hours",
+            "chart": {
+              "kind": "column",
+              "splitBy": "owner"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "a0",
+      "parent": "root",
+      "type": "note",
+      "title": "test",
+      "properties": {
+        "hours": 1000000000000000,
+        "status": "active",
+        "owner": "a"
+      }
+    },
+    {
+      "key": "a1",
+      "parent": "root",
+      "type": "note",
+      "title": "test",
+      "properties": {
+        "hours": 0.1,
+        "status": "active",
+        "owner": "a"
+      }
+    },
+    {
+      "key": "a2",
+      "parent": "root",
+      "type": "note",
+      "title": "test",
+      "properties": {
+        "hours": -1000000000000000,
+        "status": "active",
+        "owner": "b"
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/items/{root}/chart?view=c1"
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "itemId": "{root}",
+      "viewId": "c1",
+      "groupBy": "status",
+      "measure": "sum",
+      "measureProperty": "hours",
+      "buckets": [
+        {
+          "value": "active",
+          "children": 3,
+          "total": 0.1,
+          "cells": [
+            {
+              "children": 2,
+              "total": 1000000000000000.1
+            },
+            {
+              "children": 1,
+              "total": -1000000000000000
+            }
+          ]
+        }
+      ],
+      "children": 3,
+      "distinctValues": 1,
+      "truncated": false,
+      "chartKind": "column",
+      "period": null,
+      "splitBy": "owner",
+      "from": null,
+      "to": null,
+      "series": [
+        {
+          "value": "a",
+          "other": false,
+          "children": 2,
+          "total": 1000000000000000.1
+        },
+        {
+          "value": "b",
+          "other": false,
+          "children": 1,
+          "total": -1000000000000000
+        }
+      ],
+      "otherSeries": 0,
+      "unplaced": 0,
+      "outsideWindow": 0,
+      "stacked": false,
+      "cumulative": false,
+      "rollingAverage": false
+    }
+  }
+}

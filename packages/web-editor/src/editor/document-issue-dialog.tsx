@@ -23,6 +23,7 @@ export function DocumentIssueDialog({
   stale = false,
   refusal = null,
   error = null,
+  canEditOffline = false,
   paused = false,
   reloadRequired = false,
 }: {
@@ -32,6 +33,7 @@ export function DocumentIssueDialog({
   readonly stale?: boolean;
   readonly refusal?: string | null;
   readonly error?: string | null;
+  readonly canEditOffline?: boolean;
   readonly paused?: boolean;
   readonly reloadRequired?: boolean;
 }): ReactNode {
@@ -63,6 +65,7 @@ export function DocumentIssueDialog({
         ? undefined
         : stale ||
             state === 'live' ||
+            (canEditOffline && (state === 'offline' || state === 'pending')) ||
             // Read-only by role from the start: nothing local to lose, so nothing to warn about.
             (state === 'readonly' && (draftState === undefined || draftState === 'synced'))
           ? null
@@ -78,7 +81,7 @@ export function DocumentIssueDialog({
                       : 'Nix lost its connection. Recent edits have not been confirmed by the server. Keep this tab open; Nix will reconnect automatically.',
             };
     updateDocumentIssues(id, issues, connection, paused);
-  }, [id, state, draftState, noun, stale, refusal, error, paused, reloadRequired]);
+  }, [id, state, draftState, noun, stale, refusal, error, canEditOffline, paused, reloadRequired]);
   useEffect(
     () => () => {
       removeDocumentIssues(id);

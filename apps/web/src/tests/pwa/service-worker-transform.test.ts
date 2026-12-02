@@ -54,6 +54,7 @@ describe('the PWA asset build transform', () => {
         // chunk, the one application chunk it loads dynamically, and their stylesheets.
         'assets/index-abc123.js': {
           type: 'chunk',
+          referencedFiles: [],
           fileName: 'assets/index-abc123.js',
           isEntry: true,
           moduleIds: [],
@@ -64,6 +65,7 @@ describe('the PWA asset build transform', () => {
         },
         'assets/app-abc123.js': {
           type: 'chunk',
+          referencedFiles: [],
           fileName: 'assets/app-abc123.js',
           isEntry: false,
           moduleIds: [],
@@ -100,7 +102,9 @@ describe('the PWA asset build transform', () => {
     const layout = '/node_modules/layout/dist/index.mjs';
     const nestedLayout = '/node_modules/layout/dist/nested.mjs';
     const katex = '/node_modules/katex/dist/katex.mjs';
+    const viewers = '/repo/packages/web-editor/src/plugins/built-in-file-viewers.ts';
     const moduleGraph = new Map([
+      [viewers, { importedIds: [mermaidRoot], dynamicallyImportedIds: [] }],
       [mermaidRoot, { importedIds: [shared], dynamicallyImportedIds: [flow, sequence] }],
       [shared, { importedIds: [], dynamicallyImportedIds: [katex] }],
       [flow, { importedIds: [shared], dynamicallyImportedIds: [layout] }],
@@ -122,6 +126,7 @@ describe('the PWA asset build transform', () => {
       dynamicImports?: string[];
     }) => ({
       type: 'chunk',
+      referencedFiles: [],
       fileName,
       isEntry: false,
       moduleIds,
@@ -150,7 +155,7 @@ describe('the PWA asset build transform', () => {
         // The application and Mermaid root share a chunk in a real Vite build.
         'assets/app-main.js': chunk({
           fileName: 'assets/app-main.js',
-          moduleIds: ['/src/app.tsx', mermaidRoot, shared],
+          moduleIds: ['/src/app.tsx', viewers, mermaidRoot, shared],
           dynamicImports: [
             'assets/flow.js',
             'assets/sequence.js',
@@ -194,6 +199,7 @@ describe('the PWA asset build transform', () => {
         'assets/katex.css': { type: 'asset' },
         'assets/nunito.woff2': { type: 'asset' },
         'assets/katex.ttf': { type: 'asset' },
+        'assets/pdf.worker.min-example.js': { type: 'asset' },
       },
     );
 
@@ -206,11 +212,31 @@ describe('the PWA asset build transform', () => {
       expect(shell).not.toContain(`/assets/${file}`);
     expect(shell).not.toContain('/assets/canvas.js');
     expect(shell).not.toContain('/assets/pdf.js');
+    const native = JSON.parse(
+      worker?.match(/const NATIVE_ASSETS = (\[.*?\]);/u)?.[1] ?? '[]',
+    ) as string[];
+    for (const file of [
+      'flow.js',
+      'sequence.js',
+      'layout.js',
+      'nested-layout.js',
+      'katex.js',
+      'katex.css',
+      'katex.ttf',
+      'pdf.worker.min-example.js',
+    ]) {
+      expect(native).toContain(`/assets/${file}`);
+    }
+    expect(native).toContain('/pdf-assets/cmaps/Adobe-Japan1-UCS2.bcmap');
+    expect(native).toContain('/pdf-assets/fonts/LiberationSans-Regular.ttf');
+    expect(native).not.toContain('/assets/canvas.js');
+    expect(native).not.toContain('/assets/app-main.js');
   });
   it('keeps the graph and template studio chunks out of the shell but in the offline asset list', async () => {
     const emitted: Record<string, string> = {};
     const chunk = (fileName: string, dynamicImports: string[] = [], isEntry = false) => ({
       type: 'chunk',
+      referencedFiles: [],
       fileName,
       isEntry,
       moduleIds: [],
