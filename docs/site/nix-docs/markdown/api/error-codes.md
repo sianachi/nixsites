@@ -387,6 +387,7 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `pet_plans.invalid_fields`
 - `pet_plans.outcome_unknown`
 - `pet_plans.preview_unavailable`
+- `pet_plans.refused`
 - `pet_plans.source_changed`
 - `pet_runs.action_refused`
 - `pet_runs.browser_required`

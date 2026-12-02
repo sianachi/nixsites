@@ -35,10 +35,8 @@ describe('the session gate', () => {
       </WebConfigContext>,
     );
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: /people and their AI agents work together/i }),
-    ).toBeVisible();
-    expect(screen.getAllByRole('link', { name: 'Open the live demo' })[0]).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: /Welcome to Nixsites/i })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Try the demo' })).toBeVisible();
   });
 
   it('keeps sign-in on a deep link, and offers no demo when only the landing page is on', () => {
@@ -58,10 +56,8 @@ describe('the session gate', () => {
         <App />
       </WebConfigContext>,
     );
-    expect(
-      screen.getByRole('heading', { level: 1, name: /people and their AI agents work together/i }),
-    ).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Open the live demo' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /Welcome to Nixsites/i })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Try the demo' })).not.toBeInTheDocument();
   });
 
   it('says the app is offline, not signed out, when Core cannot be reached', async () => {
