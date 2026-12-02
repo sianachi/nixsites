@@ -55,7 +55,7 @@ Keep both for the lifetime of the deployment. The installer generates them.
 ## Optional accounts
 
 - **Google Cloud or Microsoft Entra** OAuth applications, for two-way calendar sync.
-- **A ChatGPT account** for each person who wants to use the companion pet. Nobody needs one for anything else.
+- **A Claude or OpenRouter API key** for each person who wants to use the companion pet. Nobody needs one for anything else.
 
 ## Properties
 

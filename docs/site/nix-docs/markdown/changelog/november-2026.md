@@ -17,7 +17,7 @@ These changes are on `main` and will be in the next version. An install made fro
 
 - Hosted clients such as ChatGPT and claude.ai connect to remote MCP by signing in with OAuth. The token they receive is an ordinary access token that expires after 90 days.
 - Send a work request in the companion conversation to start a job. Enabled workspaces can review and revise each proposal in the conversation, and jobs resume after a restart.
-- The companion can draft on a canvas for you to apply, run named routines on a schedule, watch a mail label or folder, and use scoped connections to mail, drive, messaging, calendar, issue and code services. Outbound changes are reviewed first.
+- The companion can draft on a canvas for you to apply and run named routines on a schedule. A connection is a registered remote MCP tool or a saved website session; outbound changes are reviewed first.
 - Withhold any item from the companion in its protection settings.
 - Ten new companion appearances. Eye of Ra and Demiurge are retired; profiles that used them become Owl and keep their name, instructions and history.
 
