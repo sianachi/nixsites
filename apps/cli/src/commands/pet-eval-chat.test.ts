@@ -1338,11 +1338,12 @@ describe('pet eval chat', () => {
       ),
     );
     const nested = { ...fixture, rootId: CONTAINER, rootsBefore: new Set([CONTAINER, ROOT]) };
-    const assertion = chatCaseSchema.parse({
+    const [assertion] = chatCaseSchema.parse({
       id: 'x',
       prompt: 'x',
       asserts: [{ kind: 'child', parent: 'home', title: 'run' }],
-    }).asserts![0]!;
+    }).asserts;
+    if (!assertion) throw new Error('The case should carry its assertion.');
     expect(
       await checkAssertion(runner().session, {} as CompanionPorts, WORKSPACE, nested, assertion),
     ).toBeUndefined();
@@ -2758,10 +2759,7 @@ describe('pet eval chat', () => {
     });
 
     it('leaves a write pending when asked and scores what the pet said while it waited', async () => {
-      const calls = scriptedRuntime(
-        [toolCall('t-1', { operation: 'trash_item', itemId: DENTIST })],
-        'unused',
-      );
+      scriptedRuntime([toolCall('t-1', { operation: 'trash_item', itemId: DENTIST })], 'unused');
       server.use(
         http.post(`${CORE}/api/v1/me/pets/runtime`, async ({ request }) => {
           const body = (await request.json()) as { operation: string };

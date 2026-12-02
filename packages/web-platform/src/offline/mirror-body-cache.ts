@@ -41,7 +41,7 @@ export function createMirrorBodyCache(
         fallback.read(scope).catch(() => null),
       ]);
       if (body === null) return browser;
-      if (body.item.locked || body.item.canPersistBody === false) return null;
+      if (body.item.locked || !body.item.canPersistBody) return null;
       const local =
         (body.docId === null || body.docId === browser?.docId) &&
         (body.schemaVersion === null || body.schemaVersion === browser?.schemaVersion)

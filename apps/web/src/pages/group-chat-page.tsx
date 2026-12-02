@@ -134,7 +134,12 @@ function GroupChatForm({
             Companions
           </Text>
         </legend>
-        <Participants pets={recipients} onRemove={(id) => toggle(id, false)} />
+        <Participants
+          pets={recipients}
+          onRemove={(id) => {
+            toggle(id, false);
+          }}
+        />
         <ul className="m-0 grid list-none gap-1 p-0 sm:grid-cols-2">
           {profiles.map((pet) => (
             <li key={pet.id}>

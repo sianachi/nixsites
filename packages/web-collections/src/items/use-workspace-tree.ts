@@ -238,6 +238,7 @@ function toItem(payload: Item): TreeItem {
     noChildren: payload.noChildren,
     collaboration: payload.collaboration,
     managedBy: payload.managedBy,
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- an offline copy saved before items had settings lacks the field
     hideChildren: payload.settings?.hideChildren ?? null,
   };
 }

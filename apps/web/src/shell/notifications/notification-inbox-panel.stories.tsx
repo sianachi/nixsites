@@ -1,5 +1,6 @@
-import type { NotificationDto } from '@nix/api-client';
+import { createNixClient, type NixClient, type NotificationDto } from '@nix/api-client';
 import type { ReactElement } from 'react';
+import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
 
 import { NotificationInboxPanel } from './notification-inbox-panel';
 import type { NotificationsInboxState } from './use-notifications-inbox';
@@ -7,6 +8,15 @@ import type { NotificationsInboxState } from './use-notifications-inbox';
 export default { title: 'Nix/Notification inbox', parameters: { layout: 'fullscreen' } };
 
 const noop = (): void => undefined;
+
+/** A client that never reaches a server: each notification row needs one, none is called on render. */
+const client: NixClient = createNixClient({
+  baseUrl: 'http://nix.invalid',
+  tokens: {
+    getAccessToken: () => Promise.resolve(null),
+    refreshAccessToken: () => Promise.resolve(null),
+  },
+});
 
 function baseState(overrides: Partial<NotificationsInboxState> = {}): NotificationsInboxState {
   return {
@@ -84,28 +94,32 @@ export const LoadFailed = {
 /** A mix of unread and read notifications, one with a linked item and one without. */
 export const WithNotifications = {
   render: (): ReactElement => (
-    <NotificationInboxPanel
-      open
-      onClose={noop}
-      inbox={baseState({ items: sampleNotifications, unread: 1 })}
-      onOpenItem={noop}
-    />
+    <ApiClientOverrideProvider client={client}>
+      <NotificationInboxPanel
+        open
+        onClose={noop}
+        inbox={baseState({ items: sampleNotifications, unread: 1 })}
+        onOpenItem={noop}
+      />
+    </ApiClientOverrideProvider>
   ),
 };
 
 export const LoadingMore = {
   render: (): ReactElement => (
-    <NotificationInboxPanel
-      open
-      onClose={noop}
-      inbox={baseState({
-        items: sampleNotifications,
-        unread: 1,
-        hasMore: true,
-        loadingMore: true,
-      })}
-      onOpenItem={noop}
-    />
+    <ApiClientOverrideProvider client={client}>
+      <NotificationInboxPanel
+        open
+        onClose={noop}
+        inbox={baseState({
+          items: sampleNotifications,
+          unread: 1,
+          hasMore: true,
+          loadingMore: true,
+        })}
+        onOpenItem={noop}
+      />
+    </ApiClientOverrideProvider>
   ),
 };
 

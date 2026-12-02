@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/explicit-module-boundary-types -- Node runs this script directly without TypeScript syntax, so return types cannot be written */
 // The fixture web site the work suite's web scenarios read (host fixture.nix.test, test-only).
 // `pages(version)` returns { path: html } for version 'v1' or 'v2'; a path missing from the map is a 404.
 // Version 2 changes prices and job listings between runs so a re-check has something new to find.

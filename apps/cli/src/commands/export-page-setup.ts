@@ -113,7 +113,5 @@ export function pageSetupFromFlags(flags: PageSetupFlags): ExportPageSetup {
 
 /** The tool input with its unset fields dropped, so Core's defaults apply. */
 export function compactPageSetup(input: Record<string, unknown>): ExportPageSetup {
-  return Object.fromEntries(
-    Object.entries(input).filter(([, value]) => value !== undefined),
-  ) as ExportPageSetup;
+  return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
 }

@@ -37,7 +37,10 @@ export function stageOf(check: WorkCheck): Stage {
   return 'run2';
 }
 
-type PetRunSummary = { results: { reversible: boolean }[]; proposals: { status: string }[] };
+interface PetRunSummary {
+  results: { reversible: boolean }[];
+  proposals: { status: string }[];
+}
 
 /** What a finished run changed: reversible results plus proposals that were applied. */
 export function appliedChanges(run: PetRunSummary): number {

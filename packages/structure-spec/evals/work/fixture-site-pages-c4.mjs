@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/explicit-module-boundary-types -- Node runs this script directly without TypeScript syntax, so return types cannot be written */
 // Extra fixture-site pages for the category 4 additions (batch 5). Merged into `pages()` by fixture-site-pages.mjs.
 // All v1 and v2 alike: nothing here changes between site versions. Directory-style paths use index.html.
 

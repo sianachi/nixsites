@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global process */
 // Writes evals/work/cases.json from scenarios.json: `node generate.mjs`.
 // scenarios.json is the plan (200 scenarios, human-edited); cases.json is what the work suite runs.
 // Each case carries `chat`, an object the chat evaluator accepts (chatCaseSchema), plus the parts

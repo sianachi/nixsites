@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 using Nix.Abstractions;
 using Nix.Abstractions.Scheduling;
 using Nix.Domain.Items;
@@ -15,6 +14,7 @@ using Nix.Features.Properties;
 using Nix.Integration.Tests.Harness;
 using Nix.Messaging;
 using Nix.Persistence.Scheduling;
+using Npgsql;
 
 namespace Nix.Integration.Tests.Stress;
 

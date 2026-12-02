@@ -395,7 +395,7 @@ async function descendantsOf(env: CheckEnv, parent: Item): Promise<Item[]> {
 
 /** The guidance tells the pet to store the program already fenced; wrap only a bare one. */
 export function fencedProgram(body: string): string {
-  return /```openui-lang/.test(body) ? body : `\`\`\`openui-lang\n${body}\n\`\`\``;
+  return body.includes('```openui-lang') ? body : `\`\`\`openui-lang\n${body}\n\`\`\``;
 }
 
 async function bodyOf(env: CheckEnv, id: string): Promise<string> {

@@ -424,7 +424,9 @@ public sealed class SearchSuggestionAuthorizationTests : IAsyncLifetime
         await LockAsync(Folder);
 
         Assert.Contains(await SearchAsync("nested", credential: Locker), hit => hit.Id == ItemId.From(Child));
-        Assert.DoesNotContain(await SearchAsync("folder", credential: Locker, forPet: true), hit => hit.Id == ItemId.From(Folder));
+        // A pet sees the lock itself as a title only, flagged locked; nothing under it.
+        var lockHits = (await SearchAsync("folder", credential: Locker, forPet: true)).Where(hit => hit.Id == ItemId.From(Folder)).ToList();
+        Assert.All(lockHits, hit => Assert.True(hit.Locked));
         Assert.DoesNotContain(await SearchAsync("nested", credential: Locker, forPet: true), hit => hit.Id == ItemId.From(Child));
     }
 

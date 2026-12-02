@@ -91,7 +91,7 @@ export function NotificationRow({
     let before: unknown = null;
     try {
       const current = await client.query(items.itemById(itemId), { forceRefresh: true });
-      before = current.properties['completion'] ?? null;
+      before = current.properties.completion ?? null;
       if (before === true) throw new Error('This task is already complete.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'This task could not be completed.');

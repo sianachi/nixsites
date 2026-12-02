@@ -132,8 +132,10 @@ public sealed partial class PetWorkerClient
 
                     var output = payload.RootElement.ValueKind == JsonValueKind.Object
                         && payload.RootElement.TryGetProperty("text", out var raw) && raw.ValueKind == JsonValueKind.String ? raw.GetString() ?? "" : "";
-                    LogRejectedStep(output.Length, JsonErrorPosition(output));
-                    LogRejectedStepOutput(output.Length > 1_500 ? output[..1_500] : output);
+                    var errorPosition = JsonErrorPosition(output);
+                    var shown = output.Length > 1_500 ? output[..1_500] : output;
+                    LogRejectedStep(output.Length, errorPosition);
+                    LogRejectedStepOutput(shown);
                     return Result.Failure<PetTaskStep>(InvalidTaskStep());
                 }
             }

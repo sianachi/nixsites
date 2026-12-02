@@ -103,7 +103,10 @@ export async function fencedCodeFile(file: File): Promise<File | null> {
   if (!file.name.includes('.') || language === undefined || file.size > FENCED_LIMIT) return null;
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.includes(0)) return null;
-  const text = new TextDecoder().decode(bytes).replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  const text = new TextDecoder()
+    .decode(bytes)
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n');
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const fence = '`'.repeat(Math.max(3, longest + 1));
   return new File([`${fence}${language}\n${text.replace(/\n$/, '')}\n${fence}\n`], file.name, {

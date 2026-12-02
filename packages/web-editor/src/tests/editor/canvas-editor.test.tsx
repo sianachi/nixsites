@@ -86,7 +86,9 @@ describe('canvas document identity', () => {
       </MemoryRouter>,
     );
     const sync = activeSync();
-    act(() => sync.onState('offline'));
+    act(() => {
+      sync.onState('offline');
+    });
     expect(screen.getByText('Reconnect to open this canvas.')).toBeVisible();
     expect(screen.queryByTestId('canvas-elements')).toBeNull();
 
@@ -97,14 +99,20 @@ describe('canvas document identity', () => {
     expect(await screen.findByTestId('canvas-elements')).toHaveTextContent('stored');
     expect(screen.getByText('Reconnect to edit this canvas.')).toBeVisible();
     expect(currentCanvasProps().readOnly).toBe(true);
-    act(() => currentCanvasProps().onChange([element('lost-edit')]));
+    act(() => {
+      currentCanvasProps().onChange([element('lost-edit')]);
+    });
     expect(sync.doc.getMap('elements').has('lost-edit')).toBe(false);
 
-    act(() => sync.onState('live'));
+    act(() => {
+      sync.onState('live');
+    });
     expect(currentCanvasProps().readOnly).toBe(true);
     act(() => sync.onInitialSync?.());
     expect(currentCanvasProps().readOnly).toBe(false);
-    act(() => sync.onState('offline'));
+    act(() => {
+      sync.onState('offline');
+    });
     expect(currentCanvasProps().readOnly).toBe(true);
   });
 

@@ -117,7 +117,8 @@ function PetWorkToolsView({
   const isUnknownWebRead = (tool: PetToolCall) => {
     if (!/"operation"\s*:\s*"web_read"/.test(tool.arguments)) return false;
     try {
-      return !webKnownUrls.has(String(JSON.parse(tool.arguments).query ?? '').trim());
+      const { query } = JSON.parse(tool.arguments) as { query?: string };
+      return !webKnownUrls.has((query ?? '').trim());
     } catch {
       return true;
     }
@@ -423,7 +424,7 @@ function PetWorkToolsView({
                     webApproved: !withoutAsking,
                     webKnownUrls,
                     webReadsWithoutCard: webResults.filter(
-                      (t) => t.status === 'completed' && /"web_read"/.test(t.arguments),
+                      (t) => t.status === 'completed' && t.arguments.includes('"web_read"'),
                     ).length,
                   }
                 : {}),

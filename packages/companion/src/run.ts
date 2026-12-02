@@ -506,9 +506,9 @@ export async function runWorkspaceTool(
         items.listItems(workspaceId, { parentId: args.parentId, pageSize: 50 }),
         requestOptions,
       )) {
-        const open = doneKey === undefined || child.properties?.[doneKey] !== true;
+        const open = doneKey === undefined || child.properties[doneKey] !== true;
         if (isPetItemWithheld(child)) continue;
-        if (open && wanted.has(child.title?.trim().toLowerCase()))
+        if (open && wanted.has(child.title.trim().toLowerCase()))
           throw new WorkspaceToolRefusal(
             `${child.title} is already here (not done), so nothing was added. Tell the owner and ask before adding a second one; if they want two, give the new one a different title.`,
           );
@@ -683,7 +683,10 @@ export async function runWorkspaceTool(
                   (reason.status === 400 || reason.status === 422)
                 )
                   throw new WorkspaceToolRefusal(
-                    `Nix refused the query: ${reason.detail ?? reason.title}`.slice(0, 300),
+                    `Nix refused the query: ${reason.detail ?? reason.title ?? reason.message}`.slice(
+                      0,
+                      300,
+                    ),
                   );
                 throw reason;
               });
@@ -714,7 +717,10 @@ export async function runWorkspaceTool(
             .catch((reason: unknown) => {
               if (reason instanceof NixApiError && (reason.status === 400 || reason.status === 422))
                 throw new WorkspaceToolRefusal(
-                  `Nix refused the aggregate: ${reason.detail ?? reason.title}`.slice(0, 300),
+                  `Nix refused the aggregate: ${reason.detail ?? reason.title ?? reason.message}`.slice(
+                    0,
+                    300,
+                  ),
                 );
               throw reason;
             });
@@ -871,7 +877,7 @@ export async function runWorkspaceTool(
           );
         if (reason.status === 422 || reason.status === 502)
           throw new WorkspaceToolRefusal(
-            `The web read failed: ${reason.detail ?? reason.title}`.slice(0, 300),
+            `The web read failed: ${reason.detail ?? reason.title ?? reason.message}`.slice(0, 300),
           );
         throw reason;
       });

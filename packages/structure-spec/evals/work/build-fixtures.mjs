@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+/* global process */
+/* eslint-disable @typescript-eslint/explicit-module-boundary-types -- Node runs this script directly without TypeScript syntax, so return types cannot be written */
 // Writes evals/work/fixture-<name>.json for the work suite: `node build-fixtures.mjs`.
 // A fixture file is { blueprint, files?, seedRule? }: the blueprint is built like the chat
 // fixtures (blueprintSchema), `files` are uploaded after it (PDF, DOCX, XLSX, CSV, text) and
@@ -76,7 +78,6 @@ function jobhunt() {
     sel('Outcome', 'Passed', 'Pending', 'Failed'),
     text('Interviewer'),
   ];
-  const r = rower(rounds);
   const app = (id, company, role, stage, applied, salary, link, location, posting, extra = {}) =>
     node(id, `${company} - ${role}`, {
       values: a({
@@ -92,7 +93,6 @@ function jobhunt() {
       ...extra,
     });
   const contacts = [text('Company'), text('Role'), date('Last contacted')];
-  const c = rower(contacts);
   const leads = [
     text('Company'),
     text('Role'),
@@ -321,9 +321,7 @@ function project() {
     sel('Impact', 'Low', 'Med', 'High'),
     text('Owner'),
   ];
-  const k = rower(risks);
   const team = [text('Role'), num('Hours per week')];
-  const tm = rower(team);
   return {
     blueprint: {
       version: 1,

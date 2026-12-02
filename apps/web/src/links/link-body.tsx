@@ -15,28 +15,32 @@ import { selectedItemSearch } from '@nix/web-platform/routing/selected-item';
 export function LinkBody({ itemId }: { readonly itemId: string }): ReactNode {
   const client = useApiClient();
   const navigate = useNavigate();
-  const [link, setLink] = useState<LinkResolution | 'failed' | null>(null);
+  // Kept with the item it answers, so another item reads as loading without resetting in the effect.
+  const [resolved, setResolved] = useState<{
+    itemId: string;
+    link: LinkResolution | 'failed';
+  } | null>(null);
+  const link = resolved?.itemId === itemId ? resolved.link : null;
   useEffect(() => {
     const controller = new AbortController();
-    setLink(null);
     client
       .query(items.linkOf(itemId), { signal: controller.signal, forceRefresh: true })
-      .then((resolved) => {
+      .then((answer) => {
         if (controller.signal.aborted) return;
-        if (resolved.state === 'available' && resolved.target !== null) {
+        if (answer.state === 'available' && answer.target !== null) {
           void navigate(
             {
-              pathname: `/w/${resolved.target.workspaceId}`,
-              search: selectedItemSearch(resolved.target.itemId),
+              pathname: `/w/${answer.target.workspaceId}`,
+              search: selectedItemSearch(answer.target.itemId),
             },
             { replace: true },
           );
         } else {
-          setLink(resolved);
+          setResolved({ itemId, link: answer });
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setLink('failed');
+        if (!controller.signal.aborted) setResolved({ itemId, link: 'failed' });
       });
     return () => {
       controller.abort();

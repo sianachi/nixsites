@@ -112,8 +112,12 @@ export function SheetEditor({
         }
         report(state);
       },
-      onLocalCopy: () => report('local-copy'),
-      onInitialSync: () => report('initial-sync'),
+      onLocalCopy: () => {
+        report('local-copy');
+      },
+      onInitialSync: () => {
+        report('initial-sync');
+      },
       onNotice: (notice) => {
         setNoticeCode(notice.code);
         if (notice.code === LOCAL_COPY_STALE) setStale(true);

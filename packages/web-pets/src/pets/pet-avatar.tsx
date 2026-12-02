@@ -211,6 +211,7 @@ function AtlasAvatar({
       height={spriteAtlas.cellHeight}
       role="img"
       aria-label={label}
+      aria-hidden={label === '' ? true : undefined}
       className={`${avatarBox[size]} shrink-0 object-contain`}
     />
   );
@@ -322,6 +323,7 @@ function OwlAvatar({
       height={192}
       role="img"
       aria-label={label}
+      aria-hidden={label === '' ? true : undefined}
       className={`${avatarBox[size]} shrink-0`}
     />
   );

@@ -105,7 +105,9 @@ describe('a message that addressed a pet', () => {
     expect(await screen.findByRole('button', { name: /Skills/ })).toBeTruthy();
     await waitFor(() => {
       expect(
-        query.mock.calls.some(([endpoint]) => endpoint.path === `/api/v1/items/${HOLDER}/skills`),
+        query.mock.calls.some(
+          ([endpoint]) => (endpoint as { path?: string }).path === `/api/v1/items/${HOLDER}/skills`,
+        ),
       ).toBe(true);
     });
   });

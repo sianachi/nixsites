@@ -32,7 +32,7 @@ export async function findDailyNote(
   if (id === undefined) return 'unavailable';
   let item = local.get(id);
   const seen = new Set<string>();
-  while (item && item.workspaceId === workspace && !seen.has(item.id)) {
+  while (item?.workspaceId === workspace && !seen.has(item.id)) {
     if (item.lifecycleState !== 'active') return 'trash';
     if (item.locked) return 'locked';
     if (item.parentId === null) return { itemId: id };

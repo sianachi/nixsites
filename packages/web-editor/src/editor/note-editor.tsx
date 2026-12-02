@@ -1088,7 +1088,9 @@ export function NoteEditor({
       awareness,
       fragmentName: FRAGMENT_NAME,
       getAccessToken,
-      onMissingBody: () => setWaitingForBody(true),
+      onMissingBody: () => {
+        setWaitingForBody(true);
+      },
       onState: (state) => {
         if (state === 'readonly') setReadOnly(true);
         else if (state === 'live') setReadOnly(false);

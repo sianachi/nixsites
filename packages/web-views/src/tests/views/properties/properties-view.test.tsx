@@ -25,9 +25,11 @@ describe('PropertiesView', () => {
     );
     const cards = screen.getAllByRole('listitem');
     expect(cards).toHaveLength(2);
-    expect(within(cards[0]!).getByRole('button', { name: 'Alpha' })).toBeVisible();
-    expect(within(cards[0]!).getByLabelText('Owner')).toHaveValue('Ada');
-    expect(within(cards[1]!).getByRole('checkbox', { name: 'Done' })).toBeVisible();
+    const [alpha, bravo] = cards;
+    if (!alpha || !bravo) throw new Error('Both subitem cards should be listed.');
+    expect(within(alpha).getByRole('button', { name: 'Alpha' })).toBeVisible();
+    expect(within(alpha).getByLabelText('Owner')).toHaveValue('Ada');
+    expect(within(bravo).getByRole('checkbox', { name: 'Done' })).toBeVisible();
   });
 
   it('saves an edit to that subitem through the container', async () => {
@@ -43,7 +45,9 @@ describe('PropertiesView', () => {
         onOpen={vi.fn()}
       />,
     );
-    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Done' })[1]!);
+    const bravoDone = screen.getAllByRole('checkbox', { name: 'Done' })[1];
+    if (!bravoDone) throw new Error('Bravo should have a Done checkbox.');
+    await userEvent.click(bravoDone);
     await waitFor(() => {
       expect(setProperties).toHaveBeenCalledWith('b', { done: true });
     });

@@ -793,8 +793,8 @@ export function instantOf(text: string): number | undefined {
         })
           .formatToParts(at)
           .map((part) => [part.type, Number(part.value)]),
-      ) as Record<string, number>;
-      return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!) - at;
+      ) as Record<'year' | 'month' | 'day' | 'hour' | 'minute' | 'second', number>;
+      return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - at;
     };
     return wall - zoneOffset(wall - zoneOffset(wall));
   } catch {

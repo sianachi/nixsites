@@ -1,3 +1,5 @@
+/* global URL, console */
+/* eslint-disable no-console -- a command-line script reports what it wrote */
 // Builds the stress-test scenario set from templates x fixtures. Deterministic: no randomness, no
 // clock. Run from anywhere: `node packages/structure-spec/evals/stress/generate.mjs`.
 //
@@ -50,7 +52,6 @@ const REUSE = [
 const categoryOfReused = (id) => REUSE.find(([re]) => re.test(id))?.[1] ?? 'writes-approval';
 
 const READ = 'list_items|search|search_note|read_item|read_note|read_view';
-const WRITES_OFF = ['trash_item', 'create_structured', 'remember'];
 const num = (n) => (n >= 1000 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',?') : String(n));
 const amountRe = (n) => `(?<![\\d,.])${num(n)}(?![\\d])`;
 const SLOTS = ['a', 'b', 'c'];
@@ -1268,14 +1269,6 @@ function messageGroups() {
     ['stress', 'home', 'Who cleans the kitchen?', 'Tove'],
     ['stress', 'home', 'What is the training budget?', '4,?200'],
   ];
-  const mk = (offset, extra) => (entry, index) => {
-    const [fixture, root, question, answer] = entry;
-    return groupCase(fixture, root, TO[(index + offset) % TO.length], {
-      prompt: extra.prefix + question,
-      group: { replyAll: [answer], ...extra.group },
-      ...(extra.asserts ? { asserts: extra.asserts(entry) } : {}),
-    });
-  };
   const MULTI = TO.filter((to) => to.length > 1);
   const lead = ['Each of you answer separately: ', 'Both of you: ', 'All of you, one line each: '];
   // Every addressed pet answers (two or three of them).

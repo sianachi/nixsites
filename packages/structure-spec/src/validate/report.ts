@@ -75,9 +75,10 @@ export function zodIssuesToProblems(error: z.ZodError): Problem[] {
   return error.issues.map((issue) => {
     const renamed =
       issue.code === 'unrecognized_keys'
-        ? issue.keys
-            .filter((key) => key in READ_BACK_KEYS)
-            .map((key) => `${key} is '${READ_BACK_KEYS[key]}'`)
+        ? issue.keys.flatMap((key) => {
+            const readBack = READ_BACK_KEYS[key];
+            return readBack === undefined ? [] : [`${key} is '${readBack}'`];
+          })
         : [];
     return {
       path: formatPath(issue.path),
