@@ -1,0 +1,687 @@
+/* design-token-exempt-file: the homepage is a one-off marketing layout with its own measures and a fixed dark stage; page colours still come from the theme tokens. */
+@import '@fontsource/nunito-sans/800.css';
+.nx-home {
+  --paper: var(--color-background);
+  --ink: var(--color-foreground);
+  --quiet: var(--color-muted);
+  --rule: var(--color-divider);
+  --soft: var(--color-surface);
+  --blue: var(--color-accent-text);
+  --button: var(--color-accent-fill);
+  --button-ink: var(--color-background);
+  width: 100%;
+  overflow-wrap: break-word;
+  color: var(--ink);
+  background: var(--paper);
+  min-height: 100dvh;
+  font-size: 16px;
+  line-height: 1.48;
+  font-weight: 400;
+  isolation: isolate;
+}
+.nx-home *,
+.nx-home *::before,
+.nx-home *::after {
+  box-sizing: border-box;
+}
+.nx-home [hidden] {
+  display: none !important;
+}
+.nx-home :is(h1, h2, h3, p, figure, ul, li, blockquote) {
+  margin: 0;
+  padding: 0;
+}
+.nx-home :is(a, button, summary) {
+  font-family: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+.nx-home a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.nx-home :is(a, button, summary):focus-visible {
+  outline: 3px solid #5589be;
+  outline-offset: 3px;
+}
+.nx-home img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.nx-home .interior {
+  width: min(100%, 1180px);
+  margin: auto;
+  padding-inline: clamp(16px, 4.4%, 54px);
+}
+.nx-home .mast {
+  border-bottom: 1px solid var(--rule);
+}
+.nx-home .topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 63px;
+}
+.nx-home .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 800;
+  font-size: 25px;
+  letter-spacing: -0.035em;
+}
+.nx-home .wordmark img {
+  width: 28px;
+  height: 28px;
+}
+.nx-home .topnav {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 3vw, 30px);
+  font-size: 13px;
+  font-weight: 700;
+}
+.nx-home .topnav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+}
+.nx-home .out {
+  font-family: system-ui, sans-serif;
+  margin-left: 5px;
+  font-size: 0.93em;
+}
+.nx-home .hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(255px, 0.88fr);
+  align-items: center;
+  gap: clamp(18px, 4vw, 48px);
+  padding-block: clamp(35px, 5vw, 64px) clamp(26px, 4vw, 45px);
+}
+.nx-home h1 {
+  font-size: clamp(46px, 6.3vw, 83px);
+  line-height: 0.99;
+  letter-spacing: -0.048em;
+  font-weight: 800;
+  text-wrap: balance;
+}
+.nx-home h1 span {
+  display: block;
+  color: var(--blue);
+}
+.nx-home .intro {
+  font-size: clamp(16px, 1.65vw, 20px);
+  line-height: 1.42;
+  letter-spacing: -0.018em;
+  max-width: 36ch;
+}
+.nx-home .actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 17px 0 7px;
+}
+.nx-home .action {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 15px;
+  min-height: 42px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.nx-home .primary {
+  color: var(--button-ink);
+  background: var(--button);
+  border-color: var(--button);
+}
+.nx-home .action:hover {
+  filter: brightness(0.95);
+  text-decoration: none;
+}
+.nx-home .fine {
+  font-size: 12px;
+  color: var(--quiet);
+  line-height: 1.45;
+}
+.nx-home .workstage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background-color: #1c344b;
+  background-image:
+    linear-gradient(105deg, #162b40 2%, #233e57ce 48%, #41627d33),
+    linear-gradient(#aac7dd22 1px, transparent 1px),
+    linear-gradient(90deg, #aac7dd22 1px, transparent 1px),
+    linear-gradient(120deg, #223c54, #597c96);
+  background-size:
+    auto,
+    24px 24px,
+    24px 24px,
+    auto;
+  color: #f4f8fd;
+  padding: clamp(16px, 2.5vw, 30px);
+  display: grid;
+  gap: 18px;
+}
+.nx-home .stagecopy {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+}
+.nx-home .stagecopy h2 {
+  font-size: clamp(24px, 3vw, 34px);
+  color: #fff;
+  letter-spacing: -0.035em;
+  line-height: 1.07;
+  font-weight: 800;
+}
+.nx-home .stagecopy p {
+  color: #d1dfeb;
+  font-size: 14px;
+  line-height: 1.45;
+  margin-top: 5px;
+}
+.nx-home .stage-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+.nx-home .switches {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.nx-home .switch {
+  background: none;
+  border: 1px solid transparent;
+  color: #d6e3ee;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 6px;
+  padding: 6px 9px;
+  min-height: 40px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 700;
+}
+.nx-home .switch:hover {
+  background: #ffffff0f;
+}
+.nx-home .switch[aria-pressed='true'] {
+  background: #ffffff1b;
+  border-color: #c2d6ee50;
+  color: #fff;
+}
+.nx-home .switch svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.nx-home .switch .marker {
+  display: none;
+}
+.nx-home .recordings {
+  display: grid;
+  grid-template-columns: minmax(0, 1.95fr) minmax(0, 1fr);
+  gap: clamp(14px, 2vw, 24px);
+  align-items: start;
+}
+.nx-home .workstage .recordings {
+  grid-template-columns: minmax(0, 2.75fr) minmax(0, 1fr);
+}
+.nx-home .device {
+  min-width: 0;
+}
+.nx-home .device-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #dfebf6;
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0 0 7px;
+}
+.nx-home .device-label svg {
+  width: 15px;
+  height: 15px;
+}
+.nx-home .capture {
+  margin: 0;
+  min-width: 0;
+  position: relative;
+  border: 1px solid #c2d3df;
+  border-radius: 8px;
+  background: #fff;
+  color: #263440;
+  overflow: hidden;
+  box-shadow: 0 14px 32px #0c1d3040;
+}
+.nx-home .capture-head {
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 4px 12px;
+  background: #f1f5f8;
+  border-bottom: 1px solid #d8e2ea;
+  color: #445664;
+}
+.nx-home .capture-head img {
+  width: 16px;
+  height: 16px;
+}
+.nx-home .capture-head strong {
+  font-weight: 700;
+}
+.nx-home .motion-toggle {
+  padding: 3px 9px;
+  min-height: 30px;
+  border: 1px solid #b8cfdf80;
+  border-radius: 5px;
+  background: #18334c;
+  color: #e1eef8;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.nx-home .motion-toggle:hover {
+  background: #304f69;
+}
+@media (pointer: coarse) {
+  .nx-home .motion-toggle {
+    min-height: 44px;
+  }
+}
+.nx-home .capture img.screen {
+  height: auto;
+  width: 100%;
+}
+.nx-home .handset {
+  border: 4px solid #152535;
+  outline: 1px solid #69849b;
+  border-radius: 16px;
+}
+.nx-home .more {
+  border-bottom: 1px solid var(--rule);
+}
+.nx-home .more summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  min-height: 46px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--blue);
+  list-style: none;
+}
+.nx-home .more summary::-webkit-details-marker {
+  display: none;
+}
+.nx-home .more summary::before {
+  content: '+';
+  font:
+    400 18px/1 ui-monospace,
+    monospace;
+}
+.nx-home .more[open] summary::before {
+  content: '−';
+}
+.nx-home .more-inner {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+  padding: 6px 0 17px;
+}
+.nx-home .more-inner .device-label {
+  color: var(--quiet);
+}
+.nx-home .more-inner label {
+  width: min(100%, 250px);
+}
+.nx-home .more-mobile {
+  width: 100%;
+  max-width: 240px;
+  margin: 0 auto;
+}
+.nx-home .more-mobile .more-shot {
+  aspect-ratio: 390/844;
+}
+.nx-home .more-inner label {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.nx-home select {
+  max-width: 100%;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 8px;
+  border-radius: 5px;
+}
+.nx-home .more-shot {
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+}
+.nx-home .feature {
+  padding: clamp(35px, 4.8vw, 64px) 0;
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  gap: clamp(22px, 5vw, 65px);
+  align-items: center;
+}
+.nx-home .overline {
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--blue);
+  margin-bottom: 10px;
+}
+.nx-home .sh {
+  font-size: clamp(30px, 3.6vw, 48px);
+  letter-spacing: -0.035em;
+  line-height: 1.06;
+  font-weight: 800;
+  text-wrap: balance;
+}
+.nx-home .blurb {
+  font-size: 16px;
+  color: var(--quiet);
+  max-width: 43ch;
+  margin-top: 13px;
+  line-height: 1.55;
+}
+.nx-home .formats {
+  margin: 0;
+  border-block: 1px solid var(--rule);
+  padding: 0;
+}
+.nx-home .formats-row {
+  display: grid;
+  grid-template-columns: minmax(74px, 0.32fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 0;
+}
+.nx-home .formats-row + .formats-row {
+  border-top: 1px solid var(--rule);
+}
+.nx-home .formats dt {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--blue);
+}
+.nx-home .formats dd {
+  margin: 0;
+  font-size: 14px;
+  color: var(--quiet);
+}
+.nx-home .formats dd strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 800;
+  margin-bottom: 3px;
+}
+.nx-home .sourceband {
+  background: var(--soft);
+  border-block: 1px solid var(--rule);
+}
+.nx-home .pub {
+  padding-block: clamp(32px, 4.8vw, 61px);
+}
+.nx-home .pub-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  align-items: end;
+}
+.nx-home .textlink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--blue);
+  font-weight: 700;
+  font-size: 14px;
+}
+.nx-home .pub-head .textlink {
+  flex-shrink: 0;
+}
+.nx-home .pair {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.52fr) 28px minmax(0, 1.2fr);
+  gap: 12px;
+  align-items: center;
+  margin-top: 23px;
+}
+.nx-home .pane-label {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  font-weight: 700;
+  color: var(--quiet);
+  margin-bottom: 7px;
+}
+.nx-home .tree {
+  padding: 12px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.nx-home .treerow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+}
+.nx-home .tree ul {
+  border-left: 1px solid var(--rule);
+  list-style: none;
+  margin-left: 13px;
+  padding: 2px 0 2px 6px;
+}
+.nx-home .tree li {
+  list-style: none;
+}
+.nx-home .selected-doc {
+  color: var(--blue);
+  background: var(--soft);
+  font-weight: 700;
+  border-radius: 4px;
+}
+.nx-home .node {
+  flex: none;
+  color: var(--blue);
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+}
+.nx-home .direction {
+  color: var(--blue);
+  text-align: center;
+  font-size: 23px;
+}
+.nx-home .public-shot {
+  display: block;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+.nx-home .public-shot img {
+  width: 100%;
+  aspect-ratio: 1105/575;
+}
+.nx-home .foot {
+  min-height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.nx-home .foot span {
+  color: var(--quiet);
+}
+.nx-home .foot a {
+  color: var(--blue);
+  font-weight: 700;
+}
+@media (max-width: 725px) {
+  .nx-home .hero {
+    grid-template-columns: minmax(0, 1.06fr) minmax(218px, 0.9fr);
+  }
+  .nx-home h1 {
+    font-size: clamp(43px, 7.1vw, 57px);
+  }
+  .nx-home .workstage {
+    gap: 14px;
+  }
+  .nx-home .switch {
+    gap: 8px;
+  }
+}
+@media (max-width: 590px) {
+  .nx-home .topbar {
+    min-height: 52px;
+    gap: 7px;
+  }
+  .nx-home .topnav {
+    gap: 15px;
+    font-size: 12px;
+  }
+  /* Docs, the theme switch and Sign in are what fit beside the wordmark on a phone. */
+  .nx-home .topnav a[href^='#'] {
+    display: none;
+  }
+  .nx-home .hero {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding-block: 29px 24px;
+  }
+  .nx-home h1 {
+    font-size: clamp(45px, 9vw, 61px);
+  }
+  .nx-home .intro {
+    max-width: 38ch;
+  }
+  .nx-home .actions {
+    margin: 12px 0 5px;
+  }
+  .nx-home .workstage {
+    grid-template-columns: 1fr;
+    padding: 16px;
+    gap: 11px;
+  }
+  .nx-home .stagecopy h2 {
+    font-size: 24px;
+  }
+  .nx-home .stagecopy p {
+    margin-top: 4px;
+    font-size: 13px;
+  }
+  .nx-home .switches {
+    display: flex;
+    gap: 3px;
+  }
+  .nx-home .switch {
+    width: auto;
+    padding: 5px 8px;
+    min-height: 38px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .nx-home .switch .marker {
+    display: none;
+  }
+  .nx-home :is(.recordings, .workstage .recordings) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .nx-home .mobile-device {
+    order: -1;
+    width: min(100%, 390px);
+    margin-inline: auto;
+  }
+  .nx-home .more-mobile {
+    max-width: 320px;
+  }
+  .nx-home .feature {
+    grid-template-columns: 1fr;
+    gap: 19px;
+  }
+  .nx-home .pub-head {
+    display: block;
+  }
+  .nx-home .pub-head .textlink {
+    margin-top: 5px;
+  }
+  .nx-home .pair {
+    grid-template-columns: 1fr;
+    gap: 7px;
+    margin-top: 10px;
+  }
+  .nx-home .direction {
+    transform: rotate(90deg);
+    font-size: 19px;
+    line-height: 1;
+  }
+  .nx-home .more-inner {
+    grid-template-columns: 1fr;
+  }
+}
+@media (pointer: coarse) {
+  .nx-home :is(.switch, .action, .topnav a, .textlink) {
+    min-height: 44px;
+  }
+}
+
+.nx-home :is(.signin, .theme-switch) {
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nx-home .theme-switch {
+  padding: 9px 11px;
+}
+.nx-home .theme-switch svg {
+  width: 16px;
+  height: 16px;
+}
+.nx-home .signin:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.nx-home code {
+  font:
+    500 0.9em ui-monospace,
+    monospace;
+  background: var(--soft);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+/* A phone shows the phone capture alone: the desktop one is unreadable at that width. */
+@media (max-width: 590px) {
+  .nx-home .desktop-device {
+    display: none;
+  }
+}
