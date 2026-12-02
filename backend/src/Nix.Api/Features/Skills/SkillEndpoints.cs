@@ -7,7 +7,6 @@ using Nix.Domain.Items;
 using Nix.Domain.Tenancy;
 using Nix.Errors;
 using Nix.Http;
-using Nix.Persistence;
 using Npgsql;
 
 namespace Nix.Features.Skills;
@@ -45,12 +44,6 @@ internal static class SkillEndpoints
         return endpoints;
     }
 
-    private const string Select = """
-        SELECT
-        id AS "Id", workspace_id AS "WorkspaceId", owner_principal_id AS "OwnerPrincipalId", name AS "Name",
-        description AS "Description", instructions AS "Instructions", files::text AS "Files", created_by AS "CreatedBy", created_at AS "CreatedAt" FROM pet_skill
-        """;
-
     private static ProblemHttpResult Problem(HttpContext h, int status, string code, string detail) =>
         TypedResults.Problem(ApiProblem.Create(h, status, code, "Skill request refused", detail));
 
@@ -86,9 +79,7 @@ internal static class SkillEndpoints
             return refused;
         }
 
-        var rows = workspaceId is { } w
-            ? await c.Database.Database.SqlQueryRaw<SkillRow>(Select + " WHERE workspace_id = {0} ORDER BY name", w).ToListAsync(h.RequestAborted).ConfigureAwait(false)
-            : await c.Database.Database.SqlQueryRaw<SkillRow>(Select + " WHERE owner_principal_id = {0} ORDER BY name", c.Who.PrincipalId.Value).ToListAsync(h.RequestAborted).ConfigureAwait(false);
+        var rows = await c.Store.ListAsync(workspaceId, c.Who.PrincipalId.Value, h.RequestAborted).ConfigureAwait(false);
         return TypedResults.Ok(rows.Select(Summary).ToArray());
     }
 
@@ -105,11 +96,8 @@ internal static class SkillEndpoints
             : Problem(h, 404, "skills.not_found", "No such skill.");
     }
 
-    private static async Task<SkillRow?> Find(SkillContext c, Guid? workspaceId, Guid id, CancellationToken ct) =>
-        (workspaceId is { } w
-            ? await c.Database.Database.SqlQueryRaw<SkillRow>(Select + " WHERE id = {0} AND workspace_id = {1}", id, w).ToListAsync(ct).ConfigureAwait(false)
-            : await c.Database.Database.SqlQueryRaw<SkillRow>(Select + " WHERE id = {0} AND owner_principal_id = {1}", id, c.Who.PrincipalId.Value).ToListAsync(ct).ConfigureAwait(false))
-        .FirstOrDefault();
+    private static Task<SkillRow?> Find(SkillContext c, Guid? workspaceId, Guid id, CancellationToken ct) =>
+        c.Store.FindAsync(workspaceId, c.Who.PrincipalId.Value, id, ct);
 
     private static async Task<Results<Ok<SkillDetail>, ProblemHttpResult>> Save(HttpContext h, SkillContext c, Guid? workspaceId, Guid? id, SkillRequest request)
     {
@@ -142,10 +130,7 @@ internal static class SkillEndpoints
                     return Problem(h, 404, "skills.not_found", "No such skill.");
                 }
 
-                await c.Database.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE pet_skill SET name = {skill.Name}, description = {skill.Description}, instructions = {skill.Instructions},
-                        files = {skill.FilesJson}::jsonb, updated_at = {now} WHERE id = {existing}
-                    """, ct).ConfigureAwait(false);
+                await c.Store.UpdateAsync(existing, skill.Name, skill.Description, skill.Instructions, skill.FilesJson, now, ct).ConfigureAwait(false);
                 return TypedResults.Ok(Detail((await Find(c, workspaceId, existing, ct).ConfigureAwait(false))!));
             }
 
@@ -159,15 +144,10 @@ internal static class SkillEndpoints
         }
     }
 
-    private static Task<int> Insert(SkillContext c, Guid id, Guid? workspaceId, ParsedSkill skill, DateTimeOffset now, CancellationToken ct)
+    private static Task Insert(SkillContext c, Guid id, Guid? workspaceId, ParsedSkill skill, DateTimeOffset now, CancellationToken ct)
     {
         var who = c.Who;
-        var owner = workspaceId is null ? who.PrincipalId.Value : (Guid?)null;
-        return c.Database.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO pet_skill (id, tenant_id, workspace_id, owner_principal_id, name, description, instructions, files, created_by, created_at, updated_at)
-            VALUES ({id}, {who.TenantId.Value}, {workspaceId}, {owner}, {skill.Name}, {skill.Description}, {skill.Instructions}, {skill.FilesJson}::jsonb,
-                {who.PrincipalId.Value}, {now}, {now})
-            """, ct);
+        return c.Store.InsertAsync(id, who.TenantId.Value, who.PrincipalId.Value, workspaceId, skill.Name, skill.Description, skill.Instructions, skill.FilesJson, now, ct);
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> Delete(HttpContext h, SkillContext c, Guid? workspaceId, Guid id)
@@ -190,7 +170,7 @@ internal static class SkillEndpoints
 
     private static async Task<NoContent> Remove(SkillContext c, Guid id, CancellationToken ct)
     {
-        await c.Database.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM pet_skill WHERE id = {id}", ct).ConfigureAwait(false);
+        await c.Store.DeleteAsync(id, ct).ConfigureAwait(false);
         return TypedResults.NoContent();
     }
 
@@ -216,11 +196,7 @@ internal static class SkillEndpoints
         var id = Guid.CreateVersion7();
         try
         {
-            await c.Database.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO pet_skill (id, tenant_id, workspace_id, name, description, instructions, files, created_by, created_at, updated_at)
-                SELECT {id}, tenant_id, {workspaceId}, name, description, instructions, files, {c.Who.PrincipalId.Value}, {c.Clock.GetUtcNow()}, {c.Clock.GetUtcNow()}
-                FROM pet_skill WHERE id = {source.Id}
-                """, ct).ConfigureAwait(false);
+            await c.Store.CopyAsync(id, source.Id, workspaceId, c.Who.PrincipalId.Value, c.Clock.GetUtcNow(), ct).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } or DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } })
         {
@@ -262,24 +238,14 @@ internal static class SkillEndpoints
         // Row-level security hides other people's personal skills, so a skill that is not found here is not the caller's to enable.
         var workspace = found.Value.WorkspaceId.Value;
         var principal = c.Who.PrincipalId.Value;
-        var usable = (await c.Database.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM pet_skill WHERE id = ANY({ids}) AND (workspace_id = {workspace} OR owner_principal_id = {principal})
-            """).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        var usable = await c.Store.UsableAsync(ids, workspace, principal, ct).ConfigureAwait(false);
         if (ids.Any(id => !usable.Contains(id)))
         {
             return Problem(h, 404, "skills.not_found", "A chosen skill is not available here.");
         }
 
         // Only what this person can see is replaced; another person's personal skill enabled here stays.
-        await c.Database.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM chat_skill WHERE chat_item_id = {itemId} AND skill_id IN (SELECT id FROM pet_skill)", ct).ConfigureAwait(false);
-        var now = c.Clock.GetUtcNow();
-        for (var index = 0; index < ids.Length; index++)
-        {
-            await c.Database.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO chat_skill (tenant_id, chat_item_id, skill_id, enabled_by, created_at)
-                VALUES ({c.Who.TenantId.Value}, {itemId}, {ids[index]}, {principal}, {now.AddMilliseconds(index)})
-                """, ct).ConfigureAwait(false);
-        }
+        await c.Store.ReplaceEnabledAsync(itemId, c.Who.TenantId.Value, principal, ids, c.Clock.GetUtcNow(), ct).ConfigureAwait(false);
 
         return TypedResults.Ok((await c.Skills.EnabledAsync(itemId, ct).ConfigureAwait(false)).Select(Summary).ToArray());
     }
@@ -294,10 +260,10 @@ internal static class SkillEndpoints
 
 /// <summary>The scoped services every skill route needs.</summary>
 #pragma warning disable CA1812 // Constructed by dependency injection.
-internal sealed class SkillContext(NixDbContext database, INixSessionContextAccessor session, AccessTokenSessionContext credential,
+internal sealed class SkillContext(ISkillStore store, INixSessionContextAccessor session, AccessTokenSessionContext credential,
     IPermissionResolver permissions, IVisibleItems visible, PetSkillService skills, TimeProvider clock)
 {
-    internal NixDbContext Database => database;
+    internal ISkillStore Store => store;
     internal NixSessionContext Who => session.Current ?? throw new InvalidOperationException("No session context.");
     internal AccessTokenSessionContext Credential => credential;
     internal IPermissionResolver Permissions => permissions;

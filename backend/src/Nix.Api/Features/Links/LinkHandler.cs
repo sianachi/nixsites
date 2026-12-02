@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Nix.Abstractions;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
@@ -10,7 +9,6 @@ using Nix.Errors;
 using Nix.Features.Items;
 using Nix.Http;
 using Nix.Messaging;
-using Nix.Persistence;
 
 namespace Nix.Features.Links;
 
@@ -36,7 +34,7 @@ public sealed record LinkResolution(Guid ItemId, string Title, string State, Lin
 public sealed class LinkHandler(
     IVisibleItems visible,
     NixDispatcher dispatcher,
-    NixDbContext database,
+    ILinkTargets targets,
     INixSessionContextAccessor session,
     AccessTokenSessionContext scope,
     TimeProvider clock)
@@ -80,10 +78,7 @@ public sealed class LinkHandler(
             return created;
         }
 
-        await database.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO item_link_target (tenant_id, item_id, target_item_id, created_by, created_at)
-            VALUES ({context.TenantId.Value}, {created.Value.Id.Value}, {target.Id.Value}, {context.PrincipalId.Value}, {clock.GetUtcNow()})
-            """, cancellationToken).ConfigureAwait(false);
+        await targets.AddAsync(context.TenantId.Value, created.Value.Id.Value, target.Id.Value, context.PrincipalId.Value, clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         return created;
     }
 
@@ -98,9 +93,7 @@ public sealed class LinkHandler(
         }
 
         var title = ItemProperties.ReadTitle(link.Value.Properties);
-        var stored = await database.Database.SqlQuery<Guid>($"""
-            SELECT target_item_id AS "Value" FROM item_link_target WHERE item_id = {link.Value.Id.Value}
-            """).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var stored = await targets.TargetsAsync(link.Value.Id.Value, cancellationToken).ConfigureAwait(false);
         var target = stored.Count == 1
             ? await ReadableTargetAsync(ItemId.From(stored[0]), link.Value.WorkspaceId, cancellationToken).ConfigureAwait(false)
             : null;
