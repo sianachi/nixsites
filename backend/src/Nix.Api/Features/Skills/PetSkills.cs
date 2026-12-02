@@ -2,11 +2,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using Microsoft.EntityFrameworkCore;
 using Nix.Abstractions;
 using Nix.Domain.Items;
 using Nix.Domain.Tenancy;
-using Nix.Persistence;
 
 namespace Nix.Features.Skills;
 
@@ -27,22 +25,6 @@ public sealed record CopySkillRequest(Guid PersonalSkillId);
 
 /// <summary>The full list of skills an item enables.</summary>
 public sealed record ItemSkillsRequest(IReadOnlyList<Guid> SkillIds);
-
-/// <summary>A stored skill row; the rows come through row-level security, so a personal skill is only ever the caller's.</summary>
-public sealed class SkillRow
-{
-    public Guid Id { get; set; }
-    public Guid? WorkspaceId { get; set; }
-    public Guid? OwnerPrincipalId { get; set; }
-    public string Name { get; set; } = "";
-    public string Description { get; set; } = "";
-    public string Instructions { get; set; } = "";
-    public string Files { get; set; } = "[]";
-    public Guid CreatedBy { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-
-    internal string Scope => WorkspaceId is null ? "personal" : "workspace";
-}
 
 /// <summary>A parsed, validated skill ready to store.</summary>
 internal sealed record ParsedSkill(string Name, string Description, string Instructions, string FilesJson);
@@ -142,7 +124,7 @@ internal static partial class SkillParser
 }
 
 /// <summary>What a pet turn may use, and the section of its instructions that says so.</summary>
-public sealed partial class PetSkillService(NixDbContext database, INixSessionContextAccessor session, IItemTree tree)
+public sealed partial class PetSkillService(ISkillStore store, INixSessionContextAccessor session, IItemTree tree)
 {
     /// <summary>The most skill text one turn carries.</summary>
     internal const int PromptBytes = 24 * 1024;
@@ -155,15 +137,7 @@ public sealed partial class PetSkillService(NixDbContext database, INixSessionCo
     internal async Task<IReadOnlyList<SkillRow>> EnabledAsync(Guid itemId, CancellationToken cancellationToken)
     {
         var principal = (session.Current ?? throw new InvalidOperationException("No session context.")).PrincipalId.Value;
-        return await database.Database.SqlQuery<SkillRow>($"""
-            SELECT s.id AS "Id", s.workspace_id AS "WorkspaceId", s.owner_principal_id AS "OwnerPrincipalId", s.name AS "Name",
-                   s.description AS "Description", s.instructions AS "Instructions", s.files::text AS "Files", s.created_by AS "CreatedBy", s.created_at AS "CreatedAt"
-            FROM chat_skill cs
-            JOIN pet_skill s ON s.id = cs.skill_id
-            JOIN item i ON i.tenant_id = cs.tenant_id AND i.id = cs.chat_item_id
-            WHERE cs.chat_item_id = {itemId} AND (s.workspace_id = i.workspace_id OR s.owner_principal_id = {principal})
-            ORDER BY cs.created_at, s.name
-            """).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return await store.EnabledAsync(itemId, principal, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The item that holds a message thread: the parent of the thread's first message.</summary>

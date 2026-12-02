@@ -439,6 +439,8 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<INoteComments, Nix.Persistence.Comments.NoteCommentStore>();
         services.AddScoped<Nix.Abstractions.Scheduling.ITriggerSource, Nix.Features.Comments.CommentNoticeSource>();
         services.AddScoped<Nix.Abstractions.Scheduling.ITriggerSource, Nix.Features.Messages.MessageNoticeSource>();
+        services.AddScoped<ISkillStore, Nix.Persistence.Skills.SkillStore>();
+        services.AddScoped<ILinkTargets, Nix.Persistence.Links.LinkTargets>();
         services.AddScoped<Nix.Features.Skills.PetSkillService>();
         services.AddScoped<Nix.Features.Skills.SkillContext>();
         services.AddScoped<Nix.Features.Links.LinkHandler>();

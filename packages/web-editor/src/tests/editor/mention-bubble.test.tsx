@@ -37,6 +37,7 @@ const ANSWER: Mentions = {
         title: 'Project Atlas',
         parentId: null,
         updatedAt: '2026-09-01T00:00:00Z',
+        locked: false,
       },
       phrase: 'Project Atlas',
     },

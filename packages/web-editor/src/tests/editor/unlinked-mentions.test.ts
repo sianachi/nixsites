@@ -44,6 +44,7 @@ function hit(id: string, title: string): Mentions['mentions'][number]['item'] {
     title,
     parentId: null,
     updatedAt: '2026-09-01T00:00:00Z',
+    locked: false,
   };
 }
 
