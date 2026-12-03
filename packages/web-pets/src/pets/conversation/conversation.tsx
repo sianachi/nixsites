@@ -17,6 +17,7 @@ import { useZenActive } from '@nix/web-foundation/lib/zen-mode';
 import { usePaneIndex } from '@nix/web-platform/panes/pane-context';
 import { selectedItemParam } from '@nix/web-platform/panes/pane-params';
 import { NewChatNote } from '../chat/new-chat-note';
+import { PetDiagnostics } from '../chat/pet-diagnostics';
 import { SaveInsightNote } from '../chat/save-insight-note';
 import { petProviderLabels } from '../catalog';
 import {
@@ -695,6 +696,13 @@ export function Conversation({
             {error ? (
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-divider px-3 py-2 @sm:px-4">
                 <Text role="alert">{errorKind === 'load' ? loadErrorMessage : error}</Text>
+                <PetDiagnostics
+                  surface="companion"
+                  itemId={noteScope?.rootItemId}
+                  petId={pet.id}
+                  requestId={runtime.turnId}
+                  code={errorKind ?? undefined}
+                />
                 {error && retryLabel() && !(creationRequest != null && errorKind === 'send') ? (
                   <Button
                     variant="ghost"

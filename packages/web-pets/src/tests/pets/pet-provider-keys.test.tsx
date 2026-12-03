@@ -22,7 +22,6 @@ function deferred<T>() {
 }
 
 function setup({
-  needsProviderSave = true,
   onSaveSettings = vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
   collapsible = false,
 } = {}) {
@@ -44,23 +43,22 @@ function setup({
     execute: (endpoint) =>
       execute(endpoint.operation).then((value) => endpoint.schema.parse(value)),
   };
-  const view = (needsSave: boolean) => (
+  const view = () => (
     <ApiClientOverrideProvider client={client}>
       <PetProviderKeys
         provider="openrouter"
         onSaveSettings={onSaveSettings}
-        needsProviderSave={needsSave}
         collapsible={collapsible}
       />
     </ApiClientOverrideProvider>
   );
-  const rendered = render(view(needsProviderSave));
+  const rendered = render(view());
   return {
     execute,
     onSaveSettings,
     user: userEvent.setup(),
-    rerender: (needsSave: boolean) => {
-      rendered.rerender(view(needsSave));
+    rerender: () => {
+      rendered.rerender(view());
     },
   };
 }
@@ -75,7 +73,6 @@ it('names only key removal while its reply is held and keeps the saved key on re
   expect(pending).toBeDisabled();
   expect(pending).toHaveAttribute('aria-busy', 'true');
   expect(screen.getByRole('button', { name: 'Replace OpenRouter key' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Use OpenRouter' })).toBeDisabled();
   expect(screen.queryByRole('button', { name: 'Saving…' })).toBeNull();
   expect(screen.getByText('Using your saved key ending 1234.')).toBeVisible();
   expect(onSaveSettings).not.toHaveBeenCalled();
@@ -96,33 +93,6 @@ it('names only key removal while its reply is held and keeps the saved key on re
   expect(screen.queryByRole('button', { name: 'Remove OpenRouter key' })).toBeNull();
 });
 
-it('names only provider choice while settings save is held and recovers after refusal', async () => {
-  const settings = deferred<boolean>();
-  const onSaveSettings = vi.fn<() => Promise<boolean>>().mockReturnValueOnce(settings.promise);
-  const { execute, user } = setup({ onSaveSettings });
-  await user.click(await screen.findByRole('button', { name: 'Use OpenRouter' }));
-
-  const pending = screen.getByRole('button', { name: 'Saving setup…' });
-  expect(pending).toBeDisabled();
-  expect(pending).toHaveAttribute('aria-busy', 'true');
-  expect(screen.getByRole('button', { name: 'Replace OpenRouter key' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Remove OpenRouter key' })).toBeDisabled();
-  expect(screen.queryByRole('button', { name: 'Saving…' })).toBeNull();
-  expect(execute).not.toHaveBeenCalled();
-
-  await act(() => {
-    settings.reject(new Error('Refused'));
-    return settings.promise.catch(() => undefined);
-  });
-  expect(screen.getByRole('alert')).toHaveTextContent('The pet settings could not be saved.');
-  expect(screen.queryByRole('status')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Use OpenRouter' })).toBeEnabled();
-  onSaveSettings.mockResolvedValueOnce(true);
-  await user.click(screen.getByRole('button', { name: 'Use OpenRouter' }));
-  expect(await screen.findByRole('status')).toHaveTextContent('OpenRouter setup saved.');
-  expect(execute).not.toHaveBeenCalled();
-});
-
 it('keeps a refused key draft concealed and waits for settings before saving or retrying it', async () => {
   const settings = deferred<boolean>();
   const keySave = deferred<PetProviderKey>();
@@ -130,7 +100,7 @@ it('keeps a refused key draft concealed and waits for settings before saving or 
     .fn<() => Promise<boolean>>()
     .mockReturnValueOnce(settings.promise)
     .mockResolvedValue(true);
-  const { execute, user } = setup({ onSaveSettings, needsProviderSave: false });
+  const { execute, user } = setup({ onSaveSettings });
   execute.mockReturnValueOnce(keySave.promise);
   const input = await screen.findByLabelText('OpenRouter API key');
   await user.type(input, 'synthetic-key-5678');
@@ -169,7 +139,7 @@ it('keeps a refused key draft concealed and waits for settings before saving or 
 it('keeps the draft and makes no key write when saving settings returns false', async () => {
   const settings = deferred<boolean>();
   const onSaveSettings = vi.fn<() => Promise<boolean>>().mockReturnValueOnce(settings.promise);
-  const { execute, user } = setup({ onSaveSettings, needsProviderSave: false });
+  const { execute, user } = setup({ onSaveSettings });
   const input = await screen.findByLabelText('OpenRouter API key');
   await user.type(input, 'synthetic-key-5678');
   await user.click(screen.getByRole('button', { name: 'Replace OpenRouter key' }));
@@ -193,7 +163,8 @@ it('keeps the held key save visible after the caller confirms provider settings'
   const onSaveSettings = vi.fn<() => Promise<boolean>>().mockReturnValueOnce(settings.promise);
   const { execute, user, rerender } = setup({ onSaveSettings, collapsible: true });
   execute.mockReturnValueOnce(keySave.promise);
-  const input = await screen.findByLabelText('OpenRouter API key');
+  await user.click(await screen.findByRole('button', { name: 'Change OpenRouter key' }));
+  const input = screen.getByLabelText('OpenRouter API key');
   await user.type(input, 'synthetic-key-5678');
   await user.keyboard('{Enter}');
 
@@ -201,7 +172,7 @@ it('keeps the held key save visible after the caller confirms provider settings'
     settings.resolve(true);
     return settings.promise;
   });
-  rerender(false);
+  rerender();
   expect(execute).toHaveBeenCalledWith('pets.saveProviderKey');
   expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
   expect(input).toHaveValue('synthetic-key-5678');
@@ -217,7 +188,7 @@ it('keeps the held key save visible after the caller confirms provider settings'
 
 it('cannot dismiss an explicitly opened key editor while its save is pending', async () => {
   const keySave = deferred<PetProviderKey>();
-  const { execute, user } = setup({ collapsible: true, needsProviderSave: false });
+  const { execute, user } = setup({ collapsible: true });
   execute.mockReturnValueOnce(keySave.promise);
   await user.click(await screen.findByRole('button', { name: 'Change OpenRouter key' }));
   const input = screen.getByLabelText('OpenRouter API key');

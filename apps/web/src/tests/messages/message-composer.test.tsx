@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import type { PetProfile } from '@nix/api-client';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -10,12 +11,75 @@ const AGENT = '55555555-5555-4555-8555-555555555555';
 const PERSON = '44444444-4444-4444-8444-444444444444';
 const execute = vi.fn();
 const query = vi.fn();
+const client = { execute, query };
 
 vi.mock('@nix/web-platform/api/api-client-provider', () => ({
-  useApiClient: () => ({ execute, query }),
+  useApiClient: () => client,
 }));
 
 describe('the message composer', () => {
+  it('sends each addressed pet its selected provider model', async () => {
+    execute.mockReset().mockImplementation((endpoint: { operation: string }) =>
+      Promise.resolve(
+        endpoint.operation === 'pets.runtime'
+          ? {
+              status: 'connected',
+              models: [
+                { id: 'claude-fast', name: 'Claude Fast', supportsTools: true },
+                { id: 'claude-deep', name: 'Claude Deep', supportsTools: true },
+              ],
+            }
+          : { message: { id: 'new' }, pets: [], budget: null },
+      ),
+    );
+    const profiles = [PET, '99999999-9999-4999-8999-999999999999'].map<PetProfile>((id, index) => ({
+      id,
+      name: index === 0 ? 'Pip' : 'Rex',
+      provider: 'anthropic',
+      model: '',
+      appearance: 'owl',
+      instructions: '',
+      applyWithoutAsking: false,
+    }));
+    const user = userEvent.setup();
+    const onPosted = vi.fn();
+    render(
+      <MessageComposer
+        workspaceId="w"
+        parentId="model-test"
+        replyTo={profiles.map(({ id, name }) => ({ id, name, kind: 'pet' }))}
+        petProfiles={profiles}
+        onPosted={onPosted}
+        discussByDefault
+      />,
+    );
+
+    await user.click(screen.getByText('Chat models', { selector: 'summary' }));
+    await screen.findAllByRole('option', { name: 'Claude Fast' });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Pip model' }), 'claude-fast');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Rex model' }), 'claude-deep');
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'One request');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => {
+      expect(onPosted).toHaveBeenCalled();
+    });
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: 'messages.post',
+        body: {
+          text: 'One request',
+          discuss: true,
+          to: profiles.map(({ id }) => ({ id, kind: 'pet' })),
+          petModels: {
+            [PET]: 'claude-fast',
+            ['99999999-9999-4999-8999-999999999999']: 'claude-deep',
+          },
+        },
+      }),
+    );
+    execute.mockClear();
+  });
+
   it('sends a reply to the chat participants unless one is removed', async () => {
     execute.mockReset();
     execute.mockResolvedValue({ message: { id: 'new' }, pets: [], budget: null });

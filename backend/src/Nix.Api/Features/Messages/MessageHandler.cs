@@ -87,6 +87,14 @@ public sealed class MessageHandler(
                 : new NixError("messages.pets_interactive_only", "Only the app or a token with the agents scope can address a pet or an agent."));
         }
 
+        if (request.PetModels is { Count: > 0 } models && (!scope.IsInteractive || scope.IsTokenSession
+            || models.Count > petIds.Length
+            || models.Any(entry => !petIds.Contains(entry.Key) || string.IsNullOrWhiteSpace(entry.Value)
+                || entry.Value.Length > 160 || entry.Value.Any(char.IsControl))))
+        {
+            return Result.Failure<PostedMessage>(new NixError("messages.invalid_models", "Choose models for the pets addressed in the app."));
+        }
+
         if (request.Discuss && DiscussRefusal(scope.IsInteractive, scope.IsTokenSession, petIds.Distinct().Count()) is { } notDiscussable)
         {
             return Result.Failure<PostedMessage>(notDiscussable);
@@ -150,7 +158,7 @@ public sealed class MessageHandler(
             }
         }
 
-        var posted = await Post(parent, text, new MessageAuthor(context.PrincipalId.Value, "person", author?.DisplayName ?? "Someone", via, postingToken), recipients.Value, cancellationToken, request.Discuss).ConfigureAwait(false);
+        var posted = await Post(parent, text, new MessageAuthor(context.PrincipalId.Value, "person", author?.DisplayName ?? "Someone", via, postingToken), recipients.Value, cancellationToken, request.Discuss, request.PetModels).ConfigureAwait(false);
         if (posted.IsFailure)
         {
             return Result.Failure<PostedMessage>(posted.Error);
@@ -419,7 +427,8 @@ public sealed class MessageHandler(
     /// Writes one message item. The poster's own author record is built by the caller; this is also
     /// the path a pet's reply takes.
     /// </summary>
-    public async Task<Result<Item>> Post(Item parent, string text, MessageAuthor author, IReadOnlyList<MessageRecipient> to, CancellationToken cancellationToken, bool discuss = false)
+    public async Task<Result<Item>> Post(Item parent, string text, MessageAuthor author, IReadOnlyList<MessageRecipient> to, CancellationToken cancellationToken, bool discuss = false,
+        IReadOnlyDictionary<Guid, string>? petModels = null)
     {
         ArgumentNullException.ThrowIfNull(parent);
         ArgumentNullException.ThrowIfNull(text);
@@ -433,6 +442,11 @@ public sealed class MessageHandler(
         if (discuss)
         {
             body["discuss"] = true;
+        }
+
+        if (petModels is { Count: > 0 })
+        {
+            body["petModels"] = JsonSerializer.SerializeToNode(petModels, MessageJson.Default.Options);
         }
 
         var line = text.ReplaceLineEndings(" ");

@@ -7,6 +7,9 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Added
 
+- Choose a provider model for a saved chat note or for each addressed companion in a message chat. Choices stay with the chat on this device, and a discussion uses the chosen models throughout.
+- Review companion failure diagnostics before copying them. The report contains failure codes and request or item identifiers so the server logs can be matched to the failure.
+
 - Import now takes HTML, RTF, OpenDocument Text (.odt), EPUB, CSV, TSV, JSON, Jupyter notebooks (.ipynb) and OPML, from the web Import dialog, `nixctl import` and the MCP `import_document` tool. Each becomes an editable note with the original file kept beside it; an EPUB becomes one note per chapter under a note named after the book. Plain-text files such as Org, reStructuredText, LaTeX, AsciiDoc, YAML and subtitles come in as text. Nothing is ever fetched from the network, scripts and embedded frames are dropped, and size, nesting and image limits apply. Legacy `.doc`, `.pages` and `.wps` files are refused with a hint to save as DOCX, ODT or RTF. Books protected by DRM are refused.
 - PDF and Word exports have a Page setup: 17 named page sizes (A3 to A6, B4, B5, Letter, Legal, Tabloid, Executive, Statement and the book trims 5x8, 5.25x8, 5.5x8.5, 6x9, 7x10, 8.5x11) or a custom width and height, portrait or landscape, narrow, normal, wide or custom margins, a sans, serif or monospace font, font size and line height, and switches for the title, the Properties section and page numbers. PDF also has a table of contents with real page numbers and a wider inner margin for binding. The same options are flags on `nixctl export` and `nixctl note export` and inputs of the MCP export tool.
 - Notes have headings 4, 5 and 6, superscript and subscript (Ctrl/Cmd+. and Ctrl/Cmd+,), and Underline sits on the formatting bar beside Bold and Italic on desktop and phone.
@@ -325,6 +328,9 @@ follows semantic versioning (`0.x` pre-1.0).
   preserving their identity, custom name, instructions and conversation history.
 
 ### Fixed
+
+- Saving a new companion reuses the account's existing Claude or OpenRouter key. Changing providers clears the previous provider's model selection.
+- Claude requests honour the selected model's advertised output limit and thinking capabilities, so an automatic model with stricter limits can answer using a key shared with an existing companion. Companion model pickers can load together using the shared provider catalog.
 
 - On iOS, cached files can be previewed without a server connection and downloaded to Files. An installed app picks up the updated file policy with its next shell update.
 - Offline item views report missing fields, and child lists keep their place when a connection drops during paging. Smart lists can include an empty workspace that has finished syncing.

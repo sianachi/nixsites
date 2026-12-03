@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging.Abstractions;
 using Nix.Abstractions;
 using Nix.Domain.Identity;
 using Nix.Domain.Items;
@@ -28,8 +29,11 @@ public sealed record MessageTurnOrigin(string Source, Guid? TokenId);
 /// person last wrote from the app, and the launch has <see cref="LaunchBudget"/> turns left, however the pets
 /// address each other. Chained turns of a token's message count against that token's daily cap.
 /// </remarks>
-public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplicationLifetime? lifetime = null)
+public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplicationLifetime? lifetime = null,
+    ILogger<MessagePetRunner>? logger = null)
 {
+    private readonly ILogger _log = logger ?? NullLogger<MessagePetRunner>.Instance;
+
     /// <summary>Pet turns started in a thread since a person last wrote from the app; once reached, no chained turn starts.</summary>
     public const int HopLimit = 4;
 
@@ -61,7 +65,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         + "Do not repeat facts already stated more than once. Do not end with a \"To:\" line.\n";
 
     /// <summary>A turn of a discussion: no <c>To:</c> chaining, and <paramref name="Note"/> is the round's extra instruction.</summary>
-    private sealed record DiscussionTurn(string Note);
+    private sealed record DiscussionTurn(string Note, string Model);
 
     /// <summary>The reply a turn posted (empty when it did not answer) and whether it waited on the owner's approval.</summary>
     private readonly record struct TurnOutcome(Guid Reply, bool Waited);
@@ -127,7 +131,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             var petId = pets[step % pets.Length];
             // Round 1 answers the addressing message; later turns answer the newest reply (the summary is round DiscussionRounds).
             var target = round == 0 ? messageId : last;
-            var now = await MayContinue(context, messageId, target, petId, size, addTurn: round > 0).ConfigureAwait(false);
+            var (now, model) = await MayContinue(context, messageId, target, petId, size, addTurn: round > 0).ConfigureAwait(false);
             if (now < 0)
             {
                 break;
@@ -136,10 +140,11 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             TurnOutcome outcome;
             try
             {
-                outcome = await Turn(context, target, petId, origin, new Budget(0), deadline, new(round == 0 ? FirstRoundNote : round < DiscussionRounds ? ReplyNote : SummaryNote)).ConfigureAwait(false);
+                outcome = await Turn(context, target, petId, origin, new Budget(0), deadline, new(round == 0 ? FirstRoundNote : round < DiscussionRounds ? ReplyNote : SummaryNote, model)).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
+                ApiLog.MessagePetTurnFailed(_log, target, petId, null, exception.GetType().Name);
                 await Abandon(context, target, petId, "The turn stopped before it finished.").ConfigureAwait(false);
                 outcome = default;
             }
@@ -162,7 +167,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
     }
 
     // The thread's size when the discussion may take its next turn (nobody else has written in it, the monthly limit has room, and after round 1 the turn row is recorded), else -1.
-    private async Task<int> MayContinue(NixSessionContext context, Guid messageId, Guid target, Guid petId, int? expected, bool addTurn)
+    private async Task<(int Size, string Model)> MayContinue(NixSessionContext context, Guid messageId, Guid target, Guid petId, int? expected, bool addTurn)
     {
         try
         {
@@ -180,7 +185,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
 
                 if (message is not { LifecycleState: ItemLifecycleState.Active })
                 {
-                    return new IsolatedOutcome<int>(-1, false);
+                    return new IsolatedOutcome<(int, string)>((-1, ""), false);
                 }
 
                 var root = await ThreadRootAsync(tree, message, token).ConfigureAwait(false);
@@ -189,7 +194,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                 if (expected is { } known && size != known
                     || (await services.GetRequiredService<PetUsageService>().RequireAsync(token).ConfigureAwait(false)).IsFailure)
                 {
-                    return new IsolatedOutcome<int>(-1, false);
+                    return new IsolatedOutcome<(int, string)>((-1, ""), false);
                 }
 
                 if (addTurn)
@@ -197,12 +202,13 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                     await turns.AddAsync(target, petId, "working", null, null, null, token).ConfigureAwait(false);
                 }
 
-                return new IsolatedOutcome<int>(size, true);
+                return new IsolatedOutcome<(int, string)>((size, RequestedModel(message, petId)), true);
             }, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            return -1;
+            ApiLog.MessagePetTurnFailed(_log, target, petId, null, exception.GetType().Name);
+            return (-1, "");
         }
     }
 
@@ -260,6 +266,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
+                ApiLog.MessagePetTurnFailed(_log, messageId, petId, null, exception.GetType().Name);
                 // A lost turn leaves the thread as it was; the row says so and the poster can address the pet again.
                 await Abandon(context, messageId, petId, "The turn stopped before it finished.").ConfigureAwait(false);
             }
@@ -296,6 +303,8 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         var requestId = Guid.NewGuid();
         string? prompt = null;
         string? failure = null;
+        string? failureCode = null;
+        var model = discussion?.Model ?? "";
         string reply = "";
         Guid workspaceId = Guid.Empty;
         var sent = false;
@@ -328,6 +337,10 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                     }
 
                     workspaceId = message.WorkspaceId.Value;
+                    if (discussion is null)
+                    {
+                        model = RequestedModel(message, petId);
+                    }
                     // The turn may start long after the post (approval) or chain from a reply; this session has no workspace unlock.
                     if ((await services.GetRequiredService<IWorkspaceLocks>().GetStateAsync(message.WorkspaceId, token).ConfigureAwait(false)).PasswordProtected)
                     {
@@ -359,11 +372,13 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                 }
 
                 var response = await Converse(services,
-                    new(sent ? "read" : "send", workspaceId, petId, requestId, sent ? "" : prompt, Mode: "chat"),
+                    new(sent ? "read" : "send", workspaceId, petId, requestId, sent ? "" : prompt, Model: model, Mode: "chat"),
                     messageId, [workspaceId], origin.Source, token).ConfigureAwait(false);
                 sent = true;
                 if (response.IsFailure)
                 {
+                    failureCode = response.Error.Code;
+                    ApiLog.MessagePetTurnFailed(_log, messageId, petId, requestId, failureCode);
                     if (response.Error.Code == "pets.no_provider_key")
                     {
                         // The owner adds a key in Settings; the thread gets no reply.
@@ -403,6 +418,8 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                     if (response.Value.State != "success" || reply.Length == 0)
                     {
                         failure = response.Value.Reason is { Length: > 0 } reason ? reason : "The turn did not finish.";
+                        failureCode = "pets.turn_failed";
+                        ApiLog.MessagePetTurnFailed(_log, messageId, petId, requestId, failureCode);
                     }
                 }
 
@@ -475,7 +492,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                 _ = await services.GetRequiredService<MessageHandler>().Remember(message, fact, token).ConfigureAwait(false);
             }
 
-            await turns.FinishAsync(messageId, petId, answered ? "answered" : "failed", failure ?? (posted.IsSuccess ? null : "The reply could not be posted."), token, held).ConfigureAwait(false);
+            await turns.FinishAsync(messageId, petId, answered ? "answered" : "failed", failure ?? (posted.IsSuccess ? null : "The reply could not be posted."), token, held, failureCode).ConfigureAwait(false);
             var chain = posted.IsSuccess ? addressed.Where(recipient => recipient.Kind == "pet").Select(recipient => recipient.Id).ToArray() : [];
             foreach (var id in chain)
             {
@@ -850,6 +867,21 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
     private static readonly JsonSerializerOptions PromptJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static string Encode(JsonObject value) => value.ToJsonString(PromptJson);
+
+    private static string RequestedModel(Item item, Guid petId)
+    {
+        try
+        {
+            var raw = JsonNode.Parse(item.Properties ?? "{}")?[MessageItem.Key]?.GetValue<string>();
+            return raw is not null && JsonNode.Parse(raw)?["petModels"] is JsonObject models
+                && models[petId.ToString("D")] is JsonValue value && value.TryGetValue<string>(out var model)
+                && model is { Length: > 0 and <= 160 } ? model : "";
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
+        {
+            return "";
+        }
+    }
 
     internal static (string Text, MessageAuthor Author, int AddressedPets)? Parse(Item item)
     {

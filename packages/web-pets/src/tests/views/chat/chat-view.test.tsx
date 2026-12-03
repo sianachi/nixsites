@@ -1,8 +1,38 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { Editor, LongReply, Reader, Streaming } from '../../../pets/chat/chat-view.stories';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  Diagnostics,
+  Editor,
+  LongReply,
+  Reader,
+  Streaming,
+} from '../../../pets/chat/chat-view.stories';
 
 describe('saved conversation notes', () => {
+  it('copies only diagnostic metadata after the user reviews and confirms', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    render(Diagnostics.render());
+    const review = await screen.findByRole('button', { name: 'Review diagnostics' });
+    await user.click(review);
+    let dialog = within(await screen.findByRole('dialog', { name: 'Share companion diagnostics' }));
+    expect(dialog.getByText(/"requestId"/)).toHaveTextContent('pets.turn_failed');
+    expect(dialog.queryByText('The provider could not answer.')).toBeNull();
+    expect(writeText).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(writeText).not.toHaveBeenCalled();
+
+    await user.click(review);
+    dialog = within(await screen.findByRole('dialog', { name: 'Share companion diagnostics' }));
+    await user.click(dialog.getByRole('button', { name: 'Copy diagnostics' }));
+    expect(await dialog.findByRole('status')).toHaveTextContent('Diagnostics copied.');
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(writeText.mock.calls[0]?.[0]).toContain('pets.turn_failed');
+    expect(writeText.mock.calls[0]?.[0]).not.toContain('The provider could not answer.');
+    writeText.mockRestore();
+  });
+
   it('shows persisted messages and a composer when Core permits sending', async () => {
     render(Editor.render());
     expect(await screen.findByText(/Research and planning share a priority/)).toBeVisible();

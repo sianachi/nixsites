@@ -1,4 +1,7 @@
 import { NewChatNote } from './new-chat-note';
+import { PetDiagnostics } from './pet-diagnostics';
+import { PetModelPicker, useChatModels } from './pet-model-picker';
+import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
 import { NewGroupChatLink } from './new-group-chat-link';
 import { ChatSkills } from './chat-skills';
 import { ChatMessage } from './chat-message';
@@ -39,14 +42,32 @@ export function ChatView({
   const piecesBefore = useMemo(() => earlierPieces(messages), [messages]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
-  const [sendError, setSendError] = useState('');
+  const [sendError, setSendError] = useState<{
+    message: string;
+    code?: string | undefined;
+    traceId?: string | undefined;
+    requestId?: string | undefined;
+  } | null>(null);
+  const { saved: petSettings } = usePetSettings();
+  const [showModels, setShowModels] = useState(false);
+  const { modelFor, chooseModel } = useChatModels(itemId);
+  const profiles = petSettings?.settings.profiles;
+  const pet =
+    profiles?.find((entry) => entry.id === chat?.petId) ??
+    profiles?.find((entry) => entry.id === petSettings?.settings.activePetId);
+  const model = pet ? modelFor(pet) : '';
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [editingSources, setEditingSources] = useState(false);
   // null: the checklist shows the chat's current sources.
   const [sources, setSources] = useState<readonly string[] | null>(null);
   const lifetime = useRef<AbortController | null>(null);
-  const pending = useRef<{ text: string; requestId: string; sourceKey: string } | null>(null);
+  const pending = useRef<{
+    text: string;
+    requestId: string;
+    sourceKey: string;
+    model: string;
+  } | null>(null);
   const tail = useRef<string | undefined>(undefined);
   const running = chat?.turn?.status === 'running';
   const streamedText = running ? (chat.turn?.text ?? '') : '';
@@ -63,7 +84,8 @@ export function ChatView({
         setCursor(null);
         setNeedsSetup(false);
         setDraft('');
-        setSendError('');
+        setSendError(null);
+        setShowModels(false);
         setError('');
         setEditingSources(false);
         setSources(null);
@@ -114,20 +136,26 @@ export function ChatView({
   async function send() {
     if (!draft.trim() || running || busy || chat === null) return;
     setBusy(true);
-    setSendError('');
+    setSendError(null);
     try {
       const submittedDraft = draft;
       const text = draft.trim();
       const sourceIds = [...chat.sourceWorkspaceIds].sort();
       const sourceKey = sourceIds.join(',');
       const request =
-        pending.current?.text === text && pending.current.sourceKey === sourceKey
+        pending.current?.text === text &&
+        pending.current.sourceKey === sourceKey &&
+        pending.current.model === model
           ? pending.current
-          : { text, requestId: crypto.randomUUID(), sourceKey };
+          : { text, requestId: crypto.randomUUID(), sourceKey, model };
       pending.current = request;
       setChat(
         await client.execute(
-          conversations.send(itemId, { text: request.text, requestId: request.requestId }),
+          conversations.send(itemId, {
+            text: request.text,
+            requestId: request.requestId,
+            ...(request.model ? { model: request.model } : {}),
+          }),
           {
             signal: lifetime.current?.signal,
           },
@@ -136,14 +164,16 @@ export function ChatView({
       pending.current = null;
       setDraft((current) => (current === submittedDraft ? '' : current));
     } catch (cause) {
-      setSendError(
-        isNixApiError(cause) &&
-          cause.kind === 'problem' &&
-          cause.code.startsWith('conversations.') &&
-          cause.detail?.trim()
-          ? cause.detail
-          : 'The send could not be confirmed. Your draft is ready to send again.',
-      );
+      const problem = isNixApiError(cause) ? cause : undefined;
+      setSendError({
+        message:
+          problem?.code.startsWith('conversations.') && problem.detail?.trim()
+            ? problem.detail
+            : 'The send could not be confirmed. Your draft is ready to send again.',
+        code: problem?.code,
+        traceId: problem?.traceId,
+        requestId: pending.current?.requestId,
+      });
     } finally {
       setBusy(false);
     }
@@ -381,7 +411,16 @@ export function ChatView({
                 ) : null}
               </PetChatViewport>
               {chat.turn?.error ? <Text role="alert">{chat.turn.error}</Text> : null}
-              {sendError ? <Text role="alert">{sendError}</Text> : null}
+              {sendError ? <Text role="alert">{sendError.message}</Text> : null}
+              {chat.canSend && (sendError || chat.turn?.error) ? (
+                <PetDiagnostics
+                  surface="chat note"
+                  itemId={itemId}
+                  requestId={sendError?.requestId ?? chat.turn?.requestId}
+                  code={sendError?.code ?? 'pets.turn_failed'}
+                  traceId={sendError?.traceId}
+                />
+              ) : null}
               {running ? (
                 <div className="mx-auto flex w-full max-w-2xl items-center gap-2 px-3 @sm:px-4">
                   <Text role="status" tone="muted" className="flex-1">
@@ -417,6 +456,28 @@ export function ChatView({
                   <Text variant="caption" tone="muted">
                     Chat note · {currentSources.map(nameOf).join(', ') || 'No available sources'}
                   </Text>
+                  {pet ? (
+                    <details
+                      key={itemId}
+                      onToggle={(event) => {
+                        setShowModels(event.currentTarget.open);
+                      }}
+                    >
+                      <summary className="min-h-8 cursor-pointer text-sm">Chat model</summary>
+                      {showModels ? (
+                        <PetModelPicker
+                          key={[pet.id, pet.provider].join(':')}
+                          pet={pet}
+                          label={pet.name + ' model'}
+                          value={model}
+                          onChange={(next) => {
+                            chooseModel(pet, next);
+                          }}
+                          disabled={running || busy}
+                        />
+                      ) : null}
+                    </details>
+                  ) : null}
                   <div className="flex min-w-0 items-end gap-2">
                     <Textarea
                       aria-label="Message"

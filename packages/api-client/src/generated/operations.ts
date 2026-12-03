@@ -3170,6 +3170,7 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
         text: { type: 'string' },
         to: { type: ['null', 'array'], items: { type: 'object', required: ['id', 'kind'] } },
         discuss: { type: 'boolean' },
+        petModels: { type: ['null', 'object'] },
       },
     },
   },

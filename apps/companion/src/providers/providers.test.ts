@@ -137,6 +137,59 @@ const failure = (events: { method: string; params: Record<string, unknown> }[]):
   )?.error?.message ?? '';
 
 describe('Anthropic', () => {
+  it('answers with an existing pet and a new automatic pet on the same Claude key', async () => {
+    const server = await track(
+      startServer((seen, res) => {
+        if (seen.url.startsWith('/v1/models')) {
+          return jsonResponse(res, 200, {
+            data: [
+              {
+                id: 'claude-haiku-5-5',
+                max_tokens: 4096,
+                capabilities: { thinking: { types: { disabled: { supported: false } } } },
+              },
+              { id: 'claude-established', max_tokens: 64000 },
+            ],
+          });
+        }
+        const {
+          model,
+          max_tokens: outputLimit,
+          thinking,
+        } = JSON.parse(seen.body) as {
+          model: string;
+          max_tokens: number;
+          thinking?: unknown;
+        };
+        if (model === 'claude-haiku-5-5' && (outputLimit > 4096 || thinking !== undefined)) {
+          return jsonResponse(res, 400, {
+            error: { type: 'invalid_request_error', message: 'max_tokens exceeds the model limit' },
+          });
+        }
+        sse(res, anthropicTurn(model));
+      }),
+    );
+    const shared = keyAccount('anthropic', server, tempDir(), 'sk-shared-test');
+    const existing = request({ model: 'claude-established' });
+    const added = request({ petId: IDS.other, requestId: IDS.item });
+    for (const pet of [existing, added]) {
+      await shared.send(pet);
+      await eventually(() => shared.account.snapshot(keyOf(pet)).state !== 'thinking');
+    }
+    expect(shared.account.snapshot(keyOf(existing)).messages.at(-1)?.text).toBe(
+      'claude-established',
+    );
+    expect(shared.account.snapshot(keyOf(added)).messages.at(-1)?.text).toBe('claude-haiku-5-5');
+    const posts = server.seen.filter((entry) => entry.method === 'POST');
+    expect(posts.map((entry) => entry.headers['x-api-key'])).toEqual([
+      'sk-shared-test',
+      'sk-shared-test',
+    ]);
+    const addedRequest: unknown = JSON.parse(posts[1]?.body ?? '{}');
+    expect(addedRequest).toMatchObject({ max_tokens: 4096 });
+    expect(addedRequest).not.toHaveProperty('thinking');
+  });
+
   it('reports the finished turn to Core with its source and an estimated price, and sends the budget line', async () => {
     const server = await track(
       startServer((seen, res) => {
@@ -1333,7 +1386,9 @@ describe('provider failures', () => {
     expect((await providerResponseError('anthropic', fake(400, other), true)).token()).toBe(
       'anthropic.models_rejected.400',
     );
-    expect((await providerResponseError('anthropic', fake(400, other), false)).token()).toBe('');
+    const badRequest = await providerResponseError('anthropic', fake(400, other), false);
+    expect(badRequest.token()).toBe('anthropic.invalid_request.400');
+    expect(badRequest.message).not.toContain('prompt is too long');
     expect(
       (
         await providerResponseError('anthropic', new Response('not json', { status: 400 }), true)
@@ -1359,7 +1414,9 @@ describe('provider failures', () => {
       'insufficient credit',
     );
     expect(providerFailureMessage('openai', 'openai.authentication.401')).toBe('');
-    expect(providerFailureMessage('anthropic', 'anthropic.model_unavailable.404')).toBe('');
+    expect(providerFailureMessage('anthropic', 'anthropic.model_unavailable.404')).toContain(
+      'Choose an available model',
+    );
     expect(providerFailureMessage('openrouter', 'openrouter.request_rejected.400')).toBe('');
     expect(providerFailureMessage('anthropic', 'anthropic.made_up.500')).toBe('');
   });

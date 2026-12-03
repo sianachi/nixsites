@@ -401,7 +401,10 @@ export function PetSettingsEditor({ initial, saving, onSave }: EditorProps): Rea
                     {...control}
                     value={pet.provider}
                     onChange={(event) => {
-                      updatePet({ provider: petProviderSchema.parse(event.currentTarget.value) });
+                      updatePet({
+                        provider: petProviderSchema.parse(event.currentTarget.value),
+                        model: '',
+                      });
                     }}
                   >
                     <option value="anthropic">Claude</option>
@@ -433,10 +436,6 @@ export function PetSettingsEditor({ initial, saving, onSave }: EditorProps): Rea
                 collapsible
                 provider={pet.provider}
                 onSaveSettings={saveSettings}
-                needsProviderSave={
-                  initial.settings.profiles.find((saved) => saved.id === pet.id)?.provider !==
-                  pet.provider
-                }
               />
             </div>
             <PetInstructions

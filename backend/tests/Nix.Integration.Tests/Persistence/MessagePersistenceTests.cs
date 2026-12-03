@@ -826,14 +826,32 @@ public sealed class MessagePersistenceTests : IAsyncLifetime
     {
         var (a, b) = (PetId, Guid.NewGuid());
         await SavePetsAsync(("Ann", a), ("Bob", b));
-        var message = (await PostAsync(Editor, Note, "go")).Value;
+        Item message;
+        var work = await _fixture.Application.BeginUnitOfWorkAsync(As(Editor), Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var note = await work.Resolve<IItemTree>().FindAsync(new ItemId(Note), Cancellation);
+            message = (await work.Resolve<MessageHandler>().Post(note!, "go",
+                new MessageAuthor(Editor, "person", "Editor", null), [], Cancellation,
+                petModels: new Dictionary<Guid, string> { [a] = "claude-first", [b] = "claude-second" })).Value;
+            await work.CommitAsync(Cancellation);
+        }
         await InsertTurnAsync(message.Id.Value, "working", "now()");
         await InsertTurnAsync(message.Id.Value, "working", "now()", b);
-        var calls = new List<Guid>();
-        // Each reply names the other pet, which would chain outside a discussion.
-        var runner = Chatty(calls, id => id == a ? "Ann says hi\nTo: Bob" : "Bob says hi\nTo: Ann");
+        var calls = new List<(Guid? Pet, string Model)>();
+        await using var scope = _fixture.Application.CreateUnscopedScope();
+        var runner = new MessagePetRunner(scope.ServiceProvider.GetRequiredService<IIsolatedUnitOfWork>())
+        {
+            Converse = (_, request, _, _, _, _) =>
+            {
+                calls.Add((request.PetId, request.Model));
+                // Each reply names the other pet, which would chain outside a discussion.
+                var reply = request.PetId == a ? "Ann says hi\nTo: Bob" : "Bob says hi\nTo: Ann";
+                return Task.FromResult(Result.Success(new PetConnectionResponse("anthropic", "ready", "", true, "success", [new("a", "assistant", reply)])));
+            },
+        };
         await runner.Discuss(As(Editor), message.Id.Value, [a, b]);
-        Assert.Equal([a, b, a, b, a], calls);
+        Assert.Equal([(a, "claude-first"), (b, "claude-second"), (a, "claude-first"), (b, "claude-second"), (a, "claude-first")], calls);
         // The turns count as thread turns, so the ordinary hop limit is already reached.
         Assert.Equal(MessagePetRunner.DiscussionTurns(2), await StartedOnThreadAsync());
         var connection = await _fixture.OpenMigratorConnectionAsync();

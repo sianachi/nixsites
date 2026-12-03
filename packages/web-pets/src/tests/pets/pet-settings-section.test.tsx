@@ -412,7 +412,7 @@ describe('pet configuration', () => {
         body: { key: 'dummy-claude-1234' },
       }),
     );
-    expect(screen.getByLabelText('Claude API key')).toHaveValue('');
+    expect(screen.queryByLabelText('Claude API key')).not.toBeInTheDocument();
   });
 
   it('does not save a provider key when the selected provider settings cannot be saved', async () => {
@@ -453,7 +453,7 @@ describe('pet configuration', () => {
         body: { key: 'dummy-claude-1234' },
       }),
     );
-    expect(screen.getByLabelText('Claude API key')).toHaveValue('');
+    expect(screen.queryByLabelText('Claude API key')).not.toBeInTheDocument();
   });
 
   it('validates the pet draft before saving its provider key', async () => {
@@ -489,26 +489,23 @@ describe('pet configuration', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('uses an existing Claude key by saving the chosen provider without writing another key', async () => {
+  it('adds a second Claude pet using the saved key without asking for it again', async () => {
     providerKeys = [savedClaudeKey];
     const save = vi.fn().mockResolvedValue(true);
     const user = userEvent.setup();
-    const view = render(
-      <PetSettingsEditor initial={savedPet('openrouter')} saving={false} onSave={save} />,
-    );
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'anthropic');
-    await user.click(await screen.findByRole('button', { name: 'Use Claude' }));
+    render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={save} />);
 
-    expect(await screen.findByText('Claude setup saved.')).toBeVisible();
-    const saved = savedPet('anthropic');
-    expect(save).toHaveBeenCalledOnce();
-    expect(save).toHaveBeenCalledWith(saved.settings);
+    await addPet(user, 'Fox');
+    expect(await screen.findByText(/Claude key shared by all Claude pets/)).toBeVisible();
+    expect(screen.queryByLabelText('Claude API key')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    const saved = save.mock.calls.at(-1)?.[0] as PetSettingsResponse['settings'];
+    expect(saved.profiles.map(({ name, provider }) => ({ name, provider }))).toEqual([
+      { name: 'Pip', provider: 'anthropic' },
+      { name: 'Fox', provider: 'anthropic' },
+    ]);
     expect(client.execute).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Claude API key')).toHaveValue('');
-
-    view.rerender(<PetSettingsEditor initial={saved} saving={false} onSave={save} />);
-    expect(screen.queryByRole('button', { name: 'Use Claude' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Change Claude key' })).toBeVisible();
   });
 
   it('shows a failed key save without claiming a key was saved', async () => {
