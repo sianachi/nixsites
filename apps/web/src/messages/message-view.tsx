@@ -31,6 +31,7 @@ import { formatRelativeTime } from '@nix/web-foundation/lib/date-format';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { PetAvatar } from '@nix/web-pets/pets/pet-avatar';
 import { ChatSkills } from '@nix/web-pets/pets/chat/chat-skills';
+import { PetDiagnostics } from '@nix/web-pets/pets/chat/pet-diagnostics';
 import { NewGroupChatLink } from '@nix/web-pets/pets/chat/new-group-chat-link';
 import { PetMessageText } from '@nix/web-pets/pets/pet-message-text';
 
@@ -424,6 +425,14 @@ function PetTurn({
             Try again
           </Button>
         ) : null}
+        {row.status === 'failed' ? (
+          <PetDiagnostics
+            surface="group chat"
+            itemId={item.id}
+            petId={row.petId}
+            code={row.code ?? 'pets.turn_failed'}
+          />
+        ) : null}
         {needsKey ? (
           <Link
             to={`/w/${item.workspaceId}/settings?tab=pets`}
@@ -682,6 +691,8 @@ function Chat({
               label="Message"
               focusOnMount={holder}
               replyTo={participants}
+              petProfiles={pets}
+              modelScopeId={root.id}
               discussByDefault={participants.filter((entry) => entry.kind === 'pet').length >= 2}
               onPosted={(_posted, addressedPet) => {
                 if (addressedPet) startPolling();

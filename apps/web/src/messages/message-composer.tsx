@@ -1,9 +1,16 @@
-import { isNixApiError, messages, type MessageAddressee, type Item } from '@nix/api-client';
+import {
+  isNixApiError,
+  messages,
+  type MessageAddressee,
+  type Item,
+  type PetProfile,
+} from '@nix/api-client';
 import { Button, Checkbox, Icon, Input, Text, Textarea, focusRing } from '@nix/ui';
 import { AtSign, SendHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
+import { PetModelPicker, useChatModels } from '@nix/web-pets/pets/chat/pet-model-picker';
 
 const REFUSALS: Record<string, string> = {
   'messages.invalid':
@@ -12,6 +19,7 @@ const REFUSALS: Record<string, string> = {
   'messages.thread_agent_limit':
     'Agents and pets have written the last 30 messages here. Write a message yourself first.',
   'messages.token_message_limit': 'This token has posted its 500 messages for today.',
+  'messages.invalid_models': 'Choose models for the pets addressed in this message.',
   'messages.discuss_needs_pets': 'A discussion needs 2 to 5 of your pets addressed.',
   'pets.budget_exhausted': "This month's pet budget is used up. Raise it in Settings > Pets.",
 };
@@ -38,6 +46,8 @@ export function MessageComposer({
   focusOnMount = false,
   replyTo = [],
   discussByDefault = false,
+  petProfiles = [],
+  modelScopeId = parentId,
   onPosted,
 }: {
   readonly workspaceId: string;
@@ -48,6 +58,8 @@ export function MessageComposer({
   readonly replyTo?: readonly MessageAddressee[];
   /** A group chat: the Discuss option is always shown and on unless unticked for one message. */
   readonly discussByDefault?: boolean;
+  readonly petProfiles?: readonly PetProfile[];
+  readonly modelScopeId?: string;
   readonly onPosted: (message: Item, addressedPet: boolean) => void;
 }): ReactNode {
   const client = useApiClient();
@@ -60,6 +72,8 @@ export function MessageComposer({
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = useState(0);
   const [directory, setDirectory] = useState<readonly MessageAddressee[]>([]);
+  const [showModels, setShowModels] = useState(false);
+  const { modelFor, chooseModel } = useChatModels(modelScopeId);
   const [discussChoice, setDiscussChoice] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +87,9 @@ export function MessageComposer({
     ),
   ];
   // Pets can discuss only when 2 to 5 are addressed.
-  const petsNamed = named.filter((entry) => entry.kind === 'pet').length;
+  const namedPets = named.filter((entry) => entry.kind === 'pet');
+  const petsNamed = namedPets.length;
+  const modelPets = petProfiles.filter((pet) => namedPets.some((entry) => entry.id === pet.id));
   const canDiscuss = petsNamed >= 2 && petsNamed <= 5;
   const discuss = discussChoice ?? discussByDefault;
 
@@ -104,11 +120,17 @@ export function MessageComposer({
     setBusy(true);
     setError(null);
     try {
+      const petModels = Object.fromEntries(
+        modelPets
+          .map((pet) => [pet.id, modelFor(pet)] as const)
+          .filter(([, model]) => model !== ''),
+      );
       const posted = await client.execute(
         messages.post(workspaceId, parentId, {
           text: body,
           to: named.map(({ id, kind }) => ({ id, kind })),
           ...(discuss && canDiscuss ? { discuss: true } : {}),
+          ...(Object.keys(petModels).length > 0 ? { petModels } : {}),
         }),
       );
       setText('');
@@ -281,6 +303,31 @@ export function MessageComposer({
                 : 'A discussion needs 2 to 5 of your pets addressed.'}
           </Text>
         </div>
+      ) : null}
+      {modelPets.length > 0 ? (
+        <details
+          onToggle={(event) => {
+            setShowModels(event.currentTarget.open);
+          }}
+        >
+          <summary className="min-h-8 cursor-pointer text-sm">Chat models</summary>
+          {showModels ? (
+            <div className="grid gap-2 @sm:grid-cols-2">
+              {modelPets.map((pet) => (
+                <PetModelPicker
+                  key={[pet.id, pet.provider].join(':')}
+                  pet={pet}
+                  label={pet.name + ' model'}
+                  value={modelFor(pet)}
+                  onChange={(model) => {
+                    chooseModel(pet, model);
+                  }}
+                  disabled={busy}
+                />
+              ))}
+            </div>
+          ) : null}
+        </details>
       ) : null}
       {mention !== null ? (
         <ul

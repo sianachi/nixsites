@@ -382,6 +382,28 @@ describe('providers over HTTP', () => {
     expect([...b.manager.accounts.keys()][0]).toBe(`${IDS.tenant}-${IDS.principal}-anthropic`);
   });
 
+  it('loads one shared catalog for two pets opening their model pickers together', async () => {
+    provider = await startServer((_seen, res) => {
+      setTimeout(() => jsonResponse(res, 200, { data: [{ id: 'claude-shared' }] }), 100);
+    });
+    const b = await up({ real: true, deps: { providerBaseUrls: { anthropic: provider.url } } });
+    const shared = {
+      operation: 'models',
+      provider: 'anthropic',
+      apiKey: 'synthetic-shared',
+      workspaceId: '',
+    };
+    const first = b.call(shared);
+    await eventually(() => provider?.seen.length === 1);
+    const second = b.call({ ...shared, petId: IDS.other });
+    const replies = await Promise.all([first, second]);
+    for (const reply of replies) {
+      expect(reply.status).toBe(200);
+      expect((await json(reply)).models.map((model) => model.id)).toEqual(['claude-shared']);
+    }
+    expect(provider.seen).toHaveLength(1);
+  });
+
   it('uses each request’s key for discovery and keeps it out of the logs', async () => {
     provider = await startServer((seen, res) => {
       if (seen.headers['x-api-key'] === 'sk-good')

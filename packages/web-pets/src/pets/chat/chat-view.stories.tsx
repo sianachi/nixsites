@@ -1,6 +1,8 @@
 import { createNixClient, type NixClient, type Workspace } from '@nix/api-client';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { ReactNode } from 'react';
+import { within } from '@testing-library/dom';
+import userEvent from '@testing-library/user-event';
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
 import { AccessibleWorkspacesProvider } from '@nix/web-workspaces/workspaces/workspace-context';
 import { ChatView } from './chat-view';
@@ -28,11 +30,13 @@ const workspace: Workspace = {
 function Example({
   reader = false,
   streaming = false,
+  failed = false,
   message = 'Research and planning share a priority: test the next release with a small group before rollout.',
 }: {
   readonly reader?: boolean;
   /** A reply still being written, beside the saved messages. */
   readonly streaming?: boolean;
+  readonly failed?: boolean;
   readonly message?: string;
 }): ReactNode {
   const base = createNixClient({
@@ -49,41 +53,76 @@ function Example({
         endpoint.schema.parse(
           endpoint.operation.startsWith('skills.')
             ? []
-            : endpoint.operation === 'conversations.messages'
+            : endpoint.operation === 'pets.settings'
               ? {
-                  items: [
-                    {
-                      id,
-                      role: 'assistant',
-                      text: message,
-                      seq: '1',
-                      createdAt: '2026-01-01T00:00:00Z',
-                      authorId: null,
-                      sourceWorkspaceIds: [id],
-                    },
-                  ],
-                  nextCursor: null,
-                }
-              : {
-                  itemId: id,
-                  workspaceId: id,
-                  title: 'Shared priorities',
-                  sourceWorkspaceIds: [id],
-                  petId: id,
                   revision: 1,
-                  canSend: !reader,
-                  canEdit: !reader,
-                  turn: streaming
-                    ? {
+                  settings: {
+                    enabled: true,
+                    activePetId: id,
+                    profiles: [
+                      {
                         id,
-                        requestId: id,
-                        status: 'running',
-                        error: null,
-                        text: 'Drafting the plan',
-                      }
-                    : null,
-                },
+                        name: 'Owl',
+                        appearance: 'owl',
+                        provider: 'anthropic',
+                        model: '',
+                        instructions: '',
+                      },
+                    ],
+                  },
+                }
+              : endpoint.operation === 'conversations.messages'
+                ? {
+                    items: [
+                      {
+                        id,
+                        role: 'assistant',
+                        text: message,
+                        seq: '1',
+                        createdAt: '2026-01-01T00:00:00Z',
+                        authorId: null,
+                        sourceWorkspaceIds: [id],
+                      },
+                    ],
+                    nextCursor: null,
+                  }
+                : {
+                    itemId: id,
+                    workspaceId: id,
+                    title: 'Shared priorities',
+                    sourceWorkspaceIds: [id],
+                    petId: id,
+                    revision: 1,
+                    canSend: !reader,
+                    canEdit: !reader,
+                    turn: streaming
+                      ? {
+                          id,
+                          requestId: id,
+                          status: 'running',
+                          error: null,
+                          text: 'Drafting the plan',
+                        }
+                      : failed
+                        ? {
+                            id,
+                            requestId: id,
+                            status: 'failed',
+                            error: 'The provider could not answer.',
+                          }
+                        : null,
+                  },
         ),
+      ),
+    execute: (endpoint) =>
+      Promise.resolve(
+        endpoint.schema.parse({
+          provider: 'anthropic',
+          status: 'connected',
+          reason: '',
+          canConnect: false,
+          models: [{ id: 'claude-fast', name: 'Claude Fast', default: true, supportsTools: true }],
+        }),
       ),
     paginate: async function* (endpoint) {
       yield await Promise.resolve(endpoint.itemSchema.parse(workspace));
@@ -116,4 +155,24 @@ export const Dark = { ...Editor, globals: { ground: 'dark' } };
 
 export const LongReply = {
   render: (): ReactNode => <Example message={'a'.repeat(6000) + ' Final conclusion.'} />,
+};
+
+export const Models = {
+  render: (): ReactNode => <Example />,
+  play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByText('Chat model', { selector: 'summary' }));
+    await canvas.findByRole('option', { name: 'Claude Fast' });
+  },
+};
+
+export const Diagnostics = {
+  render: (): ReactNode => <Example failed />,
+  play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Review diagnostics' }));
+    await within(canvasElement.ownerDocument.body).findByRole('dialog', {
+      name: 'Share companion diagnostics',
+    });
+  },
 };

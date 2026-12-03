@@ -738,7 +738,14 @@ export class Account {
   async handle(signal: AbortSignal, r: Request): Promise<Response> {
     const op = r.operation;
     if (op === 'models') {
-      await this.listModels(signal, r.model);
+      if (r.workspaceId !== '') {
+        // A conversation's explicit refresh still checks the provider.
+        await this.listModels(signal, r.model);
+      } else {
+        const fetched = await this.freshModels(signal, r.apiKey, r.model);
+        if (!fetched && r.model !== '' && !this.models.some((model) => model.id === r.model))
+          await this.listModels(signal, r.model);
+      }
     } else if (op === 'status') {
       const result = await this.transport.call('account/read', { refreshToken: false }, signal);
       if (!isRecord(result)) throw new Error('invalid account status');
@@ -1301,7 +1308,11 @@ export class Account {
     c.timing.log(this.diag.logger, key, status);
     if (c.timing.started !== 0) this.reportTurn(c.actor, turn, c.timing.started);
     if (status !== 'completed' && status !== 'interrupted') {
-      const meta: Record<string, unknown> = { status };
+      const meta: Record<string, unknown> = {
+        status,
+        requestId: c.requestId,
+        provider: this.provider,
+      };
       if (failure !== '' && turnError !== undefined) {
         const token = turnError.nixProviderError;
         Object.assign(meta, {

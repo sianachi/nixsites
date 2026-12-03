@@ -163,6 +163,8 @@ export interface ModelInfo extends Model {
   supportedEfforts: string[];
   defaultEffort: string;
   textOnly: boolean;
+  maxOutputTokens?: number;
+  acceptsThinkingPreset?: boolean;
 }
 
 /** The persisted and wire part of a tool call: a per-conversation approval receipt. */

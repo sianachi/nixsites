@@ -9,20 +9,18 @@ import { useChangeFocus } from './use-change-focus';
 export function PetProviderKeys({
   provider,
   onSaveSettings,
-  needsProviderSave,
   collapsible = false,
 }: {
   readonly provider: PetProviderKey['provider'];
   readonly onSaveSettings: () => Promise<boolean>;
-  readonly needsProviderSave: boolean;
-  /** Shows a one-line "Key saved · Change" status while a key is stored, until Change is pressed. */
+  /** Keeps a saved shared key compact until Change is pressed. */
   readonly collapsible?: boolean;
 }): ReactElement {
   const client = useApiClient();
   const [keys, setKeys] = useState<readonly PetProviderKey[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
-  const [pending, setPending] = useState<'save' | 'remove' | 'provider' | null>(null);
+  const [pending, setPending] = useState<'save' | 'remove' | null>(null);
   const busy = pending !== null;
   const [message, setMessage] = useState('');
   const [reload, setReload] = useState(0);
@@ -104,27 +102,7 @@ export function PetProviderKeys({
     }
   }
 
-  async function saveProviderChoice(): Promise<void> {
-    if (busy) return;
-    setPending('provider');
-    setError(null);
-    setMessage('');
-    try {
-      if (await onSaveSettings()) setMessage(`${label} setup saved.`);
-    } catch {
-      setError('The pet settings could not be saved. Try again.');
-    } finally {
-      setPending(null);
-    }
-  }
-
-  if (
-    collapsible &&
-    !editing &&
-    !busy &&
-    !error &&
-    (keys === null || (stored && !needsProviderSave))
-  ) {
+  if (collapsible && !editing && !busy && !error && (keys === null || stored)) {
     return keys === null ? (
       <Text variant="note" tone="muted" role="status">
         Loading your key…
@@ -132,7 +110,7 @@ export function PetProviderKeys({
     ) : (
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Text as="span" variant="note" tone="muted">
-          ✓ Key saved (ending {stored?.keyHint})
+          {label} key shared by all {label} pets (ending {stored?.keyHint})
         </Text>
         <Button
           ref={change}
@@ -193,17 +171,6 @@ export function PetProviderKeys({
               ? 'No API key saved. Save a key to use this provider.'
               : `Using your saved key ending ${stored.keyHint}.`}
           </Text>
-          {stored && needsProviderSave ? (
-            <Button
-              type="button"
-              variant="primary"
-              disabled={busy}
-              aria-busy={pending === 'provider'}
-              onClick={() => void saveProviderChoice()}
-            >
-              {pending === 'provider' ? 'Saving setup…' : `Use ${label}`}
-            </Button>
-          ) : null}
           <div className="flex min-w-0 flex-col gap-2">
             <Field
               label={`${label} API key`}
@@ -278,7 +245,7 @@ export function PetProviderKeys({
           ) : null}
         </>
       )}
-      {collapsible && stored && !needsProviderSave ? (
+      {collapsible && stored ? (
         <Button
           type="button"
           variant="ghost"

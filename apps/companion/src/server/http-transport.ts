@@ -139,8 +139,7 @@ export class HttpTransport implements Transport {
   private nextId = 0;
   private handler: RequestHandler | undefined;
   private closed = false;
-  /** The listed models that take image input; undefined until a list is read. */
-  private seesImages: Map<string, boolean> | undefined;
+  private models = new Map<string, ModelInfo>();
 
   constructor(options: HttpTransportOptions) {
     const wire =
@@ -267,7 +266,7 @@ export class HttpTransport implements Transport {
 
   async listModels(signal?: AbortSignal, selectedModel?: string): Promise<ModelInfo[]> {
     const models = await this.wire.listModels(this.context(signal), selectedModel);
-    this.seesImages = new Map(models.map((m) => [m.id, !m.textOnly]));
+    this.models = new Map(models.map((model) => [model.id, model]));
     return models;
   }
 
@@ -370,6 +369,7 @@ export class HttpTransport implements Transport {
     // Started after the caller has the turn id, so no notification can precede it.
     const context = {
       ...this.context(controller.signal),
+      model: this.models.get(thread.model),
       recipientRevision: str(p.recipientRevision),
     };
     setImmediate(
@@ -657,14 +657,14 @@ export class HttpTransport implements Transport {
    */
   private async acceptsImages(context: WireContext, model: string): Promise<boolean> {
     if (this.kind === 'anthropic') return true;
-    if (!this.seesImages?.has(model)) {
+    if (!this.models.has(model)) {
       try {
         const models = await this.wire.listModels(context, model);
-        this.seesImages = new Map(models.map((model) => [model.id, !model.textOnly]));
+        this.models = new Map(models.map((entry) => [entry.id, entry]));
       } catch {
         return false;
       }
     }
-    return this.seesImages.get(model) ?? false;
+    return this.models.get(model)?.textOnly === false;
   }
 }

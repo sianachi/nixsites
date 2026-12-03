@@ -364,6 +364,7 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `me.ui_settings_too_large`
 - `messages.agents_off`
 - `messages.interactive_only`
+- `messages.invalid_models`
 - `messages.memory_full`
 - `messages.memory_invalid`
 - `messages.memory_off`

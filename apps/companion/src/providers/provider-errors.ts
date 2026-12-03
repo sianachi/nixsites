@@ -85,6 +85,14 @@ export function providerFailureMessage(provider: string, token: string): string 
       return provider === 'anthropic'
         ? 'Claude reported an error during the response. Try again.'
         : '';
+    case 'invalid_request.400':
+      return provider === 'anthropic'
+        ? 'Claude rejected the request for this model. Try a different model.'
+        : '';
+    case 'model_unavailable.404':
+      return provider === 'anthropic'
+        ? 'Claude could not use the selected model. Choose an available model.'
+        : '';
     case 'models_rejected.400':
       return provider === 'anthropic'
         ? `${name} rejected model discovery for this API key. Check its API access and billing, then try again.`
@@ -125,6 +133,9 @@ export async function providerResponseError(
       break;
     case 403:
       code = 'permission';
+      break;
+    case 404:
+      if (provider === 'anthropic' && !models) code = 'model_unavailable';
       break;
     case 402:
       code = 'credit_balance';
@@ -179,7 +190,7 @@ async function anthropicRequestErrorCode(response: Response, models: boolean): P
       (message.includes('too low') || message.includes('insufficient'))
     )
       return 'credit_balance';
-    return models ? 'models_rejected' : '';
+    return models ? 'models_rejected' : 'invalid_request';
   } catch {
     return '';
   }

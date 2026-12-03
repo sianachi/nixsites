@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -24,6 +25,7 @@ import { UUID } from '../shared/util.ts';
 import { serveWatchStream } from '../tools/watch-stream.ts';
 import { parseRequest, validRequest } from '../tools/validation.ts';
 import type { ServerTools } from '../tools/server-tools.ts';
+import { providerFailureToken } from './provider-errors.ts';
 
 /** How many principals' providers may run at once. */
 export const MAX_ACCOUNTS = 4;
@@ -233,13 +235,18 @@ export class Manager {
       }
       return;
     }
+    const diagnostic = {
+      operation: request.operation,
+      provider: PROVIDERS.includes(request.provider) ? request.provider : undefined,
+      requestId: UUID.test(request.requestId) ? request.requestId : undefined,
+    };
     // The streaming operations answer on their own when the runtime cannot start.
     const runtime = async (signal: AbortSignal): Promise<Account | undefined> => {
       try {
         return await this.account(signal, request);
       } catch (error) {
         this.logger.log('error', 'companion runtime unavailable', {
-          operation: request.operation,
+          ...diagnostic,
           error: logSafeError(error),
         });
         return undefined;
@@ -267,7 +274,7 @@ export class Manager {
       // The provider process could not start or answer its first status call (a missing binary, a
       // crashed runtime, the account cap): without this line the only symptom is a 503.
       this.logger.log('error', 'companion runtime unavailable', {
-        operation: request.operation,
+        ...diagnostic,
         error: logSafeError(error),
       });
       sendError(res, 503, 'Companion runtime unavailable');
@@ -289,9 +296,11 @@ export class Manager {
         watching = true;
       }
       if (request.operation !== 'read' && request.operation !== 'watch') {
-        locked = await account.acquireOperation(key, signal);
+        // Independent account catalog reads queue without claiming a conversation.
+        const operationKey = request.operation === 'models' && key === '' ? randomUUID() : key;
+        locked = await account.acquireOperation(operationKey, signal);
         if (!locked || signal.aborted) {
-          account.diag.record(key, 'warn', 'request.busy', { operation: request.operation });
+          account.diag.record(key, 'warn', 'request.busy', diagnostic);
           sendError(res, 409, 'Companion is busy');
           return;
         }
@@ -302,7 +311,8 @@ export class Manager {
         response = await account.handle(signal, request);
       } catch (error) {
         account.diag.record(key, 'warn', 'request.failed', {
-          operation: request.operation,
+          ...diagnostic,
+          providerCode: providerFailureToken(error) || undefined,
           error: logSafeError(error),
         });
         if (error instanceof ReplaceTargetError) {

@@ -62,6 +62,7 @@ export interface WireContext {
   base: string;
   apiKey: string;
   signal: AbortSignal;
+  model?: ModelInfo | undefined;
 }
 
 interface ToolAllowance {
@@ -209,8 +210,7 @@ const EPHEMERAL = { type: 'ephemeral' } as const;
 // ---- Anthropic ----
 
 const ANTHROPIC_BASE = 'https://api.anthropic.com';
-// Thinking counts against it and a whole structure draft arrives as one tool call; 32000 is the
-// lowest cap among the models a key may list (Opus 4/4.1).
+// Thinking counts against the output budget, along with any structured tool arguments.
 const ANTHROPIC_MAX_TOKENS = 32000;
 
 const anthropicModel = (id: string, name: string): ModelInfo => ({
@@ -284,7 +284,23 @@ export const anthropicWire: ProviderWire = {
       if (!isRecord(entry)) continue;
       const id = str(entry.id);
       if (id === '' || Buffer.byteLength(id) > 160) continue;
-      models.push(anthropicModel(id, str(entry.display_name) || id));
+      const model = anthropicModel(id, str(entry.display_name) || id);
+      if (
+        typeof entry.max_tokens === 'number' &&
+        Number.isSafeInteger(entry.max_tokens) &&
+        entry.max_tokens > 0
+      ) {
+        model.maxOutputTokens = entry.max_tokens;
+      }
+      const capabilities = isRecord(entry.capabilities) ? entry.capabilities : {};
+      const thinking = isRecord(capabilities.thinking) ? capabilities.thinking : {};
+      const preset = isRecord(thinking.types)
+        ? thinking.types[THINKING[id]?.type ?? '']
+        : undefined;
+      if (isRecord(preset) && typeof preset.supported === 'boolean') {
+        model.acceptsThinkingPreset = preset.supported;
+      }
+      models.push(model);
     }
     // The fast model when the key lists it, else the newest the key lists.
     const first = models[0];
@@ -293,7 +309,7 @@ export const anthropicWire: ProviderWire = {
   },
 
   async stream(
-    { fetch: doFetch, base, apiKey, signal },
+    { fetch: doFetch, base, apiKey, signal, model },
     thread,
     onDelta,
     onReasoning,
@@ -349,12 +365,13 @@ export const anthropicWire: ProviderWire = {
     markLastBlockCached(messages);
     const body: Record<string, unknown> = {
       model: thread.model,
-      max_tokens: ANTHROPIC_MAX_TOKENS,
+      max_tokens: Math.min(ANTHROPIC_MAX_TOKENS, model?.maxOutputTokens ?? ANTHROPIC_MAX_TOKENS),
       messages,
       stream: true,
     };
     const thinkingSetting = THINKING[thread.model];
-    if (thinkingSetting !== undefined) body.thinking = thinkingSetting;
+    if (thinkingSetting !== undefined && model?.acceptsThinkingPreset !== false)
+      body.thinking = thinkingSetting;
     const system: Block[] = [];
     if (thread.system !== '')
       system.push({ type: 'text', text: thread.system, cache_control: EPHEMERAL });

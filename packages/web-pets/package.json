@@ -85,6 +85,14 @@
       "types": "./src/pets/chat/chat-view-kind.tsx",
       "default": "./src/pets/chat/chat-view-kind.tsx"
     },
+    "./pets/chat/pet-model-picker": {
+      "types": "./src/pets/chat/pet-model-picker.tsx",
+      "default": "./src/pets/chat/pet-model-picker.tsx"
+    },
+    "./pets/chat/pet-diagnostics": {
+      "types": "./src/pets/chat/pet-diagnostics.tsx",
+      "default": "./src/pets/chat/pet-diagnostics.tsx"
+    },
     "./pets/chat/new-chat-note": {
       "types": "./src/pets/chat/new-chat-note.tsx",
       "default": "./src/pets/chat/new-chat-note.tsx"

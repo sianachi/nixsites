@@ -25,6 +25,8 @@ export interface PostMessageInput {
   readonly to?: readonly { readonly id: string; readonly kind: 'person' | 'pet' | 'agent' }[];
   /** Only for a person in the app addressing 2 to 5 of their own pets: they answer, respond to each other once, then summarise. */
   readonly discuss?: boolean;
+  /** One provider model per addressed pet for this message and its discussion. */
+  readonly petModels?: Readonly<Record<string, string>>;
 }
 
 const itemPath = (itemId: string) => `/api/v1/items/${encodeURIComponent(itemId)}`;
@@ -44,7 +46,12 @@ export const post = (
     operation: 'messages.post',
     method: 'POST',
     path: `${itemPath(parentId)}/messages`,
-    body: { text: input.text, to: input.to ?? [], ...(input.discuss ? { discuss: true } : {}) },
+    body: {
+      text: input.text,
+      to: input.to ?? [],
+      ...(input.discuss ? { discuss: true } : {}),
+      ...(input.petModels ? { petModels: input.petModels } : {}),
+    },
     schema: postedMessageSchema,
     invalidates: [
       ['items', parentId],

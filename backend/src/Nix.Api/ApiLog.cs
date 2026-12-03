@@ -100,13 +100,19 @@ internal static partial class ApiLog
     [LoggerMessage(
         EventId = 2007,
         Level = LogLevel.Warning,
-        Message = "The companion worker did not complete {Operation}: {Failure}. The browser sees "
-            + "{Code}; no conversation content was logged.")]
+        Message = "The companion worker did not complete {Operation} for {RequestId}: {Failure} ({Code}).")]
     public static partial void PetWorkerFailed(
         ILogger logger,
         string operation,
         string failure,
-        string code);
+        string code,
+        string? requestId = null);
+
+    [LoggerMessage(
+        EventId = 2009,
+        Level = LogLevel.Warning,
+        Message = "Companion turn {RequestId} for pet {PetId} on message {MessageId} failed ({Code}).")]
+    public static partial void MessagePetTurnFailed(ILogger logger, Guid messageId, Guid petId, Guid? requestId, string code);
 
     [LoggerMessage(
         EventId = 2008,
