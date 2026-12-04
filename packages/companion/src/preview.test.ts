@@ -560,14 +560,15 @@ describe('describeToolCall - run_action', () => {
   const workspace = '11111111-1111-4111-8111-111111111111';
 
   it('shows the request, the risk and every value, and promises no never-list', () => {
-    const specJson = JSON.stringify({ path: { itemId: id } });
+    const commentId = '33333333-3333-4333-8333-333333333333';
+    const specJson = JSON.stringify({ path: { itemId: id, commentId } });
     const model = describeToolCall(
-      args({ operation: 'run_action', query: 'PurgeItem', specJson }),
-      context({ actionRun: parseActionRun('PurgeItem', specJson, workspace) }),
+      args({ operation: 'run_action', query: 'DeleteComment', specJson }),
+      context({ actionRun: parseActionRun('DeleteComment', specJson, workspace) }),
     );
-    expect(model.headline).toBe('I will run “Permanently delete a trashed item” (PurgeItem).');
+    expect(model.headline).toBe('I will run “DeleteComment” (DeleteComment).');
     expect(model.warnings.map((warning) => warning.message)).toEqual(['This can’t be undone.']);
-    expect(model.notes).toContain(`DELETE /api/v1/items/${id}/purge`);
+    expect(model.notes).toContain(`DELETE /api/v1/items/${id}/comments/${commentId}`);
     expect(model.neverDoes).toEqual([]);
   });
 

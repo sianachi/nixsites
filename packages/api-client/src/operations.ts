@@ -81,6 +81,12 @@ export const HUMAN_ONLY: readonly [RegExp, 'any' | 'write'][] = [
   [/^\/api\/v1\/me\/skills(\/|$)/, 'write'],
   [/^\/api\/v1\/workspaces\/[^/]+\/skills(\/|$)/, 'write'],
   [/^\/api\/v1\/items\/[^/]+\/skills$/, 'write'],
+  // Membership, invitations, sharing, final deletes and public links decide who may see or reach
+  // a workspace: people do them, a pet never does (reads stay open).
+  [/^\/api\/v1\/workspaces\/[^/]+\/(invitations|members|sharing)(\/|$)/, 'write'],
+  [/^\/api\/v1\/workspaces\/[^/]+\/(leave|recover)$/, 'write'],
+  [/^\/api\/v1\/items\/[^/]+\/purge$/, 'write'],
+  [/^\/api\/v1\/items\/[^/]+(\/views\/[^/]+)?\/public-link$/, 'write'],
 ];
 
 export function isHumanOnlyOperation(entry: OperationEntry): boolean {

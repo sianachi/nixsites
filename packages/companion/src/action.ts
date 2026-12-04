@@ -8,6 +8,7 @@ import {
   operationById,
   operationRequest,
   operationRisk,
+  petCapability,
   type NixClient,
   type OperationCall,
   type OperationEntry,
@@ -24,9 +25,11 @@ import { READ_ACTIONS, WorkspaceToolRefusal } from './tool-args.js';
 const ITEM_PARAMS = ['itemId', 'sourceItemId', 'containerItemId'];
 const SCOPED_ACTION_PARAMS = ['workspaceId', 'siteId', 'ruleId', 'templateId', ...ITEM_PARAMS];
 
-function canUseAction(entry: OperationEntry): boolean {
+export function canUseAction(entry: OperationEntry): boolean {
   return (
     !isHumanOnlyOperation(entry) &&
+    // Operations the capability file marks human (a final delete, a workspace purge) stay with people.
+    petCapability(entry.id)?.mode !== 'human' &&
     entry.id !== 'GetWorkspacePetProtection' &&
     // BeginExport names its item in the body; `confineActionRun` checks body item ids like path ones.
     (entry.id === 'BeginExport' ||
