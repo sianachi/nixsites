@@ -78,6 +78,14 @@ public static class AccessTokenScopePolicy
             return Requirement.InteractiveOnly;
         }
 
+        // Granting or removing a tenant administrator is a person's decision: a token, even an
+        // admin one, must not mint administrators. Listing them stays a read.
+        if (path.StartsWithSegments("/api/v1/tenant/admins", StringComparison.OrdinalIgnoreCase)
+            && !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method))
+        {
+            return Requirement.InteractiveOnly;
+        }
+
         // ASP.NET routing matches a path with a trailing slash to the same endpoint, so every
         // suffix and exact-path rule below compares the path with trailing slashes removed;
         // otherwise "/move/" or "/api/v1/me/preferences/" would slip past the rule meant for it.

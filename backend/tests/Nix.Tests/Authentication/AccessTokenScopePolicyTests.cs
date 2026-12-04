@@ -357,8 +357,8 @@ public sealed class AccessTokenScopePolicyTests
         ["ListSiteOperators"] = Requirement.Read,
         ["GrantSiteOperator"] = Requirement.Admin,
         ["RevokeSiteOperator"] = Requirement.Admin,
-        ["GrantTenantAdmin"] = Requirement.Admin,
-        ["RevokeTenantAdmin"] = Requirement.Admin,
+        ["GrantTenantAdmin"] = Requirement.InteractiveOnly,
+        ["RevokeTenantAdmin"] = Requirement.InteractiveOnly,
         ["GetTenantSettings"] = Requirement.InteractiveOnly,
         ["UpdateTenantSettings"] = Requirement.InteractiveOnly,
         ["ApproveSitePublish"] = Requirement.Admin,
@@ -472,6 +472,10 @@ public sealed class AccessTokenScopePolicyTests
     [InlineData("GET", "/api/v1/tenant/settings")]
     [InlineData("GET", "/api/v1/tenant/settings/")]
     [InlineData("PUT", "/api/v1/tenant/settings")]
+    [InlineData("PUT", "/api/v1/tenant/admins/11111111-1111-4111-8111-111111111111")]
+    [InlineData("PUT", "/api/v1/tenant/admins/11111111-1111-4111-8111-111111111111/")]
+    [InlineData("DELETE", "/api/v1/tenant/admins/11111111-1111-4111-8111-111111111111")]
+    [InlineData("DELETE", "/api/v1/tenant/admins/11111111-1111-4111-8111-111111111111/")]
     public void A_trailing_slash_does_not_turn_an_interactive_only_write_into_a_token_write(string method, string path)
     {
         // ASP.NET routing treats "/x/" as "/x", so the classifier must too.
