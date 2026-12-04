@@ -798,7 +798,7 @@ internal static class DocxImport
             var container = Container();
             if (container.Count > 0 && container[^1] is { Kind: "code" } code)
             {
-                code.Text += "\n" + text;
+                code.AppendText("\n" + text);
                 return;
             }
             AppendBlock(new Block { Kind = "code", Text = text });

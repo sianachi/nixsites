@@ -207,7 +207,7 @@ internal static class OdtImport
                     var text = string.Concat(runs.Select(run => run.Text));
                     if (target.Count > 0 && target[^1] is { Kind: "code" } code)
                     {
-                        code.Text += "\n" + text;
+                        code.AppendText("\n" + text);
                     }
                     else
                     {

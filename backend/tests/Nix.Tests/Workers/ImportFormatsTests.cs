@@ -316,6 +316,26 @@ public sealed class ImportFormatsTests
     }
 
     [Fact]
+    public async Task Long_unbroken_rtf_and_stray_angle_brackets_import_in_linear_time()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var rtf = await ImportPlanner.ParseAsync(Source("long.rtf", "rtf", Utf8(@"{\rtf1\ansi " + new string('a', 8_000_000) + "}")), Limits, Token);
+        Assert.NotEmpty(rtf.Items);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"rtf took {clock.Elapsed}");
+
+        clock.Restart();
+        try
+        {
+            await ImportPlanner.ParseAsync(Source("stray.html", "html", Utf8(string.Concat(Enumerable.Repeat("<1", 4_000_000)))), Limits, Token);
+        }
+        catch (ImportPlanException)
+        {
+            // refused at the node limit is fine
+        }
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"html took {clock.Elapsed}");
+    }
+
+    [Fact]
     public async Task Json_is_pretty_printed_in_a_code_block_or_kept_raw()
     {
         var (_, good) = await Parse(Source("a.json", "json", Utf8("""{"a":[1,2],"b":"é"}""")));
