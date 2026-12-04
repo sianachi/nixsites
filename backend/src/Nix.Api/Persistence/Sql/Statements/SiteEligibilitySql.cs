@@ -243,10 +243,19 @@ public static class SiteEligibilitySql
         JOIN file_body AS body
           ON body.tenant_id = file.tenant_id
          AND body.item_id = file.id
-        JOIN file_version AS version
-          ON version.tenant_id = body.tenant_id
-         AND version.item_id = body.item_id
-         AND version.file_version_id = body.current_version_id
+        JOIN LATERAL (
+            -- The public file rule: never a revoked version; with review states on only an approved one.
+            SELECT candidate.*
+            FROM file_version AS candidate
+            WHERE candidate.tenant_id = body.tenant_id
+              AND candidate.item_id = body.item_id
+              AND candidate.object_ready
+              AND CASE WHEN COALESCE((file.settings ->> 'reviewStates')::boolean, false)
+                       THEN candidate.state = 'approved'
+                       ELSE candidate.state <> 'revoked' END
+            ORDER BY candidate.version DESC
+            LIMIT 1
+        ) AS version ON TRUE
         WHERE file.tenant_id = @tenant_id
           AND file.id = @file_item_id
           AND file.workspace_id = @workspace_id

@@ -310,6 +310,8 @@ public sealed class SiteWorkerEndpointTests(NixPostgresFixture fixture) : IAsync
         var drawing = await _scenario.CreateFileAsync("plan.svg", "image/svg+xml", Sha('e'), parent: Root);
         var archive = await _scenario.CreateFileAsync("bundle.zip", "application/zip", Sha('6'), parent: Root);
         var outside = await _scenario.CreateFileAsync("outside.png", "image/png", Sha('5'));
+        var revoked = await _scenario.CreateFileAsync("revoked.png", "image/png", Sha('4'), parent: Root);
+        await Sql($"UPDATE file_version SET state = 'revoked' WHERE item_id = '{revoked.Value}'");
         await Sql($"INSERT INTO item_lock (item_id, tenant_id, password_hash, locked_by, locked_at) VALUES ('{locked.Value}', '{TestTenants.Alpha}', 'pbkdf2-sha256$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', '{TestTenants.AlphaPrincipal}', now())");
         var (buildId, jobId) = await PublishAsync("images");
         await ClaimAsync(jobId);
@@ -325,7 +327,7 @@ public sealed class SiteWorkerEndpointTests(NixPostgresFixture fixture) : IAsync
             Assert.Equal((HttpStatusCode)422, missingSource.StatusCode);
         }
 
-        foreach (var refused in new[] { locked, archive, outside, ItemId.Create() })
+        foreach (var refused in new[] { locked, archive, outside, revoked, ItemId.Create() })
         {
             using var response = await Internal(HttpMethod.Get, $"/builds/{jobId}/files/{refused.Value}?source={_guide.Value}", jobId);
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
