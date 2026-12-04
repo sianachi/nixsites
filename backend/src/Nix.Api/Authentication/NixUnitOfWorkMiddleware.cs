@@ -351,6 +351,10 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
         if (validated is ValidatedPetTurnToken petCeiling)
         {
             scopeContext.SetPetTurn(mayWrite: petCeiling.MayWrite, mayAdminister: petCeiling.MayAdminister);
+            if (petCeiling.LookWorkspace is { } lookWorkspace)
+            {
+                scopeContext.SetLookWorkspace(lookWorkspace);
+            }
         }
 
         var scopedPrincipalId = principal?.Id
@@ -535,13 +539,15 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
                 return;
             }
 
-            if (validated is ValidatedPetTurnToken
+            if (validated is ValidatedPetTurnToken lookItemCheck
                 && context.Request.Path.StartsWithSegments("/api/v1/items", StringComparison.OrdinalIgnoreCase)
                 && context.Request.RouteValues.TryGetValue("itemId", out var rawPetTarget)
                 && Guid.TryParse(rawPetTarget?.ToString(), out var petTarget)
                 && await context.RequestServices.GetRequiredService<IItemTree>()
                     .FindStoredAsync(ItemId.From(petTarget), context.RequestAborted).ConfigureAwait(false) is { } target
-                && ItemSettings.Read(target.Settings).WithholdFromPets)
+                // A look token reads one workspace: an item anywhere else answers as not found.
+                && (ItemSettings.Read(target.Settings).WithholdFromPets
+                    || lookItemCheck.LookWorkspace is { } lookOnly && target.WorkspaceId.Value != lookOnly))
             {
                 await transaction.RollbackAsync(context.RequestAborted).ConfigureAwait(false);
                 await WriteProblemAsync(

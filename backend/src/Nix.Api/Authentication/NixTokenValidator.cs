@@ -338,7 +338,8 @@ public sealed class NixTokenValidator
                 || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetModeClaim) is not null
                 || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetActionBindingClaim) is not null
                 || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetPlanRequestClaim) is not null
-                || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetPlanReadClaim) is not null;
+                || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetPlanReadClaim) is not null
+                || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetLookClaim) is not null;
             if (!hasPetClaims && SelfIssuedTokenService.TryReadClaims(
                 result.ClaimsIdentity,
                 out var tenantId,
@@ -379,11 +380,26 @@ public sealed class NixTokenValidator
                 var binding = result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetActionBindingClaim)?.Value;
                 var planRequest = result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetPlanRequestClaim)?.Value;
                 var planRead = result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetPlanReadClaim)?.Value;
+                var look = result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetLookClaim)?.Value;
+                Guid? lookWorkspace = null;
+                if (look is not null)
+                {
+                    // A look token is a bare read token plus its workspace: any other pet claim beside it, or a
+                    // mode above read, refuses the whole token.
+                    if (!Guid.TryParseExact(look, "D", out var workspace) || workspace == Guid.Empty
+                        || petMode != PetTurnMode.Read || binding is not null || planRequest is not null || planRead is not null)
+                    {
+                        return null;
+                    }
+
+                    lookWorkspace = workspace;
+                }
+
                 return (binding is null || PetActionRequestBinding.IsDigest(binding))
                     && (planRequest is null || binding is not null && PetActionRequestBinding.TryReadPlanRequest(planRequest, out _, out _))
                     && (planRead is null || petMode == PetTurnMode.Read && binding is null && Guid.TryParseExact(planRead, "N", out _))
                     && (planRead is null || planRequest is null)
-                    ? new ValidatedPetTurnToken(tenantId, principalId, petRequestId, petMode, binding, planRequest, planRead)
+                    ? new ValidatedPetTurnToken(tenantId, principalId, petRequestId, petMode, binding, planRequest, planRead, lookWorkspace)
                     : null;
             }
 
@@ -392,7 +408,8 @@ public sealed class NixTokenValidator
                 || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetModeClaim) is not null
                 || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetActionBindingClaim) is not null
                 || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetPlanRequestClaim) is not null
-                || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetPlanReadClaim) is not null)
+                || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetPlanReadClaim) is not null
+                || result.ClaimsIdentity.FindFirst(SelfIssuedTokenService.PetLookClaim) is not null)
             {
                 return null;
             }
@@ -626,7 +643,8 @@ public sealed record ValidatedPetTurnToken(
     PetTurnMode Mode,
     string? ActionBinding = null,
     string? PlanRequest = null,
-    string? PlanRead = null)
+    string? PlanRead = null,
+    Guid? LookWorkspace = null)
     : ValidatedToken(TenantId)
 {
     /// <summary>Gets a value indicating whether the token reaches write routes.</summary>

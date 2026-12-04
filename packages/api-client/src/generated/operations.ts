@@ -3015,6 +3015,17 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     },
   },
   {
+    id: 'PetLookAtView',
+    method: 'GET',
+    path: '/api/v1/items/{itemId}/look',
+    area: 'Pets',
+    summary: 'A picture of one view, for a pet',
+    detail: 'Returns a PNG of one saved view as the app draws it.',
+    pathParams: ['itemId'],
+    uuidParams: ['itemId'],
+    queryParams: [{ name: 'viewId', required: false, type: 'string' }],
+  },
+  {
     id: 'PetNoteRuntime',
     method: 'POST',
     path: '/api/v1/me/pets/runtime/note',

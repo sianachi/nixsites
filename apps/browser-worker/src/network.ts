@@ -75,7 +75,7 @@ export interface PageRequest {
 
 export type FetchPage = (request: PageRequest) => Promise<PageReply>;
 
-async function readLimited(response: Response, maxBytes: number): Promise<Uint8Array> {
+export async function readLimited(response: Response, maxBytes: number): Promise<Uint8Array> {
   if (!response.body) return new Uint8Array();
   if (Number(response.headers.get('content-length')) > maxBytes) {
     await response.body.cancel();

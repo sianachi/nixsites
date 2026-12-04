@@ -112,7 +112,7 @@ import { toolNamesChat } from '../tools/catalog.ts';
 
 /** Older provider threads restart on their next send to receive the current catalog and rules.
  * The replacement thread receives the visible history and inherits its protected-read hold. */
-export const TOOL_VERSION = 41;
+export const TOOL_VERSION = 42;
 export const MAX_CONCURRENT_WATCHERS = 4;
 export const MIN_WATCH_DWELL_MS = 120;
 export const MAX_CONVERSATIONS_PER_ACCOUNT = 128;

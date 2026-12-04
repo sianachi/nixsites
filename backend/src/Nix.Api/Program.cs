@@ -330,6 +330,23 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
             }));
 
+    // A picture of a view drives a browser for seconds. The limiter runs before sign-in, so the person is not known here; the
+    // key is the pet turn token itself (one bucket per turn, not forgeable into another person's), else the address. Core also
+    // allows one capture at a time per person (PetLookEndpoints).
+    options.AddPolicy<string>(PetLookEndpoints.RateLimitPolicy, httpContext =>
+    {
+        var bearer = httpContext.Request.Headers.Authorization.ToString();
+        var key = bearer.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? "turn:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(bearer)))
+            : "address:" + ClientKey.For(httpContext);
+        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 6,
+            Window = writesWindow,
+            QueueLimit = 0,
+        });
+    });
+
     // The hosted MCP service forwards every pet call, including each idle runner poll.
     options.AddPolicy<string>(PetPeerEndpoints.RateLimitPolicy, httpContext =>
     {
@@ -753,6 +770,7 @@ app.MapPetRunEndpoints();
 app.MapPetPeers();
 app.MapPetConnections();
 app.MapPetBrowserConnections();
+Nix.Features.PetRuns.PetLookEndpoints.MapPetLookEndpoints(app);
 Nix.Features.PetWeb.PetWebEndpoints.MapPetWebEndpoints(app);
 app.MapConversationEndpoints();
 app.MapNotificationEndpoints();

@@ -518,6 +518,72 @@ public sealed class NixTokenValidatorTests
     private static SelfIssuedTokenService Unconfigured() =>
         new(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), TimeProvider.System);
 
+
+    private static readonly Guid LookWorkspaceGuid = Guid.Parse("33333333-3333-4333-8333-333333333333");
+    private static readonly TenantId LookTenant = TenantId.From(Guid.Parse("11111111-1111-4111-8111-111111111111"));
+    private static readonly PrincipalId LookPrincipal = PrincipalId.From(Guid.Parse("22222222-2222-4222-8222-222222222222"));
+
+    private static SelfIssuedTokenService LookService(ECDsa key, TimeProvider clock) =>
+        new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [SelfIssuedTokenService.IssuerConfigurationKey] = "https://core.nix.test",
+            [SelfIssuedTokenService.AudienceConfigurationKey] = "nix-core",
+            [SelfIssuedTokenService.KeyIdConfigurationKey] = "core-key",
+            [SelfIssuedTokenService.SigningKeyConfigurationKey] = key.ExportPkcs8PrivateKeyPem(),
+        }).Build(), clock);
+
+    [Fact]
+    public async Task It_is_a_read_pet_token_bound_to_one_workspace_that_expires_after_a_minute()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var service = LookService(key, new Support.FixedTimeProvider(DateTimeOffset.UtcNow));
+        var token = service.MintPetLook(LookPrincipal, LookTenant, WorkspaceId.From(LookWorkspaceGuid));
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(token);
+        Assert.Equal(TimeSpan.FromSeconds(60), jwt.ValidTo - jwt.ValidFrom);
+
+        var validator = new NixTokenValidator(new RegistrationDirectory(new Dictionary<string, IdentityProviderRegistration>()), service);
+        var pet = Assert.IsType<ValidatedPetTurnToken>(await validator.ValidateAsync(token, TestContext.Current.CancellationToken));
+        Assert.Equal(LookWorkspaceGuid, pet.LookWorkspace);
+        Assert.Equal(PetTurnMode.Read, pet.Mode);
+        Assert.False(pet.MayWrite);
+        Assert.False(pet.MayAdminister);
+
+        // Minted five minutes ago, the same token is past its minute and the validator refuses it.
+        using var past = LookService(key, new Support.FixedTimeProvider(DateTimeOffset.UtcNow.AddMinutes(-5)));
+        var stale = past.MintPetLook(LookPrincipal, LookTenant, WorkspaceId.From(LookWorkspaceGuid));
+        Assert.Null(await validator.ValidateAsync(stale, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_look_claim_beside_a_write_mode_or_another_pet_claim_is_refused_whole()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var service = LookService(key, TimeProvider.System);
+        var validator = new NixTokenValidator(new RegistrationDirectory(new Dictionary<string, IdentityProviderRegistration>()), service);
+        foreach (var (mode, extra) in new[]
+        {
+            ("write", new Claim("nix_unused", "x")),
+            ("admin", new Claim("nix_unused", "x")),
+            ("read", new Claim("nix_pet_plan_read", Guid.NewGuid().ToString("N"))),
+        })
+        {
+            var forged = new JwtSecurityTokenHandler { MapInboundClaims = false }.WriteToken(new JwtSecurityToken(
+                issuer: "https://core.nix.test", audience: "nix-core",
+                claims:
+                [
+                    new Claim("sub", LookPrincipal.Value.ToString("D")),
+                    new Claim(SelfIssuedTokenService.TenantClaim, LookTenant.Value.ToString("D")),
+                    new Claim(SelfIssuedTokenService.PetTurnClaim, Guid.NewGuid().ToString("D")),
+                    new Claim(SelfIssuedTokenService.PetModeClaim, mode),
+                    new Claim(SelfIssuedTokenService.PetLookClaim, LookWorkspaceGuid.ToString("D")),
+                    extra,
+                ],
+                expires: DateTime.UtcNow.AddMinutes(1),
+                signingCredentials: new SigningCredentials(new ECDsaSecurityKey(key) { KeyId = "core-key" }, SecurityAlgorithms.EcdsaSha256)));
+            Assert.Null(await validator.ValidateAsync(forged, TestContext.Current.CancellationToken));
+        }
+    }
+
     private sealed class RegistrationDirectory(
         IReadOnlyDictionary<string, IdentityProviderRegistration> registrations) : IIdentityDirectory
     {

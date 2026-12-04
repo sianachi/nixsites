@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Nix.Abstractions;
 using Nix.Contracts;
 using Nix.Domain.Primitives;
 using Nix.Domain.Tenancy;
@@ -289,9 +290,18 @@ internal static class ListWorkspacesEndpoint
     internal static async Task<Results<Ok<CursorPage<WorkspaceResponse>>, ProblemHttpResult>> Handle(
         HttpContext context,
         [FromServices] NixDispatcher dispatcher,
+        [FromServices] AccessTokenSessionContext credential,
         string? cursor = null,
         int limit = CursorPaging.DefaultLimit)
     {
+        // A look token is bound to one workspace, so its list holds that workspace and no other name.
+        if (credential.LookWorkspaceId is { } only)
+        {
+            var bound = await dispatcher.QueryAsync<GetWorkspace, WorkspaceSnapshot?>(
+                new GetWorkspace(WorkspaceId.From(only)), context.RequestAborted).ConfigureAwait(false);
+            return TypedResults.Ok(new CursorPage<WorkspaceResponse>(
+                bound is null ? [] : [WorkspaceEndpoints.ToResponse(bound)], null));
+        }
         if (limit is < 1 or > CursorPaging.MaximumLimit
             || !WorkspaceCursor.TryDecode(cursor, out var position))
         {

@@ -9,6 +9,8 @@ export interface LookResult {
   /** Items the picture shows content from, so the caller's consent and lock gates see them. */
   sourceItemIds: string[];
   lockedContent: boolean;
+  /** True when the picture can show content from items this result does not name (a view's rows). */
+  unbounded?: boolean;
   success: boolean;
 }
 
@@ -22,6 +24,15 @@ export interface LookInput {
   viewId?: string;
   signal: AbortSignal;
   render: (elements: readonly CanvasElement[]) => Promise<Uint8Array>;
+  /**
+   * A PNG of one view from Core, or undefined when this install does not show pictures of views (the switch is off,
+   * the browser service is missing, the item is withheld or locked, or the capture failed). Absent in the browser executor.
+   */
+  viewPicture?: (
+    itemId: string,
+    viewId: string,
+    signal: AbortSignal,
+  ) => Promise<Uint8Array | undefined>;
   fetchImpl?: typeof fetch;
 }
 
@@ -33,9 +44,12 @@ const refuse = (text: string, lockedContent = false): LookResult => ({
   success: false,
 });
 
+const NO_VIEW_PICTURE =
+  'This install cannot show pictures of views. Read the structure with read_structure or read_view instead.';
+
 /**
- * One picture of a canvas, or a plain text reason there is none. A view needs the browser service
- * signed in as the pet, which is not built (see the report), so a view always gets the text fallback.
+ * One picture of a canvas or a view, or a plain text reason there is none. A view's picture is drawn by Core's
+ * browser service under a one-minute look token the companion never sees; the companion only receives the PNG.
  */
 export async function lookAtItem(input: LookInput): Promise<LookResult> {
   const request = { signal: input.signal, forceRefresh: true };
@@ -43,10 +57,7 @@ export async function lookAtItem(input: LookInput): Promise<LookResult> {
   if (item.workspaceId !== input.workspaceId)
     return refuse('The item is outside this workspace. No picture was taken.');
   if (item.settings.withholdFromPets) return refuse('This item is unavailable to pets.');
-  if (item.type !== 'canvas')
-    return refuse(
-      'This install cannot show pictures of views. Read the structure with read_structure or read_view instead.',
-    );
+  if (item.type !== 'canvas') return lookAtView(input, item.title, request);
   // Fails closed: an unreadable lock state counts as locked, and a locked canvas gives no picture.
   const lock = await input.core.query(locks.getItemLock(input.itemId), request).catch(() => null);
   if (lock === null || lock.locked)
@@ -64,6 +75,31 @@ export async function lookAtItem(input: LookInput): Promise<LookResult> {
     image: `data:image/png;base64,${Buffer.from(png).toString('base64')}`,
     sourceItemIds: [input.itemId],
     lockedContent: false,
+    success: true,
+  };
+}
+
+async function lookAtView(
+  input: LookInput,
+  title: string,
+  request: { signal: AbortSignal; forceRefresh: boolean },
+): Promise<LookResult> {
+  if (input.viewPicture === undefined) return refuse(NO_VIEW_PICTURE);
+  if (input.viewId === undefined || input.viewId === '')
+    return refuse('Name the view: give its viewId from nix_read_structure.');
+  // Core refuses a locked item too; this check keeps the request from being made at all.
+  const lock = await input.core.query(locks.getItemLock(input.itemId), request).catch(() => null);
+  if (lock === null || lock.locked)
+    return refuse('This item is locked. No picture was taken.', true);
+  const png = await input.viewPicture(input.itemId, input.viewId, input.signal);
+  if (png === undefined) return refuse(NO_VIEW_PICTURE);
+  return {
+    text: `A picture of the view ${JSON.stringify(input.viewId)} of "${title.slice(0, 100)}", as the app draws it.`,
+    image: `data:image/png;base64,${Buffer.from(png).toString('base64')}`,
+    sourceItemIds: [input.itemId],
+    // The rows come from many items, and like an opaque view read the picture holds later writes for the owner.
+    lockedContent: true,
+    unbounded: true,
     success: true,
   };
 }

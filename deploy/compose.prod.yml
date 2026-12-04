@@ -172,6 +172,9 @@ services:
       Nix__Pets__ServerTools: ${NIX_PETS_SERVER_TOOLS:-off}
       Nix__PetRuns__Enabled: ${NIX_PET_RUNS_ENABLED:-false}
       Nix__PetRuns__AllowedWorkspaces__0: ${NIX_PET_RUNS_PILOT_WORKSPACE:-}
+      # Pictures of views for pets (off by default). Needs server tools above, the browser service, and the
+      # browser service's NIX_PET_BROWSER_APP_ORIGIN; the browser then opens the app with a one-minute read-only token.
+      Nix__Pets__LookViews: ${NIX_PETS_LOOK_VIEWS:-false}
       Nix__PetBrowser__Url: ${NIX_PET_BROWSER_URL:-}
       Nix__PetBrowser__InternalSecret: ${NIX_PET_BROWSER_INTERNAL_SECRET:-}
       Nix__Collaboration__BaseUrl: http://nix-node:8100
@@ -274,6 +277,9 @@ services:
     init: true
     environment:
       NIX_BROWSER_INTERNAL_SECRET: ${NIX_PET_BROWSER_INTERNAL_SECRET:-}
+      # The address this service uses to reach the Nix app, for pictures of views. Unset: no pictures. The
+      # service's networks must be able to reach it; nothing else is opened.
+      NIX_BROWSER_APP_ORIGIN: ${NIX_PET_BROWSER_APP_ORIGIN:-}
       NIX_BROWSER_ATTACHMENT_ORIGIN: ${NIX_OBJECT_STORE_PUBLIC_ORIGIN:?set NIX_OBJECT_STORE_PUBLIC_ORIGIN}
     expose: ["8313"]
     networks: [pet-browser-control, pet-browser-egress]

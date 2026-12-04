@@ -13,6 +13,9 @@ import { canvasElementBounds, type CanvasElement } from './canvas-plan.js';
 
 /** The scene size the pet's canvas tools already accept. */
 export const CANVAS_RENDER_MAX_ELEMENTS = 10_000;
+/** Totals per render, from the plan's own limits (1,024 points a stroke, 1,200 characters a text): about a hundred of each at full size. */
+export const CANVAS_RENDER_MAX_POINTS = 100_000;
+export const CANVAS_RENDER_MAX_TEXT = 200_000;
 const MARGIN = 24;
 const require = createRequire(import.meta.url);
 
@@ -131,6 +134,20 @@ export function canvasSvg(
 ): { svg: string; width: number; height: number } {
   if (elements.length > CANVAS_RENDER_MAX_ELEMENTS)
     throw new Error(`The canvas has more than ${String(CANVAS_RENDER_MAX_ELEMENTS)} elements.`);
+  // One large scene must not stall the companion's event loop: refuse before building any SVG.
+  let totalPoints = 0;
+  let totalText = 0;
+  for (const element of elements) {
+    if (element.isDeleted) continue;
+    if (Array.isArray(element.points)) totalPoints += element.points.length;
+    if (typeof element.text === 'string') totalText += element.text.length;
+  }
+  if (totalPoints > CANVAS_RENDER_MAX_POINTS)
+    throw new Error(`The canvas has more than ${String(CANVAS_RENDER_MAX_POINTS)} stroke points.`);
+  if (totalText > CANVAS_RENDER_MAX_TEXT)
+    throw new Error(
+      `The canvas has more than ${String(CANVAS_RENDER_MAX_TEXT)} characters of text.`,
+    );
   const visible = elements
     .filter((element) => !element.isDeleted)
     .map((element, order) => ({ element, order }))

@@ -65,7 +65,21 @@ export const proposalSchema = z.strictObject({
   revision: digest,
 });
 
+const uuid = z.uuid();
+/** One picture of one saved view. Ids and a token only: the address the worker opens is its own configuration. */
+export const captureSchema = z.strictObject({
+  operation: z.literal('capture'),
+  workspaceId: uuid,
+  itemId: uuid,
+  viewId: z.string().regex(/^[A-Za-z0-9_-]{1,96}$/),
+  token: z
+    .string()
+    .max(4096)
+    .regex(/^[\w-]{8,2048}\.[\w-]{8,2048}\.[\w-]{8,2048}$/),
+});
+
 export const commandSchema = z.discriminatedUnion('operation', [
+  captureSchema,
   z.strictObject({ operation: z.literal('search'), query: z.string().trim().min(1).max(512) }),
   z.strictObject({
     operation: z.literal('browse'),
@@ -82,6 +96,7 @@ export const commandSchema = z.discriminatedUnion('operation', [
 ]);
 
 export type BrowserCommand = z.infer<typeof commandSchema>;
+export type CaptureCommand = z.infer<typeof captureSchema>;
 export type SiteSession = z.infer<typeof siteSessionSchema>;
 export type FormProposal = z.infer<typeof proposalSchema>;
 export type Attachment = FormProposal['attachments'][number];
