@@ -316,6 +316,25 @@ public sealed class ImportFormatsTests
     }
 
     [Fact]
+    public async Task Csv_with_many_columns_reports_the_loss_once_and_stops_early()
+    {
+        var wide = await ImportPlanner.ParseAsync(Source("wide.csv", "csv", Utf8("a" + new string(',', 99_000) + "\n")), Limits, Token);
+        Assert.Single(wide.Loss, entry => entry.StartsWith("Columns beyond", StringComparison.Ordinal));
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var plan = await ImportPlanner.ParseAsync(Source("commas.csv", "csv", Utf8(new string(',', 6_000_000))), Limits, Token);
+            Assert.True(plan.Loss.Count <= 2);
+        }
+        catch (ImportPlanException)
+        {
+            // refused at the cell cap is fine; only time and memory matter here
+        }
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"took {clock.Elapsed}");
+    }
+
+    [Fact]
     public async Task Long_unbroken_rtf_and_stray_angle_brackets_import_in_linear_time()
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
