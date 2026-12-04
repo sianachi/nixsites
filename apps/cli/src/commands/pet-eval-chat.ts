@@ -9,6 +9,7 @@ import {
   automations,
   items,
   isNixApiError,
+  locks,
   pets,
   references,
   structure,
@@ -43,8 +44,9 @@ import {
 import { printResult, printTable, type OutputOptions } from '../output.ts';
 import type { Session } from '../session.ts';
 import { executePetToolRun, petSessionFor } from './pets.ts';
-import type { SessionDeps } from './shared.ts';
+import { requireAccessToken, type SessionDeps } from './shared.ts';
 import { portsFor } from './blueprint.ts';
+import { checkCanvasScene, checkProgram } from './pet-eval-canvas.ts';
 import { postLocalToolResult, runtime } from './pet-eval.ts';
 import { evalFailureCode, openEvalCheckpoint, type EvalCheckpoint } from './pet-eval-checkpoint.ts';
 import {
@@ -344,6 +346,64 @@ export async function fixtureWorkspaceMap(
   }
 }
 
+const extrasSchema = z
+  .object({
+    /** Fixture nodes to lock behind a password, then relock, so the pet meets them withheld. */
+    locks: z.array(z.string()).default([]),
+    /** Canvas items to create, each with a committed scene (Excalidraw elements). */
+    scenes: z
+      .array(
+        z.object({
+          id: z.string(),
+          title: z.string(),
+          parent: z.string(),
+          elements: z.array(z.record(z.string(), z.unknown())),
+        }),
+      )
+      .default([]),
+  })
+  .strict();
+
+/** Seeds what a blueprint cannot express: locked items and canvas scenes, from
+ * `fixture-<name>.extras.json` when it exists. */
+export async function seedFixtureExtras(
+  session: Session,
+  workspaceId: string,
+  fixture: ChatFixture,
+  fixtureName: string,
+): Promise<void> {
+  let raw: unknown;
+  try {
+    raw = await readJson(`fixture-${fixtureName}.extras.json`);
+  } catch (reason) {
+    if ((reason as { code?: string }).code === 'ENOENT') return;
+    throw reason;
+  }
+  const extras = extrasSchema.parse(raw);
+  for (const node of extras.locks) {
+    const itemId = resolveNode(fixture, node);
+    await session.client.execute(locks.setItemLock(itemId, 'eval-fixture-lock'));
+    await session.client.execute(locks.relockItem(itemId));
+  }
+  for (const scene of extras.scenes) {
+    const canvas = await session.client.execute(
+      items.createItem(workspaceId, {
+        type: 'canvas',
+        title: scene.title,
+        parentId: resolveNode(fixture, scene.parent),
+      }),
+    );
+    const { parseCanvasElements, writeCanvasBody } = await import('../canvas-body.ts');
+    await writeCanvasBody({
+      collabUrl: session.endpoints.collabUrl,
+      itemId: canvas.id,
+      token: await requireAccessToken(session),
+      elements: parseCanvasElements(scene.elements),
+    });
+    (fixture.nodes as Map<string, string>).set(scene.id, canvas.id);
+  }
+}
+
 export async function buildFixture(
   session: Session,
   workspaceId: string,
@@ -363,6 +423,14 @@ export async function buildFixture(
   } catch (reason) {
     await session.client.execute(items.deleteItem(workspaceId, container.id));
     throw reason;
+  }
+  if (fixtureName !== undefined) {
+    try {
+      await seedFixtureExtras(session, workspaceId, fixture, fixtureName);
+    } catch (reason) {
+      await session.client.execute(items.deleteItem(workspaceId, container.id));
+      throw reason;
+    }
   }
   const queryNodes: string[] = [];
   const collect = (node: typeof blueprint.root) => {
@@ -1101,6 +1169,8 @@ export async function checkAssertion(
       const different = Object.entries(assertion.equals)
         .filter(([key, value]) => !sameJson(values[key], resolveFixtureJson(value, fixture)))
         .map(([key]) => key);
+      if (assertion.order !== undefined && configured.views.indexOf(view) !== assertion.order)
+        different.push('order');
       if (
         assertion.checklistDetailColumns !== undefined &&
         (view.kind !== 'checklist' ||
@@ -1113,6 +1183,28 @@ export async function checkAssertion(
       return different.length === 0
         ? undefined
         : `${assertion.item} view '${assertion.name}' differs at ${different.join(', ')}`;
+    }
+    case 'canvas': {
+      const { readCanvasBody } = await import('../canvas-body.ts');
+      const { elements } = await readCanvasBody({
+        collabUrl: session.endpoints.collabUrl,
+        itemId: resolveNode(fixture, assertion.item),
+        token: await requireAccessToken(session),
+      });
+      return checkCanvasScene(assertion, elements);
+    }
+    case 'program': {
+      const configured = await session.client.query(
+        views.containerViewConfigurations(resolveNode(fixture, assertion.item)),
+        { forceRefresh: true },
+      );
+      const custom = configured.views.filter(
+        (view) => view.kind === 'custom' && (assertion.name ?? view.name) === view.name,
+      );
+      const [view] = custom;
+      if (view === undefined || custom.length !== 1)
+        return `${assertion.item} has ${String(custom.length)} matching custom views, expected one`;
+      return checkProgram(assertion, (view as { program?: string | null }).program);
     }
   }
 }

@@ -17,5 +17,5 @@ export {
   compileRecurrence,
 } from './edits.js';
 export type { AddFieldsContext, CompileRecurrenceContext, EditFormContext } from './edits.js';
-export { compileUpdateView } from './update-view.js';
+export { compileRemoveView, compileUpdateView } from './update-view.js';
 export type { UpdateViewContext } from './update-view.js';

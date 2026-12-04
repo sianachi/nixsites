@@ -8,6 +8,7 @@ const alwaysAsk = [
   'move_item',
   'save_as_template',
   'update_view',
+  'remove_view',
   'edit_fields',
   'run_action',
 ] as const;

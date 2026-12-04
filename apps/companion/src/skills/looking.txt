@@ -1,0 +1,12 @@
+---
+name: looking
+description: When to take a picture of a canvas with nix_look.
+triggers: \b(views?|boards?|kanban|calendars?|timelines?|gallery|grid|tables?|lists?|charts?|dashboards?|canvas\w*|draw\w*|drew|sketch\w*|doodl\w*|whiteboard|diagrams?|flow ?charts?|mind ?maps?|wireframes?|freehand|handwrit\w*|custom|invent\w*|nicer|prettier|prettif\w*|beautif\w*|restyle|redesign\w*|layout|look (better|good|nicer)|cards?|tabs?|home ?page|landing|tidy\w*)\b
+---
+Looking at a canvas
+
+- nix_look {itemId, viewId?} returns a picture of a canvas to you. Look once after you have changed a canvas, to check it reads as the owner asked, and look when the owner asks how it looks or to see it. Never look on every turn, and never look before you have changed anything unless the owner asks.
+- Fix what the picture shows wrong in the same turn when it is within the request; otherwise report it.
+- A look at a view returns only a text note that pictures of views are not available. Say so in one line and read it back with nix_read_structure and nix_read_view instead. When a canvas look also returns a note that no picture is available here, do the same.
+- Elements that link to other items, and images placed from workspace files, are left out of the picture; do not describe them from it, and say the picture leaves them out when it matters.
+- Describe only what the picture shows.

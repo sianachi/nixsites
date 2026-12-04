@@ -15,6 +15,12 @@ const jsonValue: z.ZodType = z.lazy(() =>
   ]),
 );
 
+/** A canvas element, by its id or by the text it shows (a shape's own label counts). */
+const canvasRef = z.union([
+  z.object({ id: z.string().min(1).max(80) }).strict(),
+  z.object({ text: pattern }).strict(),
+]);
+
 /** One tool operation, or several alternatives joined by `|` ("list_items|search"). */
 const operationRef = z.string().regex(/^[a-z_]+(\|[a-z_]+)*$/);
 /** Like `operationRef`, and `run_action:<ActionId>` names one action that must have succeeded. */
@@ -108,6 +114,70 @@ export const chatAssertionSchema = z.discriminatedUnion('kind', [
       equals: z.record(z.string(), jsonValue).default({}),
       /** Compare checklist columns after dropping the implicit title and checkbox. */
       checklistDetailColumns: z.array(z.string().min(1)).max(24).optional(),
+      /** The view's 0-based index among the container's views. */
+      order: z.number().int().nonnegative().max(11).optional(),
+    })
+    .strict(),
+  /** A canvas item's saved scene (not deleted elements only). Every check given must hold. */
+  z
+    .object({
+      kind: z.literal('canvas'),
+      item: nodeRef,
+      /** Elements of a type (`*` for all), as an exact count or a range. */
+      count: z
+        .array(
+          z
+            .object({
+              type: z.string().min(1).max(40),
+              equals: z.number().int().nonnegative().optional(),
+              min: z.number().int().nonnegative().optional(),
+              max: z.number().int().nonnegative().optional(),
+            })
+            .strict(),
+        )
+        .max(12)
+        .optional(),
+      /** A text element or a shape label matches each pattern. */
+      hasText: z.array(pattern).max(12).optional(),
+      /** The element's box lies inside the region (scene coordinates). */
+      inside: z
+        .array(
+          z
+            .object({
+              element: canvasRef,
+              region: z
+                .object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
+                .strict(),
+            })
+            .strict(),
+        )
+        .max(8)
+        .optional(),
+      /** An arrow or line is bound to, or has its two ends on, these two elements. */
+      joins: z
+        .array(z.object({ from: canvasRef, to: canvasRef }).strict())
+        .max(8)
+        .optional(),
+      /** These elements share a group. */
+      grouped: z.array(z.array(canvasRef).min(2).max(6)).max(4).optional(),
+      /** No live element has any of these ids. */
+      absentIds: z.array(z.string().min(1).max(80)).max(12).optional(),
+    })
+    .strict(),
+  /** The saved `program` of a custom view is non-empty and names these fields and components. */
+  z
+    .object({
+      kind: z.literal('program'),
+      item: nodeRef,
+      /** The custom view's name; omit it when the container has one custom view. */
+      name: z.string().min(1).max(60).optional(),
+      fields: z.array(z.string().min(1).max(64)).max(12).default([]),
+      /** Field keys the program must not name (the collection has no such field). */
+      absent: z.array(z.string().min(1).max(64)).max(12).default([]),
+      components: z
+        .array(z.string().regex(/^[A-Z][A-Za-z]+$/))
+        .max(12)
+        .default([]),
     })
     .strict(),
 ]);
@@ -347,7 +417,12 @@ export const chatCaseSchema = z
             ]
           : assertion.kind === 'note'
             ? [[['asserts', index, 'contains'], assertion.contains]]
-            : [],
+            : assertion.kind === 'canvas'
+              ? (assertion.hasText ?? []).map((value, at): [PropertyKey[], string] => [
+                  ['asserts', index, 'hasText', at],
+                  value,
+                ])
+              : [],
       ),
     ];
     for (const [path, value] of expressions) {

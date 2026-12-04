@@ -10,7 +10,9 @@ import {
   type CompanionClock,
   type CompanionPorts,
 } from '@nix/companion';
+import { renderCanvasPng } from '@nix/companion/canvas-render';
 import type { CompanionConfig } from '../core/config.ts';
+import { lookAtItem } from './look.ts';
 
 export interface ServerToolInput {
   /** Core's turn token. Lives in this call only; never logged or stored. */
@@ -92,6 +94,20 @@ export function tokenUsable(token: string, now = Date.now(), runMs = SERVER_READ
   }
 }
 
+/** The flat arguments of a `look` call: an item and optionally a view of it (carried in `query`). */
+function lookArgs(args: string): { itemId: string; viewId: string } | undefined {
+  try {
+    const parsed: unknown = JSON.parse(args);
+    if (typeof parsed !== 'object' || parsed === null) return undefined;
+    const { operation, itemId, query } = parsed as Record<string, unknown>;
+    return operation === 'look' && typeof itemId === 'string'
+      ? { itemId, viewId: typeof query === 'string' ? query : '' }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createServerTools(config: CompanionConfig): ServerTools | undefined {
   if (config.serverTools === 'off') return undefined;
   return {
@@ -125,6 +141,20 @@ export function createServerTools(config: CompanionConfig): ServerTools | undefi
         files: createServerFiles(core),
       };
       try {
+        const look = lookArgs(input.args);
+        if (look !== undefined && !write) {
+          const seen = await lookAtItem({
+            core,
+            collabUrl: config.collabUrl,
+            token: input.token,
+            workspaceId: input.workspaceId,
+            itemId: look.itemId,
+            ...(look.viewId === '' ? {} : { viewId: look.viewId }),
+            signal,
+            render: (elements) => renderCanvasPng(elements),
+          });
+          return { kind: 'result', ...seen, unbounded: false };
+        }
         const out = await runWorkspaceTool(ports, input.workspaceId, input.args, signal, {
           toolId: input.toolId,
           claimId: input.claimId,

@@ -17,6 +17,7 @@ import {
 import { builtInSkills } from './skills.ts';
 import { request } from '../testing/testing.ts';
 
+const BUDGET = 14_650;
 const skill = (name: string): string =>
   builtInSkills().find((entry) => entry.name === name)?.body ?? '';
 
@@ -39,10 +40,19 @@ describe('catalog built at run time', () => {
 });
 
 describe('instructions', () => {
+  it('keeps the always-on rules within their byte budget', () => {
+    // Subject rules belong in a built-in skill with its own triggers; raise this only on purpose.
+    const rules =
+      Buffer.byteLength(instructions()) -
+      Buffer.byteLength(chatCatalog()) -
+      Buffer.byteLength(openUiCatalog());
+    expect(rules).toBeLessThanOrEqual(BUDGET);
+  });
+
   it('keeps "track" out of the saved-structure words and builds a stated design without questions', () => {
     const text = instructions();
     expect(text).not.toMatch(/"(set up|add)", "track"/);
-    expect(text).toContain('do not ask questions');
+    expect(skill('design')).toContain('do not ask questions');
   });
 
   it('proposes routines with event triggers and keeps keep-vs-look and note-means-note rules', () => {
@@ -86,9 +96,11 @@ describe('instructions', () => {
 
   it('guides keyed upserts, reminders and view replacement', () => {
     const text = instructions();
-    expect(text).toContain('make that field unique');
-    expect(text).toContain('set its reminder property to a zoned timestamp');
-    expect(text).toContain('run_action SetContainerViews');
+    expect(skill('records')).toContain('make that field unique');
+    expect(skill('jobs')).toContain('set its reminder property to a zoned timestamp');
+    expect(skill('views')).toContain('nix_remove_view {itemId, viewId}');
+    expect(skill('views')).not.toContain('SetContainerViews');
+    expect(text).not.toContain('SetContainerViews');
     expect(text).not.toContain('or delete views');
   });
 
@@ -118,19 +130,23 @@ describe('instructions', () => {
     );
     expect(text).toContain('Select relevant records by title and fields before opening bodies');
     expect(text).toContain('only for specific evidence still missing');
-    expect(text).toContain('Refer to templates by title without generating item links for them');
+    expect(skill('design')).toContain(
+      'Refer to templates by title without generating item links for them',
+    );
   });
 
   it('explains enabled pet jobs while preserving direct chat scope and approvals', () => {
     const text = instructions();
-    expect(text).toContain('When pet jobs are enabled in the workspace');
-    expect(text).toContain("sending an action request in an item's pet dialog");
-    expect(text).toContain('A job uses its selected sources and enabled abilities.');
-    expect(text).toContain('Each approval covers the reviewed effect.');
-    expect(text).toContain(
+    const jobs = skill('capabilities');
+    expect(jobs).toContain('When pet jobs are enabled in the workspace');
+    expect(jobs).toContain("sending an action request in an item's pet dialog");
+    expect(jobs).toContain('A job uses its selected sources and enabled abilities.');
+    expect(jobs).toContain('Each approval covers the reviewed effect.');
+    expect(jobs).toContain(
       'The direct chat restrictions in these instructions apply to chat tool calls.',
     );
-    expect(text).toContain('A capability question requests an explanation.');
+    expect(jobs).toContain('A capability question requests an explanation.');
+    expect(text).toContain('work succeeded without confirmation from Nix');
     expect(text).toContain('Never access host files, shell, network, browser or host tools.');
     expect(noteScopeRules(request({ rootItemId: 'x', readOnly: true }))).toContain(
       'readOnly is on: answer and retrieve only. Do not propose or call a mutation.',

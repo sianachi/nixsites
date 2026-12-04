@@ -11,7 +11,15 @@ import { READ_ONLY_OPERATIONS, type WorkspaceToolArgs } from './tool-args.js';
  * never applies unattended: those operations are only reachable through `run_action`. */
 const ALWAYS_ASK_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = new Set<
   WorkspaceToolArgs['operation']
->(['trash_item', 'move_item', 'save_as_template', 'update_view', 'edit_fields', 'run_action']);
+>([
+  'trash_item',
+  'move_item',
+  'save_as_template',
+  'update_view',
+  'remove_view',
+  'edit_fields',
+  'run_action',
+]);
 
 /** Whether a pending write may run without a click once its preview has loaded clean. Reads
  * are governed separately (`readWithoutAsking`); this only answers for writes. Lives in this
@@ -234,6 +242,7 @@ export const FENCED_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = ne
   'edit_fields',
   'edit_form',
   'update_view',
+  'remove_view',
   'set_recurrence',
   'build_blueprint',
   'save_as_template',

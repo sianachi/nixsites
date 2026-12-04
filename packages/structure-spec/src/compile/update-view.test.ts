@@ -7,7 +7,7 @@ import { validateSpec } from '../validate/spec.js';
 import type { ValidationContext } from '../validate/report.js';
 import type { StructureProperty, StructureView } from '../types.js';
 import { describeSteps } from '../describe/steps.js';
-import { compileUpdateView } from './update-view.js';
+import { compileRemoveView, compileUpdateView } from './update-view.js';
 import { compileView } from './views.js';
 import { viewSpecSchema } from '../spec/view.js';
 
@@ -700,5 +700,55 @@ describe('custom views', () => {
     expect(
       validateSpec('update_view', { viewId: 'list', patch: { program } }, validation([view()])).ok,
     ).toBe(false);
+  });
+
+  it('reports what the supplied program check finds, on update and on add', () => {
+    const checkProgram = (_program: string, _keys: readonly StructureProperty[], path: string) => [
+      { path, code: 'program-parse', message: 'bad program' },
+    ];
+    const update = validateSpec(
+      'update_view',
+      { viewId: 'custom', patch: { program: 'root = Stack([])' } },
+      { ...validation([custom]), checkProgram },
+    );
+    expect(update.problems).toContainEqual(expect.objectContaining({ path: 'patch.program' }));
+    const add = validateSpec(
+      'add_view',
+      { views: [{ kind: 'custom', name: 'K', program: 'root = Stack([])' }] },
+      { ...validation([view()]), checkProgram },
+    );
+    expect(add.problems).toContainEqual(expect.objectContaining({ path: 'views[0].program' }));
+  });
+});
+
+describe('view order and removal', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => view({ id, name: id.toUpperCase() }));
+  const three = [a, b, c] as StructureView[];
+
+  it('moves a view to a 0-based position and refuses one out of range', () => {
+    const { step } = updated({ viewId: 'c', patch: { position: 0 } }, three);
+    expect(step.views.map((v) => v.id)).toEqual(['c', 'a', 'b']);
+    expect(step.views[0]).not.toHaveProperty('position');
+    const refused = validateSpec(
+      'update_view',
+      { viewId: 'a', patch: { position: 3 } },
+      validation(three),
+    );
+    expect(refused.problems[0]?.message).toContain('out of range');
+  });
+
+  it('removes one view and keeps the rest in order', () => {
+    const [step] = compileRemoveView({ viewId: 'b' }, context(three, 'b'));
+    if (step?.kind !== 'replaceViewSetup') throw new Error('Expected replaceViewSetup.');
+    expect(step.views.map((v) => v.id)).toEqual(['a', 'c']);
+    expect(step.viewRemoved).toBe(true);
+    expect(step.defaultViewId).toBe('document');
+  });
+
+  it('refuses the last view and an unknown one in plain words', () => {
+    const only = validateSpec('remove_view', { viewId: 'a' }, validation(three.slice(0, 1)));
+    expect(only.problems[0]?.message).toContain('only view');
+    const missing = validateSpec('remove_view', { viewId: 'zz' }, validation(three));
+    expect(missing.problems[0]?.code).toBe('unknown-view');
   });
 });

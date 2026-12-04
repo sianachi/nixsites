@@ -139,6 +139,9 @@ Give it more as more people use it at once. These are a guide, not measurements:
 | up to 25 | 2 GB |
 | more, or large imports and exports | 4 GB |
 
+4 GB is also recommended for heavy AI use at any size: companions that browse the web or look at
+views and canvases start a headless browser, which needs several hundred MB while it works.
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/install.sh | bash
 ```

@@ -1,6 +1,8 @@
 import { views } from '@nix/api-client';
 import {
+  compileRemoveView,
   compileUpdateView,
+  type RemoveViewSpec,
   type UpdateViewSpec,
   type StructureProperty,
   type StructureView,
@@ -25,6 +27,13 @@ export function compile(
   },
 ): Step[] {
   return compileUpdateView(spec, context);
+}
+
+export function compileRemove(
+  spec: RemoveViewSpec,
+  context: Parameters<typeof compile>[1],
+): Step[] {
+  return compileRemoveView(spec, context);
 }
 
 export async function execute(

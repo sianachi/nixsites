@@ -69,9 +69,9 @@ internal sealed class PetWorkspaceToolCapability(string name, PetWorkspaceToolCa
     private PetWorkspaceToolCatalog Catalog => catalog;
     internal static IReadOnlyList<string> Names { get; } = [
         "workspace.list_items", "workspace.search", "workspace.read_item", "workspace.read_note", "workspace.search_note",
-        "workspace.remember", "workspace.read_structure", "workspace.read_view", "workspace.create_note", "workspace.append_note",
+        "workspace.remember", "workspace.read_structure", "workspace.read_view", "workspace.look", "workspace.create_note", "workspace.append_note",
         "workspace.replace_section", "workspace.replace_passage", "workspace.rename_item", "workspace.move_item", "workspace.set_properties",
-        "workspace.trash_item", "workspace.restore_item", "workspace.create_structured", "workspace.add_view", "workspace.update_view",
+        "workspace.trash_item", "workspace.restore_item", "workspace.create_structured", "workspace.add_view", "workspace.update_view", "workspace.remove_view",
         "workspace.create_entries", "workspace.edit_fields", "workspace.add_fields", "workspace.edit_form", "workspace.set_recurrence",
         "workspace.list_templates", "workspace.read_template", "workspace.apply_template", "workspace.build_blueprint", "workspace.save_as_template",
         "workspace.read_calendar", "workspace.complete_task", "workspace.find_action", "workspace.run_action",
@@ -97,6 +97,7 @@ internal sealed class PetWorkspaceToolCapability(string name, PetWorkspaceToolCa
 
         return Result.Success(true);
     }
+    // `workspace.look` (a picture only the companion can take) is deliberately absent, like the web reads: a plan or run that proposes it waits for the owner.
     internal static bool ReadOnlyOperation(string capability) => capability is
         "workspace.list_items" or "workspace.search" or "workspace.read_item" or "workspace.read_note" or "workspace.search_note"
         or "workspace.read_structure" or "workspace.read_view" or "workspace.list_templates" or "workspace.read_template"

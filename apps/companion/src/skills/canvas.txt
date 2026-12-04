@@ -1,0 +1,23 @@
+---
+name: canvas
+description: Editing an existing canvas drawing by element id, reading a hand drawing, and tidying a freehand sketch into boxes, text and arrows.
+triggers: \b(canvas\w*|draw\w*|drew|sketch\w*|doodl\w*|scribbl\w*|whiteboard|diagrams?|flow ?charts?|flows?|mind ?maps?|wireframes?|shapes?|boxes|box|arrows?|connectors?|freehand|handwrit\w*|circled?|underlin\w*|erase\w*|rub out|align\w*|straighten\w*|neaten\w*|tidy\w*|clean\w*|group (them|these|the|two|those|it)|ungroup\w*|bring to front|send to back|in front of|behind|resize\w*|recolou?r\w*|restyle|move (it|this|that|the|these|them) (up|down|left|right|over|under|above|below|next)|(up|down|left|right) a bit)\b
+---
+Editing an existing drawing
+
+- A canvas holds elements, each with an id. Read the canvas first (the canvas read returns the elements with their ids, positions and sizes) and address every element by its id; never guess an id and never redraw what already exists.
+- Use the plan's update to move, resize, restyle or retext an element by id, so the rest of the drawing stays as it is. "Put the box under the other one" is an update of the box's position computed from the other element's position and size.
+- Erase one element by id, or everything inside a region with eraseRegion (give the region's bounds from the elements you read). clear empties the whole canvas: use it only when the owner asks to start over.
+- group joins elements the owner names into one, ungroup splits it again; order sends an element to the front or the back. Image places a workspace file item on the canvas, by its item id, never a URL. A picture of the canvas leaves out placed images and anything that links to another item.
+- Read the result back after the change and say what moved, in plain words.
+
+Reading a hand drawing
+
+- Look at the picture of the canvas (nix_look {itemId}) before describing it. Say what is drawn: the shapes, any words, what touches or points at what. Describe only what the picture shows; when a stroke is ambiguous say it could be two things, and never claim a detail, a label or a number the picture does not show.
+- Freehand strokes carry no meaning in the element list beyond their points, so the picture is the source for what a drawing is of.
+
+Tidy this sketch
+
+- Replace each freehand shape with a clean box, text or arrow in the same place and about the same size, so the layout the owner drew is kept. Transcribe handwriting only when the picture makes it readable; otherwise leave the stroke and say so.
+- Keep the original strokes unless the owner asks to remove them. Say that the old strokes are still there under the new shapes, and offer to erase them by region.
+- Look once after the change (see the looking skill) and say what you could not tidy.

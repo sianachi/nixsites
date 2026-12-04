@@ -42,6 +42,20 @@ Stack(children: any[], gap?: "s" | "m" | "l") — Vertical layout. The root of e
 Row(children: any[], align?: "start" | "center" | "between") — Horizontal layout that wraps on narrow screens.
 Grid(children: any[], columns: number) — Equal-width grid, for keypads, option tiles and stat rows.
 Card(title: string, children: any[]) — A titled, bordered group.
+Section(children: any[], background?: "none" | "surface" | "muted" | "accent") — A padded block that groups children, with an optional background: none, surface, muted or accent (a light tint).
+Columns(children: any[], split?: "equal" | "left" | "right", gap?: "s" | "m" | "l") — Children side by side, stacked on a narrow screen. split: equal, left (first child wider) or right (last child wider).
+Spacer(size?: "s" | "m" | "l") — Empty vertical space: s, m or l.
+Divider(spacing?: "s" | "m" | "l") — A thin horizontal rule between parts; spacing is s, m or l around it.
+Heading(text: string, level: number, align?: "start" | "center" | "end") — A heading. level 1 to 6 sets its rank and size; align is start, center or end.
+RichText(markdown: string) — Formatted text from Markdown (bold, lists, links, tables). No HTML.
+Image(file: string, alt: string, size?: "s" | "m" | "l" | "full") — A picture from a file item in this workspace, by its item id (never a URL). alt describes it for people who cannot see it. size: s, m, l or full.
+Video(file: string, label: string, size?: "s" | "m" | "l" | "full") — A video from a file item in this workspace, by its item id (never a URL). label names it for people who cannot see it. size: s, m, l or full.
+Icon(name: string, size?: "s" | "m" | "l", label?: string) — A small symbol by name: check, x, plus, minus, star, heart, info, alert, calendar, clock, mail, phone, home, user, users, file, folder, link, search, settings, tag, flag, bookmark, bell, lightbulb, target, trophy, chart, book, camera, map-pin, lock, globe, zap, sun, moon, arrow-right, arrow-left, arrow-up, arrow-down. An unknown name shows nothing. label names it when it stands alone; size: s, m or l.
+Quote(text: string, by?: string) — A pulled quotation, with who said it.
+Badge(text: string, tone?: "neutral" | "accent" | "muted") — A small label for a state or category. tone: neutral, accent (the current one) or muted.
+Link(label: string, to: string) — A link with a label. to is the item id of a Nix item in this workspace, or a full https address (opens in a new tab). Nothing else links.
+Tabs(labels: string[], panels: any[]) — Panels shown one at a time under a row of tabs; labels[i] names panels[i].
+Accordion(titles: string[], panels: any[], open?: number) — Panels that open and close under their titles; titles[i] heads panels[i]. open is the index of the one open at first.
 Text(value: string | number, variant?: "display" | "title" | "body" | "note" | "caption", tone?: "default" | "muted" | "accent") — Text or a computed value. display is large, for a calculator screen or a result.
 Stat(label: string, value: string | number, unit?: string) — A labelled figure, such as a result or a total.
 Button(label: string, action: ActionExpression, variant?: "primary" | "secondary" | "ghost") — Runs an Action: @Set or @Reset state, @Run a query, or ask the pet.
@@ -73,7 +87,7 @@ A component may change the owner's workspace only through a Mutation, and only w
 ```
 save = Mutation("create_entries", {parentId: "<container id>", spec: {entries: [{title: $name, values: {<field key>: $amount}}]}})
 ```
-- The first argument is the operation; the second takes exactly the parameters of the nix_<operation> tool you already have. Operations: create_note, append_note, replace_section, replace_passage, rename_item, move_item, set_properties, trash_item, restore_item, create_structured, add_view, create_entries, add_fields, edit_fields, edit_form, update_view, set_recurrence, apply_template, build_blueprint, save_as_template, complete_task.
+- The first argument is the operation; the second takes exactly the parameters of the nix_<operation> tool you already have. Operations: create_note, append_note, replace_section, replace_passage, rename_item, move_item, set_properties, trash_item, restore_item, create_structured, add_view, create_entries, add_fields, edit_fields, edit_form, update_view, remove_view, set_recurrence, apply_template, build_blueprint, save_as_template, complete_task.
 - A Mutation runs only when a Button's action runs it: Button("Save", Action([@Run(save), @Run(entries), @Reset($name)]), "primary"). Re-run the Query that shows the data after it.
 - Every run shows the owner Nix's approval card first; they may edit or decline it. result.status is "idle", "loading", "success" or "error" (declined or failed): show it, for example Text(save.status == "success" ? "Saved" : save.status == "error" ? "Not saved" : "", "note").
 - Use ids from your own reads or the input (workspaceMap, currentItemId); never invent one. Values are keyed by field key, never by label.
@@ -277,5 +291,5 @@ Before finishing, walk your output and verify:
 - For dates inside a component use @Today(), @AddDays, @DaysBetween and @FormatDate, so the component stays right on later days; never type today's date into it.
 - For the owner's Nix data, use Query with the Available Tools so the component stays live and respects permissions and locks. Never type out item titles, note text or values you read; you may call nix_ read tools first to learn ids, field keys and the data's shape.
 - Pass query results straight to components: ItemList(results.results), ItemList(items.items), ItemList(week.entries). A query that touches locked content returns locked: true and no rows; say so if it matters.
-- Only the components and functions listed exist. Never put HTML, Markdown, CSS, scripts or outside URLs inside the block.
+- Only the components and functions listed exist. Never put HTML, CSS, scripts or outside URLs inside the block. Markdown only inside RichText; pictures and video only as workspace file item ids; links only as item ids or https addresses.
 - Declare every $variable at the end of the program with a sensible default. Saved artifacts keep their $variables, so give state names that read well later.

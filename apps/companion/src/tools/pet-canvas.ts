@@ -156,22 +156,36 @@ function summary(element: CanvasElement): ElementSummary {
   };
 }
 
+/** What a pet may see of a canvas: live elements that name no other item, in a stable order. */
+function petVisibleScene(elements: readonly CanvasElement[]): CanvasElement[] {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  return elements
+    .filter(
+      (element) =>
+        !element.isDeleted &&
+        /^[a-zA-Z0-9_-]{1,96}$/u.test(element.id) &&
+        referencedLinks(element, byId).length === 0,
+    )
+    .sort((left, right) => left.id.localeCompare(right.id));
+}
+
+/** The same guarded read and element filter as `readPetCanvas`, for a picture of the whole canvas. */
+export async function readPetCanvasScene(source: BodySource): Promise<CanvasElement[]> {
+  const snapshot = await readGuardedBody(source);
+  try {
+    return petVisibleScene(sceneFrom(snapshot.doc.getMap('elements')));
+  } finally {
+    snapshot.doc.destroy();
+  }
+}
+
 export async function readPetCanvas(
   source: BodySource,
   query: z.infer<typeof readQuery>,
 ): Promise<CanvasReadResult> {
   const snapshot = await readGuardedBody(source);
   try {
-    const elements = sceneFrom(snapshot.doc.getMap('elements'));
-    const byId = new Map(elements.map((element) => [element.id, element]));
-    const scene = elements
-      .filter(
-        (element) =>
-          !element.isDeleted &&
-          /^[a-zA-Z0-9_-]{1,96}$/u.test(element.id) &&
-          referencedLinks(element, byId).length === 0,
-      )
-      .sort((left, right) => left.id.localeCompare(right.id));
+    const scene = petVisibleScene(sceneFrom(snapshot.doc.getMap('elements')));
     const after =
       query.after === undefined ? -1 : scene.findIndex((element) => element.id === query.after);
     if (after === -1 && query.after !== undefined)

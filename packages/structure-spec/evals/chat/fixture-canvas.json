@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "title": "Canvas eval fixture",
+  "summary": "A home for hand-made canvas scenes seeded by the runner.",
+  "root": {
+    "id": "canvas-home",
+    "title": "Canvas eval home"
+  }
+}

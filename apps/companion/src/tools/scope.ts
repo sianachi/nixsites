@@ -32,6 +32,7 @@ const NOTE_SCOPED = new Set([
   'create_structured',
   'add_view',
   'update_view',
+  'remove_view',
   'create_entries',
   'add_fields',
   'edit_fields',

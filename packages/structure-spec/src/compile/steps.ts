@@ -72,6 +72,8 @@ export type Step =
       views: StructureView[];
       /** Distinguishes a settings patch from an interactive-form replacement in the preview. */
       viewUpdate?: true;
+      /** The view `viewId` is left out of `views`; the preview says it is removed. */
+      viewRemoved?: true;
       /** The update-view executor preserves these while replacing the full ordered view set. */
       defaultViewId?: string | null;
       hideDocument?: boolean;

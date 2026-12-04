@@ -1,0 +1,48 @@
+/**
+ * The symbols a program may name in `Icon`. Names only, so the contracts stay free of React;
+ * `content.tsx` maps each to its Lucide glyph, and a test keeps the two lists equal.
+ */
+export const ICON_NAMES = [
+  'check',
+  'x',
+  'plus',
+  'minus',
+  'star',
+  'heart',
+  'info',
+  'alert',
+  'calendar',
+  'clock',
+  'mail',
+  'phone',
+  'home',
+  'user',
+  'users',
+  'file',
+  'folder',
+  'link',
+  'search',
+  'settings',
+  'tag',
+  'flag',
+  'bookmark',
+  'bell',
+  'lightbulb',
+  'target',
+  'trophy',
+  'chart',
+  'book',
+  'camera',
+  'map-pin',
+  'lock',
+  'globe',
+  'zap',
+  'sun',
+  'moon',
+  'arrow-right',
+  'arrow-left',
+  'arrow-up',
+  'arrow-down',
+] as const;
+
+export type IconName = (typeof ICON_NAMES)[number];

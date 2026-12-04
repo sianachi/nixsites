@@ -1,0 +1,6 @@
+---
+name: records
+description: Adding or changing many rows at once, keyed upserts, unique fields, and checkboxes.
+triggers: \b(rows?|records?|batch\w*|bulk|upsert\w*|unique|duplicat\w*|import\w*|add (all|these|them|several|multiple|a few|\d+)|all (of )?(the|my|these|those)|each (of )?(the|my|these|those)|every (one|item|row|task|note|entry)|several|multiple|many|update (all|these|them|every)|mark (all|these|every)|set (all|these|every)|emails?|links?|ids?|urls?|contacts?|leads?|ticks?|tick(ed)?|check ?box\w*|lists? of|those|\d{2,})\b
+---
+For anything you may add again later (links, emails, ids), make that field unique (unique:true on a text or url field) and add rows with run_action UpsertRecord (keyField, keyValue) or BatchRecords rows {"parentId","keyField","keyValue","title","properties"} (nix_create_entries is refused on a container with a unique field, so go straight to BatchRecords: read the structure, then ONE batch), so a re-run updates the row instead of duplicating it. To change the same fields on several existing items, send ONE run_action BatchRecords with rows {"parentId","itemId","properties"} so the owner approves one card; never one nix_set_properties per item. A new checkbox starts unticked: never set it on each item.

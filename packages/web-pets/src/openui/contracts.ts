@@ -11,6 +11,8 @@
 import { action, reactive } from '@openuidev/react-lang';
 import { z } from 'zod';
 
+import { ICON_NAMES } from './icon-names';
+
 const children = z.array(z.any());
 const scalar = z.union([z.string(), z.number()]);
 /** Checked when the Form around an input is submitted; the keys are OpenUI's built-in validators. */
@@ -29,6 +31,10 @@ const rules = z
   .partial()
   .optional();
 
+/** Looks, by name only: a program never carries a colour, a class or a length. */
+const size = z.enum(['s', 'm', 'l']);
+const align = z.enum(['start', 'center', 'end']);
+
 export const CONTRACTS = {
   Stack: {
     description: 'Vertical layout. The root of every program.',
@@ -45,6 +51,99 @@ export const CONTRACTS = {
   Card: {
     description: 'A titled, bordered group.',
     props: z.object({ title: z.string(), children }),
+  },
+  Section: {
+    description:
+      'A padded block that groups children, with an optional background: none, surface, muted or accent (a light tint).',
+    props: z.object({
+      children,
+      background: z.enum(['none', 'surface', 'muted', 'accent']).optional(),
+    }),
+  },
+  Columns: {
+    description:
+      'Children side by side, stacked on a narrow screen. split: equal, left (first child wider) or right (last child wider).',
+    props: z.object({
+      children,
+      split: z.enum(['equal', 'left', 'right']).optional(),
+      gap: size.optional(),
+    }),
+  },
+  Spacer: {
+    description: 'Empty vertical space: s, m or l.',
+    props: z.object({ size: size.optional() }),
+  },
+  Divider: {
+    description: 'A thin horizontal rule between parts; spacing is s, m or l around it.',
+    props: z.object({ spacing: size.optional() }),
+  },
+  Heading: {
+    description: 'A heading. level 1 to 6 sets its rank and size; align is start, center or end.',
+    props: z.object({
+      text: z.string(),
+      level: z.number().int().min(1).max(6),
+      align: align.optional(),
+    }),
+  },
+  RichText: {
+    description: 'Formatted text from Markdown (bold, lists, links, tables). No HTML.',
+    props: z.object({ markdown: z.string() }),
+  },
+  Image: {
+    description:
+      'A picture from a file item in this workspace, by its item id (never a URL). alt describes it for people who cannot see it. size: s, m, l or full.',
+    props: z.object({
+      file: z.string(),
+      alt: z.string().min(1),
+      size: z.enum(['s', 'm', 'l', 'full']).optional(),
+    }),
+  },
+  Video: {
+    description:
+      'A video from a file item in this workspace, by its item id (never a URL). label names it for people who cannot see it. size: s, m, l or full.',
+    props: z.object({
+      file: z.string(),
+      label: z.string().min(1),
+      size: z.enum(['s', 'm', 'l', 'full']).optional(),
+    }),
+  },
+  Icon: {
+    description: `A small symbol by name: ${ICON_NAMES.join(', ')}. An unknown name shows nothing. label names it when it stands alone; size: s, m or l.`,
+    props: z.object({
+      name: z.string(),
+      size: size.optional(),
+      label: z.string().optional(),
+    }),
+  },
+  Quote: {
+    description: 'A pulled quotation, with who said it.',
+    props: z.object({ text: z.string(), by: z.string().optional() }),
+  },
+  Badge: {
+    description:
+      'A small label for a state or category. tone: neutral, accent (the current one) or muted.',
+    props: z.object({
+      text: z.string(),
+      tone: z.enum(['neutral', 'accent', 'muted']).optional(),
+    }),
+  },
+  Link: {
+    description:
+      'A link with a label. to is the item id of a Nix item in this workspace, or a full https address (opens in a new tab). Nothing else links.',
+    props: z.object({ label: z.string(), to: z.string() }),
+  },
+  Tabs: {
+    description: 'Panels shown one at a time under a row of tabs; labels[i] names panels[i].',
+    props: z.object({ labels: z.array(z.string()), panels: z.array(z.any()) }),
+  },
+  Accordion: {
+    description:
+      'Panels that open and close under their titles; titles[i] heads panels[i]. open is the index of the one open at first.',
+    props: z.object({
+      titles: z.array(z.string()),
+      panels: z.array(z.any()),
+      open: z.number().int().min(0).optional(),
+    }),
   },
   Text: {
     description: 'Text or a computed value. display is large, for a calculator screen or a result.',

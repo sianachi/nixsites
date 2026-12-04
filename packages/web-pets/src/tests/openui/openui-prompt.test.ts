@@ -18,6 +18,13 @@ describe('the pet’s OpenUI instructions', () => {
     );
   });
 
+  it('also write the library schema the custom-view check parses programs with', async () => {
+    const schema = JSON.stringify(nixLibrary.toJSONSchema(), null, 2);
+    await expect(
+      `// Written by packages/web-pets openui-prompt.test.ts; regenerate with vitest -u.\nimport type { LibraryJSONSchema } from '@openuidev/lang-core';\n\nexport const OPENUI_LIBRARY = ${schema} as unknown as LibraryJSONSchema;\n`,
+    ).toMatchFileSnapshot('../../../../companion/src/generated/openui-library.ts');
+  });
+
   it('teach only examples that parse cleanly against the library', () => {
     const parser = createParser(nixLibrary.toJSONSchema());
     for (const example of PROMPT_EXAMPLES) {

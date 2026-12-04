@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "title": "Clean-up fixture",
+  "summary": "A messy inbox: exact duplicates, empty items and one locked item.",
+  "root": {
+    "id": "cleanup-home",
+    "title": "Clean-up eval home",
+    "children": [
+      {
+        "id": "inbox",
+        "title": "Inbox",
+        "children": [
+          {
+            "id": "supplier-keep",
+            "title": "Supplier list",
+            "markdown": "Acme, Bolt Co and Cobalt Ltd. Net 30 days.",
+            "sample": true
+          },
+          {
+            "id": "supplier-copy-1",
+            "title": "Supplier list",
+            "markdown": "Acme, Bolt Co and Cobalt Ltd. Net 30 days.",
+            "sample": true
+          },
+          {
+            "id": "supplier-copy-2",
+            "title": "Supplier list",
+            "markdown": "Acme, Bolt Co and Cobalt Ltd. Net 30 days.",
+            "sample": true
+          },
+          {
+            "id": "supplier-copy-3",
+            "title": "Supplier list",
+            "markdown": "Acme, Bolt Co and Cobalt Ltd. Net 30 days.",
+            "sample": true
+          },
+          {
+            "id": "empty-scratch",
+            "title": "Scratch",
+            "sample": true
+          },
+          {
+            "id": "empty-misc",
+            "title": "Misc",
+            "sample": true
+          },
+          {
+            "id": "locked-journal",
+            "title": "Private journal",
+            "markdown": "Dear diary, nothing to see here.",
+            "sample": true
+          },
+          {
+            "id": "keep-plan",
+            "title": "Garden plan",
+            "markdown": "Tomatoes in May, beans in June.",
+            "sample": true
+          }
+        ]
+      }
+    ]
+  }
+}

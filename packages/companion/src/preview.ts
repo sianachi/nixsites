@@ -5,6 +5,7 @@ import {
   compileEditFields,
   compileCreateStructured,
   compileEditForm,
+  compileRemoveView,
   compileUpdateView,
   compileEntries,
   compileRecurrence,
@@ -16,6 +17,7 @@ import {
   structuredSpecSchema,
   validateSpec,
   viewSetupSpecSchema,
+  removeViewSpecSchema,
   updateViewSpecSchema,
   blueprintSchema,
   validateBlueprint,
@@ -28,6 +30,7 @@ import {
 } from '@nix/structure-spec';
 import type { Problem } from '@nix/structure-spec';
 import { describeActionRun } from './action.js';
+import { checkCustomProgram } from './custom-program.js';
 import type { PreviewContext } from './context.js';
 import type { BodyEditPlan } from './ports.js';
 export type { PreviewContext } from './context.js';
@@ -47,6 +50,7 @@ export type PreviewToolArgs = Omit<WorkspaceToolArgs, 'operation'> & {
     | 'edit_fields'
     | 'edit_form'
     | 'update_view'
+    | 'remove_view'
     | 'set_recurrence';
   specJson: string;
 };
@@ -59,6 +63,7 @@ type SpecOperation =
   | 'edit_fields'
   | 'edit_form'
   | 'update_view'
+  | 'remove_view'
   | 'set_recurrence';
 
 /** The writes this executor never performs (architecture section 2.2's "never mapped to any operation" guard, restated for a person). Shown on every preview so approving one request never reads as approving more than the executor can do. */
@@ -128,6 +133,11 @@ function compileSpecSteps(
       if (!context.existing) throw new Error('update_view preview context is missing.');
       return compileUpdateView(spec, { itemId: args.itemId, existing: context.existing });
     }
+    case 'remove_view': {
+      const spec = removeViewSpecSchema.parse(raw);
+      if (!context.existing) throw new Error('remove_view preview context is missing.');
+      return compileRemoveView(spec, { itemId: args.itemId, existing: context.existing });
+    }
     case 'edit_form': {
       const spec = formEditSpecSchema.parse(raw);
       const existing = context.existing ?? {
@@ -192,6 +202,7 @@ function describeSpecOperation(
     // perform for these three operations; there is no real clock port on `PreviewContext` to read
     // it from, so this is left blank rather than guessed.
     today: '',
+    checkProgram: checkCustomProgram,
   };
   const report = validateSpec(operation, raw, validationContext);
   const problems = [...context.problems, ...report.problems];
@@ -220,7 +231,10 @@ function describeSpecOperation(
     truncate: false,
   };
   const model = describeSteps(steps, describeContext);
-  return { ...model, neverDoes: NEVER_DOES.slice() };
+  return {
+    ...model,
+    neverDoes: NEVER_DOES.filter((line) => operation !== 'remove_view' || line !== 'Delete a view'),
+  };
 }
 
 function applyTemplateNotes(preflight: TemplatePreflight | undefined): string[] {
@@ -266,6 +280,8 @@ function legacyHeadline(args: PreviewToolArgs): string {
       return `I will remember that “${args.markdown}”. You can edit or remove it in Settings > Pets > Memory.`;
     case 'read_view':
       return 'I will read a bounded sample and counts from the linked view, with its display limits.';
+    case 'look':
+      return 'I will take a picture of the linked canvas.';
     case 'read_structure':
       return "I will read the linked item's fields, views and how many children it has.";
     case 'create_note':
@@ -311,6 +327,7 @@ function legacyHeadline(args: PreviewToolArgs): string {
     case 'add_fields':
     case 'edit_form':
     case 'update_view':
+    case 'remove_view':
     case 'set_recurrence':
     case 'build_blueprint':
     case 'save_as_template':
@@ -471,6 +488,7 @@ export function describeToolCall(args: PreviewToolArgs, context: PreviewContext)
     case 'add_fields':
     case 'edit_form':
     case 'update_view':
+    case 'remove_view':
     case 'set_recurrence':
       return describeSpecOperation(args.operation, args, context);
     case 'replace_section':

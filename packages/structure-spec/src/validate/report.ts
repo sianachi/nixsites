@@ -48,6 +48,12 @@ export interface ValidationContext {
   /** The item's current property values, used to require a due date before setting recurrence. */
   itemValues?: Record<string, unknown>;
   today: string;
+  /** Checks a custom view's program; supplied by callers that can parse openui-lang. */
+  checkProgram?: (
+    program: string,
+    effective: readonly StructureProperty[],
+    path: string,
+  ) => Problem[];
 }
 
 function formatPath(path: readonly PropertyKey[]): string {

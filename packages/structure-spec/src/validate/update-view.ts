@@ -1,6 +1,10 @@
-import { updateViewSpecSchema, type UpdateViewPatch } from '../spec/update-view.js';
+import {
+  removeViewSpecSchema,
+  updateViewSpecSchema,
+  type UpdateViewPatch,
+} from '../spec/update-view.js';
 import { supportsViewFilters } from '../spec/view.js';
-import { applyViewPatch } from '../compile/view-patch.js';
+import { applyViewPatch, placeView } from '../compile/view-patch.js';
 import { mergeProperties } from '../vocabulary/merge-properties.js';
 import { isDateShaped, TYPE_GROUP_KEY } from '../vocabulary/property-types.js';
 import type { StructureProperty } from '../types.js';
@@ -8,7 +12,7 @@ import type { Problem, ValidationContext, ValidationReport } from './report.js';
 import { refuseViews } from './view-rules.js';
 import { isRealCalendarDay } from './values.js';
 
-const common = ['name'];
+const common = ['name', 'position'];
 const perKind: Readonly<Record<string, readonly string[]>> = {
   list: ['columns', 'groupBy', 'groupOrder'],
   board: ['groupBy', 'groupOrder'],
@@ -164,6 +168,10 @@ export function validateUpdateView(raw: unknown, context: ValidationContext): Va
   }
   const effective = mergeProperties(context.inheritedFields, context.existing?.declared ?? []);
   checkReferences(spec.patch, effective, problems);
+  if (target.kind === 'custom' && spec.patch.program !== undefined)
+    problems.push(
+      ...(context.checkProgram?.(spec.patch.program, effective, 'patch.program') ?? []),
+    );
   if (
     spec.patch.columns !== undefined &&
     new Set(spec.patch.columns).size !== spec.patch.columns.length
@@ -205,12 +213,50 @@ export function validateUpdateView(raw: unknown, context: ValidationContext): Va
         message: `'${value}' is not a real calendar day.`,
       });
   }
+  if (spec.patch.position !== undefined && spec.patch.position >= views.length)
+    problems.push({
+      path: 'patch.position',
+      code: 'position',
+      message: `position ${String(spec.patch.position)} is out of range; this item has ${String(views.length)} views, so use 0 to ${String(views.length - 1)}.`,
+    });
   const updated = applyViewPatch(target, spec);
   const reason = refuseViews(
-    views.map((view) => (view.id === spec.viewId ? updated : view)),
+    placeView(views, spec.viewId, updated, undefined),
     effective,
     context.existing?.defaultViewId ?? null,
   );
   if (reason !== null) problems.push({ path: 'patch', code: 'views', message: reason });
   return report(problems, warnings);
+}
+
+/** The removal rules: the view must exist, and it may not be the last one. */
+export function validateRemoveView(raw: unknown, context: ValidationContext): ValidationReport {
+  const parsed = removeViewSpecSchema.safeParse(raw);
+  if (!parsed.success) {
+    return report(
+      parsed.error.issues.map((issue) => ({
+        path: issue.path.map(String).join('.'),
+        code: issue.code,
+        message: issue.message,
+      })),
+    );
+  }
+  const views = context.existing?.views ?? [];
+  if (!views.some((view) => view.id === parsed.data.viewId))
+    return report([
+      {
+        path: 'viewId',
+        code: 'unknown-view',
+        message: `View '${parsed.data.viewId}' does not exist on this item.`,
+      },
+    ]);
+  if (views.length === 1)
+    return report([
+      {
+        path: 'viewId',
+        code: 'last-view',
+        message: `'${views[0]?.name ?? parsed.data.viewId}' is the only view on this item, so it cannot be removed. Add another view first, or leave it.`,
+      },
+    ]);
+  return report([]);
 }

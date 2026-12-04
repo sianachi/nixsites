@@ -19,6 +19,8 @@ export function applyViewPatch(view: StructureView, spec: UpdateViewSpec): Struc
     Object.entries(spec.patch).filter(([, value]) => value !== undefined),
   ) as UpdateViewSpec['patch'];
   const { chart, filters, ...plain } = patch;
+  // `position` places the view in the set (see `placeView`); it is not a stored setting.
+  delete plain.position;
   // The strict spec has checked these field types; filtering above removes explicit undefined
   // too, which the optional Zod input type cannot express to an exact-optional TypeScript spread.
   const updated = { ...view, ...plain } as StructureView;
@@ -48,4 +50,24 @@ export function applyViewPatch(view: StructureView, spec: UpdateViewSpec): Struc
           ];
   }
   return updated;
+}
+
+/** The view set with `updated` in place of the view `id`, moved to `position` when one is given. */
+export function placeView(
+  views: readonly StructureView[],
+  id: string,
+  updated: StructureView,
+  position: number | undefined,
+): StructureView[] {
+  const next = views.map((view) => (view.id === id ? updated : view));
+  if (position === undefined) return next;
+  next.splice(
+    position,
+    0,
+    ...next.splice(
+      next.findIndex((view) => view.id === id),
+      1,
+    ),
+  );
+  return next;
 }

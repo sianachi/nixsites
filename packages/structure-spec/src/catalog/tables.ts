@@ -330,6 +330,7 @@ export const STRUCTURE_OPERATIONS = [
   'edit_fields',
   'edit_form',
   'update_view',
+  'remove_view',
   'set_recurrence',
   'build_blueprint',
 ] as const satisfies readonly string[];
@@ -348,6 +349,7 @@ export const WORKSPACE_OPERATIONS = [
   'search_note',
   'read_structure',
   'read_view',
+  'look',
   'create_note',
   'append_note',
   'replace_section',
@@ -364,6 +366,7 @@ export const WORKSPACE_OPERATIONS = [
   'edit_fields',
   'edit_form',
   'update_view',
+  'remove_view',
   'set_recurrence',
   'list_templates',
   'read_template',
@@ -390,6 +393,8 @@ export const READ_ONLY_OPERATION_NAMES = [
   'search_note',
   'read_structure',
   'read_view',
+  // A picture of a canvas; writes nothing. Views have no picture yet and answer with a text note.
+  'look',
   'list_templates',
   'read_template',
   'read_calendar',

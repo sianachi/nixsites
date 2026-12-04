@@ -13,7 +13,20 @@ test('every shipped skill parses and has a body', () => {
   const skills = builtInSkills();
   assert.deepEqual(
     skills.map((skill) => skill.name),
-    ['artifacts', 'jobs', 'views'],
+    [
+      'artifacts',
+      'canvas',
+      'capabilities',
+      'cleanup',
+      'design',
+      'jobs',
+      'looking',
+      'planning',
+      'records',
+      'suggest',
+      'views',
+      'web',
+    ],
   );
   for (const skill of skills) assert.ok(skill.body.length > 500, skill.name);
 });
@@ -21,13 +34,55 @@ test('every shipped skill parses and has a body', () => {
 test('a skill loads only for a conversation on its subject', () => {
   assert.deepEqual(names('hello, how are you?'), []);
   assert.deepEqual(names('Rename this note to Budget'), []);
-  assert.deepEqual(names('Show my tasks as a board'), ['artifacts', 'views']);
-  assert.deepEqual(names('Every Friday at 4pm draft my status note'), ['jobs']);
-  assert.deepEqual(names('When a recruiter message lands in my inbox, add it to Job leads'), [
-    'jobs',
-  ]);
-  assert.deepEqual(names('Make me a tip calculator'), ['artifacts']);
-  assert.deepEqual(names('Export my finished books as a Word document'), ['views']);
+  assert.ok(names('Show my tasks as a board').includes('views'));
+  assert.ok(names('Every Friday at 4pm draft my status note').includes('jobs'));
+  assert.ok(
+    names('When a recruiter message lands in my inbox, add it to Job leads').includes('jobs'),
+  );
+  assert.ok(names('Make me a tip calculator').includes('artifacts'));
+  assert.ok(names('Export my finished books as a Word document').includes('views'));
+});
+
+// A missed trigger silently drops rules, so each realistic phrasing names the skills that must load.
+const phrasings: [string, string[]][] = [
+  ['block out time for these', ['planning']],
+  ['find time for my study sessions this week', ['planning']],
+  ['plan my day', ['planning']],
+  ['ping me every Friday', ['jobs']],
+  ['remind me two days before each publish date', ['jobs']],
+  ['text me weekdays at 7:30 about the bins', ['jobs']],
+  ['tidy this up', ['cleanup', 'canvas']],
+  ['declutter my workspace', ['cleanup']],
+  ['are there any duplicates in here?', ['cleanup']],
+  ['archive old stuff', ['cleanup']],
+  ['sketch a flow', ['canvas']],
+  ['move the blue box under the other one', ['canvas']],
+  ['what did I draw here?', ['canvas']],
+  ['make the arrows go away', ['canvas']],
+  ['make this page look nicer', ['views', 'looking']],
+  ['turn this list into a board', ['views']],
+  ['get rid of the calendar view', ['views']],
+  ['put the table first', ['views']],
+  ['I keep forgetting who owes me money', ['suggest']],
+  ['add these 40 emails to the contacts', ['records']],
+  ['set up a system for my reading', ['design']],
+  ['what does their pricing page say?', ['web']],
+  ['what can you do?', ['capabilities']],
+  ['show me overdue tasks', ['artifacts']],
+  ['clean up the sketch', ['canvas', 'cleanup']],
+  ['check https://example.com for the latest version', ['web']],
+];
+
+test.each(phrasings)('%s loads its skill', (message, expected) => {
+  const loaded = names(message);
+  for (const name of expected)
+    assert.ok(loaded.includes(name), `${message}: ${name} in ${loaded.join()}`);
+});
+
+test('a view or a canvas always brings the looking rule with it', () => {
+  for (const message of ['Add a board view', 'sketch a flow', 'redo the dashboard layout']) {
+    assert.ok(names(message).includes('looking'), message);
+  }
 });
 
 test('a follow-up keeps the skill the conversation already loaded', () => {

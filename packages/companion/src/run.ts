@@ -20,6 +20,7 @@ import {
   structuredSpecSchema,
   validateSpec,
   viewSetupSpecSchema,
+  removeViewSpecSchema,
   updateViewSpecSchema,
   blueprintSchema,
   validateBlueprint,
@@ -51,6 +52,7 @@ import { readStructure } from './structure/read-structure.js';
 import { readView } from './structure/read-view.js';
 import { boundedStructureRead } from './structure/read-output.js';
 import * as updateView from './structure/update-view.js';
+import { checkCustomProgram } from './custom-program.js';
 import * as createStructured from './structure/create-structured.js';
 import * as addView from './structure/add-view.js';
 import * as createEntries from './structure/create-entries.js';
@@ -406,6 +408,7 @@ export async function runWorkspaceTool(
       'edit_fields',
       'edit_form',
       'update_view',
+      'remove_view',
       'list_templates',
       'read_calendar',
       'remember',
@@ -438,6 +441,7 @@ export async function runWorkspaceTool(
       'edit_fields',
       'edit_form',
       'update_view',
+      'remove_view',
       'set_recurrence',
     ].includes(args.operation)
   ) {
@@ -474,6 +478,7 @@ export async function runWorkspaceTool(
         inheritedFields: context.inheritedFields,
         existing,
         today: ports.clock.today(),
+        checkProgram: checkCustomProgram,
       });
       if (!report.ok)
         throw new WorkspaceToolRefusal(
@@ -560,6 +565,7 @@ export async function runWorkspaceTool(
       const report = validateSpec('update_view', rawSpec, {
         ...context,
         today: ports.clock.today(),
+        checkProgram: checkCustomProgram,
       });
       if (!report.ok)
         throw new WorkspaceToolRefusal(
@@ -569,6 +575,23 @@ export async function runWorkspaceTool(
       result = await updateView.execute(
         ports,
         updateView.compile(spec, { itemId: args.itemId, existing }),
+        signal,
+      );
+    } else if (args.operation === 'remove_view') {
+      const existing = context.existing;
+      if (existing === undefined) throw new Error('remove_view preview context is missing.');
+      const report = validateSpec('remove_view', rawSpec, {
+        ...context,
+        today: ports.clock.today(),
+      });
+      if (!report.ok)
+        throw new WorkspaceToolRefusal(
+          report.problems.map((p) => `${p.path}: ${p.message}`).join('\n'),
+        );
+      const spec = removeViewSpecSchema.parse(rawSpec);
+      result = await updateView.execute(
+        ports,
+        updateView.compileRemove(spec, { itemId: args.itemId, existing }),
         signal,
       );
     } else if (args.operation === 'edit_form') {
@@ -610,6 +633,7 @@ export async function runWorkspaceTool(
     case 'add_fields':
     case 'edit_form':
     case 'update_view':
+    case 'remove_view':
     case 'set_recurrence':
       break;
     case 'restore_item': {
@@ -1104,6 +1128,14 @@ export async function runWorkspaceTool(
           result = item;
           contentSources = [item.id];
           break;
+        case 'look':
+          // The renderer is Node-only, so only the companion's server tools take a picture.
+          result = {
+            id: item.id,
+            picture: false,
+            note: 'A picture is not available here. Read the structure with nix_read_structure or nix_read_view instead.',
+          };
+          break;
         case 'read_structure':
           result = await readStructure(ports, workspaceId, item.id, signal);
           contentSources = [item.id];
@@ -1290,6 +1322,7 @@ export async function runWorkspaceTool(
       : [
             'add_view',
             'update_view',
+            'remove_view',
             'add_fields',
             'edit_fields',
             'edit_form',

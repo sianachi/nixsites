@@ -37,6 +37,7 @@ const TOOL_ARG_SPECS: Readonly<Record<string, Readonly<Record<string, ArgMapping
   remember: { fact: s('markdown') },
   read_structure: { itemId: s('itemId') },
   read_view: { itemId: s('itemId'), query: o('query') },
+  look: { itemId: s('itemId'), viewId: s('query') },
   create_note: { title: s('title'), markdown: s('markdown'), parentId: s('parentId') },
   append_note: { itemId: s('itemId'), markdown: s('markdown') },
   replace_section: { itemId: s('itemId'), heading: s('query'), markdown: s('markdown') },
@@ -53,6 +54,7 @@ const TOOL_ARG_SPECS: Readonly<Record<string, Readonly<Record<string, ArgMapping
   create_structured: { title: s('title'), spec: o('specJson'), parentId: s('parentId') },
   add_view: { itemId: s('itemId'), spec: o('specJson') },
   update_view: { itemId: s('itemId'), spec: o('specJson') },
+  remove_view: { itemId: s('itemId'), viewId: f('specJson') },
   create_entries: { parentId: s('parentId'), spec: o('specJson') },
   edit_fields: { itemId: s('itemId'), spec: o('specJson') },
   add_fields: { itemId: s('itemId'), spec: o('specJson') },
@@ -196,6 +198,7 @@ const READ_ONLY = new Set([
   'search_note',
   'read_structure',
   'read_view',
+  'look',
   'list_templates',
   'read_template',
   'read_calendar',
@@ -254,6 +257,7 @@ function parseDay(value: unknown): number | undefined {
 }
 
 const NEEDS_ITEM = new Set([
+  'look',
   'read_item',
   'read_note',
   'read_structure',
@@ -265,7 +269,13 @@ const NEEDS_ITEM = new Set([
   'restore_item',
   'read_template',
 ]);
-const SPEC_ITEM_OPS = new Set(['add_view', 'update_view', 'add_fields', 'edit_fields']);
+const SPEC_ITEM_OPS = new Set([
+  'add_view',
+  'update_view',
+  'remove_view',
+  'add_fields',
+  'edit_fields',
+]);
 
 /** The empty string when the flat arguments are acceptable, else a model-readable refusal. */
 export function validateToolArguments(raw: string): string {
@@ -425,6 +435,8 @@ export function validateToolArguments(raw: string): string {
     if (operation === 'set_properties' && parseObject(properties) === undefined) {
       return 'nix_set_properties requires properties (a JSON object).';
     }
+    if (operation === 'remove_view' && typeof parseObject(spec)?.viewId !== 'string')
+      return 'nix_remove_view requires viewId (a string).';
     if (SPEC_ITEM_OPS.has(operation) && !isJsonObject(spec)) return specRequired();
     return '';
   }

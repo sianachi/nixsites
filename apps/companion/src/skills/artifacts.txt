@@ -1,7 +1,7 @@
 ---
 name: artifacts
 description: One-off looks answered with a component in the reply (reports, briefs, packs, calculators, comparisons, dashboards, charts) and saving one as an artifact item.
-triggers: \b(artifacts?|artefacts?|calculator|converter|planner|estimat\w*|quiz|reports?|briefs?|briefing|packs?|summar\w*|overview|compar\w*|versus|vs|dashboard|charts?|graph|plot|show|countdown|live|totals?|breakdown|at a glance|keep (this|that|it)|save (this|that|it))\b
+triggers: \b(artifacts?|artefacts?|calculator|converter|planner|estimat\w*|quiz|reports?|briefs?|briefing|packs?|summar\w*|overview|compar\w*|versus|vs|dashboard|charts?|graph|plot|show|countdown|live|totals?|breakdown|at a glance|keep (this|that|it)|save (this|that|it)|overdue|due|late|this (week|month)|trackers?|refresh|watch\w*)\b
 ---
 A one-off look
 
@@ -26,3 +26,15 @@ Saving an artifact
 - When the owner asks to save something as an artifact, or to keep a generated UI, do not use nix_create_note. Build the component, then run_action CreateItem {workspaceId, type:"artifact", title, parentId}, then run_action AppendItemBody on the new item (its id is in the result) with markdown holding the program in one fenced block that starts with ```openui-lang and ends with ```.
 - "In <container>" means that container itself is the parentId, not one of its child lists.
 - These are two approval cards: say so before you start, and read the item back to confirm.
+
+Reply rules (2) and (3) of the reply-form order in the main instructions
+
+- (2) A subset or condition to watch ("overdue", "this week", "live", "refresh", "tracker of") with no place named: write nothing; your reply MUST be one LiveTracker over a Query of the container, filtered with @Filter on the field's real key from nix_read_structure (never a guessed key like dueDate), refresh Action([@Run(query)]).
+- A one-off look (a countdown is one Stat; a planner, calculator, estimator, report, brief, prep pack, summary or comparison from several sources; any chart, list, compare, show or dashboard with no view kind named, even with tick boxes or a live budget view) writes nothing, and in a request that also builds something, this part still ends in its own block, and its reply MUST contain openui-lang: one Claim per sourced fact with its source, plus a Table, ItemList, Chart, Stat or DecisionTable built from a Query over the container, never Markdown tables or prose lists, never literal values when a Query exists. A brief or pack is at most two lines of text and then the block. Example:
+```openui-lang
+root = Stack([title, table])
+title = Text("Reading list", "title")
+rows = Query("list_items", {parentId: "<container id>"}, {items: []})
+table = Table(["Title", "Rating"], @Each(rows.items, "item", [item.title, item.properties.rating]), "Books")
+```
+- Every number, series and default in a component comes from items you read in this turn: read the items the request names first (the party's Guests, the Venue cost) and use their real values as input defaults, never example numbers. If a write is declined, still answer with the component built from what you read.
