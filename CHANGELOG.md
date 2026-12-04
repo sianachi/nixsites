@@ -516,6 +516,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - The views and property schema of a locked item are no longer served to someone who has not unlocked it; they now answer as locked (423).
 - A public form is no longer published for, or served from, an item under a lock; the form answers not found.
 - An access token, even one with the admin scope, can no longer make or remove a tenant administrator; that now needs a person's own session.
+- A pet in chat can no longer invite, remove or change members, change sharing, leave or recover a workspace, permanently delete an item or workspace, or create or revoke a public link or form; only a person can.
 
 ## 0.7.0 - 2026-11-14
 

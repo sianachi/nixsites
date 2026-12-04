@@ -1021,7 +1021,6 @@ describe('workspace-scoped companion tools', () => {
           path: { itemId, versionId },
           body: { state: 'revoked' },
         }),
-        link: action('CreatePublicLink', { path: { itemId }, body: {} }),
       };
       const withWorkspace = (flags: Record<string, unknown>) => {
         const fake = setup();
@@ -1044,7 +1043,7 @@ describe('workspace-scoped companion tools', () => {
         return fake;
       };
 
-      it.each(['approve', 'revoke', 'link'] as const)(
+      it.each(['approve', 'revoke'] as const)(
         'refuses %s while the switch is off, and sends nothing',
         async (name) => {
           const { ports, execute, signal } = withWorkspace({
@@ -1060,9 +1059,9 @@ describe('workspace-scoped companion tools', () => {
 
       it('runs them once the owner switched them on, and still lets draft and review through when off', async () => {
         const on = withWorkspace({ agentsMayApprove: true, agentsMayCreatePublicLinks: true });
-        for (const name of ['approve', 'revoke', 'link'] as const)
+        for (const name of ['approve', 'revoke'] as const)
           await runWorkspaceTool(on.ports, workspace, gated[name], on.signal);
-        expect(on.execute).toHaveBeenCalledTimes(3);
+        expect(on.execute).toHaveBeenCalledTimes(2);
         const off = withWorkspace({});
         await runWorkspaceTool(
           off.ports,

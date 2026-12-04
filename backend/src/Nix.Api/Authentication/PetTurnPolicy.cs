@@ -53,6 +53,12 @@ public static class PetTurnPolicy
         (Rule(@"^/api/v1/me/skills(/|$)"), false),
         (Rule(@"^/api/v1/workspaces/[^/]+/skills(/|$)"), false),
         (Rule(@"^/api/v1/items/[^/]+/skills$"), false),
+        // Membership, invitations, sharing, final deletes and public links decide who may see or reach
+        // a workspace: people do them, a pet never does (reads stay open).
+        (Rule(@"^/api/v1/workspaces/[^/]+/(invitations|members|sharing)(/|$)"), false),
+        (Rule(@"^/api/v1/workspaces/[^/]+/(leave|recover)$"), false),
+        (Rule(@"^/api/v1/items/[^/]+/purge$"), false),
+        (Rule(@"^/api/v1/items/[^/]+(/views/[^/]+)?/public-link$"), false),
     ];
 
     /// <summary>Whether the executor's human-only list covers this request.</summary>
