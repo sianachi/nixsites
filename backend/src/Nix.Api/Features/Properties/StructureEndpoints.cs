@@ -69,7 +69,8 @@ internal static class StructureEndpoints
                 + "shown only the merged result would save inherited properties back onto the "
                 + "item and silently turn inheritance into a copy.")
             .Produces<EffectiveSchemaResponse>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         items.MapPut("/{itemId:guid}/schema", SetItemSchemaEndpoint.Handle)
             .WithName("SetItemSchema")
@@ -112,7 +113,8 @@ internal static class StructureEndpoints
                 + "it needs no property to draw its items, so a gallery whose cover property is "
                 + "gone reports the missing cover and still shows every item.")
             .Produces<ContainerViewsResponse>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         items.MapPut("/{itemId:guid}/views", SetContainerViewsEndpoint.Handle)
             .WithName("SetContainerViews")
@@ -161,6 +163,7 @@ internal static class StructureEndpoints
                 or PropertyErrors.DocumentCannotBeHiddenCode => StatusCodes.Status422UnprocessableEntity,
             PropertyErrors.SetupCollisionCode or PropertyErrors.ViewVersionConflictCode => StatusCodes.Status409Conflict,
             ItemEndpoints.LifecycleConflictCode => StatusCodes.Status409Conflict,
+            ItemEndpoints.LockedCode => StatusCodes.Status423Locked,
             _ => StatusCodes.Status404NotFound,
         };
 

@@ -8,7 +8,9 @@ using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
 using Nix.Features.Internal;
 using Nix.Features.Locks;
+using Nix.Features.Properties;
 using Nix.Features.Search;
+using Nix.Features.Views;
 using Nix.Integration.Tests.Harness;
 using Nix.Messaging;
 using Nix.Persistence;
@@ -394,6 +396,37 @@ public sealed class ItemLockTests(NixPostgresFixture fixture) : IAsyncLifetime
         var refused = await LockAsync(Locker, "hunter22");
 
         Assert.Equal(LockErrors.NotFoundCode, refused.Error.Code);
+    }
+
+    [Fact]
+    public async Task A_locked_items_schema_and_views_are_served_only_to_a_session_that_has_unlocked_it()
+    {
+        await LockAsync(Locker, "hunter22");
+
+        Assert.Equal("items.locked", (await SchemaAsync(OtherBrowser)).Error.Code);
+        Assert.Equal("items.locked", (await ViewsAsync(OtherBrowser)).Error.Code);
+        Assert.True((await SchemaAsync(Locker)).IsSuccess);
+        Assert.True((await ViewsAsync(Locker)).IsSuccess);
+    }
+
+    private async Task<Result<EffectiveSchema>> SchemaAsync(Guid? credential)
+    {
+        var work = await BeginAsync(credential);
+        await using (work.ConfigureAwait(false))
+        {
+            return await work.Resolve<NixDispatcher>()
+                .QueryAsync<GetEffectiveSchema, Result<EffectiveSchema>>(new GetEffectiveSchema(Item), Cancellation);
+        }
+    }
+
+    private async Task<Result<ContainerViewSet>> ViewsAsync(Guid? credential)
+    {
+        var work = await BeginAsync(credential);
+        await using (work.ConfigureAwait(false))
+        {
+            return await work.Resolve<NixDispatcher>()
+                .QueryAsync<GetContainerViews, Result<ContainerViewSet>>(new GetContainerViews(Item), Cancellation);
+        }
     }
 
     private async Task<Result<bool>> LockAsync(Guid? credential, string password, string? currentPassword = null) =>

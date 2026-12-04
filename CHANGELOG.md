@@ -511,6 +511,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - Pet job briefs and observations are screened for recognizable credentials before they reach
   the planning model.
 - A site build no longer publishes a revoked file version, or an unapproved one when the file has review states on.
+- The views and property schema of a locked item are no longer served to someone who has not unlocked it; they now answer as locked (423).
 
 ## 0.7.0 - 2026-11-14
 

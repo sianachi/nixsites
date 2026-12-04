@@ -61,7 +61,8 @@ public sealed class GetContainerViewsHandler(
 
         var itemId = query.ItemId;
 
-        var lookup = await visible.FindAsync(itemId, ItemAccess.Read, cancellationToken).ConfigureAwait(false);
+        var lookup = await visible.FindAsync(
+            itemId, ItemAccess.Read, cancellationToken, lockedDetail: $"Item {itemId} is locked. Unlock it to see its views.").ConfigureAwait(false);
         if (lookup.IsFailure)
         {
             return Result.Failure<ContainerViewSet>(lookup.Error);
