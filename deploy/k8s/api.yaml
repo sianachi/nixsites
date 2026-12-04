@@ -72,6 +72,8 @@ spec:
               value: "${NIX_PET_RUNS_ENABLED}"
             - name: Nix__PetRuns__AllowedWorkspaces__0
               value: "${NIX_PET_RUNS_PILOT_WORKSPACE}"
+            - name: Nix__Pets__LookViews
+              value: "false"
             - name: Nix__PetBrowser__Url
               value: http://nix-pet-browser:8313
             - name: Nix__PetBrowser__InternalSecret

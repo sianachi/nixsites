@@ -42,7 +42,8 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { useContext, useState, type ReactNode } from 'react';
+import { files as fileResources } from '@nix/api-client';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router';
 
 import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
@@ -180,12 +181,51 @@ const unavailable = (what: string): ReactNode => (
   </Text>
 );
 
+type Own = 'checking' | 'ok' | 'refused';
+const MEDIA_LIMITS = { image: 20 << 20, video: 100 << 20 };
+
+/**
+ * A program names a file by id, and ids are guessable: draw it only when the file belongs to this block's own
+ * workspace(s) and really is an image (or a video). The size ceiling is a shortcut of this renderer, since the whole
+ * file is fetched before it shows: upgrade to streaming when videos get large.
+ */
+function useOwnMedia(file: unknown, kind: 'image' | 'video'): Own {
+  const client = useOptionalApiClient();
+  const workspaceIds = useContext(OpenUiScope);
+  const [seen, setSeen] = useState<{ file: string; verdict: Own } | null>(null);
+  const id = isFileId(file) ? file : null;
+  useEffect(() => {
+    if (id === null || client === null) return;
+    const controller = new AbortController();
+    client
+      .query(fileResources.fileByItem(id), { signal: controller.signal })
+      .then((record) => {
+        const version = record.current;
+        const fits =
+          workspaceIds.includes(record.workspaceId) &&
+          version.mediaType.toLowerCase().startsWith(`${kind}/`) &&
+          version.byteLength <= MEDIA_LIMITS[kind];
+        if (!controller.signal.aborted) setSeen({ file: id, verdict: fits ? 'ok' : 'refused' });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSeen({ file: id, verdict: 'refused' });
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [client, id, kind, workspaceIds]);
+  return id !== null && seen?.file === id ? seen.verdict : 'checking';
+}
+
 export function Image({ file, alt, size }: ContractProps<'Image'>): ReactNode {
   const client = useOptionalApiClient();
   const [failed, setFailed] = useState(false);
-  const preview = useFileImagePreview(client, isFileId(file) ? file : null);
-  if (!isFileId(file) || preview.status === 'error' || failed) return unavailable('image');
-  if (preview.status === 'loading') return <div aria-hidden="true" className="h-24" />;
+  const own = useOwnMedia(file, 'image');
+  const preview = useFileImagePreview(client, isFileId(file) && own === 'ok' ? file : null);
+  if (!isFileId(file) || own === 'refused' || failed) return unavailable('image');
+  if (own === 'checking' || preview.status === 'loading')
+    return <div aria-hidden="true" className="h-24" />;
+  if (preview.status === 'error') return unavailable('image');
   return (
     <Duotone
       src={preview.url}
@@ -200,11 +240,14 @@ export function Image({ file, alt, size }: ContractProps<'Image'>): ReactNode {
 
 export function Video({ file, label, size }: ContractProps<'Video'>): ReactNode {
   const client = useOptionalApiClient();
+  const own = useOwnMedia(file, 'video');
   // shortcut: the whole file is fetched before it plays, as the file page's own player does;
   // stream through a capability address when videos get large.
-  const preview = useFileImagePreview(client, isFileId(file) ? file : null);
-  if (!isFileId(file) || preview.status === 'error') return unavailable('video');
-  if (preview.status === 'loading') return <div aria-hidden="true" className="h-24" />;
+  const preview = useFileImagePreview(client, isFileId(file) && own === 'ok' ? file : null);
+  if (!isFileId(file) || own === 'refused') return unavailable('video');
+  if (own === 'checking' || preview.status === 'loading')
+    return <div aria-hidden="true" className="h-24" />;
+  if (preview.status === 'error') return unavailable('video');
   return (
     // eslint-disable-next-line jsx-a11y/media-has-caption -- an uploaded video has no track to offer.
     <video

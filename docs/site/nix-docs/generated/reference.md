@@ -4161,6 +4161,29 @@ Responses: `200`.
 
 <a id="pets"></a>
 
+### GET /api/v1/items/{itemId}/look
+
+<a id="petlookatview"></a>
+
+A picture of one view, for a pet
+
+Operation id: `PetLookAtView`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Returns a PNG of one saved view as the app draws it. Only a pet's turn token may call it, and only when the install has view pictures switched on and the browser service configured.
+
+Parameters:
+
+- `itemId` in path (required, string (uuid))
+- `viewId` in query (optional, string)
+
+Responses: `200`, `403`, `404`.
+
 ### POST /api/v1/me/pets/inline
 
 <a id="petinlinewrite"></a>

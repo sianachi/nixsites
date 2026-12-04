@@ -72,6 +72,15 @@ public sealed class AccessTokenSessionContext
     /// </summary>
     public bool IsExternalBearer { get; private set; }
 
+    /// <summary>
+    /// The one workspace a look token (the browser worker's 60-second read credential for a picture of a view) is
+    /// bound to; <see langword="null"/> for every other credential. Handlers that list across workspaces narrow to it.
+    /// </summary>
+    public Guid? LookWorkspaceId { get; private set; }
+
+    /// <summary>Binds the unit of work to one workspace. Called only for a validated look token, after <see cref="SetPetTurn"/>.</summary>
+    public void SetLookWorkspace(Guid workspaceId) => LookWorkspaceId = workspaceId;
+
     /// <summary>Marks the unit of work as an external bearer. Called only for a validated external token.</summary>
     public void SetExternalBearer() => IsExternalBearer = true;
 

@@ -75,4 +75,30 @@ describe('renderCanvasPng', () => {
       ),
     ).toThrow('more than');
   });
+
+  it('refuses a scene with too many stroke points or too much text before drawing it', () => {
+    const stroke = (id: string) => ({
+      ...first,
+      id,
+      type: 'freedraw',
+      points: Array.from({ length: 1_024 }, (_, at) => [at, at]),
+    });
+    expect(() =>
+      canvasSvg(
+        Array.from({ length: 100 }, (_, at) => stroke(`s${String(at)}`)),
+        400,
+      ),
+    ).toThrow('stroke points');
+    expect(() => canvasSvg([stroke('ok')], 400)).not.toThrow();
+    expect(() =>
+      canvasSvg(
+        Array.from({ length: 200 }, (_, at) => ({
+          ...label,
+          id: `t${String(at)}`,
+          text: 'x'.repeat(1_200),
+        })),
+        400,
+      ),
+    ).toThrow('characters of text');
+  });
 });

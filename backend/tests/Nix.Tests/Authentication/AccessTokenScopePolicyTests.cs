@@ -192,6 +192,7 @@ public sealed class AccessTokenScopePolicyTests
         ["GetWorkspaceCalendar"] = Requirement.Read,
         ["GetWorkspaceFreeSlots"] = Requirement.Read,
         ["GetMyCalendar"] = Requirement.Read,
+        ["PetLookAtView"] = Requirement.Read,
         ["PetWebRead"] = Requirement.Read,
         ["PetWebSearch"] = Requirement.Read,
         ["GetWorkspaceGraph"] = Requirement.Read,

@@ -34,6 +34,33 @@ export const CORE_TOOLS: ReadonlySet<string> = new Set([
   'run_nix_action',
 ]);
 
+/**
+ * Tools that remove or change who can reach something, or make or end a public link. A hidden tool has no
+ * annotations, so run_nix_action asks for the same explicit yes the operationId path does before it runs one.
+ */
+export const CONFIRM_TOOLS: ReadonlySet<string> = new Set([
+  'remove_workspace_member',
+  'change_workspace_member_role',
+  'create_public_link',
+  'revoke_public_link',
+  'revoke_workspace_invitation',
+  'trash_item',
+  'leave_workspace',
+  'invite_workspace_member',
+  'set_workspace_sharing',
+  'set_file_version_state',
+  'set_item_protection',
+  'set_item_expiry',
+  'create_automation',
+  'update_automation',
+  'delete_automation',
+  'run_automation',
+  'restore_note_version',
+  'replace_file',
+  'unlink_calendar',
+  'remove_view',
+]);
+
 type Handler = (request: unknown, extra: unknown) => Promise<unknown>;
 
 function words(text: string): string[] {
@@ -148,10 +175,28 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
       if (tool !== undefined) {
         if (tool === 'run_nix_action' || tool === 'find_nix_action')
           return toolResult(() => Promise.reject(new Error(`Call ${tool} directly.`)));
+        const definition = (await hiddenTools(extra)).find((entry) => entry.name === tool);
+        const hint = definition?.annotations;
+        const ownConfirm = definition?.inputSchema.properties?.confirm !== undefined;
+        const risky =
+          CONFIRM_TOOLS.has(tool) || hint?.destructiveHint === true || hint?.openWorldHint === true;
+        // A tool with its own confirm argument gets the yes passed through; any other risky tool needs it here.
+        if (risky && confirm !== true && toolArguments?.confirm !== true)
+          return toolResult(() =>
+            Promise.reject(
+              new Error(
+                `${tool} changes or removes something hard to undo, or who can see it; confirm with the user, then call again with confirm: true.`,
+              ),
+            ),
+          );
+        const forwarded =
+          ownConfirm && confirm === true
+            ? { confirm: true, ...toolArguments }
+            : (toolArguments ?? {});
         // The same path a direct call takes, so the tool's own validation and guards apply.
         const call = handlers.get('tools/call');
         return (await call?.(
-          { method: 'tools/call', params: { name: tool, arguments: toolArguments ?? {} } },
+          { method: 'tools/call', params: { name: tool, arguments: forwarded } },
           extra,
         )) as CallToolResult;
       }

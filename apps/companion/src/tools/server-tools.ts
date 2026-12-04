@@ -108,6 +108,40 @@ function lookArgs(args: string): { itemId: string; viewId: string } | undefined 
   }
 }
 
+/**
+ * Asks Core for a PNG of one view with the pet's turn token. Core decides whether this install shows pictures at all,
+ * checks the pet may read the item, and draws the view with its own short-lived token; any refusal reads as "no picture".
+ */
+export async function fetchViewPicture(
+  apiUrl: string,
+  token: string,
+  itemId: string,
+  viewId: string,
+  signal: AbortSignal,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Uint8Array | undefined> {
+  const url = new URL(
+    `api/v1/items/${encodeURIComponent(itemId)}/look`,
+    apiUrl.replace(/\/?$/u, '/'),
+  );
+  url.searchParams.set('viewId', viewId);
+  try {
+    const response = await fetchImpl(url, {
+      headers: { authorization: `Bearer ${token}` },
+      redirect: 'error',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
+    });
+    if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png') {
+      await response.body?.cancel();
+      return undefined;
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.byteLength > 2 * 1024 * 1024 ? undefined : bytes;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createServerTools(config: CompanionConfig): ServerTools | undefined {
   if (config.serverTools === 'off') return undefined;
   return {
@@ -152,8 +186,10 @@ export function createServerTools(config: CompanionConfig): ServerTools | undefi
             ...(look.viewId === '' ? {} : { viewId: look.viewId }),
             signal,
             render: (elements) => renderCanvasPng(elements),
+            viewPicture: (itemId, viewId, stop) =>
+              fetchViewPicture(config.apiUrl, input.token, itemId, viewId, stop),
           });
-          return { kind: 'result', ...seen, unbounded: false };
+          return { kind: 'result', ...seen, unbounded: seen.unbounded === true };
         }
         const out = await runWorkspaceTool(ports, input.workspaceId, input.args, signal, {
           toolId: input.toolId,

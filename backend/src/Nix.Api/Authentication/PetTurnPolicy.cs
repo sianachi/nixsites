@@ -73,6 +73,12 @@ public static class PetTurnPolicy
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(token);
+        // A look token reaches only what drawing one view in its workspace needs, and only as a read.
+        if (token.LookWorkspace is { } lookWorkspace)
+        {
+            return !IsHumanOnly(request) && PetLookPolicy.Allows(request, lookWorkspace)
+                && AccessTokenScopePolicy.Classify(request.Method, request.Path) == AccessTokenScopePolicy.Requirement.Read;
+        }
         if (token.PlanRead is not null && IsPlanReadPreflight(request))
         {
             return !IsHumanOnly(request);

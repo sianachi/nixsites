@@ -19,6 +19,7 @@ import {
   type FetchPage,
   type PageReply,
 } from './network.ts';
+import { captureView } from './capture.ts';
 import { checkAttachment, checkEgress } from './screen.ts';
 
 const searchSite = 'https://html.duckduckgo.com/html/';
@@ -32,7 +33,8 @@ interface PageLink {
 type BrowserReply =
   | { citation: string; links: PageLink[] }
   | { citation: string; text: string; title: string; links: PageLink[]; forms: FormSummary[] }
-  | { actionId: string; dispatched: true; status: number };
+  | { actionId: string; dispatched: true; status: number }
+  | { png: string };
 
 export interface BrowserService {
   close(): Promise<void>;
@@ -43,6 +45,8 @@ export interface BrowserService {
 export interface BrowserOptions {
   readonly fetchPage?: FetchPage;
   readonly attachmentOrigin?: string;
+  /** The address this worker uses to reach the Nix app. Unset means `capture` is refused. */
+  readonly appOrigin?: string;
 }
 
 async function launchBrowser(): Promise<{ browser: Browser; close: () => Promise<void> }> {
@@ -259,6 +263,7 @@ export function createBrowserService(options: BrowserOptions = {}): BrowserServi
   const fetchPage = options.fetchPage ?? fetchPublicPage;
   let launched: ReturnType<typeof launchBrowser> | undefined;
   let active = 0;
+  let capturing = false;
 
   async function useBrowser(): Promise<Browser> {
     launched ??= launchBrowser()
@@ -308,6 +313,20 @@ export function createBrowserService(options: BrowserOptions = {}): BrowserServi
       if (active >= 4) throw new BrowserFault('browser_busy');
       active++;
       try {
+        if (command.operation === 'capture') {
+          if (options.appOrigin === undefined) throw new BrowserFault('capture_unavailable');
+          // One picture at a time: a capture holds a browser page with JavaScript on.
+          if (capturing) throw new BrowserFault('browser_busy');
+          capturing = true;
+          try {
+            return {
+              png: await captureView(await useBrowser(), options.appOrigin, command, cancellation),
+            };
+          } finally {
+            capturing = false;
+          }
+        }
+
         if (command.operation === 'search') {
           checkEgress(command.query);
           const url = new URL(searchSite);

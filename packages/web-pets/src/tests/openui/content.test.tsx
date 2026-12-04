@@ -13,6 +13,37 @@ vi.mock('@nix/web-collections/properties/inputs/use-file-image-preview', () => (
 
 const workspace = '11111111-1111-4111-8111-111111111111';
 const file = '22222222-2222-4222-8222-222222222222';
+const foreignFile = '33333333-3333-4333-8333-333333333333';
+const textFile = '44444444-4444-4444-8444-444444444444';
+const hugeFile = '55555555-5555-4555-8555-555555555555';
+
+// Each file id names a record: the workspace it lives in, its media type and its size.
+const records: Record<string, { workspaceId: string; mediaType: string; byteLength: number }> = {
+  [file]: { workspaceId: workspace, mediaType: 'image/png', byteLength: 1000 },
+  [foreignFile]: {
+    workspaceId: '99999999-9999-4999-8999-999999999999',
+    mediaType: 'image/png',
+    byteLength: 1000,
+  },
+  [textFile]: { workspaceId: workspace, mediaType: 'text/plain', byteLength: 10 },
+  [hugeFile]: { workspaceId: workspace, mediaType: 'image/png', byteLength: 500 << 20 },
+};
+const client = {
+  query: (endpoint: { path: string }) => {
+    const id = /items\/([^/]+)\/file$/.exec(endpoint.path)?.[1] ?? '';
+    const record = records[id];
+    return record === undefined
+      ? Promise.reject(new Error('not found'))
+      : Promise.resolve({
+          itemId: id,
+          workspaceId: record.workspaceId,
+          current: { mediaType: record.mediaType, byteLength: record.byteLength },
+        });
+  },
+};
+vi.mock('@nix/web-platform/api/api-client-provider', () => ({
+  useOptionalApiClient: () => client,
+}));
 
 function block(source: string) {
   return render(
@@ -65,12 +96,28 @@ describe('layout and text components', () => {
 
 describe('files and links', () => {
   it('shows an Image and a Video from a file id with their text alternatives', async () => {
-    stack(`Image("${file}", "A harbour", "l")`, `Video("${file}", "Harbour tour")`);
+    records[file] = { workspaceId: workspace, mediaType: 'image/png', byteLength: 1000 };
+    stack(`Image("${file}", "A harbour", "l")`);
     expect(await screen.findByRole('img', { name: 'A harbour' })).toHaveAttribute(
       'src',
       `blob:${file}`,
     );
-    expect(screen.getByLabelText('Harbour tour')).toBeInTheDocument();
+    records[file] = { workspaceId: workspace, mediaType: 'video/mp4', byteLength: 1000 };
+    stack(`Video("${file}", "Harbour tour")`);
+    expect(await screen.findByLabelText('Harbour tour')).toBeInTheDocument();
+    records[file] = { workspaceId: workspace, mediaType: 'image/png', byteLength: 1000 };
+  });
+
+  it('draws no file from another workspace, of another type, or past the size limit', async () => {
+    stack(
+      `Image("${foreignFile}", "Foreign")`,
+      `Image("${textFile}", "Text as image")`,
+      `Image("${hugeFile}", "Huge")`,
+      `Video("${file}", "Image as video")`,
+    );
+    expect(await screen.findAllByText('This image is unavailable.')).toHaveLength(3);
+    expect(await screen.findByText('This video is unavailable.')).toBeInTheDocument();
+    expect(document.querySelector('img, video')).toBeNull();
   });
 
   it('never fetches a URL for Image or Video: it reads as unavailable', async () => {

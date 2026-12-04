@@ -1,12 +1,12 @@
 ---
 name: looking
-description: When to take a picture of a canvas with nix_look.
+description: When to take a picture of a canvas or a view with nix_look.
 triggers: \b(views?|boards?|kanban|calendars?|timelines?|gallery|grid|tables?|lists?|charts?|dashboards?|canvas\w*|draw\w*|drew|sketch\w*|doodl\w*|whiteboard|diagrams?|flow ?charts?|mind ?maps?|wireframes?|freehand|handwrit\w*|custom|invent\w*|nicer|prettier|prettif\w*|beautif\w*|restyle|redesign\w*|layout|look (better|good|nicer)|cards?|tabs?|home ?page|landing|tidy\w*)\b
 ---
-Looking at a canvas
+Looking at a canvas or a view
 
-- nix_look {itemId, viewId?} returns a picture of a canvas to you. Look once after you have changed a canvas, to check it reads as the owner asked, and look when the owner asks how it looks or to see it. Never look on every turn, and never look before you have changed anything unless the owner asks.
+- nix_look {itemId, viewId?} returns a picture of a canvas, or of one saved view when you give its viewId, to you. Look once after you have changed a canvas or saved or changed a view, to check it reads as the owner asked, and look when the owner asks how it looks or to see it. Never look on every turn, and never look before you have changed anything unless the owner asks.
 - Fix what the picture shows wrong in the same turn when it is within the request; otherwise report it.
-- A look at a view returns only a text note that pictures of views are not available. Say so in one line and read it back with nix_read_structure and nix_read_view instead. When a canvas look also returns a note that no picture is available here, do the same.
-- Elements that link to other items, and images placed from workspace files, are left out of the picture; do not describe them from it, and say the picture leaves them out when it matters.
+- A view picture exists only when this install has it switched on. Otherwise a look at a view returns a text note that pictures of views are not available: say so in one line and read it back with nix_read_structure and nix_read_view instead. A look at a view needs its exact viewId from nix_read_structure. When a canvas look returns a note that no picture is available here, do the same.
+- In a canvas picture, elements that link to other items and images placed from workspace files are left out; do not describe them from it, and say the picture leaves them out when it matters.
 - Describe only what the picture shows.

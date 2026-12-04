@@ -10,7 +10,8 @@ follows semantic versioning (`0.x` pre-1.0).
 - Choose a provider model for a saved chat note or for each addressed companion in a message chat. Choices stay with the chat on this device, and a discussion uses the chosen models throughout.
 - Review companion failure diagnostics before copying them. The report contains failure codes and request or item identifiers so the server logs can be matched to the failure.
 - The companion pet can edit a drawing in place: move, resize, restyle or retext existing shapes, erase a region or clear the canvas, change stacking order, group and ungroup, and place an image from a workspace file. Connectors and labels follow the shapes they belong to, and each change can be undone.
-- The companion pet can look at a canvas with `nix_look`, which returns a picture of it drawn on the server, so it can read a hand drawing and tidy a sketch into boxes and arrows. The picture leaves out placed images, items the canvas links to, and anything locked or withheld from pets. Pictures of views are not available yet; the pet reads their structure instead.
+- The companion pet can look at a canvas with `nix_look`, which returns a picture of it drawn on the server, so it can read a hand drawing and tidy a sketch into boxes and arrows. The picture leaves out placed images, items the canvas links to, and anything locked or withheld from pets. 
+- The companion pet can look at a saved view too: `nix_look` with a view id returns a picture of it as the app draws it. Off by default; it needs the browser service, `NIX_PETS_LOOK_VIEWS` on Core and `NIX_PET_BROWSER_APP_ORIGIN` on the browser service. A workspace with any item withheld from pets gets no view pictures, and a view picture holds the pet's later writes for approval. Without it the pet reads a view's structure instead.
 - The companion pet can remove a single view from an item (`nix_remove_view`, which refuses the last view), move a view to another place in the order, and invent a custom view when no built-in kind fits. A custom view is checked when written: a program that does not parse, or that reads a field the item does not have, is refused with the reason.
 - Generated UI and custom views gain Section, Columns, Spacer, Divider, Heading, RichText, Image, Video, Icon, Quote, Badge, Link, Tabs and Accordion. Image and Video show workspace files only; Link takes an item or an https address.
 - The companion pet can clean up a workspace or one item: it reports duplicates, empty and untitled items, stale and misfiled items and inconsistent names, then, only after you say yes, trashes duplicates and empties and moves old items into an Archive item. Nothing is deleted permanently.
@@ -486,6 +487,10 @@ follows semantic versioning (`0.x` pre-1.0).
   token has a long name. They read Rotate and Revoke; the token's name stays in the row.
 
 ### Security
+
+- View pictures use a one-minute, read-only token bound to one workspace that only the browser service holds; it reaches only the routes a view needs and is treated as a pet read. The browser service's capture mode opens only the app's own address and paths.
+- `run_nix_action` asks for `confirm: true` before running a hidden tool that changes access, sharing, public links, file version states, protection, expiry or automations, or that removes or restores something.
+- Image and Video components draw only a file from the view's own workspace, of a matching type and under a size limit.
 
 - The iOS and desktop apps refuse a database function that a server's page could use to read or
   call raw memory addresses in the app.

@@ -198,6 +198,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/items/{itemId}/look': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A picture of one view, for a pet
+     * @description Returns a PNG of one saved view as the app draws it. Only a pet's turn token may call it, and only when the install has view pictures switched on and the browser service configured.
+     */
+    get: operations['PetLookAtView'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/workspaces/{workspaceId}/conversations': {
     parameters: {
       query?: never;
@@ -8783,6 +8803,46 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ConnectorConnection'];
+        };
+      };
+    };
+  };
+  PetLookAtView: {
+    parameters: {
+      query?: {
+        viewId?: string;
+      };
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
         };
       };
     };

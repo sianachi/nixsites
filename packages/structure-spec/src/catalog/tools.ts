@@ -373,10 +373,12 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   look: () => ({
     description:
-      'Get a picture of a canvas. For a view it returns a text note that pictures of views are not available, so read it with nix_read_structure and nix_read_view. Elements that link to other items are left out. Look once after changing a canvas, or when the owner asks. Read-only.',
+      'Get a picture of a canvas, or of one saved view when you give its viewId (from nix_read_structure). A view picture exists only when this install has it switched on; otherwise you get a text note and read the view instead. Elements that link to other items are left out of a canvas picture. Look once after changing a canvas or a view, or when the owner asks. Read-only.',
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),
-      viewId: stringProperty('Optional saved view id; a view look returns a text note for now.'),
+      viewId: stringProperty(
+        'The exact saved view id, from nix_read_structure. Needed for a view, not for a canvas.',
+      ),
     },
     required: ['itemId'],
   }),

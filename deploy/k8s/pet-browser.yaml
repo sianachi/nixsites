@@ -24,6 +24,9 @@ spec:
           env:
             - name: NIX_BROWSER_INTERNAL_SECRET
               valueFrom: { secretKeyRef: { name: nix-pet-browser, key: secret } }
+            # Pictures of views: the address this service uses to reach the app. Empty means no pictures.
+            - name: NIX_BROWSER_APP_ORIGIN
+              value: ""
             - name: NIX_BROWSER_ATTACHMENT_ORIGIN
               valueFrom: { secretKeyRef: { name: nix-object-store, key: public-origin } }
           ports: [{ containerPort: 8313, name: http }]

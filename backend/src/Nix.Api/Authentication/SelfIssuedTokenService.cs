@@ -110,6 +110,14 @@ public sealed class SelfIssuedTokenService : IDisposable
     internal const string PetPlanRequestClaim = "nix_pet_plan_request";
     internal const string PetPlanReadClaim = "nix_pet_plan_read";
 
+    /// <summary>The claim naming the one workspace a look token (a picture of a view) may read.</summary>
+    public const string PetLookClaim = "nix_pet_look";
+
+    /// <summary>
+    /// Lifetime of a look token: one capture of one view, which the browser worker caps at about ten seconds.
+    /// </summary>
+    public static readonly TimeSpan PetLookLifetime = TimeSpan.FromSeconds(60);
+
     private const int DefaultLifetimeMinutes = 10;
 
     /// <summary>
@@ -363,8 +371,24 @@ public sealed class SelfIssuedTokenService : IDisposable
     public string MintPetPlanRead(PrincipalId principalId, TenantId tenantId, Guid runId) =>
         MintPetCredential(principalId, tenantId, Guid.NewGuid(), PetTurnMode.Read, null, planRead: runId.ToString("N", CultureInfo.InvariantCulture));
 
+    /// <summary>
+    /// Mints the read-only credential the browser worker draws one view with: a pet read token that lives
+    /// for 60 seconds and is bound to one workspace. <c>PetLookPolicy</c> admits only the routes drawing a
+    /// view needs. It is never given to the companion or the model.
+    /// </summary>
+    public string MintPetLook(PrincipalId principalId, TenantId tenantId, WorkspaceId workspaceId)
+    {
+        if (workspaceId.Value == Guid.Empty)
+        {
+            throw new ArgumentException("The look token needs a workspace.", nameof(workspaceId));
+        }
+
+        return MintPetCredential(principalId, tenantId, Guid.NewGuid(), PetTurnMode.Read, null,
+            look: workspaceId.Value.ToString("D", CultureInfo.InvariantCulture));
+    }
+
     private string MintPetCredential(PrincipalId principalId, TenantId tenantId, Guid requestId, PetTurnMode mode, string? actionBinding,
-        string? planRequest = null, string? planRead = null)
+        string? planRequest = null, string? planRead = null, string? look = null)
     {
         if (principalId.Value == Guid.Empty || requestId == Guid.Empty || !Enum.IsDefined(mode))
         {
@@ -395,12 +419,16 @@ public sealed class SelfIssuedTokenService : IDisposable
         {
             claims.Add(new Claim(PetPlanReadClaim, planRead));
         }
+        if (look is not null)
+        {
+            claims.Add(new Claim(PetLookClaim, look));
+        }
         var token = new JwtSecurityToken(
             issuer: Issuer,
             audience: Audience,
             claims: claims,
             notBefore: now.UtcDateTime,
-            expires: (now + (mode == PetTurnMode.Read && actionBinding is null ? PetTurnReadLifetime : PetTurnWriteLifetime)).UtcDateTime,
+            expires: (now + (look is not null ? PetLookLifetime : mode == PetTurnMode.Read && actionBinding is null ? PetTurnReadLifetime : PetTurnWriteLifetime)).UtcDateTime,
             signingCredentials: new SigningCredentials(_securityKey, SecurityAlgorithms.EcdsaSha256));
         return _handler.WriteToken(token);
     }

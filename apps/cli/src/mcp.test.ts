@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createWorkspaceMcpServer } from './mcp.ts';
-import { CORE_TOOLS } from './mcp-actions.ts';
+import { CONFIRM_TOOLS, CORE_TOOLS } from './mcp-actions.ts';
 import { openSession, type FetchImpl } from './session.ts';
 
 const API = 'http://nix.test';
@@ -1088,6 +1088,68 @@ describe('nixctl mcp item and generic action tools', () => {
         arguments: { tool: 'rename_item', operationId: 'KeepItem' },
       });
       expect(both.isError).toBe(true);
+      expect(calls).toHaveLength(2);
+    } finally {
+      await connected.close();
+    }
+  });
+
+  it('every tool on the confirm list is registered and is refused without confirm', async () => {
+    const { fetchImpl, calls } = stub(() => Response.json({}));
+    const connected = await connect('owner', fetchImpl);
+    try {
+      for (const tool of CONFIRM_TOOLS) {
+        const refused = await connected.client.callTool({
+          name: 'run_nix_action',
+          arguments: { tool, arguments: {} },
+        });
+        expect(refused.isError, tool).toBe(true);
+        expect(JSON.stringify(refused.content), tool).toContain('confirm: true');
+      }
+      expect(calls).toHaveLength(0);
+    } finally {
+      await connected.close();
+    }
+  });
+
+  it('run_nix_action asks for confirm before a hidden tool that changes who has access, and passes it through', async () => {
+    const { fetchImpl, calls } = stub(() => Response.json({}));
+    const connected = await connect('owner', fetchImpl);
+    try {
+      const role = { workspaceId: WORKSPACE, principalId: ITEM, role: 'viewer' };
+      const refused = await connected.client.callTool({
+        name: 'run_nix_action',
+        arguments: { tool: 'change_workspace_member_role', arguments: role },
+      });
+      expect(refused.isError).toBe(true);
+      expect(text(refused)).toContain('confirm: true');
+      const removal = await connected.client.callTool({
+        name: 'run_nix_action',
+        arguments: {
+          tool: 'remove_workspace_member',
+          arguments: { workspaceId: WORKSPACE, principalId: ITEM },
+        },
+      });
+      expect(removal.isError).toBe(true);
+      expect(calls).toHaveLength(0);
+
+      const allowed = await connected.client.callTool({
+        name: 'run_nix_action',
+        arguments: { tool: 'change_workspace_member_role', arguments: role, confirm: true },
+      });
+      // It ran: the stub's empty answer fails the response schema, which is not the confirm refusal.
+      expect(text(allowed)).not.toContain('confirm: true');
+      expect(calls).toHaveLength(1);
+      // remove_workspace_member has its own confirm argument: the outer yes reaches it.
+      const removed = await connected.client.callTool({
+        name: 'run_nix_action',
+        arguments: {
+          tool: 'remove_workspace_member',
+          arguments: { workspaceId: WORKSPACE, principalId: ITEM },
+          confirm: true,
+        },
+      });
+      expect(text(removed)).not.toContain('confirm: true');
       expect(calls).toHaveLength(2);
     } finally {
       await connected.close();

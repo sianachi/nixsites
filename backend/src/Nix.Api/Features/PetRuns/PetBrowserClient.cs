@@ -22,7 +22,8 @@ internal static class PetBrowserServiceCollectionExtensions
         services.AddHttpClient<PetBrowserClient>(static client =>
         {
             client.Timeout = TimeSpan.FromSeconds(45);
-            client.MaxResponseContentBufferSize = 128 * 1024;
+            // A capture answers with one base64 PNG (the worker refuses anything over 2 MB); every other answer is far smaller.
+            client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
         }).ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler
         {
             AllowAutoRedirect = false,
@@ -220,6 +221,31 @@ internal sealed class PetBrowserClient(
         }
     }
 
+    /// <summary>
+    /// Asks the worker for one PNG of one view, drawn with a look token. The token goes to the worker in this
+    /// request body only; it is not logged and not returned.
+    /// </summary>
+    internal async Task<Result<byte[]>> CaptureAsync(Guid workspaceId, Guid itemId, string viewId, string lookToken, CancellationToken cancellationToken)
+    {
+        var sent = await SendAsync(new BrowserWorkerCommand("capture", WorkspaceId: workspaceId, ItemId: itemId, ViewId: viewId, Token: lookToken),
+            cancellationToken).ConfigureAwait(false);
+        if (sent.IsFailure)
+        {
+            return Result.Failure<byte[]>(sent.Error);
+        }
+
+        try
+        {
+            var bytes = sent.Value.TryGetProperty("png", out var png) && png.ValueKind == JsonValueKind.String
+                ? Convert.FromBase64String(png.GetString()!) : [];
+            return bytes.Length is > 8 and <= 2 * 1024 * 1024 ? Result.Success(bytes) : Result.Failure<byte[]>(PetBrowserErrors.Unavailable());
+        }
+        catch (FormatException)
+        {
+            return Result.Failure<byte[]>(PetBrowserErrors.Unavailable());
+        }
+    }
+
     internal static bool TryWebUri(string? raw, [NotNullWhen(true)] out Uri? target)
     {
         if (raw is { Length: > 0 and <= 2048 } && Uri.TryCreate(raw, UriKind.Absolute, out target)
@@ -275,7 +301,7 @@ internal sealed record BrowserSiteSession(string Origin, BrowserSiteCookie[] Coo
 internal sealed record BrowserSiteCookie(string Name, string Value, string Path);
 internal sealed record BrowserWorkerCommand(string Operation, string? Url = null, string? Query = null,
     BrowserSiteSession? Session = null, Guid? ActionId = null, BrowserFormProposal? Proposal = null,
-    BrowserAttachmentGrant[]? Attachments = null);
+    BrowserAttachmentGrant[]? Attachments = null, Guid? WorkspaceId = null, Guid? ItemId = null, string? ViewId = null, string? Token = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(BrowserSearchInput))]
