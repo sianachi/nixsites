@@ -304,6 +304,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         string? prompt = null;
         string? failure = null;
         string? failureCode = null;
+        var lockedRead = false;
         var model = discussion?.Model ?? "";
         string reply = "";
         Guid workspaceId = Guid.Empty;
@@ -391,6 +392,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                     return new IsolatedOutcome<bool>(false, false);
                 }
 
+                lockedRead |= response.Value.LockedRead;
                 var running = response.Value.State is "working" or "running" or "thinking" or "sending" or "busy";
                 foreach (var tool in running ? response.Value.Tools ?? [] : [])
                 {
@@ -485,7 +487,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             // The owner's memory mode decides: off keeps nothing, always saves at once, ask holds the fact on the turn for approval.
             // A turn on a message no person wrote from the app (a token's, or another pet's in a chain) always waits.
             var mode = settings.Settings.MemoryMode;
-            var personWrote = !foreignSkills && origin.TokenId is null && Parse(message) is { Author: { Kind: "person", Via: null } };
+            var personWrote = SavesMemoryAtOnce(foreignSkills || lockedRead, origin.TokenId is null, Parse(message) is { Author: { Kind: "person", Via: null } });
             var held = answered && fact.Length > 0 && (mode == PetMemoryModes.Ask || mode == PetMemoryModes.Always && !personWrote) ? fact : null;
             if (answered && fact.Length > 0 && mode == PetMemoryModes.Always && personWrote)
             {
@@ -652,6 +654,9 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
 
         return (rest, to);
     }
+
+    /// <summary>A fact is saved without asking only when a person wrote the message and the turn read nothing protected, from the web or from someone else's skill.</summary>
+    public static bool SavesMemoryAtOnce(bool readUntrusted, bool appTurn, bool fromPerson) => !readUntrusted && appTurn && fromPerson;
 
     private const string RememberInstruction =
         "\nIf the person who wrote the message states a lasting fact or preference about themselves, you may save it by adding one line \"Remember: <the fact>\" "

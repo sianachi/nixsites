@@ -83,4 +83,12 @@ public sealed class MessageAddressingTests
         Assert.Contains("agents", AccessTokenScopes.All);
         Assert.False(AccessTokenScopes.TryParse("pets:send", out _));
     }
+
+    [Theory]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, true, true, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(false, true, false, false)]
+    public void A_memory_is_saved_at_once_only_for_a_person_after_a_clean_read(bool readUntrusted, bool appTurn, bool fromPerson, bool expected) =>
+        Assert.Equal(expected, MessagePetRunner.SavesMemoryAtOnce(readUntrusted, appTurn, fromPerson));
 }
