@@ -122,6 +122,7 @@ export const chatAssertionSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('canvas'),
+      /** A fixture canvas, or the reserved `new-canvas`: the canvas the pet created during the case. */
       item: nodeRef,
       /** Elements of a type (`*` for all), as an exact count or a range. */
       count: z

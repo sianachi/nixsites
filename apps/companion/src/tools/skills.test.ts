@@ -56,6 +56,8 @@ const phrasings: [string, string[]][] = [
   ['are there any duplicates in here?', ['cleanup']],
   ['archive old stuff', ['cleanup']],
   ['sketch a flow', ['canvas']],
+  ['draw a graph with five nodes', ['canvas', 'looking']],
+  ['add an edge between these two nodes', ['canvas']],
   ['move the blue box under the other one', ['canvas']],
   ['what did I draw here?', ['canvas']],
   ['make the arrows go away', ['canvas']],

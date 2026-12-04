@@ -338,6 +338,7 @@ describe('toolIdentity', () => {
       'read_structure',
       'read_view',
       'look',
+      'read_canvas',
       'list_templates',
       'read_template',
       'read_calendar',
@@ -357,6 +358,23 @@ describe('toolIdentity', () => {
     expect(flattenToolCall('nix_look', { itemId: id, viewId: 'list-1' }).flat).toContain(
       '"query":"list-1"',
     );
+  });
+
+  it('flattens a canvas read and a canvas plan, and refuses a plan that is not an object', () => {
+    const id = '0192f0e0-0000-7000-8000-000000000002';
+    const read = flattenToolCall('nix_read_canvas', { itemId: id, query: { limit: 2 } }).flat ?? '';
+    expect(read).toContain('"query":"{\\"limit\\":2}"');
+    expect(validateToolArguments(read)).toBe('');
+    const plan = { elements: [{ id: 'a', type: 'rectangle', x: 0, y: 0, width: 10, height: 10 }] };
+    const edit = flattenToolCall('nix_edit_canvas', { itemId: id, plan }).flat ?? '';
+    expect(edit).toContain('"specJson":"{\\"elements\\"');
+    expect(validateToolArguments(edit)).toBe('');
+    expect(toolIdentity(edit).readOnly).toBe(false);
+    expect(toolIdentity(read).readOnly).toBe(true);
+    const noPlan = flattenToolCall('nix_edit_canvas', { itemId: id }).flat ?? '';
+    expect(validateToolArguments(noPlan)).toBe('nix_edit_canvas requires plan (a JSON object).');
+    const noItem = flattenToolCall('nix_read_canvas', { itemId: 'nope' }).flat ?? '';
+    expect(validateToolArguments(noItem)).toContain('UUID');
   });
 
   it('takes a web page as a full address and a web search as a query', () => {

@@ -382,6 +382,31 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
     },
     required: ['itemId'],
   }),
+  read_canvas: () => ({
+    description:
+      'Read the elements of a canvas: id, type, position, size and text, in pages (query.after is the last id of the previous page, query.limit 1 to 4). Elements that link to other items are left out. Read it before changing a canvas; needs server-side tools on this install. Read-only.',
+    properties: {
+      itemId: stringProperty('The canvas item UUID.'),
+      query: {
+        type: 'object',
+        properties: {
+          after: stringProperty('The id of the last element of the previous page.'),
+          limit: { type: 'integer', description: 'Elements per page, 1 to 4; default 2.' },
+        },
+        additionalProperties: false,
+      },
+    },
+    required: ['itemId'],
+  }),
+  edit_canvas: () => ({
+    description:
+      'Draw on a canvas or change it. plan holds up to 128 changes: elements to add, update (change by id), remove (ids), eraseRegion {x,y,width,height}, clear (true empties it), order ({id,to:front|back}), group, ungroup. An element is {id,type,...}: rectangle/diamond/ellipse with x,y,width,height; text with text and containerId (a box id, centred in it) or x,y; arrow with from and to (element ids); line/freedraw with points [[x,y],...]; image with fileItemId,x,y,width,height. Optional style {strokeColor,backgroundColor as #rrggbb, strokeStyle, strokeWidth}. Example: {"elements":[{"id":"a","type":"rectangle","x":0,"y":0,"width":160,"height":80},{"id":"a-t","type":"text","text":"Start","containerId":"a"},{"id":"b","type":"ellipse","x":300,"y":0,"width":160,"height":80},{"id":"ab","type":"arrow","from":"a","to":"b"}]}. Shown for approval unless the owner lets edits apply; needs server-side tools on this install. Read nix_read_canvas first to change what exists; nix_look to check the result.',
+    properties: {
+      itemId: stringProperty('The canvas item UUID. A new empty canvas is fine.'),
+      plan: { type: 'object', description: 'The canvas plan described above.' },
+    },
+    required: ['itemId', 'plan'],
+  }),
   create_note: () => ({
     description:
       'Create a new note with title and markdown, under parentId (omit for the workspace root). Shown for approval before it runs.',

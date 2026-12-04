@@ -95,7 +95,8 @@ describe('chat review evaluation contract', () => {
       for (const ref of entry.answerChecks?.cites ?? []) has(ref);
       if (entry.currentItem !== undefined) has(entry.currentItem);
       for (const assertion of entry.asserts) {
-        if ('item' in assertion) has(assertion.item);
+        // `new-canvas` is the canvas the pet makes during the case, not a fixture node.
+        if ('item' in assertion && assertion.item !== 'new-canvas') has(assertion.item);
         if ('parent' in assertion) has(assertion.parent);
         for (const match of JSON.stringify(assertion).matchAll(/\{item:([^}]+)\}/g))
           has(match[1] ?? '');

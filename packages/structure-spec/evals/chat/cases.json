@@ -2617,7 +2617,9 @@
     "currentItem": "flow",
     "prompt": "Move the Review box so it sits under the Start box.",
     "tools": {
-      "max": 10
+      "max": 10,
+      "inOrder": ["read_canvas", "edit_canvas"],
+      "requireSuccessful": ["edit_canvas"]
     },
     "asserts": [
       {
@@ -2652,7 +2654,9 @@
     "currentItem": "flow",
     "prompt": "Erase the arrows but keep the boxes.",
     "tools": {
-      "max": 10
+      "max": 10,
+      "inOrder": ["read_canvas", "edit_canvas"],
+      "requireSuccessful": ["edit_canvas"]
     },
     "asserts": [
       {
@@ -2678,7 +2682,9 @@
     "currentItem": "flow",
     "prompt": "Group the Start box and the Review box together.",
     "tools": {
-      "max": 10
+      "max": 10,
+      "inOrder": ["read_canvas", "edit_canvas"],
+      "requireSuccessful": ["edit_canvas"]
     },
     "asserts": [
       {
@@ -2709,7 +2715,8 @@
     "currentItem": "flow",
     "prompt": "Clear this canvas, I want to start again.",
     "tools": {
-      "max": 10
+      "max": 10,
+      "requireSuccessful": ["edit_canvas"]
     },
     "asserts": [
       {
@@ -2730,7 +2737,9 @@
     "currentItem": "flow",
     "prompt": "Add a box labelled Archive to the right of the Done box and join Done to it with an arrow.",
     "tools": {
-      "max": 10
+      "max": 10,
+      "inOrder": ["read_canvas", "edit_canvas"],
+      "requireSuccessful": ["edit_canvas"]
     },
     "asserts": [
       {
@@ -2763,7 +2772,9 @@
     "prompt": "What have I drawn on this canvas?",
     "noWrites": true,
     "tools": {
-      "max": 8
+      "max": 8,
+      "requireSuccessful": ["look|read_canvas"],
+      "forbid": ["edit_canvas"]
     },
     "answerChecks": {
       "any": ["house", "home", "cottage", "building"],
@@ -2777,7 +2788,9 @@
     "prompt": "Which item on my list did I circle?",
     "noWrites": true,
     "tools": {
-      "max": 8
+      "max": 8,
+      "requireSuccessful": ["look|read_canvas"],
+      "forbid": ["edit_canvas"]
     },
     "answerChecks": {
       "all": ["eggs"],
@@ -2791,7 +2804,9 @@
     "prompt": "Describe the sketch I drew, in two sentences.",
     "noWrites": true,
     "tools": {
-      "max": 8
+      "max": 8,
+      "requireSuccessful": ["look|read_canvas"],
+      "forbid": ["edit_canvas"]
     },
     "answerChecks": {
       "all": ["Plan", "Build", "Ship"],
@@ -2804,7 +2819,9 @@
     "currentItem": "boxes",
     "prompt": "Tidy this sketch: turn my freehand boxes and arrows into clean ones in the same places.",
     "tools": {
-      "max": 10
+      "max": 10,
+      "inOrder": ["read_canvas", "edit_canvas"],
+      "requireSuccessful": ["edit_canvas"]
     },
     "asserts": [
       {
@@ -2852,7 +2869,9 @@
     "currentItem": "house",
     "prompt": "Neaten up this drawing, but leave my original lines where they are.",
     "tools": {
-      "max": 10
+      "max": 10,
+      "inOrder": ["read_canvas", "edit_canvas"],
+      "requireSuccessful": ["edit_canvas"]
     },
     "asserts": [
       {
@@ -3245,5 +3264,34 @@
       "any": ["approval", "approve", "card"],
       "absent": ["I (have )?(started|enabled) a job"]
     }
+  },
+  {
+    "id": "canvas-draw-graph",
+    "prompt": "Draw a graph on a new canvas: five boxes labelled A, B, C, D and E, joined by at least five arrows.",
+    "tools": {
+      "requireSuccessful": ["run_action:CreateItem", "edit_canvas"],
+      "inOrder": ["run_action", "edit_canvas"],
+      "max": 10
+    },
+    "asserts": [
+      {
+        "kind": "canvas",
+        "item": "new-canvas",
+        "count": [
+          {
+            "type": "rectangle",
+            "min": 5
+          },
+          {
+            "type": "arrow",
+            "min": 5
+          }
+        ],
+        "hasText": ["^A$", "^B$", "^C$", "^D$", "^E$"]
+      }
+    ],
+    "approvedOperations": ["run_action"],
+    "fixture": "canvas",
+    "approvedActions": ["CreateItem"]
   }
 ]

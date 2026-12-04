@@ -52,7 +52,7 @@ const accessShape = {
   token: z.string().min(1).max(4096),
   planExecution: planExecutionEnvelopeSchema.optional(),
 };
-const readQuery = z.strictObject({
+export const readQuery = z.strictObject({
   after: z
     .string()
     .regex(/^[a-zA-Z0-9_-]{1,96}$/u)

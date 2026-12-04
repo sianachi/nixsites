@@ -1186,9 +1186,18 @@ export async function checkAssertion(
     }
     case 'canvas': {
       const { readCanvasBody } = await import('../canvas-body.ts');
+      // `new-canvas` stands for the canvas the pet made at the top level during this case.
+      let canvasId: string | undefined;
+      if (assertion.item === 'new-canvas') {
+        for (const id of await newRootItems(session, workspaceId, fixture)) {
+          const made = await session.client.query(items.itemById(id), { forceRefresh: true });
+          if (made.type === 'canvas') canvasId = id;
+        }
+        if (canvasId === undefined) return 'the pet made no canvas';
+      }
       const { elements } = await readCanvasBody({
         collabUrl: session.endpoints.collabUrl,
-        itemId: resolveNode(fixture, assertion.item),
+        itemId: canvasId ?? resolveNode(fixture, assertion.item),
         token: await requireAccessToken(session),
       });
       return checkCanvasScene(assertion, elements);

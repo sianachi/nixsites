@@ -93,7 +93,11 @@ export function createQueryTools(
  * moves an item out of its workspace.
  */
 export const MUTATION_TOOLS = WORKSPACE_OPERATIONS.filter(
-  (operation) => !READ_ONLY_OPERATIONS.has(operation) && operation !== 'run_action',
+  // A drawing needs the companion's server-side tools, which a generated component never reaches.
+  (operation) =>
+    !READ_ONLY_OPERATIONS.has(operation) &&
+    operation !== 'run_action' &&
+    operation !== 'edit_canvas',
 );
 
 /** One write a component asks for, already parsed exactly as the pet's tool calls are. */

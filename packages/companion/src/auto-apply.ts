@@ -186,6 +186,7 @@ const WRITE_TEXT_SPEC_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = 
   'edit_fields',
   'edit_form',
   'set_recurrence',
+  'edit_canvas',
   'apply_template',
   'build_blueprint',
   'save_as_template',

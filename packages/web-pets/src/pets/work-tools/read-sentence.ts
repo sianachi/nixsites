@@ -44,6 +44,8 @@ function readPhrase(args: WorkspaceToolArgs): ReadPhrase {
       };
     case 'read_view':
       return { base: 'Read a view', progressive: 'Reading a view', past: 'Read a view' };
+    case 'read_canvas':
+      return { base: 'Read a canvas', progressive: 'Reading a canvas', past: 'Read a canvas' };
     case 'look':
       return {
         base: 'Look at a canvas',

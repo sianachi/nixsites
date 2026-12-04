@@ -18,6 +18,7 @@ import {
 import { WORKSPACE_OPERATIONS } from '@nix/structure-spec';
 import type { CompanionConfig } from '../core/config.ts';
 import { readBounded } from '../providers/provider-errors.ts';
+import { createServerCanvas } from './canvas-port.ts';
 import { workspaceTools } from './catalog.ts';
 import { flattenToolCall, validateToolArguments } from './flatten.ts';
 import { workspacePlanOutcome } from './plan-workspace-outcome.ts';
@@ -205,6 +206,7 @@ export function createWorkspacePlanRpc(
         bodies: createCompanionBodies(collab),
         clock: ownerClock(action.timeZone),
         ids: defaultIds(),
+        canvas: createServerCanvas(config.collabUrl, action.token, send),
       };
     };
     const ports = portsFor(fetchImpl);

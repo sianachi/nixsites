@@ -1,5 +1,6 @@
 import type { PetToolCall } from '@nix/api-client';
 import { describe, expect, it } from 'vitest';
+import { approvalLabels } from '../../../pets/approval/approval-labels';
 import { describeReadSentence, workingSentence } from '../../../pets/work-tools/read-sentence';
 
 const search = {
@@ -44,5 +45,12 @@ describe('read sentences', () => {
   it('says what a running read is doing, in plain words', () => {
     expect(workingSentence(call(search, '', 'claimed'))).toBe('Searching for "alpha"…');
     expect(workingSentence(undefined)).toBe('Thinking…');
+  });
+
+  it('names the canvas tools in plain words', () => {
+    const read = { ...search, operation: 'read_canvas', query: '' };
+    expect(describeReadSentence(call(read), read as never, true)).toBe('Read a canvas');
+    expect(approvalLabels.edit_canvas).toBe('Draw on canvas');
+    expect(approvalLabels.read_canvas).toBe('Read canvas');
   });
 });

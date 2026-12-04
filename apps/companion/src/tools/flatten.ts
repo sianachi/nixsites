@@ -38,6 +38,8 @@ const TOOL_ARG_SPECS: Readonly<Record<string, Readonly<Record<string, ArgMapping
   read_structure: { itemId: s('itemId') },
   read_view: { itemId: s('itemId'), query: o('query') },
   look: { itemId: s('itemId'), viewId: s('query') },
+  read_canvas: { itemId: s('itemId'), query: o('query') },
+  edit_canvas: { itemId: s('itemId'), plan: o('specJson') },
   create_note: { title: s('title'), markdown: s('markdown'), parentId: s('parentId') },
   append_note: { itemId: s('itemId'), markdown: s('markdown') },
   replace_section: { itemId: s('itemId'), heading: s('query'), markdown: s('markdown') },
@@ -199,6 +201,7 @@ const READ_ONLY = new Set([
   'read_structure',
   'read_view',
   'look',
+  'read_canvas',
   'list_templates',
   'read_template',
   'read_calendar',
@@ -235,7 +238,7 @@ export function toolIdentity(raw: string): { fingerprint: string; readOnly: bool
   const operation = typeof args.operation === 'string' ? args.operation : '';
   canonicalField(args, 'propertiesJson');
   canonicalField(args, 'specJson');
-  if (operation === 'read_view') canonicalField(args, 'query');
+  if (operation === 'read_view' || operation === 'read_canvas') canonicalField(args, 'query');
   return {
     fingerprint: goJson(args),
     readOnly: READ_ONLY.has(operation) || isReadCall(operation, args.query),
@@ -258,6 +261,7 @@ function parseDay(value: unknown): number | undefined {
 
 const NEEDS_ITEM = new Set([
   'look',
+  'read_canvas',
   'read_item',
   'read_note',
   'read_structure',
@@ -270,6 +274,7 @@ const NEEDS_ITEM = new Set([
   'read_template',
 ]);
 const SPEC_ITEM_OPS = new Set([
+  'edit_canvas',
   'add_view',
   'update_view',
   'remove_view',
@@ -437,7 +442,12 @@ export function validateToolArguments(raw: string): string {
     }
     if (operation === 'remove_view' && typeof parseObject(spec)?.viewId !== 'string')
       return 'nix_remove_view requires viewId (a string).';
-    if (SPEC_ITEM_OPS.has(operation) && !isJsonObject(spec)) return specRequired();
+    if (operation === 'read_canvas' && query !== '' && !isJsonObject(query))
+      return 'nix_read_canvas query must be an object with after and limit.';
+    if (SPEC_ITEM_OPS.has(operation) && !isJsonObject(spec))
+      return operation === 'edit_canvas'
+        ? 'nix_edit_canvas requires plan (a JSON object).'
+        : specRequired();
     return '';
   }
   return 'Unsupported workspace operation.';

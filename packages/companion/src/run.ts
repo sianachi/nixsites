@@ -1128,6 +1128,32 @@ export async function runWorkspaceTool(
           result = item;
           contentSources = [item.id];
           break;
+        case 'read_canvas':
+        case 'edit_canvas': {
+          if (item.type !== 'canvas') throw new WorkspaceToolRefusal('This item is not a canvas.');
+          if (ports.canvas === undefined) {
+            // The canvas body lives in the collaboration service, which only server-side tools reach.
+            result = {
+              id: item.id,
+              ...(args.operation === 'edit_canvas' ? { drawn: false } : {}),
+              note: 'Drawing on a canvas needs server-side tools, which this install has not switched on. Nothing was changed. Say so, and offer to describe the drawing in words instead.',
+            };
+            break;
+          }
+          if (args.operation === 'read_canvas') {
+            result = await ports.canvas.read(item.id, parseJsonOrNull(args.query) ?? {}, signal);
+            contentSources = [item.id];
+            break;
+          }
+          const done = await ports.canvas.edit(item.id, JSON.parse(args.specJson), signal);
+          result = {
+            id: item.id,
+            drawn: true,
+            summary: `Added ${String(done.added)}, changed ${String(done.changed)}, removed ${String(done.removed)} elements.`,
+            receipt: { docId: done.docId, seq: done.seq },
+          };
+          break;
+        }
         case 'look':
           // The renderer is Node-only, so only the companion's server tools take a picture.
           result = {

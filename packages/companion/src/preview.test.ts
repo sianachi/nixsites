@@ -753,3 +753,44 @@ describe('describeToolCall - view control', () => {
     expect(model.problems[0]?.message).toContain('Gauge');
   });
 });
+
+describe('describeToolCall - edit_canvas', () => {
+  const plan = {
+    elements: [
+      { id: 'a', type: 'rectangle', x: 0, y: 0, width: 100, height: 50 },
+      { id: 'b', type: 'ellipse', x: 200, y: 0, width: 100, height: 50 },
+      { id: 'a-t', type: 'text', text: 'Start', containerId: 'a' },
+      { id: 'ab', type: 'arrow', from: 'a', to: 'b' },
+    ],
+    update: [{ id: 'old', x: 10 }],
+    remove: ['gone'],
+    clear: false,
+  };
+
+  it('says in plain words what will be added, changed and removed', () => {
+    const model = describeToolCall(
+      args({ operation: 'edit_canvas', itemId: 'c', specJson: JSON.stringify(plan) }),
+      context(),
+    );
+    expect(model.problems).toEqual([]);
+    expect(model.notes).toEqual([
+      'Adds 2 shapes, 1 text labels and 1 arrows.',
+      'Changes 1 existing elements.',
+      'Removes 1 named elements.',
+    ]);
+    expect(model.counts.writes).toBe(1);
+  });
+
+  it('lists a problem, not a card, for a plan the canvas schema refuses', () => {
+    const model = describeToolCall(
+      args({
+        operation: 'edit_canvas',
+        itemId: 'c',
+        specJson: '{"elements":[{"id":"x","type":"blob"}]}',
+      }),
+      context(),
+    );
+    expect(model.headline).toBe('I cannot run this request as written.');
+    expect(model.problems[0]?.code).toBe('invalid_plan');
+  });
+});
