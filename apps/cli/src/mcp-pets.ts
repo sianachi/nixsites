@@ -1,4 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { executePetRuntime, executePetToolRun } from './commands/pets.ts';
 import { identifier, toolResult, petSessionForMcp } from './mcp-support.ts';
@@ -11,7 +11,8 @@ import {
   executePlanDecisionHandoff,
 } from './commands/pet-plans.ts';
 
-export function registerPetTools(server: McpServer, { options }: McpToolDeps): void {
+/** Returns the tools that touch the MCP host's disk, which HTTP removes. */
+export function registerPetTools(server: McpServer, { options }: McpToolDeps): RegisteredTool[] {
   server.registerTool(
     'pet_plans',
     {
@@ -49,6 +50,8 @@ export function registerPetTools(server: McpServer, { options }: McpToolDeps): v
             instruction: 'Review the provider and source sharing in your signed-in Nix browser.',
           };
         if (input.operation === 'decision_handoff') {
+          if (options.transport === 'http')
+            throw new Error('Plan decision handoffs are only available over stdio.');
           if (!input.clientName) throw new Error('Name the client receiving this exact decision.');
           return executePlanDecisionHandoff(
             session,
@@ -90,7 +93,7 @@ export function registerPetTools(server: McpServer, { options }: McpToolDeps): v
         return run;
       }),
   );
-  server.registerTool(
+  const decide = server.registerTool(
     'pet_plan_decide',
     {
       description:
@@ -195,4 +198,5 @@ export function registerPetTools(server: McpServer, { options }: McpToolDeps): v
         ),
       ),
   );
+  return [decide];
 }

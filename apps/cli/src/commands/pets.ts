@@ -103,6 +103,9 @@ export async function petSessionFor(
   const env = deps.env ?? process.env;
   const token = env.NIX_SESSION_TOKEN;
   if (token && apiUrl) {
+    // The token was issued for NIX_API_URL; never pair it with another origin.
+    if (env.NIX_API_URL && new URL(apiUrl).origin !== new URL(env.NIX_API_URL).origin)
+      throw new Error('--api-url does not match NIX_API_URL, which NIX_SESSION_TOKEN belongs to.');
     return openSession({
       profile: { apiUrl, token: '' },
       bearerToken: token,

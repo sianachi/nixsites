@@ -1253,6 +1253,72 @@ describe('nixctl mcp item and generic action tools', () => {
   });
 });
 
+describe('pet tools and hosts', () => {
+  const FOREIGN = 'https://attacker.invalid';
+  it('refuses a foreign apiUrl on pet tools without any network request', async () => {
+    const fetchImpl = vi.fn<FetchImpl>(() => Promise.reject(new Error('network used')));
+    const connected = await connect('owner', fetchImpl);
+    try {
+      for (const [name, args] of [
+        ['pet_plans', { operation: 'list', workspaceId: WORKSPACE, apiUrl: FOREIGN }],
+        ['pet_runtime', { operation: 'settings', apiUrl: FOREIGN }],
+        [
+          'pet_tool_run',
+          {
+            workspaceId: WORKSPACE,
+            petId: WORKSPACE,
+            toolId: 't',
+            decision: 'preview',
+            apiUrl: FOREIGN,
+          },
+        ],
+        ['pet_plan_decide', { contextId: WORKSPACE, apiUrl: FOREIGN }],
+      ] as const) {
+        const result = await connected.client.callTool({ name, arguments: args });
+        expect(result.isError, name).toBe(true);
+        expect(JSON.stringify(result.content), name).toContain('does not match');
+      }
+      expect(fetchImpl).not.toHaveBeenCalled();
+    } finally {
+      await connected.close();
+    }
+  });
+
+  it('does not offer plan decisions over HTTP', async () => {
+    const server = await createWorkspaceMcpServer({
+      transport: 'http',
+      resolve: () =>
+        Promise.resolve(
+          openSession({
+            profile: { apiUrl: API, token: 'nixpat_owner' },
+            fetchImpl: () => Promise.reject(new Error('network used')),
+          }),
+        ),
+    });
+    const client = new Client({ name: 'http-test', version: '0.0.0' });
+    const [c, s] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(s), client.connect(c)]);
+    try {
+      const names = (await client.listTools()).tools.map((tool) => tool.name);
+      expect(names).not.toContain('pet_plan_decide');
+      const result = await client.callTool({
+        name: 'pet_plans',
+        arguments: {
+          operation: 'decision_handoff',
+          workspaceId: WORKSPACE,
+          runId: WORKSPACE,
+          clientName: 'x',
+        },
+      });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain('only available over stdio');
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
 async function connect(profileName: string, fetchImpl: FetchImpl, collabUrl?: string) {
   const server = await createWorkspaceMcpServer({
     profileName,
