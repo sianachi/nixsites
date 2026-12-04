@@ -49,7 +49,7 @@ export async function createWorkspaceMcpServer(
   registerMemberTools(server, deps);
   hostOnly.push(...registerDocumentAndFileTools(server, deps));
   hostOnly.push(...registerTemplateTools(server, deps));
-  registerPetTools(server, deps);
+  hostOnly.push(...registerPetTools(server, deps));
   registerStructureAndBlueprintTools(server, deps);
   registerMessageTools(server, deps);
   registerNotificationAndReminderTools(server, deps);

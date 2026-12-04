@@ -1,6 +1,5 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { petSessionFor } from './commands/pets.ts';
 import { resolveSession } from './commands/shared.ts';
 import { toFailure } from './output.ts';
 import type { Session } from './session.ts';
@@ -35,11 +34,8 @@ export const RULE_GRAMMAR =
   '| {type:"create_item",parent:"triggering_item"|"scope"|{itemId},itemType,title,properties?}. ' +
   'Titles may use {date} and {item.title}.';
 
-/** Adapts {@link petSessionFor} (shared with the CLI's `petCommand`/`petToolRun`) to this
- * server's per-call `apiUrl` and its own `resolve` test seam, so `pet_runtime` and
- * `pet_tool_run` reach Core (and Collab) with the same interactive-session-first rule the CLI
- * uses: browser-approved profiles renew access tokens automatically. An `NIX_SESSION_TOKEN`
- * paired with `apiUrl` remains an explicit stdio override. HTTP always uses its request resolver. */
+/** Resolves the session for a pet tool: the profile's (or `NIX_API_URL`'s) own, never another
+ * server. A model-supplied `apiUrl` is only accepted when its origin matches that session. */
 export async function petSessionForMcp(
   apiUrl: string | undefined,
   options: WorkspaceMcpOptions,
@@ -47,12 +43,16 @@ export async function petSessionForMcp(
   if (options.transport === 'http') {
     return (options.resolve ?? resolveSession)(options.profileName, options.sessionDeps ?? {});
   }
-  return petSessionFor(
-    apiUrl,
+  const session = await (options.resolve ?? resolveSession)(
     options.profileName,
     options.sessionDeps ?? {},
-    options.resolve ?? resolveSession,
   );
+  // The model chooses `apiUrl`; it must never redirect the session's token to another server.
+  if (apiUrl && new URL(apiUrl).origin !== new URL(session.endpoints.apiUrl).origin)
+    throw new Error(
+      'This Nix server does not match the signed-in session. Use the original profile.',
+    );
+  return session;
 }
 
 export async function toolResult(action: () => Promise<unknown>): Promise<CallToolResult> {
