@@ -1972,6 +1972,44 @@ describe('pet eval chat', () => {
     expect(failed?.failures).toEqual(["tasks view 'Stages' differs at groupBy, groupOrder"]);
   });
 
+  it("checks a view's index among the views and a custom view's saved program", async () => {
+    const views = [
+      { id: 'a', name: 'First', kind: 'list', columns: [] },
+      {
+        id: 'b',
+        name: 'Shelf',
+        kind: 'custom',
+        program: 'root = Stack([Heading("x"), Table(["T"], rows)])\nrows = Query("list_items", {})',
+      },
+    ];
+    const run = async (asserts: unknown[]) => {
+      scriptedRuntime([], 'Verified.');
+      server.use(
+        http.get(`${CORE}/api/v1/items/${TASKS}/views`, () =>
+          HttpResponse.json({ views, unrenderable: [], default: 'a', hideDocument: false }),
+        ),
+      );
+      const [result] = await runChatSuite(
+        [chatCaseSchema.parse({ id: 'v', prompt: 'Verify.', asserts })],
+        { suite: 'chat', workspace: WORKSPACE, pet: PET },
+        runner(),
+      );
+      return result?.failures;
+    };
+    expect(
+      await run([
+        { kind: 'view', item: 'tasks', name: 'Shelf', order: 1 },
+        { kind: 'program', item: 'tasks', components: ['Table'] },
+      ]),
+    ).toEqual([]);
+    expect(await run([{ kind: 'view', item: 'tasks', name: 'Shelf', order: 0 }])).toEqual([
+      "tasks view 'Shelf' differs at order",
+    ]);
+    expect(
+      await run([{ kind: 'program', item: 'tasks', components: ['Table', 'Section'] }]),
+    ).toEqual(['tasks program never uses Section']);
+  });
+
   it.each([
     { columns: ['weight'], semantic: true, passed: true },
     { columns: ['title', 'checked', 'weight'], semantic: true, passed: true },

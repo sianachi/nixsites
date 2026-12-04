@@ -38,6 +38,7 @@ export const TOOL_EXAMPLES: Readonly<
   search_note: { itemId: EXAMPLE_ITEM_ID, query: 'What does it say about the deadline?' },
   read_structure: { itemId: EXAMPLE_ITEM_ID },
   read_view: { itemId: EXAMPLE_ITEM_ID, query: { viewId: 'list-1', pageSize: 10 } },
+  look: { itemId: EXAMPLE_ITEM_ID },
   create_note: { title: 'Plan', markdown: 'Notes go here.' },
   append_note: { itemId: EXAMPLE_ITEM_ID, markdown: 'More notes.' },
   replace_section: {
@@ -67,6 +68,7 @@ export const TOOL_EXAMPLES: Readonly<
     itemId: EXAMPLE_ITEM_ID,
     spec: { viewId: 'list-1', patch: { name: 'By priority' } },
   },
+  remove_view: { itemId: EXAMPLE_ITEM_ID, viewId: 'list-1' },
   create_entries: {
     parentId: EXAMPLE_ITEM_ID,
     spec: { entries: [{ title: 'The Hobbit' }] },
@@ -109,6 +111,7 @@ export const SPEC_FIELD_PARAMETERS: ReadonlySet<string> = new Set([
   'to',
   'completed',
   'destinationWorkspaceId',
+  'viewId',
   'path',
   'params',
   'body',

@@ -14,6 +14,48 @@
     "Card": {
       "$ref": "#/$defs/Card"
     },
+    "Section": {
+      "$ref": "#/$defs/Section"
+    },
+    "Columns": {
+      "$ref": "#/$defs/Columns"
+    },
+    "Spacer": {
+      "$ref": "#/$defs/Spacer"
+    },
+    "Divider": {
+      "$ref": "#/$defs/Divider"
+    },
+    "Heading": {
+      "$ref": "#/$defs/Heading"
+    },
+    "RichText": {
+      "$ref": "#/$defs/RichText"
+    },
+    "Image": {
+      "$ref": "#/$defs/Image"
+    },
+    "Video": {
+      "$ref": "#/$defs/Video"
+    },
+    "Icon": {
+      "$ref": "#/$defs/Icon"
+    },
+    "Quote": {
+      "$ref": "#/$defs/Quote"
+    },
+    "Badge": {
+      "$ref": "#/$defs/Badge"
+    },
+    "Link": {
+      "$ref": "#/$defs/Link"
+    },
+    "Tabs": {
+      "$ref": "#/$defs/Tabs"
+    },
+    "Accordion": {
+      "$ref": "#/$defs/Accordion"
+    },
     "Text": {
       "$ref": "#/$defs/Text"
     },
@@ -68,6 +110,20 @@
     "Row",
     "Grid",
     "Card",
+    "Section",
+    "Columns",
+    "Spacer",
+    "Divider",
+    "Heading",
+    "RichText",
+    "Image",
+    "Video",
+    "Icon",
+    "Quote",
+    "Badge",
+    "Link",
+    "Tabs",
+    "Accordion",
     "Text",
     "Stat",
     "Button",
@@ -168,6 +224,308 @@
       ],
       "additionalProperties": false,
       "description": "A titled, bordered group."
+    },
+    "Section": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "type": "array",
+          "items": {}
+        },
+        "background": {
+          "type": "string",
+          "enum": [
+            "none",
+            "surface",
+            "muted",
+            "accent"
+          ]
+        }
+      },
+      "required": [
+        "children"
+      ],
+      "additionalProperties": false,
+      "description": "A padded block that groups children, with an optional background: none, surface, muted or accent (a light tint)."
+    },
+    "Columns": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "type": "array",
+          "items": {}
+        },
+        "split": {
+          "type": "string",
+          "enum": [
+            "equal",
+            "left",
+            "right"
+          ]
+        },
+        "gap": {
+          "type": "string",
+          "enum": [
+            "s",
+            "m",
+            "l"
+          ]
+        }
+      },
+      "required": [
+        "children"
+      ],
+      "additionalProperties": false,
+      "description": "Children side by side, stacked on a narrow screen. split: equal, left (first child wider) or right (last child wider)."
+    },
+    "Spacer": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "string",
+          "enum": [
+            "s",
+            "m",
+            "l"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "description": "Empty vertical space: s, m or l."
+    },
+    "Divider": {
+      "type": "object",
+      "properties": {
+        "spacing": {
+          "type": "string",
+          "enum": [
+            "s",
+            "m",
+            "l"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "description": "A thin horizontal rule between parts; spacing is s, m or l around it."
+    },
+    "Heading": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ]
+        }
+      },
+      "required": [
+        "text",
+        "level"
+      ],
+      "additionalProperties": false,
+      "description": "A heading. level 1 to 6 sets its rank and size; align is start, center or end."
+    },
+    "RichText": {
+      "type": "object",
+      "properties": {
+        "markdown": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "markdown"
+      ],
+      "additionalProperties": false,
+      "description": "Formatted text from Markdown (bold, lists, links, tables). No HTML."
+    },
+    "Image": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "alt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "size": {
+          "type": "string",
+          "enum": [
+            "s",
+            "m",
+            "l",
+            "full"
+          ]
+        }
+      },
+      "required": [
+        "file",
+        "alt"
+      ],
+      "additionalProperties": false,
+      "description": "A picture from a file item in this workspace, by its item id (never a URL). alt describes it for people who cannot see it. size: s, m, l or full."
+    },
+    "Video": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "size": {
+          "type": "string",
+          "enum": [
+            "s",
+            "m",
+            "l",
+            "full"
+          ]
+        }
+      },
+      "required": [
+        "file",
+        "label"
+      ],
+      "additionalProperties": false,
+      "description": "A video from a file item in this workspace, by its item id (never a URL). label names it for people who cannot see it. size: s, m, l or full."
+    },
+    "Icon": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string",
+          "enum": [
+            "s",
+            "m",
+            "l"
+          ]
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "description": "A small symbol by name: check, x, plus, minus, star, heart, info, alert, calendar, clock, mail, phone, home, user, users, file, folder, link, search, settings, tag, flag, bookmark, bell, lightbulb, target, trophy, chart, book, camera, map-pin, lock, globe, zap, sun, moon, arrow-right, arrow-left, arrow-up, arrow-down. An unknown name shows nothing. label names it when it stands alone; size: s, m or l."
+    },
+    "Quote": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "A pulled quotation, with who said it."
+    },
+    "Badge": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "neutral",
+            "accent",
+            "muted"
+          ]
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "A small label for a state or category. tone: neutral, accent (the current one) or muted."
+    },
+    "Link": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "to"
+      ],
+      "additionalProperties": false,
+      "description": "A link with a label. to is the item id of a Nix item in this workspace, or a full https address (opens in a new tab). Nothing else links."
+    },
+    "Tabs": {
+      "type": "object",
+      "properties": {
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "panels": {
+          "type": "array",
+          "items": {}
+        }
+      },
+      "required": [
+        "labels",
+        "panels"
+      ],
+      "additionalProperties": false,
+      "description": "Panels shown one at a time under a row of tabs; labels[i] names panels[i]."
+    },
+    "Accordion": {
+      "type": "object",
+      "properties": {
+        "titles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "panels": {
+          "type": "array",
+          "items": {}
+        },
+        "open": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "titles",
+        "panels"
+      ],
+      "additionalProperties": false,
+      "description": "Panels that open and close under their titles; titles[i] heads panels[i]. open is the index of the one open at first."
     },
     "Text": {
       "type": "object",

@@ -529,6 +529,7 @@
     "edit_fields",
     "edit_form",
     "update_view",
+    "remove_view",
     "set_recurrence",
     "build_blueprint"
   ],

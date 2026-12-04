@@ -103,7 +103,7 @@ const RULES = [
   "For dates inside a component use @Today(), @AddDays, @DaysBetween and @FormatDate, so the component stays right on later days; never type today's date into it.",
   "For the owner's Nix data, use Query with the Available Tools so the component stays live and respects permissions and locks. Never type out item titles, note text or values you read; you may call nix_ read tools first to learn ids, field keys and the data's shape.",
   'Pass query results straight to components: ItemList(results.results), ItemList(items.items), ItemList(week.entries). A query that touches locked content returns locked: true and no rows; say so if it matters.',
-  'Only the components and functions listed exist. Never put HTML, Markdown, CSS, scripts or outside URLs inside the block.',
+  'Only the components and functions listed exist. Never put HTML, CSS, scripts or outside URLs inside the block. Markdown only inside RichText; pictures and video only as workspace file item ids; links only as item ids or https addresses.',
   'Declare every $variable at the end of the program with a sensible default. Saved artifacts keep their $variables, so give state names that read well later.',
 ];
 

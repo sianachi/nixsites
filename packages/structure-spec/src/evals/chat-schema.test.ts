@@ -61,6 +61,25 @@ describe('chat review evaluation contract', () => {
         for (const child of node.children ?? []) collect(child);
       };
       collect(fixture.root);
+      // Seeded extras (canvas scenes, locked items) are addressable nodes too, and must name real ones.
+      if (name) {
+        try {
+          const extras = JSON.parse(
+            readFileSync(
+              new URL(`../../evals/chat/fixture-${name}.extras.json`, import.meta.url),
+              'utf8',
+            ),
+          ) as { locks?: string[]; scenes?: { id: string; parent: string }[] };
+          for (const lock of extras.locks ?? [])
+            expect(nodes.has(lock), `${name}: lock ${lock}`).toBe(true);
+          for (const scene of extras.scenes ?? []) {
+            expect(nodes.has(scene.parent), `${name}: scene parent ${scene.parent}`).toBe(true);
+            nodes.add(scene.id);
+          }
+        } catch (reason) {
+          if ((reason as { code?: string }).code !== 'ENOENT') throw reason;
+        }
+      }
       nodesOf.set(name, nodes);
     }
     expect(new Set(cases.map((entry) => entry.id)).size).toBe(cases.length);
@@ -82,6 +101,29 @@ describe('chat review evaluation contract', () => {
           has(match[1] ?? '');
       }
     }
+  });
+
+  it('accepts canvas, program and view-order assertions and refuses loose ones', () => {
+    const parse = (assertion: unknown) =>
+      chatCaseSchema.safeParse({ id: 'x', prompt: 'x', asserts: [assertion] }).success;
+    expect(
+      parse({
+        kind: 'canvas',
+        item: 'flow',
+        count: [{ type: 'arrow', equals: 0 }],
+        joins: [{ from: { id: 'a' }, to: { text: 'Done' } }],
+        grouped: [[{ id: 'a' }, { id: 'b' }]],
+        absentIds: ['arrow-0'],
+      }),
+    ).toBe(true);
+    expect(parse({ kind: 'canvas', item: 'flow', hasText: ['('] })).toBe(false);
+    expect(parse({ kind: 'canvas', item: 'flow', inside: [{ element: { id: 'a' } }] })).toBe(false);
+    expect(
+      parse({ kind: 'program', item: 'shelf', fields: ['rating'], components: ['Table'] }),
+    ).toBe(true);
+    expect(parse({ kind: 'program', item: 'shelf', components: ['table'] })).toBe(false);
+    expect(parse({ kind: 'view', item: 'shelf', name: 'A', order: 0 })).toBe(true);
+    expect(parse({ kind: 'view', item: 'shelf', name: 'A', order: -1 })).toBe(false);
   });
 
   it('recognizes verified cause and routing in natural language', () => {

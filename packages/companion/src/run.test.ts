@@ -308,6 +308,13 @@ describe('workspace-scoped companion tools', () => {
       runWorkspaceTool(ports, workspace, input('read_note', { itemId }), signal),
     ).rejects.toThrow(WorkspaceToolRefusal);
   });
+  it('answers a look with a plain note, never an error, where no picture can be taken', async () => {
+    const { ports, signal } = setup();
+    const out = await runWorkspaceTool(ports, workspace, input('look', { itemId }), signal);
+    expect(out.readOnly).toBe(true);
+    expect(out.image).toBeUndefined();
+    expect(out.text).toContain('A picture is not available here');
+  });
   it('refuses withheld notes before opening their bodies', async () => {
     const { ports, query, bodies, signal } = setup();
     query.mockResolvedValue({

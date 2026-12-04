@@ -64,6 +64,30 @@ describe('server-run reads', () => {
     expect(snap().lockedRead).toBe(true);
   });
 
+  it('runs a look as a read: the picture reaches the provider and a locked canvas holds writes', async () => {
+    const picture = { ...ok('A picture of the canvas.'), image: 'data:image/png;base64,AAAA' };
+    const { tools, run } = fake(picture);
+    const { h, snap } = await start(tools);
+    h.transport.toolCall(1, 'call-1', 'nix_look', READ);
+    await eventually(() => snap().tools[0]?.status === 'completed');
+    expect(run).toHaveBeenCalledOnce();
+    expect(JSON.stringify(h.transport.replies)).toContain('data:image/png;base64,AAAA');
+    expect(snap().lockedRead).toBe(false);
+
+    const refused: ServerToolOutcome = {
+      kind: 'result',
+      text: 'This canvas is locked.',
+      success: false,
+      lockedContent: true,
+      image: '',
+    };
+    const locked = fake(refused);
+    const second = await start(locked.tools);
+    second.h.transport.toolCall(1, 'call-1', 'nix_look', READ);
+    await eventually(() => second.snap().tools[0]?.status === 'failed');
+    expect(second.snap().lockedRead).toBe(true);
+  });
+
   it('returns the call to the app when the server cannot run it', async () => {
     const { tools, run } = fake({ kind: 'app' });
     const { h, snap } = await start(tools);

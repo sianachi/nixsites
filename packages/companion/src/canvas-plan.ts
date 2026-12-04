@@ -49,12 +49,47 @@ const arrow = z.strictObject({
   via: z.array(point).max(16).optional(),
 });
 
+// A workspace file item placed as a picture; the editor loads its bytes from the item by id.
+const image = z.strictObject({
+  ...common,
+  type: z.literal('image'),
+  fileItemId: z.uuid(),
+  x: coordinate,
+  y: coordinate,
+  width: dimension,
+  height: dimension,
+});
+const update = z
+  .strictObject({
+    id,
+    x: coordinate.optional(),
+    y: coordinate.optional(),
+    width: dimension.optional(),
+    height: dimension.optional(),
+    style: style.optional(),
+    text: z.string().trim().min(1).max(1_200).optional(),
+    fontSize: z.number().min(8).max(96).optional(),
+    points: z.array(point).min(2).max(1_024).optional(),
+  })
+  .refine((spec) => Object.keys(spec).length > 1, 'An update needs at least one changed field.');
+
 export const canvasPlanSchema = z.strictObject({
   elements: z
-    .array(z.discriminatedUnion('type', [box, text, stroke, arrow]))
+    .array(z.discriminatedUnion('type', [box, text, stroke, arrow, image]))
     .max(128)
     .default([]),
   remove: z.array(id).max(128).default([]),
+  update: z.array(update).max(128).default([]),
+  eraseRegion: z
+    .strictObject({ x: coordinate, y: coordinate, width: dimension, height: dimension })
+    .optional(),
+  clear: z.boolean().default(false),
+  order: z
+    .array(z.strictObject({ id, to: z.enum(['front', 'back']) }))
+    .max(128)
+    .default([]),
+  group: z.array(z.array(id).min(2).max(64)).max(32).default([]),
+  ungroup: z.array(id).max(128).default([]),
 });
 
 export const canvasElementSchema = z.looseObject({
@@ -72,12 +107,14 @@ export const canvasElementSchema = z.looseObject({
 
 export type CanvasElement = z.infer<typeof canvasElementSchema>;
 type Shape = z.infer<typeof box>;
+type Picture = z.infer<typeof image>;
+type Update = z.infer<typeof update>;
 type Label = z.infer<typeof text>;
 type Stroke = z.infer<typeof stroke>;
 type Arrow = z.infer<typeof arrow>;
 type Point = z.infer<typeof point>;
 type ElementDraft = Omit<CanvasElement, 'id' | 'version' | 'versionNonce'>;
-interface Bounds {
+export interface Bounds {
   x: number;
   y: number;
   width: number;
@@ -255,6 +292,57 @@ function strokeDraft(spec: Stroke): ElementDraft {
       };
 }
 
+function imageDraft(spec: Picture): ElementDraft {
+  const { fileItemId, x, y, width, height } = spec;
+  return {
+    type: 'image',
+    x,
+    y,
+    width,
+    height,
+    fileId: fileItemId,
+    status: 'saved',
+    scale: [1, 1],
+    crop: null,
+    customData: { nix: { kind: 'file', itemId: fileItemId } },
+  };
+}
+
+/** The box an element covers, from its stroke points when it has them. */
+export function canvasElementBounds(element: CanvasElement): Bounds | null {
+  const { x, y, width, height } = element;
+  if (![x, y, width, height].every((value) => typeof value === 'number')) return null;
+  const points = z.array(point).safeParse(element.points).data;
+  if (points === undefined || points.length === 0)
+    return { x: x as number, y: y as number, width: width as number, height: height as number };
+  const xs = points.map(([px]) => px + (x as number));
+  const ys = points.map(([, py]) => py + (y as number));
+  return {
+    x: Math.min(...xs),
+    y: Math.min(...ys),
+    width: Math.max(...xs) - Math.min(...xs),
+    height: Math.max(...ys) - Math.min(...ys),
+  };
+}
+
+function groupsOf(element: CanvasElement): string[] {
+  return Array.isArray(element.groupIds)
+    ? element.groupIds.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+}
+
+const INDEX_DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+// shortcut: a few dozen sends to the back in a row can run out of valid keys; the editor repairs
+// invalid stacking keys on load, so upgrade to a full fractional-indexing library if that bites.
+function indexBefore(index: string): string {
+  const digit = INDEX_DIGITS.indexOf(index.at(-1) ?? '');
+  if (index === 'a0') return 'Zz';
+  if (digit > 1) return `${index.slice(0, -1)}${INDEX_DIGITS.charAt(digit - 1)}`;
+  if (digit === 1) return index.length === 2 ? `${index.slice(0, -1)}0` : `${index.slice(0, -1)}0V`;
+  return index.slice(0, -1) || 'Zz';
+}
+
 export function sameCanvasElement(a: CanvasElement | null, b: CanvasElement | null): boolean {
   return JSON.stringify(orderedJson(a)) === JSON.stringify(orderedJson(b));
 }
@@ -292,10 +380,35 @@ export function compileCanvasPlan(
   now: number,
 ): CanvasChange[] {
   const plan = canvasPlanSchema.parse(input);
-  const actionIds = [...plan.elements.map((spec) => spec.id), ...plan.remove];
+  // Locked elements are skipped by region and clear erasing; naming one in `remove` still refuses.
+  const erased = scene.flatMap((element) => {
+    const bounds = canvasElementBounds(element);
+    const area = plan.eraseRegion;
+    const inside =
+      plan.clear ||
+      (area !== undefined &&
+        bounds !== null &&
+        bounds.x >= area.x &&
+        bounds.y >= area.y &&
+        bounds.x + bounds.width <= area.x + area.width &&
+        bounds.y + bounds.height <= area.y + area.height);
+    return inside &&
+      !element.isDeleted &&
+      element.locked !== true &&
+      !plan.remove.includes(element.id)
+      ? [element.id]
+      : [];
+  });
+  const removals = [...plan.remove, ...erased];
+  const actionIds = [
+    ...plan.elements.map((spec) => spec.id),
+    ...plan.update.map((spec) => spec.id),
+    ...removals,
+  ];
   if (new Set(actionIds).size !== actionIds.length)
     throw new Error('A canvas action can change each element only once.');
-  if (actionIds.length === 0) throw new Error('The canvas action contains no changes.');
+  if (actionIds.length + plan.order.length + plan.group.length + plan.ungroup.length === 0)
+    throw new Error('The canvas action contains no changes.');
   const original = new Map(scene.map((element) => [element.id, element]));
   const next = new Map(original);
   const changed = new Set<string>();
@@ -314,14 +427,75 @@ export function compileCanvasPlan(
     next.set(element.id, element);
   };
 
-  for (const key of plan.remove) {
+  for (const key of removals) {
     const element = next.get(key);
     if (element === undefined || element.isDeleted)
       throw new Error(`Canvas element ${key} could not be removed.`);
     put({ ...element, isDeleted: true });
   }
 
-  const add = (spec: Shape | Label | Stroke | Arrow, draft: ElementDraft) => {
+  const edit = (spec: Update) => {
+    const element = next.get(spec.id);
+    if (element === undefined || element.isDeleted)
+      throw new Error(`Canvas element ${spec.id} could not be updated.`);
+    const { id: key, style: look, ...fields } = spec;
+    const has = (...names: (keyof typeof fields)[]) =>
+      names.some((name) => fields[name] !== undefined);
+    const base = { ...element, ...look };
+    if (element.type === 'text') {
+      if (has('width', 'height', 'points'))
+        throw new Error(`Text ${key} sizes itself; change its text or fontSize.`);
+      const contained = typeof element.containerId === 'string';
+      if (contained && has('x', 'y'))
+        throw new Error(`Text ${key} follows its container; move the container.`);
+      put({
+        ...base,
+        ...(has('text', 'fontSize', 'x', 'y')
+          ? labelDraft(
+              {
+                id: key,
+                type: 'text',
+                text: fields.text ?? (typeof element.text === 'string' ? element.text : ''),
+                fontSize:
+                  fields.fontSize ?? (typeof element.fontSize === 'number' ? element.fontSize : 20),
+                ...(contained ? { containerId: String(element.containerId) } : {}),
+                ...(typeof (fields.x ?? element.x) === 'number'
+                  ? { x: fields.x ?? Number(element.x) }
+                  : {}),
+                ...(typeof (fields.y ?? element.y) === 'number'
+                  ? { y: fields.y ?? Number(element.y) }
+                  : {}),
+              },
+              next,
+            )
+          : {}),
+      });
+      return;
+    }
+    if (has('text', 'fontSize'))
+      throw new Error(`Only text elements take text; ${key} is not text.`);
+    const stroked = element.type === 'line' || element.type === 'freedraw';
+    if (element.type === 'arrow' && has('x', 'y', 'width', 'height', 'points'))
+      throw new Error(`Arrow ${key} follows its boxes; move or resize them instead.`);
+    if (stroked && has('width', 'height'))
+      throw new Error(`Stroke ${key} takes points, not a width or height.`);
+    if (!stroked && has('points'))
+      throw new Error(`Only lines and drawings take points; ${key} does not.`);
+    if (stroked && has('points') && has('x', 'y'))
+      throw new Error(`Give stroke ${key} either points or x and y, not both.`);
+    put({
+      ...base,
+      ...(fields.points === undefined ? {} : geometry(fields.points)),
+      ...(fields.x === undefined ? {} : { x: fields.x }),
+      ...(fields.y === undefined ? {} : { y: fields.y }),
+      ...(fields.width === undefined ? {} : { width: fields.width }),
+      ...(fields.height === undefined ? {} : { height: fields.height }),
+    });
+  };
+  // Updates run before additions so a new connector anchors to the box's new place.
+  for (const spec of plan.update) edit(spec);
+
+  const add = (spec: Shape | Label | Stroke | Arrow | Picture, draft: ElementDraft) => {
     const prior = original.get(spec.id);
     if (prior !== undefined && prior.type !== spec.type)
       throw new Error(`Canvas element ${spec.id} has a different native type.`);
@@ -368,7 +542,8 @@ export function compileCanvasPlan(
     ...plan.elements.filter((spec) => spec.type === 'arrow'),
   ];
   for (const spec of ordered) {
-    if (spec.type === 'arrow') add(spec, arrowDraft(spec, next));
+    if (spec.type === 'image') add(spec, imageDraft(spec));
+    else if (spec.type === 'arrow') add(spec, arrowDraft(spec, next));
     else if (spec.type === 'text') add(spec, labelDraft(spec, next));
     else if ('points' in spec) add(spec, strokeDraft(spec));
     else add(spec, shapeDraft(spec));
@@ -447,6 +622,59 @@ export function compileCanvasPlan(
     const desired = bound.get(target) ?? null;
     if (JSON.stringify(element.boundElements ?? null) !== JSON.stringify(desired))
       put({ ...element, boundElements: desired });
+  }
+
+  // Stacking and grouping touch only their own fields, so they run after the follow-up passes.
+  const visible = (key: string): CanvasElement => {
+    const element = next.get(key);
+    if (element === undefined || element.isDeleted)
+      throw new Error(`Canvas element ${key} is not on the canvas.`);
+    return element;
+  };
+  const withLabels = (keys: readonly string[]): string[] => [
+    ...new Set([
+      ...keys,
+      ...[...next.values()].flatMap((element) =>
+        element.type === 'text' &&
+        !element.isDeleted &&
+        typeof element.containerId === 'string' &&
+        keys.includes(element.containerId)
+          ? [element.id]
+          : [],
+      ),
+    ]),
+  ];
+  for (const { id: key, to } of plan.order) {
+    const element = visible(key);
+    const indexes = [...next.values()].flatMap((entry) =>
+      typeof entry.index === 'string' ? [entry.index] : [],
+    );
+    const top = indexes.reduce((max, entry) => (entry > max ? entry : max), 'a0');
+    const bottom = indexes.reduce((min, entry) => (entry < min ? entry : min), 'a0');
+    if (to === 'front' ? element.index !== top : element.index !== bottom) {
+      additions++;
+      put({
+        ...element,
+        index:
+          to === 'front'
+            ? `${top}${additions.toString(36).padStart(4, '0')}1`
+            : indexBefore(bottom),
+      });
+    }
+  }
+  for (const members of plan.group) {
+    const group = `g-${nonce(members.join(','), 1).toString(36)}`;
+    for (const key of withLabels(members)) {
+      const element = visible(key);
+      if (!groupsOf(element).includes(group))
+        put({ ...element, groupIds: [...groupsOf(element), group] });
+    }
+  }
+  for (const key of withLabels(plan.ungroup)) {
+    const element = visible(key);
+    if (groupsOf(element).length === 0 && plan.ungroup.includes(key))
+      throw new Error(`Canvas element ${key} is not in a group.`);
+    put({ ...element, groupIds: groupsOf(element).slice(0, -1) });
   }
 
   return [...changed].flatMap((key) => {

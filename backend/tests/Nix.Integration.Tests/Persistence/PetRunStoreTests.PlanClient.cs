@@ -804,8 +804,8 @@ public sealed partial class PetRunStoreTests
 
         private static HttpResponseMessage AdapterJson(object value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
         internal static readonly string[] ClientCapabilityNames = ["list_items", "search", "read_item", "read_note", "search_note", "remember",
-            "read_structure", "read_view", "create_note", "append_note", "replace_section", "replace_passage", "rename_item", "move_item", "set_properties",
-            "trash_item", "restore_item", "create_structured", "add_view", "update_view", "create_entries", "edit_fields", "add_fields", "edit_form", "set_recurrence",
+            "read_structure", "read_view", "look", "create_note", "append_note", "replace_section", "replace_passage", "rename_item", "move_item", "set_properties",
+            "trash_item", "restore_item", "create_structured", "add_view", "update_view", "remove_view", "create_entries", "edit_fields", "add_fields", "edit_form", "set_recurrence",
             "list_templates", "read_template", "apply_template", "build_blueprint", "save_as_template", "read_calendar", "complete_task", "find_action", "run_action", "web_search", "web_read"];
     }
 }

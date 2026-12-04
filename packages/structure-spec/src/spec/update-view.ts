@@ -58,6 +58,7 @@ export const updateViewSpecSchema = z
         doneProperty: reference.optional(),
         rowBy: reference.optional(),
         program: programSchema.optional(),
+        position: z.number().int().min(0).optional(),
       })
       .strict()
       .refine((patch) => Object.values(patch).some((value) => value !== undefined), {
@@ -66,5 +67,9 @@ export const updateViewSpecSchema = z
   })
   .strict();
 
+/** Removes one view; the others, their order and the default stay as they are. */
+export const removeViewSpecSchema = z.object({ viewId: key }).strict();
+
+export type RemoveViewSpec = z.infer<typeof removeViewSpecSchema>;
 export type UpdateViewSpec = z.infer<typeof updateViewSpecSchema>;
 export type UpdateViewPatch = UpdateViewSpec['patch'];

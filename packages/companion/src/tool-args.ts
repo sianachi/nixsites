@@ -82,6 +82,7 @@ export const workspaceToolSchema = z
         'edit_fields',
         'edit_form',
         'update_view',
+        'remove_view',
         'set_recurrence',
       ].includes(args.operation)
     ) {

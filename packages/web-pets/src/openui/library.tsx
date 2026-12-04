@@ -38,6 +38,7 @@ import { isContainer } from './designer-model';
 import { NIX_FUNCTIONS } from './functions';
 import { Claim, DecisionTable, LiveTracker } from './knowledge';
 import { OpenUiScope } from './scope';
+import * as content from './content';
 
 export { OpenUiScope } from './scope';
 
@@ -126,6 +127,36 @@ const renderers: { [N in ContractName]: ComponentRenderer<ContractProps<N>> } = 
       </div>
     </Card>
   ),
+  Section: ({ props, renderNode }) => (
+    <content.Section background={props.background}>
+      {props.children.map((child, index) => (
+        <div key={index} className="min-w-0">
+          {renderNode(child)}
+        </div>
+      ))}
+    </content.Section>
+  ),
+  Columns: ({ props, renderNode }) => (
+    <content.Columns split={props.split} gap={props.gap}>
+      {props.children.map((child, index) => (
+        <div key={index} className="min-w-0">
+          {renderNode(child)}
+        </div>
+      ))}
+    </content.Columns>
+  ),
+  Spacer: ({ props }) => <content.Spacer {...props} />,
+  Divider: ({ props }) => <content.Divider {...props} />,
+  Heading: ({ props }) => <content.Heading {...props} />,
+  RichText: ({ props }) => <content.RichText {...props} />,
+  Image: ({ props }) => <content.Image {...props} />,
+  Video: ({ props }) => <content.Video {...props} />,
+  Icon: ({ props }) => <content.Icon {...props} />,
+  Quote: ({ props }) => <content.Quote {...props} />,
+  Badge: ({ props }) => <content.Badge {...props} />,
+  Link: ({ props }) => <content.Link {...props} />,
+  Tabs: ({ props, renderNode }) => <content.Tabs {...props} renderNode={renderNode} />,
+  Accordion: ({ props, renderNode }) => <content.Accordion {...props} renderNode={renderNode} />,
   Text: ({ props }) => {
     const variant = props.variant ?? 'body';
     return variant === 'display' ? (
@@ -479,6 +510,20 @@ export const nixLibrary = createLibrary({
     bind('Row', CONTRACTS.Row, renderers.Row),
     bind('Grid', CONTRACTS.Grid, renderers.Grid),
     bind('Card', CONTRACTS.Card, renderers.Card),
+    bind('Section', CONTRACTS.Section, renderers.Section),
+    bind('Columns', CONTRACTS.Columns, renderers.Columns),
+    bind('Spacer', CONTRACTS.Spacer, renderers.Spacer),
+    bind('Divider', CONTRACTS.Divider, renderers.Divider),
+    bind('Heading', CONTRACTS.Heading, renderers.Heading),
+    bind('RichText', CONTRACTS.RichText, renderers.RichText),
+    bind('Image', CONTRACTS.Image, renderers.Image),
+    bind('Video', CONTRACTS.Video, renderers.Video),
+    bind('Icon', CONTRACTS.Icon, renderers.Icon),
+    bind('Quote', CONTRACTS.Quote, renderers.Quote),
+    bind('Badge', CONTRACTS.Badge, renderers.Badge),
+    bind('Link', CONTRACTS.Link, renderers.Link),
+    bind('Tabs', CONTRACTS.Tabs, renderers.Tabs),
+    bind('Accordion', CONTRACTS.Accordion, renderers.Accordion),
     bind('Text', CONTRACTS.Text, renderers.Text),
     bind('Stat', CONTRACTS.Stat, renderers.Stat),
     bind('Button', CONTRACTS.Button, renderers.Button),

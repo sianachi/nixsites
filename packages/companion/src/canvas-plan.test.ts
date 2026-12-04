@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { compileCanvasPlan, invertCanvasChanges } from './canvas-plan.js';
+import {
+  compileCanvasPlan,
+  invertCanvasChanges,
+  type CanvasChange,
+  type CanvasElement,
+} from './canvas-plan.js';
 
 const itemId = '0b2e6724-a955-4027-908d-37e283040101';
 const start = { id: 'start', type: 'rectangle', x: 0, y: 0, width: 180, height: 80 };
@@ -127,5 +132,150 @@ describe('native canvas plans', () => {
         20,
       ),
     ).toThrow('locked in the drawing');
+  });
+
+  describe('editing existing elements', () => {
+    const fileItemId = '0b2e6724-a955-4027-908d-37e283040102';
+    const base = compileCanvasPlan([], { elements: [start, finish, label, arrow] }, 10).map(
+      ({ after }) => after,
+    );
+    const merge = (scene: CanvasElement[], changes: CanvasChange[]) => {
+      const byId = new Map(scene.map((element) => [element.id, element]));
+      for (const { after } of changes) byId.set(after.id, after);
+      return [...byId.values()];
+    };
+    // Version, nonce and timestamp always differ after an undo; everything else must be restored.
+    const plain = (scene: CanvasElement[]) =>
+      scene
+        .map((element) => ({ ...element, version: 0, versionNonce: 0, updated: 0 }))
+        .sort((a, b) => a.id.localeCompare(b.id));
+    const roundTrip = (plan: unknown, scene = base) => {
+      const changes = compileCanvasPlan(scene, plan, 20);
+      const after = merge(scene, changes);
+      const undone = merge(after, invertCanvasChanges(after, changes, 30));
+      // Elements the plan created end up deleted; those that existed return to how they were.
+      expect(plain(undone.filter((element) => scene.some(({ id }) => id === element.id)))).toEqual(
+        plain(scene),
+      );
+      return { changes, after };
+    };
+
+    it('moves, resizes, restyles and retexts, re-anchoring connectors and labels', () => {
+      const { after } = roundTrip({
+        update: [
+          { id: 'start', x: 30, width: 200, style: { strokeColor: '#ff0000' } },
+          { id: 'finish', y: 100 },
+        ],
+      });
+      const get = (key: string) => after.find((element) => element.id === key);
+      expect(get('start')).toMatchObject({ x: 30, width: 200, strokeColor: '#ff0000' });
+      expect(get('start-label')).toMatchObject({ x: 130 - Number(get('start-label')?.width) / 2 });
+      expect(get('connection')?.x).toBeGreaterThan(218);
+      expect(get('connection')?.points).not.toEqual([
+        [0, 0],
+        [84, 0],
+      ]);
+      const retext = roundTrip({ update: [{ id: 'start-label', text: 'Begin', fontSize: 28 }] });
+      expect(retext.after.find((element) => element.id === 'start-label')).toMatchObject({
+        text: 'Begin',
+        fontSize: 28,
+      });
+      expect(() => compileCanvasPlan(base, { update: [{ id: 'start-label', x: 5 }] }, 20)).toThrow(
+        'follows its container',
+      );
+      expect(() => compileCanvasPlan(base, { update: [{ id: 'connection', x: 5 }] }, 20)).toThrow(
+        'follows its boxes',
+      );
+    });
+
+    it('re-points a stroke and moves it by its origin', () => {
+      const withStroke = [
+        ...base,
+        ...compileCanvasPlan(
+          base,
+          {
+            elements: [
+              {
+                id: 'ink',
+                type: 'line',
+                points: [
+                  [0, 200],
+                  [50, 250],
+                ],
+              },
+            ],
+          },
+          12,
+        ).map(({ after }) => after),
+      ];
+      const { after } = roundTrip(
+        {
+          update: [
+            {
+              id: 'ink',
+              points: [
+                [10, 10],
+                [20, 90],
+                [60, 40],
+              ],
+            },
+          ],
+        },
+        withStroke,
+      );
+      expect(after.find((element) => element.id === 'ink')).toMatchObject({
+        x: 10,
+        y: 10,
+        width: 50,
+        height: 80,
+      });
+      roundTrip({ update: [{ id: 'ink', x: 5, y: 6 }] }, withStroke);
+    });
+
+    it('erases a region, clears the canvas, and detaches connectors like remove', () => {
+      const { after } = roundTrip({ eraseRegion: { x: -10, y: -10, width: 200, height: 100 } });
+      const deleted = after.filter((element) => element.isDeleted).map((element) => element.id);
+      expect(deleted.sort()).toEqual(['start', 'start-label']);
+      expect(after.find((element) => element.id === 'connection')?.startBinding).toBeNull();
+      const cleared = roundTrip({ clear: true });
+      expect(cleared.after.every((element) => element.isDeleted)).toBe(true);
+      expect(() => compileCanvasPlan([], { clear: true }, 20)).toThrow('no changes');
+    });
+
+    it('changes stacking order', () => {
+      const front = roundTrip({ order: [{ id: 'start', to: 'front' }] });
+      const index = (scene: CanvasElement[], key: string) =>
+        String(scene.find((element) => element.id === key)?.index);
+      expect(index(front.after, 'start') > index(front.after, 'connection')).toBe(true);
+      expect(index(front.after, 'start') > index(front.after, 'finish')).toBe(true);
+      const back = roundTrip({ order: [{ id: 'finish', to: 'back' }] });
+      expect(index(back.after, 'finish') < index(back.after, 'start')).toBe(true);
+      expect(index(back.after, 'finish') < index(back.after, 'connection')).toBe(true);
+    });
+
+    it('groups with a box label, then ungroups', () => {
+      const grouped = roundTrip({ group: [['start', 'finish']] });
+      const group = grouped.after.find((element) => element.id === 'start')?.groupIds;
+      expect(group).toHaveLength(1);
+      expect(grouped.after.find((element) => element.id === 'start-label')?.groupIds).toEqual(
+        group,
+      );
+      const loose = roundTrip({ ungroup: ['start'] }, grouped.after);
+      expect(loose.after.find((element) => element.id === 'start')?.groupIds).toEqual([]);
+      expect(loose.after.find((element) => element.id === 'finish')?.groupIds).toEqual(group);
+      expect(() => compileCanvasPlan(base, { ungroup: ['start'] }, 20)).toThrow('not in a group');
+    });
+
+    it('places a workspace file as an image the editor can load', () => {
+      const { after } = roundTrip({
+        elements: [{ id: 'pic', type: 'image', fileItemId, x: 0, y: 200, width: 120, height: 80 }],
+      });
+      expect(after.find((element) => element.id === 'pic')).toMatchObject({
+        type: 'image',
+        fileId: fileItemId,
+        status: 'saved',
+        customData: { nix: { kind: 'file', itemId: fileItemId } },
+      });
+    });
   });
 });

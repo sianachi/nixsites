@@ -9,6 +9,12 @@ follows semantic versioning (`0.x` pre-1.0).
 
 - Choose a provider model for a saved chat note or for each addressed companion in a message chat. Choices stay with the chat on this device, and a discussion uses the chosen models throughout.
 - Review companion failure diagnostics before copying them. The report contains failure codes and request or item identifiers so the server logs can be matched to the failure.
+- The companion pet can edit a drawing in place: move, resize, restyle or retext existing shapes, erase a region or clear the canvas, change stacking order, group and ungroup, and place an image from a workspace file. Connectors and labels follow the shapes they belong to, and each change can be undone.
+- The companion pet can look at a canvas with `nix_look`, which returns a picture of it drawn on the server, so it can read a hand drawing and tidy a sketch into boxes and arrows. The picture leaves out placed images, items the canvas links to, and anything locked or withheld from pets. Pictures of views are not available yet; the pet reads their structure instead.
+- The companion pet can remove a single view from an item (`nix_remove_view`, which refuses the last view), move a view to another place in the order, and invent a custom view when no built-in kind fits. A custom view is checked when written: a program that does not parse, or that reads a field the item does not have, is refused with the reason.
+- Generated UI and custom views gain Section, Columns, Spacer, Divider, Heading, RichText, Image, Video, Icon, Quote, Badge, Link, Tabs and Accordion. Image and Video show workspace files only; Link takes an item or an https address.
+- The companion pet can clean up a workspace or one item: it reports duplicates, empty and untitled items, stale and misfiled items and inconsistent names, then, only after you say yes, trashes duplicates and empties and moves old items into an Archive item. Nothing is deleted permanently.
+- MCP tools `add_view`, `update_view` (including reordering), `remove_view`, `read_canvas` and `edit_canvas` (with undo).
 
 - Import now takes HTML, RTF, OpenDocument Text (.odt), EPUB, CSV, TSV, JSON, Jupyter notebooks (.ipynb) and OPML, from the web Import dialog, `nixctl import` and the MCP `import_document` tool. Each becomes an editable note with the original file kept beside it; an EPUB becomes one note per chapter under a note named after the book. Plain-text files such as Org, reStructuredText, LaTeX, AsciiDoc, YAML and subtitles come in as text. Nothing is ever fetched from the network, scripts and embedded frames are dropped, and size, nesting and image limits apply. Legacy `.doc`, `.pages` and `.wps` files are refused with a hint to save as DOCX, ODT or RTF. Books protected by DRM are refused.
 - PDF and Word exports have a Page setup: 17 named page sizes (A3 to A6, B4, B5, Letter, Legal, Tabloid, Executive, Statement and the book trims 5x8, 5.25x8, 5.5x8.5, 6x9, 7x10, 8.5x11) or a custom width and height, portrait or landscape, narrow, normal, wide or custom margins, a sans, serif or monospace font, font size and line height, and switches for the title, the Properties section and page numbers. PDF also has a table of contents with real page numbers and a wider inner margin for binding. The same options are flags on `nixctl export` and `nixctl note export` and inputs of the MCP export tool.
@@ -179,6 +185,11 @@ follows semantic versioning (`0.x` pre-1.0).
   `thinkHarder`.
 
 ### Changed
+
+- `nixctl mcp` lists 14 core tools instead of about 140. The rest are found with `find_nix_action` and run with `run_nix_action` (`tool` and `arguments`); every tool is still callable by its old name.
+- The companion pet's standing instructions are about half the size. Rules for planning, routines and reminders, records, designing systems, web reading and one-off looks load only when the conversation is about them.
+- The pet tool catalog lists `remove_view` and `look`, and Core checks the catalog by name, so upgrade Core and the companion together.
+- The install guide recommends 4 GB of memory for heavy AI use.
 
 - The homepage of an install that shows one is redesigned: one project recorded in three views (brief, board, calendar) on a desktop and a phone, with stills for anyone who asks for less motion, every other view behind a list, and sections on import, export and publishing. A phone shows the phone recording alone. It starts in the device's light or dark appearance and has a switch for the other. The video tour, the apps section and the AI agents section are gone from it.
 - Working with a companion is one conversation. Where reviewed plans are on, every message is chat: the switch between chat and job is gone, and so is the "Context for the next plan" control. When a reply needs to change something, the companion's own changes become the plan you review in the conversation. Starting a plan straight from a message's wording no longer happens.

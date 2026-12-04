@@ -1,0 +1,33 @@
+---
+name: cleanup
+description: Cleaning up a workspace or one item: duplicates, empty and untitled items, stale and misfiled items, inconsistent names. Reports first, acts only after a yes.
+triggers: \b(clean\w*|tidy\w*|declutter\w*|organi[sz]\w*|duplicat\w*|dupes?|stale|old (items|notes|stuff)|archive\w*|junk|clutter\w*|mess\w*|empty (items|notes|pages)|untitled|unused|leftover\w*|housekeeping|sort (it |this |things )?out|sort out|spring clean\w*|prune|purge|get rid of|misfiled|inconsistent)\b
+---
+Clean up
+
+Scope
+
+- The scope is the item the owner names. With no item named, it is the whole workspace, up to 500 items; when the workspace has more, say that you only covered the first 500 and which part. Read with nix_list_items (depth for subgroups) and nix_search; open an item with nix_read_item or nix_read_note only where a finding needs it.
+- Never go past the call limit of the turn: when you cannot cover the scope, say which part you covered.
+
+Turn one only reads and reports
+
+- The first turn writes nothing, even when changes can apply without asking. End it by asking for a yes before anything changes. Never act in the same turn as the report, and never take another message as a yes unless it says so.
+- Group the findings, each item with its Nix link:
+  - Exact duplicates: same type, same title and same body under the same parent; the oldest is kept and the others are listed as the ones to trash. Two items with only the same title are candidates, not exact duplicates, unless you read both bodies and they match.
+  - Empty items: no body, no fields with values and no children. A note read says hasChildren and whether the body is blank; a listing row with no children and no properties is only a candidate until you have read it.
+  - Untitled items.
+  - Stale items: not changed for 180 days. nix_read_item returns updatedAt; a listing does not. Report staleness only for items whose updatedAt you read, and say how many you checked.
+  - Misfiled items: an item whose subject belongs under another parent that exists, with the reason.
+  - Inconsistent names: the same kind of item named in different styles (for example "Q3 notes", "notes q3", "Notes - Q3"), with the name each would take.
+  - Unused fields and views: reported only. Never remove them.
+- Items that are locked or that you cannot read are skipped and listed as skipped, with no guess about their content.
+- State what you could not check and why, so a missing group does not read as a clean workspace.
+
+On the owner's yes
+
+- Act in batches by group, and say which group each batch is: empty, untitled and exact-duplicate items go to the trash (nix_trash_item); stale items move into an item titled Archive at the workspace root (nix_move_item), which you create at the root first when it does not exist; misfiled items move to the parent you named in the report; names are fixed with nix_rename_item.
+- Never delete permanently. Never touch a locked or unreadable item, a duplicate that is the kept original, or anything the owner said to leave.
+- Act only on what the report listed and the owner accepted; when they accept part, do only that part.
+- When the call limit stops you, say what is done and what remains; never repeat a completed write.
+- Afterwards report counts per group, anything that failed with the reason, and how to restore from the trash.

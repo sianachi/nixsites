@@ -371,6 +371,15 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
     },
     required: ['itemId', 'query'],
   }),
+  look: () => ({
+    description:
+      'Get a picture of a canvas. For a view it returns a text note that pictures of views are not available, so read it with nix_read_structure and nix_read_view. Elements that link to other items are left out. Look once after changing a canvas, or when the owner asks. Read-only.',
+    properties: {
+      itemId: stringProperty(ITEM_ID_DESCRIPTION),
+      viewId: stringProperty('Optional saved view id; a view look returns a text note for now.'),
+    },
+    required: ['itemId'],
+  }),
   create_note: () => ({
     description:
       'Create a new note with title and markdown, under parentId (omit for the workspace root). Shown for approval before it runs.',
@@ -466,13 +475,22 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   update_view: () => ({
     description:
-      'Refine one existing view using exact field keys from nix_read_structure. Only patch named settings; unmentioned settings, fields, kind, default and companions stay intact. Shows before and after and always asks for approval. Use nix_edit_form for form pages; read structure and results back after success. On a custom view, patch.program replaces its whole program.' +
+      "Refine one existing view using exact field keys from nix_read_structure. Only patch named settings; unmentioned settings, fields, kind, default and companions stay intact. Shows before and after and always asks for approval. Use nix_edit_form for form pages; read structure and results back after success. On a custom view, patch.program replaces its whole program. patch.position (0-based) moves the view to that place in the item's view order." +
       FORM_MODE_DESCRIPTION,
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),
       spec: jsonSchemaOf(updateViewSpecSchema),
     },
     required: ['itemId', 'spec'],
+  }),
+  remove_view: () => ({
+    description:
+      'Remove one view from an item; its other views, their order and all items stay. Refused when it is the only view. Shows the view and always asks for approval. Read nix_read_structure for the exact viewId.',
+    properties: {
+      itemId: stringProperty(ITEM_ID_DESCRIPTION),
+      viewId: stringProperty('The exact id of the view to remove, from nix_read_structure.'),
+    },
+    required: ['itemId', 'viewId'],
   }),
   create_entries: () => ({
     description: 'Create up to 25 child entries under parentId in one call.',

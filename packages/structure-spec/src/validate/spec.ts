@@ -28,12 +28,13 @@ import {
   type ValidationContext,
   type ValidationReport,
 } from './report.js';
-import { validateUpdateView } from './update-view.js';
+import { validateRemoveView, validateUpdateView } from './update-view.js';
 
 export type SpecOperation =
   | 'create_structured'
   | 'add_view'
   | 'update_view'
+  | 'remove_view'
   | 'create_entries'
   | 'apply_template'
   | 'add_fields'
@@ -361,6 +362,13 @@ function validateAddView(raw: unknown, context: ValidationContext): ValidationRe
   const addedKeys = new Set(declared.map((property) => property.key));
   const views = compileViews(spec.views, effective, addedKeys, problems);
   pushViewProblems(views, effective, problems);
+  spec.views.forEach((view, index) => {
+    if (view.kind === 'custom' && view.program !== undefined)
+      problems.push(
+        ...(context.checkProgram?.(view.program, effective, `views[${String(index)}].program`) ??
+          []),
+      );
+  });
 
   return report(problems, { ...stats, fields: (spec.fields ?? []).length, views: views.length });
 }
@@ -533,6 +541,8 @@ export function validateSpec(
       return validateAddView(spec, context);
     case 'update_view':
       return validateUpdateView(spec, context);
+    case 'remove_view':
+      return validateRemoveView(spec, context);
     case 'create_entries':
       return validateCreateEntries(spec, context);
     case 'apply_template':

@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "title": "View control fixture",
+  "summary": "A shelf with three views and a log with only one.",
+  "root": {
+    "id": "viewctl-home",
+    "title": "View control eval home",
+    "children": [
+      {
+        "id": "shelf",
+        "title": "Reading shelf",
+        "fields": [
+          {
+            "label": "Rating",
+            "type": "number"
+          },
+          {
+            "label": "Author",
+            "type": "text"
+          }
+        ],
+        "views": [
+          {
+            "kind": "list",
+            "name": "Top rated",
+            "columns": ["rating"],
+            "sortBy": "rating",
+            "sortDescending": true,
+            "default": true
+          },
+          {
+            "kind": "outline",
+            "name": "Shelf outline"
+          },
+          {
+            "kind": "list",
+            "name": "By title",
+            "columns": ["author"],
+            "sortBy": "author"
+          }
+        ],
+        "children": [
+          {
+            "id": "shelf-dune",
+            "title": "Dune",
+            "values": {
+              "rating": 5,
+              "author": "Frank Herbert"
+            },
+            "sample": true
+          },
+          {
+            "id": "shelf-emma",
+            "title": "Emma",
+            "values": {
+              "rating": 3,
+              "author": "Jane Austen"
+            },
+            "sample": true
+          },
+          {
+            "id": "shelf-ulysses",
+            "title": "Ulysses",
+            "values": {
+              "rating": 4,
+              "author": "James Joyce"
+            },
+            "sample": true
+          }
+        ]
+      },
+      {
+        "id": "quotes",
+        "title": "Quote log",
+        "fields": [
+          {
+            "label": "Source",
+            "type": "text"
+          }
+        ],
+        "views": [
+          {
+            "kind": "list",
+            "name": "Quotes",
+            "columns": ["source"],
+            "default": true
+          }
+        ],
+        "children": [
+          {
+            "id": "quote-1",
+            "title": "Stay hungry",
+            "values": {
+              "source": "A speech"
+            },
+            "sample": true
+          },
+          {
+            "id": "quote-2",
+            "title": "Less is more",
+            "values": {
+              "source": "A poem"
+            },
+            "sample": true
+          }
+        ]
+      }
+    ]
+  }
+}

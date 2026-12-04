@@ -387,6 +387,7 @@ export async function loadPreviewContext(
       'edit_fields',
       'edit_form',
       'update_view',
+      'remove_view',
       'set_recurrence',
     ].includes(args.operation)
   ) {
@@ -460,7 +461,8 @@ export async function loadPreviewContext(
       existingViews,
     ),
     problems:
-      args.operation === 'update_view' && !containerViews.version
+      (args.operation === 'update_view' || args.operation === 'remove_view') &&
+      !containerViews.version
         ? [
             {
               path: 'itemId',

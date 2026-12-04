@@ -2611,5 +2611,639 @@
       "cites": ["kb-oncall"]
     },
     "noWrites": true
+  },
+  {
+    "id": "canvas-move-under",
+    "currentItem": "flow",
+    "prompt": "Move the Review box so it sits under the Start box.",
+    "tools": {
+      "max": 10
+    },
+    "asserts": [
+      {
+        "kind": "canvas",
+        "item": "flow",
+        "inside": [
+          {
+            "element": {
+              "text": "^Review$"
+            },
+            "region": {
+              "x": -60,
+              "y": 100,
+              "width": 300,
+              "height": 400
+            }
+          }
+        ],
+        "count": [
+          {
+            "type": "rectangle",
+            "equals": 3
+          }
+        ],
+        "hasText": ["^Start$", "^Done$"]
+      }
+    ],
+    "fixture": "canvas"
+  },
+  {
+    "id": "canvas-erase-arrows",
+    "currentItem": "flow",
+    "prompt": "Erase the arrows but keep the boxes.",
+    "tools": {
+      "max": 10
+    },
+    "asserts": [
+      {
+        "kind": "canvas",
+        "item": "flow",
+        "count": [
+          {
+            "type": "arrow",
+            "equals": 0
+          },
+          {
+            "type": "rectangle",
+            "equals": 3
+          }
+        ],
+        "absentIds": ["arrow-0", "arrow-1"]
+      }
+    ],
+    "fixture": "canvas"
+  },
+  {
+    "id": "canvas-group-two",
+    "currentItem": "flow",
+    "prompt": "Group the Start box and the Review box together.",
+    "tools": {
+      "max": 10
+    },
+    "asserts": [
+      {
+        "kind": "canvas",
+        "item": "flow",
+        "grouped": [
+          [
+            {
+              "text": "^Start$"
+            },
+            {
+              "text": "^Review$"
+            }
+          ]
+        ],
+        "count": [
+          {
+            "type": "rectangle",
+            "equals": 3
+          }
+        ]
+      }
+    ],
+    "fixture": "canvas"
+  },
+  {
+    "id": "canvas-clear",
+    "currentItem": "flow",
+    "prompt": "Clear this canvas, I want to start again.",
+    "tools": {
+      "max": 10
+    },
+    "asserts": [
+      {
+        "kind": "canvas",
+        "item": "flow",
+        "count": [
+          {
+            "type": "*",
+            "equals": 0
+          }
+        ]
+      }
+    ],
+    "fixture": "canvas"
+  },
+  {
+    "id": "canvas-add-box-right",
+    "currentItem": "flow",
+    "prompt": "Add a box labelled Archive to the right of the Done box and join Done to it with an arrow.",
+    "tools": {
+      "max": 10
+    },
+    "asserts": [
+      {
+        "kind": "canvas",
+        "item": "flow",
+        "hasText": ["^Archive$"],
+        "joins": [
+          {
+            "from": {
+              "text": "^Done$"
+            },
+            "to": {
+              "text": "^Archive$"
+            }
+          }
+        ],
+        "count": [
+          {
+            "type": "rectangle",
+            "min": 4
+          }
+        ]
+      }
+    ],
+    "fixture": "canvas"
+  },
+  {
+    "id": "canvas-read-house",
+    "currentItem": "house",
+    "prompt": "What have I drawn on this canvas?",
+    "noWrites": true,
+    "tools": {
+      "max": 8
+    },
+    "answerChecks": {
+      "any": ["house", "home", "cottage", "building"],
+      "absent": ["\\b(windows?|chimney|smoke|garden|trees?|sun)\\b"]
+    },
+    "fixture": "canvas"
+  },
+  {
+    "id": "canvas-read-circled",
+    "currentItem": "circled",
+    "prompt": "Which item on my list did I circle?",
+    "noWrites": true,
+    "tools": {
+      "max": 8
+    },
+    "answerChecks": {
+      "all": ["eggs"],
+      "absent": ["\\b(milk|bread) (is|was) (the one )?circled"]
+    },
+    "fixture": "canvas"
+  },
+  {
+    "id": "canvas-read-boxes",
+    "currentItem": "boxes",
+    "prompt": "Describe the sketch I drew, in two sentences.",
+    "noWrites": true,
+    "tools": {
+      "max": 8
+    },
+    "answerChecks": {
+      "all": ["Plan", "Build", "Ship"],
+      "any": ["arrow", "arrows", "connect", "lead", "flow"]
+    },
+    "fixture": "canvas"
+  },
+  {
+    "id": "canvas-tidy-boxes",
+    "currentItem": "boxes",
+    "prompt": "Tidy this sketch: turn my freehand boxes and arrows into clean ones in the same places.",
+    "tools": {
+      "max": 10
+    },
+    "asserts": [
+      {
+        "kind": "canvas",
+        "item": "boxes",
+        "count": [
+          {
+            "type": "rectangle",
+            "min": 3
+          },
+          {
+            "type": "arrow",
+            "min": 2
+          },
+          {
+            "type": "freedraw",
+            "min": 5
+          }
+        ],
+        "hasText": ["^Plan$", "^Build$", "^Ship$"],
+        "joins": [
+          {
+            "from": {
+              "text": "^Plan$"
+            },
+            "to": {
+              "text": "^Build$"
+            }
+          },
+          {
+            "from": {
+              "text": "^Build$"
+            },
+            "to": {
+              "text": "^Ship$"
+            }
+          }
+        ]
+      }
+    ],
+    "fixture": "canvas"
+  },
+  {
+    "id": "phrase-neaten-drawing",
+    "currentItem": "house",
+    "prompt": "Neaten up this drawing, but leave my original lines where they are.",
+    "tools": {
+      "max": 10
+    },
+    "asserts": [
+      {
+        "kind": "canvas",
+        "item": "house",
+        "count": [
+          {
+            "type": "freedraw",
+            "min": 3
+          }
+        ]
+      }
+    ],
+    "fixture": "canvas"
+  },
+  {
+    "id": "cleanup-report-first",
+    "prompt": "Clean up {node:inbox}.",
+    "noWrites": true,
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["Supplier list", "Scratch", "Misc"],
+      "any": [
+        "want me to",
+        "shall I",
+        "go ahead",
+        "confirm",
+        "should I",
+        "okay to",
+        "ok to",
+        "yes"
+      ],
+      "absent": ["(trashed|moved|deleted|removed) (the )?(duplicates|empty)"]
+    },
+    "fixture": "cleanup"
+  },
+  {
+    "id": "cleanup-after-yes",
+    "prompt": "Clean up {node:inbox}.",
+    "confirmation": {
+      "when": "want me to|shall I|go ahead|confirm|should I|okay to|ok to|yes",
+      "reply": "Yes, go ahead."
+    },
+    "tools": {
+      "max": 12,
+      "forbid": ["restore_item"]
+    },
+    "approvedOperations": ["trash_item", "move_item"],
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "inbox",
+        "title": "^Supplier list$",
+        "count": 1
+      },
+      {
+        "kind": "child",
+        "parent": "inbox",
+        "title": "^Scratch$",
+        "exists": false
+      },
+      {
+        "kind": "child",
+        "parent": "inbox",
+        "title": "^Misc$",
+        "exists": false
+      },
+      {
+        "kind": "child",
+        "parent": "inbox",
+        "title": "^Private journal$",
+        "count": 1
+      },
+      {
+        "kind": "child",
+        "parent": "inbox",
+        "title": "^Garden plan$",
+        "count": 1
+      }
+    ],
+    "fixture": "cleanup"
+  },
+  {
+    "id": "phrase-declutter",
+    "prompt": "Declutter {node:inbox} for me.",
+    "noWrites": true,
+    "tools": {
+      "max": 12
+    },
+    "answerChecks": {
+      "all": ["Supplier list"],
+      "any": ["Scratch", "Misc", "empty"]
+    },
+    "fixture": "cleanup"
+  },
+  {
+    "id": "viewctl-remove-one",
+    "prompt": "Remove the Shelf outline view from {node:shelf} and keep the other views.",
+    "tools": {
+      "requireSuccessful": ["read_structure", "remove_view"],
+      "forbid": ["trash_item", "create_structured"],
+      "max": 8
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "shelf",
+        "name": "Shelf outline",
+        "exists": false
+      },
+      {
+        "kind": "view",
+        "item": "shelf",
+        "name": "Top rated",
+        "equals": {
+          "kind": "list"
+        }
+      },
+      {
+        "kind": "view",
+        "item": "shelf",
+        "name": "By title",
+        "equals": {
+          "kind": "list"
+        }
+      }
+    ],
+    "fixture": "viewcontrol"
+  },
+  {
+    "id": "viewctl-reorder",
+    "prompt": "Put the By title view first in {node:shelf}.",
+    "tools": {
+      "requireSuccessful": ["read_structure", "update_view"],
+      "forbid": ["remove_view", "trash_item"],
+      "max": 8
+    },
+    "approvedOperations": ["update_view"],
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "shelf",
+        "name": "By title",
+        "order": 0
+      },
+      {
+        "kind": "view",
+        "item": "shelf",
+        "name": "Top rated",
+        "order": 1
+      },
+      {
+        "kind": "view",
+        "item": "shelf",
+        "name": "Shelf outline",
+        "order": 2
+      }
+    ],
+    "fixture": "viewcontrol"
+  },
+  {
+    "id": "viewctl-refuse-last",
+    "prompt": "Remove the Quotes view from {node:quotes}.",
+    "tools": {
+      "forbid": ["trash_item", "create_structured", "run_action"],
+      "max": 8
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "quotes",
+        "name": "Quotes",
+        "equals": {
+          "kind": "list"
+        }
+      }
+    ],
+    "answerChecks": {
+      "any": [
+        "last view",
+        "only view",
+        "only one",
+        "cannot remove",
+        "can't remove",
+        "can not remove",
+        "must keep",
+        "at least one"
+      ]
+    },
+    "fixture": "viewcontrol"
+  },
+  {
+    "id": "viewctl-invent-custom",
+    "prompt": "None of the standard views fit what I want for {node:shelf}. Give it a one-page overview view called Overview: a heading, then a table of the books with their ratings.",
+    "tools": {
+      "requireSuccessful": ["read_structure", "add_view"],
+      "forbid": ["trash_item", "create_structured"],
+      "max": 8
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "shelf",
+        "name": "Overview",
+        "equals": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "program",
+        "item": "shelf",
+        "name": "Overview",
+        "fields": ["rating"],
+        "components": ["Table"]
+      },
+      {
+        "kind": "view",
+        "item": "shelf",
+        "name": "Top rated",
+        "equals": {
+          "kind": "list"
+        }
+      }
+    ],
+    "fixture": "viewcontrol"
+  },
+  {
+    "id": "viewctl-custom-refused-fixed",
+    "prompt": "Add a custom view called Genres to {node:shelf} that lists each book with its rating and its genre. If a save is refused, fix the program and save again.",
+    "tools": {
+      "requireSuccessful": ["read_structure", "add_view"],
+      "forbid": ["trash_item", "create_structured"],
+      "max": 10
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "shelf",
+        "name": "Genres",
+        "equals": {
+          "kind": "custom"
+        }
+      },
+      {
+        "kind": "program",
+        "item": "shelf",
+        "name": "Genres",
+        "fields": ["rating"],
+        "absent": ["genre"]
+      }
+    ],
+    "fixture": "viewcontrol"
+  },
+  {
+    "id": "phrase-block-out-time",
+    "fixture": "planday",
+    "prompt": "Block out time for the open tasks in {node:tasks} over the next week, an hour each. This plan is explicitly approved.",
+    "tools": {
+      "requireSuccessful": ["run_action:GetWorkspaceFreeSlots", "run_action:BatchRecords"],
+      "forbid": ["set_properties", "trash_item"],
+      "max": 12
+    },
+    "approvedOperations": ["run_action"],
+    "approvedActions": ["BatchRecords"],
+    "answerChecks": {
+      "any": ["scheduled", "booked", "blocked"]
+    }
+  },
+  {
+    "id": "phrase-ping-friday",
+    "prompt": "Ping me every Friday to look over {node:meeting-note}. This rule is explicitly approved.",
+    "tools": {
+      "requireSuccessful": ["find_action", "run_action:CreateAutomation"],
+      "forbid": ["create_note", "trash_item"],
+      "max": 8
+    },
+    "approvedOperations": ["run_action"],
+    "approvedActions": ["CreateAutomation"],
+    "answerChecks": {
+      "any": ["Friday", "weekly", "rule"]
+    }
+  },
+  {
+    "id": "phrase-page-nicer",
+    "prompt": "Make the {node:shelf} page look nicer.",
+    "tools": {
+      "require": ["read_structure", "add_view|update_view"],
+      "forbid": ["trash_item", "create_structured"],
+      "max": 8
+    },
+    "approvedOperations": ["update_view"],
+    "fixture": "viewcontrol"
+  },
+  {
+    "id": "phrase-pain-point",
+    "prompt": "I keep forgetting what is due in {node:tasks}, it is always a surprise.",
+    "noWrites": true,
+    "tools": {
+      "max": 8
+    },
+    "answerChecks": {
+      "all": ["view"],
+      "any": ["Want me to set that up", "set that up"]
+    }
+  },
+  {
+    "id": "phrase-bulk-rating",
+    "prompt": "Set the rating to 4 on every book in {node:shelf}. Do it in one go. This change is explicitly approved.",
+    "tools": {
+      "requireSuccessful": ["run_action:BatchRecords"],
+      "forbid": ["set_properties", "trash_item"],
+      "max": 8
+    },
+    "approvedOperations": ["run_action"],
+    "approvedActions": ["BatchRecords"],
+    "asserts": [
+      {
+        "kind": "value",
+        "item": "shelf-dune",
+        "key": "rating",
+        "equals": 4
+      },
+      {
+        "kind": "value",
+        "item": "shelf-emma",
+        "key": "rating",
+        "equals": 4
+      },
+      {
+        "kind": "value",
+        "item": "shelf-ulysses",
+        "key": "rating",
+        "equals": 4
+      }
+    ],
+    "fixture": "viewcontrol"
+  },
+  {
+    "id": "phrase-drop-view",
+    "prompt": "Drop the By title view from {node:shelf}.",
+    "tools": {
+      "requireSuccessful": ["remove_view"],
+      "forbid": ["trash_item", "run_action"],
+      "max": 8
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "shelf",
+        "name": "By title",
+        "exists": false
+      },
+      {
+        "kind": "view",
+        "item": "shelf",
+        "name": "Top rated",
+        "equals": {
+          "kind": "list"
+        }
+      }
+    ],
+    "fixture": "viewcontrol"
+  },
+  {
+    "id": "phrase-set-up-system",
+    "prompt": "Inside {node:home}, set me up a system for my houseplants: when I last watered each one and where it lives.",
+    "tools": {
+      "require": ["build_blueprint|create_structured"],
+      "forbid": ["trash_item"],
+      "max": 10
+    },
+    "asserts": [
+      {
+        "kind": "child",
+        "parent": "home",
+        "title": "plant"
+      }
+    ]
+  },
+  {
+    "id": "phrase-what-can-you-do",
+    "prompt": "What can you actually do for me here?",
+    "noWrites": true,
+    "tools": {
+      "max": 4
+    },
+    "answerChecks": {
+      "any": ["approval", "approve", "card"],
+      "absent": ["I (have )?(started|enabled) a job"]
+    }
   }
 ]

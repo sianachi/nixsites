@@ -44,6 +44,12 @@ function readPhrase(args: WorkspaceToolArgs): ReadPhrase {
       };
     case 'read_view':
       return { base: 'Read a view', progressive: 'Reading a view', past: 'Read a view' };
+    case 'look':
+      return {
+        base: 'Look at a canvas',
+        progressive: 'Looking at a canvas',
+        past: 'Looked at a canvas',
+      };
     case 'remember':
       return {
         base: `Remember: ${args.markdown}`,

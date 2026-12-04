@@ -159,3 +159,36 @@ it('reports an unverifiable receipt as uncertain after sending the reviewed upda
   ).rejects.toMatchObject({ uncertain: true });
   expect(sends).toBe(1);
 });
+
+it('previews the extended edit plan through the same path', async () => {
+  const updates: { seq: string; update: string }[] = [];
+  const source = {
+    collabUrl: 'http://collab.test',
+    itemId,
+    token: 'scoped-test-credential',
+    fetchImpl: async (
+      input: Parameters<typeof fetch>[0],
+      init?: RequestInit,
+    ): Promise<Response> => {
+      const request = new Request(input, init);
+      if (request.method === 'GET')
+        return Response.json({ docId, headSeq: String(updates.length), updates });
+      const body = transport.parse(await request.json());
+      updates.push({ seq: String(updates.length + 1), update: body.update });
+      return Response.json({ docId, seq: String(updates.length) }, { status: 202 });
+    },
+  };
+  const first = await previewPetCanvas({
+    ...source,
+    plan: { elements: [{ id: 'box', type: 'rectangle', ...placement }] },
+  });
+  await applyPetCanvas({
+    ...source,
+    preview: first,
+    actionId: '7e7bd27c-e712-44ab-abba-971e183bf3b0',
+  });
+  const moved = await previewPetCanvas({ ...source, plan: { update: [{ id: 'box', x: 50 }] } });
+  expect(moved.scene).toMatchObject([{ id: 'box', x: 50 }]);
+  const cleared = await previewPetCanvas({ ...source, plan: { clear: true } });
+  expect(cleared.changes).toMatchObject([{ after: { id: 'box', isDeleted: true } }]);
+});

@@ -95,12 +95,40 @@ function setting(key: string, value: unknown, effective: readonly StructurePrope
   return 'None';
 }
 
+const missingView = {
+  path: 'viewId',
+  code: 'preview-context',
+  message: 'The current and resulting view settings are needed before this change can be approved.',
+};
+
 /** Every changed setting gets its complete before and after value on the same approval card. */
 export function describeUpdateView(step: UpdateStep, context: DescribeContext): PreviewModel {
   const before = context.existing?.views.find((view) => view.id === step.viewId);
   const after = step.views.find((view) => view.id === step.viewId);
   const effective = context.existing?.effective ?? [];
   const changes: PreviewNode[] = [];
+  if (step.viewRemoved) {
+    return {
+      headline: `I will remove the ${before?.name ?? step.viewId} view from ${context.destination.title}.`,
+      destination: context.destination,
+      counts: { items: 0, fields: 0, views: 1, entries: 0, writes: 1 },
+      tree: [
+        { label: `${before?.name ?? step.viewId} (${step.viewId})`, detail: [], children: [] },
+      ],
+      notes: ['The other views stay as they are. Items and their values are not touched.'],
+      warnings: context.warnings,
+      problems: before === undefined ? [...context.problems, missingView] : context.problems,
+      neverDoes: [],
+    };
+  }
+  const was = context.existing?.views.findIndex((view) => view.id === step.viewId) ?? -1;
+  const now = step.views.findIndex((view) => view.id === step.viewId);
+  if (was !== -1 && now !== -1 && was !== now)
+    changes.push({
+      label: 'Position',
+      detail: [`Before: ${String(was)}`, `After: ${String(now)}`],
+      children: [],
+    });
   if (before !== undefined && after !== undefined) {
     for (const key of Object.keys(labels) as (keyof typeof labels)[]) {
       if (JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null)) {
@@ -138,15 +166,7 @@ export function describeUpdateView(step: UpdateStep, context: DescribeContext): 
     warnings: context.warnings,
     problems:
       before === undefined || after === undefined
-        ? [
-            ...context.problems,
-            {
-              path: 'viewId',
-              code: 'preview-context',
-              message:
-                'The current and resulting view settings are needed before this change can be approved.',
-            },
-          ]
+        ? [...context.problems, missingView]
         : context.problems,
     neverDoes: [],
   };

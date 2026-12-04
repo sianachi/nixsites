@@ -700,3 +700,56 @@ describe('BeginExport by a pet', () => {
     ).rejects.toThrow('other workspace');
   });
 });
+
+describe('describeToolCall - view control', () => {
+  const view = (id: string, kind: 'list' | 'custom' = 'list') => ({
+    id,
+    name: id.toUpperCase(),
+    kind,
+    columns: [],
+    groupBy: null,
+    groupOrder: [],
+    dateProperty: null,
+    endDateProperty: null,
+    sortBy: null,
+    sortDescending: false,
+    mode: null,
+    coverProperty: null,
+    cardSize: null,
+    layout: null,
+    filters: [],
+    ...(kind === 'custom' ? { program: 'root = Stack([Text("a")])' } : {}),
+  });
+  const existing = (views: ReturnType<typeof view>[]) =>
+    context({ existing: { declared: [], effective: [], inherit: true, views, version: 'v' } });
+
+  it('remove_view says which view goes and that the others stay', () => {
+    const model = describeToolCall(
+      args({ operation: 'remove_view', itemId: 'i', specJson: '{"viewId":"b"}' }),
+      existing([view('a'), view('b')]),
+    );
+    expect(model.problems).toEqual([]);
+    expect(model.headline).toContain('remove the B view');
+    expect(model.neverDoes).not.toContain('Delete a view');
+  });
+
+  it('remove_view refuses the last view', () => {
+    const model = describeToolCall(
+      args({ operation: 'remove_view', itemId: 'i', specJson: '{"viewId":"a"}' }),
+      existing([view('a')]),
+    );
+    expect(model.problems[0]?.message).toContain('only view');
+  });
+
+  it('update_view refuses a custom program the library cannot parse', () => {
+    const model = describeToolCall(
+      args({
+        operation: 'update_view',
+        itemId: 'i',
+        specJson: JSON.stringify({ viewId: 'c', patch: { program: 'root = Stack([Gauge(1)])' } }),
+      }),
+      existing([view('c', 'custom')]),
+    );
+    expect(model.problems[0]?.message).toContain('Gauge');
+  });
+});

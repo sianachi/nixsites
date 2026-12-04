@@ -237,6 +237,12 @@ describe('validateToolArguments', () => {
     expect(validateToolArguments(flat('edit_form', { itemId: ID, specJson: '5' }))).toContain(
       'edit_form requires spec',
     );
+    expect(validateToolArguments(flat('remove_view', { itemId: ID, specJson: '{}' }))).toContain(
+      'nix_remove_view requires viewId',
+    );
+    expect(
+      validateToolArguments(flat('remove_view', { itemId: ID, specJson: '{"viewId":"list-1"}' })),
+    ).toBe('');
     expect(validateToolArguments(flat('build_blueprint', { specJson: '' }))).toContain(
       'requires blueprint',
     );
@@ -331,6 +337,7 @@ describe('toolIdentity', () => {
       'search_note',
       'read_structure',
       'read_view',
+      'look',
       'list_templates',
       'read_template',
       'read_calendar',
@@ -342,6 +349,14 @@ describe('toolIdentity', () => {
     for (const operation of WORKSPACE_OPERATIONS) {
       expect(toolIdentity(flat(operation)).readOnly, operation).toBe(reads.includes(operation));
     }
+  });
+
+  it('flattens a look to an item and an optional view id carried in query', () => {
+    const id = '0192f0e0-0000-7000-8000-000000000002';
+    expect(flattenToolCall('nix_look', { itemId: id }).flat).toContain(`"itemId":"${id}"`);
+    expect(flattenToolCall('nix_look', { itemId: id, viewId: 'list-1' }).flat).toContain(
+      '"query":"list-1"',
+    );
   });
 
   it('takes a web page as a full address and a web search as a query', () => {
