@@ -1573,7 +1573,7 @@ Parameters:
 - `itemId` in path (required, string (uuid))
 - `viewId` in path (required, string)
 
-Responses: `200`, `400`, `404`.
+Responses: `200`, `400`, `404`, `423`.
 
 ### DELETE /api/v1/items/{itemId}/views/{viewId}/public-link
 

@@ -85,6 +85,7 @@ public static class PublicFormEndpoints
             .Produces<PublicFormLinkResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status423Locked)
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
 
         endpoints.MapDelete(
@@ -172,8 +173,14 @@ public static class PublicFormEndpoints
                 title: "Public forms are not configured");
         }
 
-        var lookup = await visible.FindAsync(ItemId.From(itemId), ItemAccess.Write, httpContext.RequestAborted)
+        var lookup = await visible.FindAsync(
+                ItemId.From(itemId), ItemAccess.Write, httpContext.RequestAborted, lockedDetail: "A locked item cannot have a public form.")
             .ConfigureAwait(false);
+        if (lookup.IsFailure && lookup.Error.Code == ItemEndpoints.LockedCode)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status423Locked, title: "Locked", detail: lookup.Error.Message);
+        }
+
         var view = lookup.IsFailure ? null : FindInteractiveForm(lookup.Value, viewId);
         if (lookup.IsFailure || view is null)
         {
@@ -332,6 +339,7 @@ public static class PublicFormEndpoints
         string token,
         HttpContext httpContext,
         [FromServices] IItemTree tree,
+        [FromServices] IItemLocks locks,
         [FromServices] IPublicFormStore store,
         [FromServices] ISchemaResolver schemas,
         [FromServices] PublicFormTokenService tokens)
@@ -348,7 +356,7 @@ public static class PublicFormEndpoints
         await using var transaction = await store.BeginAsync(context, httpContext.RequestAborted)
             .ConfigureAwait(false);
 #pragma warning restore CA2007
-        var resolved = await Resolve(store, tree, payload, lockSubmission: false, httpContext.RequestAborted).ConfigureAwait(false);
+        var resolved = await Resolve(store, tree, locks, payload, lockSubmission: false, httpContext.RequestAborted).ConfigureAwait(false);
         if (resolved is null)
         {
             return NotFound();
@@ -379,6 +387,7 @@ public static class PublicFormEndpoints
         SubmitPublicFormRequest request,
         HttpContext httpContext,
         [FromServices] IItemTree tree,
+        [FromServices] IItemLocks locks,
         [FromServices] ISchemaResolver schemas,
         [FromServices] IPublicFormStore store,
         [FromServices] NixDispatcher dispatcher,
@@ -402,7 +411,7 @@ public static class PublicFormEndpoints
         await using var transaction = await store.BeginAsync(context, httpContext.RequestAborted)
             .ConfigureAwait(false);
 #pragma warning restore CA2007
-        var resolved = await Resolve(store, tree, payload, lockSubmission: true, httpContext.RequestAborted).ConfigureAwait(false);
+        var resolved = await Resolve(store, tree, locks, payload, lockSubmission: true, httpContext.RequestAborted).ConfigureAwait(false);
         if (resolved is null)
         {
             return NotFound();
@@ -479,6 +488,7 @@ public static class PublicFormEndpoints
     private static async Task<(PublicFormLink Link, Item Item, ViewDefinition View)?> Resolve(
         IPublicFormStore store,
         IItemTree tree,
+        IItemLocks locks,
         PublicFormTokenPayload payload,
         bool lockSubmission,
         CancellationToken cancellationToken)
@@ -503,6 +513,13 @@ public static class PublicFormEndpoints
 
         var item = await tree.FindAsync(link.ItemId, cancellationToken).ConfigureAwait(false);
         var view = item is null ? null : FindInteractiveForm(item, link.ViewId);
+
+        // The anonymous principal never holds an unlock, so any lock on the item or an ancestor withholds the form.
+        if (item is not null && !await locks.MayReadBodyAsync(item.Id, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
         return item is null || item.LifecycleState != ItemLifecycleState.Active || view is null
             ? null
             : (link, item, view);
