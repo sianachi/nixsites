@@ -5,6 +5,7 @@ export {
   type BodyEdit,
   type BodyEditPlan,
   type CompanionBodies,
+  type CompanionCanvas,
   type CompanionClock,
   type CompanionFiles,
   type FileRead,

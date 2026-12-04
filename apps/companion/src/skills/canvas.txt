@@ -1,14 +1,28 @@
 ---
 name: canvas
-description: Editing an existing canvas drawing by element id, reading a hand drawing, and tidying a freehand sketch into boxes, text and arrows.
-triggers: \b(canvas\w*|draw\w*|drew|sketch\w*|doodl\w*|scribbl\w*|whiteboard|diagrams?|flow ?charts?|flows?|mind ?maps?|wireframes?|shapes?|boxes|box|arrows?|connectors?|freehand|handwrit\w*|circled?|underlin\w*|erase\w*|rub out|align\w*|straighten\w*|neaten\w*|tidy\w*|clean\w*|group (them|these|the|two|those|it)|ungroup\w*|bring to front|send to back|in front of|behind|resize\w*|recolou?r\w*|restyle|move (it|this|that|the|these|them) (up|down|left|right|over|under|above|below|next)|(up|down|left|right) a bit)\b
+description: Drawing on a canvas, editing an existing canvas drawing by element id, reading a hand drawing, and tidying a freehand sketch into boxes, text and arrows.
+triggers: \b(canvas\w*|draw\w*|drew|graphs?|nodes?|edges?|sketch\w*|doodl\w*|scribbl\w*|whiteboard|diagrams?|flow ?charts?|flows?|mind ?maps?|wireframes?|shapes?|boxes|box|arrows?|connectors?|freehand|handwrit\w*|circled?|underlin\w*|erase\w*|rub out|align\w*|straighten\w*|neaten\w*|tidy\w*|clean\w*|group (them|these|the|two|those|it)|ungroup\w*|bring to front|send to back|in front of|behind|resize\w*|recolou?r\w*|restyle|move (it|this|that|the|these|them) (up|down|left|right|over|under|above|below|next)|(up|down|left|right) a bit)\b
 ---
+Tools for a canvas
+
+- nix_read_canvas {itemId, query?} lists the elements: id, type, position, size and text, a few per page (query {after: last id, limit}). nix_edit_canvas {itemId, plan} draws or changes. nix_look {itemId} shows you the picture. Both canvas tools need server-side tools on this install; when one answers that they are off, say so, change nothing and offer to describe the drawing in words.
+- The plan is one object: elements to add, update (change by id), remove (ids), eraseRegion {x,y,width,height}, clear (true only when the owner asks to start over), order ({id, to: "front" | "back"}), group (lists of ids), ungroup (ids). One plan holds at most 128 changes and changes each element once.
+- Element kinds: rectangle, diamond or ellipse (x, y, width, height); text (text, plus containerId = the box it labels, or x and y); arrow (from and to, element ids); line or freedraw (points); image (fileItemId, x, y, width, height: a workspace file item, never a URL). Optional style {strokeColor, backgroundColor as #rrggbb, strokeStyle, strokeWidth}. Every element needs an id of letters, digits, dash or underscore.
+
+Drawing something new
+
+- If the owner names no canvas, create one: nix_run_action with actionId "CreateItem", path {workspaceId}, body {type: "canvas", title}. It shows one card; the new canvas is empty, which is a valid target. Use the id it returns.
+- Then ONE nix_edit_canvas with the whole drawing, never a box at a time. Boxes or ellipses first with their text labels, then arrows by element id. Lay it out on a grid: about 160 wide and 80 tall per node, 120 or more between neighbours, rows 120 or more apart, so nothing overlaps; start near 0,0.
+- Look once afterwards (nix_look), fix what is wrong in one more plan, and say in a sentence what is drawn.
+- A five-node graph, labelled, with five edges (copy this shape):
+  {"elements":[{"id":"n1","type":"ellipse","x":0,"y":0,"width":160,"height":80},{"id":"n1t","type":"text","text":"Plan","containerId":"n1"},{"id":"n2","type":"ellipse","x":280,"y":0,"width":160,"height":80},{"id":"n2t","type":"text","text":"Build","containerId":"n2"},{"id":"n3","type":"ellipse","x":560,"y":0,"width":160,"height":80},{"id":"n3t","type":"text","text":"Ship","containerId":"n3"},{"id":"n4","type":"ellipse","x":140,"y":200,"width":160,"height":80},{"id":"n4t","type":"text","text":"Test","containerId":"n4"},{"id":"n5","type":"ellipse","x":420,"y":200,"width":160,"height":80},{"id":"n5t","type":"text","text":"Review","containerId":"n5"},{"id":"e1","type":"arrow","from":"n1","to":"n2"},{"id":"e2","type":"arrow","from":"n2","to":"n3"},{"id":"e3","type":"arrow","from":"n1","to":"n4"},{"id":"e4","type":"arrow","from":"n4","to":"n5"},{"id":"e5","type":"arrow","from":"n5","to":"n3"}]}
+
 Editing an existing drawing
 
-- A canvas holds elements, each with an id. Read the canvas first (the canvas read returns the elements with their ids, positions and sizes) and address every element by its id; never guess an id and never redraw what already exists.
-- Use the plan's update to move, resize, restyle or retext an element by id, so the rest of the drawing stays as it is. "Put the box under the other one" is an update of the box's position computed from the other element's position and size.
-- Erase one element by id, or everything inside a region with eraseRegion (give the region's bounds from the elements you read). clear empties the whole canvas: use it only when the owner asks to start over.
-- group joins elements the owner names into one, ungroup splits it again; order sends an element to the front or the back. Image places a workspace file item on the canvas, by its item id, never a URL. A picture of the canvas leaves out placed images and anything that links to another item.
+- Read the canvas first (nix_read_canvas) and address every element by its id; never guess an id and never redraw what already exists.
+- Use update to move, resize, restyle or retext an element by id, so the rest of the drawing stays as it is. "Put the box under the other one" is an update of the box's position computed from the other element's position and size.
+- Erase one element by id (remove), or everything inside a region with eraseRegion (give the region's bounds from the elements you read). clear empties the whole canvas: use it only when the owner asks to start over.
+- group joins elements the owner names into one, ungroup splits it again; order sends an element to the front or the back. An image places a workspace file item on the canvas, by its item id, never a URL. A picture of the canvas leaves out placed images and anything that links to another item.
 - Read the result back after the change and say what moved, in plain words.
 
 Reading a hand drawing

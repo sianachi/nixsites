@@ -30,6 +30,7 @@ import {
 } from '@nix/structure-spec';
 import type { Problem } from '@nix/structure-spec';
 import { describeActionRun } from './action.js';
+import { canvasPlanSchema } from './canvas-plan.js';
 import { checkCustomProgram } from './custom-program.js';
 import type { PreviewContext } from './context.js';
 import type { BodyEditPlan } from './ports.js';
@@ -282,6 +283,10 @@ function legacyHeadline(args: PreviewToolArgs): string {
       return 'I will read a bounded sample and counts from the linked view, with its display limits.';
     case 'look':
       return 'I will take a picture of the linked canvas.';
+    case 'read_canvas':
+      return 'I will read the elements of the linked canvas.';
+    case 'edit_canvas':
+      return 'I will draw on the linked canvas.';
     case 'read_structure':
       return "I will read the linked item's fields, views and how many children it has.";
     case 'create_note':
@@ -494,9 +499,81 @@ export function describeToolCall(args: PreviewToolArgs, context: PreviewContext)
     case 'replace_section':
     case 'replace_passage':
       return describeBodyEdit(args, context);
+    case 'edit_canvas':
+      return describeCanvasEdit(args, context);
     default:
       return describeLegacyOperation(args, context);
   }
+}
+
+/**
+ * The card for a canvas edit, in plain words. It counts what the plan itself names: the canvas body lives in the
+ * collaboration service, which the preview here cannot read. The companion compiles the same plan against the
+ * canvas as it is when the owner approves, and refuses it (with the reason) if an id or limit does not hold.
+ */
+function describeCanvasEdit(args: PreviewToolArgs, context: PreviewContext): PreviewModel {
+  const base = {
+    destination: context.destination,
+    tree: [],
+    warnings: context.warnings ?? [],
+    neverDoes: NEVER_DOES.slice(),
+  };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(args.specJson);
+  } catch {
+    raw = undefined;
+  }
+  const plan = canvasPlanSchema.safeParse(raw);
+  if (!plan.success) {
+    return {
+      ...base,
+      headline: 'I cannot run this request as written.',
+      counts: emptyCounts(),
+      notes: [],
+      problems: [
+        ...context.problems,
+        {
+          path: 'plan',
+          code: 'invalid_plan',
+          message: `The canvas plan is not valid: ${plan.error.issues[0]?.message ?? 'check its fields'}.`,
+        },
+      ],
+    };
+  }
+  const { elements, update, remove, eraseRegion, clear, order, group, ungroup } = plan.data;
+  const shapes = elements.filter(
+    (element) => element.type !== 'text' && element.type !== 'arrow',
+  ).length;
+  const labels = elements.filter((element) => element.type === 'text').length;
+  const arrows = elements.filter((element) => element.type === 'arrow').length;
+  const notes = [
+    ...(elements.length > 0
+      ? [
+          `Adds ${String(shapes)} shapes, ${String(labels)} text labels and ${String(arrows)} arrows.`,
+        ]
+      : []),
+    ...(update.length > 0 ? [`Changes ${String(update.length)} existing elements.`] : []),
+    ...(remove.length > 0 ? [`Removes ${String(remove.length)} named elements.`] : []),
+    ...(eraseRegion === undefined ? [] : ['Removes every element inside one marked area.']),
+    ...(clear ? ['Clears the whole canvas.'] : []),
+    ...(order.length > 0 ? [`Moves ${String(order.length)} elements to the front or back.`] : []),
+    ...(group.length > 0 ? [`Groups elements into ${String(group.length)} groups.`] : []),
+    ...(ungroup.length > 0 ? [`Ungroups ${String(ungroup.length)} elements.`] : []),
+  ];
+  return {
+    ...base,
+    headline: `I will change the linked canvas: ${notes.join(' ') || 'no changes named.'}`,
+    counts: { ...emptyCounts(), entries: elements.length, writes: 1 },
+    notes,
+    problems:
+      notes.length === 0
+        ? [
+            ...context.problems,
+            { path: 'plan', code: 'empty_plan', message: 'The canvas plan names no changes.' },
+          ]
+        : context.problems,
+  };
 }
 
 /** The owner-facing sentence for each formatting loss a body edit causes, in the future tense:

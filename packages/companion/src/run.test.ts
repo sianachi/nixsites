@@ -315,6 +315,84 @@ describe('workspace-scoped companion tools', () => {
     expect(out.image).toBeUndefined();
     expect(out.text).toContain('A picture is not available here');
   });
+  describe('canvas tools', () => {
+    const canvasItem = {
+      id: itemId,
+      workspaceId: workspace,
+      title: 'Plan',
+      type: 'canvas',
+      settings: {},
+    };
+
+    it('answers a plain note, not an error, where no canvas port exists', async () => {
+      const { ports, query, signal } = setup();
+      query.mockResolvedValue(canvasItem);
+      const read = await runWorkspaceTool(
+        ports,
+        workspace,
+        input('read_canvas', { itemId }),
+        signal,
+      );
+      expect(read.readOnly).toBe(true);
+      expect(read.text).toContain('needs server-side tools');
+      const edit = await runWorkspaceTool(
+        ports,
+        workspace,
+        input('edit_canvas', { itemId, specJson: '{"clear":true}' }),
+        signal,
+      );
+      expect(edit.readOnly).toBe(false);
+      expect(edit.text).toContain('"drawn":false');
+    });
+
+    it('prepares an approval card for a canvas plan without reading the canvas body', async () => {
+      const { ports, query, signal } = setup();
+      query.mockResolvedValue(canvasItem);
+      const args = workspaceToolSchema.parse({
+        operation: 'edit_canvas',
+        itemId,
+        parentId: '',
+        title: '',
+        markdown: '',
+        query: '',
+        propertiesJson: '',
+        specJson: JSON.stringify({ clear: true }),
+      });
+      const context = await loadPreviewContext(ports, workspace, args, signal);
+      expect(context.problems).toEqual([]);
+    });
+
+    it('reads a page and applies a plan through the canvas port, and refuses a non-canvas item', async () => {
+      const { ports, query, signal } = setup();
+      query.mockResolvedValue(canvasItem);
+      const read = vi.fn().mockResolvedValue({ total: 1, elements: [{ id: 'a' }] });
+      const edit = vi
+        .fn()
+        .mockResolvedValue({ added: 2, changed: 1, removed: 0, docId: 'd', seq: '4' });
+      const withCanvas = { ...ports, canvas: { read, edit } };
+      const page = await runWorkspaceTool(
+        withCanvas,
+        workspace,
+        input('read_canvas', { itemId, query: '{"limit":2}' }),
+        signal,
+      );
+      expect(read).toHaveBeenCalledWith(itemId, { limit: 2 }, signal);
+      expect(page.text).toContain('"elements"');
+      expect(page.sourceItemIds).toEqual([itemId]);
+      const done = await runWorkspaceTool(
+        withCanvas,
+        workspace,
+        input('edit_canvas', { itemId, specJson: '{"clear":true}' }),
+        signal,
+      );
+      expect(edit).toHaveBeenCalledWith(itemId, { clear: true }, signal);
+      expect(done.text).toContain('Added 2, changed 1, removed 0');
+      query.mockResolvedValue({ ...canvasItem, type: 'note' });
+      await expect(
+        runWorkspaceTool(withCanvas, workspace, input('read_canvas', { itemId }), signal),
+      ).rejects.toThrow(WorkspaceToolRefusal);
+    });
+  });
   it('refuses withheld notes before opening their bodies', async () => {
     const { ports, query, bodies, signal } = setup();
     query.mockResolvedValue({

@@ -350,6 +350,8 @@ export const WORKSPACE_OPERATIONS = [
   'read_structure',
   'read_view',
   'look',
+  'read_canvas',
+  'edit_canvas',
   'create_note',
   'append_note',
   'replace_section',
@@ -395,6 +397,8 @@ export const READ_ONLY_OPERATION_NAMES = [
   'read_view',
   // A picture of a canvas; writes nothing. Views have no picture yet and answer with a text note.
   'look',
+  // The elements of a canvas, paged; writes nothing.
+  'read_canvas',
   'list_templates',
   'read_template',
   'read_calendar',

@@ -82,6 +82,22 @@ export interface CompanionFiles {
   read(itemId: string, signal: AbortSignal): Promise<FileRead>;
 }
 
+/**
+ * Reading and drawing on a canvas, which needs the collaboration service with the acting token: only the
+ * companion's server-side tools have it. Left out in the web app, where `read_canvas` and `edit_canvas` answer
+ * with a plain note instead of failing the turn.
+ */
+export interface CompanionCanvas {
+  /** One page of elements, as the pet's canvas read returns it. `query` is `{after?, limit?}` unchecked. */
+  read(itemId: string, query: unknown, signal: AbortSignal): Promise<unknown>;
+  /** Compiles the plan against the canvas as it is now and applies it; throws when the plan is refused. */
+  edit(
+    itemId: string,
+    plan: unknown,
+    signal: AbortSignal,
+  ): Promise<{ added: number; changed: number; removed: number; docId: string; seq: string }>;
+}
+
 /** Everything the executor touches outside its own pure logic, gathered so a
  * caller supplies exactly one object and a test supplies exactly one fake. */
 export interface CompanionPorts {
@@ -92,6 +108,8 @@ export interface CompanionPorts {
   ids: CompanionIds;
   /** Left out where nothing can decode files (the CLI); reading a file then refuses. */
   files?: CompanionFiles;
+  /** Left out where no collaboration token is at hand (the web app, the CLI). */
+  canvas?: CompanionCanvas;
 }
 
 export function defaultClock(): CompanionClock {

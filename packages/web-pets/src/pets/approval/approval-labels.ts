@@ -9,6 +9,8 @@ export const approvalLabels = {
   read_structure: 'Read structure',
   read_view: 'Read view',
   look: 'Look at canvas',
+  read_canvas: 'Read canvas',
+  edit_canvas: 'Draw on canvas',
   create_note: 'Create note',
   append_note: 'Add to note',
   replace_section: 'Apply section edit',

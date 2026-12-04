@@ -12,6 +12,7 @@ import {
 } from '@nix/companion';
 import { renderCanvasPng } from '@nix/companion/canvas-render';
 import type { CompanionConfig } from '../core/config.ts';
+import { createServerCanvas } from './canvas-port.ts';
 import { lookAtItem } from './look.ts';
 
 export interface ServerToolInput {
@@ -173,6 +174,7 @@ export function createServerTools(config: CompanionConfig): ServerTools | undefi
         clock: ownerClock(input.timeZone),
         ids: defaultIds(),
         files: createServerFiles(core),
+        canvas: createServerCanvas(config.collabUrl, input.token),
       };
       try {
         const look = lookArgs(input.args);

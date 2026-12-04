@@ -39,6 +39,11 @@ export const TOOL_EXAMPLES: Readonly<
   read_structure: { itemId: EXAMPLE_ITEM_ID },
   read_view: { itemId: EXAMPLE_ITEM_ID, query: { viewId: 'list-1', pageSize: 10 } },
   look: { itemId: EXAMPLE_ITEM_ID },
+  read_canvas: { itemId: EXAMPLE_ITEM_ID, query: { limit: 2 } },
+  edit_canvas: {
+    itemId: EXAMPLE_ITEM_ID,
+    plan: { elements: [{ id: 'a', type: 'rectangle', x: 0, y: 0, width: 160, height: 80 }] },
+  },
   create_note: { title: 'Plan', markdown: 'Notes go here.' },
   append_note: { itemId: EXAMPLE_ITEM_ID, markdown: 'More notes.' },
   replace_section: {
@@ -135,7 +140,7 @@ export interface FlatWorkspaceToolArgs {
  * into the flat shape `workspaceToolSchema` and `@nix/companion/run.ts` have always parsed.
  * `templateId` maps to `itemId`; `heading` and `find` map to `query` and `replace` to `markdown`
  * (the body edits), and `fact` to `markdown` (remember); `properties` marshals to `propertiesJson`; `spec` and `blueprint` both
- * marshal to `specJson`; the scalar `SPEC_FIELD_PARAMETERS` gather into one `specJson` object;
+ * marshal to `specJson` (as does a canvas `plan`); the scalar `SPEC_FIELD_PARAMETERS` gather into one `specJson` object;
  * every other flat field defaults to `""`. Used by
  * `tools.test.ts`'s and `@nix/companion`'s round-trip tests and at runtime as
  * `flattenToolCall` for a generated component's `Mutation("<operation>", {...})`, which takes the
@@ -191,6 +196,7 @@ export function flattenToolExample(
         break;
       case 'spec':
       case 'blueprint':
+      case 'plan':
         flat.specJson = JSON.stringify(value);
         break;
       default:
