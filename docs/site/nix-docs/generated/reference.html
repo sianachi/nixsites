@@ -3409,7 +3409,7 @@
 <p>Returns the merged result of every ancestor's declaration, nearest winning, alongside the subset this item declares itself. Both are needed: an editor shown only the merged result would save inherited properties back onto the item and silently turn inheritance into a copy.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 
-<p>Responses: <code>200</code>, <code>404</code>.</p>
+<p>Responses: <code>200</code>, <code>404</code>, <code>423</code>.</p>
 </article>
 <article id="setitemschema" data-search="put /api/v1/items/{itemid}/schema setitemschema declare the property schema for an item's subtree replaces what this item declares. ancestors are unaffected, and so are the property values already stored beneath it: a property removed from a schema stops being validated and stops being displayed, and returns intact if the schema does. fails with 'schema.invalid' when the document cannot be stored. structure">
 <h3><span class="verb">PUT</span> <code>/api/v1/items/{itemId}/schema</code></h3>
@@ -3457,7 +3457,7 @@
 <p>Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties' and 'custom') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 
-<p>Responses: <code>200</code>, <code>404</code>.</p>
+<p>Responses: <code>200</code>, <code>404</code>, <code>423</code>.</p>
 </article>
 <article id="setcontainerviews" data-search="put /api/v1/items/{itemid}/views setcontainerviews replace the views a container offers a whole-set replacement, because the order is part of what is being edited. a view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'matrix' or 'chart'. what a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. fails with 'views.invalid' when a view is not storable. 'hidedocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. replacing the set with no views clears the flag. an optional expectedversion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement. structure">
 <h3><span class="verb">PUT</span> <code>/api/v1/items/{itemId}/views</code></h3>

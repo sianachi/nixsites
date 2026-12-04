@@ -36,7 +36,8 @@ public sealed class GetEffectiveSchemaHandler(
 
         var itemId = query.ItemId;
 
-        var lookup = await visible.FindAsync(itemId, ItemAccess.Read, cancellationToken).ConfigureAwait(false);
+        var lookup = await visible.FindAsync(
+            itemId, ItemAccess.Read, cancellationToken, lockedDetail: $"Item {itemId} is locked. Unlock it to see its schema.").ConfigureAwait(false);
         if (lookup.IsFailure)
         {
             return Result.Failure<EffectiveSchema>(lookup.Error);

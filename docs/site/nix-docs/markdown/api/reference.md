@@ -5989,7 +5989,7 @@ Parameters:
 
 - `itemId` in path (required, string (uuid))
 
-Responses: `200`, `404`.
+Responses: `200`, `404`, `423`.
 
 ### PUT /api/v1/items/{itemId}/schema
 
@@ -6076,7 +6076,7 @@ Parameters:
 
 - `itemId` in path (required, string (uuid))
 
-Responses: `200`, `404`.
+Responses: `200`, `404`, `423`.
 
 ### PUT /api/v1/items/{itemId}/views
 
