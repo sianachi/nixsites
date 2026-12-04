@@ -395,7 +395,7 @@ export function registerRecordTools(server: McpServer, { session }: McpToolDeps)
     'set_item_expiry',
     {
       description:
-        'Set or clear (null) when an item moves to the trash, as a future time with its offset. You are ' +
+        'Make an item expire: set or clear (null) when it moves to the trash, as a future time with its offset. You are ' +
         'notified 7 days before and at expiry. Protected items and folders holding protected or pinned items are ' +
         'skipped with a notice. Restoring an item clears its date. Trash does not empty itself.',
       inputSchema: {

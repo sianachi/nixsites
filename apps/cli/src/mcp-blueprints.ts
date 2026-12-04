@@ -12,7 +12,8 @@ export function registerStructureAndBlueprintTools(
   server.registerTool(
     'structure_read',
     {
-      description: "Read an item's effective fields, views and bounded child count.",
+      description:
+        "Read an item's structure: its effective fields (properties) and views, and a bounded child count. Read this before changing views.",
       inputSchema: { itemId: identifier },
     },
     ({ itemId }) => toolResult(async () => readStructureForSession(await session(), itemId)),

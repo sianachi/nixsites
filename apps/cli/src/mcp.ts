@@ -16,6 +16,8 @@ import { registerAutomationTools } from './mcp-automations.ts';
 import { registerItemTools } from './mcp-items.ts';
 import { registerHistoryTools } from './mcp-history.ts';
 import { registerActionTools } from './mcp-actions.ts';
+import { registerViewTools } from './mcp-views.ts';
+import { registerCanvasTools } from './mcp-canvas.ts';
 import { registerRecordTools } from './mcp-records.ts';
 import { registerConversationMcpTools } from './mcp-conversations.ts';
 import { resolveSession, type SessionDeps } from './commands/shared.ts';
@@ -56,7 +58,9 @@ export async function createWorkspaceMcpServer(
   registerItemTools(server, deps);
   registerHistoryTools(server, deps);
   registerRecordTools(server, deps);
-  registerActionTools(server, deps);
+  registerViewTools(server, deps);
+  registerCanvasTools(server, deps);
+  const limitListedTools = registerActionTools(server, deps);
   if (options.transport === 'http') {
     // Core permissions cannot authorize access to the MCP host's filesystem or saved profiles.
     for (const tool of hostOnly) {
@@ -64,6 +68,7 @@ export async function createWorkspaceMcpServer(
     }
   }
   registerConversationMcpTools(server, session, toolResult);
+  limitListedTools();
   return server;
 }
 
