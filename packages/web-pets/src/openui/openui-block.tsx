@@ -7,6 +7,7 @@ import {
   type ParseResult,
 } from '@openuidev/react-lang';
 import { Button, Text, focusRing } from '@nix/ui';
+import { OPENUI_STATE_PREFIX } from '@nix/web-foundation/lib/openui-state';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -83,7 +84,7 @@ interface PendingWrite {
   readonly settle: (decision: WriteDecision) => void;
 }
 
-const STORAGE_PREFIX = 'nix.openui.state.';
+const STORAGE_PREFIX = OPENUI_STATE_PREFIX;
 
 // shortcut: a chat block's state lives in this browser only (per device, per viewer); move it to
 // Core per user if owners ask for their chat tools to follow them across devices.

@@ -498,6 +498,9 @@ follows semantic versioning (`0.x` pre-1.0).
 - View pictures use a one-minute, read-only token bound to one workspace that only the browser service holds; it reaches only the routes a view needs and is treated as a pet read. The browser service's capture mode opens only the app's own address and paths.
 - `run_nix_action` asks for `confirm: true` before running a hidden tool that changes access, sharing, public links, file version states, protection, expiry or automations, or that removes or restores something.
 - Image and Video components draw only a file from the view's own workspace, of a matching type and under a size limit.
+- The pet MCP tools accept a server address only when it matches the signed-in session's server.
+- The remote MCP service no longer offers the pet plan decision tools, which use the host's disk.
+- Signing out also clears saved generated-UI block state from the browser.
 
 - The iOS and desktop apps refuse a database function that a server's page could use to read or
   call raw memory addresses in the app.

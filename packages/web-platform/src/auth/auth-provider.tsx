@@ -4,6 +4,7 @@ import { clearRecentItems } from '@nix/web-foundation/lib/recent-items';
 import { forgetThumbnails } from '@nix/web-foundation/lib/thumbnail-cache';
 import { clearPendingDailyTemplate } from '@nix/web-foundation/lib/pending-daily-template';
 import { clearPetDrafts } from '@nix/web-foundation/lib/pet-drafts';
+import { clearOpenUiState } from '@nix/web-foundation/lib/openui-state';
 import {
   bodyCacheAccountEpoch,
   bodyCacheCleanupCurrent,
@@ -590,6 +591,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
       clearAudioPositions();
       clearRecentItems();
       clearPetDrafts();
+      clearOpenUiState();
       clearPendingDailyTemplate();
       void forgetThumbnails();
       // The signing-out tab already cleared the shared store; clearing here as well stops this
@@ -683,6 +685,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
         clearAudioPositions();
         clearRecentItems();
         clearPetDrafts();
+        clearOpenUiState();
         clearPendingDailyTemplate();
         await forgetThumbnails();
         await unsubscribePushBeforeSignOut(pushToken);

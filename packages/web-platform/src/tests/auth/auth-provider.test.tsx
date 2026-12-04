@@ -1099,6 +1099,43 @@ describe('Core-mediated browser sessions', () => {
     vi.unstubAllGlobals();
   });
 
+  it('removes saved generated-UI block state on sign-out', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(authenticated())
+        .mockResolvedValueOnce(new Response(null, { status: 204 })),
+    );
+    renderProvider();
+    await screen.findByText('authenticated');
+    localStorage.setItem('nix.openui.state.block-1', '{"a":1}');
+    localStorage.setItem('nix.unrelated', 'kept');
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    await screen.findByText('anonymous');
+    expect(localStorage.getItem('nix.openui.state.block-1')).toBeNull();
+    expect(localStorage.getItem('nix.unrelated')).toBe('kept');
+    vi.unstubAllGlobals();
+  });
+
+  it('removes saved generated-UI block state when another tab signs out', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(authenticated()));
+    renderProvider();
+    await screen.findByText('authenticated');
+    localStorage.setItem('nix.openui.state.block-1', '{"a":1}');
+
+    window.dispatchEvent(new Event('nix:signed-out-elsewhere'));
+
+    await screen.findByText('anonymous');
+    expect(localStorage.getItem('nix.openui.state.block-1')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('forgets pick history and dismissed suggestions on sign-out', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('localStorage', memoryStorage());
