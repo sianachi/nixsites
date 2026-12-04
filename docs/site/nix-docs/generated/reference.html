@@ -687,6 +687,18 @@
 
 <p>Responses: <code>200</code>.</p>
 </article>
+<article id="listchats" data-search="get /api/v1/workspaces/{workspaceid}/chats listchats   conversations">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/chats</code></h3>
+<p></p>
+<p class="id">Operation id: <code>ListChats</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>cursor</code> in query (optional, string)</li><li><code>limit</code> in query (optional, integer | string)</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
 <article id="createconversation" data-search="post /api/v1/workspaces/{workspaceid}/conversations createconversation   conversations">
 <h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/conversations</code></h3>
 <p></p>

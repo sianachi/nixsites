@@ -1,6 +1,7 @@
 import { automations, type AutomationRuleResponse, type NixClient } from '@nix/api-client';
 import { Button, Checkbox, Field, Input, Text, focusRing } from '@nix/ui';
 import { useEffect, useState, type ReactElement } from 'react';
+import { Link } from 'react-router';
 
 export type RoutineTrigger =
   'schedule' | 'date_arrives' | 'property_changed' | 'item_created' | 'comment_added';
@@ -451,6 +452,14 @@ export function PetRoutines({
               Could not load routines. Close and open this list to try again.
             </Text>
           )}
+          <Link
+            to={`/w/${workspaceId}/chats?tab=automations`}
+            className={`self-start underline ${focusRing}`}
+          >
+            <Text variant="note" as="span">
+              See all automations
+            </Text>
+          </Link>
           {failure ? (
             <Text variant="note" role="alert">
               The routine could not be changed. Open Nix in your signed-in browser and try again.

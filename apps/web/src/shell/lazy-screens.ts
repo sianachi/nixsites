@@ -8,6 +8,9 @@ export const AttachmentsPage = lazy(async () => ({
 export const SettingsPage = lazy(async () => ({
   default: (await import('../pages/settings-page')).SettingsPage,
 }));
+export const ChatsPage = lazy(async () => ({
+  default: (await import('../pages/chats-page')).ChatsPage,
+}));
 export const TrashPage = lazy(async () => ({
   default: (await import('../pages/trash-page')).TrashPage,
 }));

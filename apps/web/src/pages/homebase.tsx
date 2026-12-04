@@ -4,6 +4,7 @@ import {
   CalendarDays,
   CircleCheck,
   LayoutDashboard,
+  MessagesSquare,
   Columns2,
   FilePlus,
   FileText,
@@ -124,6 +125,13 @@ export function Homebase({
       : []),
   ];
   const more: Action[] = [
+    {
+      key: 'chats',
+      label: 'Chats',
+      detail: 'Every conversation and automation in one place',
+      icon: MessagesSquare,
+      to: `${home}/chats`,
+    },
     {
       key: 'habits',
       label: 'Habits',

@@ -1206,6 +1206,26 @@ Parameters:
 
 Responses: `200`.
 
+### GET /api/v1/workspaces/{workspaceId}/chats
+
+<a id="listchats"></a>
+
+Operation id: `ListChats`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+- `cursor` in query (optional, string)
+- `limit` in query (optional, integer | string)
+
+Responses: `200`.
+
 ### POST /api/v1/workspaces/{workspaceId}/conversations
 
 <a id="createconversation"></a>

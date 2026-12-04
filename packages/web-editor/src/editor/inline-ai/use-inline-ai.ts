@@ -85,7 +85,7 @@ const IDLE: InlinePanelState = {
   applying: false,
 };
 
-const FAILURE_BY_CODE: Readonly<Record<string, InlineFailure>> = {
+export const FAILURE_BY_CODE: Readonly<Record<string, InlineFailure>> = {
   'pets.inline_disabled': 'disabled',
   'pets.inline_item_locked': 'locked',
   'pets.unavailable': 'unavailable',

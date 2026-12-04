@@ -242,4 +242,38 @@ describe('tree readers after invalidation', () => {
       expect(result.current.isLocked(parent.id)).toBe(code === 'items.locked');
     },
   );
+
+  it('answers a rename with the refusal in words, and with none when Core took it', async () => {
+    let refuse = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const method = input instanceof Request ? input.method : (init?.method ?? 'GET');
+        if (method !== 'PATCH') return Promise.resolve(page(requestParent(input)));
+        return Promise.resolve(
+          refuse
+            ? response(403, 'You can read this item but not change it.')
+            : new Response(JSON.stringify({ ...parent, title: 'Named' })),
+        );
+      }),
+    );
+    const { result } = setup();
+    await waitFor(() => {
+      expect(result.current.status).toBe('ready');
+    });
+
+    let outcome = { refusal: null as string | null };
+    await act(async () => {
+      outcome = await result.current.rename(parent.id, 'Named');
+    });
+    expect(outcome.refusal).toBe('You can read this item but not change it.');
+    expect(result.current.find(parent.id)?.title).toBe(parent.title);
+
+    refuse = false;
+    await act(async () => {
+      outcome = await result.current.rename(parent.id, 'Named');
+    });
+    expect(outcome.refusal).toBeNull();
+    expect(result.current.find(parent.id)?.title).toBe('Named');
+  });
 });

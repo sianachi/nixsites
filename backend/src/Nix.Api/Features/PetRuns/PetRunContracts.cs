@@ -55,7 +55,8 @@ internal sealed record PetRunResponse(
     DateTimeOffset UpdatedAt,
     bool? IncludeTargetText = null,
     string? AfterMessageId = null,
-    PetRunFailure? Failure = null);
+    PetRunFailure? Failure = null,
+    Guid? RoutineRuleId = null);
 
 internal sealed record PetRunFailure(string Stage, string Code, string Message);
 

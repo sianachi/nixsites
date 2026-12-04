@@ -93,6 +93,7 @@ const workspaceDestinations = new Set<SidebarDestination>([
   'calendar',
   'habits',
   'my-day',
+  'chats',
   'bookmarks',
   'queries',
   'pet',

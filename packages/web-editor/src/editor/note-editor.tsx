@@ -131,6 +131,11 @@ import { useTextWidthPreference } from './text-width-preference';
  * rather than reusing one - the failure that would otherwise carry one note's text into another.
  */
 
+export interface NoteBody {
+  readonly text: () => string;
+  readonly editable: boolean;
+}
+
 export interface NoteEditorProps {
   readonly itemId: string;
   readonly mobileActions?: ((close: () => void) => ReactNode) | undefined;
@@ -139,6 +144,11 @@ export interface NoteEditorProps {
   readonly documentPath?: string | undefined;
   readonly onSync?: ((sync: CollabSync | null) => void) | undefined;
   readonly onLeadingHeadingChange?: ((heading: string | null) => void) | undefined;
+  /**
+   * Hands the page a way to read the note's text on demand (for a title suggestion), and whether
+   * it can be changed; `null` once the editor goes. Nothing is read until the page asks.
+   */
+  readonly onBody?: ((body: NoteBody | null) => void) | undefined;
   /**
    * Keep a local copy of this body so reopening it paints at once (see `body-cache.ts`). Off
    * unless the page says so: only a page that has read the item's lock state knows the body
@@ -500,6 +510,7 @@ export function NoteEditor({
   documentPath,
   onSync,
   onLeadingHeadingChange,
+  onBody,
   mobileActions,
   mobileDetails,
   cacheBody = false,
@@ -863,6 +874,13 @@ export function NoteEditor({
   useEffect(() => {
     onLeadingHeadingChange?.(leadingHeading);
   }, [leadingHeading, onLeadingHeadingChange]);
+  const bodyEditable = !readOnly && !stale;
+  useEffect(() => {
+    onBody?.({ text: () => editor.getText({ blockSeparator: '\n' }), editable: bodyEditable });
+    return () => {
+      onBody?.(null);
+    };
+  }, [bodyEditable, editor, onBody]);
   // One status line for whichever keyboard preset is on: its mode, recording, feedback and keys.
   const presetStatus =
     activeVim !== null

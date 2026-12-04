@@ -17,6 +17,9 @@ interface ItemHeaderProps {
   readonly bodyKind: string;
   readonly onNavigate: (itemId: string) => void;
 
+  /** The AI title control and its hint (`useTitleAi`); absent where there is none to offer. */
+  readonly titleAi?: { readonly control: ReactNode; readonly hint: ReactNode } | undefined;
+
   /** Editing the title is a commitment to this document. */
   readonly onCommit: () => void;
 }
@@ -30,6 +33,7 @@ export function ItemHeader({
   onCommit,
   reading,
   titleInBody = false,
+  titleAi,
   trailing,
 }: ItemHeaderProps): ReactNode {
   const narrow = useNarrowViewport();
@@ -72,7 +76,9 @@ export function ItemHeader({
       return;
     }
     void tree.rename(itemId, next);
-    undo.push(`Renamed "${title}" to "${next}"`, () => tree.rename(itemId, title));
+    undo.push(`Renamed "${title}" to "${next}"`, async () => {
+      await tree.rename(itemId, title);
+    });
   }
 
   // A freshly created item arrives called "Untitled note" and the next thing anybody does is name
@@ -140,7 +146,7 @@ export function ItemHeader({
           </nav>
         ) : null}
 
-        <div className="flex items-center gap-2">
+        <div className="group/title flex items-center gap-2">
           <div className="flex min-w-0 flex-1 flex-col" {...flash}>
             {titleInBody && !renaming && !needsTitle ? (
               <Button
@@ -203,7 +209,9 @@ export function ItemHeader({
                 </Text>
               </span>
             ) : null}
+            {titleAi?.hint}
           </div>
+          {titleAi?.control}
           {trailing}
         </div>
       </div>

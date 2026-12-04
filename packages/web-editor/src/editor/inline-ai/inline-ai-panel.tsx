@@ -61,7 +61,7 @@ const TITLES: Readonly<Record<string, string>> = Object.fromEntries(
   INLINE_AI_COMMANDS.map((command) => [command.kind, command.label.replace('…', '')]),
 );
 
-function failureMessage(failure: InlineFailure, kept: boolean): string {
+export function failureMessage(failure: InlineFailure, kept: boolean): string {
   switch (failure) {
     case 'empty':
       return 'There is nothing to work on here. Select some text, or put the cursor in a paragraph, and try again.';

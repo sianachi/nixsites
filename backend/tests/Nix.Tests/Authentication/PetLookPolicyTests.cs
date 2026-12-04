@@ -54,6 +54,7 @@ public sealed class PetLookPolicyTests
     [InlineData("GET", "/api/v1/imports/11111111-1111-4111-8111-111111111111")]
     [InlineData("GET", "/api/v1/sites/operators")]
     [InlineData("GET", "/api/v1/workspaces/33333333-3333-4333-8333-333333333333/members")]
+    [InlineData("GET", "/api/v1/workspaces/33333333-3333-4333-8333-333333333333/chats")]
     [InlineData("GET", "/api/v1/workspaces/33333333-3333-4333-8333-333333333333/invitations")]
     [InlineData("GET", Item + "/body")]
     [InlineData("GET", Item + "/file/download")]

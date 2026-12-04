@@ -158,7 +158,7 @@ function CommandHarness({ action }: { readonly action: 'move' | 'delete' }) {
     expand: () => Promise.resolve(),
     create: () => Promise.reject(new Error('Unexpected create')),
     createStructured: () => Promise.reject(new Error('Unexpected structured create')),
-    rename: vi.fn(() => Promise.resolve()),
+    rename: vi.fn(() => Promise.resolve({ refusal: null })),
     move: commandMove,
     remove: () => Promise.resolve({ refusal: null }),
     restore: () => Promise.resolve({ refusal: null }),

@@ -250,6 +250,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/workspaces/{workspaceId}/chats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ListChats'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/me/calendar': {
     parameters: {
       query?: never;
@@ -5236,6 +5252,20 @@ export interface components {
       /** Format: double */
       total: null | number | string;
     };
+    ChatListItem: {
+      /** Format: uuid */
+      itemId: string;
+      kind: string;
+      title: null | string;
+      /** Format: date-time */
+      updatedAt: string;
+      /** @default false */
+      unread: boolean;
+    };
+    ChatListResponse: {
+      items: components['schemas']['ChatListItem'][];
+      nextCursor: null | string;
+    };
     ClaimPetPlanStepRequest: {
       /** Format: int64 */
       expectedRunRevision: number | string;
@@ -6850,6 +6880,8 @@ export interface components {
       includeTargetText?: null | boolean;
       afterMessageId?: null | string;
       failure?: null | components['schemas']['PetRunFailure'];
+      /** Format: uuid */
+      routineRuleId?: null | string;
     };
     PetRunResult: {
       /** Format: uuid */
@@ -8895,6 +8927,31 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ConversationResponse'];
+        };
+      };
+    };
+  };
+  ListChats: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number | string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ChatListResponse'];
         };
       };
     };

@@ -88,7 +88,13 @@ export function DayAutomations(): ReactNode {
           }));
       }}
     >
-      {(rows) => <DayRows rows={rows} empty="You have no automations in this workspace." />}
+      {(rows) => (
+        <DayRows
+          rows={rows}
+          empty="You have no automations in this workspace."
+          seeAll={{ to: `/w/${workspaceId}/chats?tab=automations`, label: 'See all automations' }}
+        />
+      )}
     </DayData>
   );
 }

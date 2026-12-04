@@ -408,6 +408,8 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<IRecurrenceCandidates, RecurrenceCandidateReader>();
         services.AddScoped<IRecurrenceStore, RecurrenceStore>();
         services.AddScoped<IItemQuery, ItemQueryReader>();
+        services.AddScoped<IChatList, ChatListReader>();
+        services.AddScoped<IQueryHandler<ListChats, Result<ChatListResponse>>, ListChatsHandler>();
         services.AddScoped<IBookmarkShelf, BookmarkShelfStore>();
         services.AddScoped<IItemLocks, ItemLockStore>();
         services.AddScoped<IItemProtections, Nix.Persistence.Items.ItemProtectionStore>();

@@ -2475,6 +2475,20 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     queryParams: [{ name: 'workspaceId', required: false, type: 'string' }],
   },
   {
+    id: 'ListChats',
+    method: 'GET',
+    path: '/api/v1/workspaces/{workspaceId}/chats',
+    area: 'Conversations',
+    summary: '',
+    detail: '',
+    pathParams: ['workspaceId'],
+    uuidParams: ['workspaceId'],
+    queryParams: [
+      { name: 'cursor', required: false, type: 'string' },
+      { name: 'limit', required: false, type: ['integer', 'string'] },
+    ],
+  },
+  {
     id: 'ListComments',
     method: 'GET',
     path: '/api/v1/items/{itemId}/comments',

@@ -1,6 +1,8 @@
 using Nix.Abstractions;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
+using Nix.Domain.Tenancy;
+using Nix.Errors;
 using Nix.Features.Pets;
 using Nix.Messaging;
 
@@ -235,5 +237,46 @@ public sealed class ConversationHandlers(ConversationService service, Conversati
     {
         ArgumentNullException.ThrowIfNull(command);
         return await service.ChangeSources(command.ItemId, command.Request, cancellationToken).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Lists a workspace's chat notes, group chats and message threads for the Chats page.</summary>
+public sealed class ListChatsHandler(IChatList chats, IPermissionResolver permissions, AccessTokenSessionContext access)
+    : IQueryHandler<ListChats, Result<ChatListResponse>>
+{
+    private const int MaximumLimit = 100;
+
+    public async ValueTask<Result<ChatListResponse>> HandleAsync(ListChats query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var workspaceId = WorkspaceId.From(query.WorkspaceId);
+        if (!await permissions.CanReadWorkspaceAsync(workspaceId, cancellationToken).ConfigureAwait(false))
+        {
+            return Result.Failure<ChatListResponse>(new NixError("workspaces.not_found", "Workspace not found."));
+        }
+
+        DateTimeOffset? afterAt = null;
+        Guid? afterId = null;
+        if (query.Cursor is { Length: > 0 } cursor)
+        {
+            var parts = cursor.Split('.', 2);
+            if (parts.Length != 2 || !long.TryParse(parts[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ticks)
+                || ticks > DateTimeOffset.MaxValue.UtcTicks || !Guid.TryParseExact(parts[1], "N", out var id))
+            {
+                return Result.Failure<ChatListResponse>(new NixError("chats.invalid_cursor", "The cursor is not valid."));
+            }
+
+            afterAt = new DateTimeOffset(ticks, TimeSpan.Zero);
+            afterId = id;
+        }
+
+        var limit = Math.Clamp(query.Limit, 1, MaximumLimit);
+        // [SEC] A pet turn reads as its owner, so what the owner withheld from pets is dropped in the query.
+        var rows = await chats.ListAsync(workspaceId, afterAt, afterId, limit + 1, access.IsPetTurn, cancellationToken).ConfigureAwait(false);
+        var page = rows.Take(limit).Select(row => new ChatListItem(row.Id, row.Kind, row.Title, row.UpdatedAt, row.Unread)).ToList();
+        var next = rows.Count > limit
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{page[^1].UpdatedAt.UtcTicks}.{page[^1].ItemId:N}")
+            : null;
+        return Result.Success(new ChatListResponse(page, next));
     }
 }

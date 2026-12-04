@@ -37,6 +37,22 @@ describe('the ui-settings schemas', () => {
     expect(uiSettingsPatchSchema.safeParse({ 'editor.keyboardMode': null }).success).toBe(true);
   });
 
+  it('takes the title suggestion switch as a boolean or null', () => {
+    expect(uiSettingsPatchSchema.safeParse({ 'editor.titleSuggestions': false }).success).toBe(
+      true,
+    );
+    expect(uiSettingsPatchSchema.safeParse({ 'editor.titleSuggestions': null }).success).toBe(true);
+    expect(uiSettingsPatchSchema.safeParse({ 'editor.titleSuggestions': 'off' }).success).toBe(
+      false,
+    );
+    expect(
+      uiSettingsResponseSchema.parse({
+        settings: { 'editor.titleSuggestions': false },
+        revision: 1,
+      }).settings,
+    ).toEqual({ 'editor.titleSuggestions': false });
+  });
+
   it('validates the complete layout when saving or reading it', () => {
     const layout = { preset: 'essentials', overrides: { view: true } };
     const settings = { 'shell.layout': layout };

@@ -370,6 +370,7 @@ public sealed class AccessTokenScopePolicyTests
         ["ListAutomations"] = Requirement.Read,
         ["GetAutomation"] = Requirement.Read,
         ["ListAutomationRuns"] = Requirement.Read,
+        ["ListChats"] = Requirement.Read,
         ["CreateAutomation"] = Requirement.Admin,
         ["UpdateAutomation"] = Requirement.Admin,
         ["DeleteAutomation"] = Requirement.Admin,
