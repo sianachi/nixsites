@@ -495,6 +495,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Security
 
+- An oversized or malformed CSV or TSV import (millions of columns on one line) can no longer exhaust the server's memory: the column-limit notice is recorded once and reading stops at the cell limit.
 - An oversized or malformed RTF, HTML, DOCX or ODT import can no longer stall the server: long unbroken text, many code lines and runs of stray `<` are read in linear time, and stray `<` count toward the element limit.
 - View pictures use a one-minute, read-only token bound to one workspace that only the browser service holds; it reaches only the routes a view needs and is treated as a pet read. The browser service's capture mode opens only the app's own address and paths.
 - `run_nix_action` asks for `confirm: true` before running a hidden tool that changes access, sharing, public links, file version states, protection, expiry or automations, or that removes or restores something.

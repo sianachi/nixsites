@@ -45,6 +45,7 @@ internal static class DataImports
         var quoted = false;
         var cells = 0;
         var truncated = false;
+        var columnsLost = false;
         for (var index = 0; index <= text.Length && !truncated; index++)
         {
             if ((index & 0xfff) == 0)
@@ -84,12 +85,19 @@ internal static class DataImports
                 {
                     row.Add(field.ToString());
                 }
-                else
+                else if (!columnsLost)
                 {
+                    columnsLost = true;
                     loss.Add($"Columns beyond {MaxColumns} were not imported.");
                 }
                 field.Clear();
                 cells++;
+                if (c != '\n' && cells > MaxCells)
+                {
+                    truncated = true;
+                    loss.Add($"Rows beyond {MaxRows} rows or {MaxCells} cells were not imported.");
+                    break;
+                }
                 if (c == '\n' && !(end && row.Count == 1 && row[0].Length == 0))
                 {
                     if (rows.Count >= MaxRows || cells > MaxCells)
