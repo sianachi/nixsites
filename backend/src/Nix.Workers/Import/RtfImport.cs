@@ -445,7 +445,7 @@ internal static class RtfImport
             if (_state.Sub) { styles.Add("subscript"); }
             if (_runs.Count > 0 && _runs[^1].Href == _state.Href && string.Join(',', _runs[^1].Styles ?? []) == string.Join(',', styles))
             {
-                _runs[^1].Text += text;
+                _runs[^1].Append(text);
                 return;
             }
             _runs.Add(new Run { Text = text, Styles = styles.Count == 0 ? null : styles, Href = _state.Href });

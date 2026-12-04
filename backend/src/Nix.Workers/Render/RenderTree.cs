@@ -7,7 +7,36 @@ namespace Nix.Workers.Render;
 /// <summary>A span of text in one style, optionally a link.</summary>
 public sealed class Run
 {
-    public string Text { get; set; } = string.Empty;
+    private string _text = string.Empty;
+    private System.Text.StringBuilder? _tail;
+    private bool _dirty;
+
+    public string Text
+    {
+        get
+        {
+            if (_dirty)
+            {
+                _text = _tail!.ToString();
+                _dirty = false;
+            }
+            return _text;
+        }
+        set
+        {
+            _tail = null;
+            _dirty = false;
+            _text = value;
+        }
+    }
+
+    /// <summary>Adds text without copying the whole run each time; the string is made when <see cref="Text"/> is read.</summary>
+    public void Append(string text)
+    {
+        _tail ??= new System.Text.StringBuilder(_text);
+        _tail.Append(text);
+        _dirty = true;
+    }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IList<string>? Styles { get; set; }
@@ -67,8 +96,37 @@ public sealed class Block
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Language { get; set; }
 
+    private string? _text;
+    private System.Text.StringBuilder? _tail;
+    private bool _dirty;
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Text { get; set; }
+    public string? Text
+    {
+        get
+        {
+            if (_dirty)
+            {
+                _text = _tail!.ToString();
+                _dirty = false;
+            }
+            return _text;
+        }
+        set
+        {
+            _tail = null;
+            _dirty = false;
+            _text = value;
+        }
+    }
+
+    /// <summary>Adds a line of code text without copying the whole block each time.</summary>
+    public void AppendText(string text)
+    {
+        _tail ??= new System.Text.StringBuilder(_text);
+        _tail.Append(text);
+        _dirty = true;
+    }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RenderFile { get; set; }

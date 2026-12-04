@@ -10,7 +10,35 @@ internal sealed class HtmlNode
 {
     public string Tag { get; init; } = string.Empty;
 
-    public string Text { get; set; } = string.Empty;
+    private string _text = string.Empty;
+    private StringBuilder? _tail;
+    private bool _dirty;
+
+    public string Text
+    {
+        get
+        {
+            if (_dirty)
+            {
+                _text = _tail!.ToString();
+                _dirty = false;
+            }
+            return _text;
+        }
+        set
+        {
+            _tail = null;
+            _dirty = false;
+            _text = value;
+        }
+    }
+
+    public void Append(string text)
+    {
+        _tail ??= new StringBuilder(_text);
+        _tail.Append(text);
+        _dirty = true;
+    }
 
     public Dictionary<string, string>? Attrs { get; init; }
 
@@ -121,6 +149,10 @@ internal static class HtmlParser
             }
             else
             {
+                if (++nodes > maxNodes)
+                {
+                    throw new ImportPlanException("HTML has more elements than the import limit allows");
+                }
                 AddText(stack, "<", ref nodes, maxNodes);
                 index++;
             }
@@ -239,7 +271,7 @@ internal static class HtmlParser
         var parent = stack[^1];
         if (parent.Children.Count > 0 && parent.Children[^1].IsText)
         {
-            parent.Children[^1].Text += text;
+            parent.Children[^1].Append(text);
             return;
         }
         if (++nodes > maxNodes)
@@ -511,7 +543,7 @@ internal sealed class HtmlConverter(Func<string, Block?> resolveImage, Action<st
         var styles = Styles(fmt);
         if (runs.Count > 0 && runs[^1].Href == fmt.Href && string.Join(',', runs[^1].Styles ?? []) == string.Join(',', styles ?? []) && runs[^1].Text != "\n")
         {
-            runs[^1].Text += text;
+            runs[^1].Append(text);
             return;
         }
         runs.Add(new Run { Text = text, Styles = styles, Href = fmt.Href });
