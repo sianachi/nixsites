@@ -15,29 +15,6 @@ import {
   type Call,
 } from './commands/agent-api.test-helper.ts';
 
-const NEW_TOOLS = [
-  'find_items_by_property',
-  'query_items',
-  'upsert_record',
-  'batch_records',
-  'set_item_schema',
-  'add_item_reference',
-  'remove_item_reference',
-  'list_item_references',
-  'list_referenced_by',
-  'list_backlinks',
-  'set_file_version_state',
-  'export_note_to_file',
-  'begin_file_upload',
-  'complete_file_upload',
-  'get_file_download_url',
-  'set_item_expiry',
-  'get_public_link',
-  'create_public_link',
-  'revoke_public_link',
-  'list_attachments',
-];
-
 type Kind = 'token' | 'login';
 
 async function connect(kind: Kind, transport: 'stdio' | 'http' = 'stdio') {
@@ -101,10 +78,10 @@ describe('agent record tools: transports', () => {
     try {
       const stdioNames = (await stdio.client.listTools()).tools.map((t) => t.name);
       const httpNames = (await http.client.listTools()).tools.map((t) => t.name);
-      for (const name of NEW_TOOLS) {
-        expect(stdioNames).toContain(name);
-        expect(httpNames).toContain(name);
-      }
+      // Only the core set is listed; the rest are found with find_nix_action and still callable.
+      expect(stdioNames).toContain('query_items');
+      expect(httpNames).toContain('query_items');
+      expect(stdioNames).not.toContain('upsert_record');
       for (const hostOnly of ['upload_file', 'replace_file', 'download_file', 'import_document'])
         expect(httpNames).not.toContain(hostOnly);
       expect(stdioNames).toContain('upload_file');

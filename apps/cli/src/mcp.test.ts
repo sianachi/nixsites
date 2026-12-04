@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createWorkspaceMcpServer } from './mcp.ts';
+import { CORE_TOOLS } from './mcp-actions.ts';
 import { openSession, type FetchImpl } from './session.ts';
 
 const API = 'http://nix.test';
@@ -17,139 +18,7 @@ describe('nixctl mcp workspace tools', () => {
     const connected = await connect('owner', async () => unexpectedRequest());
     try {
       const tools = await connected.client.listTools();
-      expect(tools.tools.map((tool) => tool.name)).toEqual([
-        'begin_template_draft',
-        'get_template_draft',
-        'update_template_draft',
-        'update_template_draft_item',
-        'save_template_draft',
-        'discard_template_draft',
-        'list_workspaces',
-        'create_workspace',
-        'rename_workspace',
-        'set_workspace_sharing',
-        'list_workspace_invitations',
-        'list_workspace_invitees',
-        'invite_workspace_member',
-        'accept_workspace_invitation',
-        'decline_workspace_invitation',
-        'revoke_workspace_invitation',
-        'get_operation',
-        'cancel_template_archive_import',
-        'list_workspace_members',
-        'set_habit',
-        'set_habit_status',
-        'list_comments',
-        'add_comment',
-        'reply_comment',
-        'resolve_comment',
-        'read_habit',
-        'check_in_habit',
-        'undo_habit_check_in',
-        'change_workspace_member_role',
-        'remove_workspace_member',
-        'list_workspace_assignable_principals',
-        'leave_workspace',
-        'import_document',
-        'get_document_import',
-        'commit_document_import',
-        'cancel_document_import',
-        'upload_file',
-        'replace_file',
-        'list_file_versions',
-        'download_file',
-        'list_templates',
-        'get_template',
-        'capture_template',
-        'preflight_template_application',
-        'apply_template',
-        'set_template_initialization',
-        'preview_template_archive_import',
-        'get_template_archive_import',
-        'commit_template_archive_import',
-        'export_template_archive',
-        'resume_template_file_copy',
-        'pet_plans',
-        'pet_plan_decide',
-        'pet_runtime',
-        'pet_tool_run',
-        'structure_read',
-        'blueprint_validate',
-        'blueprint_describe',
-        'blueprint_build',
-        'post_message',
-        'message_directory',
-        'inbox',
-        'mark_read',
-        'message_status',
-        'list_notifications',
-        'mark_notification_read',
-        'mark_all_notifications_read',
-        'get_notification_preferences',
-        'set_notification_preferences',
-        'set_reminder',
-        'clear_reminder',
-        'set_item_protection',
-        'list_calendar_links',
-        'sync_calendar_link',
-        'calendar_link_log',
-        'unlink_calendar',
-        'list_automations',
-        'get_automation',
-        'create_automation',
-        'update_automation',
-        'set_automation_enabled',
-        'delete_automation',
-        'list_automation_runs',
-        'run_automation',
-        'test_automation',
-        'list_items',
-        'get_item',
-        'create_item',
-        'search_items',
-        'read_note',
-        'write_note',
-        'move_item',
-        'rename_item',
-        'trash_item',
-        'restore_item',
-        'list_trash',
-        'set_item_properties',
-        'list_note_history',
-        'restore_note_version',
-        'name_note_version',
-        'find_items_by_property',
-        'query_items',
-        'upsert_record',
-        'batch_records',
-        'set_item_schema',
-        'add_item_reference',
-        'remove_item_reference',
-        'list_item_references',
-        'list_referenced_by',
-        'list_backlinks',
-        'set_file_version_state',
-        'export_note_to_file',
-        'begin_file_upload',
-        'complete_file_upload',
-        'get_file_download_url',
-        'set_item_expiry',
-        'get_public_link',
-        'create_public_link',
-        'revoke_public_link',
-        'list_attachments',
-        'find_nix_action',
-        'run_nix_action',
-        'create_chat_note',
-        'import_chat_note',
-        'get_chat_note',
-        'read_chat_messages',
-        'send_chat_message',
-        'watch_chat_note',
-        'cancel_chat_turn',
-        'configure_chat_note',
-        'set_chat_sources',
-      ]);
+      expect(tools.tools.map((tool) => tool.name).sort()).toEqual([...CORE_TOOLS].sort());
       expect(JSON.stringify(tools)).not.toContain('token');
       expect(JSON.stringify(tools)).not.toContain('authorization');
     } finally {
@@ -942,12 +811,20 @@ describe('nixctl mcp notification, reminder and automation tools', () => {
   it('keeps every new tool input schema within the 4800-byte tool budget', async () => {
     const connected = await connect('owner', async () => unexpectedRequest());
     try {
-      const tools = (await connected.client.listTools()).tools.filter((tool) =>
-        LIFE_TOOLS.includes(tool.name),
-      );
-      expect(tools).toHaveLength(LIFE_TOOLS.length);
-      for (const tool of tools) {
-        expect(JSON.stringify(tool.inputSchema).length, tool.name).toBeLessThanOrEqual(4800);
+      const text = (result: unknown) =>
+        (result as { content: { text: string }[] }).content.map((part) => part.text).join('');
+      for (const name of LIFE_TOOLS) {
+        const found = JSON.parse(
+          text(
+            await connected.client.callTool({
+              name: 'find_nix_action',
+              arguments: { query: name.replaceAll('_', ' '), limit: 20 },
+            }),
+          ),
+        ) as { tools: { tool: string; inputSchema: unknown }[] };
+        const tool = found.tools.find((entry) => entry.tool === name);
+        expect(tool, name).toBeDefined();
+        expect(JSON.stringify(tool?.inputSchema).length, name).toBeLessThanOrEqual(4800);
       }
     } finally {
       await connected.close();
@@ -1165,6 +1042,53 @@ describe('nixctl mcp item and generic action tools', () => {
         ),
       ) as { operations: { operationId: string }[] };
       expect(move.operations.map((entry) => entry.operationId)).toContain('MoveItem');
+    } finally {
+      await connected.close();
+    }
+  });
+
+  it('lists only the core tools, finds a hidden tool and runs it by tool name or by its own name', async () => {
+    const { fetchImpl, calls } = stub(() => Response.json({ ...itemRow, title: '' }));
+    const connected = await connect('owner', fetchImpl);
+    try {
+      const found = JSON.parse(
+        text(
+          await connected.client.callTool({
+            name: 'find_nix_action',
+            arguments: { query: 'list a note history revisions' },
+          }),
+        ),
+      ) as { tools: { tool: string; inputSchema: { properties: object } }[] };
+      expect(found.tools.map((entry) => entry.tool)).toContain('list_note_history');
+      expect(found.tools[0]?.inputSchema.properties).toBeDefined();
+      // A hidden tool keeps its old name, and run_nix_action reaches the same handler and validation.
+      const direct = await connected.client.callTool({
+        name: 'rename_item',
+        arguments: { workspaceId: WORKSPACE, itemId: ITEM, title: 'A' },
+      });
+      const viaRun = await connected.client.callTool({
+        name: 'run_nix_action',
+        arguments: {
+          tool: 'rename_item',
+          arguments: { workspaceId: WORKSPACE, itemId: ITEM, title: 'A' },
+        },
+      });
+      expect(text(viaRun)).toBe(text(direct));
+      expect(calls).toHaveLength(2);
+      const invalid = await connected.client.callTool({
+        name: 'run_nix_action',
+        arguments: {
+          tool: 'rename_item',
+          arguments: { workspaceId: WORKSPACE, itemId: 'nope', title: 'A' },
+        },
+      });
+      expect(invalid.isError).toBe(true);
+      const both = await connected.client.callTool({
+        name: 'run_nix_action',
+        arguments: { tool: 'rename_item', operationId: 'KeepItem' },
+      });
+      expect(both.isError).toBe(true);
+      expect(calls).toHaveLength(2);
     } finally {
       await connected.close();
     }
