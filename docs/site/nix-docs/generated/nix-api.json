@@ -585,6 +585,57 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/chats": {
+      "get": {
+        "tags": [
+          "Conversations"
+        ],
+        "operationId": "ListChats",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/calendar": {
       "get": {
         "tags": [
@@ -19338,6 +19389,59 @@
           }
         }
       },
+      "ChatListItem": {
+        "required": [
+          "itemId",
+          "kind",
+          "title",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "unread": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "ChatListResponse": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatListItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ClaimPetPlanStepRequest": {
         "required": [
           "expectedRunRevision",
@@ -25852,6 +25956,13 @@
                 "$ref": "#/components/schemas/PetRunFailure"
               }
             ]
+          },
+          "routineRuleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

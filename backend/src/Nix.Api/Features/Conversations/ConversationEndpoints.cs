@@ -13,6 +13,7 @@ internal static class ConversationEndpoints
     {
         endpoints.MapPost("/api/v1/workspaces/{workspaceId:guid}/conversations", Create).WithName("CreateConversation").WithTags("Conversations").RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         endpoints.MapPost("/api/v1/workspaces/{workspaceId:guid}/conversations/import", Create).WithName("ImportConversation").WithTags("Conversations").RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
+        endpoints.MapGet("/api/v1/workspaces/{workspaceId:guid}/chats", List).WithName("ListChats").WithTags("Conversations");
         var group = endpoints.MapGroup("/api/v1/conversations/{itemId:guid}").WithTags("Conversations");
         group.MapPost("/configure", Configure).WithName("ConfigureConversation").RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         group.MapGet("", Read).WithName("GetConversation");
@@ -25,6 +26,8 @@ internal static class ConversationEndpoints
         return endpoints;
     }
 
+    private static async Task<Results<Ok<ChatListResponse>, ProblemHttpResult>> List(Guid workspaceId, HttpContext context, [FromServices] NixDispatcher dispatcher, string? cursor = null, int limit = 50) =>
+        Respond(await dispatcher.QueryAsync<ListChats, Result<ChatListResponse>>(new(workspaceId, cursor, limit), context.RequestAborted).ConfigureAwait(false), context);
     private static async Task<Results<Ok<ConversationResponse>, ProblemHttpResult>> Configure(Guid itemId, ConfigureConversationRequest request, HttpContext context, [FromServices] NixDispatcher dispatcher) =>
         Respond(await dispatcher.SendAsync<ConfigureConversation, ConversationResponse>(new(itemId, request), context.RequestAborted).ConfigureAwait(false), context);
     private static async Task<Results<Ok<ConversationResponse>, ProblemHttpResult>> Create(Guid workspaceId, CreateConversationRequest request, HttpContext context, [FromServices] NixDispatcher dispatcher) =>

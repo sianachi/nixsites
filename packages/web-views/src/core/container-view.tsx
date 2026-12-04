@@ -1,4 +1,5 @@
 import {
+  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -7,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, Text } from '@nix/ui';
 import {
   useCoarsePointer,
@@ -25,6 +27,7 @@ import { ClickSelectsContext } from '@nix/web-collections/core/item-open-click';
 import { ItemSelectionContext } from '@nix/web-collections/core/item-selection-context';
 import { resolveOpenMode } from '@nix/web-collections/core/open-policy';
 import { ruleConditions } from '@nix/web-collections/core/filter-rules';
+import { CleanUpTitles } from './clean-up-titles';
 import { SelectionBar } from './selection-bar';
 import {
   useItemSelection,
@@ -213,8 +216,14 @@ export function ContainerView({
     openBeside: roomForPane ? onOpenBeside : undefined,
     setTrayActions,
   };
+  // One view-level tool beside search and filters, never a row of its own: in this view's tools
+  // row, or in the screen's when it draws the tools beside the view switcher.
+  const toolSlot = useContext(ViewToolSlot);
+  const cleanUp = selecting ? (
+    <CleanUpTitles container={container} shown={shown} selected={selection.selected} />
+  ) : null;
   const tools = toolsInRow ? null : (
-    <ContainerViewTools container={container} view={view} placement="inline" />
+    <ContainerViewTools container={container} view={view} placement="inline" extra={cleanUp} />
   );
   if (narrow && view?.kind === 'sheet')
     return (
@@ -256,6 +265,9 @@ export function ContainerView({
           className={view?.kind === 'chat' ? `${VIEW_GUTTER} h-full` : VIEW_GUTTER}
         >
           {tools}
+          {toolsInRow && toolSlot !== null && cleanUp !== null
+            ? createPortal(cleanUp, toolSlot)
+            : null}
           {dragHint}
           <ViewItemVisibility container={container} view={view}>
             {(visible) =>
@@ -270,6 +282,13 @@ export function ContainerView({
 }
 
 /**
+ * Where a screen that draws the tools in the view switcher's row (`toolsInRow`) wants the view's
+ * own extra tool: an element in that row. The view portals into it, since the row and the view
+ * are siblings on the screen. Null everywhere else.
+ */
+export const ViewToolSlot = createContext<HTMLElement | null>(null);
+
+/**
  * Search, sort and saved filters for a view. Drawn inline above the contents, or - with
  * `placement="row"` - handed to the view switcher so they share its row.
  */
@@ -277,22 +296,28 @@ export function ContainerViewTools({
   container,
   view,
   placement,
+  extra = null,
 }: {
   readonly container: ContainerData;
   readonly view: View | null;
   readonly placement: ViewToolsPlacement;
+  /** One more view-level tool for the same row (Clean up titles). */
+  readonly extra?: ReactNode;
 }): ReactNode {
   const viewState = useViewState();
   const descriptor = view === null ? null : findViewKind(view.kind);
-  if (
-    container.status !== 'ready' ||
-    container.locked ||
-    !(view === null || descriptor?.appliesSavedFilters === true || view.kind === 'query')
-  ) {
-    return null;
+  if (container.status !== 'ready' || container.locked) return null;
+  if (!(view === null || descriptor?.appliesSavedFilters === true || view.kind === 'query')) {
+    // A view with no search or filters still gets the extra tool, in the same row shape.
+    return placement === 'row' || extra === null ? (
+      extra
+    ) : (
+      <div className="flex min-w-0 flex-wrap items-center gap-2 pb-3 empty:hidden">{extra}</div>
+    );
   }
   return (
     <ViewTools
+      extra={extra}
       key={`${container.itemId ?? 'root'}:${view?.id ?? 'default'}`}
       placement={placement}
       view={view}

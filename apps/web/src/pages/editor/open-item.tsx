@@ -19,7 +19,7 @@ import { useAuth } from '@nix/web-platform/auth/auth-provider';
 import { BookmarkButton } from '../../bookmarks/bookmark-button';
 import { DailyNoteBar } from '../../daily-notes/daily-note-bar';
 import { parseDailyNoteDate } from '../../daily-notes/daily-note';
-import { NoteEditor } from '@nix/web-editor/editor/note-editor';
+import { NoteEditor, type NoteBody } from '@nix/web-editor/editor/note-editor';
 import { readComments } from '@nix/web-editor/editor/comment-anchors';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import { paneClip, paneScroller } from '@nix/web-foundation/layout/regions';
@@ -42,7 +42,7 @@ import type { ShellContext } from '../../shell/shell-context';
 import { focusSitePaneHeading } from '@nix/web-sites/sites/site-pane';
 import { useItemHasSite } from '@nix/web-sites/sites/use-item-site';
 import { DOCUMENT_VIEW } from '@nix/web-collections/core/container-model';
-import { ContainerViewTools } from '@nix/web-views/core/container-view';
+import { ContainerViewTools, ViewToolSlot } from '@nix/web-views/core/container-view';
 import { useContainer } from '@nix/web-collections/core/use-container';
 import { useViewState } from '@nix/web-collections/core/view-state';
 import { ViewSwitcher } from '@nix/web-views/core/view-switcher';
@@ -55,6 +55,9 @@ import { ItemBody } from './item-body';
 import { ItemDialogs, type ItemDialogName } from './item-dialogs';
 import { ItemHeader } from './item-header';
 import { ItemPanels } from './item-panels';
+import { useTitleAi, type TitleAiSource } from './title-ai';
+import { titleMaterial } from './title-suggestions';
+import { useTitleOnLeave } from './use-title-on-leave';
 import { InlineCommentCard } from '../../panel/inline-comment-card';
 import { CommentsOff, CommentsPane } from '../../panel/comments-pane';
 import type { ItemProperties } from '@nix/web-collections/properties/use-item-properties';
@@ -219,6 +222,8 @@ export function OpenItem({
     if (petJob !== null) setSearch(dismissPetJobRoute, { replace: true });
   };
   const [leadingHeading, setLeadingHeading] = useState<string | null>(null);
+  const [body, setBody] = useState<NoteBody | null>(null);
+  const [viewToolSlot, setViewToolSlot] = useState<HTMLElement | null>(null);
   const { getAccessToken } = useAuth();
 
   // Whether the body and views may be drawn. Core refuses a locked body, and the children every
@@ -595,19 +600,51 @@ export function OpenItem({
   ) : undefined;
 
   // The prose editor, for notes and every kind this build has not heard of.
+  // Offered only where a rename can land: not a message or chat, not a linked calendar's item, not
+  // a locked or read-only body, and never for an item withheld from pets, whose text no model sees.
+  // Core still refuses what the page cannot see (no write access).
+  const titleAi: TitleAiSource | undefined =
+    workspace !== null &&
+    lock.open &&
+    bodyKind !== 'message' &&
+    bodyKind !== 'chat' &&
+    details.item?.managedBy == null &&
+    details.item?.settings?.withholdFromPets !== true &&
+    body?.editable !== false
+      ? {
+          workspaceId: workspace.workspaceId,
+          canSuggest: body !== null || container.children.length > 0,
+          material: () =>
+            titleMaterial(body?.text() ?? null, container.children, details.item?.properties),
+        }
+      : undefined;
+  const ai = useTitleAi({ source: titleAi, tree, itemId, title });
+  const titleOnLeave = useTitleOnLeave({
+    itemId,
+    title,
+    source: titleAi,
+    body,
+    children: container.children,
+    properties: details.item?.properties,
+    rename: tree.rename,
+  });
+
   const proseEditor = (
-    <NoteEditor
-      itemId={itemId}
-      onLeadingHeadingChange={setLeadingHeading}
-      cacheBody={!lock.locked}
-      hideToolbar={zen}
-      mobileActions={noteDocked && !zen ? itemActions : undefined}
-      mobileDetails={noteDocked && !zen ? { open: panelOpen, onToggle: togglePanel } : undefined}
-      // From the tree the page already holds: no fetch, only a ranking hint.
-      parentId={tree.find(itemId)?.parentId}
-      suggestingAllowed={details.item?.settings?.suggesting === true}
-      fullWidth={details.item?.settings?.fullWidth === true}
-    />
+    <div className="contents" onBlur={titleOnLeave.onBlur}>
+      <NoteEditor
+        itemId={itemId}
+        onLeadingHeadingChange={setLeadingHeading}
+        onBody={setBody}
+        cacheBody={!lock.locked}
+        hideToolbar={zen}
+        mobileActions={noteDocked && !zen ? itemActions : undefined}
+        mobileDetails={noteDocked && !zen ? { open: panelOpen, onToggle: togglePanel } : undefined}
+        // From the tree the page already holds: no fetch, only a ranking hint.
+        parentId={tree.find(itemId)?.parentId}
+        suggestingAllowed={details.item?.settings?.suggesting === true}
+        fullWidth={details.item?.settings?.fullWidth === true}
+      />
+    </div>
   );
 
   return (
@@ -620,6 +657,7 @@ export function OpenItem({
           bodyKind={bodyKind}
           onNavigate={onOpen}
           onCommit={onCommit}
+          titleAi={ai}
           reading={showingDocument && !showingComments && !showingContext && !editorKind}
           titleInBody={
             lock.open &&
@@ -690,11 +728,15 @@ export function OpenItem({
             showingDocument || showingComments || showingContext ? (
               <></>
             ) : (
-              <ContainerViewTools
-                container={container}
-                view={showChildren ? null : active}
-                placement="row"
-              />
+              <>
+                <ContainerViewTools
+                  container={container}
+                  view={showChildren ? null : active}
+                  placement="row"
+                />
+                {/* Where the view below puts its own tool (Clean up titles), beside these. */}
+                <span ref={setViewToolSlot} className="contents" />
+              </>
             )
           }
           documentLabel={documentName}
@@ -755,49 +797,51 @@ export function OpenItem({
       <InlineCommentCard itemId={itemId} />
 
       <div className={`flex flex-1 ${paneClip}`}>
-        <ItemBody
-          itemId={itemId}
-          title={title}
-          bodyKind={bodyKind}
-          lockNoun={lockNoun}
-          lock={lock}
-          lockHolderTitle={lockHolderTitle}
-          onUnlock={unlockAndFocus}
-          loadingView={loadingPreviewView}
-          showingDocument={showingDocument}
-          showChildren={showChildren}
-          active={active}
-          views={views}
-          container={container}
-          paneIndex={paneIndex}
-          proseEditor={proseEditor}
-          contextView={
-            contextualView ??
-            (showingComments ? (
-              <section aria-label="Comments" className={paneScroller}>
-                <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-8">
-                  {commentsOn ? (
-                    <CommentsPane key={itemId} itemId={itemId} conversation />
-                  ) : details.item === null ? null : (
-                    <CommentsOff
-                      onTurnOn={async () => {
-                        const refused = await details.setSettings({ comments: true });
-                        if (refused === null) readComments(itemId).refresh();
-                        return refused;
-                      }}
-                    />
-                  )}
-                </div>
-              </section>
-            ) : undefined)
-          }
-          editorHostsControls={editorHostsControls}
-          mobileItemControls={mobileItemControls}
-          onOpen={onOpen}
-          onOpenBeside={onOpenBeside}
-          onOpenPinned={onOpenPinned}
-          toolsInRow={views.length > 0 && !zen}
-        />
+        <ViewToolSlot value={viewToolSlot}>
+          <ItemBody
+            itemId={itemId}
+            title={title}
+            bodyKind={bodyKind}
+            lockNoun={lockNoun}
+            lock={lock}
+            lockHolderTitle={lockHolderTitle}
+            onUnlock={unlockAndFocus}
+            loadingView={loadingPreviewView}
+            showingDocument={showingDocument}
+            showChildren={showChildren}
+            active={active}
+            views={views}
+            container={container}
+            paneIndex={paneIndex}
+            proseEditor={proseEditor}
+            contextView={
+              contextualView ??
+              (showingComments ? (
+                <section aria-label="Comments" className={paneScroller}>
+                  <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-8">
+                    {commentsOn ? (
+                      <CommentsPane key={itemId} itemId={itemId} conversation />
+                    ) : details.item === null ? null : (
+                      <CommentsOff
+                        onTurnOn={async () => {
+                          const refused = await details.setSettings({ comments: true });
+                          if (refused === null) readComments(itemId).refresh();
+                          return refused;
+                        }}
+                      />
+                    )}
+                  </div>
+                </section>
+              ) : undefined)
+            }
+            editorHostsControls={editorHostsControls}
+            mobileItemControls={mobileItemControls}
+            onOpen={onOpen}
+            onOpenBeside={onOpenBeside}
+            onOpenPinned={onOpenPinned}
+            toolsInRow={views.length > 0 && !zen}
+          />
+        </ViewToolSlot>
 
         {zen ? null : (
           <ItemPanels

@@ -5,7 +5,9 @@ import {
   type QueryEndpoint,
 } from '../endpoints.js';
 import {
+  chatListSchema,
   conversationSchema,
+  type ChatList,
   conversationMessagesSchema,
   type Conversation,
   type ConversationMessages,
@@ -25,6 +27,17 @@ export const create = (
     body: input,
     schema: conversationSchema,
     invalidates: [['workspaces', workspaceId]],
+  });
+/** Chat notes, group chats and message thread roots the caller may read, newest change first. */
+export const chats = (workspaceId: string, cursor?: string): QueryEndpoint<ChatList> =>
+  defineQuery({
+    operation: 'conversations.chats',
+    path: `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/chats`,
+    schema: chatListSchema,
+    query: cursor ? { cursor } : {},
+    cacheKey: ['conversations', 'chats', workspaceId, cursor ?? ''],
+    staleAfterMs: 0,
+    retain: false,
   });
 export const importTranscript = (
   workspaceId: string,

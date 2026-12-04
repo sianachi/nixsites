@@ -63,6 +63,7 @@ describe('the navigation rail', () => {
       'Habits',
       'Graph',
       'Bookmarks',
+      'Chats',
       'Templates',
       'Smart lists',
       'Workspaces',
@@ -78,6 +79,10 @@ describe('the navigation rail', () => {
     expect(within(rail()).getByRole('link', { name: 'Calendar' })).toHaveAttribute(
       'href',
       '/w/00000000-0000-4000-8000-000000000001/calendar',
+    );
+    expect(within(rail()).getByRole('link', { name: 'Chats' })).toHaveAttribute(
+      'href',
+      '/w/00000000-0000-4000-8000-000000000001/chats',
     );
     expect(within(rail()).queryByRole('link', { name: 'Automations' })).not.toBeInTheDocument();
     expect(within(rail()).getByRole('link', { name: 'Trash' })).toHaveAttribute(
@@ -427,7 +432,7 @@ describe('workspace pages on a phone', () => {
     expect(within(explorer).queryByRole('navigation', { name: 'Destinations' })).toBeNull();
     await userEvent.click(menuButton());
     // Workspace destinations and "New smart list" share this menu on a phone.
-    expect(screen.getByRole('menu', { name: 'Menu' }).querySelectorAll('a')).toHaveLength(13);
+    expect(screen.getByRole('menu', { name: 'Menu' }).querySelectorAll('a')).toHaveLength(14);
     expect(screen.getByRole('menuitem', { name: 'New smart list' })).toHaveAttribute(
       'href',
       '/w/00000000-0000-4000-8000-000000000001/new/query',

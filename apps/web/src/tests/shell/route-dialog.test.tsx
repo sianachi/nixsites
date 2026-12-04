@@ -68,9 +68,10 @@ describe('workspace screens as dialogs', () => {
     );
   });
 
-  it('redirects a legacy automation link to the companion', async () => {
+  it('redirects a legacy automation link to the Automations tab of Chats', async () => {
     function CurrentPath() {
-      return <output>{useLocation().pathname}</output>;
+      const { pathname, search } = useLocation();
+      return <output>{pathname + search}</output>;
     }
     renderAt(
       <>
@@ -80,7 +81,7 @@ describe('workspace screens as dialogs', () => {
       `${WORKSPACE}/automations?new=1`,
     );
 
-    expect(await screen.findByText(`${WORKSPACE}/pet`)).toBeVisible();
+    expect(await screen.findByText(`${WORKSPACE}/chats?tab=automations`)).toBeVisible();
     expect(screen.queryByRole('dialog', { name: 'Automations' })).not.toBeInTheDocument();
   });
 

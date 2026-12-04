@@ -844,6 +844,27 @@ export function createDemoFetch(): typeof fetch {
     ['GET', /^\/api\/v1\/workspaces\/[^/]+\/automations$/, () => json({ items: [] })],
     [
       'GET',
+      /^\/api\/v1\/workspaces\/[^/]+\/chats$/,
+      () =>
+        json({
+          items: [
+            {
+              itemId: CHAT,
+              kind: 'chat_note',
+              title: 'Plan launch week with Pip',
+              updatedAt: CREATED,
+            },
+          ],
+          nextCursor: null,
+        }),
+    ],
+    [
+      'GET',
+      /^\/api\/v1\/workspaces\/[^/]+\/pet-(runs|plans)$/,
+      () => json({ enabled: false, abilities: [], runs: [] }),
+    ],
+    [
+      'GET',
       /^\/api\/v1\/workspaces\/[^/]+\/daily-notes\/settings$/,
       () =>
         json({

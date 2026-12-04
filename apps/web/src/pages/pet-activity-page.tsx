@@ -14,24 +14,35 @@ import { usePetRunFeed } from '../panel/use-pet-run-feed';
 import { usePetPlanFeed } from '../panel/use-pet-plan-feed';
 import { petJobHref } from './editor/pet-job-routing';
 
-const waiting = new Set(['waiting_for_input', 'waiting_for_approval', 'review_required']);
-const active = new Set(['queued', 'running', 'waiting_for_handoff']);
+export const waiting = new Set(['waiting_for_input', 'waiting_for_approval', 'review_required']);
+export const active = new Set(['queued', 'running', 'waiting_for_handoff']);
 
-function ActivityRow({ run }: { readonly run: PetRunResponse }): ReactElement {
+/** What a job row says and where it leads; the Chats page lists jobs the same way. */
+export function petRunRow(run: PetRunResponse): {
+  readonly title: string;
+  readonly status: string;
+  readonly href: string;
+} {
   const proposal = run.status === 'waiting_for_approval' ? run.proposals.at(-1) : undefined;
   const needsReview = proposal?.status === 'pending' || proposal?.status === 'stale';
   const decisionId =
     run.status === 'waiting_for_input' ? run.question?.id : needsReview ? proposal.id : undefined;
-  const status =
-    proposal?.status === 'stale' ? 'Draft needs refresh' : petRunStatusText(run.status);
   const firstLine = run.brief.trim().split(/\r?\n/, 1)[0] ?? '';
   const title = firstLine.length === 0 ? 'Pet job' : firstLine;
-  const summary = title.length > 160 ? `${title.slice(0, 159).trimEnd()}…` : title;
+  return {
+    title: title.length > 160 ? `${title.slice(0, 159).trimEnd()}…` : title,
+    status: proposal?.status === 'stale' ? 'Draft needs refresh' : petRunStatusText(run.status),
+    href: petJobHref(run.workspaceId, run.itemId, run.id, decisionId),
+  };
+}
+
+function ActivityRow({ run }: { readonly run: PetRunResponse }): ReactElement {
+  const { title: summary, status, href } = petRunRow(run);
 
   return (
     <li className="min-w-0 border-b border-divider">
       <Link
-        to={petJobHref(run.workspaceId, run.itemId, run.id, decisionId)}
+        to={href}
         className={`flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-2 py-2 hover:bg-surface ${focusRing}`}
       >
         <Text as="span" className="min-w-0 flex-1 break-words">
@@ -44,11 +55,15 @@ function ActivityRow({ run }: { readonly run: PetRunResponse }): ReactElement {
 }
 
 function ActivityFrame({ children }: { readonly children: ReactNode }): ReactElement {
+  const { workspaceId } = useWorkspace();
   return (
     <div className={`${paneScroller} flex flex-col gap-4 p-3 sm:p-4`}>
       <Text variant="h3" as="h1">
         Pet activity
       </Text>
+      <Link to={`/w/${workspaceId}/chats`} className={`self-start underline ${focusRing}`}>
+        <Text as="span">All chats and automations</Text>
+      </Link>
       {children}
     </div>
   );

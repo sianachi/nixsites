@@ -40,7 +40,7 @@ public static class UiSettingsValidation
     }.ToFrozenSet(StringComparer.Ordinal);
     private static readonly FrozenSet<string> OptionalDestinations = new[]
     {
-        "daily", "calendar", "habits", "my-day", "graph", "bookmarks", "templates", "queries", "workspaces", "attachments", "import", "pet",
+        "daily", "calendar", "habits", "my-day", "chats", "graph", "bookmarks", "templates", "queries", "workspaces", "attachments", "import", "pet",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     // A null value list means a boolean; otherwise the key takes one of the listed strings. The
@@ -56,6 +56,7 @@ public static class UiSettingsValidation
         ["editor.unlinkedMentionUnderline"] = null,
         ["editor.viewSuggestions"] = ["on", "off"],
         ["editor.choiceOrder"] = ["on", "off"],
+        ["editor.titleSuggestions"] = null,
         ["dailyNotes.openTodayOnStart"] = null,
         ["sites.publishingEnabled"] = null,
         ["graph.openMode"] = ["page", "dialog", "beside", "tab"],

@@ -18,6 +18,7 @@ import { formatShortcut } from '@nix/web-foundation/lib/shortcuts';
 import { clearSuggestionDismissals } from '@nix/web-foundation/lib/suggestion-dismissals';
 import {
   useChoiceOrderPreference,
+  useTitleSuggestionPreference,
   useViewSuggestionPreference,
 } from '@nix/web-foundation/lib/suggestion-preferences';
 import { useLayoutKind } from '@nix/web-foundation/layout/viewport';
@@ -56,6 +57,9 @@ export function EditorPreferencesSection(): ReactElement {
   const choiceSetting = useChoiceOrderPreference((state) => state.setting);
   const choiceSaved = useChoiceOrderPreference((state) => state.saved);
   const setChoiceSetting = useChoiceOrderPreference((state) => state.setSetting);
+  const titleSetting = useTitleSuggestionPreference((state) => state.setting);
+  const titleSaved = useTitleSuggestionPreference((state) => state.saved);
+  const setTitleSetting = useTitleSuggestionPreference((state) => state.setSetting);
   const mode = useKeyboardModeStore((state) => state.mode);
   const desktop = useLayoutKind() === 'desktop';
   const persistence = useKeyboardModeStore((state) => state.persistence);
@@ -225,6 +229,25 @@ export function EditorPreferencesSection(): ReactElement {
             in a Recent group above its options, and the slash menu and link picker list what you
             use most first. Off, nothing new is remembered and nothing is reordered by what you have
             picked.
+          </>
+        }
+      />
+      <PreferenceToggle
+        label="Suggest a title for untitled items"
+        checked={titleSetting === 'on'}
+        onChange={(checked) => {
+          setTitleSetting(checked ? 'on' : 'off');
+        }}
+        description="Offers a name when you leave an item that is still untitled"
+        unsaved={
+          titleSaved
+            ? null
+            : 'The title suggestion preference applies to this session; browser storage is unavailable.'
+        }
+        more={
+          <>
+            The item’s text is sent to your connected model, and only when Use AI while writing
+            notes is on. A title is only offered; nothing is renamed until you press Use.
           </>
         }
       />

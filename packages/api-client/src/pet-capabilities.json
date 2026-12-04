@@ -855,6 +855,11 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/attachments"
   },
+  "ListChats": {
+    "mode": "read",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/chats"
+  },
   "ListAutomationRuns": {
     "mode": "read",
     "method": "GET",

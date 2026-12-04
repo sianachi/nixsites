@@ -102,9 +102,9 @@ export interface CreateOutcome {
  * to trust what it was about to claim happened. Before this existed, both calls were fire-and-
  * forget: the caller set state claiming success in the same breath as the request, with the
  * request's own failure only reaching the tree's foot-of-sidebar error, never the caller that had
- * already told somebody the opposite. `rename` does not follow this pattern yet - it
- * still returns `Promise<void>` - which is a real inconsistency, left alone here as a separate,
- * later change rather than folded into this one.
+ * already told somebody the opposite. `rename` follows it too: callers that typed a title in a
+ * field may ignore the outcome (the tree's own error says it), and a caller that claims the rename
+ * happened - a suggested title's "Use" - must read it first.
  */
 export interface MutationOutcome {
   readonly refusal: string | null;
@@ -196,7 +196,7 @@ export interface WorkspaceTree {
     readonly defaultView: string;
     readonly publishInteractiveFormViewId: string | null;
   }) => Promise<CreateOutcome & { readonly publicUrl?: string | null }>;
-  readonly rename: (itemId: string, title: string) => Promise<void>;
+  readonly rename: (itemId: string, title: string) => Promise<MutationOutcome>;
   readonly move: (
     itemId: string,
     parentId: string | null,
@@ -841,7 +841,7 @@ export function useWorkspaceTree(): WorkspaceTree {
   );
 
   const rename = useCallback(
-    async (itemId: string, title: string): Promise<void> => {
+    async (itemId: string, title: string): Promise<MutationOutcome> => {
       const controller = new AbortController();
       activeRequests.current.add(controller);
       setIsSaving(true);
@@ -854,10 +854,13 @@ export function useWorkspaceTree(): WorkspaceTree {
         if (requestCanCommit(controller.signal, mounted.current)) {
           setItems((current) => current.map((item) => (item.id === itemId ? updated : item)));
         }
+        return { refusal: null };
       } catch (reason) {
+        const refusal = apiFailure(reason, 'The title could not be saved.');
         if (!controller.signal.aborted && !isCanceledError(reason) && mounted.current) {
-          setError(apiFailure(reason, 'The title could not be saved.'));
+          setError(refusal);
         }
+        return { refusal };
       } finally {
         activeRequests.current.delete(controller);
         if (mounted.current) setIsSaving(false);

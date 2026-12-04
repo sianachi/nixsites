@@ -159,7 +159,10 @@ it('keeps jobs hidden when the workspace feature is disabled', async () => {
   openActivity();
 
   expect(await screen.findByText('Pet jobs are unavailable')).toBeVisible();
-  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  // Only the way out to Chats; no job links.
+  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+    `/w/${workspaceId}/chats`,
+  ]);
 });
 
 it('labels a job with an unknown outcome apart from the section it sits in', async () => {

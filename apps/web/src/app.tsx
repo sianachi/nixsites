@@ -22,6 +22,7 @@ import { PublicFormPage } from './pages/public-form-page';
 import { PublicLinkPage } from './pages/public-link-page';
 import {
   AttachmentsPage,
+  ChatsPage,
   CreationStudioPage,
   PetActivityPage,
   SettingsPage,
@@ -256,6 +257,14 @@ export function AppRoutes(): ReactElement {
                     </RouteLoading>
                   }
                 />
+                <Route
+                  path="chats"
+                  element={
+                    <RouteLoading what="the chats">
+                      <ChatsPage />
+                    </RouteLoading>
+                  }
+                />
                 <Route path="bookmarks" element={<BookmarksPage />} />
                 <Route
                   path="trash"
@@ -313,7 +322,10 @@ export function AppRoutes(): ReactElement {
                   element={<LegacyWorkspaceGroupRedirect />}
                 />
 
-                <Route path="automations" element={<Navigate to="../pet" replace />} />
+                <Route
+                  path="automations"
+                  element={<Navigate to="../chats?tab=automations" replace />}
+                />
 
                 {/* Where the installed app lands from a shortcut, the share sheet or an opened
             file. `/launch/...` outside a workspace is routed here by

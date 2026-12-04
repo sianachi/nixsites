@@ -24,6 +24,7 @@ import {
   readChoiceOrderSetting,
   readViewSuggestionSetting,
   useChoiceOrderPreference,
+  useTitleSuggestionPreference,
   useViewSuggestionPreference,
 } from '@nix/web-foundation/lib/suggestion-preferences';
 
@@ -268,6 +269,21 @@ describe('suggestion switches', () => {
     await user.click(toggle);
 
     expect(useChoiceOrderPreference.getState().setting).toBe('off');
+  });
+
+  it('turns the automatic title suggestion off and says what is sent', async () => {
+    const user = userEvent.setup();
+    useTitleSuggestionPreference.setState({ setting: 'on', saved: true });
+    render(<EditorPreferencesSection />);
+
+    const toggle = screen.getByRole('checkbox', { name: 'Suggest a title for untitled items' });
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(/offers a name/i);
+    expect(screen.getByText(/sent to your connected model/i)).toBeInTheDocument();
+
+    await user.click(toggle);
+
+    expect(useTitleSuggestionPreference.getState().setting).toBe('off');
   });
 
   it('clear dismissed suggestions so they can come back', async () => {

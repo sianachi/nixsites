@@ -34,6 +34,8 @@ export interface ViewToolsProps {
     | 'clearSort'
   >;
   readonly onSave: (filters: readonly ViewFilterRule[]) => Promise<string | null>;
+  /** One more view-level tool, drawn after the view options. */
+  readonly extra?: ReactNode;
 }
 
 const DIRECTIONS = [
@@ -52,6 +54,7 @@ export function ViewTools({
   schema,
   viewState,
   onSave,
+  extra,
 }: ViewToolsProps): ReactNode {
   const narrow = useNarrowViewport();
   const presentation = useContext(ZenPresentationContext);
@@ -238,6 +241,7 @@ export function ViewTools({
           </div>
         )}
       </Popover>
+      {extra}
       {narrow ? null : clearLinkFilters}
       {secondLine ? (below === null ? line : createPortal(line, below)) : null}
     </>

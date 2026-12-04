@@ -430,7 +430,7 @@ internal sealed partial class PetRunService(
     private static PetRunResponse Respond(PetRunRecord run, PetRunCheckpoint state) => new(
         run.Id, run.ItemId?.Value ?? throw new InvalidOperationException("A legacy run requires an item anchor."), run.WorkspaceId.Value, run.Brief, ReadSources(run, state), run.WorkspaceScope,
         RunAbilities(run, state), run.Status, run.Revision, state.Question, state.Proposals, state.Results, run.CreatedAt, run.UpdatedAt,
-        state.IncludeTargetText, state.AfterMessageId, state.Failure);
+        state.IncludeTargetText, state.AfterMessageId, state.Failure, state.Routine?.RuleId);
 
     private static PetRunCheckpoint Checkpoint(PetRunRecord run) =>
         run.State.Deserialize(PetRunJsonContext.Default.PetRunCheckpoint)

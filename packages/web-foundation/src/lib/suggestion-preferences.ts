@@ -24,6 +24,7 @@ import { registerSyncedSetting, settingChanged } from './ui-settings-sync';
  */
 const VIEW_SUGGESTIONS_KEY = 'nix.view-suggestions';
 const CHOICE_ORDER_KEY = 'nix.choice-order';
+const TITLE_SUGGESTIONS_KEY = 'nix.title-suggestions';
 
 export type SuggestionSetting = 'on' | 'off';
 
@@ -49,7 +50,10 @@ interface SuggestionPreference {
   setSetting: (value: SuggestionSetting) => void;
 }
 
-function store(key: string, syncKey: 'editor.viewSuggestions' | 'editor.choiceOrder') {
+function store(
+  key: string,
+  syncKey: 'editor.viewSuggestions' | 'editor.choiceOrder' | 'editor.titleSuggestions',
+) {
   return create<SuggestionPreference>((set) => ({
     setting: read(browserStorage(), key),
     saved: true,
@@ -57,7 +61,8 @@ function store(key: string, syncKey: 'editor.viewSuggestions' | 'editor.choiceOr
       // A blocked write still lets the choice hold for this session.
       const saved = writeStored(key, setting === 'off' ? 'off' : null);
       set({ setting, saved });
-      settingChanged(syncKey, setting);
+      // The title switch is the account's boolean; the other two keep their on/off words.
+      settingChanged(syncKey, syncKey === 'editor.titleSuggestions' ? setting === 'on' : setting);
     },
   }));
 }
@@ -68,6 +73,16 @@ export const useViewSuggestionPreference = store(VIEW_SUGGESTIONS_KEY, 'editor.v
 /** Whether pick lists reorder themselves from this browser's pick history. */
 export const useChoiceOrderPreference = store(CHOICE_ORDER_KEY, 'editor.choiceOrder');
 
+/** Whether leaving an untitled item may offer a title for it; the account's boolean, on by default. */
+export const useTitleSuggestionPreference = store(TITLE_SUGGESTIONS_KEY, 'editor.titleSuggestions');
+
+registerSyncedSetting('editor.titleSuggestions', {
+  get: () => useTitleSuggestionPreference.getState().setting === 'on',
+  set: (on) => {
+    useTitleSuggestionPreference.getState().setSetting(on ? 'on' : 'off');
+  },
+  defaultValue: true,
+});
 registerSyncedSetting('editor.viewSuggestions', {
   get: () => useViewSuggestionPreference.getState().setting,
   set: (setting) => {

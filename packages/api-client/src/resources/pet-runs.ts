@@ -60,6 +60,8 @@ const runSchema = z.object({
   includeTargetText: z.boolean().nullish(),
   afterMessageId: z.string().nullish(),
   failure: failureSchema.nullish(),
+  /** The automation rule that started this job, when one did. */
+  routineRuleId: z.uuid().nullish(),
 });
 const abilitySchema = z.object({ id: z.string(), name: z.string(), description: z.string() });
 const runListSchema = z.object({

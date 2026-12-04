@@ -32,6 +32,20 @@ export const conversationMessagesSchema = z.object({
   items: z.array(conversationMessageSchema),
   nextCursor: z.string().nullable(),
 });
+export const chatListSchema = z.object({
+  items: z.array(
+    z.object({
+      itemId: z.uuid(),
+      kind: z.enum(['chat_note', 'group_chat', 'thread']),
+      title: z.string().nullable(),
+      /** The item's last change; for a thread, its newest message. */
+      updatedAt: z.iso.datetime({ offset: true }),
+      /** A thread with a message notification the caller has not read. */
+      unread: z.boolean().default(false),
+    }),
+  ),
+  nextCursor: z.string().nullable(),
+});
 export const createConversationInputSchema = z.object({
   title: z.string().trim().min(1).max(240),
   parentId: z.uuid().nullable(),
@@ -43,4 +57,5 @@ export const createConversationInputSchema = z.object({
 export type Conversation = z.infer<typeof conversationSchema>;
 export type ConversationMessage = z.infer<typeof conversationMessageSchema>;
 export type ConversationMessages = z.infer<typeof conversationMessagesSchema>;
+export type ChatList = z.infer<typeof chatListSchema>;
 export type CreateConversationInput = z.infer<typeof createConversationInputSchema>;

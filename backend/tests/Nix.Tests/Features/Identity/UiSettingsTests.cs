@@ -21,7 +21,7 @@ public sealed class UiSettingsTests
         Assert.Null(UiSettingsValidation.Check(Patch("""
             {"editor.keyboardMode":"vim","editor.textWidth":"full","editor.pageGuides":false,
              "editor.phraseSuggestions":true,"editor.unlinkedMentionUnderline":true,
-             "editor.viewSuggestions":"off","editor.choiceOrder":"on","dailyNotes.openTodayOnStart":true,
+             "editor.viewSuggestions":"off","editor.choiceOrder":"on","editor.titleSuggestions":false,"dailyNotes.openTodayOnStart":true,
              "sites.publishingEnabled":false,"graph.openMode":"beside","shell.statusBar":false,
              "shell.layout":{"preset":"workspace","overrides":{"explorer":false,"advanced":true}},
              "shell.preferencesSeen":true,"shell.sidebarHidden":{"calendar":true,"graph":false}}
@@ -45,6 +45,13 @@ public sealed class UiSettingsTests
         Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgets":["tasks","habits","schedule","daily-note","capture","focus","upcoming","bookmarks","recent"]}""")));
         Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgets":[]}""")));
         Assert.Null(UiSettingsValidation.Check(Patch("""{"myDay.widgets":null}""")));
+    }
+
+    [Fact]
+    public void The_chats_destination_can_be_hidden_like_its_peers()
+    {
+        Assert.Null(UiSettingsValidation.Check(Patch("""{"shell.sidebarHidden":{"chats":true,"pet":false}}""")));
+        Assert.NotNull(UiSettingsValidation.Check(Patch("""{"shell.sidebarHidden":{"chats-all":true}}""")));
     }
 
     [Fact]
@@ -100,6 +107,7 @@ public sealed class UiSettingsTests
     [Theory]
     [InlineData("""{"editor.pageGuides":"true"}""")]
     [InlineData("""{"editor.pageGuides":1}""")]
+    [InlineData("""{"editor.titleSuggestions":"off"}""")]
     [InlineData("""{"editor.keyboardMode":true}""")]
     [InlineData("""{"editor.keyboardMode":"nano"}""")]
     [InlineData("""{"editor.textWidth":"Full"}""")]

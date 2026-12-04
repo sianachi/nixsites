@@ -17,6 +17,13 @@ public sealed record ConversationResponse(Guid ItemId, Guid WorkspaceId, string 
 public sealed record ConversationMessageResponse(Guid Id, string Role, string Text, DateTimeOffset CreatedAt, Guid? AuthorId, string Seq = "", Guid? RequestId = null,
     IReadOnlyList<Guid>? SourceWorkspaceIds = null);
 public sealed record ConversationMessagesResponse(IReadOnlyList<ConversationMessageResponse> Items, string? NextCursor);
+/// <summary>
+/// One conversation item of a workspace; <c>Kind</c> is chat_note, group_chat or thread. A thread's
+/// <c>UpdatedAt</c> is its newest message, and <c>Unread</c> says the caller has an unread message in it.
+/// </summary>
+public sealed record ChatListItem(Guid ItemId, string Kind, string? Title, DateTimeOffset UpdatedAt, bool Unread = false);
+public sealed record ChatListResponse(IReadOnlyList<ChatListItem> Items, string? NextCursor);
+public sealed record ListChats(Guid WorkspaceId, string? Cursor, int Limit) : IQuery<Result<ChatListResponse>>;
 internal sealed record ConversationTurn(Guid Id, Guid RequestId, string Status, Guid ActorId, DateTimeOffset ExpiresAt,
     string? Error = null, string Text = "", Guid? PetId = null);
 internal sealed record ConversationConfiguration(IReadOnlyList<Guid> SourceWorkspaceIds, Guid PetId, long Revision,
@@ -37,6 +44,7 @@ public sealed record ConversationToolResponse(bool Success, string Result, bool 
 [JsonSerializable(typeof(ConversationSourcesRequest))]
 [JsonSerializable(typeof(ConversationResponse))]
 [JsonSerializable(typeof(ConversationMessagesResponse))]
+[JsonSerializable(typeof(ChatListResponse))]
 [JsonSerializable(typeof(ConversationConfiguration))]
 [JsonSerializable(typeof(ConversationToolRequest))]
 [JsonSerializable(typeof(ConversationToolResponse))]
