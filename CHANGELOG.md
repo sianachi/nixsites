@@ -510,6 +510,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - Pet search keeps excerpts from marked or locked notes out of workspace and folder results.
 - Pet job briefs and observations are screened for recognizable credentials before they reach
   the planning model.
+- A site build no longer publishes a revoked file version, or an unapproved one when the file has review states on.
 
 ## 0.7.0 - 2026-11-14
 
