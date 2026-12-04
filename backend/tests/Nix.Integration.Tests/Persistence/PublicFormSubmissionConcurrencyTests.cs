@@ -158,6 +158,25 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
     }
 
     [Fact]
+    public async Task A_form_on_a_locked_item_answers_not_found_to_a_read_and_a_submission()
+    {
+        var link = await CreatePublishedFormAsync();
+        var connection = await fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, transaction: null, $"INSERT INTO item_lock (item_id, tenant_id, password_hash, locked_by, locked_at) VALUES ('{link.ItemId.Value}', '{TestTenants.Alpha}', 'pbkdf2-sha256$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', '{TestTenants.AlphaPrincipal}', now())");
+        }
+
+        await using var factory = Host(new SubmissionLockInterceptor(pauseAfterLock: false));
+        using var client = factory.CreateClient();
+        using var read = await client.GetAsync(FormPath(link), Cancellation);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+        using var content = new StringContent("""{"answers":{}}""", Encoding.UTF8, "application/json");
+        using var submit = await client.PostAsync(FormPath(link), content, Cancellation);
+        Assert.Equal(HttpStatusCode.NotFound, submit.StatusCode);
+    }
+
+    [Fact]
     public async Task The_submission_lock_is_tenant_scoped_and_uses_a_point_index_on_a_realistic_corpus()
     {
         await SeedCorpusAsync();
