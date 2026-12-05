@@ -41,7 +41,3 @@ The installed app gives you:
 
 Updates arrive as an "An update is ready" prompt. Nix finishes saving pending work before it reloads into the new version.
 
-## Properties
-
-- title: Install Nix
-

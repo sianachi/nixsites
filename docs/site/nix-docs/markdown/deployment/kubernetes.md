@@ -159,7 +159,3 @@ DOMAIN=<your-domain> SITE_HOST=<slug>.<your-domain> deploy/k8s/verify.sh
 
 It cannot check what needs a browser. Do these by hand: sign in end to end, edit the same note in two browsers, export a note as PDF and reload a deep link.
 
-## Properties
-
-- title: Kubernetes
-

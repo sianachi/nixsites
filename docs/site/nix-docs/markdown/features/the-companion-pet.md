@@ -109,7 +109,3 @@ A routine can start when a date arrives, a property changes, an item is created,
 
 Pet jobs, connections and routines are off by default and are switched on for chosen workspaces by whoever runs your Nix instance.
 
-## Properties
-
-- title: The companion pet
-

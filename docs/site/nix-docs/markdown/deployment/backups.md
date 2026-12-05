@@ -9,7 +9,7 @@ A Nix backup is only complete if it contains the database, the file bytes and th
 | The Nix database and its roles | postgres | All items, properties, views, document history, settings, accounts and passkeys |
 | File bytes | the nix-versity-data volume, or your external store | Uploads, images and attachments |
 | Data-protection keys | the nix-api-data-protection volume | Calendar connections and protected sign-in state |
-| Companion data | the nix-companion-data volume | The companion runtime's state, including ChatGPT connections |
+| Companion data | the nix-companion-data volume | The companion runtime's state |
 | The environment file | your private path | Passwords, keys and identity settings |
 | The access-token signing key | your private path | Tokens and sessions |
 | The manifest and proxy configuration you ran | your checkout | Rebuilding the same deployment |
@@ -52,8 +52,4 @@ The CronJob does not cover the Kubernetes Secrets or the `nix-api-data-protectio
 ## Exports are not backups
 
 A `.nix` export is a faithful, portable copy of a subtree that Nix can import again. It is useful for moving content and for personal archives, but it does not contain every user, workspace, permission and history entry. Use both.
-
-## Properties
-
-- title: Backups
 

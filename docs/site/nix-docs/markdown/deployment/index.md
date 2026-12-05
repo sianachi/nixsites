@@ -35,7 +35,3 @@ flowchart TB
 - **The object store** holds file bytes. Browsers reach it through short-lived signed links.
 - **Sites**, when enabled, adds a separate serving process for published websites.
 
-## Properties
-
-- title: Deployment
-

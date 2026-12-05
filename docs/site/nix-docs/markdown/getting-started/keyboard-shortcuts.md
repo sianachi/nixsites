@@ -66,7 +66,3 @@ On a desktop, the editor can also use Vim or Emacs key bindings (a core set of e
 
 Global shortcuts pause while a dialog is open, so typing in a dialog never triggers them.
 
-## Properties
-
-- title: Keyboard shortcuts
-

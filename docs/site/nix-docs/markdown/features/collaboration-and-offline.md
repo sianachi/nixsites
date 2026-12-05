@@ -58,7 +58,3 @@ A few things to know:
 - A proxy or sign-in page that answers instead of Nix does not delete the copy; only a refusal from Nix itself does.
 - Device storage is not a backup.
 
-## Properties
-
-- title: Collaboration and offline
-

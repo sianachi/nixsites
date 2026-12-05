@@ -167,7 +167,3 @@ A green health check only proves a process started. After a first start or an up
 - Never print `docker compose config` with resolved secrets. Use `docker compose config --quiet` to validate.
 - Never restore an old copy of a document's body in place under its existing ID. Installed apps hold local copies and would merge the removed content back. Use version history instead.
 
-## Properties
-
-- title: Docker Compose
-

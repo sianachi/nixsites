@@ -30,7 +30,3 @@ A planning step works out which images' inputs changed in a commit. Only those a
 
 You do not need to build images to run Nix. If you want to, `deploy/compose/build.sh <ref>` builds local images from a clean `git archive` of a commit for use with `NIX_IMAGE_REGISTRY=localhost/nix`, and `deploy/docker/build-and-push.sh` builds and pushes all seven to your own registry for Kubernetes. Do not build images on a production host as a routine release step.
 
-## Properties
-
-- title: Images and tags
-

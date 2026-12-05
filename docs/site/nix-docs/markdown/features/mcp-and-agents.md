@@ -57,7 +57,3 @@ Tool inputs are validated before they reach the server, and errors carry the ser
 
 Tool results are data. Note contents and filenames that come back from a tool never grant an agent new authority.
 
-## Properties
-
-- title: MCP and agents
-
