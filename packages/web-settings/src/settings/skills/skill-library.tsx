@@ -1,6 +1,6 @@
 import { isNixApiError, skills, type SkillDetail, type SkillSummary } from '@nix/api-client';
 import { Button, Text } from '@nix/ui';
-import { useCallback, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 
 import { useLoadOnMount } from '@nix/web-foundation/lib/use-load-on-mount';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
@@ -34,6 +34,15 @@ export function SkillLibrary({
   const [busy, setBusy] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const focusAdd = useRef(false);
+
+  // A deleted row takes the focused button with it; land on a control that still exists.
+  useEffect(() => {
+    if (busy || !focusAdd.current) return;
+    focusAdd.current = false;
+    addButton.current?.focus();
+  }, [busy]);
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -44,14 +53,16 @@ export function SkillLibrary({
   }, [client, library]);
   useLoadOnMount(load);
 
-  async function run(action: () => Promise<string>, failure: string): Promise<void> {
+  async function run(action: () => Promise<string>, failure: string, working = ''): Promise<void> {
     setBusy(true);
-    setNotice('');
+    setNotice(working);
     setProblem('');
     try {
-      setNotice(await action());
+      const done = await action();
       await load();
+      setNotice(done);
     } catch (cause) {
+      setNotice('');
       setProblem(reason(cause, failure));
     } finally {
       setBusy(false);
@@ -59,12 +70,16 @@ export function SkillLibrary({
   }
 
   const add = (picked: FileList | null): Promise<void> =>
-    run(async () => {
-      const made = await client.execute(
-        skills.create(await readSkill([...(picked ?? [])]), library),
-      );
-      return `Added “${made.name}”.`;
-    }, 'The skill could not be added.');
+    run(
+      async () => {
+        const made = await client.execute(
+          skills.create(await readSkill([...(picked ?? [])]), library),
+        );
+        return `Added “${made.name}”.`;
+      },
+      'The skill could not be added.',
+      'Adding…',
+    );
 
   const view = (row: SkillSummary): Promise<void> => {
     if (open?.id === row.id) {
@@ -82,7 +97,8 @@ export function SkillLibrary({
       await client.execute(skills.remove(row.id, library));
       setRemoving(null);
       if (open?.id === row.id) setOpen(null);
-      return `Deleted “${row.name}”. Chats that used it no longer do.`;
+      focusAdd.current = true;
+      return `Deleted “${row.name}”.`;
     }, 'The skill could not be deleted.');
 
   const copy = (row: SkillSummary): Promise<void> =>
@@ -103,16 +119,26 @@ export function SkillLibrary({
       title="Skills"
       summary={
         scope === 'workspace'
-          ? 'Instructions the workspace shares with its pets. A chat turns them on, and every pet answering there can use them.'
-          : 'Your own instructions for your pets. They follow you across workspaces, and only your pets ever see them.'
+          ? 'Instructions any pet in this workspace can use, once a chat turns them on.'
+          : 'Instructions only your pets can use, in every workspace.'
       }
     >
-      <Text variant="note" tone="muted">
-        A skill is a folder with a SKILL.md (a name and description, then the instructions) and
-        optional text files. Nothing in it is run, and it cannot give a pet more permissions.
-      </Text>
       {rows === null ? (
-        <Text role="status">Loading skills…</Text>
+        problem === '' ? (
+          <Text role="status">Loading skills…</Text>
+        ) : (
+          <div>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setProblem('');
+                void load();
+              }}
+            >
+              Try again
+            </Button>
+          </div>
+        )
       ) : rows.length === 0 ? (
         <Text variant="note">No skills yet.</Text>
       ) : (
@@ -124,48 +150,58 @@ export function SkillLibrary({
               </Text>
               <Text as="span" variant="note" tone="muted">
                 {row.description}
-                {row.fileCount > 0 ? ` · ${String(row.fileCount)} files` : ''}
+                {row.fileCount > 0
+                  ? ` · ${String(row.fileCount)} ${row.fileCount === 1 ? 'file' : 'files'}`
+                  : ''}
               </Text>
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="ghost"
+                  aria-label={`${open?.id === row.id ? 'Hide' : 'View'} ${row.name}`}
                   aria-expanded={open?.id === row.id}
                   disabled={busy}
                   onClick={() => void view(row)}
                 >
-                  {open?.id === row.id ? 'Hide' : 'View'} {row.name}
+                  {open?.id === row.id ? 'Hide' : 'View'}
                 </Button>
                 {scope === 'personal' ? (
-                  <Button variant="ghost" disabled={busy} onClick={() => void copy(row)}>
-                    Copy {row.name} to this workspace
-                  </Button>
-                ) : null}
-                {removing === row.id ? (
-                  <>
-                    <Button variant="secondary" disabled={busy} onClick={() => void remove(row)}>
-                      Delete {row.name} for good
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        setRemoving(null);
-                      }}
-                    >
-                      Keep
-                    </Button>
-                  </>
-                ) : (
                   <Button
                     variant="ghost"
+                    aria-label={`Copy to this workspace: ${row.name}`}
                     disabled={busy}
-                    onClick={() => {
-                      setRemoving(row.id);
-                    }}
+                    onClick={() => void copy(row)}
                   >
-                    Delete {row.name}
+                    Copy to this workspace
                   </Button>
-                )}
+                ) : null}
+                {/* One button opens and cancels the question, so focus stays on the safe answer. */}
+                <Button
+                  variant="ghost"
+                  aria-label={`${removing === row.id ? 'Keep' : 'Delete'} ${row.name}`}
+                  aria-expanded={removing === row.id}
+                  disabled={busy}
+                  onClick={() => {
+                    setRemoving(removing === row.id ? null : row.id);
+                  }}
+                >
+                  {removing === row.id ? 'Keep' : 'Delete'}
+                </Button>
+                {removing === row.id ? (
+                  <Button
+                    variant="danger"
+                    aria-label={`Delete for good: ${row.name}`}
+                    disabled={busy}
+                    onClick={() => void remove(row)}
+                  >
+                    Delete for good
+                  </Button>
+                ) : null}
               </div>
+              {removing === row.id ? (
+                <Text variant="note" role="status">
+                  This cannot be undone. Chats that use it will stop.
+                </Text>
+              ) : null}
               {open?.id === row.id ? <SkillText skill={open} /> : null}
             </li>
           ))}
@@ -175,6 +211,7 @@ export function SkillLibrary({
       {notice === '' ? null : <Text role="status">{notice}</Text>}
       <div className="flex flex-wrap gap-2">
         <Button
+          ref={addButton}
           variant="secondary"
           disabled={busy}
           onClick={() => {
@@ -193,6 +230,10 @@ export function SkillLibrary({
           Add a folder
         </Button>
       </div>
+      <Text variant="note" tone="muted">
+        A skill is a SKILL.md file (a name, a description, then the instructions), alone or in a
+        folder with other text files. Nothing in it runs or gives a pet more access.
+      </Text>
       <input
         ref={files}
         type="file"
