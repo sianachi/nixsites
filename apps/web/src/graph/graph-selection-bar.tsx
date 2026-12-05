@@ -1,6 +1,6 @@
 import type { GraphLink, GraphNode } from '@nix/api-client';
-import { Button, Select, Text } from '@nix/ui';
-import { useMemo, type ReactElement } from 'react';
+import { Button, Input, Select, Text } from '@nix/ui';
+import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 
 /** What a body kind is called in the legend, the filter and here. */
 export function kindLabel(type: string): string {
@@ -47,6 +47,9 @@ export function GraphSelectionBar({
   onFocus,
   onMove,
   onLink,
+  onAddLinked,
+  renaming = false,
+  onRename,
   anyItemLinks = false,
   pinned = false,
   onUnpin,
@@ -59,6 +62,13 @@ export function GraphSelectionBar({
   readonly onFocus?: ((itemId: string) => void) | undefined;
   readonly onMove?: ((itemId: string, parentId: string) => void) | undefined;
   readonly onLink?: ((sourceId: string, targetId: string) => void) | undefined;
+
+  /** Makes a new note linked from this one, placed beside it. */
+  readonly onAddLinked?: ((itemId: string) => void) | undefined;
+
+  /** Whether this node's title is being typed now: a field replaces the name until Enter or Escape. */
+  readonly renaming?: boolean;
+  readonly onRename?: ((itemId: string, title: string | null) => void) | undefined;
 
   /** Whether any item can hold a link, not only a note (item references rather than note text). */
   readonly anyItemLinks?: boolean;
@@ -90,6 +100,22 @@ export function GraphSelectionBar({
     </option>
   );
 
+  // Focused on arrival, as the create fields do: it appears because it was asked for.
+  const nameRef = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    if (renaming) {
+      done.current = false;
+      nameRef.current?.focus();
+      nameRef.current?.select();
+    }
+  }, [renaming]);
+  const finish = (title: string | null): void => {
+    if (done.current) return;
+    done.current = true;
+    onRename?.(node.id, title);
+  };
+
   return (
     <div
       role="region"
@@ -97,9 +123,30 @@ export function GraphSelectionBar({
       className="sticky bottom-0 z-10 flex flex-col gap-2 rounded-md border border-divider bg-background p-3"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Text as="span" variant="note" className="min-w-0 break-all">
-          {titleOf(node)}
-        </Text>
+        {renaming ? (
+          <Input
+            ref={nameRef}
+            aria-label="Note name"
+            defaultValue={titleOf(node)}
+            className="min-w-0 text-sm"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                finish(event.currentTarget.value.trim() || null);
+              } else if (event.key === 'Escape') {
+                event.preventDefault();
+                finish(null);
+              }
+            }}
+            onBlur={(event) => {
+              finish(event.currentTarget.value.trim() || null);
+            }}
+          />
+        ) : (
+          <Text as="span" variant="note" className="min-w-0 break-all">
+            {titleOf(node)}
+          </Text>
+        )}
         <Text as="span" variant="caption" tone="muted">
           {kindLabel(node.type)}
         </Text>
@@ -119,6 +166,16 @@ export function GraphSelectionBar({
             }}
           >
             Focus connections
+          </Button>
+        )}
+        {onAddLinked !== undefined && (
+          <Button
+            variant="subtle"
+            onClick={() => {
+              onAddLinked(node.id);
+            }}
+          >
+            Add linked note
           </Button>
         )}
         {pinned && onUnpin !== undefined && (

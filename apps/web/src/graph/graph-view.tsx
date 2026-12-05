@@ -207,6 +207,18 @@ export interface GraphViewProps {
 
   /** Whether any kind of item can hold a link (an item reference), not only a note. */
   readonly anyItemLinks?: boolean | undefined;
+
+  /**
+   * Asks for a new note at a point of the drawing, linked from `fromId` when there is one. Offered
+   * by the Add note button, a double-click or long-press on empty canvas, a link dragged out into
+   * empty space and the selected item's Add linked note. Left out, none of those exist.
+   */
+  readonly onAddNote?: ((at: { x: number; y: number }, fromId: string | null) => void) | undefined;
+
+  /** The item whose title is being typed now (a note just added); it is picked and its bar asks for the name. */
+  readonly renaming?: string | null | undefined;
+  /** The name typed, or null when the person left the default. */
+  readonly onRename?: ((itemId: string, title: string | null) => void) | undefined;
 }
 
 /** The key a link is known by. */
@@ -873,6 +885,9 @@ function GraphDrawing({
   quietIds,
   onRemoveLink,
   anyItemLinks = false,
+  onAddNote,
+  renaming = null,
+  onRename,
 }: GraphViewProps): ReactElement {
   const arrangementId =
     workspaceId === undefined || representation === 'focused'
@@ -1245,6 +1260,13 @@ function GraphDrawing({
     showNode(reveal.id);
   }
 
+  // A note just added is picked so its bar can ask for the name; same render-time token as above.
+  const [handledRenaming, setHandledRenaming] = useState<string | null>(null);
+  if (renaming !== handledRenaming) {
+    setHandledRenaming(renaming);
+    if (renaming !== null) setSelectedId(renaming);
+  }
+
   /**
    * Lands on an item at random - from the filter's matches when there is one, so "Orphans only"
    * turns this into "show me something nothing links to".
@@ -1287,6 +1309,7 @@ function GraphDrawing({
     onMove,
     onLink,
     onPin,
+    onAddNote,
     layoutNodes: layout.nodes,
   });
   useEffect(() => {
@@ -1298,6 +1321,7 @@ function GraphDrawing({
       onMove,
       onLink,
       onPin,
+      onAddNote,
       layoutNodes: layout.nodes,
     };
   });
@@ -1418,9 +1442,19 @@ function GraphDrawing({
       if (sourceId === null) {
         return;
       }
-      const target = nodeAt(toGraph(event.clientX, event.clientY), sourceId);
+      const point = toGraph(event.clientX, event.clientY);
+      const target = nodeAt(point, sourceId);
       if (target !== undefined) {
         live.current.onLink?.(sourceId, target.id);
+        return;
+      }
+      // Released in empty space, away from where it started (a tap on the handle is not a drop).
+      const source = live.current.positioned.find((node) => node.id === sourceId);
+      if (
+        source !== undefined &&
+        Math.hypot(source.x - point.x, source.y - point.y) > source.radius * 3
+      ) {
+        live.current.onAddNote?.(point, sourceId);
       }
     },
     [toGraph, nodeAt],
@@ -1691,7 +1725,44 @@ function GraphDrawing({
     readGesture();
   };
 
-  const rememberNodeUnder = (event: SyntheticEvent): void => {
+  /**
+   * The nearest spot to `origin` with no node close by: a ring search outward in steps of 56
+   * drawing units, so a new note never lands on top of another.
+   */
+  const freeSpot = (origin: { x: number; y: number }): { x: number; y: number } => {
+    const taken = live.current.positioned;
+    const clear = (x: number, y: number): boolean =>
+      taken.every((node) => Math.hypot(node.x - x, node.y - y) > node.radius + 40);
+    for (let ring = 0; ring < 12; ring += 1) {
+      const points = ring === 0 ? 1 : ring * 8;
+      for (let k = 0; k < points; k += 1) {
+        const angle = (k / points) * 2 * Math.PI;
+        const x = origin.x + Math.cos(angle) * ring * 56;
+        const y = origin.y + Math.sin(angle) * ring * 56;
+        if (clear(x, y)) return { x, y };
+      }
+    }
+    return origin;
+  };
+  const addNote = (): void => {
+    const c = live.current.camera;
+    onAddNote?.(
+      freeSpot({ x: (pane.width / 2 - c.x) / c.scale, y: (pane.height / 2 - c.y) / c.scale }),
+      null,
+    );
+  };
+  const addLinkedNote = (fromId: string): void => {
+    const from = positioned.find((node) => node.id === fromId);
+    if (from !== undefined) {
+      onAddNote?.(freeSpot({ x: from.x + from.radius * 4 + 56, y: from.y }), fromId);
+    }
+  };
+  const contextPoint = useRef<{ x: number; y: number } | null>(null);
+
+  const rememberNodeUnder = (
+    event: SyntheticEvent & { clientX?: number; clientY?: number },
+  ): void => {
+    contextPoint.current = toGraph(event.clientX ?? 0, event.clientY ?? 0);
     contextNodeId.current =
       event.target instanceof Element
         ? (event.target.closest('[data-graph-node]')?.getAttribute('data-graph-node') ?? null)
@@ -1773,6 +1844,13 @@ function GraphDrawing({
           <Icon icon={Maximize} size="sm" />
         </Button>
 
+        {onAddNote !== undefined && (
+          <Button variant="subtle" onClick={addNote}>
+            <Icon icon={Plus} size="sm" />
+            Add note
+          </Button>
+        )}
+
         <Button variant="subtle" onClick={surprise}>
           <Icon icon={Shuffle} size="sm" />
           Surprise me
@@ -1822,7 +1900,19 @@ function GraphDrawing({
         label="Graph item actions"
         items={() => {
           const node = nodes.find((candidate) => candidate.id === contextNodeId.current);
-          if (node === undefined) return [];
+          if (node === undefined) {
+            const at = contextPoint.current;
+            return onAddNote === undefined || at === null
+              ? []
+              : [
+                  {
+                    label: 'Add note here',
+                    onSelect: () => {
+                      onAddNote(at, null);
+                    },
+                  },
+                ];
+          }
           const drag = dragRef.current;
           dragRef.current = null;
           setPull(null);
@@ -1886,6 +1976,12 @@ function GraphDrawing({
               onPointerMove={onPanePointerMove}
               onPointerUp={onPanePointerEnd}
               onPointerCancel={onPanePointerEnd}
+              onDoubleClick={(event) => {
+                // Empty canvas only: a node or a line is its own target, never the svg itself.
+                if (event.target === event.currentTarget) {
+                  onAddNote?.(toGraph(event.clientX, event.clientY), null);
+                }
+              }}
             >
               {/* Two heads rather than one, because a marker cannot inherit the colour of the path that
               references it: `context-stroke` would do it, but support is uneven enough that a
@@ -2217,6 +2313,9 @@ function GraphDrawing({
           onFocus={onFocus}
           onMove={onMove}
           onLink={onLink}
+          onAddLinked={onAddNote === undefined ? undefined : addLinkedNote}
+          renaming={renaming === selectedNode.id}
+          onRename={onRename}
           anyItemLinks={anyItemLinks}
           pinned={pins?.has(selectedNode.id) === true}
           onUnpin={onUnpin}

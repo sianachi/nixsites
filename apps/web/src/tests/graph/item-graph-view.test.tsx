@@ -21,6 +21,7 @@ const A = '22222222-2222-4222-8222-222222222222';
 const B = '33333333-3333-4333-8333-333333333333';
 const C = '44444444-4444-4444-8444-444444444444';
 const REFERENCE = '55555555-5555-4555-8555-555555555555';
+const NEW = '66666666-6666-4666-8666-666666666666';
 
 const query = vi.hoisted(() => vi.fn());
 const execute = vi.hoisted(() => vi.fn());
@@ -66,11 +67,14 @@ function graphOf(links: unknown[] = [], neighbourIds: string[] = []): unknown {
 const view = aView({ id: 'graph-1', kind: 'graph', name: 'Graph' });
 const setViews = vi.fn();
 
+const create = vi.fn();
+
 function renderGraph(): ReturnType<typeof render> {
   const container = aContainer({
     itemId: ROOT,
     views: ContainerViewsSchema.parse({ views: [view], default: view.id, unrenderable: [] }),
     setViews,
+    create,
   });
   return render(
     <UndoProvider>
@@ -90,6 +94,11 @@ beforeEach(() => {
   execute.mockReset();
   setViews.mockReset();
   setViews.mockResolvedValue(null);
+  create.mockReset();
+  create.mockImplementation((_title: string, _props: unknown, onCreated?: (id: string) => void) => {
+    onCreated?.(NEW);
+    return Promise.resolve(null);
+  });
   query.mockResolvedValue(graphOf());
   execute.mockResolvedValue({ id: REFERENCE, targetItemId: B });
 });
@@ -100,7 +109,9 @@ describe('the graph view', () => {
     renderGraph();
 
     expect(await screen.findByRole('button', { name: /Alpha/ })).toBeInTheDocument();
-    expect(query.mock.calls[0]?.[0]).toMatchObject({ path: `/api/v1/items/${ROOT}/graph` });
+    expect(query.mock.calls.map((call) => (call[0] as { path: string }).path)).toContain(
+      `/api/v1/items/${ROOT}/graph`,
+    );
   });
 
   it('saves a dropped node into the view once, after the drag ends', async () => {
@@ -243,6 +254,119 @@ describe('the graph view', () => {
     expect(execute.mock.calls[0]?.[0]).toMatchObject({
       method: 'DELETE',
       path: `/api/v1/items/${A}/references/${REFERENCE}`,
+    });
+  });
+
+  describe('adding a note', () => {
+    const savedPins = (): { itemId: string }[] => {
+      const saved = setViews.mock.calls.at(-1)?.[0] as {
+        graph: { positions: { itemId: string }[] };
+      }[];
+      return saved[0]?.graph.positions ?? [];
+    };
+    const canvas = (root: HTMLElement): Element => {
+      const svg = root.querySelector('svg.cursor-grab');
+      if (svg === null) throw new Error('The canvas is missing.');
+      return svg;
+    };
+
+    it('makes a pinned note from the Add note button and asks for its name', async () => {
+      renderGraph();
+      await userEvent.click(await screen.findByRole('button', { name: 'Add note' }));
+
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(create.mock.calls[0]?.[0]).toBe('Untitled');
+      const field = await screen.findByRole('textbox', { name: 'Note name' });
+      expect(field).toHaveFocus();
+      await waitFor(() => {
+        expect(setViews).toHaveBeenCalled();
+      });
+      expect(savedPins().map((p) => p.itemId)).toEqual([NEW]);
+
+      await userEvent.type(field, ' plan{Enter}');
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalledTimes(1);
+      });
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        method: 'PATCH',
+        path: `/api/v1/items/${NEW}`,
+        body: { title: 'Untitled plan' },
+      });
+    });
+
+    it('makes a note where empty canvas is double-clicked, and not on a node', async () => {
+      const { container } = renderGraph();
+      await screen.findByRole('button', { name: /Alpha/ });
+
+      fireEvent.doubleClick(discOf(container, A));
+      expect(create).not.toHaveBeenCalled();
+
+      fireEvent.doubleClick(canvas(container), {
+        clientX: 300,
+        clientY: 200,
+      });
+      await waitFor(() => {
+        expect(create).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('links a new note when a link is dragged out to empty space, and one undo takes both back', async () => {
+      const { container } = renderGraph();
+      await screen.findByRole('button', { name: /Alpha/ });
+      const handle = discOf(container, A).closest('g')?.querySelector('g.cursor-crosshair');
+      if (!handle) throw new Error('The link handle is missing.');
+
+      fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 5000, clientY: 5000 });
+      fireEvent.pointerUp(handle, { pointerId: 1, clientX: 5000, clientY: 5000 });
+
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalledTimes(1);
+      });
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        method: 'POST',
+        path: `/api/v1/items/${A}/references`,
+        body: { targetItemId: NEW },
+      });
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalledTimes(3);
+      });
+      expect(execute.mock.calls[1]?.[0]).toMatchObject({
+        method: 'DELETE',
+        path: `/api/v1/items/${A}/references/${REFERENCE}`,
+      });
+      expect(execute.mock.calls[2]?.[0]).toMatchObject({ method: 'DELETE' });
+    });
+
+    it('offers Add linked note on a selected node', async () => {
+      const { container } = renderGraph();
+      await screen.findByRole('button', { name: /Alpha/ });
+      const press = { button: 0, pointerId: 1, clientX: 100, clientY: 100 };
+      fireEvent.pointerDown(discOf(container, A), press);
+      fireEvent.pointerUp(discOf(container, A), press);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Add linked note' }));
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalledTimes(1);
+      });
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({ path: `/api/v1/items/${A}/references` });
+    });
+
+    it('offers nothing when the item takes no children', async () => {
+      query.mockImplementation((endpoint: { path: string }) =>
+        Promise.resolve(
+          endpoint.path === `/api/v1/items/${ROOT}` ? { noChildren: true } : graphOf(),
+        ),
+      );
+      const { container } = renderGraph();
+      await screen.findByRole('button', { name: /Alpha/ });
+
+      expect(screen.queryByRole('button', { name: 'Add note' })).not.toBeInTheDocument();
+      fireEvent.doubleClick(canvas(container));
+      expect(create).not.toHaveBeenCalled();
     });
   });
 });
