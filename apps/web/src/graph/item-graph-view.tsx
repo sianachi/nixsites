@@ -3,6 +3,8 @@ import {
   isCanceledError,
   isNixApiError,
   itemGraph as coreItemGraph,
+  items as coreItems,
+  type GraphNode,
   type ItemGraph,
 } from '@nix/api-client';
 import { useUndo } from '@nix/ui';
@@ -175,32 +177,56 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
     [save],
   );
 
+  // Read from `latest` so a pin made after an await (a note just created) builds on the newest map.
   const pin = (id: string, x: number, y: number): void => {
-    if (!pins.has(id) && pins.size >= MAXIMUM_PINS) {
+    const current = latest.current.pins;
+    if (!current.has(id) && current.size >= MAXIMUM_PINS) {
       publishNotice({
         key: `graph-pins-full:${view.id}`,
         message: `This graph keeps at most ${String(MAXIMUM_PINS)} pinned items. Unpin one, or reset the layout in the view's settings, to pin another.`,
       });
       return;
     }
-    setPins(new Map(pins).set(id, { x: Math.round(x), y: Math.round(y) }));
+    setPins(new Map(current).set(id, { x: Math.round(x), y: Math.round(y) }));
   };
   const unpin = (id: string): void => {
-    const next = new Map(pins);
+    const next = new Map(latest.current.pins);
     next.delete(id);
     setPins(next);
   };
 
   const graph = loaded.status === 'ready' ? loaded.graph : null;
 
+  // Notes made here this session. Shown at once, before the read that follows the create returns
+  // them, and kept past a type filter that would hide them: a note added here must not vanish.
+  const [added, setAdded] = useState<ReadonlyMap<string, GraphNode>>(new Map());
+  const [renaming, setRenaming] = useState<string | null>(null);
+  // Whether the item takes children (Core also refuses a locked item or a read-only member, with a reason).
+  const [accepts, setAccepts] = useState(true);
+  useEffect(() => {
+    if (itemId === '') return;
+    let current = true;
+    client.query(coreItems.itemById(itemId)).then(
+      (item) => {
+        if (current) setAccepts(!item.noChildren);
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, itemId]);
+
   const nodes = useMemo(() => {
+    if (graph === null) return [];
     const types = options?.types ?? [];
-    return graph === null
-      ? []
-      : types.length === 0
+    const known = new Set(graph.nodes.map((node) => node.id));
+    const shown =
+      types.length === 0
         ? graph.nodes
-        : graph.nodes.filter((node) => types.includes(node.type));
-  }, [graph, options?.types]);
+        : graph.nodes.filter((node) => types.includes(node.type) || added.has(node.id));
+    return [...shown, ...[...added.values()].filter((node) => !known.has(node.id))];
+  }, [graph, options?.types, added]);
   const links = useMemo(() => {
     const ids = new Set(nodes.map((node) => node.id));
     return (graph?.links ?? []).filter((l) => ids.has(l.sourceId) && ids.has(l.targetId));
@@ -262,6 +288,93 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
     }
   };
 
+  /**
+   * Makes a note as a child of the item, pinned at `at`, then asks for its name. With `fromId` it is
+   * also linked from that node, and one undo takes back both. The note is made through
+   * `container.create`, so locks, `no_children` and offline behaviour are the container's.
+   */
+  const addNote = async (at: { x: number; y: number }, fromId: string | null): Promise<void> => {
+    const made: { id: string | null } = { id: null };
+    const refused = await container.create('Untitled', undefined, (created) => {
+      made.id = created;
+      const now = new Date().toISOString();
+      setAdded((current) =>
+        new Map(current).set(created, {
+          id: created,
+          parentId: itemId,
+          type: 'note',
+          title: 'Untitled',
+          createdAt: now,
+          lastModifiedAt: now,
+        }),
+      );
+      pin(created, at.x, at.y); // at the pin limit this says so and the layout places the note
+      setRenaming(created);
+    });
+    if (refused !== null || made.id === null) {
+      publishNotice({
+        key: 'graph-note-refused',
+        message: refused ?? 'The note could not be added. Check the connection and try again.',
+      });
+      return;
+    }
+    const noteId = made.id;
+    let referenceId: string | null = null;
+    if (fromId !== null) {
+      try {
+        referenceId = (
+          await client.execute(agentRecords.addReference(fromId, { targetItemId: noteId }))
+        ).id;
+      } catch (reason) {
+        refusal(`graph-link-refused:${fromId}:${noteId}`, reason);
+      }
+    }
+    const workspaceId = loaded.status === 'ready' ? loaded.graph.workspaceId : '';
+    undo.push(
+      referenceId === null ? 'Added "Untitled"' : 'Added "Untitled" and linked it',
+      async () => {
+        if (referenceId !== null && fromId !== null) {
+          await client.execute(agentRecords.removeReference(fromId, referenceId));
+        }
+        await client.execute(coreItems.deleteItem(workspaceId, noteId));
+        unpin(noteId);
+        setAdded((current) => {
+          const next = new Map(current);
+          next.delete(noteId);
+          return next;
+        });
+        reload();
+      },
+    );
+    reload();
+  };
+
+  const renameNote = async (noteId: string, title: string | null): Promise<void> => {
+    setRenaming(null);
+    if (title === null || title === 'Untitled') return;
+    setAdded((current) => {
+      const note = current.get(noteId);
+      return note === undefined ? current : new Map(current).set(noteId, { ...note, title });
+    });
+    try {
+      await client.execute(
+        coreItems.renameItem(
+          loaded.status === 'ready' ? loaded.graph.workspaceId : '',
+          noteId,
+          title,
+        ),
+      );
+      reload();
+    } catch (reason) {
+      publishNotice({
+        key: `graph-rename-refused:${noteId}`,
+        message: isNixApiError(reason)
+          ? (reason.detail ?? 'That name could not be saved.')
+          : 'That name could not be saved. Check the connection and try again.',
+      });
+    }
+  };
+
   if (container.itemId === null || loaded.status === 'loading') {
     return <LoadingPanel label="this graph" />;
   }
@@ -305,6 +418,17 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
         }}
         onRemoveLink={(sourceId, targetId, referenceId) => {
           void removeLink(sourceId, targetId, referenceId);
+        }}
+        onAddNote={
+          accepts && !container.locked
+            ? (at, fromId) => {
+                void addNote(at, fromId);
+              }
+            : undefined
+        }
+        renaming={renaming}
+        onRename={(noteId, title) => {
+          void renameNote(noteId, title);
         }}
       />
     </div>
