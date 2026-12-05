@@ -2,6 +2,8 @@ import { Dialog } from '@nix/ui';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 
+import { announce } from '@nix/web-foundation/a11y/announcer';
+
 import { MessageComposer } from './message-composer';
 
 /** Starts a thread under an item. A thread addressed to a companion opens to show its reply. */
@@ -25,6 +27,7 @@ export function MessageDialog({
         focusOnMount
         onPosted={(message, addressedPet) => {
           onClose();
+          announce('Message sent');
           if (addressedPet) void navigate(`/w/${workspaceId}?item=${message.id}`);
         }}
       />

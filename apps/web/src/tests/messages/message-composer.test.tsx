@@ -226,10 +226,13 @@ describe('the message composer', () => {
     const user = userEvent.setup();
     render(<MessageComposer workspaceId="w" parentId="p" onPosted={onPosted} />);
 
+    // The @ button types the @, which opens the one picker.
     await user.click(screen.getByRole('button', { name: 'Address someone' }));
-    await user.click(await screen.findByRole('button', { name: 'Pip (pet)' }));
+    await user.click(await screen.findByRole('option', { name: 'Pip (pet)' }));
     await user.click(screen.getByRole('button', { name: 'Address someone' }));
-    await user.click(await screen.findByRole('button', { name: 'Ada' }));
+    await user.click(await screen.findByRole('option', { name: 'Ada' }));
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('@Pip @Ada ');
+    expect(screen.queryByRole('textbox', { name: /Find a person/ })).toBeNull();
     // Ada is removed from the text, so she is not addressed.
     const box = screen.getByRole('textbox', { name: 'Message' });
     await user.clear(box);
@@ -292,10 +295,14 @@ describe('the message composer', () => {
   it('says why a refused message was not sent and keeps the text', async () => {
     execute.mockRejectedValue(Object.assign(new Error('x'), { code: 'messages.invalid' }));
     const user = userEvent.setup();
-    render(<MessageComposer workspaceId="w" parentId="p" onPosted={vi.fn()} />);
+    const onPending = vi.fn();
+    render(
+      <MessageComposer workspaceId="w" parentId="p" onPosted={vi.fn()} onPending={onPending} />,
+    );
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'hi');
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/not sent|cannot read/i);
+    expect(onPending.mock.calls).toEqual([['hi'], [null]]);
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('hi');
   });
 });

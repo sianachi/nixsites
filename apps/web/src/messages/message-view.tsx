@@ -1,4 +1,5 @@
 import {
+  isNixApiError,
   items,
   messages,
   notifications,
@@ -78,7 +79,12 @@ function useThread(
   shouldPoll: () => boolean,
 ) {
   const client = useApiClient();
-  const [rows, setRows] = useState<readonly Item[] | null>(null);
+  // `rows` is null until the first read; `failed` is a first read that did not work, which is not an empty thread.
+  const [thread, setThread] = useState<{
+    readonly rows: readonly Item[] | null;
+    readonly failed: boolean;
+    readonly older: boolean;
+  }>({ rows: null, failed: false, older: false });
   useEffect(() => {
     const controller = new AbortController();
     const children = async (parentId: string): Promise<Item[]> => {
@@ -103,9 +109,16 @@ function useThread(
           level = (await Promise.all(level.map((row) => children(row.id)))).flat();
         }
         all.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-        if (!controller.signal.aborted) setRows(all.slice(-MAX_MESSAGES));
+        if (!controller.signal.aborted)
+          setThread({
+            rows: all.slice(-MAX_MESSAGES),
+            failed: false,
+            older: all.length > MAX_MESSAGES,
+          });
       } catch {
-        if (!controller.signal.aborted) setRows((current) => current ?? []);
+        // A failed re-read keeps what is shown.
+        if (!controller.signal.aborted)
+          setThread((current) => (current.rows === null ? { ...current, failed: true } : current));
       }
     };
     void load();
@@ -117,7 +130,7 @@ function useThread(
       clearInterval(timer);
     };
   }, [client, workspaceId, rootId, version, shouldPoll]);
-  return rows;
+  return thread;
 }
 
 const STATUS_TEXT: Record<MessagePetState['status'], string> = {
@@ -244,16 +257,21 @@ function PetTurns({
     };
   }, [client, item.id, pollUntil, tick]);
 
-  async function decide(petId: string, approve: boolean): Promise<void> {
+  /** Resolves to why it did not work, or null. */
+  async function decide(petId: string, approve: boolean): Promise<string | null> {
+    let problem: string | null = null;
     try {
       await client.execute(
         approve ? messages.approvePetTurn(item.id, petId) : messages.dismissPetTurn(item.id, petId),
       );
       if (approve) onStarted();
-    } catch {
-      // The row refresh below shows what is true now (it may have expired).
+    } catch (failure) {
+      problem =
+        isNixApiError(failure) && failure.detail ? failure.detail : 'That did not work. Try again.';
     }
+    // The row refresh shows what is true now (it may have expired).
     setTick((current) => current + 1);
+    return problem;
   }
 
   return (
@@ -261,7 +279,7 @@ function PetTurns({
       {statusUnavailable ? (
         <div className="flex flex-wrap items-center gap-2">
           <Text variant="note" role="status">
-            Companion status could not be loaded.
+            Pet replies could not be checked.
           </Text>
           <Button
             variant="secondary"
@@ -269,7 +287,7 @@ function PetTurns({
               setTick((current) => current + 1);
             }}
           >
-            Retry companion status
+            Try again
           </Button>
         </div>
       ) : null}
@@ -354,8 +372,19 @@ function PetTurn({
   readonly row: MessagePetState;
   readonly item: Item;
   readonly pet: PetProfile | undefined;
-  readonly onDecide: (approve: boolean) => Promise<void>;
+  readonly onDecide: (approve: boolean) => Promise<string | null>;
 }): ReactNode {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const decide = (approve: boolean): void => {
+    setBusy(true);
+    setProblem(null);
+    void onDecide(approve)
+      .then(setProblem)
+      .finally(() => {
+        setBusy(false);
+      });
+  };
   if (row.status === 'working') {
     return (
       <>
@@ -399,16 +428,18 @@ function PetTurn({
           <>
             <Button
               variant="secondary"
+              disabled={busy}
               onClick={() => {
-                void onDecide(true);
+                decide(true);
               }}
             >
               {row.memory ? 'Remember' : 'Approve'}
             </Button>
             <Button
               variant="ghost"
+              disabled={busy}
               onClick={() => {
-                void onDecide(false);
+                decide(false);
               }}
             >
               Dismiss
@@ -418,8 +449,9 @@ function PetTurn({
         {legacyRetry ? (
           <Button
             variant="secondary"
+            disabled={busy}
             onClick={() => {
-              void onDecide(true);
+              decide(true);
             }}
           >
             Try again
@@ -442,6 +474,11 @@ function PetTurn({
           </Link>
         ) : null}
       </div>
+      {problem === null ? null : (
+        <Text variant="note" role="alert">
+          {problem}
+        </Text>
+      )}
     </div>
   );
 }
@@ -563,11 +600,18 @@ function Chat({
     if (isWorking) working.current.add(itemId);
     else if (working.current.delete(itemId)) setVersion((current) => current + 1);
   }, []);
-  const replies = useThread(root.workspaceId, root.id, version, shouldPoll);
-  const thread = useMemo(
-    () => (holder ? [...(replies ?? [])] : [root, ...(replies ?? [])]),
-    [holder, root, replies],
-  );
+  const {
+    rows: replies,
+    failed,
+    older,
+  } = useThread(root.workspaceId, root.id, version, shouldPoll);
+  // What was just sent shows at once: the text while it travels, then the message until the re-read holds it.
+  const [pending, setPending] = useState<string | null>(null);
+  const [sent, setSent] = useState<readonly Item[]>([]);
+  const thread = useMemo(() => {
+    const read = holder ? [...(replies ?? [])] : [root, ...(replies ?? [])];
+    return [...read, ...sent.filter((item) => !read.some((row) => row.id === item.id))];
+  }, [holder, root, replies, sent]);
   // A group chat addresses its own pets in every message; anyone else who joined the thread is added.
   const participants = useMemo(() => {
     const own = new Set(pets.map((pet) => pet.id));
@@ -611,7 +655,7 @@ function Chat({
   }, []);
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
-  }, [thread.length]);
+  }, [thread.length, pending]);
   const startPolling = (): void => {
     setVersion((current) => current + 1);
     setPollUntil(Date.now() + POLL_FOR_MS);
@@ -619,14 +663,10 @@ function Chat({
 
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
-      {pets.length > 0 ? (
-        <div className="flex justify-end border-b border-divider px-3">
-          <NewGroupChatLink workspaceId={root.workspaceId} />
-        </div>
-      ) : null}
-      {holder ? (
-        <div className="flex justify-end border-b border-divider px-3">
-          <GroupChatEditor chat={root} pets={pets} onChanged={onRootChanged} />
+      {holder || pets.length > 0 ? (
+        <div className="flex justify-end gap-1 border-b border-divider px-3">
+          {holder ? <GroupChatEditor chat={root} pets={pets} onChanged={onRootChanged} /> : null}
+          {pets.length > 0 ? <NewGroupChatLink workspaceId={root.workspaceId} /> : null}
         </div>
       ) : null}
       {/* Skills belong to the item that holds the thread (a group chat is its own holder); a thread with no holder has nowhere to keep them. */}
@@ -644,9 +684,32 @@ function Chat({
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3 md:px-8"
       >
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-1">
-          {holder && replies !== null && thread.length === 0 ? (
+          {failed ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Text tone="muted" role="status">
+                Messages could not be loaded.
+              </Text>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setVersion((current) => current + 1);
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : holder && replies === null ? (
+            <Text tone="muted" role="status">
+              Loading messages…
+            </Text>
+          ) : holder && thread.length === 0 && pending === null ? (
             <Text tone="muted" role="status">
               No messages yet. Write the first one below.
+            </Text>
+          ) : null}
+          {older ? (
+            <Text variant="note" tone="muted">
+              Only the newest {MAX_MESSAGES} messages are shown.
             </Text>
           ) : null}
           {thread.map((item, index) => {
@@ -679,6 +742,16 @@ function Chat({
               </div>
             );
           })}
+          {pending === null ? null : (
+            <div className="mt-3 flex flex-col items-end gap-1 pr-12" role="status">
+              <Text className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-accent-fill/15 px-3 py-2">
+                {pending}
+              </Text>
+              <Text variant="caption" tone="muted">
+                Sending…
+              </Text>
+            </div>
+          )}
           <div ref={end} />
         </div>
       </div>
@@ -687,14 +760,16 @@ function Chat({
           {holder && replies === null ? null : (
             <MessageComposer
               workspaceId={root.workspaceId}
-              parentId={holder ? (replies?.[0]?.id ?? root.id) : root.id}
+              parentId={holder ? (thread[0]?.id ?? root.id) : root.id}
               label="Message"
               focusOnMount={holder}
               replyTo={participants}
               petProfiles={pets}
               modelScopeId={root.id}
               discussByDefault={participants.filter((entry) => entry.kind === 'pet').length >= 2}
-              onPosted={(_posted, addressedPet) => {
+              onPending={setPending}
+              onPosted={(posted, addressedPet) => {
+                setSent((current) => [...current, posted]);
                 if (addressedPet) startPolling();
                 else setVersion((current) => current + 1);
               }}

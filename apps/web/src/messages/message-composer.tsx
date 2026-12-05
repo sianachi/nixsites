@@ -5,7 +5,7 @@ import {
   type Item,
   type PetProfile,
 } from '@nix/api-client';
-import { Button, Checkbox, Icon, Input, Text, Textarea, focusRing } from '@nix/ui';
+import { Button, Checkbox, Icon, Text, Textarea, focusRing } from '@nix/ui';
 import { AtSign, SendHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
@@ -36,8 +36,9 @@ function mentionAt(text: string, caret: number): { start: number; query: string 
 /**
  * Writes a message under `parentId`. Typing @ at the caret opens a picker of the item's directory
  * (people who can read it, your own pets and agents), filtered as you type: arrows move, Enter or Tab
- * picks, Escape closes. The @ button opens the same list; the picks, not the text, become `to`.
- * Enter sends when no picker is open.
+ * picks, Escape closes. The @ button types the @ for you, so there is one picker; the picks, not the
+ * text, become `to`. Enter sends when no picker is open. The text leaves the box as it is sent and
+ * comes back if the message is refused.
  */
 export function MessageComposer({
   workspaceId,
@@ -48,6 +49,7 @@ export function MessageComposer({
   discussByDefault = false,
   petProfiles = [],
   modelScopeId = parentId,
+  onPending,
   onPosted,
 }: {
   readonly workspaceId: string;
@@ -60,6 +62,8 @@ export function MessageComposer({
   readonly discussByDefault?: boolean;
   readonly petProfiles?: readonly PetProfile[];
   readonly modelScopeId?: string;
+  /** The text on its way, to show at once; null when it has arrived or was refused. */
+  readonly onPending?: (text: string | null) => void;
   readonly onPosted: (message: Item, addressedPet: boolean) => void;
 }): ReactNode {
   const client = useApiClient();
@@ -67,8 +71,6 @@ export function MessageComposer({
   const [to, setTo] = useState<readonly MessageAddressee[]>([]);
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
   const replying = replyTo.filter((entry) => !dropped.has(entry.id));
-  const [picking, setPicking] = useState(false);
-  const [query, setQuery] = useState('');
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = useState(0);
   const [directory, setDirectory] = useState<readonly MessageAddressee[]>([]);
@@ -98,8 +100,8 @@ export function MessageComposer({
   }, [focusOnMount]);
 
   useEffect(() => {
-    if (!picking && mention === null) return;
-    const search = (mention ? mention.query : query).trim();
+    if (mention === null) return;
+    const search = mention.query.trim();
     const controller = new AbortController();
     void client
       .query(messages.directory(parentId, search || undefined), { signal: controller.signal })
@@ -112,13 +114,15 @@ export function MessageComposer({
     return () => {
       controller.abort();
     };
-  }, [client, parentId, picking, query, mention]);
+  }, [client, parentId, mention]);
 
   async function send(): Promise<void> {
     const body = text.trim();
     if (body === '' || busy) return;
     setBusy(true);
     setError(null);
+    setText('');
+    onPending?.(body);
     try {
       const petModels = Object.fromEntries(
         modelPets
@@ -133,15 +137,18 @@ export function MessageComposer({
           ...(Object.keys(petModels).length > 0 ? { petModels } : {}),
         }),
       );
-      setText('');
       setTo([]);
       setDiscussChoice(null);
+      onPending?.(null);
       onPosted(
         posted.message,
         named.some((entry) => entry.kind === 'pet'),
       );
       input.current?.focus();
     } catch (failure) {
+      onPending?.(null);
+      // Refused: the text goes back in the box, ahead of anything typed meanwhile.
+      setText((current) => (current === '' ? body : `${body}\n${current}`));
       setError(
         isNixApiError(failure)
           ? (REFUSALS[failure.code] ?? 'The message was not sent.')
@@ -156,15 +163,7 @@ export function MessageComposer({
     setTo((current) =>
       current.some((item) => item.id === entry.id) ? current : [...current, entry],
     );
-    if (mention === null) {
-      setText(
-        (current) =>
-          `${current}${current === '' || current.endsWith(' ') ? '' : ' '}@${entry.name} `,
-      );
-      setPicking(false);
-      input.current?.focus();
-      return;
-    }
+    if (mention === null) return;
     // Replace the typed @word with the name, keeping the text after the caret.
     const caret = input.current?.selectionStart ?? text.length;
     const next = `${text.slice(0, mention.start)}@${entry.name} ${text.slice(caret)}`;
@@ -174,6 +173,22 @@ export function MessageComposer({
     requestAnimationFrame(() => {
       input.current?.focus();
       input.current?.setSelectionRange(place, place);
+    });
+  }
+
+  /** The @ button: types an @ at the caret (or reopens the one already there), which opens the picker. */
+  function startMention(): void {
+    const node = input.current;
+    const caret = node?.selectionStart ?? text.length;
+    const before = text.slice(0, caret);
+    const open = mentionAt(text, caret);
+    const insert = open ? '' : before === '' || /\s$/.test(before) ? '@' : ' @';
+    const place = caret + insert.length;
+    setText(`${before}${insert}${text.slice(caret)}`);
+    setMention(open ?? { start: place - 1, query: '' });
+    requestAnimationFrame(() => {
+      node?.focus();
+      node?.setSelectionRange(place, place);
     });
   }
 
@@ -222,8 +237,9 @@ export function MessageComposer({
               {kindLabel(entry)}
               <button
                 type="button"
-                className={`rounded-full px-1 text-muted hover:text-foreground ${focusRing}`}
+                className={`rounded-full px-1 text-muted hover:text-foreground any-pointer-coarse:min-h-(--control-lg) any-pointer-coarse:min-w-(--control-lg) ${focusRing}`}
                 aria-label={`Don't send to ${entry.name}`}
+                title={`Don't send to ${entry.name}`}
                 onClick={() => {
                   setDropped((current) => new Set([...current, entry.id]));
                 }}
@@ -267,10 +283,8 @@ export function MessageComposer({
           variant="icon"
           aria-label="Address someone"
           title="Address someone"
-          aria-expanded={picking}
-          onClick={() => {
-            setPicking((current) => !current);
-          }}
+          aria-expanded={mention !== null}
+          onClick={startMention}
         >
           <Icon icon={AtSign} size="sm" />
         </Button>
@@ -360,40 +374,6 @@ export function MessageComposer({
             </li>
           ) : null}
         </ul>
-      ) : null}
-      {picking && mention === null ? (
-        <div className="flex flex-col gap-1">
-          <Input
-            aria-label="Find a person, pet or agent"
-            placeholder="Find a person, pet or agent…"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-            }}
-          />
-          <ul className="m-0 flex max-h-40 list-none flex-col overflow-y-auto p-0">
-            {directory.map((entry) => (
-              <li key={`${entry.kind}:${entry.id}`}>
-                <button
-                  type="button"
-                  className={`w-full rounded-sm px-2 py-2 text-left text-sm hover:bg-foreground/7 ${focusRing}`}
-                  onClick={() => {
-                    pick(entry);
-                  }}
-                >
-                  {kindLabel(entry)}
-                </button>
-              </li>
-            ))}
-            {directory.length === 0 ? (
-              <li>
-                <Text variant="note" tone="muted">
-                  No one found.
-                </Text>
-              </li>
-            ) : null}
-          </ul>
-        </div>
       ) : null}
       {error === null ? null : (
         <Text variant="note" role="alert">

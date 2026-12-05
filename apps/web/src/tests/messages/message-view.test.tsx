@@ -92,6 +92,15 @@ describe('a message that addressed a pet', () => {
     });
   });
 
+  it('says why an approval did not start the turn', async () => {
+    execute.mockRejectedValue(new Error('Disconnected'));
+    const user = userEvent.setup();
+    render(<MessageView itemId={ITEM} />);
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That did not work. Try again.');
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  });
+
   it('offers the skills of the item that holds the chat, and reads them from that item', async () => {
     const HOLDER = '44444444-4444-4444-8444-444444444444';
     query.mockImplementation((endpoint: { path?: string }) => {
@@ -153,7 +162,7 @@ describe('a message that addressed a pet', () => {
     });
     const user = userEvent.setup();
     render(<MessageView itemId={ITEM} />);
-    await user.click(await screen.findByRole('button', { name: 'Retry companion status' }));
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Pip answered')).toBeVisible();
     expect(execute).not.toHaveBeenCalled();
   });
@@ -350,10 +359,61 @@ describe('the chat', () => {
       expect(await screen.findByRole('button', { name: "Don't send to Pip" })).toBeTruthy();
     });
 
+    it('says a chat that could not be read failed, with a retry, and does not call it empty', async () => {
+      const user = userEvent.setup();
+      open([], [], onChat);
+      paginate.mockImplementationOnce(() => {
+        throw new Error('Disconnected');
+      });
+      expect(await screen.findByText('Messages could not be loaded.')).toBeVisible();
+      expect(screen.queryByText('No messages yet. Write the first one below.')).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText('No messages yet. Write the first one below.')).toBeVisible();
+    });
+
+    it('shows a sent message at once: the text while it travels, then the message', async () => {
+      const user = userEvent.setup();
+      open([], [], onChat);
+      let arrive: (value: unknown) => void = () => undefined;
+      execute.mockReturnValue(
+        new Promise((resolve) => {
+          arrive = resolve;
+        }),
+      );
+      const box = await screen.findByRole('textbox', { name: 'Message' });
+      await user.type(box, 'on its way');
+      await user.click(screen.getByRole('button', { name: 'Send' }));
+      expect(box).toHaveValue('');
+      expect(screen.getByText('on its way')).toBeVisible();
+      expect(screen.getByText('Sending…')).toBeVisible();
+      arrive({
+        message: reply(
+          '55555555-5555-4555-8555-555555555555',
+          { id: ME, kind: 'person', name: 'Ada' },
+          'on its way',
+          '2026-11-27T00:00:00.000Z',
+        ),
+        pets: [],
+        budget: null,
+      });
+      await waitFor(() => {
+        expect(screen.queryByText('Sending…')).toBeNull();
+      });
+      expect(screen.getByRole('article', { name: 'Message from Ada' })).toHaveTextContent(
+        'on its way',
+      );
+    });
+
     it('keeps the chat item as the holder: skills are read from it and the first message posts under it', async () => {
       const user = userEvent.setup();
       open([], [], onChat);
-      execute.mockResolvedValue({ message: { id: ITEM, type: 'message' }, pets: [], budget: null });
+      execute.mockResolvedValue({
+        // The posted message is shown at once, so it is a whole item, as Core returns it.
+        message: reply('new', { id: ME, kind: 'person', name: 'Ada' }, 'sent', message.createdAt),
+        pets: [],
+        budget: null,
+      });
       await waitFor(() => {
         expect(
           query.mock.calls.some(
@@ -387,7 +447,12 @@ describe('the chat', () => {
         ],
         onChat,
       );
-      execute.mockResolvedValue({ message: { id: ITEM, type: 'message' }, pets: [], budget: null });
+      execute.mockResolvedValue({
+        // The posted message is shown at once, so it is a whole item, as Core returns it.
+        message: reply('new', { id: ME, kind: 'person', name: 'Ada' }, 'sent', message.createdAt),
+        pets: [],
+        budget: null,
+      });
       expect(await screen.findByText('first')).toBeTruthy();
       await user.type(screen.getByRole('textbox', { name: 'Message' }), 'again');
       await user.click(screen.getByRole('button', { name: 'Send' }));
@@ -465,6 +530,7 @@ describe('the chat', () => {
     open([], thread);
     expect(await screen.findByText('msg-349')).toBeTruthy();
     expect(screen.queryByText('msg-0')).toBeNull();
+    expect(screen.getByText('Only the newest 300 messages are shown.')).toBeVisible();
   });
 
   describe('polling', () => {
