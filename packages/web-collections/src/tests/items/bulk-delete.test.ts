@@ -84,15 +84,15 @@ describe('describeDeleteConfirm', () => {
 });
 
 describe('executeBulkDelete and describeBulkDelete', () => {
-  it('reports every delete, and names the first failure with its reason', async () => {
+  it('reports every delete, and names each failure with its reason', async () => {
     const remove = vi.fn((id: string) =>
-      Promise.resolve({ refusal: id === 'b2' ? 'The item is locked.' : null }),
+      Promise.resolve({ refusal: id === 'b2' || id === 'f' ? 'The item is locked.' : null }),
     );
     const chosen = ['d', 'b2', 'f'].flatMap((id) => items.filter((entry) => entry.id === id));
     const outcome = await executeBulkDelete({ remove }, chosen);
-    expect(outcome.deleted.map((item) => item.id)).toEqual(['d', 'f']);
+    expect(outcome.deleted.map((item) => item.id)).toEqual(['d']);
     expect(describeBulkDelete(outcome)).toBe(
-      'Deleted 2 of 3 items. "b2" could not be deleted: The item is locked.',
+      'Deleted 1 of 3 items. Not deleted: "b2": The item is locked; "f": The item is locked.',
     );
     expect(describeBulkDelete({ deleted: chosen, failed: [] })).toBe('Deleted 3 items');
   });
