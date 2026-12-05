@@ -221,12 +221,32 @@ export const runAction = (
   signal: AbortSignal,
 ): Promise<unknown> => callOperation(client, run.entry.id, run.call, signal);
 
-/** What `nix_find_action` answers: the best matches with everything needed to call one. */
+/** What `nix_find_action` answers. Words get the best matches by id, summary and risk; an action id
+ * (or a single match) gets everything needed to call it. Eight full request shapes overran the
+ * result budget. */
 export function findActions(query: string): {
-  actions: (Omit<OperationEntry, 'area' | 'uuidParams'> & { risk: OperationRisk })[];
+  actions: (Pick<OperationEntry, 'id' | 'summary'> &
+    Partial<Omit<OperationEntry, 'area' | 'uuidParams'>> & { risk: OperationRisk })[];
+  hint?: string;
 } {
+  const named = operationById(query.trim());
+  const matches =
+    named !== undefined && canUseAction(named) ? [named] : findOperations(query, 8, canUseAction);
+  if (matches.length !== 1)
+    return {
+      actions: matches.map((entry) => ({
+        id: entry.id,
+        summary: entry.summary,
+        risk: operationRisk(entry),
+      })),
+      ...(matches.length === 0
+        ? {}
+        : {
+            hint: 'Before running one, call nix_find_action again with its id as the query to get its path, parameters and body shape.',
+          }),
+    };
   return {
-    actions: findOperations(query, 8, canUseAction).map((entry) => ({
+    actions: matches.map((entry) => ({
       id: entry.id,
       method: entry.method,
       path: entry.path,
