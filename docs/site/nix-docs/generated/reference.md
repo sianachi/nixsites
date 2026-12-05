@@ -2140,13 +2140,13 @@ Operation id: `GetItem`.
 
 **Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
 
-Returns the item, or a problem with code 'items.not_found'. An item the caller may not read is reported as not found rather than as forbidden.
+Returns the item, or a problem with code 'items.not_found'. An item the caller may not read is reported as not found rather than as forbidden. Fails with 'items.locked' (423) when a lock the caller has not opened covers the item's parent; the detail names the locked item whose password opens it, and nothing else about the item is said.
 
 Parameters:
 
 - `itemId` in path (required, string (uuid))
 
-Responses: `200`, `404`.
+Responses: `200`, `404`, `423`.
 
 ### PATCH /api/v1/items/{itemId}
 

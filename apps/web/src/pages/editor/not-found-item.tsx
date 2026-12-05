@@ -1,8 +1,10 @@
 import { Button, Text } from '@nix/ui';
-import type { ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 
 import type { PaneState } from '@nix/web-platform/panes/pane-state';
 import type { ShellContext } from '../../shell/shell-context';
+import { LockedBody } from '../../locks/locked-body';
+import { useItemLock } from '../../locks/use-item-lock';
 import { useForgetMissingSmartList } from '@nix/web-views/query/known-smart-lists';
 import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 
@@ -10,6 +12,38 @@ interface NotFoundItemProps {
   readonly tree: ShellContext['tree'];
   readonly pane: PaneState;
   readonly onClose: (() => void) | undefined;
+}
+
+/**
+ * A link into a locked folder: Core says only that a lock covers the item, so the prompt names that
+ * lock, and the item is looked up again once it opens.
+ */
+function LockedPane({
+  tree,
+  itemId,
+}: {
+  readonly tree: ShellContext['tree'];
+  readonly itemId: string;
+}): ReactNode {
+  const lock = useItemLock(itemId);
+  const { unlock } = lock;
+  const { retryReveal } = tree;
+  const unlockAndReload = useCallback(
+    async (password: string): Promise<string | null> => {
+      const refused = await unlock(password);
+      if (refused === null) void retryReveal(itemId);
+      return refused;
+    },
+    [itemId, retryReveal, unlock],
+  );
+  return (
+    <LockedBody
+      title="This item"
+      noun="item"
+      holderTitle={lock.lockItemId === null ? '' : (tree.find(lock.lockItemId)?.title ?? '')}
+      onUnlock={unlockAndReload}
+    />
+  );
 }
 
 /**
@@ -27,6 +61,7 @@ export function NotFoundItem({ tree, pane, onClose }: NotFoundItemProps): ReactN
     pane.itemId,
     reveal === 'missing',
   );
+  if (reveal === 'locked') return <LockedPane tree={tree} itemId={pane.itemId} />;
   const waiting = tree.status === 'loading' || reveal === null || reveal === 'revealing';
   const failed = reveal === 'failed' || tree.status === 'error';
 
