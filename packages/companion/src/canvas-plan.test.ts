@@ -163,12 +163,12 @@ describe('native canvas plans', () => {
     it('moves, resizes, restyles and retexts, re-anchoring connectors and labels', () => {
       const { after } = roundTrip({
         update: [
-          { id: 'start', x: 30, width: 200, style: { strokeColor: '#ff0000' } },
+          { id: 'start', x: 30, width: 200, style: { strokeColor: '#ff0000' } }, // design-token-exempt: canvas element data
           { id: 'finish', y: 100 },
         ],
       });
       const get = (key: string) => after.find((element) => element.id === key);
-      expect(get('start')).toMatchObject({ x: 30, width: 200, strokeColor: '#ff0000' });
+      expect(get('start')).toMatchObject({ x: 30, width: 200, strokeColor: '#ff0000' }); // design-token-exempt: canvas element data
       expect(get('start-label')).toMatchObject({ x: 130 - Number(get('start-label')?.width) / 2 });
       expect(get('connection')?.x).toBeGreaterThan(218);
       expect(get('connection')?.points).not.toEqual([

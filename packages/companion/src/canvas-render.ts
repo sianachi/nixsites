@@ -9,6 +9,8 @@ import { canvasElementBounds, type CanvasElement } from './canvas-plan.js';
  * A picture of a drawing for a model: boxes, text, strokes and arrows as plain SVG, rasterised by
  * resvg compiled to WASM, so it needs no browser and no native module. Element text and colours are
  * untrusted workspace data: text is escaped, colours are checked, and nothing references a URL.
+ *
+ * design-token-exempt-file: the SVG is rasterised outside the browser, where no token resolves.
  */
 
 /** The scene size the pet's canvas tools already accept. */
