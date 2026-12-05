@@ -196,6 +196,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 - Skills in Settings: each skill's buttons read View, Copy to this workspace and Delete; deleting says what it costs before you confirm; adding shows "Adding…"; and a list that fails to load offers Try again.
 - The export dialog keeps page setup behind one Page setup control that says the current choice, and opens with the format, comments choice and page setup of your last export. The import dialog shows a short first screen with the full list of supported files one press away, and both dialogs use plainer wording.
+- Message threads: a message you send appears at once, the @ button opens the same picker as typing @, a thread that fails to load says so with a retry instead of looking empty, a long thread says when only the newest 300 messages are shown, and Approve or Dismiss on a waiting pet says why it did not work.
 - A move or delete of several items that only partly works now names the items left behind and why, not only the first reason.
 - `nixctl mcp` lists 14 core tools instead of about 140. The rest are found with `find_nix_action` and run with `run_nix_action` (`tool` and `arguments`); every tool is still callable by its old name.
 - The companion pet's standing instructions are about half the size. Rules for planning, routines and reminders, records, designing systems, web reading and one-off looks load only when the conversation is about them.
