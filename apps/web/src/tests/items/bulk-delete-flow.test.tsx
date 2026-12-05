@@ -70,7 +70,7 @@ it('keeps the selection and deletes nothing when the confirm is cancelled', asyn
   expect(requests('DELETE')).toHaveLength(0);
 });
 
-it('names the first failure and its reason when part of a selection is refused', async () => {
+it('names the failures and their reason when part of a selection is refused', async () => {
   const user = userEvent.setup();
   stubCoreApi({ items: [FIRST, SECOND, THIRD], removeFails: true });
   renderAt(<App />);
@@ -81,7 +81,7 @@ it('names the first failure and its reason when part of a selection is refused',
   await user.click(within(dialog).getByRole('button', { name: 'Delete 3 items' }));
 
   const notice = await screen.findByText(
-    'Deleted 0 of 3 items. "Alpha" could not be deleted: The item could not be deleted.',
+    /^Deleted 0 of 3 items\. Not deleted: "Alpha": The item could not be deleted/,
     { selector: '[role="status"] p' },
   );
   expect(notice).toBeVisible();

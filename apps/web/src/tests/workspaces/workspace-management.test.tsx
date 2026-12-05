@@ -453,8 +453,12 @@ describe('workspace management', () => {
     renderAt(<App />, '/settings');
 
     expect(await screen.findByText('Working editor')).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'Invitations could not be loaded' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+    const failure = screen.getByRole('heading', { name: 'Invitations could not be loaded' });
+    expect(failure).toBeVisible();
+    // Other sections on the page have their own retry.
+    expect(
+      within(failure.parentElement as HTMLElement).getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
     expect(screen.queryByText('No invitation history yet.')).not.toBeInTheDocument();
   });
 

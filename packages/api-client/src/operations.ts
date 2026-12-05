@@ -38,7 +38,19 @@ export function operationById(id: string): OperationEntry | undefined {
  * tenant-wide powers, or stand in for a human approval. A person still does them in the web app
  * or with `nixctl api`. Mirrors Core's interactive-only routes plus the grants above them.
  */
-export const HUMAN_ONLY: readonly [RegExp, 'any' | 'write'][] = [
+type HumanOnlyRule = readonly [RegExp, 'any' | 'write'];
+
+// Membership, invitations, sharing, final deletes and public links decide who may see or reach
+// a workspace: a pet never does them (reads stay open). A person's own token still may, under
+// Core's scope rules.
+const PET_HUMAN_ONLY: readonly HumanOnlyRule[] = [
+  [/^\/api\/v1\/workspaces\/[^/]+\/(invitations|members|sharing)(\/|$)/, 'write'],
+  [/^\/api\/v1\/workspaces\/[^/]+\/(leave|recover)$/, 'write'],
+  [/^\/api\/v1\/items\/[^/]+\/purge$/, 'write'],
+  [/^\/api\/v1\/items\/[^/]+(\/views\/[^/]+)?\/public-link$/, 'write'],
+];
+
+export const HUMAN_ONLY: readonly HumanOnlyRule[] = [
   [/^\/api\/v1\/me\/tokens(\/|$)/, 'any'],
   [/^\/api\/v1\/me\/pets(\/|$)/, 'any'],
   [/^\/api\/v1\/me\/push-subscriptions(\/|$)/, 'any'],
@@ -81,19 +93,24 @@ export const HUMAN_ONLY: readonly [RegExp, 'any' | 'write'][] = [
   [/^\/api\/v1\/me\/skills(\/|$)/, 'write'],
   [/^\/api\/v1\/workspaces\/[^/]+\/skills(\/|$)/, 'write'],
   [/^\/api\/v1\/items\/[^/]+\/skills$/, 'write'],
-  // Membership, invitations, sharing, final deletes and public links decide who may see or reach
-  // a workspace: people do them, a pet never does (reads stay open).
-  [/^\/api\/v1\/workspaces\/[^/]+\/(invitations|members|sharing)(\/|$)/, 'write'],
-  [/^\/api\/v1\/workspaces\/[^/]+\/(leave|recover)$/, 'write'],
-  [/^\/api\/v1\/items\/[^/]+\/purge$/, 'write'],
-  [/^\/api\/v1\/items\/[^/]+(\/views\/[^/]+)?\/public-link$/, 'write'],
+  ...PET_HUMAN_ONLY,
 ];
 
-export function isHumanOnlyOperation(entry: OperationEntry): boolean {
-  return HUMAN_ONLY.some(
+function matches(rules: readonly HumanOnlyRule[], entry: OperationEntry): boolean {
+  return rules.some(
     ([pattern, applies]) =>
       pattern.test(entry.path) && (applies === 'any' || entry.method !== 'GET'),
   );
+}
+
+/** What a pet never runs. */
+export function isHumanOnlyOperation(entry: OperationEntry): boolean {
+  return matches(HUMAN_ONLY, entry);
+}
+
+/** What an access token or CLI login never runs through MCP: the pet list less `PET_HUMAN_ONLY`. */
+export function isHumanOnlyForTokens(entry: OperationEntry): boolean {
+  return matches(HUMAN_ONLY, entry) && !matches(PET_HUMAN_ONLY, entry);
 }
 
 /** What an approval card should warn about before this operation runs. */

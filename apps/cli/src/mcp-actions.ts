@@ -8,7 +8,7 @@ import { z } from 'zod';
 import {
   callOperation,
   findOperations,
-  isHumanOnlyOperation,
+  isHumanOnlyForTokens,
   operationById,
   operationRisk,
 } from '@nix/api-client';
@@ -137,7 +137,7 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
           operations: findOperations(
             query,
             wanted - tools.length,
-            (entry) => !isHumanOnlyOperation(entry),
+            (entry) => !isHumanOnlyForTokens(entry),
           ).map((entry) => ({
             operationId: entry.id,
             method: entry.method,
@@ -204,7 +204,7 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
         if (operationId === undefined) throw new Error('Pass either tool or operationId.');
         const entry = operationById(operationId);
         if (entry === undefined) throw new Error(`There is no Nix operation '${operationId}'.`);
-        if (isHumanOnlyOperation(entry))
+        if (isHumanOnlyForTokens(entry))
           throw new Error(
             `${operationId} manages credentials, grants or approvals, or steers a chat; do this yourself in Nix.`,
           );
