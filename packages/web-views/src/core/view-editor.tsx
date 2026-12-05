@@ -1,15 +1,15 @@
-import { Button, Field, Icon, Select, Text } from '@nix/ui';
+import { Button, Icon, Text } from '@nix/ui';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 
-import { STRUCTURED_RECIPES } from '@nix/structure-spec';
 import { type View } from '@nix/web-collections/core/container-model';
 import { EditorShell } from './editor-shell';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { viewConfigureHref } from '@nix/web-collections/core/view-configure-route';
 import { OpensAsSection } from './opens-as-section';
 import { findViewKind } from './view-kinds';
+import { ViewTypePicker } from './view-type-picker';
 
 /**
  * Adding and configuring the ways a folder can be looked at.
@@ -43,7 +43,6 @@ export function ViewEditor({
   const [draft, setDraft] = useState<readonly View[]>(stored);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [adding, setAdding] = useState(false);
   const navigate = useNavigate();
 
   const [openedWith, setOpenedWith] = useState(open);
@@ -212,44 +211,19 @@ export function ViewEditor({
           </div>
         ))}
 
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setAdding((current) => !current);
+        <ViewTypePicker
+          trigger={(trigger) => (
+            <Button {...trigger} variant="secondary" disabled={container.itemId === null}>
+              <Icon icon={Plus} size="sm" />
+              Add a view
+            </Button>
+          )}
+          onChoose={(recipe) => {
+            if (container.itemId !== null) {
+              void navigate(`/items/${container.itemId}/views/new/${recipe.id}`);
+            }
           }}
-        >
-          <Icon icon={Plus} size="sm" />
-          {adding ? 'Close view choices' : 'Add a view'}
-        </Button>
-        {adding ? (
-          <Field label="View type">
-            {(control) => (
-              <Select
-                {...control}
-                value=""
-                disabled={container.itemId === null}
-                onChange={(event) => {
-                  const recipe = STRUCTURED_RECIPES.find(
-                    (entry) => entry.id === event.target.value,
-                  );
-                  if (container.itemId !== null && recipe !== undefined) {
-                    void navigate(`/items/${container.itemId}/views/new/${recipe.id}`);
-                  }
-                }}
-              >
-                <option value="">Choose a view type</option>
-                {STRUCTURED_RECIPES.filter(
-                  (recipe, index, all) =>
-                    all.findIndex((candidate) => candidate.viewKind === recipe.viewKind) === index,
-                ).map((recipe) => (
-                  <option key={recipe.id} value={recipe.id}>
-                    {recipe.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        ) : null}
+        />
       </div>
     </EditorShell>
   );

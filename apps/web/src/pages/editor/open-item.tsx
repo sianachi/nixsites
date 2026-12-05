@@ -48,7 +48,6 @@ import { useViewState } from '@nix/web-collections/core/view-state';
 import { ViewSwitcher } from '@nix/web-views/core/view-switcher';
 import { useRememberSmartList } from '@nix/web-views/query/known-smart-lists';
 import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
-import { STRUCTURED_RECIPES } from '@nix/structure-spec';
 import { itemActionEntries } from './item-actions';
 import { resolveActiveView } from './active-view';
 import { ItemBody } from './item-body';
@@ -64,13 +63,10 @@ import type { ItemProperties } from '@nix/web-collections/properties/use-item-pr
 import { bodyNoun, clockTime } from './lock-copy';
 import { useItemViewActions } from './use-item-view-actions';
 import { ItemViewSuggestions } from './item-view-suggestions';
+import { ViewTypePicker } from '@nix/web-views/core/view-type-picker';
 import { NoteChatDrawer } from '../pet-page';
 import { dismissPetJobRoute, readPetJobRoute } from './pet-job-routing';
 
-const addableViews = STRUCTURED_RECIPES.filter(
-  (recipe, index, all) =>
-    all.findIndex((candidate) => candidate.viewKind === recipe.viewKind) === index,
-);
 const DIALOG_ACTIONS = new Set(['move', 'export', 'import', 'lock']);
 const COMMENTS_VIEW = '$comments';
 const CONTEXT_VIEW = '$context';
@@ -571,32 +567,31 @@ export function OpenItem({
   }
 
   const addView = canManageViews ? (
-    <Menu
-      label="Add view"
-      items={[
-        {
-          label: 'Suggest views',
-          icon: Sparkles,
-          onSelect: () => {
-            setSuggestionsOpen(true);
-          },
-        },
-        { kind: 'separator' },
-        ...addableViews.map((recipe) => ({
-          label: recipe.label,
-          onSelect: () => {
-            onNavigateAway?.();
-            void navigate(`/items/${itemId}/views/new/${recipe.id}`);
-          },
-        })),
-      ]}
-    >
-      {(trigger) => (
-        <Button {...trigger} variant="secondary" className="shrink-0 whitespace-nowrap">
-          <Icon icon={Plus} size="sm" /> Add view
-        </Button>
-      )}
-    </Menu>
+    <>
+      <ViewTypePicker
+        trigger={(trigger) => (
+          <Button {...trigger} variant="secondary" className="shrink-0 whitespace-nowrap">
+            <Icon icon={Plus} size="sm" /> Add view
+          </Button>
+        )}
+        onChoose={(recipe) => {
+          onNavigateAway?.();
+          void navigate(`/items/${itemId}/views/new/${recipe.id}`);
+        }}
+      />
+      <Button
+        variant="ghost"
+        className="shrink-0 whitespace-nowrap"
+        aria-haspopup="dialog"
+        aria-expanded={suggestionsOpen}
+        onClick={() => {
+          setSuggestionsOpen(true);
+        }}
+      >
+        <Icon icon={Sparkles} size="sm" />
+        <span className="max-sm:sr-only">Ask companion</span>
+      </Button>
+    </>
   ) : undefined;
 
   // The prose editor, for notes and every kind this build has not heard of.
