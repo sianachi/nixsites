@@ -104,6 +104,7 @@ public sealed class ItemSearch(
                 Uuid("tenant_id", Tenant.Value),
                 ItemIdArray("item_ids", itemIds),
                 UuidArray("workspace_ids", readableWorkspaces),
+                await ClosedLocksAsync(cancellationToken).ConfigureAwait(false),
             ],
             cancellationToken);
 

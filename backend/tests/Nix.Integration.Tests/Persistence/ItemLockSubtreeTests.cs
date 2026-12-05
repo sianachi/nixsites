@@ -262,6 +262,32 @@ public sealed class ItemLockSubtreeTests(NixPostgresFixture fixture) : IAsyncLif
         Assert.True((await SendAsync<CreateItem, Item>(OtherBrowser, new CreateItem(Workspace, "note", "Filed", Folder, null))).IsSuccess);
     }
 
+    /// <summary>
+    /// Reference resolution and the shelf serve titles by identifier; under a closed lock they
+    /// answer as the item read does, keeping the locked item's own row.
+    /// </summary>
+    [Fact]
+    public async Task References_and_the_shelf_withhold_titles_under_a_lock_the_reader_has_not_opened()
+    {
+        var child = await CreateAsync("Secret child", Folder);
+        Assert.True((await SendAsync<Nix.Features.Bookmarks.KeepItem, bool>(Locker, new Nix.Features.Bookmarks.KeepItem(child))).IsSuccess);
+        Assert.True((await SendAsync<Nix.Features.Bookmarks.KeepItem, bool>(Locker, new Nix.Features.Bookmarks.KeepItem(Folder))).IsSuccess);
+        await LockAsync(Locker, Folder, "hunter22");
+
+        Assert.Equal([Folder], await ResolvedAsync(OtherBrowser, child, Folder));
+        var closedShelf = await ShelfAsync(OtherBrowser);
+        Assert.Equal([Folder], closedShelf.Items.Select(kept => kept.ItemId));
+
+        Assert.Equal([child, Folder], await ResolvedAsync(Locker, child, Folder));
+        var openShelf = await ShelfAsync(Locker);
+        Assert.Contains(child, openShelf.Items.Select(kept => kept.ItemId));
+        Assert.Equal(openShelf.Hidden + 1, closedShelf.Hidden);
+
+        Assert.True((await UnlockAsync(OtherBrowser, Folder, "hunter22")).IsSuccess);
+        Assert.Equal([child, Folder], await ResolvedAsync(OtherBrowser, child, Folder));
+        Assert.Contains(child, (await ShelfAsync(OtherBrowser)).Items.Select(kept => kept.ItemId));
+    }
+
     /// <summary>In-process work holds no credential and could never open a lock; it still reaches the item.</summary>
     [Fact]
     public async Task In_process_work_still_reaches_an_item_under_a_lock()
@@ -519,6 +545,33 @@ public sealed class ItemLockSubtreeTests(NixPostgresFixture fixture) : IAsyncLif
         await using (work.ConfigureAwait(false))
         {
             return await work.Resolve<NixDispatcher>().QueryAsync<GetItem, Result<Item>>(new GetItem(item), Cancellation);
+        }
+    }
+
+    /// <summary>The identifiers that resolved to an item, in the order asked.</summary>
+    private async Task<ItemId[]> ResolvedAsync(Guid credential, params ItemId[] items)
+    {
+        var work = await BeginAsync(credential);
+        await using (work.ConfigureAwait(false))
+        {
+            var result = await work.Resolve<NixDispatcher>()
+                .QueryAsync<Nix.Features.Search.ResolveReferences, Result<Nix.Features.Search.ResolvedReferences>>(
+                    new Nix.Features.Search.ResolveReferences(items), Cancellation);
+            Assert.True(result.IsSuccess);
+            return [.. result.Value.Resolutions.Where(resolution => resolution.Item is not null).Select(resolution => resolution.Id)];
+        }
+    }
+
+    private async Task<Nix.Features.Bookmarks.ShelfResults> ShelfAsync(Guid credential)
+    {
+        var work = await BeginAsync(credential);
+        await using (work.ConfigureAwait(false))
+        {
+            var result = await work.Resolve<NixDispatcher>()
+                .QueryAsync<Nix.Features.Bookmarks.GetShelf, Result<Nix.Features.Bookmarks.ShelfResults>>(
+                    new Nix.Features.Bookmarks.GetShelf(), Cancellation);
+            Assert.True(result.IsSuccess);
+            return result.Value;
         }
     }
 

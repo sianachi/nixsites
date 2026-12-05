@@ -3,6 +3,7 @@ using Nix.Domain.Bookmarks;
 using Nix.Domain.Identity;
 using Nix.Domain.Items;
 using Nix.Domain.Tenancy;
+using Nix.Persistence.Locks;
 using Nix.Persistence.Sql;
 using Nix.Persistence.Sql.Statements;
 using Npgsql;
@@ -21,7 +22,9 @@ namespace Nix.Persistence.Bookmarks;
 public sealed class BookmarkShelfStore(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
-    AccessTokenSessionContext scope)
+    AccessTokenSessionContext scope,
+    CredentialSessionContext credential,
+    TimeProvider clock)
     : IBookmarkShelf
 {
     private readonly INixSessionContextAccessor _session = session;
@@ -57,6 +60,7 @@ public sealed class BookmarkShelfStore(
                 NixParameter.Uuid("tenant_id", Tenant.Value),
                 NixParameter.Uuid("principal_id", Principal.Value),
                 NixParameter.UuidArray("workspace_ids", Identifiers(readableWorkspaces)),
+                await LockFilterParameters.ClosedLocksAsync(sql, Tenant, credential, clock, cancellationToken).ConfigureAwait(false),
             ],
             cancellationToken);
 

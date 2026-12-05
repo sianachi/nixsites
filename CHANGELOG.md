@@ -501,6 +501,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Security
 
+- The title of an item under a lock you have not opened no longer shows through a reference to it in a note or on your bookmarks shelf; the reference reads as unavailable and the bookmark counts as hidden until the lock is opened. The locked item's own title still shows.
 - Creating an item inside a lock you have not opened is now refused: a new item, a structured item and a file upload answer `items.locked` (423), and an import or a template applied there is refused too. Open the lock first. Moving into a closed lock was already refused.
 - **Breaking:** Using a reset link now removes every other way into the account, not only the browser sessions: the person's other passkeys and security keys, their authenticator app, all their access tokens (connected apps included) and every browser and command-line session, and choosing a passkey on the link also removes the password. Before, an intruder who had added a passkey or made a token kept access after a reset. After a reset, add passkeys and the authenticator app again in Settings > Security, make new access tokens, reconnect connected apps and sign the command line in again. Setup links are unchanged. The upgrade runs one migration.
 - An item under a lock you have not opened is now not found when read, renamed, changed, trashed or restored by its id; open the lock first. The locked item's own row is still shown, and routes that already answered `items.locked` still do.

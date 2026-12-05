@@ -61,6 +61,7 @@ public static class BookmarkSql
           AND item.template_id IS NULL
           AND item.workspace_id = ANY(@workspace_ids)
           AND {ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}{PetWithholdSql.AndNotWithheld(petTurn, "item.id")}
+          AND {ItemLockSql.ItemIsNotUnderClosedLock}
         ORDER BY bookmark.seq DESC
         """;
 
