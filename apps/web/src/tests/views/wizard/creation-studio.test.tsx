@@ -235,6 +235,7 @@ describe('the guided creation studio', () => {
       rowBy: null,
       program: null,
       chart: null,
+      graph: null,
       open: null,
     };
     expect(body.views[0]).toEqual({ ...arranged, ...primary });

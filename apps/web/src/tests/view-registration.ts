@@ -12,5 +12,6 @@ beforeAll(async (suite) => {
   const { VIEW_KINDS } = await import('@nix/web-views/core/view-kinds');
   if (VIEW_KINDS.length === 0) {
     (await import('@nix/web-pets/register-views')).registerViews();
+    (await import('../graph/register-graph-view')).registerGraphView();
   }
 });

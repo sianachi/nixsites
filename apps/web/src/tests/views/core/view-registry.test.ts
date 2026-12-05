@@ -31,6 +31,7 @@ const KINDS_IN_PICKER_ORDER = [
   'outline',
   'properties',
   'custom',
+  'graph',
 ];
 
 describe('the view-kind bootstrap', () => {

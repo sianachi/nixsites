@@ -196,6 +196,25 @@ const ChartOptionsSchema = z.object({
 
 export type ChartOptions = z.infer<typeof ChartOptionsSchema>;
 
+/**
+ * A graph view's scope, filters and pinned positions (Core's `GraphOptionsContract`).
+ *
+ * `depth` arrives as a number or its decimal string, like the chart's window; everything is
+ * nullable so a view stored before the field, or one that says nothing, draws the default graph.
+ */
+const GraphOptionsSchema = z.object({
+  depth: z.union([z.number(), z.string()]).nullable().exactOptional(),
+  includeNeighbours: z.boolean().nullable().exactOptional(),
+  types: z.array(z.string()).nullable().exactOptional(),
+  colorBy: z.string().nullable().exactOptional(),
+  positions: z
+    .array(z.object({ itemId: z.string(), x: z.number(), y: z.number() }))
+    .nullable()
+    .exactOptional(),
+});
+
+export type GraphOptions = z.infer<typeof GraphOptionsSchema>;
+
 export const ViewSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -334,6 +353,8 @@ export const ViewSchema = z.object({
   program: z.string().nullable().default(null),
   /** For a chart: its type, time axis, series and window. Null draws a bar chart of categories. */
   chart: ChartOptionsSchema.nullable().default(null),
+  /** For a graph: its depth, neighbours, type filter and pinned positions. Null draws the whole subtree. */
+  graph: GraphOptionsSchema.nullable().default(null),
 
   /**
    * How an item activated from this view opens: `page`, `dialog`, `beside` or `tab`. Null means Auto, the
@@ -362,6 +383,7 @@ export type View = Omit<
   | 'rowBy'
   | 'program'
   | 'chart'
+  | 'graph'
   | 'open'
 > &
   Partial<
@@ -381,6 +403,7 @@ export type View = Omit<
       | 'rowBy'
       | 'program'
       | 'chart'
+      | 'graph'
       | 'open'
     >
   > & {};
@@ -406,6 +429,7 @@ export function toViewRequest(view: View): ParsedView {
     rowBy: view.rowBy ?? null,
     program: view.program ?? null,
     chart: view.chart ?? null,
+    graph: view.graph ?? null,
     open: view.open ?? null,
   };
 }
