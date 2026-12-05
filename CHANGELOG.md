@@ -495,6 +495,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Security
 
+- Creating an item inside a lock you have not opened is now refused: a new item, a structured item and a file upload answer `items.locked` (423), and an import or a template applied there is refused too. Open the lock first. Moving into a closed lock was already refused.
 - An item under a lock you have not opened is now not found when read, renamed, changed, trashed or restored by its id; open the lock first. The locked item's own row is still shown, and routes that already answered `items.locked` still do.
 - A routine's automatic write that would store a link to another site now waits for your approval, the rule the companion's chat already follows. A record may still keep the address of a page on a site the routine is allowed to read.
 - Withholding an item from pets now covers everything under it. Before, only the item itself was withheld: a pet could still find a note inside a withheld folder by search and read its text, its files and its passages. An item read by id carries a new `withheldFromPets` field that also counts a withheld item above it. Core and the companion deploy together.

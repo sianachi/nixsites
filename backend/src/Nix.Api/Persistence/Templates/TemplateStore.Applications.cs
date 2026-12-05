@@ -181,6 +181,11 @@ public sealed partial class TemplateStore
                 return Result.Failure<TemplateApplicationPlan>(TemplateErrors.Conflict("The target does not accept new children."));
             }
 
+            if (!await _locks.MayReadBodyAsync(existingId, cancellationToken).ConfigureAwait(false))
+            {
+                return Result.Failure<TemplateApplicationPlan>(TemplateErrors.Conflict("The target is locked. Unlock it before applying a template to it."));
+            }
+
             // The merged children would arrive without a claim on the target's unique keys.
             if (Nix.Features.Records.RecordKeys.DeclaresUnique(targetRoot.Schema))
             {
@@ -199,6 +204,11 @@ public sealed partial class TemplateStore
             if (parentItem.NoChildren)
             {
                 return Result.Failure<TemplateApplicationPlan>(TemplateErrors.Conflict("The destination does not accept new children."));
+            }
+
+            if (!await _locks.MayReadBodyAsync(parent, cancellationToken).ConfigureAwait(false))
+            {
+                return Result.Failure<TemplateApplicationPlan>(TemplateErrors.Conflict("The destination is locked. Unlock it before applying a template into it."));
             }
 
             // The applied root would arrive without a claim on the destination's unique keys.
