@@ -295,7 +295,9 @@ describe('Anthropic', () => {
     expect(body.system.some((block) => block.text.includes('# Skill:'))).toBe(false);
     expect(body.system[0]?.cache_control).toEqual({ type: 'ephemeral' });
     expect(body.system[0]?.text).toContain('You are a Nix workspace companion');
-    expect(body.messages.at(-1)?.content[0]?.cache_control).toEqual({ type: 'ephemeral' });
+    expect(body.system.some((block) => block.text.includes('tool allowance'))).toBe(false);
+    expect(body.messages.at(-1)?.content.at(-1)?.text).toContain('Nix tool allowance');
+    expect(body.messages.at(-1)?.content.at(-1)?.cache_control).toEqual({ type: 'ephemeral' });
     expect(body.tools.length).toBeGreaterThan(20);
     expect(body.tools[0]).toHaveProperty('input_schema');
   });
@@ -421,6 +423,7 @@ describe('Anthropic', () => {
     expect(second.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
     expect(second.messages[2]?.content).toMatchObject([
       { type: 'tool_result', tool_use_id: 'toolu_1', content: 'hi', is_error: false },
+      { type: 'text', cache_control: { type: 'ephemeral' } },
     ]);
     expect(second.messages[1]?.content).toMatchObject([
       { type: 'text' },
@@ -999,13 +1002,20 @@ describe('OpenRouter', () => {
       );
     expect(posts[0]?.messages[0]?.content).toMatchObject([
       { type: 'text', cache_control: { type: 'ephemeral' } },
-      { type: 'text' },
     ]);
     expect(posts[0]?.tools[0]).toMatchObject({
       type: 'function',
       function: { name: 'nix_list_items' },
     });
-    expect(posts[1]?.messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'tool']);
+    // The allowance line follows the newest message, so the system message never changes.
+    expect(posts[1]?.messages.map((m) => m.role)).toEqual([
+      'system',
+      'user',
+      'assistant',
+      'tool',
+      'user',
+    ]);
+    expect(posts[1]?.messages[0]).toEqual(posts[0]?.messages[0]);
     expect(posts[1]?.messages[2]?.tool_calls).toEqual([
       {
         id: 'call_1',
@@ -1280,7 +1290,14 @@ describe('tool call allowance', () => {
               'tool_choice',
               provider === 'anthropic' ? { type: 'none' } : 'none',
             );
-            expect(post.body).not.toContain('Reserve enough remaining calls');
+            // On Claude the earlier rounds' lines stay in the history; the newest message carries
+            // the final one. Other models get one line, in the system message.
+            const newest =
+              provider === 'anthropic'
+                ? JSON.stringify((payload as { messages: unknown[] }).messages.at(-1))
+                : post.body;
+            expect(newest).toContain('used 2 of 2');
+            expect(newest).not.toContain('Reserve enough remaining calls');
           }
         }
         const last = posts.at(-1)?.body;

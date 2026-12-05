@@ -34,6 +34,11 @@ export interface ProviderMessage {
   thinking?: Record<string, unknown>[] | undefined;
   /** Answers the previous assistant message's toolCalls, in order. */
   toolResults?: ProviderToolResult[] | undefined;
+  /**
+   * The tool allowance line sent after this user message. Saved with the thread, so every later
+   * request repeats it byte for byte and the provider's prompt cache keeps matching.
+   */
+  allowance?: string | undefined;
 }
 
 export interface HttpThread {
@@ -94,6 +99,14 @@ function toolAllowanceNotice(thread: HttpThread, allowance: ToolAllowance | unde
     'For independent writes, submit each through the normal approval process as soon as its own evidence and prerequisites are met. Respect any condition or instruction to make changes together.',
     'Do not say the allowance is exhausted while calls remain.',
   ].join(' ');
+}
+
+/** Writes this round's allowance on the newest user message, once: a retry repeats the same text. */
+function stampAllowance(thread: HttpThread, allowance: ToolAllowance | undefined): void {
+  const last = thread.messages.at(-1);
+  if (last?.role !== 'user' || last.allowance !== undefined) return;
+  const notice = toolAllowanceNotice(thread, allowance);
+  if (notice !== '') last.allowance = notice;
 }
 
 export interface ProviderStreamResult {
@@ -316,8 +329,11 @@ export const anthropicWire: ProviderWire = {
     toolAllowance,
   ) {
     const ctx = AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)]);
+    stampAllowance(thread, toolAllowance);
     const messages: { role: string; content: string | Block[] }[] = [];
     for (const message of thread.messages) {
+      const allowance: Block[] =
+        message.allowance === undefined ? [] : [{ type: 'text', text: message.allowance }];
       if (message.role === 'user' && (message.toolResults?.length ?? 0) > 0) {
         const content: Block[] = (message.toolResults ?? []).map((result) => {
           const picture = splitDataUrl(result.image);
@@ -338,7 +354,7 @@ export const anthropicWire: ProviderWire = {
             is_error: result.isError,
           };
         });
-        messages.push({ role: 'user', content });
+        messages.push({ role: 'user', content: [...content, ...allowance] });
       } else if (message.role === 'assistant') {
         const content: Block[] = [...(message.thinking ?? [])];
         if ((message.text ?? '') !== '') content.push({ type: 'text', text: message.text });
@@ -351,6 +367,12 @@ export const anthropicWire: ProviderWire = {
           });
         }
         if (content.length > 0) messages.push({ role: 'assistant', content });
+      } else if (allowance.length > 0) {
+        const text = message.text ?? '';
+        messages.push({
+          role: 'user',
+          content: [...(text === '' ? [] : [{ type: 'text', text }]), ...allowance],
+        });
       } else {
         messages.push({ role: 'user', content: message.text ?? '' });
       }
@@ -362,6 +384,7 @@ export const anthropicWire: ProviderWire = {
     }));
     // Two cache breakpoints: the system prompt (with the tools ahead of it, the same on every
     // request in a thread) and the newest message, so each tool round rereads the turn from cache.
+    // Nothing in `system` may change between rounds: the allowance line rides on the user messages.
     markLastBlockCached(messages);
     const body: Record<string, unknown> = {
       model: thread.model,
@@ -377,8 +400,6 @@ export const anthropicWire: ProviderWire = {
       system.push({ type: 'text', text: thread.system, cache_control: EPHEMERAL });
     if ((thread.skills ?? '') !== '')
       system.push({ type: 'text', text: thread.skills, cache_control: EPHEMERAL });
-    const allowance = toolAllowanceNotice(thread, toolAllowance);
-    if (allowance !== '') system.push({ type: 'text', text: allowance });
     if (system.length > 0) body.system = system;
     if (tools.length > 0) {
       body.tools = tools;
@@ -593,17 +614,20 @@ export const openrouterWire: ProviderWire = {
     toolAllowance,
   ) {
     const ctx = AbortSignal.any([signal, AbortSignal.timeout(PROVIDER_TIMEOUT_MS)]);
-    const allowance = toolAllowanceNotice(thread, toolAllowance);
+    // A Claude model caches by prefix, so its allowance line follows the user messages, as on the
+    // Anthropic wire. Other models keep it in the system message, where it has always been.
+    const claude = thread.model.startsWith('anthropic/');
+    if (claude) stampAllowance(thread, toolAllowance);
+    const allowance = claude ? '' : toolAllowanceNotice(thread, toolAllowance);
     const skills = thread.skills ?? '';
     let systemContent: string | Block[] = [thread.system, skills, allowance]
       .filter(Boolean)
       .join('\n\n');
     // OpenRouter passes Anthropic's cache breakpoints through, and only Claude models need one.
-    if (thread.model.startsWith('anthropic/') && thread.system !== '') {
+    if (claude && thread.system !== '') {
       systemContent = [{ type: 'text', text: thread.system, cache_control: EPHEMERAL }];
       if (skills !== '')
         systemContent.push({ type: 'text', text: skills, cache_control: EPHEMERAL });
-      if (allowance !== '') systemContent.push({ type: 'text', text: allowance });
     }
     const messages: Block[] = [{ role: 'system', content: systemContent }];
     for (const message of thread.messages) {
@@ -636,6 +660,18 @@ export const openrouterWire: ProviderWire = {
         messages.push(entry);
       } else {
         messages.push({ role: 'user', content: message.text ?? '' });
+      }
+      if (claude && message.allowance !== undefined) {
+        const notice: Block = { type: 'text', text: message.allowance };
+        // The newest message is the cache breakpoint, so the next round rereads the turn.
+        if (message === thread.messages.at(-1)) notice.cache_control = EPHEMERAL;
+        const text = message.toolResults?.length ? '' : (message.text ?? '');
+        // A typed message and its line are one user message; after tool results it stands alone.
+        if (text !== '') messages.pop();
+        messages.push({
+          role: 'user',
+          content: [...(text === '' ? [] : [{ type: 'text', text }]), notice],
+        });
       }
     }
     const tools = declaredTools(thread.tools).map((t) => ({

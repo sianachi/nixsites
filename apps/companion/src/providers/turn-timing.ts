@@ -20,6 +20,8 @@ export class TurnTiming {
   toolCount = 0;
   pendingMs = 0;
   usage: ProviderUsage | undefined;
+  /** Cache tokens read/written per provider request of the turn, as "read/written" pairs. */
+  cacheRounds = '';
 
   start(model: string, effort: string): void {
     this.started = Date.now();
@@ -75,6 +77,7 @@ export class TurnTiming {
       attrs.cache_write_tokens = this.usage.cache_creation_input_tokens;
       attrs.output_tokens = this.usage.output_tokens;
     }
+    if (this.cacheRounds !== '') attrs.cache_rounds = this.cacheRounds;
     logger.log('info', 'companion turn completed', attrs);
   }
 }

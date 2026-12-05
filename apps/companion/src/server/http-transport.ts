@@ -76,7 +76,7 @@ interface ToolReply {
 const THREAD_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 function messageBytes(message: ProviderMessage): number {
-  let size = Buffer.byteLength(message.text ?? '');
+  let size = Buffer.byteLength(message.text ?? '') + Buffer.byteLength(message.allowance ?? '');
   for (const call of message.toolCalls ?? [])
     size += Buffer.byteLength(JSON.stringify(call.arguments ?? {}));
   for (const result of message.toolResults ?? [])
@@ -401,10 +401,13 @@ export class HttpTransport implements Transport {
   ): Promise<void> {
     const signal = context.signal;
     thread.usage = emptyUsage();
+    // Cache tokens read/written by each provider request of the turn, for the turn's log line.
+    const cacheRounds: string[] = [];
     const finish = (status: string, failure?: unknown): void => {
       const turn: Record<string, unknown> = { status, model: thread.model };
       // Only a wire that counted reports; zeros would read as free turns.
       if (Object.values(thread.usage).some((n) => n !== 0)) turn.usage = thread.usage;
+      if (cacheRounds.length > 0) turn.cacheRounds = cacheRounds.join(' ');
       if (failure !== undefined)
         turn.error = {
           message: errorMessage(failure),
@@ -428,6 +431,8 @@ export class HttpTransport implements Transport {
           if (disclosureGuard !== undefined && !(await disclosureGuard()))
             throw new HistoryDisclosureError();
           signal.throwIfAborted();
+          const read = thread.usage.cache_read_input_tokens;
+          const written = thread.usage.cache_creation_input_tokens;
           result = await this.wire.stream(
             context,
             thread,
@@ -444,6 +449,9 @@ export class HttpTransport implements Transport {
               });
             },
             { limit: maxToolCalls, remaining: remainingToolCalls },
+          );
+          cacheRounds.push(
+            `${String(thread.usage.cache_read_input_tokens - read)}/${String(thread.usage.cache_creation_input_tokens - written)}`,
           );
         } catch (error) {
           if (

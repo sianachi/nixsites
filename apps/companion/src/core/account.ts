@@ -1305,6 +1305,7 @@ export class Account {
     c.timing.usage = isRecord(turn.usage)
       ? (turn.usage as unknown as typeof c.timing.usage)
       : undefined;
+    c.timing.cacheRounds = str(turn.cacheRounds);
     c.timing.log(this.diag.logger, key, status);
     if (c.timing.started !== 0) this.reportTurn(c.actor, turn, c.timing.started);
     if (status !== 'completed' && status !== 'interrupted') {
