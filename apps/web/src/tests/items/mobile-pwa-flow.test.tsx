@@ -155,8 +155,9 @@ it('opens the structured picker from mobile capture', async () => {
   await user.click(screen.getByRole('button', { name: 'New note' }));
   await user.click(screen.getByRole('button', { name: 'List, board or tracker' }));
   const picker = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
-  expect(within(picker).getByRole('textbox', { name: 'Create with your companion' })).toBeVisible();
-  expect(within(picker).getByRole('button', { name: /^Chat/ })).toBeVisible();
+  expect(within(picker).getByRole('combobox', { name: 'Search what to create' })).toBeVisible();
+  expect(within(picker).getByRole('button', { name: 'Ask companion' })).toBeVisible();
+  expect(within(picker).getByRole('option', { name: /^Chat/ })).toBeVisible();
 });
 
 it('retains the capture title and reports a refused create without navigating', async () => {

@@ -46,7 +46,7 @@ describe('creating an item', () => {
     const capture = await screen.findByRole('dialog', { name: 'New note' });
     await user.click(within(capture).getByRole('button', { name: 'List, board or tracker' }));
     const view = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
-    await user.click(within(view).getByRole('button', { name: /^Canvas/ }));
+    await user.click(within(view).getByRole('option', { name: /^Canvas/ }));
     const dialog = await screen.findByRole('dialog', { name: 'New canvas' });
     expect(within(dialog).queryByRole('group', { name: 'Where' })).not.toBeInTheDocument();
   });
@@ -80,7 +80,7 @@ describe('creating an item', () => {
     const capture = await screen.findByRole('dialog', { name: 'New note' });
     await user.click(within(capture).getByRole('button', { name: 'List, board or tracker' }));
     const view = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
-    await user.click(within(view).getByRole('button', { name: /^Canvas/ }));
+    await user.click(within(view).getByRole('option', { name: /^Canvas/ }));
     const dialog = await screen.findByRole('dialog', { name: 'New canvas' });
     expect(within(dialog).getByRole('button', { name: 'Inside Roadmap' })).toBeVisible();
   });

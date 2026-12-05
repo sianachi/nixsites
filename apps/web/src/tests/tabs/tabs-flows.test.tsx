@@ -124,7 +124,7 @@ describe('the New tab button', () => {
     await user.click(await screen.findByRole('button', { name: 'New tab' }));
     await user.click(await screen.findByRole('option', { name: 'New list, board or tracker' }));
     const picker = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
-    await user.click(within(picker).getByRole('button', { name: /^Canvas/ }));
+    await user.click(within(picker).getByRole('option', { name: /^Canvas/ }));
     const canvas = await screen.findByRole('dialog', { name: 'New canvas' });
     await user.type(within(canvas).getByRole('textbox', { name: 'Title' }), 'Launch{Enter}');
     expect(await screen.findByRole('tab', { name: 'Launch', selected: true })).toBeVisible();
@@ -138,7 +138,7 @@ describe('the New tab button', () => {
     await user.click(await screen.findByRole('button', { name: 'New tab' }));
     await user.click(await screen.findByRole('option', { name: 'New list, board or tracker' }));
     const picker = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
-    await user.click(within(picker).getByRole('button', { name: /^Board/ }));
+    await user.click(within(picker).getByRole('option', { name: /^Board/ }));
     const name = await screen.findByRole('textbox', { name: 'Name' });
     await user.clear(name);
     await user.type(name, 'Launch board');

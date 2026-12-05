@@ -197,6 +197,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- New list, board or tracker opens a search box over everything you can create there (layouts, canvas, sheet, link, chat, upload and your templates), found by name, description or words like kanban or spreadsheet. Asking the companion is its own Ask companion button beside Manage templates, and it carries what you typed into the request.
 - Add view opens a search box over every kind of view, found by name, description or words like kanban or spreadsheet, with a description beside each. Asking the companion for view suggestions is its own Ask companion button beside it, and the item's Views settings use the same picker.
 - Skills in Settings: each skill's buttons read View, Copy to this workspace and Delete; deleting says what it costs before you confirm; adding shows "Adding…"; and a list that fails to load offers Try again.
 - The export dialog keeps page setup behind one Page setup control that says the current choice, and opens with the format, comments choice and page setup of your last export. The import dialog shows a short first screen with the full list of supported files one press away, and both dialogs use plainer wording.
