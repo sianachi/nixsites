@@ -1,5 +1,9 @@
 # Development commands
 
+Start the whole local stack with `pnpm dev` (see the [README](../README.md#run-it-locally)). To run
+the steps yourself: `scripts/dev-stack-up.sh` starts the infrastructure, applies migrations
+(`scripts/dev-migrate.sh`) and seeds the development data; then `scripts/dev-api.sh` (Core),
+`scripts/dev-node.sh` (the Node host) and `pnpm --filter @nix/web dev`.
 
 Run frontend commands from the repository root; run backend commands from
 the repository root too, since `Nix.slnx` lives there.
@@ -25,7 +29,7 @@ One file: `pnpm --filter @nix/web exec vitest run src/path/foo.test.ts`
 (add `-t "behavior sentence"` to narrow further).
 
 Dev server: `pnpm --filter @nix/web dev` (5173; proxies the API on 5014 and
-collab on 8100).
+collaboration on 8100).
 
 Signing in locally: the dev stack runs Core in local sign-in mode, with no identity provider.
 `scripts/dev-stack-up.sh` seeds the administrator `dev@nix.localhost` with the development-only
@@ -54,8 +58,8 @@ pnpm --filter @nix/api-client generate
 node scripts/generate-api-docs.mjs
 ```
 
-Migrations: `dotnet run --project backend/src/Nix.Migrator` with
-`NIX_MIGRATOR_CONNECTION_STRING` set.
+Migrations on the dev database: `scripts/dev-migrate.sh`, or `dotnet run --project
+backend/src/Nix.Migrator` with `NIX_MIGRATOR_CONNECTION_STRING` set.
 
 **Node host** (collaboration, pet companion, sites worker): `scripts/dev-node.sh`; tests with
 `pnpm --filter @nix/node-host test`.

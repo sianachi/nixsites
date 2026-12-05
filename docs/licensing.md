@@ -41,9 +41,9 @@ licence texts are in [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt), whic
 and the desktop app ship, and which the web app serves at `/THIRD-PARTY-NOTICES.txt`.
 `scripts/third-party-notices.mjs` generates it.
 
-The services Nix talks to over the network are separate programs under their own licences. The
-quickstart's identity provider, Zitadel, is under AGPL-3.0; Nix signs people in through OpenID
-Connect and contains none of its code.
+The services Nix talks to over the network are separate programs under their own licences. Nix
+signs people in itself; an install that uses an OpenID Connect provider of its own talks to it over
+the network and contains none of its code.
 
 ## Contributing
 
