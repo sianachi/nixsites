@@ -256,6 +256,52 @@ describe('container loading', () => {
     expect(fetchMock.mock.calls).toHaveLength(finalCalls);
   });
 
+  it('keeps its copy of the views current after a save, without reloading the children', async () => {
+    const parentId = 'a1000000-0000-4000-8000-000000000020';
+    const stored = { id: 'map', name: 'Map', kind: 'graph', graph: { depth: 2 } };
+    let served: unknown = { views: [stored], unrenderable: [], default: 'map' };
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = requestUrl(input);
+      if (url.endsWith('/schema')) {
+        return new Response(JSON.stringify({ properties: [], declared: [], inherit: true }));
+      }
+      if (url.endsWith('/views')) {
+        if (input instanceof Request && input.method === 'PUT') {
+          served = JSON.parse(await input.clone().text());
+        }
+        return new Response(JSON.stringify(served));
+      }
+      return new Response(JSON.stringify({ items: [], nextCursor: null }));
+    });
+    const { result } = renderHook(() => useContainer(parentId), { wrapper: Wrapper });
+    await waitFor(() => {
+      expect(result.current.status).toBe('ready');
+    });
+    const first = result.current.views?.views[0];
+    if (first === undefined) throw new Error('The views were not loaded.');
+    const calls = fetchMock.mock.calls.length;
+
+    // A pin save, then a settings save built from the container's own copy: neither may undo the other.
+    let refusal: string | null = 'unset';
+    await act(async () => {
+      refusal = await result.current.setViews([
+        { ...first, graph: { depth: 2, positions: [{ itemId: parentId, x: 1, y: 2 }] } },
+      ]);
+    });
+    expect(refusal).toBeNull();
+    expect(result.current.views?.views[0]?.graph?.positions).toHaveLength(1);
+
+    await act(async () => {
+      const current = result.current.views?.views ?? [];
+      await result.current.setViews(
+        current.map((view) => ({ ...view, graph: { ...view.graph, depth: 5 } })),
+      );
+    });
+    expect(result.current.views?.views[0]?.graph).toMatchObject({ depth: 5 });
+    expect(result.current.views?.views[0]?.graph?.positions).toHaveLength(1);
+    expect(fetchMock.mock.calls.length).toBe(calls + 2);
+  });
+
   it('reports a parsed API shape that fails the container boundary as partial telemetry', async () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     fetchMock.mockImplementation((input: RequestInfo | URL) => {

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { createNixClient } from '@nix/api-client';
 import { UndoProvider } from '@nix/ui';
@@ -117,6 +118,49 @@ describe('the graph view', () => {
     });
     const saved = setViews.mock.calls[0]?.[0] as { graph: { positions: { itemId: string }[] } }[];
     expect(saved[0]?.graph.positions.map((p) => p.itemId)).toEqual([A]);
+  });
+
+  it('builds a later pin on the views as last saved, keeping a setting changed in between', async () => {
+    const dragNode = (container: HTMLElement, id: string): void => {
+      const disc = discOf(container, id);
+      fireEvent.pointerDown(disc, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(disc, { pointerId: 1, clientX: 200, clientY: 180 });
+      fireEvent.pointerUp(disc, { pointerId: 1, clientX: 200, clientY: 180 });
+    };
+    const withViews = (saved: unknown): ReactElement => (
+      <UndoProvider>
+        <ItemGraphView
+          container={aContainer({
+            itemId: ROOT,
+            views: ContainerViewsSchema.parse({ views: saved, default: view.id, unrenderable: [] }),
+            setViews,
+          })}
+          view={view}
+          onOpen={vi.fn()}
+        />
+      </UndoProvider>
+    );
+    const { container, rerender } = render(withViews([view]));
+    await screen.findByRole('button', { name: /Alpha/ });
+
+    dragNode(container, A);
+    await waitFor(() => {
+      expect(setViews).toHaveBeenCalledTimes(1);
+    });
+
+    // The container now holds what was saved, and the person has since changed the depth.
+    const afterPin = (setViews.mock.calls[0]?.[0] as unknown[])[0] as Record<string, unknown>;
+    rerender(withViews([{ ...afterPin, graph: { ...(afterPin.graph as object), depth: 5 } }]));
+    dragNode(container, B);
+    await waitFor(() => {
+      expect(setViews).toHaveBeenCalledTimes(2);
+    });
+
+    const saved = (setViews.mock.calls[1]?.[0] as { graph: Record<string, unknown> }[])[0]?.graph;
+    expect(saved?.depth).toBe(5);
+    expect((saved?.positions as { itemId: string }[]).map((p) => p.itemId).sort()).toEqual(
+      [A, B].sort(),
+    );
   });
 
   it('says nothing when the member cannot edit the views', async () => {

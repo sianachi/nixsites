@@ -255,6 +255,8 @@ export interface StubOptions {
     readonly sourceId: string;
     readonly targetId: string;
     readonly occurrences?: number;
+    readonly kind?: 'link' | 'reference';
+    readonly referenceId?: string | null;
   }[];
 
   /**
@@ -2581,7 +2583,12 @@ export function stubCoreApi(options: StubOptions = {}): StubWrites {
               createdAt: entry.createdAt,
               lastModifiedAt: entry.updatedAt,
             })),
-            links: graphLinks.map((link) => ({ occurrences: 1, ...link })),
+            links: graphLinks.map((link) => ({
+              occurrences: 1,
+              kind: 'link',
+              referenceId: null,
+              ...link,
+            })),
             nodeLimit: 2000,
             linkLimit: 4000,
             nodesTruncated: graphTruncated.nodes ?? false,

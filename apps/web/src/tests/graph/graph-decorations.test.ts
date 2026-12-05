@@ -6,8 +6,8 @@ const dates = { createdAt: '2026-01-01T00:00:00Z', lastModifiedAt: null };
 const scene = representationScene(
   ['a', 'b', 'c', 'd'].map((id) => ({ id, title: id, parentId: null, type: 'note', ...dates })),
   [
-    { sourceId: 'a', targetId: 'b', occurrences: 1 },
-    { sourceId: 'c', targetId: 'd', occurrences: 1 },
+    { sourceId: 'a', targetId: 'b', occurrences: 1, kind: 'link', referenceId: null },
+    { sourceId: 'c', targetId: 'd', occurrences: 1, kind: 'link', referenceId: null },
   ],
   'clusters',
 );

@@ -770,7 +770,7 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
       // The default is sent as it stands unless the caller says otherwise. Omitting it on an edit
       // that was not about the default would reset it to the document, so somebody renaming a view
       // would find the item opening somewhere else afterwards.
-      return submit(
+      const refusal = await submit(
         (signal) => {
           const body = ContainerViewsSchema.parse({
             views: next,
@@ -786,6 +786,23 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
         'That could not be saved.',
         false,
       );
+
+      // No reload (it would refetch every child), so keep the local copy current: the next writer
+      // - a pin save, the view editor opening from `views` - builds on what was just saved, not on
+      // what was loaded.
+      if (refusal === null) {
+        storeViews((current) =>
+          current === null
+            ? current
+            : {
+                ...current,
+                views: [...next],
+                default: defaultView ?? current.default,
+              },
+        );
+      }
+
+      return refusal;
     },
     [client, containerId, submit, views],
   );

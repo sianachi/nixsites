@@ -217,7 +217,13 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
   };
 
   const addLink = async (sourceId: string, targetId: string, undoable = true): Promise<void> => {
-    if (graph === null || links.some((l) => l.sourceId === sourceId && l.targetId === targetId)) {
+    // A text link between the pair does not make the line a reference: only a reference blocks one.
+    if (
+      graph === null ||
+      links.some(
+        (l) => l.kind === 'reference' && l.sourceId === sourceId && l.targetId === targetId,
+      )
+    ) {
       return;
     }
     try {

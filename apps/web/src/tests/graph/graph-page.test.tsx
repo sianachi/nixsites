@@ -123,6 +123,23 @@ describe('the graph destination', () => {
     ).toBeInTheDocument();
   });
 
+  it('draws an item reference dashed on the workspace graph and a link in a note solid', async () => {
+    stubCoreApi({
+      items: [ROOT, OTHER],
+      graphLinks: [
+        { sourceId: ROOT.id, targetId: OTHER.id, kind: 'reference', referenceId: ROOT.id },
+      ],
+    });
+    const { container } = renderAt(<App />, '/graph');
+    await screen.findByRole('tree', { name: /workspace graph/i });
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('path[stroke-dasharray="5 3"], line[stroke-dasharray="5 3"]'),
+      ).not.toBeNull();
+    });
+  });
+
   it('says an item points at nothing rather than leaving it ambiguous', async () => {
     stubCoreApi({ items: [OTHER] });
     renderAt(<App />, '/graph');

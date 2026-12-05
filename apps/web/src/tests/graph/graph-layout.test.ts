@@ -30,7 +30,7 @@ function aNode(id: string, parentId: string | null, title: string | null = id): 
 }
 
 function aLink(sourceId: string, targetId: string): GraphLink {
-  return { sourceId, targetId, occurrences: 1 };
+  return { sourceId, targetId, occurrences: 1, kind: 'link', referenceId: null };
 }
 
 function find(nodes: readonly PositionedNode[], id: string): PositionedNode {

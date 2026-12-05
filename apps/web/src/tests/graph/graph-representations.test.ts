@@ -19,7 +19,7 @@ function node(id: string, parentId: string | null = null, day = 1): GraphNode {
   };
 }
 function link(sourceId: string, targetId: string, occurrences = 1): GraphLink {
-  return { sourceId, targetId, occurrences };
+  return { sourceId, targetId, occurrences, kind: 'link', referenceId: null };
 }
 const modes: GraphRepresentation[] = ['focused', 'hierarchy', 'clusters', 'chronological'];
 

@@ -44,7 +44,12 @@ internal static class GraphMapping
         var responses = new List<GraphLinkResponse>(links.Count);
         foreach (var link in links)
         {
-            responses.Add(new GraphLinkResponse(link.SourceId.Value, link.TargetId.Value, link.Occurrences));
+            responses.Add(new GraphLinkResponse(
+                link.SourceId.Value,
+                link.TargetId.Value,
+                link.Occurrences,
+                link.ReferenceId is null ? "link" : "reference",
+                link.ReferenceId));
         }
 
         return responses;

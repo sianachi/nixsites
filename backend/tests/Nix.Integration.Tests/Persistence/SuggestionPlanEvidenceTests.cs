@@ -211,6 +211,58 @@ public sealed class SuggestionPlanEvidenceTests : IAsyncLifetime
         Assert.DoesNotMatch(@"SubPlan \d+\s+->\s+CTE Scan on subtree", plan);
     }
 
+    [Fact]
+    public async Task Subtree_graph_edge_arms_read_both_link_tables_by_membership_not_by_nodes_times_nodes()
+    {
+        var plan = await ExplainAsync(
+            GraphSql.SubtreeGraph,
+            [
+                Uuid("workspace_id", M0SchemaSeed.Alpha.WorkspaceId),
+                Uuids("workspace_ids", [M0SchemaSeed.Alpha.WorkspaceId]),
+                Uuid("root_id", Root),
+                Integer("max_depth", int.MaxValue),
+                new NpgsqlParameter("neighbours", NpgsqlDbType.Boolean) { Value = true },
+                Integer("node_limit", 2_001),
+                Integer("link_limit", 4_001),
+                Uuids("lock_ids", ClosedLockIds()),
+                Uuids("closed_lock_ids", ClosedLockIds()),
+            ]);
+
+        RecordAndAssert("Subtree graph edge arms", plan);
+        Assert.Contains("item_reference", plan, StringComparison.Ordinal);
+        AssertEdgeArmsAreSemiJoins(plan);
+    }
+
+    [Fact]
+    public async Task Workspace_graph_edge_arms_read_both_link_tables_by_membership_not_by_nodes_times_nodes()
+    {
+        var plan = await ExplainAsync(
+            GraphSql.WorkspaceGraph,
+            [
+                Uuid("workspace_id", M0SchemaSeed.Alpha.WorkspaceId),
+                Uuids("workspace_ids", [M0SchemaSeed.Alpha.WorkspaceId]),
+                Integer("node_limit", 2_001),
+                Integer("link_limit", 4_001),
+                Uuids("lock_ids", ClosedLockIds()),
+                Uuids("closed_lock_ids", ClosedLockIds()),
+            ]);
+
+        RecordAndAssert("Workspace graph edge arms", plan);
+        Assert.Contains("item_reference", plan, StringComparison.Ordinal);
+        AssertEdgeArmsAreSemiJoins(plan);
+    }
+
+    private static void AssertEdgeArmsAreSemiJoins(string plan)
+    {
+        // Before the fence the planner probed the link index once per source and target pair (a
+        // sort of the whole target set rescanned for every source: about four million probes for
+        // a 2,000-node subtree, 2.5 s). Now the targets are a hash semi-join over rows read by
+        // source, and nothing sorts or probes per node pair.
+        Assert.Contains("Hash Semi Join", plan, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"(?:Unique|Sort)\s+\([^\n]*loops=\d{3,}\)", plan);
+        Assert.DoesNotMatch(@"on item_(?:link|reference) [^\n]*loops=\d{5,}\)", plan);
+    }
+
     private void RecordAndAssert(string operation, string plan)
     {
         _output.WriteLine("{0}, {1} items, runtime role:", operation, CorpusSize);
@@ -347,6 +399,18 @@ public sealed class SuggestionPlanEvidenceTests : IAsyncLifetime
               AND source.seq BETWEEN 600001 AND {{600000 + HubSources}}
             ON CONFLICT DO NOTHING;
 
+            -- Drawn lines: the same 300 sources hold two references each, one with a role.
+            INSERT INTO item_reference (id, tenant_id, workspace_id, holder_item_id, target_item_id, role, created_by, created_at)
+            SELECT gen_random_uuid(), source.tenant_id, source.workspace_id, source.id, target.id,
+                   CASE k WHEN 1 THEN NULL ELSE 'cites' END, {{alphaPrincipal}}, now()
+            FROM item AS source
+            CROSS JOIN generate_series(1, 2) AS k
+            JOIN item AS target
+              ON target.tenant_id = source.tenant_id
+             AND target.seq = 600000 + {{HubSources}} + 1 + ((source.seq * 11 + 5) % 2000)
+            WHERE source.tenant_id = {{alphaTenant}}
+              AND source.seq BETWEEN 600001 AND {{600000 + HubSources}};
+
             INSERT INTO item_lock (item_id, tenant_id, password_hash, locked_by, locked_at)
             SELECT id, tenant_id,
                    'pbkdf2-sha256$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
@@ -378,6 +442,7 @@ public sealed class SuggestionPlanEvidenceTests : IAsyncLifetime
             ANALYZE item_lock;
             ANALYZE item_closure;
             ANALYZE item_link;
+            ANALYZE item_reference;
             """;
 
         var connection = await _fixture.OpenMigratorConnectionAsync();

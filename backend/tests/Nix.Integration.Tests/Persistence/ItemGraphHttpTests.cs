@@ -281,6 +281,84 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
         Assert.Equal(new HashSet<Guid> { _a, _inFolder }, await PositionIdsAsync(opener));
     }
 
+    [Fact]
+    public async Task An_item_reference_is_drawn_beside_a_text_link_with_its_id_and_leaves_when_removed()
+    {
+        var older = await AddReferenceAsync(_a, _b, "supports");
+        var newest = await AddReferenceAsync(_a, _b, "cites");
+        var rootToA = await AddReferenceAsync(_root, _a);
+
+        var graph = await GraphAsync(_owner, _root);
+        var links = KindedLinks(graph);
+
+        // The text link a to b stays; the two references between the pair collapse to the newest.
+        Assert.Contains((_a, _b, "link", (Guid?)null), links);
+        Assert.Contains((_a, _b, "reference", (Guid?)newest), links);
+        Assert.DoesNotContain(links, link => link.Item4 == older);
+        Assert.Contains((_root, _a, "reference", (Guid?)rootToA), links);
+
+        using (var removed = await SendAsync(HttpMethod.Delete, $"/api/v1/items/{_root}/references/{rootToA}", _owner))
+        {
+            Assert.True(removed.IsSuccessStatusCode, removed.StatusCode.ToString());
+        }
+
+        Assert.DoesNotContain(KindedLinks(await GraphAsync(_owner, _root)), link => link.Item3 == "reference" && link.Item1 == _root);
+    }
+
+    [Fact]
+    public async Task A_reference_to_a_hidden_or_foreign_item_is_not_drawn_and_leaks_nothing()
+    {
+        var tenant = RawSql.Literal(M0SchemaSeed.Alpha.TenantId);
+        var workspace = RawSql.Literal(WorkspaceA);
+        var principal = RawSql.Literal(M0SchemaSeed.Alpha.PrincipalId);
+        await ExecuteAsync($$"""
+            INSERT INTO item_reference (id, tenant_id, workspace_id, holder_item_id, target_item_id, created_by, created_at)
+            VALUES
+                (gen_random_uuid(), {{tenant}}, {{workspace}}, '{{_a}}', '{{_inFolder}}', {{principal}}, now()),
+                (gen_random_uuid(), {{tenant}}, {{workspace}}, '{{_inFolder}}', '{{_a}}', {{principal}}, now()),
+                (gen_random_uuid(), {{tenant}}, {{workspace}}, '{{_a}}', '{{_otherWorkspace}}', {{principal}}, now()),
+                (gen_random_uuid(), {{tenant}}, {{workspace}}, '{{_a}}', '{{_withheld}}', {{principal}}, now()),
+                (gen_random_uuid(), {{tenant}}, {{workspace}}, '{{_a}}', '{{_outside}}', {{principal}}, now()),
+                (gen_random_uuid(), {{tenant}}, {{workspace}}, '{{_outside}}', '{{_farOutside}}', {{principal}}, now());
+            """);
+
+        foreach (var query in new[] { null, "neighbours=true" })
+        {
+            var text = (await GraphAsync(_owner, _root, query)).GetRawText();
+            Assert.DoesNotContain(_inFolder.ToString("D"), text, StringComparison.Ordinal);
+            Assert.DoesNotContain(_otherWorkspace.ToString("D"), text, StringComparison.Ordinal);
+        }
+
+        var drawn = KindedLinks(await GraphAsync(_owner, _a, "neighbours=true"));
+        Assert.Contains((_a, _outside, "reference", (Guid?)drawn.Single(link => link.Item2 == _outside && link.Item3 == "reference").Item4), drawn);
+        Assert.DoesNotContain(drawn, link => link.Item2 == _farOutside);
+        Assert.Contains(drawn, link => link.Item2 == _withheld && link.Item3 == "reference");
+
+        var pet = _factory.Services.GetRequiredService<SelfIssuedTokenService>()
+            .MintPetTurn(PrincipalId.From(M0SchemaSeed.Alpha.PrincipalId), TenantId.From(M0SchemaSeed.Alpha.TenantId), Guid.NewGuid(), PetTurnMode.Read);
+        var petText = (await GraphAsync(pet, _a, "neighbours=true")).GetRawText();
+        Assert.DoesNotContain(_withheld.ToString("D"), petText, StringComparison.Ordinal);
+        Assert.DoesNotContain(_inFolder.ToString("D"), petText, StringComparison.Ordinal);
+    }
+
+    private async Task<Guid> AddReferenceAsync(Guid holder, Guid target, string? role = null)
+    {
+        using var response = await SendAsync(HttpMethod.Post, $"/api/v1/items/{holder}/references", _owner, new { targetItemId = target, role });
+        Assert.True(response.IsSuccessStatusCode, response.StatusCode.ToString());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+        await Task.Delay(5, Cancellation);
+        return body.RootElement.GetProperty("id").GetGuid();
+    }
+
+    private static HashSet<(Guid, Guid, string, Guid?)> KindedLinks(JsonElement graph) =>
+        graph.GetProperty("links").EnumerateArray()
+            .Select(link => (
+                link.GetProperty("sourceId").GetGuid(),
+                link.GetProperty("targetId").GetGuid(),
+                link.GetProperty("kind").GetString()!,
+                link.GetProperty("referenceId").ValueKind == JsonValueKind.Null ? (Guid?)null : link.GetProperty("referenceId").GetGuid()))
+            .ToHashSet();
+
     private static string PositionsViews(params Guid[] items) =>
         "{\"views\":[{\"id\":\"map\",\"name\":\"Map\",\"kind\":\"graph\",\"columns\":[],\"groupOrder\":[],\"sortDescending\":false,\"graph\":{\"positions\":["
         + string.Join(',', items.Select((item, index) => $"{{\"itemId\":\"{item:D}\",\"x\":{index},\"y\":1}}"))

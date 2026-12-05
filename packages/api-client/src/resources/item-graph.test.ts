@@ -52,7 +52,15 @@ describe('item graph', () => {
         return HttpResponse.json(
           body(
             [node(ITEM_ID, 'Root'), node(NEIGHBOUR_ID, 'Outside')],
-            [{ sourceId: ITEM_ID, targetId: NEIGHBOUR_ID, occurrences: 1 }],
+            [
+              {
+                sourceId: ITEM_ID,
+                targetId: NEIGHBOUR_ID,
+                occurrences: 1,
+                kind: 'link',
+                referenceId: null,
+              },
+            ],
             [NEIGHBOUR_ID],
           ),
         );
