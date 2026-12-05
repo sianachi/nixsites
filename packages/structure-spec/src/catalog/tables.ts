@@ -177,8 +177,8 @@ export const VIEW_KIND_RULES = [
   },
 ] as const satisfies readonly ViewKindRule[];
 
-/** The recipe ids the pet may never use: a file drive is studio-only. */
-export const NEVER_PET_RECIPES: ReadonlySet<string> = new Set(['drive']);
+/** The recipe ids the pet may never use: a file drive is studio-only; a graph reaches the pet as a view kind. */
+export const NEVER_PET_RECIPES: ReadonlySet<string> = new Set(['drive', 'graph']);
 
 /** The one property type the pet may never declare: values are member UUIDs it cannot verify. */
 export const NEVER_PET_PROPERTY_TYPE = 'assignee';

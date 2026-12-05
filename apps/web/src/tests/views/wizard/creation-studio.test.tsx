@@ -348,6 +348,27 @@ describe('the guided creation studio', () => {
     });
   });
 
+  it('adds a Graph view to an item with no steps beyond the name', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ items: [DESTINATION] });
+    renderAt(<App />, `/items/${DESTINATION.id}/views/new/graph`);
+
+    await screen.findByRole('heading', { name: 'Add Graph view' });
+    await user.click(screen.getByRole('button', { name: 'Add Graph' }));
+
+    await waitFor(() => {
+      const call = vi
+        .mocked(fetch)
+        .mock.calls.find(
+          ([input, init]) => init?.method === 'POST' && requestUrl(input).endsWith('/view-setups'),
+        );
+      expect(call).toBeDefined();
+      const body = jsonRequestBody(call?.[1]) as { views: readonly { kind: string }[] };
+      expect(body.views).toHaveLength(1);
+      expect(body.views[0]).toMatchObject({ kind: 'graph' });
+    });
+  });
+
   it('offers each configured property key once and prefers the nearest declared definition', async () => {
     const user = userEvent.setup();
     const localStage = {

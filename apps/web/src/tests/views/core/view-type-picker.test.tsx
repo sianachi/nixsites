@@ -39,6 +39,14 @@ describe('the view type picker', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('offers Graph, found by a word like network', async () => {
+    const { user, onChoose } = setup();
+    await user.click(screen.getByRole('button', { name: 'Add view' }));
+    await user.keyboard('network{Enter}');
+
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ id: 'graph' }));
+  });
+
   it('ranks a label prefix before a description match', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: 'Add view' }));
