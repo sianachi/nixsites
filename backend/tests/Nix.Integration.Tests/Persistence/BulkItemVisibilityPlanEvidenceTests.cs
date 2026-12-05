@@ -323,6 +323,12 @@ public sealed class BulkItemVisibilityPlanEvidenceTests : IAsyncLifetime
             FROM item
             WHERE tenant_id = {{alphaTenant}} AND seq >= 600001;
 
+            -- Drawn lines, so the graph's reference arm has rows to read and every plan node runs.
+            INSERT INTO item_reference (id, tenant_id, workspace_id, holder_item_id, target_item_id, role, created_by, created_at)
+            SELECT gen_random_uuid(), tenant_id, workspace_id, id, {{RawSql.Literal(Root)}}, NULL, {{alphaPrincipal}}, now()
+            FROM item
+            WHERE tenant_id = {{alphaTenant}} AND seq >= 600001 AND id <> {{RawSql.Literal(Root)}};
+
             DELETE FROM bookmark;
 
             INSERT INTO bookmark (principal_id, tenant_id, item_id, created_at)
