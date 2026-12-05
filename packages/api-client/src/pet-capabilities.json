@@ -610,6 +610,11 @@
     "method": "GET",
     "path": "/api/v1/items/{itemId}/body"
   },
+  "GetItemGraph": {
+    "mode": "read",
+    "method": "GET",
+    "path": "/api/v1/items/{itemId}/graph"
+  },
   "GetItemLock": {
     "mode": "human",
     "method": "GET",

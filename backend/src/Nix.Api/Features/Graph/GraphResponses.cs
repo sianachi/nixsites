@@ -35,6 +35,27 @@ internal sealed record GraphNodeResponse(
 /// </remarks>
 internal sealed record GraphLinkResponse(Guid SourceId, Guid TargetId, int Occurrences);
 
+/// <summary>What an item's subtree graph read returned: the workspace graph's shape plus the neighbour marker.</summary>
+/// <param name="ItemId">The item the graph was drawn from, echoed so a client can discard a stale response.</param>
+/// <param name="WorkspaceId">The workspace the item belongs to.</param>
+/// <param name="Nodes">The subtree's items the caller may read, then any neighbours, in a stable order.</param>
+/// <param name="Links">The reference edges between them; each has an end inside the subtree.</param>
+/// <param name="NeighbourIds">The nodes that sit outside the subtree, one reference away. Empty without neighbours.</param>
+/// <param name="NodeLimit">The node ceiling that was applied.</param>
+/// <param name="LinkLimit">The link ceiling that was applied.</param>
+/// <param name="NodesTruncated">Whether the node ceiling was reached.</param>
+/// <param name="LinksTruncated">Whether the link ceiling was reached.</param>
+internal sealed record ItemGraphResponse(
+    Guid ItemId,
+    Guid WorkspaceId,
+    IReadOnlyList<GraphNodeResponse> Nodes,
+    IReadOnlyList<GraphLinkResponse> Links,
+    IReadOnlyList<Guid> NeighbourIds,
+    int NodeLimit,
+    int LinkLimit,
+    bool NodesTruncated,
+    bool LinksTruncated);
+
 /// <summary>What a workspace graph read returned.</summary>
 /// <param name="WorkspaceId">The workspace that was drawn, echoed so a client can discard a stale response.</param>
 /// <param name="Nodes">The items the caller may read, in a stable order.</param>

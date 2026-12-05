@@ -156,6 +156,34 @@ public sealed class SuggestionPlanEvidenceTests : IAsyncLifetime
         Assert.Contains("CTE body_locked_nodes", plan, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Subtree_graph_starts_from_the_root_s_closure_and_does_not_scan_the_workspace(bool neighbours)
+    {
+        // A leaf of a 3,200-item workspace with closed locks in force: the subtree is a handful of
+        // rows, so a plan that reads the workspace to find them is the regression.
+        var plan = await ExplainAsync(
+            GraphSql.SubtreeGraph,
+            [
+                Uuid("workspace_id", M0SchemaSeed.Alpha.WorkspaceId),
+                Uuids("workspace_ids", [M0SchemaSeed.Alpha.WorkspaceId]),
+                Uuid("root_id", _itemIds[10]),
+                Integer("max_depth", int.MaxValue),
+                new NpgsqlParameter("neighbours", NpgsqlDbType.Boolean) { Value = neighbours },
+                Integer("node_limit", 2_001),
+                Integer("link_limit", 4_001),
+                Uuids("lock_ids", ClosedLockIds()),
+                Uuids("closed_lock_ids", ClosedLockIds()),
+            ]);
+
+        RecordAndAssert("Subtree graph", plan);
+        Assert.Contains("CTE subtree", plan, StringComparison.Ordinal);
+        Assert.Contains("IX_item_closure_tenant_id_ancestor_id_depth", plan, StringComparison.Ordinal);
+        Assert.DoesNotContain("Seq Scan on item ", plan, StringComparison.Ordinal);
+        Assert.DoesNotContain("Seq Scan on item_link", plan, StringComparison.Ordinal);
+    }
+
     private void RecordAndAssert(string operation, string plan)
     {
         _output.WriteLine("{0}, {1} items, runtime role:", operation, CorpusSize);

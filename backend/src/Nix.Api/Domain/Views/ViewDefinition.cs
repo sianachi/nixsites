@@ -174,6 +174,13 @@ public enum ViewKind
     /// <summary>One card per child, with every property as an editable field.</summary>
     /// <remarks>Requirement-free, like <see cref="List"/>: with no schema a card is just a title.</remarks>
     Properties = 18,
+
+    /// <summary>The subtree and the reference links between its items, drawn as a graph people can arrange.</summary>
+    /// <remarks>
+    /// No requirement: a graph needs nothing from the schema. Its scope, filters and saved positions
+    /// are <see cref="ViewDefinition.Graph"/>.
+    /// </remarks>
+    Graph = 19,
 }
 
 /// <summary>
@@ -295,6 +302,8 @@ public static class ViewKinds
 
         // No requirement, like a list: the program decides what it reads.
         new ViewKindDescriptor(ViewKind.Custom, "custom", Requirement: null),
+
+        new ViewKindDescriptor(ViewKind.Graph, "graph", Requirement: null),
 
         // The board's field for its columns, so a board switched to a matrix keeps them, but the
         // wider section predicate: a matrix cell draws a checkbox's two values honestly. Its rows
@@ -670,7 +679,12 @@ public sealed record ViewDefinition(
     // Last and defaulted, like every field added since the record was cut. For a custom view: the
     // openui-lang source its browser draws, at most ViewDefinitionRules.ProgramLimit bytes. On
     // every other kind it is stored and ignored (ADR-0020).
-    string? Program = null)
+    string? Program = null,
+
+    // Last and defaulted like every field added since the record was cut. For a graph: its depth,
+    // neighbours, type filter, colouring and saved positions (GraphOptions). Every other kind
+    // stores and ignores it.
+    GraphOptions? Graph = null)
 {
     /// <summary>
     /// Whether this view can render given the schema in force.

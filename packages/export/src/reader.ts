@@ -491,6 +491,7 @@ const VIEW_KINDS = new Set([
   'outline',
   'properties',
   'custom',
+  'graph',
 ]);
 /** Per-kind text fields added after archive v1; carried only when the stored view sets them. */
 const OPTIONAL_VIEW_TEXT = [

@@ -1797,6 +1797,21 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     queryParams: [],
   },
   {
+    id: 'GetItemGraph',
+    method: 'GET',
+    path: '/api/v1/items/{itemId}/graph',
+    area: 'Graph',
+    summary: "An item's subtree as nodes and reference edges",
+    detail:
+      'Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them.',
+    pathParams: ['itemId'],
+    uuidParams: ['itemId'],
+    queryParams: [
+      { name: 'depth', required: false, type: ['integer', 'string'] },
+      { name: 'neighbours', required: false, type: 'boolean' },
+    ],
+  },
+  {
     id: 'GetItemLock',
     method: 'GET',
     path: '/api/v1/items/{itemId}/lock',

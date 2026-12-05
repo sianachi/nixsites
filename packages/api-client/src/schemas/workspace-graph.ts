@@ -85,6 +85,26 @@ export const workspaceGraphSchema = z.object({
 export type WorkspaceGraph = z.infer<typeof workspaceGraphSchema>;
 
 /**
+ * One item's subtree drawn as a graph: the workspace graph's nodes, links and truncation flags,
+ * plus which nodes sit outside the subtree. With `neighbours` off, `neighbourIds` is empty.
+ */
+export const itemGraphSchema = z.object({
+  itemId: z.uuid(),
+  workspaceId: z.uuid(),
+  nodes: z.array(graphNodeSchema),
+  links: z.array(graphLinkSchema),
+
+  /** Nodes one reference outside the subtree. Each is also in `nodes`. */
+  neighbourIds: z.array(z.uuid()),
+  nodeLimit: graphLimitSchema,
+  linkLimit: graphLimitSchema,
+  nodesTruncated: z.boolean(),
+  linksTruncated: z.boolean(),
+});
+
+export type ItemGraph = z.infer<typeof itemGraphSchema>;
+
+/**
  * The compile-time tie to the generated contract. A field Core renames stops this package
  * compiling rather than failing at runtime in front of a user.
  */
@@ -92,3 +112,8 @@ const _workspaceGraphContract = workspaceGraphSchema satisfies z.ZodType<
   components['schemas']['WorkspaceGraphResponse']
 >;
 void _workspaceGraphContract;
+
+const _itemGraphContract = itemGraphSchema satisfies z.ZodType<
+  components['schemas']['ItemGraphResponse']
+>;
+void _itemGraphContract;

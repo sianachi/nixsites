@@ -135,6 +135,15 @@ export interface StructureChartOptions {
   stacked: boolean | null;
 }
 
+/** A graph view's stored options. Carried through a view rewrite untouched, so saved positions are not wiped. */
+export interface StructureGraphOptions {
+  depth?: number | string | null;
+  includeNeighbours?: boolean | null;
+  types?: string[] | null;
+  colorBy?: string | null;
+  positions?: { itemId: string; x: number; y: number }[] | null;
+}
+
 /**
  * A view, as `packages/web-collections/src/core/container-model.ts`'s `View`.
  *
@@ -174,4 +183,5 @@ export interface StructureView {
   open?: string | null;
   /** A custom view's openui-lang program, drawn in the viewer's browser. */
   program?: string | null;
+  graph?: StructureGraphOptions | null;
 }

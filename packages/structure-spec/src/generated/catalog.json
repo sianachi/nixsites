@@ -459,6 +459,14 @@
       ],
       "description": "A program drawn over the children; see Custom views. Only when no kind fits.",
       "supportsFilters": false
+    },
+    {
+      "kind": "graph",
+      "label": "Graph",
+      "requires": null,
+      "optional": [],
+      "description": "The subtree and the reference links between its items, as a graph people arrange by dragging.",
+      "supportsFilters": false
     }
   ],
   "queryOperators": [

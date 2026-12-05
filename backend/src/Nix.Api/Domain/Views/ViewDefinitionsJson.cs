@@ -404,6 +404,11 @@ public static class ViewDefinitionsJson
                 entry[ChartOptionsJson.Key] = chart;
             }
 
+            if (GraphOptionsJson.Write(view.Graph) is { } graph)
+            {
+                entry[GraphOptionsJson.Key] = graph;
+            }
+
             stored.Add(entry);
         }
 
@@ -506,7 +511,8 @@ public static class ViewDefinitionsJson
             ReadString(view[RowByKey]),
             ChartOptionsJson.Read(view[ChartOptionsJson.Key]),
             ReadOpen(view[OpenKey]),
-            ReadString(view[ProgramKey])));
+            ReadString(view[ProgramKey]),
+            GraphOptionsJson.Read(view[GraphOptionsJson.Key])));
     }
 
     /// <summary>

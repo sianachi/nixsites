@@ -23,8 +23,10 @@ export {
 } from './item.js';
 export { canvasLibrarySchema, type CanvasLibrary } from './canvas-library.js';
 export {
+  itemGraphSchema,
   workspaceGraphSchema,
   type GraphLink,
+  type ItemGraph,
   type GraphNode,
   type WorkspaceGraph,
 } from './workspace-graph.js';

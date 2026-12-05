@@ -31,7 +31,7 @@ public sealed class WorkspaceGraphReader(
     CredentialSessionContext credential,
     AccessTokenSessionContext scope,
     TimeProvider clock)
-    : IWorkspaceGraph
+    : IWorkspaceGraph, IItemGraph
 {
     private readonly INixSessionContextAccessor _session = session;
 
@@ -67,15 +67,66 @@ public sealed class WorkspaceGraphReader(
             identifiers[index] = readableWorkspaces[index].Value;
         }
 
-        var rows = sql.QueryAsync<GraphRow, GraphRowMapper>(
+        var (nodes, links, _) = await ReadRowsAsync(
             scope.IsPetTurn ? GraphSql.WorkspaceGraphForPetTurn : GraphSql.WorkspaceGraph,
-            default,
             [
-                NixParameter.Uuid("tenant_id", Tenant.Value),
                 NixParameter.Uuid("workspace_id", workspaceId.Value),
                 NixParameter.UuidArray("workspace_ids", identifiers),
                 NixParameter.Integer("node_limit", nodeLimit),
                 NixParameter.Integer("link_limit", linkLimit),
+            ],
+            cancellationToken).ConfigureAwait(false);
+
+        return new WorkspaceGraph(nodes, links);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<ItemGraph> ReadAsync(
+        WorkspaceId workspaceId,
+        IReadOnlyList<WorkspaceId> readableWorkspaces,
+        ItemId rootId,
+        int? depth,
+        bool includeNeighbours,
+        int nodeLimit,
+        int linkLimit,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(readableWorkspaces);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(nodeLimit);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(linkLimit);
+
+        if (readableWorkspaces.Count == 0)
+        {
+            return new ItemGraph(WorkspaceGraph.Empty, []);
+        }
+
+        var (nodes, links, neighbours) = await ReadRowsAsync(
+            scope.IsPetTurn ? GraphSql.SubtreeGraphForPetTurn : GraphSql.SubtreeGraph,
+            [
+                NixParameter.Uuid("workspace_id", workspaceId.Value),
+                NixParameter.UuidArray("workspace_ids", [.. readableWorkspaces.Select(readable => readable.Value)]),
+                NixParameter.Uuid("root_id", rootId.Value),
+                NixParameter.Integer("max_depth", depth ?? int.MaxValue),
+                NixParameter.Boolean("neighbours", includeNeighbours),
+                NixParameter.Integer("node_limit", nodeLimit),
+                NixParameter.Integer("link_limit", linkLimit),
+            ],
+            cancellationToken).ConfigureAwait(false);
+
+        return new ItemGraph(new WorkspaceGraph(nodes, links), neighbours);
+    }
+
+    private async ValueTask<(List<GraphNode> Nodes, List<GraphLink> Links, List<ItemId> Neighbours)> ReadRowsAsync(
+        string statement,
+        NpgsqlParameter[] specific,
+        CancellationToken cancellationToken)
+    {
+        var rows = sql.QueryAsync<GraphRow, GraphRowMapper>(
+            statement,
+            default,
+            [
+                NixParameter.Uuid("tenant_id", Tenant.Value),
+                .. specific,
                 await LockFilterParameters.AllLocksAsync(sql, Tenant, cancellationToken).ConfigureAwait(false),
                 await LockFilterParameters
                     .ClosedLocksAsync(sql, Tenant, credential, clock, cancellationToken)
@@ -89,6 +140,7 @@ public sealed class WorkspaceGraphReader(
         // arrays that stay well inside the 85 KB budget at both ceilings.
         var nodes = new List<GraphNode>();
         var links = new List<GraphLink>();
+        var neighbours = new List<ItemId>();
 
         await foreach (var row in rows.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
@@ -110,6 +162,10 @@ public sealed class WorkspaceGraphReader(
                         + "describe."),
                     row.LastModifiedAt));
             }
+            else if (row.Kind == GraphRowKind.Neighbour)
+            {
+                neighbours.Add(ItemId.From(row.Left));
+            }
             else
             {
                 // A link row without a target would mean the statement's inner join matched a null,
@@ -125,7 +181,7 @@ public sealed class WorkspaceGraphReader(
             }
         }
 
-        return new WorkspaceGraph(nodes, links);
+        return (nodes, links, neighbours);
     }
 
     /// <summary>Which of the two shapes a row of the graph statement carries.</summary>
@@ -136,6 +192,9 @@ public sealed class WorkspaceGraphReader(
 
         /// <summary>A reference edge: source and target.</summary>
         Link = 1,
+
+        /// <summary>The identifier of a node that sits outside the subtree (subtree reads only).</summary>
+        Neighbour = 2,
     }
 
     /// <summary>
@@ -167,7 +226,7 @@ public sealed class WorkspaceGraphReader(
         {
             ArgumentNullException.ThrowIfNull(reader);
 
-            var kind = reader.GetInt32(0) == 0 ? GraphRowKind.Node : GraphRowKind.Link;
+            var kind = (GraphRowKind)reader.GetInt32(0);
             var left = reader.GetGuid(1);
             var right = reader.IsDBNull(2) ? (Guid?)null : reader.GetGuid(2);
             var type = reader.IsDBNull(3) ? null : reader.GetString(3);

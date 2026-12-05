@@ -167,6 +167,14 @@ export const VIEW_KIND_RULES = [
     optional: [{ field: 'program', shape: 'openui-lang, required' }],
     description: 'A program drawn over the children; see Custom views. Only when no kind fits.',
   },
+  {
+    kind: 'graph',
+    label: 'Graph',
+    requires: null,
+    optional: [],
+    description:
+      'The subtree and the reference links between its items, as a graph people arrange by dragging.',
+  },
 ] as const satisfies readonly ViewKindRule[];
 
 /** The recipe ids the pet may never use: a file drive is studio-only. */
