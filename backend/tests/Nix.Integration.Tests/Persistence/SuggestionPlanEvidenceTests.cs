@@ -184,6 +184,33 @@ public sealed class SuggestionPlanEvidenceTests : IAsyncLifetime
         Assert.DoesNotContain("Seq Scan on item_link", plan, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Subtree_graph_of_a_large_subtree_with_neighbours_anti_joins_the_subtree_once()
+    {
+        // The workspace's top item holds all 3,200 others. A NOT IN over the subtree CTE is a
+        // hashed subplan that falls back to rescanning it per candidate when it outgrows work_mem.
+        var plan = await ExplainAsync(
+            GraphSql.SubtreeGraph,
+            [
+                Uuid("workspace_id", M0SchemaSeed.Alpha.WorkspaceId),
+                Uuids("workspace_ids", [M0SchemaSeed.Alpha.WorkspaceId]),
+                Uuid("root_id", Root),
+                Integer("max_depth", int.MaxValue),
+                new NpgsqlParameter("neighbours", NpgsqlDbType.Boolean) { Value = true },
+                Integer("node_limit", 2_001),
+                Integer("link_limit", 4_001),
+                Uuids("lock_ids", ClosedLockIds()),
+                Uuids("closed_lock_ids", ClosedLockIds()),
+            ]);
+
+        RecordAndAssert("Large subtree graph with neighbours", plan);
+        Assert.Contains("Anti Join", plan, StringComparison.Ordinal);
+
+        // The old NOT IN planned as a subplan over the subtree CTE; the other hashed subplans (the
+        // link arms' near sets) are one pass each.
+        Assert.DoesNotMatch(@"SubPlan \d+\s+->\s+CTE Scan on subtree", plan);
+    }
+
     private void RecordAndAssert(string operation, string plan)
     {
         _output.WriteLine("{0}, {1} items, runtime role:", operation, CorpusSize);
