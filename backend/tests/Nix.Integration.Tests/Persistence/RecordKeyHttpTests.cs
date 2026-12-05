@@ -346,6 +346,56 @@ public sealed class RecordKeyHttpTests(NixPostgresFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task A_closed_lock_refuses_upsert_and_batch_rows_until_the_caller_unlocks()
+    {
+        var vault = await CreateAsync(null, "Vault");
+        var collection = await CollectionAsync(vault);
+        await SchemaAsync(collection, Declare("note", "text", false));
+        var id = (await PostUpsertAsync(collection, new { keyField = "url", keyValue = "https://example.com/hidden", title = "Hidden", properties = new { note = "secret" } }))["item"]!["id"]!.GetValue<Guid>();
+        using (var locked = await _client.PutAsJsonAsync($"/api/v1/items/{vault}/lock", new { password = "record-lock-password" }, Cancellation))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, locked.StatusCode);
+        }
+
+        // The lock sits on an ancestor; a match must not come back as "unchanged" with its values.
+        using (var upsert = await _client.PostAsJsonAsync($"/api/v1/items/{collection}/records/upsert", new { keyField = "url", keyValue = "https://example.com/hidden" }, Cancellation))
+        {
+            Assert.Equal(HttpStatusCode.Locked, upsert.StatusCode);
+            var text = await upsert.Content.ReadAsStringAsync(Cancellation);
+            Assert.Contains("items.locked", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("secret", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Hidden", text, StringComparison.Ordinal);
+        }
+
+        var batch = await PostBatchAsync(new
+        {
+            rows = new object[]
+            {
+                new { parentId = collection, keyField = "url", keyValue = "https://example.com/hidden", properties = new { note = "changed" } },
+                new { parentId = collection, itemId = id, title = "Renamed" },
+                new { parentId = collection, title = "New", idempotencyKey = "locked-create" },
+            },
+        });
+        Assert.Equal(3, batch["failed"]!.GetValue<int>());
+        Assert.All(batch["rows"]!.AsArray(), row =>
+        {
+            Assert.Equal("items.locked", row!["error"]!["code"]!.GetValue<string>());
+            Assert.Null(row["item"]);
+        });
+        Assert.Equal("secret", await ScalarAsync($"SELECT properties ->> 'note' FROM item WHERE id = '{id}'"));
+        Assert.Equal(1L, await CountChildrenAsync(collection));
+
+        using (var unlock = await _client.PostAsJsonAsync($"/api/v1/items/{vault}/unlock", new { password = "record-lock-password" }, Cancellation))
+        {
+            Assert.True(unlock.IsSuccessStatusCode);
+        }
+
+        var opened = await UpsertAsync(collection, "url", "https://example.com/hidden");
+        Assert.Equal("unchanged", opened["outcome"]!.GetValue<string>());
+        Assert.Equal(id, opened["item"]!["id"]!.GetValue<Guid>());
+    }
+
+    [Fact]
     public async Task Turning_unique_on_refuses_duplicates_and_a_move_into_a_scope_conflicts()
     {
         var collection = await CollectionAsync(unique: false);
@@ -488,9 +538,11 @@ public sealed class RecordKeyHttpTests(NixPostgresFixture fixture) : IAsyncLifet
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private async Task<Guid> CollectionAsync(bool unique = true)
+    private Task<Guid> CollectionAsync(bool unique = true) => CollectionAsync(null, unique);
+
+    private async Task<Guid> CollectionAsync(Guid? parent, bool unique = true)
     {
-        var id = await CreateAsync(null, "Applications");
+        var id = await CreateAsync(parent, "Applications");
         if (unique)
         {
             await SchemaAsync(id);

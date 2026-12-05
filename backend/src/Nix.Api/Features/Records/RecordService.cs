@@ -25,6 +25,7 @@ internal sealed class RecordService(
     IItemTree tree,
     IPermissionResolver permissions,
     IVisibleItems visibleItems,
+    IItemLocks locks,
     IRecordKeyStore store,
     IStructuralLock topology,
     INativeReplayStore receipts,
@@ -129,7 +130,8 @@ internal sealed class RecordService(
     public async ValueTask<Result<(string Outcome, Item Item)>> UpsertAsync(ItemId parentId, UpsertRecordRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var lookup = await visibleItems.FindAsync(parentId, ItemAccess.Write, cancellationToken).ConfigureAwait(false);
+        // A closed lock withholds the collection's records, so a key may neither find nor change one.
+        var lookup = await visibleItems.FindAsync(parentId, ItemAccess.Write, cancellationToken, lockedDetail: LockedDetail(parentId)).ConfigureAwait(false);
         if (lookup.IsFailure)
         {
             return Result.Failure<(string, Item)>(lookup.Error);
@@ -257,6 +259,11 @@ internal sealed class RecordService(
             return Result.Failure<(string, Item)>(ItemErrors.ParentNotFound($"No parent {row.ParentId} is visible in this workspace."));
         }
 
+        if (!await locks.MayReadBodyAsync(parent.Id, cancellationToken).ConfigureAwait(false))
+        {
+            return Result.Failure<(string, Item)>(ItemErrors.Locked(LockedDetail(parent.Id)));
+        }
+
         if ((row.KeyField is null) != (row.KeyValue is null))
         {
             return Result.Failure<(string, Item)>(new NixError(RecordErrors.BatchInvalidCode, "A row names both keyField and keyValue, or neither."));
@@ -285,6 +292,8 @@ internal sealed class RecordService(
                 : CreateAsync(parent, row.Title ?? string.Empty, row.Properties, row.Type, strict, cancellationToken),
             cancellationToken).ConfigureAwait(false);
     }
+
+    private static string LockedDetail(ItemId parentId) => $"Item {parentId} is locked. Unlock it to work with its records.";
 
     private async ValueTask<Result<(string Outcome, Item Item)>> UpsertCoreAsync(
         Item parent, string keyField, string keyValue, string? title, JsonObject? properties, string? type, bool strict, CancellationToken cancellationToken)

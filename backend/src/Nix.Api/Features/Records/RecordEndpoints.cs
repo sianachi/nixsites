@@ -117,6 +117,7 @@ internal static class RecordEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status423Locked)
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         endpoints.MapPost(
                 "/api/v1/workspaces/{workspaceId:guid}/records/batch",

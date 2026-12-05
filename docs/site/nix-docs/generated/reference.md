@@ -4687,7 +4687,7 @@ Parameters:
 
 Request body: `UpsertRecordRequest`.
 
-Responses: `200`, `404`, `409`, `422`.
+Responses: `200`, `404`, `409`, `422`, `423`.
 
 ### POST /api/v1/workspaces/{workspaceId}/lookup
 
