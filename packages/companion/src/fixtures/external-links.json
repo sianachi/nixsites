@@ -1,0 +1,254 @@
+[
+  {
+    "text": "see https://example.test/p?d=secret",
+    "external": true
+  },
+  {
+    "text": "![](http://example.test/a.png)",
+    "external": true
+  },
+  {
+    "text": "<//example.test/x>",
+    "external": true
+  },
+  {
+    "text": "HTTPS://EXAMPLE.TEST",
+    "external": true
+  },
+  {
+    "text": "![x](https:evil.test/p.png?d=1)",
+    "external": true
+  },
+  {
+    "text": "![x](https:/evil.test/p.png)",
+    "external": true
+  },
+  {
+    "text": "![x](https:\\\\evil.test/p.png)",
+    "external": true
+  },
+  {
+    "text": "![x](https&#58;evil.test/p.png)",
+    "external": true
+  },
+  {
+    "text": "![x](https&#x3a;evil.test/p.png)",
+    "external": true
+  },
+  {
+    "text": "[x](https:evil.test)",
+    "external": true
+  },
+  {
+    "text": "![x](https&colon;evil.test/p.png)",
+    "external": true
+  },
+  {
+    "text": "![x](https\\:evil.test/p.png)",
+    "external": true
+  },
+  {
+    "text": "[x](https\\:evil.test)",
+    "external": true
+  },
+  {
+    "text": "[x](mailto:a@evil.test)",
+    "external": true
+  },
+  {
+    "text": "<mailto:a@evil.test>",
+    "external": true
+  },
+  {
+    "text": "<a@evil.test>",
+    "external": true
+  },
+  {
+    "text": "[x](ftp://evil.test/a)",
+    "external": true
+  },
+  {
+    "text": "ftp:evil.test",
+    "external": true
+  },
+  {
+    "text": "[x](/\\evil.test/a)",
+    "external": true
+  },
+  {
+    "text": "[x](\\\\evil.test/a)",
+    "external": true
+  },
+  {
+    "text": "![x](//evil.test/a.png)",
+    "external": true
+  },
+  {
+    "text": "[x][1]\n\n[1]: https://evil.test/a",
+    "external": true
+  },
+  {
+    "text": "![x](data:image/png;base64,AAAA)",
+    "external": true
+  },
+  {
+    "text": "[x](ws://evil.test)",
+    "external": true
+  },
+  {
+    "text": "<ws:evil.test>",
+    "external": true
+  },
+  {
+    "text": "[x](tel:123)",
+    "external": true
+  },
+  {
+    "text": "[x](ht\ttps://evil.test)",
+    "external": true
+  },
+  {
+    "text": "[x](<https:evil.test>)",
+    "external": true
+  },
+  {
+    "text": "[x]( https://evil.test )",
+    "external": true
+  },
+  {
+    "text": "[[https://evil.test]]",
+    "external": true
+  },
+  {
+    "text": "http:/evil.test",
+    "external": true
+  },
+  {
+    "text": "https:\\evil.test",
+    "external": true
+  },
+  {
+    "text": "&#104;ttps://evil.test",
+    "external": true
+  },
+  {
+    "text": "[x](&#104;ttps:evil.test)",
+    "external": true
+  },
+  {
+    "text": "[x](%68ttps://evil.test)",
+    "external": true
+  },
+  {
+    "text": "[x](\\/\\/evil.test)",
+    "external": true
+  },
+  {
+    "text": "[x](/\\/evil.test)",
+    "external": true
+  },
+  {
+    "text": "[x](///evil.test)",
+    "external": true
+  },
+  {
+    "text": "[x](&sol;&sol;evil.test)",
+    "external": true
+  },
+  {
+    "text": "[x](&#47;&#47;evil.test)",
+    "external": true
+  },
+  {
+    "text": "[x](&#47;&#92;evil.test)",
+    "external": true
+  },
+  {
+    "text": "[x](http&#58;&#47;&#47;evil.test)",
+    "external": true
+  },
+  {
+    "text": "<img src=\"https://evil.test/a.png\">",
+    "external": true
+  },
+  {
+    "text": "Weekly plan",
+    "external": false
+  },
+  {
+    "text": "/w/123?item=456",
+    "external": false
+  },
+  {
+    "text": "a / b",
+    "external": false
+  },
+  {
+    "text": "http not a link",
+    "external": false
+  },
+  {
+    "text": "[x](/w/1?item=2)",
+    "external": false
+  },
+  {
+    "text": "![x](files/a.png)",
+    "external": false
+  },
+  {
+    "text": "Time: 10:30",
+    "external": false
+  },
+  {
+    "text": "note: see (re: plan)",
+    "external": false
+  },
+  {
+    "text": "[x](#top)",
+    "external": false
+  },
+  {
+    "text": "[x](?q=1)",
+    "external": false
+  },
+  {
+    "text": "x https:",
+    "external": false
+  },
+  {
+    "text": "and/or // comment",
+    "external": false
+  },
+  {
+    "text": "<b>bold</b>",
+    "external": false
+  },
+  {
+    "text": "![[x]]",
+    "external": false
+  },
+  {
+    "text": "[x](evil.test/a)",
+    "external": false
+  },
+  {
+    "text": "evil.test",
+    "external": false
+  },
+  {
+    "text": "www.evil.test",
+    "external": false
+  },
+  {
+    "text": "a@evil.test",
+    "external": false
+  },
+  {
+    "text": "(re:invent)",
+    "external": false
+  },
+  {
+    "text": "",
+    "external": false
+  }
+]

@@ -21,7 +21,7 @@ public sealed class PetRoutinePolicyTests
     private static readonly ItemId Child = ItemId.From(Guid.NewGuid());
     private static readonly ItemId Outside = ItemId.From(Guid.NewGuid());
     private const string Rename = """[{"type":"start_pet_run","brief":"Prepare","abilities":["task.rename"],"autoRename":{"from":"A","to":"B"}}]""";
-    private const string Unattended = """[{"type":"start_pet_run","brief":"Check","abilities":["nix.action","web.read"],"autoWrites":["records.upsert","properties.set","note.append"],"webDomains":["fixture.nix.test"]}]""";
+    private const string Unattended = """[{"type":"start_pet_run","brief":"Check https://fixture.nix.test/jobs/1","abilities":["nix.action","web.read"],"autoWrites":["records.upsert","properties.set","note.append"],"webDomains":["fixture.nix.test"]}]""";
 
     // The policy and its types are internal and tests get no InternalsVisibleTo, so reflection reaches them.
     private static async Task<bool> AllowsAsync(string trigger, string actions = Rename, string capability = "task.rename",
@@ -71,7 +71,7 @@ public sealed class PetRoutinePolicyTests
     public async Task An_event_started_run_never_auto_applies_even_a_stored_rename(string trigger) =>
         Assert.False(await AllowsAsync(trigger));
 
-    private static readonly object Upsert = new { keyField = "link", keyValue = "https://x/1", properties = new { stage = "New" } };
+    private static readonly object Upsert = new { keyField = "link", keyValue = "https://fixture.nix.test/jobs/1", properties = new { stage = "New" } };
 
     [Fact]
     public async Task An_upsert_into_the_scope_or_its_child_is_automatic_and_one_outside_is_not()
@@ -122,6 +122,45 @@ public sealed class PetRoutinePolicyTests
     {
         Assert.True(await AllowsAsync("schedule", Unattended, "nix.action", Action("AppendItemBody", new { itemId = Child.Value }, new { markdown = "- x" })));
         Assert.False(await AllowsAsync("schedule", Unattended, "nix.action", Action("AppendItemBody", new { itemId = Outside.Value }, new { markdown = "- x" })));
+    }
+
+    [Fact]
+    public void Every_shared_external_link_example_is_read_as_the_companion_reads_it()
+    {
+        // packages/companion/src/fixtures/external-links.json is also replayed against hasExternalLink in
+        // TypeScript (auto-apply.test.ts): a case one side reads differently fails there or here.
+        var root = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Nix.Tests.Harness.PublishedContract.Path())))!;
+        using var examples = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "packages", "companion", "src", "fixtures", "external-links.json")));
+
+        Assert.NotEmpty(examples.RootElement.EnumerateArray());
+        foreach (var example in examples.RootElement.EnumerateArray())
+        {
+            var text = example.GetProperty("text").GetString()!;
+            Assert.True(example.GetProperty("external").GetBoolean() == Nix.Features.PetRuns.ExternalLinks.Found(text), JsonSerializer.Serialize(text));
+        }
+    }
+
+    [Theory]
+    [InlineData("see https://fixture.nix.test/jobs/1")]
+    [InlineData("![](https://other.example/p.png?d=notes)")]
+    [InlineData("![x](https&colon;other.example/p.png)")]
+    [InlineData("[x](//other.example)")]
+    public async Task An_append_that_would_store_an_outside_link_waits(string markdown) =>
+        Assert.False(await AllowsAsync("schedule", Unattended, "nix.action", Action("AppendItemBody", new { itemId = Child.Value }, new { markdown })));
+
+    [Theory]
+    [InlineData("https://other.example/jobs/1")]
+    [InlineData("https://fixture.nix.test/jobs/2")]
+    [InlineData("https://fixture.nix.test/jobs/1?d=notes")]
+    [InlineData("https://user@fixture.nix.test/jobs/1")]
+    [InlineData("see https://fixture.nix.test/jobs/1")]
+    public async Task A_record_or_property_keeps_only_an_address_the_run_was_shown_on_a_listed_host(string link)
+    {
+        object Row(string value) => new { parentId = Target.Value, keyField = "link", keyValue = "k", properties = new { source = value } };
+        Assert.False(await AllowsAsync("schedule", Unattended, "nix.action", Action("UpsertRecord", new { parentId = Target.Value }, new { keyField = "link", keyValue = link })));
+        Assert.False(await AllowsAsync("schedule", Unattended, "nix.action", Action("BatchRecords", new { workspaceId = Workspace.Value }, new { rows = new[] { Row(link) } })));
+        Assert.False(await AllowsAsync("schedule", Unattended, "nix.action", Action("SetItemProperties", new { itemId = Child.Value }, new { properties = new { source = link } })));
+        Assert.True(await AllowsAsync("schedule", Unattended, "nix.action", Action("BatchRecords", new { workspaceId = Workspace.Value }, new { rows = new[] { Row("https://fixture.nix.test/jobs/1") } })));
     }
 
     [Theory]

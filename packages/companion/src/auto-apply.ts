@@ -56,7 +56,15 @@ const decodeNumericEntities = (text: string): string =>
     String.fromCodePoint(hex === undefined ? Number(dec) : Number.parseInt(hex, 16)),
   );
 
+// The converter answers { ok, doc }: the walk starts at the document, not at that answer.
+const convertedUrls = (text: string): string[] => {
+  const converted = markdownToDocument(text);
+  return converted.ok ? storedUrls(converted.doc, []) : [];
+};
+
+// A stored `https:host` reads as a path on an https page and as another host on an http one.
 const isOffSite = (value: string): boolean => {
+  if (EXTERNAL_LINK.test(value)) return true;
   try {
     return new URL(value, 'https://nix.invalid').host !== 'nix.invalid';
   } catch {
@@ -68,12 +76,13 @@ const isOffSite = (value: string): boolean => {
  * accepted unattended reads because every write was still read by the owner on a never-folded
  * card; with writes unattended too, injected text could make the model store an image or link
  * whose URL carries what it just read, and the browser would fetch it the first time anyone
- * opens the item. Such a write always waits for the owner. */
+ * opens the item. Such a write always waits for the owner. Core mirrors this for routine writes
+ * (ExternalLinks.cs) and replays the same fixtures/external-links.json. */
 export function hasExternalLink(texts: readonly string[]): boolean {
   return texts.some(
     (text) =>
       EXTERNAL_LINK.test(text) ||
-      storedUrls(markdownToDocument(text), []).some(isOffSite) ||
+      convertedUrls(text).some(isOffSite) ||
       EXTERNAL_LINK.test(decodeNumericEntities(text)),
   );
 }
