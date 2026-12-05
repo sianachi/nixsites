@@ -115,6 +115,7 @@ public sealed class PublicFormTemporaryModeTests(ContractHostFactory factory)
         {
             services.AddSingleton<IItemTree>(new StubTree(item));
             services.AddSingleton<IPublicFormStore>(store);
+            services.AddSingleton<IItemLocks>(new Nix.Tests.Support.OpenLocks());
             services.AddSingleton<ISchemaResolver>(new EmptySchemas());
             services.AddSingleton<IPermissionResolver>(new StubPermissions([item.WorkspaceId]));
             services.AddSingleton<IVisibleItems>(new Nix.Features.Items.VisibleItems(
