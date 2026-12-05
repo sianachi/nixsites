@@ -34,7 +34,7 @@ public sealed class StructuredItemSetupTests
             new WritablePermissions(),
             new Session(),
             TimeProvider.System,
-            new FixedSchemas(PropertySchema.Empty));
+            new FixedSchemas(PropertySchema.Empty), new OpenLocks());
 
         var result = await handler.HandleAsync(
             new CreateStructuredItem(Workspace, "note", "Launch board", null, schema, views, "board"),
@@ -230,7 +230,7 @@ public sealed class StructuredItemSetupTests
         var tree = new RecordingTree(null);
         var messageSchema = ChatFields();
         var handler = new CreateStructuredItemHandler(tree, new WritablePermissions(), new Session(), TimeProvider.System,
-            new FixedSchemas(inherited ? messageSchema : PropertySchema.Empty));
+            new FixedSchemas(inherited ? messageSchema : PropertySchema.Empty), new OpenLocks());
         var chat = View("chat") with { Kind = ViewKind.Chat };
         var result = await handler.HandleAsync(new CreateStructuredItem(Workspace, "note", "Conversation", null,
             inherited ? PropertySchema.Empty : messageSchema, [chat], "chat"), Cancellation);
@@ -243,7 +243,7 @@ public sealed class StructuredItemSetupTests
     {
         var tree = new RecordingTree(null);
         var handler = new CreateStructuredItemHandler(tree, new WritablePermissions(), new Session(), TimeProvider.System,
-            new FixedSchemas(PropertySchema.Empty));
+            new FixedSchemas(PropertySchema.Empty), new OpenLocks());
         var result = await handler.HandleAsync(new CreateStructuredItem(Workspace, "note", "Conversation", null,
             Schema(Property("description")), [View("chat") with { Kind = ViewKind.Chat }], "chat"), Cancellation);
         Assert.True(result.IsFailure);

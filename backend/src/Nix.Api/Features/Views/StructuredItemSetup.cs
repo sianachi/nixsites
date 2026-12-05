@@ -63,7 +63,8 @@ public sealed class CreateStructuredItemHandler(
     IPermissionResolver permissions,
     INixSessionContextAccessor session,
     TimeProvider clock,
-    ISchemaResolver schemas)
+    ISchemaResolver schemas,
+    IItemLocks locks)
     : ICommandHandler<CreateStructuredItem, Item>
 {
     private readonly INixSessionContextAccessor _session = session;
@@ -109,6 +110,12 @@ public sealed class CreateStructuredItemHandler(
             if (parent.NoChildren)
             {
                 return Result.Failure<Item>(ItemErrors.ChildrenProtected("The selected destination does not accept new children."));
+            }
+
+            if (!await locks.MayReadBodyAsync(parentId, cancellationToken).ConfigureAwait(false))
+            {
+                return Result.Failure<Item>(
+                    ItemErrors.Locked($"Item {parentId} is locked. Unlock it before creating anything in it."));
             }
         }
 

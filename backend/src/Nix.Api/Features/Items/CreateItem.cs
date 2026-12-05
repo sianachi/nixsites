@@ -97,6 +97,7 @@ public sealed class CreateItemHandler(
     ISchemaResolver schemas,
     INixSessionContextAccessor session,
     TimeProvider clock,
+    IItemLocks locks,
     IStructuralLock? topology = null,
     RecordKeys? recordKeys = null)
     : ICommandHandler<CreateItem, Item>
@@ -231,6 +232,16 @@ public sealed class CreateItemHandler(
             {
                 return Result.Failure<Item>(
                     ItemErrors.ChildrenProtected("This item does not accept new children."));
+            }
+
+            // Under a closed lock the new item would vanish from its creator at once, and whoever
+            // opens the lock would find content they never put there. Work with no credential (a
+            // schedule, the calendar pull) passes: it can never open a lock.
+            if (!command.CalendarWrite
+                && await locks.HidesChildrenOfAsync(parent, cancellationToken).ConfigureAwait(false))
+            {
+                return Result.Failure<Item>(
+                    ItemErrors.Locked($"Item {parent} is locked. Unlock it before creating anything in it."));
             }
         }
 

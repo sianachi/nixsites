@@ -17,6 +17,7 @@ public sealed partial class DocumentImportStore(
     IPermissionResolver permissions,
     INixSessionContextAccessor session,
     TemplateDefinitionValidator validator,
+    IItemLocks locks,
     TimeProvider clock) : IDocumentImportStore
 {
     private const int MaximumItems = 10_000;
@@ -82,6 +83,15 @@ public sealed partial class DocumentImportStore(
         if (!await permissions.CanWriteWorkspaceAsync(request.WorkspaceId, cancellationToken).ConfigureAwait(false)
             || (request.Purpose == DocumentImportPurposes.Workspace
                 && !await ValidParentAsync(request.WorkspaceId, request.ParentId, cancellationToken).ConfigureAwait(false)))
+        {
+            return null;
+        }
+
+        // An import into a closed lock is refused like any other item created there. Asked only
+        // here, of the person who starts it: the worker that stages and finalizes holds no unlock.
+        if (request.Purpose == DocumentImportPurposes.Workspace
+            && request.ParentId is { } parent
+            && !await locks.MayReadBodyAsync(parent, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }

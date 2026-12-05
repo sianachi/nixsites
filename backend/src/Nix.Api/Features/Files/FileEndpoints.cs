@@ -176,6 +176,18 @@ internal static class FileEndpoints
             {
                 return new UploadAttempt(null, NotFound(context));
             }
+
+            // A file under a closed lock is refused like any other item created there. Asked here,
+            // not in the store: the worker that publishes the upload holds no unlock.
+            if (!await locks.MayReadBodyAsync(parentItem.Id, context.RequestAborted).ConfigureAwait(false))
+            {
+                return new UploadAttempt(null, ApiProblem.Create(
+                    context,
+                    StatusCodes.Status423Locked,
+                    "items.locked",
+                    "Item locked",
+                    "The destination is locked. Unlock it before uploading into it."));
+            }
         }
         if (request.TargetItemId is { } target)
         {

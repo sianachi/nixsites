@@ -238,6 +238,30 @@ public sealed class ItemLockSubtreeTests(NixPostgresFixture fixture) : IAsyncLif
         Assert.True((await SendAsync<DeleteItem, ItemId>(OtherBrowser, new DeleteItem(child))).IsSuccess);
     }
 
+    /// <summary>
+    /// Creating inside a closed lock would hide the item from its creator and plant content the
+    /// lock's owner never put there.
+    /// </summary>
+    [Fact]
+    public async Task Nothing_is_created_inside_a_lock_the_creator_has_not_opened()
+    {
+        var child = await CreateAsync("Child", Folder);
+        await LockAsync(Locker, Folder, "hunter22");
+
+        var inFolder = await SendAsync<CreateItem, Item>(OtherBrowser, new CreateItem(Workspace, "note", "Planted", Folder, null));
+        Assert.Equal("items.locked", inFolder.Error.Code);
+        var deeper = await SendAsync<CreateItem, Item>(OtherBrowser, new CreateItem(Workspace, "note", "Planted", child, null));
+        Assert.Equal("items.locked", deeper.Error.Code);
+
+        // Beside the lock, with the lock open, and for work that holds no credential, it still works.
+        Assert.True((await SendAsync<CreateItem, Item>(OtherBrowser, new CreateItem(Workspace, "note", "Loose", null, null))).IsSuccess);
+        Assert.True((await SendAsync<CreateItem, Item>(Locker, new CreateItem(Workspace, "note", "Mine", child, null))).IsSuccess);
+        Assert.True((await SendAsync<CreateItem, Item>(null, new CreateItem(Workspace, "note", "Scheduled", Folder, null))).IsSuccess);
+
+        Assert.True((await UnlockAsync(OtherBrowser, Folder, "hunter22")).IsSuccess);
+        Assert.True((await SendAsync<CreateItem, Item>(OtherBrowser, new CreateItem(Workspace, "note", "Filed", Folder, null))).IsSuccess);
+    }
+
     /// <summary>In-process work holds no credential and could never open a lock; it still reaches the item.</summary>
     [Fact]
     public async Task In_process_work_still_reaches_an_item_under_a_lock()
