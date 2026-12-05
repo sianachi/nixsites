@@ -14,12 +14,12 @@ You need [Docker](https://docs.docker.com/get-docker/) and [mise](https://mise.j
 
 ```sh
 git clone https://github.com/sianachi/nixsites.git && cd nixsites
-mise install                       # Node 22, pnpm 10, .NET 10 and Go 1.26
+mise install                       # Node 22, pnpm 10 and .NET 10
 pnpm install --frozen-lockfile
-pnpm dev                           # infrastructure, database, identity, then every service
+pnpm dev                           # infrastructure, database, then every service
 ```
 
-Open <http://localhost:5173> and sign in as `dev@nix.localhost` with `NixDev-Password1!`. These are local development credentials only.
+Open <http://localhost:5173> and sign in as `dev@nix.localhost` with `nix-dev-password`, an account the dev stack seeds. These are local development credentials only.
 
 `pnpm install` also installs the git hooks in `lefthook.yml`: staged files are formatted on commit, and the workspace packages are rebuilt after a pull or branch switch that changes `packages/`. Skip them once with `LEFTHOOK=0`.
 
@@ -45,7 +45,7 @@ pnpm lint
 pnpm typecheck
 pnpm --filter @nix/web test
 dotnet test --project backend/tests/Nix.Tests/Nix.Tests.csproj
-go -C apps/go-workers test ./...
+pnpm --filter @nix/node-host test
 ```
 
 If the dev database behaves differently from CI, `./scripts/dev-db-drift.sh` diffs its schema (owners and grants included) against a scratch database built from your checkout's migrations.
@@ -114,7 +114,7 @@ The repository carries the `hacktoberfest` topic. A pull request counts when a m
 
 Use the issue forms: [new issue](https://github.com/sianachi/nixsites/issues/new/choose). A good bug report has steps that reproduce it, the version or commit, and where you run Nix (local dev, Compose or Kubernetes). Remove secrets, tokens and personal data from logs before you paste them.
 
-Do not report security problems in public issues. See [SECURITY.md](SECURITY.md).
+Do not report security problems in public issues. Report them privately through the repository's [Security tab](https://github.com/sianachi/nixsites/security).
 
 ## Licence
 

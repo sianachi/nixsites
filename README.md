@@ -19,10 +19,14 @@ anything. Your own agents reach the same workspace through `nixctl` and its MCP 
 same permissions. Nix syncs in real time, exports with no lock-in, and can publish any item, and
 what is under it, as a static site.
 
-**What's new in 0.7.** [v0.7.0](https://github.com/sianachi/nixsites/releases/tag/v0.7.0) adds desktop
-apps for macOS, Windows and Linux (early: unsigned, no auto-update, and the Windows and Linux builds
-are untested), publishing any item as a site, workspace passwords, and a template library on every
-install.
+**What's new in 0.8.** Nix signs people in itself, with passwords, passkeys and authenticator codes,
+and the bundled Zitadel is gone (an install that used it must migrate when it upgrades). Background
+jobs run inside Core, so the installer needs no message broker. Companions run on your own Claude or
+OpenRouter key, each with its own model, usage and monthly limit, and you can have several. Other new
+things: message threads, automations with event triggers, a calendar agenda across workspaces, a Graph view,
+imports from many more formats, page setup for exports, an install without Docker, and offline
+sync and passkeys in the Android app. [CHANGELOG.md](CHANGELOG.md) lists everything, including the
+breaking changes.
 
 **[Live demo and docs](https://nix.nixsites.com/).** That site is itself a Nix workspace, published
 as a static site.
@@ -42,7 +46,7 @@ Open the setup link the script prints in Chrome or Firefox and create the first 
 The line installs the latest release, with the copy of the installer that shipped in that release.
 Releases up to 0.7.0 bundle Zitadel for sign-in: they print an administrator password where this
 page says setup code, want about 8 GB of memory, and a public install also needs `auth.<host>`.
-To install what this page describes before it is released, pass a commit of `main`:
+To install a commit of `main` instead, pass it as the version:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/install.sh \
@@ -57,18 +61,21 @@ https://github.com/user-attachments/assets/45a8a3df-a709-4c86-b762-895fcc0fffa5
 
 - **One tree, many views.** A body (note, canvas, spreadsheet or artifact) is separate from how its
   children are shown: list, board, calendar, timeline, gallery, spreadsheet, chart, checklist, matrix,
-  outline, form, smart list, drive and habit tracker.
+  outline, properties, graph, form, smart list, drive, chat, habit tracker and custom views.
 - **Structure you shape yourself.** Property schemas, formulas, rollups, templates and automations,
   plus a companion that builds structure on request, with every plan previewed before it runs.
 - **Real-time editing.** CRDT-synced notes with presence, comments, suggestions, version history and
   password-locked subtrees and workspaces.
 - **Quiet reminders and sync.** Due tasks and habits arrive as push notifications; Google and Outlook
-  calendars sync both ways with a visible log.
+  calendars sync both ways with a visible log, and automations can start on a date, a property change
+  or new content.
 - **Safe by construction.** Permissions are enforced by Postgres row-level security, and the web app,
   CLI and MCP server share one authorisation path.
-- **No lock-in.** Lossless `.nix` archives, plus PDF, DOCX and Markdown export; Markdown, DOCX, PDF
-  and Obsidian import.
-- **Scriptable.** `nixctl` is a JSON CLI, and `nixctl mcp` exposes the workspace to AI tools.
+- **No lock-in.** Lossless `.nix` archives, plus PDF, DOCX and Markdown export with page setup. Import
+  takes Markdown, DOCX, PDF, HTML, RTF, ODT, EPUB, CSV, TSV, JSON, Jupyter notebooks, OPML, text and
+  code files, and Obsidian vaults.
+- **Scriptable.** `nixctl` is a JSON CLI, and `nixctl mcp` exposes the workspace to AI tools, over
+  stdio or as a remote server with OAuth sign-in for hosted connectors.
 - **HTTP API.** The same workspace is a REST API. Create a personal access token, exchange it at
   `POST /public/v1/auth/token`, and call `/api/v1`. Start with [the API guide](docs/site/nix-docs/markdown/api/index.md);
   the contract is [backend/openapi/nix-api.json](backend/openapi/nix-api.json).
@@ -86,11 +93,11 @@ open that server's own web app, so they stay in step with it.
 | --- | --- | --- |
 | Web (`apps/web`) | Any modern browser | The full app, installable as a PWA with a share target |
 | iOS (`apps/mobile`) | iPhone and iPad | The web app with full offline sync: open it, edit notes, work with files, and create, rename, move or trash items with no connection. Changes sync when you are back online |
-| Android (`apps/mobile`) | Android phones and tablets | The web app in a native shell. No offline sync or passkey sign-in yet |
-| Desktop (`apps/desktop`) | macOS, Windows, Linux | The iOS app's offline sync on the desktop, with sign-in in your normal browser. Early: unsigned, no auto-update, and the Windows and Linux builds are untested |
+| Android (`apps/mobile`) | Android phones and tablets | The same offline sync as iOS, with passkey sign-in through a Custom Tab |
+| Desktop (`apps/desktop`) | macOS, Windows, Linux | The same offline sync on the desktop, with sign-in in your normal browser. Early: unsigned, no auto-update, and the Windows and Linux builds are untested |
 | `nixctl` (`apps/cli`) | Any machine with Node | A JSON CLI for scripts, and `nixctl mcp` for AI tools |
 
-The native apps are not in an app store, so build them from source.
+This repository builds the native apps from source; it does not link a store listing.
 
 ```sh
 pnpm --filter @nix/mobile sync && pnpm --filter @nix/mobile open                  # iOS, in Xcode
@@ -123,13 +130,10 @@ publishing above.
 The short path is [Install](#install). This section is what the script runs, a public hostname,
 and what to back up.
 
-Read [deploy/install.sh](deploy/install.sh) before you pipe it to a shell. It needs Docker with
-the Compose plugin, `curl`, `openssl`, `jq`, and at least 1 GB of memory for Docker. The stack runs
-Postgres, an object store and four Nix services (API,
-web, one Node service for collaboration, the companion and the sites worker, and the remote MCP
-server at `<origin>/mcp`). It idles at about
-300 MB and was measured at about 600 MB with one person using it. The script stops if a tool is
-missing, and warns when Docker has less than about 1 GB.
+The stack runs Postgres, an object store and four Nix services: the API (Core), the web server, one
+Node service for collaboration, the companion and the sites worker, and the remote MCP server at
+`<origin>/mcp`. It idles at about 300 MB and was measured at about 600 MB with one person using it.
+The script stops if a tool is missing, and warns when Docker has less than about 1 GB.
 
 Give it more as more people use it at once. These are a guide, not measurements:
 
@@ -142,14 +146,6 @@ Give it more as more people use it at once. These are a guide, not measurements:
 4 GB is also recommended for heavy AI use at any size: companions that browse the web or look at
 views and canvases start a headless browser, which needs several hundred MB while it works.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/install.sh | bash
-```
-
-Open the setup link the script prints in Chrome or Firefox to create the first account (it becomes
-the administrator). Safari does not
-resolve `.localhost` names: add `127.0.0.1 nix.localhost` to `/etc/hosts` first.
-
 The same line with a public origin is a real install, using the images at `ghcr.io/sianachi/nix`:
 
 ```sh
@@ -159,12 +155,12 @@ curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/insta
 Point `nix.example.org` at the machine and leave ports 80 and 443 free. One hostname is enough:
 Nix signs people in itself.
 
-The script writes every secret into `~/nix/nix.env` and prints the setup link for the first account.
-Back that file up with the Docker volumes (`nix-*`); it cannot be regenerated. Add other people from
-the People page in the settings: each gets a one-time link, valid for an hour, to set a password or a
-passkey, and the same page issues a new link when someone is locked out. An install made
-with the earlier bundled Zitadel must run `install.sh --migrate-local-auth` to upgrade (see
-[docs/install.md](docs/install.md)).
+The script writes every secret into `~/nix/nix.env` and prints the setup link for the first account,
+which becomes the administrator. Back that file up with the Docker volumes (`nix-*`); it cannot be
+regenerated. Add other people from the People page in the settings: each gets a one-time link, valid
+for an hour, to set a password or a passkey, and the same page issues a new link when someone is
+locked out. An install made with the earlier bundled Zitadel must run
+`install.sh --migrate-local-auth` to upgrade (see [docs/install.md](docs/install.md)).
 
 Flags, what the installer starts, upgrades, Kubernetes and image tags are in
 [docs/install.md](docs/install.md).
@@ -192,11 +188,11 @@ You need [Docker](https://docs.docker.com/get-docker/) and [mise](https://mise.j
 git clone https://github.com/sianachi/nixsites.git && cd nixsites
 mise install                       # Node, pnpm and .NET at the pinned versions
 pnpm install --frozen-lockfile
-pnpm dev                           # infrastructure, database, identity, then every service
+pnpm dev                           # infrastructure, database, then every service
 ```
 
-Open <http://localhost:5173> and sign in as `dev@nix.localhost` with `nix-dev-password`.
-These are local development credentials only.
+Open <http://localhost:5173> and sign in as `dev@nix.localhost` with `nix-dev-password`, an account
+the dev stack seeds (`deploy/seed/seed.sh`). These are local development credentials only.
 
 `pnpm dev` is safe to re-run. Use `bash scripts/dev.sh --help` to start only some services, or
 `--skip-stack` when the Docker infrastructure is already up. If a port is taken, see `.env.example`.
@@ -207,20 +203,21 @@ Run/Debug configurations for each service.
 ## Stack
 
 ASP.NET Core 10 and Postgres 16 (row-level security, pgvector) · React 19, TypeScript, Tailwind v4 ·
-Node 22 collaboration service (CRDT over WebSocket) · background jobs inside Core · sign-in built in (or OIDC).
+Node 22 services (collaboration over WebSocket, companion, sites) · background jobs inside Core · sign-in built in (or OIDC).
 
 ```
-apps/web         React app, installable as a PWA
-apps/collab      Collaboration service
-apps/companion   Companion (Claude and OpenRouter)
-apps/node-host   One process for collab, companion and the sites worker
-apps/cli         nixctl and the MCP server
-apps/mobile      iOS and Android shell (Capacitor)
-apps/desktop     macOS, Windows and Linux shell (Electron)
-apps/sites       Static site builder and server
-backend/         Core API (ASP.NET) and the migrator
-packages/        Shared libraries
-deploy/          Compose manifests, images, seed and backup scripts
+apps/browser-worker  Headless browser for companions that read the web or look at views
+apps/cli             nixctl and the MCP server
+apps/collab          Collaboration service
+apps/companion       Companion (Claude and OpenRouter)
+apps/desktop         macOS, Windows and Linux shell (Electron)
+apps/mobile          iOS and Android shell (Capacitor)
+apps/node-host       One process for collab, companion and the sites worker
+apps/sites           Static site builder and server
+apps/web             React app, installable as a PWA
+backend/             Core API (ASP.NET) and the migrator
+packages/            Shared libraries
+deploy/              Compose, Kubernetes and plain-systemd installers, seed and backup scripts
 ```
 
 ## API

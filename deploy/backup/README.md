@@ -3,11 +3,10 @@
 Status, 5 September 2026: this helper is included in the repository. This document does
 not establish that a backup schedule is installed or a remote backup/restore has succeeded.
 Read repository recovery scope with
-`go -C apps/go-workers run ./cmd/nix-docs read docs/operations.md` from the repository root.
+`node --experimental-strip-types scripts/nix-docs.mts read docs/operations.md` from the repository root.
 
-Production (the Compose host) uses `deploy/compose/backup.sh`, `offsite.sh` and `nightly.sh`
-instead; see [production.md](production.md) for the full guide. `backup-r2.py` remains the
-dev-stack tool.
+A Compose install uses `deploy/compose/backup.sh`, `offsite.sh` and `nightly.sh` instead.
+`backup-r2.py` is the dev-stack tool.
 
 `scripts/backup-r2.py` backs up the local Docker deployment using restic. It includes
 Nix and Zitadel logical database dumps, database roles, the Versity attachment

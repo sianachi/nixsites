@@ -9,7 +9,9 @@ number through `Directory.Build.props` when it gains one. Production images are 
 full commit SHA (`deploy/compose/release.sh <sha>`); a version tag names which SHA a release is.
 
 A version is a commit on `main` tagged `vX.Y.Z`, with images for that SHA in GHCR under the same
-tag. It covers everything a person or a self-hoster meets: the web app, `nixctl` and its MCP tools,
+tag (`release-images.yml` retags them on a tag push, and `deploy/install.sh` installs `latest` by
+default). Publishing the GitHub release also attaches the plain files that
+`deploy/bare/install.sh` installs from (`release-artifacts.yml`). It covers everything a person or a self-hoster meets: the web app, `nixctl` and its MCP tools,
 the install files and the data an install keeps.
 
 ### Which number moves
@@ -57,8 +59,7 @@ patch when fixes are waiting. No fixed calendar.
 
 - `main` green: CI frontend, backend and images workflows, including the post-merge backend plan evidence job.
 - The deploy smoke (`release-tools smoke`) passes on the target host against the release SHA.
-- No open [SEC] finding on surfaces the release touches; migrations reviewed by the backend-data
-  specialist.
+- No open [SEC] finding on surfaces the release touches; migrations reviewed.
 - Changelog entry written; user-facing help updated in the Nix Docs workspace.
 - `node scripts/third-party-notices.mjs --check` passes after `pnpm install` and a `dotnet restore`
   of `backend/src` (regenerate and commit `THIRD-PARTY-NOTICES.txt` if not).
@@ -66,7 +67,7 @@ patch when fixes are waiting. No fixed calendar.
 ## Changelog
 
 `CHANGELOG.md` follows Keep a Changelog: an `Unreleased` section, then one section per version with
-Added, Changed, Fixed, Security. Entries say what a person can now do, not which file changed.
+Added, Changed, Deprecated, Removed, Fixed and Security as needed. Entries say what a person can now do, not which file changed.
 
 ## Upgrade path
 

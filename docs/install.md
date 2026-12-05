@@ -2,16 +2,16 @@
 
 The short path is in the [README](../README.md#run-it-for-real). Read
 [deploy/install.sh](../deploy/install.sh) before you run it. This page is the rest of that install:
-what the script does, the flags, upgrades, an install [without Docker](#without-docker), Kubernetes
-and image tags.
+what the script does, signing in, the flags, upgrades, [Kubernetes](#kubernetes), an install
+[without Docker](#without-docker), [moving off Zitadel](#moving-off-zitadel) and image tags.
 
 ## Try it on your machine
 
 Needs Docker with the Compose plugin, `curl`, `openssl`, `jq`, and at least 1 GB of memory for
-Docker. The stack runs Postgres, an object store and four Nix
-services (API, web, one Node service for collaboration, the pet
-companion and the sites worker, and the remote MCP server). It idles at about 300 MB and was measured at about 600 MB with one person using it. The script
-stops if a tool is missing, and warns when Docker has less than about 1 GB.
+Docker. The stack runs Postgres, an object store and four Nix services: the API (Core), the web
+server, one Node service for collaboration, the companion and the sites worker, and the remote MCP
+server. It idles at about 300 MB and was measured at about 600 MB with one person using it. The
+script stops if a tool is missing, and warns when Docker has less than about 1 GB.
 
 Give it more as more people use it at once. These are a guide, not measurements:
 
@@ -28,8 +28,8 @@ views and canvases start a headless browser, which needs several hundred MB whil
 curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/install.sh | bash
 ```
 
-Then open the setup link the script prints in Chrome or Firefox. Safari does not resolve `.localhost` names: add `127.0.0.1 nix.localhost` to
-`/etc/hosts` first.
+Then open the setup link the script prints in Chrome or Firefox. Safari does not resolve `.localhost`
+names: add `127.0.0.1 nix.localhost` to `/etc/hosts` first.
 
 ## Install for real
 
@@ -43,6 +43,94 @@ curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/insta
 **Before you run it:** point `nix.example.org` at the machine and leave ports 80 and 443 free. That
 is the only hostname a new install needs. The tools and the Docker memory are the same as
 the try-out above.
+
+## What it does
+
+The installer generates every secret into `~/nix/nix.env`, starts Postgres and the object
+store behind Caddy, which fetches the TLS certificates itself, runs the database migrations, starts
+every service and prints a setup link for the first account.
+
+Back up `~/nix/nix.env` together with the Docker volumes (`nix-*`). The env file holds every secret
+and cannot be regenerated.
+
+Remote MCP is always on at `<origin>/mcp`. An AI client connects with a personal access token, or a
+hosted connector (Claude, ChatGPT) signs in through the browser with OAuth; hosted connectors need
+the public https origin, since they cannot reach a `.localhost` try-out.
+
+## Signing in
+
+Nix signs people in itself. Nobody can sign up on their own; accounts come from two places.
+
+- **The first account.** Open the setup link the installer printed and enter your email, name and a
+  password. The link carries the setup code (`NIX_AUTH_SETUP_CODE` in `nix.env`); the plain
+  `<origin>/setup` page asks for it. That account
+  is the administrator. The page closes once an account exists.
+- **Adding people.** An administrator opens People in the settings, enters an email and a name and
+  gets a one-time link to send them. The link is valid for one hour and works once. The person
+  opens it and chooses a password or registers a passkey. Nothing is emailed: you send the link.
+
+The email address is the sign-in name, and it is unique across the install. Passwords are at least
+10 characters. A passkey is a full sign-in on its own, and a person who has one can remove their
+password. An authenticator app (a six-digit code) is asked for after the password. Ten wrong
+passwords in five minutes pause that account's sign-in for five minutes.
+
+**Reset.** An administrator issues a new link from the People page, after entering their own
+password; using it signs the person out everywhere. Nobody can issue a link for themselves. If the only administrator is locked out, run this on the host and send the link it
+prints:
+
+```sh
+docker compose -p nix --env-file ~/nix/nix.env -f <release>/deploy/compose.prod.yml \
+  -f <release>/deploy/compose.quickstart.yml run --rm --no-deps nix-migrate \
+  account reset-link --email you@example.org
+```
+
+Each person manages their own passwords, passkeys and authenticator app under Settings > Security,
+and can sign out of every device there. Scripts and tools use access tokens
+(`account service-token --name <name>` on the host creates one without a person's account).
+
+## Options
+
+| Flag | Meaning |
+| --- | --- |
+| `--version vX.Y.Z` | Install that release instead of the latest; the same flag upgrades a running install. A full commit SHA is also accepted |
+| `--dir <path>` | State directory (default `~/nix`) |
+| `--kubernetes` | Install into the current `kubectl` context (namespace `nix`) instead of Docker |
+| `--ingress-class <name>` | Kubernetes: IngressClass. Default is the first one on the cluster |
+| `--storage-class <name>` | Kubernetes: StorageClass. Default is the cluster default |
+| `--pod-cidr <cidr>` | Kubernetes: pod network. Default is the first node's pod CIDR |
+| `--tls-cert` / `--tls-key <file>` | Kubernetes: a PEM pair covering `<host>` and `*.<host>` |
+| `--cluster-issuer <name>` | Kubernetes: cert-manager issuer. No wildcard then, so published sites need DNS-01 |
+
+The header of [deploy/install.sh](../deploy/install.sh) is the source for these flags, including
+`--ingress-service` for a Kubernetes `.localhost` try-out.
+
+## Upgrade
+
+Run the same line again with `--version <newer release>`. The env file is kept, migrations run, and
+services restart on the new images. Back up `~/nix/nix.env` together with the Docker volumes
+(`nix-*`); the env file holds every secret and cannot be regenerated.
+
+## Kubernetes
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/install.sh | bash -s -- --kubernetes https://nix.example.org
+```
+
+A Kubernetes install signs in locally and deploys no identity provider; the setup link is printed at
+the end and its code kept as `setup-code` in the `nix-auth` secret. Managed template sync there is off by
+default: it needs a Core access token (`account service-token --name <name> --scopes read,write`,
+run with the migrator image) stored as key `token` in a secret you name in `TEMPLATE_BOOT_TOKEN_SECRET`.
+`NIX_AUTH_MODE=oidc` is for a provider you run yourself and needs both `OIDC_ISSUER` and
+`OIDC_CLIENT_ID`; nothing is deployed for it. A cluster that still has the old bundled Zitadel
+running is refused until you [move it](#moving-a-cluster-install-off-zitadel).
+
+The cluster needs an ingress controller listening on the origin's port and a default StorageClass.
+The installer reads the IngressClass, StorageClass and pod CIDR from the cluster (`--ingress-class`,
+`--storage-class`, `--pod-cidr` override). Certificates: pass `--tls-cert`/`--tls-key` with a PEM
+pair covering `<host>` and `*.<host>`, or `--cluster-issuer <name>` for cert-manager (no wildcard
+then, so published sites need DNS-01), or let it make a self-signed pair for a try-out. State is
+`~/nix/kubernetes.env` plus the secrets in the namespace. The manifests are in
+[deploy/k8s](../deploy/k8s).
 
 ## Without Docker
 
@@ -94,49 +182,9 @@ script installs a try-out at `http://nix.localhost`, reachable from that machine
 
 **Not included:** the remote MCP server and sites. Both need the Docker or Kubernetes install.
 
-## What it does
+## Moving off Zitadel
 
-The installer generates every secret into `~/nix/nix.env`, starts Postgres and the object
-store behind Caddy, which fetches the TLS certificates itself, runs the database migrations, starts
-every service and prints a setup link for the first account.
-
-Back up `~/nix/nix.env` together with the Docker volumes (`nix-*`). The env file holds every secret
-and cannot be regenerated.
-
-Remote MCP is always on at `<origin>/mcp`. An AI client connects with a personal access token, or a
-hosted connector (Claude, ChatGPT) signs in through the browser with OAuth; hosted connectors need
-the public https origin, since they cannot reach a `.localhost` try-out.
-
-## Signing in
-
-Nix signs people in itself. Nobody can sign up on their own; accounts come from two places.
-
-- **The first account.** Open the setup link the installer printed and enter your email, name and a
-  password. The link carries the setup code (`NIX_AUTH_SETUP_CODE` in `nix.env`); the plain
-  `<origin>/setup` page asks for it. That account
-  is the administrator. The page closes once an account exists.
-- **Adding people.** An administrator opens People in the settings, enters an email and a name and
-  gets a one-time link to send them. The link is valid for one hour and works once. The person
-  opens it and chooses a password or registers a passkey. Nothing is emailed: you send the link.
-
-The email address is the sign-in name, and it is unique across the install. Passwords are at least
-10 characters. A passkey is a full sign-in on its own, and a person who has one can remove their
-password. An authenticator app (a six-digit code) is asked for after the password. Ten wrong
-passwords in five minutes pause that account's sign-in for five minutes.
-
-**Reset.** An administrator issues a new link from the People page, after entering their own
-password; using it signs the person out everywhere. Nobody can issue a link for themselves. If the only administrator is locked out, run this on the host and send the link it
-prints:
-
-```sh
-docker compose -p nix --env-file ~/nix/nix.env -f <release>/deploy/compose.prod.yml \
-  -f <release>/deploy/compose.quickstart.yml run --rm --no-deps nix-migrate \
-  account reset-link --email you@example.org
-```
-
-Each person manages their own passwords, passkeys and authenticator app under Settings > Security,
-and can sign out of every device there. Scripts and tools use access tokens
-(`account service-token --name <name>` on the host creates one without a person's account).
+Installs made before 0.8 signed people in through Zitadel. Pick the section that matches how yours was made. Installs that sign in through an identity provider you run yourself are not affected.
 
 ### Moving an install off the bundled Zitadel
 
@@ -217,63 +265,6 @@ warns unless `NIX_REQUIRE_ZITADEL=1`.
 To go back, restore the previous env file and release the previous version again. Zitadel's data is
 untouched, so start it again if you stopped it.
 
-## Options
-
-| Flag | Meaning |
-| --- | --- |
-| `--version vX.Y.Z` | Install that release instead of the latest; the same flag upgrades a running install. A full commit SHA is also accepted |
-| `--dir <path>` | State directory (default `~/nix`) |
-| `--kubernetes` | Install into the current `kubectl` context (namespace `nix`) instead of Docker |
-| `--ingress-class <name>` | Kubernetes: IngressClass. Default is the first one on the cluster |
-| `--storage-class <name>` | Kubernetes: StorageClass. Default is the cluster default |
-| `--pod-cidr <cidr>` | Kubernetes: pod network. Default is the first node's pod CIDR |
-| `--tls-cert` / `--tls-key <file>` | Kubernetes: a PEM pair covering `<host>` and `*.<host>` |
-| `--cluster-issuer <name>` | Kubernetes: cert-manager issuer. No wildcard then, so published sites need DNS-01 |
-
-The header of [deploy/install.sh](../deploy/install.sh) is the source for these flags, including
-`--ingress-service` for a Kubernetes `.localhost` try-out.
-
-## Upgrade
-
-Run the same line again with `--version <newer release>`. The env file is kept, migrations run, and
-services restart on the new images. Back up `~/nix/nix.env` together with the Docker volumes
-(`nix-*`); the env file holds every secret and cannot be regenerated.
-
-## Signing in from the iOS app (installs that use an outside identity provider)
-
-The iOS app refuses any `http://` address, including one hop in the middle of the sign-in
-redirects; the sign-in page then fails with an App Transport Security error. Desktop browsers
-often upgrade that hop silently, so the web app can look fine while the phone cannot sign in.
-Check the chain from `/auth/login` with `curl -sI` and follow each `location` until it reaches
-the sign-in form: every hop must be `https://`.
-
-The bundled install is https end to end. The usual cause is an identity provider of your own
-behind a tunnel or proxy that reaches it over plain http. Zitadel's separate login UI
-(`/ui/v2/login`) builds its redirects from `X-Forwarded-Proto`, and Traefik replaces that header
-with `http` on a plain entrypoint unless it trusts the sender. Set the header on the login
-router, for example with Traefik Docker labels:
-
-```yaml
-traefik.http.middlewares.login-proto.headers.customrequestheaders.X-Forwarded-Proto: https
-traefik.http.routers.<login-router>.middlewares: login-proto
-```
-
-or list the tunnel or proxy addresses in the entrypoint's `forwardedHeaders.trustedIPs`.
-
-## Kubernetes
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/install.sh | bash -s -- --kubernetes https://nix.example.org
-```
-
-A Kubernetes install signs in locally and deploys no identity provider; the setup link is printed at
-the end and its code kept as `setup-code` in the `nix-auth` secret. Managed template sync there is off by
-default: it needs a Core access token (`account service-token --name <name> --scopes read,write`,
-run with the migrator image) stored as key `token` in a secret you name in `TEMPLATE_BOOT_TOKEN_SECRET`.
-`NIX_AUTH_MODE=oidc` is for a provider you run yourself and needs both `OIDC_ISSUER` and
-`OIDC_CLIENT_ID`; nothing is deployed for it. A cluster that still has the old bundled Zitadel
-running is refused until you move it (below).
-
 ### Moving a cluster install off Zitadel
 
 A cluster made by an earlier version has a `nix-zitadel` Deployment. This version does not deploy or
@@ -306,17 +297,6 @@ kubectl -n nix exec statefulset/postgres -c postgres -- psql -U postgres -d post
 The nightly backup dumps the `zitadel` database only while it exists. There is no way back to Zitadel
 with this version; to return, restore a backup and deploy the previous release.
 
-The cluster needs an ingress controller listening on the origin's port and a default StorageClass.
-The installer reads the IngressClass, StorageClass and pod CIDR from the cluster (`--ingress-class`,
-`--storage-class`, `--pod-cidr` override). Certificates: pass `--tls-cert`/`--tls-key` with a PEM
-pair covering `<host>` and `*.<host>`, or `--cluster-issuer <name>` for cert-manager (no wildcard
-then, so published sites need DNS-01), or let it make a self-signed pair for a try-out. State is
-`~/nix/kubernetes.env` plus the secrets in the namespace. The manifests are in
-[deploy/k8s](../deploy/k8s).
-
-Operating an install by hand, after the installer or instead of it, is covered in
-[deploy/README.md](../deploy/README.md).
-
 ## Images and tags
 
 Every commit on `main` is published as `ghcr.io/sianachi/nix/<image>:<sha>`. The images are `api`,
@@ -325,3 +305,25 @@ that commit's images `vX.Y.Z` and `latest`, which the installer uses by default.
 accepts a full commit SHA.
 
 Published packages are listed on the [repository packages page](https://github.com/sianachi/nixsites/packages).
+
+## Signing in from the iOS app (installs that use an outside identity provider)
+
+The iOS app refuses any `http://` address, including one hop in the middle of the sign-in
+redirects; the sign-in page then fails with an App Transport Security error. Desktop browsers
+often upgrade that hop silently, so the web app can look fine while the phone cannot sign in.
+Check the chain from `/auth/login` with `curl -sI` and follow each `location` until it reaches
+the sign-in form: every hop must be `https://`.
+
+The bundled install is https end to end. The usual cause is an identity provider of your own
+behind a tunnel or proxy that reaches it over plain http. Zitadel's separate login UI
+(`/ui/v2/login`) builds its redirects from `X-Forwarded-Proto`, and Traefik replaces that header
+with `http` on a plain entrypoint unless it trusts the sender. Set the header on the login
+router, for example with Traefik Docker labels:
+
+```yaml
+traefik.http.middlewares.login-proto.headers.customrequestheaders.X-Forwarded-Proto: https
+traefik.http.routers.<login-router>.middlewares: login-proto
+```
+
+or list the tunnel or proxy addresses in the entrypoint's `forwardedHeaders.trustedIPs`.
+
