@@ -81,6 +81,16 @@ describe('operation catalog', () => {
     expect(isHumanOnlyOperation(op('GET', `${item}/protection`))).toBe(true);
   });
 
+  it('keeps deleting a workspace with people while renaming stays open', () => {
+    const workspace = '/api/v1/workspaces/{workspaceId}';
+    expect(isHumanOnlyOperation({ method: 'DELETE', path: workspace } as OperationEntry)).toBe(
+      true,
+    );
+    expect(isHumanOnlyOperation({ method: 'PATCH', path: workspace } as OperationEntry)).toBe(
+      false,
+    );
+  });
+
   it('keeps the shared human-only examples in step with the list', () => {
     // Core mirrors HUMAN_ONLY (PetTurnPolicy.cs) and replays this same fixture, so an entry
     // without an example, or an example the list misses, fails here or in the Core tests.

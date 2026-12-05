@@ -38,7 +38,7 @@ export function operationById(id: string): OperationEntry | undefined {
  * tenant-wide powers, or stand in for a human approval. A person still does them in the web app
  * or with `nixctl api`. Mirrors Core's interactive-only routes plus the grants above them.
  */
-type HumanOnlyRule = readonly [RegExp, 'any' | 'write'];
+type HumanOnlyRule = readonly [RegExp, 'any' | 'write' | 'delete'];
 
 // Membership, invitations, sharing, final deletes and public links decide who may see or reach
 // a workspace: a pet never does them (reads stay open). A person's own token still may, under
@@ -47,6 +47,8 @@ const PET_HUMAN_ONLY: readonly HumanOnlyRule[] = [
   [/^\/api\/v1\/workspaces\/[^/]+\/(invitations|members|sharing)(\/|$)/, 'write'],
   [/^\/api\/v1\/workspaces\/[^/]+\/(leave|recover)$/, 'write'],
   [/^\/api\/v1\/items\/[^/]+\/purge$/, 'write'],
+  // Deleting a workspace for good; reading and renaming it stay open.
+  [/^\/api\/v1\/workspaces\/[^/]+$/, 'delete'],
   [/^\/api\/v1\/items\/[^/]+(\/views\/[^/]+)?\/public-link$/, 'write'],
 ];
 
@@ -99,7 +101,9 @@ export const HUMAN_ONLY: readonly HumanOnlyRule[] = [
 function matches(rules: readonly HumanOnlyRule[], entry: OperationEntry): boolean {
   return rules.some(
     ([pattern, applies]) =>
-      pattern.test(entry.path) && (applies === 'any' || entry.method !== 'GET'),
+      pattern.test(entry.path) &&
+      (applies === 'any' ||
+        (applies === 'delete' ? entry.method === 'DELETE' : entry.method !== 'GET')),
   );
 }
 
