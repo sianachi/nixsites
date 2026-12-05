@@ -87,6 +87,7 @@ public sealed class BulkItemVisibilityPlanEvidenceTests : IAsyncLifetime
             [
                 Uuids("workspace_ids", [M0SchemaSeed.Alpha.WorkspaceId]),
                 Uuids("item_ids", _itemIds[..200]),
+                Uuids("closed_lock_ids", [_itemIds[^1]]),
             ]);
         RecordAndAssert("Reference resolution", referencePlan);
 
@@ -168,6 +169,7 @@ public sealed class BulkItemVisibilityPlanEvidenceTests : IAsyncLifetime
             [
                 Uuid("principal_id", M0SchemaSeed.Alpha.PrincipalId),
                 Uuids("workspace_ids", [M0SchemaSeed.Alpha.WorkspaceId]),
+                Uuids("closed_lock_ids", [_itemIds[^1]]),
             ]);
 
         RecordAndAssert("Bookmark list", plan);
