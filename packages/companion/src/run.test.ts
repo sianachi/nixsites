@@ -257,7 +257,7 @@ describe('workspace-scoped companion tools', () => {
     );
     expect(JSON.parse(outcome.text)).toMatchObject({ properties: { status: 'Open' } });
   });
-  it('keeps the link outside a bounded note preview when the Markdown needs JSON escaping', async () => {
+  it('keeps the link and valid JSON when a cut note needs JSON escaping', async () => {
     const { ports, bodies, signal } = setup();
     bodies.read.mockResolvedValue({ markdown: '"'.repeat(14000), truncated: false });
     const { text } = await runWorkspaceTool(
@@ -267,11 +267,12 @@ describe('workspace-scoped companion tools', () => {
       signal,
     );
     expect(text.length).toBeLessThanOrEqual(16000);
-    expect(JSON.parse(text)).toMatchObject({
+    const cut = JSON.parse(text) as { markdown: string; omitted: { characters: number } };
+    expect(cut).toMatchObject({
       href: '/w/11111111-1111-4111-8111-111111111111?item=22222222-2222-4222-8222-222222222222',
       truncated: true,
     });
-    expect(text).toContain('"preview":"{\\"markdown\\"');
+    expect(cut.markdown.length + cut.omitted.characters).toBe(14000);
   });
   it('reads a file item through the files port and sends its picture beside the text', async () => {
     const { ports, query, bodies, signal } = setup();
@@ -816,7 +817,7 @@ describe('workspace-scoped companion tools', () => {
       );
       expect(found.readOnly).toBe(true);
       expect((JSON.parse(found.text) as { actions: unknown[] }).actions).toContainEqual(
-        expect.objectContaining({ id: 'KeepItem', method: 'PUT' }),
+        expect.objectContaining({ id: 'KeepItem', summary: expect.any(String) as string }),
       );
       const tokens = await runWorkspaceTool(
         ports,
@@ -826,6 +827,33 @@ describe('workspace-scoped companion tools', () => {
       );
       expect(tokens.text).not.toContain('AccessToken');
       expect(query).not.toHaveBeenCalled();
+    });
+
+    it('lists eight matches briefly and gives one id its full request shape', async () => {
+      const { ports, signal } = setup();
+      const found = await runWorkspaceTool(
+        ports,
+        workspace,
+        input('find_action', { query: 'automation rule item workspace' }),
+        signal,
+      );
+      const brief = JSON.parse(found.text) as { actions: Record<string, unknown>[]; hint: string };
+      expect(brief.actions).toHaveLength(8);
+      for (const action of brief.actions)
+        expect(Object.keys(action).filter((key) => key !== 'risk')).toEqual(['id', 'summary']);
+      expect(brief.hint).toContain('nix_find_action');
+      expect(found.text.length).toBeLessThan(4000);
+
+      const one = await runWorkspaceTool(
+        ports,
+        workspace,
+        input('find_action', { query: 'CreateAutomation' }),
+        signal,
+      );
+      const full = JSON.parse(one.text) as { actions: Record<string, unknown>[] };
+      expect(full.actions).toHaveLength(1);
+      expect(full.actions[0]).toMatchObject({ id: 'CreateAutomation', method: 'POST' });
+      expect(full.actions[0]).toHaveProperty('body');
     });
 
     it('runs an action after checking its item, and reports the item as touched', async () => {

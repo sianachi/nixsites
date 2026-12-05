@@ -50,6 +50,7 @@ import {
 } from './guards.js';
 import { readStructure } from './structure/read-structure.js';
 import { readView } from './structure/read-view.js';
+import { boundedResultText } from './bounded-result.js';
 import { boundedStructureRead } from './structure/read-output.js';
 import * as updateView from './structure/update-view.js';
 import { checkCustomProgram } from './custom-program.js';
@@ -1304,7 +1305,7 @@ export async function runWorkspaceTool(
   const text =
     args.operation === 'read_structure' || args.operation === 'read_view'
       ? boundedStructureRead(args.operation, result)
-      : JSON.stringify(
+      : boundedResultText(
           noteHref && typeof result === 'object' && result !== null
             ? { ...result, href: noteHref }
             : result,
@@ -1325,15 +1326,7 @@ export async function runWorkspaceTool(
     lockedContent,
     sourceItemIds: sourceItemIds.slice(0, 128),
     unboundedSourceProvenance: unboundedReadProvenance || actionRead || sourceItemIds.length > 128,
-    text:
-      text.length <= 16000
-        ? text
-        : JSON.stringify({
-            ...(noteHref === undefined ? {} : { href: noteHref }),
-            truncated: true,
-            // Quoting an already serialized receipt can double the preview's length.
-            preview: text.slice(0, noteHref === undefined ? 15000 : 7500),
-          }),
+    text,
     ...(image === undefined ? {} : { image }),
     readOnly,
     touchedParents: [

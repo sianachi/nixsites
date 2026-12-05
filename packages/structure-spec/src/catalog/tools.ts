@@ -632,8 +632,10 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   find_action: () => ({
     description:
-      'Find Nix actions that have no tool of their own (bookmarks, sharing, members, publishing, settings, trash, files, automations and more). Returns each match with its id, request shape and risk. Read-only. Run one with nix_run_action.',
-    properties: { query: stringProperty('What to do, in plain words.') },
+      'Find Nix actions that have no tool of their own (bookmarks, sharing, members, publishing, settings, trash, files, automations and more). Returns each match with its id, summary and risk; call it again with one id for that action’s request shape. Read-only. Run one with nix_run_action.',
+    properties: {
+      query: stringProperty('What to do, in plain words, or one action id for its request shape.'),
+    },
     required: ['query'],
   }),
   web_search: () => ({

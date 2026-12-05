@@ -348,6 +348,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- A companion tool result over 16,000 characters is no longer cut in the middle of its JSON. Whole records are dropped from the end, or one long text is shortened, and the result says what was left out and how to ask for it. `nix_find_action` lists each match by id, summary and risk, and gives the request shape when asked for one id.
 - Saving a new companion reuses the account's existing Claude or OpenRouter key. Changing providers clears the previous provider's model selection.
 - Claude requests honour the selected model's advertised output limit and thinking capabilities, so an automatic model with stricter limits can answer using a key shared with an existing companion. Companion model pickers can load together using the shared provider catalog.
 
