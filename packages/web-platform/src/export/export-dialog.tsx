@@ -10,8 +10,15 @@ import {
   type ArchiveScope,
   type ArchiveResult,
 } from './export-archive';
+import { ErrorPanel } from '@nix/web-foundation/components/states/status-panels';
 import { PageSetupFields } from './page-setup-fields';
-import { DEFAULT_PAGE_SETUP, pageSetupError, pageSetupRequest, type PageSetup } from './page-setup';
+import {
+  pageSetupError,
+  pageSetupRequest,
+  readExportChoices,
+  rememberExportChoices,
+  type PageSetup,
+} from './page-setup';
 import {
   formatFor,
   formatPreamble,
@@ -55,12 +62,14 @@ export interface ExportDialogProps {
 
 export function ExportDialog({ open, itemId, hasChildren, onClose }: ExportDialogProps): ReactNode {
   const client = useApiClient();
+  // The dialog opens the way the last export left it: someone who exports PDFs is not asked again.
+  const [remembered] = useState(readExportChoices);
   const [formatState, setFormatState] = useState<FormatState>({ phase: 'loading' });
-  const [format, setFormat] = useState<ExportFormat | null>(null);
+  const [format, setFormat] = useState<ExportFormat | null>(remembered.format);
   const [formatAttempt, setFormatAttempt] = useState(0);
   const [scope, setScope] = useState<ArchiveScope>(hasChildren ? 'subtree' : 'item');
-  const [includeComments, setIncludeComments] = useState(false);
-  const [setup, setSetup] = useState<PageSetup>(DEFAULT_PAGE_SETUP);
+  const [includeComments, setIncludeComments] = useState(remembered.includeComments);
+  const [setup, setSetup] = useState<PageSetup>(remembered.setup);
   const [progress, setProgress] = useState<Progress>({ phase: 'idle' });
   const active = useRef<ActiveExport | null>(null);
 
@@ -141,6 +150,7 @@ export function ExportDialog({ open, itemId, hasChildren, onClose }: ExportDialo
     };
     active.current = request;
     setProgress({ phase: 'queued' });
+    rememberExportChoices({ format: selectedFormat.format, includeComments, setup });
 
     const outcome = await requestArchive({
       client,
@@ -233,7 +243,7 @@ export function ExportDialog({ open, itemId, hasChildren, onClose }: ExportDialo
 
   const progressLabel =
     progress.phase === 'queued'
-      ? 'Waiting for an export worker…'
+      ? 'Waiting to start…'
       : progress.phase === 'running'
         ? 'Preparing the download…'
         : progress.phase === 'cancelling'
@@ -282,10 +292,7 @@ export function ExportDialog({ open, itemId, hasChildren, onClose }: ExportDialo
 
         {formatState.phase === 'empty' ? (
           <div role="status" className="flex flex-col items-start gap-2">
-            <Text tone="muted">
-              No export worker is currently advertising a format. Start the export worker, then try
-              again.
-            </Text>
+            <Text tone="muted">Export is not available right now. Try again in a moment.</Text>
             <Button variant="secondary" onClick={retryFormats}>
               Check again
             </Button>
@@ -380,10 +387,7 @@ export function ExportDialog({ open, itemId, hasChildren, onClose }: ExportDialo
 
         {progress.phase === 'completed' ? (
           <div role="status" className="flex flex-col gap-2">
-            <Text variant="note">
-              {progress.result.itemCount} items were exported. {progress.result.omittedCount} items
-              were omitted.
-            </Text>
+            <Text variant="note">{completedSummary(progress.result)}</Text>
             {[...progress.result.loss, ...progress.result.omissions].map((detail, index) => (
               <Text key={`${String(index)}:${detail}`} variant="note" tone="muted">
                 {detail}
@@ -392,11 +396,17 @@ export function ExportDialog({ open, itemId, hasChildren, onClose }: ExportDialo
           </div>
         ) : null}
         {progress.phase === 'failed' ? (
-          <div role="alert">
-            <Text tone="muted">{progress.error}</Text>
-          </div>
+          <ErrorPanel title="The export ran into a problem" detail={progress.error} />
         ) : null}
       </div>
     </Dialog>
   );
+}
+
+function completedSummary(result: ArchiveResult): string {
+  const count = (n: number): string => `${String(n)} ${n === 1 ? 'item' : 'items'}`;
+  const started = `The download has started with ${count(result.itemCount)}.`;
+  return result.omittedCount > 0
+    ? `${started} ${count(result.omittedCount)} ${result.omittedCount === 1 ? 'was' : 'were'} left out.`
+    : started;
 }

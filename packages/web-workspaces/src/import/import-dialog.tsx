@@ -108,6 +108,7 @@ export function ImportDialog({
   const client = useApiClient();
   const { workspaceId } = useWorkspace();
   const [phase, setPhase] = useState<Phase>({ name: 'pick', reading: false, error: null });
+  const [typesShown, setTypesShown] = useState(false);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const folderInput = useRef<HTMLInputElement | null>(null);
   const pickButton = useRef<HTMLButtonElement | null>(null);
@@ -429,8 +430,7 @@ export function ImportDialog({
                     void run(phase.plan, phase.losses);
                   }}
                 >
-                  Import {String(phase.plan.totalItems)}{' '}
-                  {phase.plan.totalItems === 1 ? 'item' : 'items'}
+                  Import {itemsCount(phase.plan.totalItems)}
                 </Button>
               </>
             ) : null}
@@ -451,7 +451,7 @@ export function ImportDialog({
                     void runDocument(phase);
                   }}
                 >
-                  Import {String(phase.operation.itemCount ?? phase.plan.items.length)} items
+                  Import {itemsCount(phase.operation.itemCount ?? phase.plan.items.length)}
                 </Button>
               </>
             ) : null}
@@ -513,15 +513,29 @@ export function ImportDialog({
                   Choose files
                 </Button>
                 <Text tone="muted" variant="note">
-                  Markdown, PDF, Word, OpenDocument and RTF documents, HTML pages, EPUB books, CSV
-                  and TSV tables, JSON, Jupyter notebooks, OPML outlines, UTF-8 text files, and Nix
-                  archives. Documents become editable notes and the original file stays attached.
-                  Old .doc, .pages and .wps files need saving as DOCX, ODT or RTF first.
+                  Markdown, PDF, Word and most other documents become notes you can edit. The
+                  original file stays attached.
                 </Text>
-                <Text tone="muted" variant="note">
-                  PDF import reads existing text. Scanned pages need text recognition (OCR) before
-                  import.
-                </Text>
+                {/* The full list is one press away: most people pick a file and never read it, and
+                    a file of the wrong kind is answered with the same list. */}
+                <Button
+                  variant="ghost"
+                  aria-expanded={typesShown}
+                  onClick={() => {
+                    setTypesShown(!typesShown);
+                  }}
+                >
+                  Supported files
+                </Button>
+                {typesShown ? (
+                  <Text tone="muted" variant="note">
+                    Markdown, PDF, Word, OpenDocument and RTF documents, HTML pages, EPUB books, CSV
+                    and TSV tables, JSON, Jupyter notebooks, OPML outlines, plain text files, and
+                    Nix archives. Old .doc, .pages and .wps files need saving as DOCX, ODT or RTF
+                    first. A PDF needs real text in it: scanned pages need text recognition (OCR)
+                    before import.
+                  </Text>
+                ) : null}
               </div>
               {FOLDER_PICK_SUPPORTED ? (
                 <div className="flex flex-col items-start gap-2">
@@ -567,7 +581,7 @@ export function ImportDialog({
         ) : null}
 
         {phase.name === 'document-working' ? (
-          <Text tone="muted">Publishing {String(phase.total)} imported items atomically…</Text>
+          <Text tone="muted">Importing {itemsCount(phase.total)}…</Text>
         ) : null}
 
         {phase.name === 'report' ? (
@@ -615,7 +629,7 @@ function liveText(phase: Phase): string {
     case 'working':
       return `Importing ${String(phase.total)} items.`;
     case 'document-working':
-      return `Publishing ${String(phase.total)} imported items.`;
+      return `Importing ${itemsCount(phase.total)}.`;
     case 'report':
       return reportHeadline(phase.report);
     case 'document-report':
@@ -755,8 +769,7 @@ function Report({
         detail={
           report.failed.length > 0
             ? `${withoutDot(distinctReasons(report.failed))}.`
-            : (report.stopReason ??
-              'The run made nothing and gave no reason - which is a bug worth reporting.')
+            : (report.stopReason ?? 'Nothing was created and no reason was given. Try again.')
         }
       />
     );
@@ -839,9 +852,8 @@ function DocumentPreview({
     <>
       <FocusOnMount>
         <Text variant="body">
-          {String(operation.itemCount ?? plan.items.length)} items will be published together under
-          &ldquo;{operation.title}&rdquo;. Nothing is visible until every note body and retained
-          file is ready.
+          {itemsCount(operation.itemCount ?? plan.items.length)} will be created under &ldquo;
+          {operation.title}&rdquo;. Nothing is created until you press Import.
         </Text>
       </FocusOnMount>
       {losses.map((loss) => (
@@ -852,7 +864,7 @@ function DocumentPreview({
       ))}
       <div>
         <Text variant="h5" as="h2">
-          Item mapping
+          What will be created
         </Text>
         <ul className="mt-2 space-y-2">
           {shown.map((item) => (
@@ -860,16 +872,16 @@ function DocumentPreview({
               <Text as="span" variant="body">
                 {item.title} becomes a {item.itemType}
                 {item.parentSourceId === null
-                  ? ' at the chosen destination'
-                  : ` under ${titles.get(item.parentSourceId) ?? item.parentSourceId}`}
-                {item.file === undefined ? '' : ` (${item.file.mediaType}, retained as a file)`}.
+                  ? ''
+                  : ` inside ${titles.get(item.parentSourceId) ?? 'the imported note'}`}
+                {item.file === undefined ? '' : ', kept as the original file'}.
               </Text>
             </li>
           ))}
         </ul>
         {remaining > 0 ? (
           <Text tone="muted" variant="note" className="mt-2">
-            {String(remaining)} more mapped items are included in the atomic import.
+            And {String(remaining)} more.
           </Text>
         ) : null}
       </div>
@@ -893,7 +905,7 @@ function DocumentReport({
     <>
       <FocusOnMount>
         <Text variant="body">
-          {String(count)} {count === 1 ? 'item was' : 'items were'} created atomically.
+          {String(count)} {count === 1 ? 'item was' : 'items were'} created.
         </Text>
       </FocusOnMount>
       {(operation.loss ?? plan.loss).map((loss) => (
@@ -921,6 +933,10 @@ function DocumentReport({
       </div>
     </>
   );
+}
+
+function itemsCount(count: number): string {
+  return `${String(count)} ${count === 1 ? 'item' : 'items'}`;
 }
 
 function pathOf(file: File): string {

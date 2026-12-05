@@ -219,17 +219,21 @@ describe('the import dialog', () => {
     expect(files).toHaveLength(0);
   });
 
-  it('says which document and Markdown sources it can import before anything is chosen', () => {
+  it('says which document and Markdown sources it can import before anything is chosen', async () => {
     open();
 
     expect(screen.getByText(/Obsidian vault/i)).toBeInTheDocument();
     expect(screen.getByText(/Markdown folder|folder selection/)).toBeInTheDocument();
+    expect(screen.getByText(/original file stays attached/)).toBeInTheDocument();
+    // The full list waits behind one control instead of filling the first screen.
+    expect(screen.queryByText(/OpenDocument/)).not.toBeInTheDocument();
+    const types = screen.getByRole('button', { name: 'Supported files' });
+    expect(types).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(types);
+    expect(types).toHaveAttribute('aria-expanded', 'true');
     expect(
       screen.getByText(/PDF, Word, OpenDocument and RTF documents, HTML pages, EPUB books/),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Nix archive/)).toBeInTheDocument();
-    expect(screen.getByText(/original file stays attached/)).toBeInTheDocument();
-    expect(screen.getByText(/Scanned pages need text recognition/)).toBeInTheDocument();
+    ).toHaveTextContent(/Nix archives.*scanned pages need text recognition/);
     expect(screen.getByRole('button', { name: 'Choose files' })).toBeInTheDocument();
   });
 
@@ -250,12 +254,17 @@ describe('the import dialog', () => {
     const { onImported } = open();
     await pick(new File(['%PDF'], 'report.pdf', { type: 'application/pdf' }));
 
-    expect(await screen.findByRole('heading', { name: 'Item mapping' })).toBeInTheDocument();
-    expect(screen.getByText(/report.pdf becomes a file/)).toHaveTextContent('retained as a file');
+    expect(
+      await screen.findByRole('heading', { name: 'What will be created' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/report.pdf becomes a file/)).toHaveTextContent(
+      'kept as the original file',
+    );
+    expect(screen.getByText(/Nothing is created until you press Import/)).toBeInTheDocument();
     expect(screen.getByText('Exact PDF layout is not preserved.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Import 2 items' }));
 
-    expect(await screen.findByText('2 items were created atomically.')).toBeInTheDocument();
+    expect(await screen.findByText('2 items were created.')).toBeInTheDocument();
     expect(onImported).toHaveBeenCalledWith('d5000000-0000-4000-8000-000000000001');
   });
 

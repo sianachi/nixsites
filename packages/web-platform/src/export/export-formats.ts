@@ -18,6 +18,6 @@ export function formatFor(
 
 export function formatPreamble(format: FormatDescriptor): string {
   return format.lossless
-    ? `${format.label} preserves the native workspace format.`
+    ? `${format.label} keeps everything and can be imported back into Nix.`
     : `${format.label} creates a downloadable document.`;
 }
