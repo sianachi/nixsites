@@ -106,7 +106,7 @@ internal sealed class PetRoutinePolicy(
                 && effect.Parameters.GetProperty("to").GetString() == rename.To,
             PetWebReadCapability.Id => AllowedDomain(routine, effect, proposals)
                 && (await workspaces.FindForResponseAsync(run.WorkspaceId, cancellationToken).ConfigureAwait(false))?.PetsReadWeb is "on",
-            _ => await AllowsWriteAsync(routine, run, effect, rowsUsed, cancellationToken).ConfigureAwait(false),
+            _ => await AllowsWriteAsync(routine, run, effect, rowsUsed, proposals, cancellationToken).ConfigureAwait(false),
         };
     }
 
@@ -125,10 +125,11 @@ internal sealed class PetRoutinePolicy(
 
     // [SEC] An automatic write is only ever one of three owner-chosen kinds, confined to the routine's scope item
     // and its children. A trash, move, delete, schema or sharing operation is not on the list, so it waits for approval.
-    private async Task<bool> AllowsWriteAsync(StartPetRunAction routine, PetRunRecord run, PetRunEffect effect, int rowsUsed, CancellationToken cancellationToken)
+    private async Task<bool> AllowsWriteAsync(
+        StartPetRunAction routine, PetRunRecord run, PetRunEffect effect, int rowsUsed, IReadOnlyList<PetRunProposal> proposals, CancellationToken cancellationToken)
     {
         if (run.ItemId is not { } scope || effect.Parameters.ValueKind != JsonValueKind.Object
-            || !effect.Parameters.TryGetProperty("inputs", out var inputs))
+            || !effect.Parameters.TryGetProperty("inputs", out var inputs) || StoresOutsideLink(routine, proposals, inputs))
         {
             return false;
         }
@@ -172,6 +173,23 @@ internal sealed class PetRoutinePolicy(
                 return false;
         }
     }
+
+    // [SEC] A browser fetches a stored image, and a reader may follow a stored link, so the address can carry what the run read
+    // to another host. Any name or text the write would store with such a link waits for approval, as the companion's automatic writes do.
+    private static bool StoresOutsideLink(StartPetRunAction routine, IReadOnlyList<PetRunProposal> proposals, JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString() is { } text && ExternalLinks.Found(text) && !SeenAddress(routine, proposals, text),
+        JsonValueKind.Object => value.EnumerateObject().Any(property => ExternalLinks.Found(property.Name) || StoresOutsideLink(routine, proposals, property.Value)),
+        JsonValueKind.Array => value.EnumerateArray().Any(element => StoresOutsideLink(routine, proposals, element)),
+        _ => false,
+    };
+
+    // A record keyed by its source link is what a web-reading routine writes. A value that is exactly one address, on a host the owner
+    // listed, with no query or fragment, and that the run was shown rather than built, opens no way out that its web reads lack.
+    private static bool SeenAddress(StartPetRunAction routine, IReadOnlyList<PetRunProposal> proposals, string text) =>
+        Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && text == uri.AbsoluteUri
+        && uri.IsDefaultPort && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0
+        && HostAllowed(routine, uri.IdnHost) && UrlSeen(routine, proposals, text);
 
     // A row that sets a type or turns the strict check off changes more than a keyed upsert, so it waits.
     private static bool Plain(JsonElement row) =>

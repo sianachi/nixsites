@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { canApplyWithoutAsking, hasExternalLink, mayApplyUnasked } from './auto-apply.js';
 import { READ_ONLY_OPERATIONS, workspaceToolSchema } from './tool-args.js';
@@ -64,6 +65,17 @@ describe('hasExternalLink', () => {
       false,
     );
     expect(hasExternalLink([])).toBe(false);
+  });
+});
+
+describe('the shared external-link examples', () => {
+  it('agree with the rule Core replays them against', () => {
+    const examples = JSON.parse(
+      readFileSync(new URL('./fixtures/external-links.json', import.meta.url), 'utf8'),
+    ) as { text: string; external: boolean }[];
+    expect(examples.length).toBeGreaterThan(0);
+    for (const { text, external } of examples)
+      expect(hasExternalLink([text]), JSON.stringify(text)).toBe(external);
   });
 });
 
