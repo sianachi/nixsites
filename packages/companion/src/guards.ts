@@ -6,10 +6,13 @@ import { WorkspaceToolRefusal } from './tool-args.js';
 /** A stable serialization of all configuration that can affect an approved structure change. */
 export type StructureFingerprint = string;
 
+/** Withholding covers the subtree. Only a read of one item by id says whether an item above it is
+ * withheld; a listing row carries its own setting, so list only under a parent `checkItem` passed. */
 export function isPetItemWithheld(item: {
   settings?: Pick<Item['settings'], 'withholdFromPets'>;
+  withheldFromPets?: boolean;
 }): boolean {
-  return item.settings?.withholdFromPets === true;
+  return item.settings?.withholdFromPets === true || item.withheldFromPets === true;
 }
 
 export function requirePetItem(item: Pick<Item, 'settings'>): void {

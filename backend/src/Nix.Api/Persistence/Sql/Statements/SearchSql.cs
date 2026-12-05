@@ -44,12 +44,6 @@ namespace Nix.Persistence.Sql.Statements;
 /// </remarks>
 public static class SearchSql
 {
-    // An explicit malformed setting withholds the item, matching ItemSettings.Read.
-    private const string PetSourceVisible = """
-        (jsonb_typeof(item.settings) = 'object' AND item.settings ? 'withholdFromPets'
-            AND (item.settings -> 'withholdFromPets') IS DISTINCT FROM 'false'::jsonb) IS NOT TRUE
-        """;
-
     /// <summary>
     /// Items whose title or document text matches, most relevant first.
     /// </summary>
@@ -107,6 +101,12 @@ public static class SearchSql
     /// <b>A pet sees a locked item as a title only.</b> The pet filter drops what sits under a lock
     /// but keeps the locked item itself, flagged <c>locked</c>, so the pet can say "locked" rather
     /// than "not there". It can only arrive through the title arm: the body arm still refuses it.
+    /// </para>
+    /// <para>
+    /// <b>A pet never sees an item withheld from pets, nor anything under one.</b>
+    /// <see cref="PetWithholdSql.WithheldAtOrAbove"/> sits with the other per-row probes, after the
+    /// ordered cut, so it walks the ancestors of the rows that reach <c>LIMIT</c> and of the
+    /// withheld rows skipped on the way, never of every match.
     /// </para>
     /// <para>
     /// The title arm alone reaches items with no document body at all, which is most of a freshly
@@ -205,7 +205,7 @@ public static class SearchSql
          AND item.template_id IS NULL
          AND item.lifecycle_state = 'active'
          AND (NOT @pet_sources_only OR (
-             {{PetSourceVisible}}
+             NOT {{PetWithholdSql.WithheldAtOrAbove("item.id")}}
              AND (cardinality(@lock_ids) = 0 OR NOT EXISTS (
                  SELECT 1
                  FROM item_closure AS lock_edge
@@ -229,7 +229,9 @@ public static class SearchSql
     /// <para>
     /// The subtree is <c>item_closure</c> from the root, root included. The filters are
     /// <see cref="MatchingItems"/>' body arm and its visibility check: readable workspace, active,
-    /// not a template, nothing at or under any lock, and no trashed or template ancestor.
+    /// not a template, nothing at or under any lock, and no trashed or template ancestor. For a
+    /// pet, nothing at or under an item withheld from pets: the ancestor half rides the visibility
+    /// walk already made per item, so it adds no second pass over the closure.
     /// </para>
     /// <para>
     /// The visibility checks run once per item with chunks, not once per chunk, and each arm ranks
@@ -239,7 +241,7 @@ public static class SearchSql
     /// index; add HNSW once a workspace holds more than about 100,000 chunks.
     /// </para>
     /// </remarks>
-    public const string Passages = $$"""
+    public static readonly string Passages = $$"""
         WITH visible AS MATERIALIZED (
             SELECT item.id AS item_id,
                    item.properties ->> 'title' AS title
@@ -256,7 +258,7 @@ public static class SearchSql
                    ))
               AND item.lifecycle_state = 'active'
               AND item.template_id IS NULL
-              AND (NOT @pet_sources_only OR {{PetSourceVisible}})
+              AND (NOT @pet_sources_only OR {{PetWithholdSql.Flagged("item")}} IS NOT TRUE)
               AND EXISTS (
                   SELECT 1 FROM item_chunk AS has_chunk
                   WHERE has_chunk.tenant_id = @tenant_id AND has_chunk.item_id = item.id
@@ -279,7 +281,8 @@ public static class SearchSql
                     AND visibility_edge.descendant_id = item.id
                     AND visibility_edge.depth > 0
                     AND (ancestor.template_id IS NOT NULL
-                         OR ancestor.lifecycle_state <> 'active')
+                         OR ancestor.lifecycle_state <> 'active'
+                         OR (@pet_sources_only AND {{PetWithholdSql.Flagged("ancestor")}}))
               )
         ),
         search_terms AS (

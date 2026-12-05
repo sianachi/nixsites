@@ -39,7 +39,7 @@ public sealed class FileTextReader(IFileStore files, IItemTree tree, AccessToken
     public async Task<(FileTextStatus Status, FileTextResponse? Text)> ReadAsync(ItemId itemId, CancellationToken cancellationToken)
     {
         var item = await tree.FindAsync(itemId, cancellationToken).ConfigureAwait(false);
-        if (item is null || access.IsPetTurn && ItemSettings.Read(item.Settings).WithholdFromPets)
+        if (item is null || access.IsPetTurn && await tree.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false))
         {
             return (FileTextStatus.NotFound, null);
         }

@@ -64,7 +64,8 @@ internal static class GetItemEndpoint
     internal static async Task<Results<Ok<ItemResponse>, ProblemHttpResult>> Handle(
         Guid itemId,
         HttpContext httpContext,
-        [FromServices] NixDispatcher dispatcher)
+        [FromServices] NixDispatcher dispatcher,
+        [FromServices] IItemTree tree)
     {
         var result = await dispatcher
             .QueryAsync<GetItem, Result<Item>>(new GetItem(ItemId.From(itemId)), httpContext.RequestAborted)
@@ -91,10 +92,14 @@ internal static class GetItemEndpoint
                 httpContext.RequestAborted)
             .ConfigureAwait(false);
 
-        return TypedResults.Ok(
-            ItemMapping.ToResponse(
-                item,
-                withChildren.Contains(item.Id),
-                rollups.TryGetValue(item.Id, out var computed) ? computed : new JsonObject()));
+        // Withholding covers the subtree, and a client that prepares model input from this row (the
+        // companion in the browser) has no other way to learn about the items above it.
+        var withheld = await tree.IsWithheldFromPetsAsync(item.Id, httpContext.RequestAborted).ConfigureAwait(false);
+
+        var response = ItemMapping.ToResponse(
+            item,
+            withChildren.Contains(item.Id),
+            rollups.TryGetValue(item.Id, out var computed) ? computed : new JsonObject());
+        return TypedResults.Ok(response with { WithheldFromPets = withheld });
     }
 }

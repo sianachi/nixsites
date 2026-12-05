@@ -102,4 +102,62 @@ public sealed class ItemPetProtectionHttpTests(NixPostgresFixture fixture)
         using var pickerHits = await SiteHttpHost.JsonAsync(pickerSearch);
         Assert.Empty(pickerHits.RootElement.GetProperty("results").EnumerateArray());
     }
+
+    [Fact]
+    public async Task Withholding_an_item_covers_the_items_under_it()
+    {
+        await fixture.ResetAsync();
+        await M0SchemaSeed.SeedBothTenantsAsync(fixture);
+        await using var host = SiteHttpHost.Create(fixture);
+        var owner = await host.InteractiveTokenAsync(TestTenants.AlphaContext);
+        var pet = host.PetTurnToken(TestTenants.AlphaContext);
+        var folder = $"/api/v1/items/{M0SchemaSeed.Alpha.ItemId:D}";
+        const string search = "/api/v1/search?q=petsubtreecanary";
+
+        using var created = await host.SendAsync(
+            HttpMethod.Post,
+            $"/api/v1/workspaces/{M0SchemaSeed.Alpha.WorkspaceId:D}/items",
+            owner,
+            new { type = "note", title = "petsubtreecanary", parentId = M0SchemaSeed.Alpha.ItemId });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var createdBody = await SiteHttpHost.JsonAsync(created);
+        var childId = createdBody.RootElement.GetProperty("id").GetGuid();
+        var child = $"/api/v1/items/{childId:D}";
+        var authz = $"/internal/authz/items/{childId:D}";
+
+        using var before = await host.SendAsync(HttpMethod.Get, child, pet);
+        using var beforeBody = await SiteHttpHost.JsonAsync(before);
+        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        Assert.False(beforeBody.RootElement.GetProperty("withheldFromPets").GetBoolean());
+
+        using var mark = await host.SendAsync(HttpMethod.Put, folder + "/pet-protection", owner, new { withholdFromPets = true });
+        Assert.Equal(HttpStatusCode.OK, mark.StatusCode);
+
+        using var marked = await host.SendAsync(HttpMethod.Get, child, pet);
+        using var markedCollab = await host.InternalBearerAsync(HttpMethod.Get, authz, pet);
+        Assert.Equal(HttpStatusCode.NotFound, marked.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, markedCollab.StatusCode);
+
+        using var petSearch = await host.SendAsync(HttpMethod.Get, search, pet);
+        using var petHits = await SiteHttpHost.JsonAsync(petSearch);
+        Assert.Empty(petHits.RootElement.GetProperty("results").EnumerateArray());
+
+        using var pickerSearch = await host.SendAsync(
+            HttpMethod.Get, search + $"&petWorkspaceId={M0SchemaSeed.Alpha.WorkspaceId:D}", owner);
+        using var pickerHits = await SiteHttpHost.JsonAsync(pickerSearch);
+        Assert.Empty(pickerHits.RootElement.GetProperty("results").EnumerateArray());
+
+        // A person still reads and finds it, and the row says pets may not use it though its own switch is off.
+        using var human = await host.SendAsync(HttpMethod.Get, child, owner);
+        using var humanBody = await SiteHttpHost.JsonAsync(human);
+        using var humanCollab = await host.InternalBearerAsync(HttpMethod.Get, authz, owner);
+        Assert.Equal(HttpStatusCode.OK, human.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, humanCollab.StatusCode);
+        Assert.True(humanBody.RootElement.GetProperty("withheldFromPets").GetBoolean());
+        Assert.False(humanBody.RootElement.GetProperty("settings").GetProperty("withholdFromPets").GetBoolean());
+
+        using var humanSearch = await host.SendAsync(HttpMethod.Get, search, owner);
+        using var humanHits = await SiteHttpHost.JsonAsync(humanSearch);
+        Assert.Equal(childId, Assert.Single(humanHits.RootElement.GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
+    }
 }

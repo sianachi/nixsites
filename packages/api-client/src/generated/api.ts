@@ -6140,6 +6140,8 @@ export interface components {
       /** Format: date-time */
       updatedAt: string;
       defaultViewKind?: null | string;
+      /** @default false */
+      withheldFromPets: boolean;
     };
     ItemSettings: {
       /** @default false */

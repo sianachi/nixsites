@@ -363,19 +363,10 @@ public sealed partial class ItemTree(
             """).SingleAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public async ValueTask<bool> AnyWithheldFromPetsInSubtreeAsync(ItemId itemId, CancellationToken cancellationToken) =>
-        await _dbContext.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (
-                SELECT 1
-                FROM item_closure AS edge
-                JOIN item ON item.tenant_id = edge.tenant_id
-                    AND item.id = CASE WHEN edge.ancestor_id = {itemId.Value} THEN edge.descendant_id ELSE edge.ancestor_id END
-                WHERE edge.tenant_id = {Tenant.Value}
-                    AND (edge.ancestor_id = {itemId.Value} OR edge.descendant_id = {itemId.Value})
-                    AND jsonb_typeof(item.settings) = 'object' AND item.settings ? 'withholdFromPets'
-                    AND (item.settings -> 'withholdFromPets') IS DISTINCT FROM 'false'::jsonb
-            ) AS "Value"
-            """).SingleAsync(cancellationToken).ConfigureAwait(false);
+    public async ValueTask<bool> IsWithheldFromPetsAsync(ItemId itemId, CancellationToken cancellationToken) =>
+        await _dbContext.Database
+            .SqlQueryRaw<bool>(PetWithholdSql.IsWithheld, Uuid("tenant_id", Tenant.Value), Uuid("item_id", itemId.Value))
+            .SingleAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
     public async ValueTask<long?> ReadPetRevisionAsync(

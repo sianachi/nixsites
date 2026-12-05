@@ -160,6 +160,13 @@ export const itemSchema = z.object({
   }),
 
   /**
+   * Whether pets may not use the item. A read of one item by id also counts a withheld item above
+   * it; a listing row reports only its own setting, so a caller checks the parent it listed from.
+   * Defaulted, so a server from before the field still parses.
+   */
+  withheldFromPets: z.boolean().default(false),
+
+  /**
    * The system feature managing the item (`calendar` for a linked calendar's container,
    * `calendar_event` for a mirrored event), or null. A managed item's deletion protection is the
    * system's, and is lifted by unlinking the calendar in settings, never by the protection toggle.

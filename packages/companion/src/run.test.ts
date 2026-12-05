@@ -407,6 +407,21 @@ describe('workspace-scoped companion tools', () => {
     ).rejects.toThrow('unavailable to pets');
     expect(bodies.read).not.toHaveBeenCalled();
   });
+  it('refuses a note under a withheld item though its own switch is off', async () => {
+    const { ports, query, bodies, signal } = setup();
+    query.mockResolvedValue({
+      id: itemId,
+      workspaceId: workspace,
+      title: 'Under a withheld folder',
+      type: 'note',
+      settings: { withholdFromPets: false },
+      withheldFromPets: true,
+    });
+    await expect(
+      runWorkspaceTool(ports, workspace, input('read_note', { itemId }), signal),
+    ).rejects.toThrow('unavailable to pets');
+    expect(bodies.read).not.toHaveBeenCalled();
+  });
   it('discards a note body marked as withheld during the read', async () => {
     const { ports, query, bodies, signal } = setup();
     const item = { id: itemId, workspaceId: workspace, type: 'note' };

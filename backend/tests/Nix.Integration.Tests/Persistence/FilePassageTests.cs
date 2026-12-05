@@ -202,6 +202,27 @@ public sealed class FilePassageTests : IAsyncLifetime
         Assert.Equal(FileTextStatus.NotFound, (await ReadTextAsync(TextFile, petTurn: true)).Status);
     }
 
+    [Fact]
+    public async Task A_file_under_an_item_withheld_from_pets_gives_a_pet_neither_text_nor_passages()
+    {
+        await IndexAsync();
+        var folder = RawSql.Literal(new Guid("f11e0000-1111-4111-8111-0000000000f0"));
+        const string title = "{\"title\": \"Private\"}";
+        const string settings = "{\"withholdFromPets\": true}";
+        await ExecuteAsync($"""
+            INSERT INTO item (id, tenant_id, workspace_id, type, parent_id, seq, properties, settings, lifecycle_state, purge_after, created_by, last_modified_by, created_at, last_modified_at)
+            VALUES ({folder}, {Tenant}, {Workspace}, 'note', NULL, 1, '{title}'::jsonb, '{settings}'::jsonb, 'active', NULL, {Principal}, {Principal}, now(), now());
+            INSERT INTO item_closure (descendant_id, ancestor_id, tenant_id, workspace_id, depth)
+            VALUES ({folder}, {folder}, {Tenant}, {Workspace}, 0), ({RawSql.Literal(TextFile)}, {folder}, {Tenant}, {Workspace}, 1);
+            UPDATE item SET parent_id = {folder} WHERE id = {RawSql.Literal(TextFile)};
+            """);
+
+        Assert.Equal(FileTextStatus.Ok, (await ReadTextAsync(TextFile)).Status);
+        Assert.Equal(FileTextStatus.NotFound, (await ReadTextAsync(TextFile, petTurn: true)).Status);
+        Assert.Equal(TextFile, Assert.Single(await FindAsync("gardening stipend")).ItemId.Value);
+        Assert.Empty(await FindAsync("gardening stipend", petTurn: true));
+    }
+
     private async Task<(FileTextStatus Status, FileTextResponse? Text)> ReadTextAsync(
         Guid itemId, Guid? tenantId = null, Guid? workspaceId = null, bool petTurn = false)
     {
@@ -241,12 +262,16 @@ public sealed class FilePassageTests : IAsyncLifetime
 
     private static string Principal => RawSql.Literal(M0SchemaSeed.Alpha.PrincipalId);
 
-    private async Task<IReadOnlyList<NotePassage>> FindAsync(string query)
+    private async Task<IReadOnlyList<NotePassage>> FindAsync(string query, bool petTurn = false)
     {
         var context = TestTenants.ContextFor(M0SchemaSeed.Alpha.TenantId, M0SchemaSeed.Alpha.WorkspaceId, Member);
         var work = await _fixture.Application.BeginUnitOfWorkAsync(context, Cancellation);
         await using (work.ConfigureAwait(false))
         {
+            if (petTurn)
+            {
+                work.Resolve<AccessTokenSessionContext>().SetPetTurn(mayWrite: false, mayAdminister: false);
+            }
             return (await work.Resolve<NixDispatcher>().QueryAsync<SearchPassages, Result<IReadOnlyList<NotePassage>>>(
                 new SearchPassages(null, query, GetPassagesHandler.MaximumLimit), Cancellation)).Value;
         }

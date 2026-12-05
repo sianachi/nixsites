@@ -72,7 +72,9 @@ export function useMessageContext({
       .then(([lock, value]) => {
         if (controller.signal.aborted) return;
         setCurrentItemTitle(value.title);
-        setCurrentItemOpen(!lock.locked && !value.settings.withholdFromPets);
+        setCurrentItemOpen(
+          !lock.locked && !value.settings.withholdFromPets && !value.withheldFromPets,
+        );
       })
       .catch(() => {
         /* Unknown or protected pages are never attached automatically. */
