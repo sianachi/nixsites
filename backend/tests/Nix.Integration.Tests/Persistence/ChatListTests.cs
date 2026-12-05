@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Nix.Abstractions;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
@@ -8,8 +10,6 @@ using Nix.Features.Locks;
 using Nix.Features.Messages;
 using Nix.Integration.Tests.Harness;
 using Nix.Messaging;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Nix.Integration.Tests.Persistence;

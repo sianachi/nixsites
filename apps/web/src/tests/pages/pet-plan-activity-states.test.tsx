@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import { PetActivityPage } from '../../pages/pet-activity-page';
 
@@ -19,14 +20,22 @@ vi.mock('../../panel/use-pet-plan-feed', () => ({
 
 it('keeps independent plan loading visible beside an empty successful legacy feed', () => {
   state.status = 'loading';
-  render(<PetActivityPage />);
+  render(
+    <MemoryRouter>
+      <PetActivityPage />
+    </MemoryRouter>,
+  );
   expect(screen.getByRole('status')).toHaveTextContent('Loading prepared plans…');
   expect(screen.queryByText('No pet jobs yet')).not.toBeInTheDocument();
 });
 
 it('offers a plan-specific retry when the independent plan feed fails', async () => {
   state.status = 'error';
-  render(<PetActivityPage />);
+  render(
+    <MemoryRouter>
+      <PetActivityPage />
+    </MemoryRouter>,
+  );
   expect(screen.getByText('Prepared plans could not be loaded')).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Retry plans' }));
   expect(state.retry).toHaveBeenCalledTimes(1);
