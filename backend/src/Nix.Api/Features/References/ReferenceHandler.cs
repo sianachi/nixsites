@@ -55,7 +55,7 @@ public sealed class ReferenceHandler(
             return Invalid<ItemReferenceResponse>("references.role_invalid", $"A role is at most {MaxRole} characters.");
         }
 
-        var holderLookup = await visible.FindAsync(command.HolderId, ItemAccess.Write, cancellationToken).ConfigureAwait(false);
+        var holderLookup = await visible.FindAsync(command.HolderId, ItemAccess.Write, cancellationToken, lockJudgedByCaller: true).ConfigureAwait(false);
         if (holderLookup.IsFailure)
         {
             return NotFound<ItemReferenceResponse>();
@@ -223,7 +223,8 @@ public sealed class ReferenceHandler(
 
     private async ValueTask<Item?> ReadableAsync(ItemId id, CancellationToken cancellationToken)
     {
-        var lookup = await visible.FindAsync(id, ItemAccess.Read, cancellationToken).ConfigureAwait(false);
+        // Both lists refuse a closed lock themselves, naming the item.
+        var lookup = await visible.FindAsync(id, ItemAccess.Read, cancellationToken, lockJudgedByCaller: true).ConfigureAwait(false);
         return lookup.IsSuccess ? lookup.Value : null;
     }
 

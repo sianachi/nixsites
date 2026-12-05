@@ -14,7 +14,8 @@ public sealed class VisibleItems(IItemTree tree, IPermissionResolver permissions
         ItemAccess access,
         CancellationToken cancellationToken,
         string? notFoundDetail = null,
-        string? lockedDetail = null)
+        string? lockedDetail = null,
+        bool lockJudgedByCaller = false)
     {
         var item = await tree.FindAsync(id, cancellationToken).ConfigureAwait(false);
         if (item is null || !await MayAsync(item.WorkspaceId, access, cancellationToken).ConfigureAwait(false))
@@ -29,9 +30,19 @@ public sealed class VisibleItems(IItemTree tree, IPermissionResolver permissions
             throw new InvalidOperationException($"The item tree returned item {id}, which is not an active ordinary item.");
         }
 
-        if (lockedDetail is not null && !await locks.MayReadBodyAsync(item.Id, cancellationToken).ConfigureAwait(false))
+        if (lockedDetail is not null)
         {
-            return Result.Failure<Item>(ItemErrors.Locked(lockedDetail));
+            if (!await locks.MayReadBodyAsync(item.Id, cancellationToken).ConfigureAwait(false))
+            {
+                return Result.Failure<Item>(ItemErrors.Locked(lockedDetail));
+            }
+        }
+        else if (!lockJudgedByCaller
+            && item.ParentId is { } parent
+            && await locks.HidesChildrenOfAsync(parent, cancellationToken).ConfigureAwait(false))
+        {
+            // A lock covers its subtree: only the locked item's own row is visible past it.
+            return Result.Failure<Item>(ItemErrors.NotFound(notFoundDetail ?? $"No item {id} is visible."));
         }
 
         return Result.Success(item);

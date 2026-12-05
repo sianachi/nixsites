@@ -19,6 +19,7 @@ public sealed class ItemLockStore(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock)
     : IItemLocks
 {
@@ -61,6 +62,13 @@ public sealed class ItemLockStore(
             ItemLockSql.MayReadBodyItemLocksOnly,
             [TenantParameter(), ItemParameter(itemId), CredentialParameter(), NowParameter()],
             cancellationToken).ConfigureAwait(false) ?? false;
+
+    /// <inheritdoc />
+    public async ValueTask<bool> HidesChildrenOfAsync(ItemId parentId, CancellationToken cancellationToken) =>
+        // Every request that arrives with a token is a browser session, an access token, a pet
+        // turn, a worker delegation or an external bearer; what is left is in-process work.
+        (_credential.CredentialId is not null || scope.IsTokenSession || scope.IsExternalBearer)
+        && !await MayReadBodyIgnoringWorkspaceLockAsync(parentId, cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
     public async ValueTask<bool> AnyInSubtreeAsync(ItemId itemId, CancellationToken cancellationToken) =>

@@ -56,6 +56,20 @@ public interface IItemLocks
         MayReadBodyAsync(itemId, cancellationToken);
 
     /// <summary>
+    /// Whether a lock the caller has not opened covers <paramref name="parentId"/>, so that the
+    /// items under it are not found for that caller.
+    /// </summary>
+    /// <remarks>
+    /// Never true for in-process work (a schedule, an automation, calendar sync): it holds no
+    /// credential, so it could never open a lock, and it acts for the system rather than a reader.
+    /// </remarks>
+    /// <param name="parentId">The parent of the item being looked up.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns><see langword="true"/> when the items under the parent are hidden.</returns>
+    public async ValueTask<bool> HidesChildrenOfAsync(ItemId parentId, CancellationToken cancellationToken) =>
+        !await MayReadBodyIgnoringWorkspaceLockAsync(parentId, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
     /// Whether the item, any of its descendants, or any of its ancestors is locked, whoever has
     /// them unlocked.
     /// </summary>

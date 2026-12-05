@@ -77,7 +77,8 @@ public sealed class MoveItemHandler(
         var context = _session.Current
             ?? throw new InvalidOperationException("No session context; the pipeline must establish one.");
 
-        var lookup = await visible.FindAsync(itemId, ItemAccess.Write, cancellationToken).ConfigureAwait(false);
+        // The move refuses a closed lock on either side below, naming the lock.
+        var lookup = await visible.FindAsync(itemId, ItemAccess.Write, cancellationToken, lockJudgedByCaller: true).ConfigureAwait(false);
         if (lookup.IsFailure)
         {
             return Result.Failure<Item>(lookup.Error);
