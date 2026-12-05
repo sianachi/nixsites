@@ -235,6 +235,17 @@ describe('new chat notes', () => {
     });
   });
 
+  it('warns about a source in another workspace and sends the acknowledgement', async () => {
+    const { user, calls, open } = setup({ sources: [STUB_WORKSPACE.id, other.id] });
+    await open();
+    expect(
+      screen.getByText(`People who can read this chat will see answers drawn from ${other.name}.`),
+    ).toBeVisible();
+    await confirm(user);
+    await user.click(screen.getByRole('button', { name: 'Create chat note' }));
+    expect(calls[0]?.body).toMatchObject({ acknowledgeSharedSources: true });
+  });
+
   it('lets the user choose another workspace and parent note', async () => {
     const { user, calls, open } = setup();
     await open();

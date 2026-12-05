@@ -180,7 +180,7 @@ public sealed class ConversationPersistenceTests(NixPostgresFixture fixture) : I
             var service = work.Resolve<ConversationService>();
             var current = await service.Read(id, Cancellation);
             var changed = await work.Resolve<NixDispatcher>().SendAsync<ChangeConversationSources, ConversationResponse>(new(id,
-                new([TestTenants.AlphaWorkspace, sourceId], current.Value.Revision)), Cancellation);
+                new([TestTenants.AlphaWorkspace, sourceId], current.Value.Revision, true)), Cancellation);
             Assert.True(changed.IsSuccess);
             await work.CommitAsync(Cancellation);
         }
@@ -201,6 +201,32 @@ public sealed class ConversationPersistenceTests(NixPostgresFixture fixture) : I
             var refused = await service.Begin(id, new(Guid.NewGuid(), "Must not reach model"), Cancellation);
             Assert.Equal("conversations.sources_unavailable", refused.Error.Code);
         }
+    }
+
+    [Fact]
+    public async Task A_source_in_another_workspace_needs_acknowledgement_and_the_acknowledgement_is_recorded()
+    {
+        var id = await Create();
+        Guid sourceId;
+        await using (var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation))
+        {
+            var dispatcher = work.Resolve<NixDispatcher>();
+            var made = await dispatcher.SendAsync<CreateWorkspace, Nix.Persistence.Workspaces.WorkspaceSnapshot>(new("Source workspace"), Cancellation);
+            sourceId = made.Value.Id.Value;
+            var revision = (await work.Resolve<ConversationService>().Read(id, Cancellation)).Value.Revision;
+            var refused = await dispatcher.SendAsync<ChangeConversationSources, ConversationResponse>(new(id, new([TestTenants.AlphaWorkspace, sourceId], revision)), Cancellation);
+            Assert.Equal("conversations.sources_need_acknowledgement", refused.Error.Code);
+            var accepted = await dispatcher.SendAsync<ChangeConversationSources, ConversationResponse>(new(id, new([TestTenants.AlphaWorkspace, sourceId], revision, true)), Cancellation);
+            Assert.True(accepted.IsSuccess, accepted.IsFailure ? accepted.Error.Message : "");
+            await work.CommitAsync(Cancellation);
+        }
+        await using var connection = new NpgsqlConnection(fixture.SuperuserConnectionString);
+        await connection.OpenAsync(Cancellation);
+        await using var command = new NpgsqlCommand("SELECT count(*) FROM audit_event WHERE action = 'conversation.sources_shared' AND subject_id = @id AND actor_id = @actor AND after::text LIKE '%' || @source || '%'", connection);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("actor", TestTenants.AlphaPrincipal);
+        command.Parameters.AddWithValue("source", sourceId.ToString());
+        Assert.Equal(1L, await command.ExecuteScalarAsync(Cancellation));
     }
 
     [Fact]

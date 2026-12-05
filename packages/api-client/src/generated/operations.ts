@@ -647,6 +647,7 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
       properties: {
         sourceWorkspaceIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
         expectedRevision: { type: ['integer', 'string'] },
+        acknowledgeSharedSources: { type: 'boolean' },
       },
     },
   },
@@ -765,6 +766,7 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
       properties: {
         sourceWorkspaceIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
         petId: { type: 'string', format: 'uuid' },
+        acknowledgeSharedSources: { type: 'boolean' },
       },
     },
   },
@@ -918,6 +920,7 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
           type: ['null', 'array'],
           items: { type: 'object', required: ['role', 'text'] },
         },
+        acknowledgeSharedSources: { type: 'boolean' },
       },
     },
   },
@@ -2316,6 +2319,7 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
           type: ['null', 'array'],
           items: { type: 'object', required: ['role', 'text'] },
         },
+        acknowledgeSharedSources: { type: 'boolean' },
       },
     },
   },

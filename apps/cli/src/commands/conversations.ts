@@ -62,9 +62,10 @@ export function executeConversationSources(
   itemId: string,
   sourceWorkspaceIds: string[],
   expectedRevision: number,
+  acknowledgeSharedSources?: boolean,
 ): Promise<Conversation> {
   return session.client.execute(
-    conversations.sources(itemId, sourceWorkspaceIds, expectedRevision),
+    conversations.sources(itemId, sourceWorkspaceIds, expectedRevision, acknowledgeSharedSources),
   );
 }
 
@@ -175,15 +176,25 @@ export function registerConversationCommands(program: Command, act: Act): void {
     )
     .requiredOption('--workspaces <ids>', 'comma-separated source workspace UUIDs')
     .requiredOption('--pet <id>', 'pet UUID')
-    .action(async (id: string, options: { workspaces: string; pet: string }, command: Command) =>
-      show(command, (session) =>
-        executeConfigureConversation(session, parseUuid(id, 'itemId'), {
-          sourceWorkspaceIds: options.workspaces
-            .split(',')
-            .map((value) => parseUuid(value.trim(), '--workspaces')),
-          petId: parseUuid(options.pet, '--pet'),
-        }),
-      ),
+    .option(
+      '--acknowledge-shared-sources',
+      'confirm that readers of the chat see answers drawn from sources in other workspaces',
+    )
+    .action(
+      async (
+        id: string,
+        options: { workspaces: string; pet: string; acknowledgeSharedSources?: boolean },
+        command: Command,
+      ) =>
+        show(command, (session) =>
+          executeConfigureConversation(session, parseUuid(id, 'itemId'), {
+            sourceWorkspaceIds: options.workspaces
+              .split(',')
+              .map((value) => parseUuid(value.trim(), '--workspaces')),
+            petId: parseUuid(options.pet, '--pet'),
+            ...(options.acknowledgeSharedSources ? { acknowledgeSharedSources: true } : {}),
+          }),
+        ),
     );
   chat
     .command('sources <itemId>')
@@ -196,14 +207,23 @@ export function registerConversationCommands(program: Command, act: Act): void {
       'expected conversation revision',
       parseConversationInteger,
     )
+    .option(
+      '--acknowledge-shared-sources',
+      'confirm that readers of the chat see answers drawn from sources in other workspaces',
+    )
     .action(
-      async (id: string, options: { workspaces: string; revision: number }, command: Command) =>
+      async (
+        id: string,
+        options: { workspaces: string; revision: number; acknowledgeSharedSources?: boolean },
+        command: Command,
+      ) =>
         show(command, (session) =>
           executeConversationSources(
             session,
             parseUuid(id, 'itemId'),
             options.workspaces.split(',').map((value) => parseUuid(value.trim(), '--workspaces')),
             options.revision,
+            options.acknowledgeSharedSources,
           ),
         ),
     );

@@ -6,11 +6,11 @@ namespace Nix.Features.Conversations;
 
 public sealed record ConversationImportMessage(string Role, string Text);
 public sealed record CreateConversationRequest(string Title, Guid? ParentId, IReadOnlyList<Guid> SourceWorkspaceIds,
-    Guid PetId, Guid? GroupId = null, IReadOnlyList<ConversationImportMessage>? Messages = null);
-public sealed record ConfigureConversationRequest(IReadOnlyList<Guid> SourceWorkspaceIds, Guid PetId);
+    Guid PetId, Guid? GroupId = null, IReadOnlyList<ConversationImportMessage>? Messages = null, bool AcknowledgeSharedSources = false);
+public sealed record ConfigureConversationRequest(IReadOnlyList<Guid> SourceWorkspaceIds, Guid PetId, bool AcknowledgeSharedSources = false);
 public sealed record ConfigureConversation(Guid ItemId, ConfigureConversationRequest Request) : ICommand<ConversationResponse>;
 public sealed record SendConversationRequest(Guid RequestId, string Text, string? Model = null, Guid? PetId = null);
-public sealed record ConversationSourcesRequest(IReadOnlyList<Guid> SourceWorkspaceIds, long ExpectedRevision);
+public sealed record ConversationSourcesRequest(IReadOnlyList<Guid> SourceWorkspaceIds, long ExpectedRevision, bool AcknowledgeSharedSources = false);
 public sealed record ConversationTurnResponse(Guid Id, Guid RequestId, string Status, string? Error, string Text = "");
 public sealed record ConversationResponse(Guid ItemId, Guid WorkspaceId, string Title, IReadOnlyList<Guid> SourceWorkspaceIds,
     Guid PetId, long Revision, bool CanSend, ConversationTurnResponse? Turn, bool CanEdit = false);

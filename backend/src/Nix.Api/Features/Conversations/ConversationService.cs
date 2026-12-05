@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Nix.Abstractions;
+using Nix.Domain.Audit;
 using Nix.Domain.Identity;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
@@ -18,7 +19,7 @@ namespace Nix.Features.Conversations;
 
 /// <summary>Durable conversation state is ordinary item data; private provider sessions are replaceable.</summary>
 public sealed class ConversationService(IItemTree tree, IVisibleItems visible, IPermissionResolver permissions,
-    INixSessionContextAccessor session, IStructuralLock gate, TimeProvider clock, NixDispatcher dispatcher, ISchemaResolver schemas, IIdentityDirectory identities, IItemLocks locks)
+    INixSessionContextAccessor session, IStructuralLock gate, TimeProvider clock, NixDispatcher dispatcher, ISchemaResolver schemas, IIdentityDirectory identities, IItemLocks locks, IAccessGrantStore audit)
 {
     internal const string ConfigurationKey = "$chat_config";
     private static NixError Missing => new("conversations.not_found", "The conversation is unavailable.");
@@ -89,6 +90,31 @@ public sealed class ConversationService(IItemTree tree, IVisibleItems visible, I
         return true;
     }
 
+    // shortcut: compares workspaces, not member lists, so a source whose readers are all in the chat's workspace still asks; upgrade when a members-subset check exists.
+    private static Guid[] NewForeignSources(Guid workspaceId, IReadOnlyList<Guid> sources, IReadOnlyList<Guid>? existing) =>
+        [.. sources.Where(id => id != workspaceId && existing?.Contains(id) != true)];
+
+    private static NixError NeedsAcknowledgement => new("conversations.sources_need_acknowledgement",
+        "Answers will be drawn from another workspace and shown to everyone who can read this chat. Confirm to continue.");
+
+    private async Task RecordSharedSources(Guid workspaceId, ItemId item, Guid[] foreign, CancellationToken cancellationToken)
+    {
+        var context = session.Current!.Value;
+        audit.AddAudit(new AuditEvent
+        {
+            Id = AuditEventId.Create(),
+            TenantId = context.TenantId,
+            WorkspaceId = new WorkspaceId(workspaceId),
+            ActorId = context.PrincipalId,
+            Action = "conversation.sources_shared",
+            SubjectId = item.Value,
+            SubjectType = "item",
+            After = JsonSerializer.Serialize(new { sourceWorkspaceIds = foreign }),
+            OccurredAt = clock.GetUtcNow(),
+        });
+        await audit.SaveAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     internal async Task<ConversationResponse> Response(Item item, ConversationConfiguration config, CancellationToken cancellationToken)
     {
         var mayEdit = await permissions.CanWriteWorkspaceAsync(item.WorkspaceId, cancellationToken).ConfigureAwait(false);
@@ -113,6 +139,12 @@ public sealed class ConversationService(IItemTree tree, IVisibleItems visible, I
             || !await SourcesAvailable(request.SourceWorkspaceIds, cancellationToken).ConfigureAwait(false))
         {
             return Result.Failure<ConversationResponse>(Invalid("Choose accessible source workspaces, a pet, and a title."));
+        }
+
+        var foreign = NewForeignSources(workspaceId, request.SourceWorkspaceIds, null);
+        if (foreign.Length > 0 && !request.AcknowledgeSharedSources)
+        {
+            return Result.Failure<ConversationResponse>(NeedsAcknowledgement);
         }
 
         var settings = await dispatcher.QueryAsync<GetPetSettings, PetSettingsResponse>(new(), cancellationToken).ConfigureAwait(false);
@@ -141,6 +173,10 @@ public sealed class ConversationService(IItemTree tree, IVisibleItems visible, I
 
         var config = new ConversationConfiguration(request.SourceWorkspaceIds.ToArray(), request.PetId, 1);
         await Save(made.Value, config, cancellationToken).ConfigureAwait(false);
+        if (foreign.Length > 0)
+        {
+            await RecordSharedSources(workspaceId, made.Value.Id, foreign, cancellationToken).ConfigureAwait(false);
+        }
         foreach (var message in request.Messages ?? [])
         {
             await Append(made.Value, message.Role, message.Text, cancellationToken).ConfigureAwait(false);
@@ -198,8 +234,17 @@ public sealed class ConversationService(IItemTree tree, IVisibleItems visible, I
         {
             return Result.Failure<ConversationResponse>(Invalid("Choose one of your saved pets."));
         }
+        var foreign = NewForeignSources(item.WorkspaceId.Value, request.SourceWorkspaceIds, null);
+        if (foreign.Length > 0 && !request.AcknowledgeSharedSources)
+        {
+            return Result.Failure<ConversationResponse>(NeedsAcknowledgement);
+        }
         var config = new ConversationConfiguration(request.SourceWorkspaceIds.ToArray(), request.PetId, 1);
         await Save(item, config, cancellationToken).ConfigureAwait(false);
+        if (foreign.Length > 0)
+        {
+            await RecordSharedSources(item.WorkspaceId.Value, item.Id, foreign, cancellationToken).ConfigureAwait(false);
+        }
         return Result.Success(await Response(item, config, cancellationToken).ConfigureAwait(false));
     }
 
@@ -460,7 +505,17 @@ public sealed class ConversationService(IItemTree tree, IVisibleItems visible, I
             return Result.Failure<ConversationResponse>(Invalid("Choose accessible source workspaces."));
         }
 
+        var foreign = NewForeignSources(found.Value.WorkspaceId.Value, request.SourceWorkspaceIds, config.SourceWorkspaceIds);
+        if (foreign.Length > 0 && !request.AcknowledgeSharedSources)
+        {
+            return Result.Failure<ConversationResponse>(NeedsAcknowledgement);
+        }
+
         config = config with { SourceWorkspaceIds = request.SourceWorkspaceIds.ToArray(), Revision = config.Revision + 1 };
+        if (foreign.Length > 0)
+        {
+            await RecordSharedSources(found.Value.WorkspaceId.Value, found.Value.Id, foreign, cancellationToken).ConfigureAwait(false);
+        }
         await Append(found.Value, "system", "Source workspaces changed for future messages: " + string.Join(", ", config.SourceWorkspaceIds), cancellationToken).ConfigureAwait(false);
         await Save(found.Value, config, cancellationToken).ConfigureAwait(false);
         return Result.Success(await Response(found.Value, config, cancellationToken).ConfigureAwait(false));

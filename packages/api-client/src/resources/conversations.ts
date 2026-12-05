@@ -103,19 +103,24 @@ export const sources = (
   itemId: string,
   sourceWorkspaceIds: readonly string[],
   expectedRevision: number,
+  acknowledgeSharedSources?: boolean,
 ): CommandEndpoint<Conversation> =>
   defineCommand({
     operation: 'conversations.sources',
     method: 'PUT',
     path: `${path(itemId)}/sources`,
-    body: { sourceWorkspaceIds, expectedRevision },
+    body: { sourceWorkspaceIds, expectedRevision, acknowledgeSharedSources },
     schema: conversationSchema,
     invalidates: [key(itemId)],
   });
 
 export const configure = (
   itemId: string,
-  input: { readonly sourceWorkspaceIds: readonly string[]; readonly petId: string },
+  input: {
+    readonly sourceWorkspaceIds: readonly string[];
+    readonly petId: string;
+    readonly acknowledgeSharedSources?: boolean;
+  },
 ): CommandEndpoint<Conversation> =>
   defineCommand({
     operation: 'conversations.configure',
