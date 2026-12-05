@@ -1,7 +1,12 @@
-import { Checkbox, Field, Input, Select, Text } from '@nix/ui';
-import type { ReactNode } from 'react';
+import { Button, Checkbox, Field, Input, Select, Text } from '@nix/ui';
+import { useState, type ReactNode } from 'react';
 
-import { BOOK_PAGE_SIZES, STANDARD_PAGE_SIZES, type PageSetup } from './page-setup';
+import {
+  BOOK_PAGE_SIZES,
+  STANDARD_PAGE_SIZES,
+  pageSetupSummary,
+  type PageSetup,
+} from './page-setup';
 
 export interface PageSetupFieldsProps {
   readonly setup: PageSetup;
@@ -10,7 +15,10 @@ export interface PageSetupFieldsProps {
   readonly onChange: (setup: PageSetup) => void;
 }
 
-/** The Page setup group of the export dialog, for PDF and Word. */
+/**
+ * The Page setup group of the export dialog, for PDF and Word. Closed until asked for: most exports
+ * keep the setup they had, so the closed control says what that is.
+ */
 export function PageSetupFields({
   setup,
   format,
@@ -21,9 +29,46 @@ export function PageSetupFields({
     onChange({ ...setup, ...change });
   };
   const pdf = format === 'pdf';
+  const [opened, setOpened] = useState(false);
+  // A setup that blocks the export is never hidden behind the closed control.
+  const shown = opened || error !== null;
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3">
-      <legend className="mb-2 text-sm font-medium">Page setup</legend>
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="secondary"
+          aria-expanded={shown}
+          onClick={() => {
+            setOpened(!shown);
+          }}
+        >
+          Page setup
+        </Button>
+        <Text as="span" variant="note" tone="muted">
+          {pageSetupSummary(setup)}
+        </Text>
+      </div>
+      {shown ? <SetupControls setup={setup} pdf={pdf} set={set} /> : null}
+      {error === null ? null : (
+        <Text as="p" variant="note" tone="muted" role="alert">
+          {error}
+        </Text>
+      )}
+    </div>
+  );
+}
+
+function SetupControls({
+  setup,
+  pdf,
+  set,
+}: {
+  readonly setup: PageSetup;
+  readonly pdf: boolean;
+  readonly set: (change: Partial<PageSetup>) => void;
+}): ReactNode {
+  return (
+    <fieldset aria-label="Page setup" className="flex min-w-0 flex-col gap-3">
       <div className="grid grid-cols-2 gap-3">
         <Field label="Page size">
           {(control) => (
@@ -206,11 +251,6 @@ export function PageSetupFields({
           />
         </>
       ) : null}
-      {error === null ? null : (
-        <Text as="p" variant="note" tone="muted" role="alert">
-          {error}
-        </Text>
-      )}
     </fieldset>
   );
 }

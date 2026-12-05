@@ -99,7 +99,13 @@ function open(props: Partial<Parameters<typeof ExportDialog>[0]> = {}) {
   return { onClose, ...rendered };
 }
 
+async function choosePdfAndOpenPageSetup(format = 'pdf') {
+  await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Format' }), format);
+  await userEvent.click(screen.getByRole('button', { name: 'Page setup' }));
+}
+
 beforeEach(() => {
+  localStorage.clear();
   client = fakeClient();
   vi.spyOn(archiveRequests, 'saveArchive').mockImplementation(() => undefined);
 });
@@ -155,9 +161,7 @@ describe('export format discovery', () => {
     client = fakeClient([]);
     open();
 
-    expect(
-      await screen.findByText(/No export worker is currently advertising a format/),
-    ).toBeVisible();
+    expect(await screen.findByText(/Export is not available right now/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
   });
 
@@ -190,6 +194,7 @@ describe('the durable export job', () => {
     const format = await screen.findByRole('combobox', { name: 'Format' });
     expect(screen.queryByRole('combobox', { name: 'Page size' })).not.toBeInTheDocument();
     await userEvent.selectOptions(format, 'pdf');
+    await userEvent.click(screen.getByRole('button', { name: 'Page setup' }));
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Page size' }), 'letter');
     await userEvent.click(screen.getByRole('button', { name: /^export/i }));
 
@@ -204,7 +209,7 @@ describe('the durable export job', () => {
       .mockResolvedValue({ ok: false, error: 'stop', cancelled: false });
     open();
 
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Format' }), 'pdf');
+    await choosePdfAndOpenPageSetup();
     expect(screen.getByRole('group', { name: 'Standard' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Book' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Width (mm)')).not.toBeInTheDocument();
@@ -236,7 +241,7 @@ describe('the durable export job', () => {
   it('refuses a setup Core would refuse and says why', async () => {
     open();
 
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Format' }), 'pdf');
+    await choosePdfAndOpenPageSetup();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Page size' }), 'custom');
     await userEvent.clear(screen.getByLabelText('Width (mm)'));
     await userEvent.type(screen.getByLabelText('Width (mm)'), '20');
@@ -252,10 +257,47 @@ describe('the durable export job', () => {
     ]);
     open();
 
-    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Format' }), 'docx');
+    await choosePdfAndOpenPageSetup('docx');
     expect(screen.getByRole('combobox', { name: 'Page size' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Table of contents' })).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Page numbers' })).toBeInTheDocument();
+  });
+
+  it('keeps the page setup closed until asked for and says what it is', async () => {
+    open();
+
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Format' }), 'pdf');
+    const toggle = screen.getByRole('button', { name: 'Page setup' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('combobox', { name: 'Page size' })).not.toBeInTheDocument();
+    expect(screen.getByText('A4, portrait, normal margins, sans 11 pt')).toBeVisible();
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Orientation' }),
+      'landscape',
+    );
+    await userEvent.click(toggle);
+    expect(screen.getByText('A4, landscape, normal margins, sans 11 pt')).toBeVisible();
+  });
+
+  it('opens the way the last export left it', async () => {
+    vi.spyOn(archiveRequests, 'requestArchive').mockResolvedValue({ ok: true, value: result() });
+    const first = open();
+    await choosePdfAndOpenPageSetup();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Page size' }), 'letter');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Include comments' }));
+    await userEvent.click(screen.getByRole('button', { name: /^export/i }));
+    await waitFor(() => {
+      expect(first.onClose).toHaveBeenCalledOnce();
+    });
+    first.unmount();
+
+    open();
+    expect(await screen.findByRole('combobox', { name: 'Format' })).toHaveValue('pdf');
+    expect(screen.getByRole('checkbox', { name: 'Include comments' })).toBeChecked();
+    expect(screen.getByText('Letter, portrait, normal margins, sans 11 pt')).toBeVisible();
   });
 
   it('offers the scope choice only when the item has children', async () => {
@@ -329,8 +371,9 @@ describe('the durable export job', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Export' }));
 
     const notice = await screen.findByRole('status');
-    expect(notice).toHaveTextContent('42 items were exported');
-    expect(notice).toHaveTextContent('2 items were omitted');
+    expect(notice).toHaveTextContent(
+      'The download has started with 42 items. 2 items were left out.',
+    );
     expect(notice).toHaveTextContent('A board became a static list');
     expect(archiveRequests.saveArchive).toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();

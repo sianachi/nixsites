@@ -1,4 +1,6 @@
 import type { ExportPageSetup } from '@nix/api-client';
+import { browserStorage, readStoredJson } from '@nix/web-foundation/lib/browser-storage';
+import { z } from 'zod';
 
 /** What the export dialog's Page setup group edits; numbers stay text until they are sent. */
 export interface PageSetup {
@@ -96,4 +98,60 @@ export function pageSetupRequest(setup: PageSetup, format: string): ExportPageSe
     if (setup.tableOfContents) request.tableOfContents = true;
   }
   return request;
+}
+
+/** The setup in a few words, shown beside the closed Page setup control. */
+export function pageSetupSummary(setup: PageSetup): string {
+  const size =
+    setup.pageSize === 'custom'
+      ? `${setup.widthMm} × ${setup.heightMm} mm`
+      : `${[...STANDARD_PAGE_SIZES, ...BOOK_PAGE_SIZES].find(([value]) => value === setup.pageSize)?.[1] ?? setup.pageSize}, ${setup.orientation}`;
+  const margins =
+    setup.margins === 'custom' ? `${setup.marginMm} mm margins` : `${setup.margins} margins`;
+  return `${size}, ${margins}, ${setup.font} ${setup.fontSizePt} pt`;
+}
+
+/** What the last export on this browser used, so the dialog opens the way it was left. */
+export interface ExportChoices {
+  readonly format: string | null;
+  readonly includeComments: boolean;
+  readonly setup: PageSetup;
+}
+
+const CHOICES_KEY = 'nix.export.choices';
+
+const choicesSchema = z.object({
+  format: z.string().nullable(),
+  includeComments: z.boolean(),
+  setup: z.object({
+    pageSize: z.string(),
+    widthMm: z.string(),
+    heightMm: z.string(),
+    orientation: z.enum(['portrait', 'landscape']),
+    margins: z.enum(['narrow', 'normal', 'wide', 'custom']),
+    marginMm: z.string(),
+    mirrorMargins: z.boolean(),
+    font: z.enum(['sans', 'serif', 'mono']),
+    fontSizePt: z.string(),
+    includeTitle: z.boolean(),
+    includeProperties: z.boolean(),
+    pageNumbers: z.boolean(),
+    tableOfContents: z.boolean(),
+  }),
+});
+
+export function readExportChoices(): ExportChoices {
+  return readStoredJson(browserStorage(), CHOICES_KEY, choicesSchema, {
+    format: null,
+    includeComments: false,
+    setup: DEFAULT_PAGE_SETUP,
+  });
+}
+
+export function rememberExportChoices(choices: ExportChoices): void {
+  try {
+    browserStorage()?.setItem(CHOICES_KEY, JSON.stringify(choices));
+  } catch {
+    // A full or blocked store only costs the convenience.
+  }
 }

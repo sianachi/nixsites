@@ -45,6 +45,8 @@ describe('advertised export formats', () => {
   });
 
   it('describes the native format without internal implementation details', () => {
-    expect(formatPreamble(archive)).toBe('Archive preserves the native workspace format.');
+    expect(formatPreamble(archive)).toBe(
+      'Archive keeps everything and can be imported back into Nix.',
+    );
   });
 });
