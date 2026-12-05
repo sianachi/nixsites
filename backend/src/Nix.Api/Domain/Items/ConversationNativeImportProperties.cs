@@ -6,7 +6,7 @@ namespace Nix.Domain.Items;
 /// <summary>Restores only portable chat settings after the native import reserved-key filter.</summary>
 public static class ConversationNativeImportProperties
 {
-    public static string? Restore(string? originalProperties, string? filteredProperties)
+    public static string? Restore(string? originalProperties, string? filteredProperties, Guid workspaceId)
     {
         if (originalProperties is null || filteredProperties is null)
         {
@@ -35,10 +35,16 @@ public static class ConversationNativeImportProperties
             {
                 ["petId"] = petId,
                 ["revision"] = revision,
-                ["sourceWorkspaceIds"] = sources.DeepClone(),
+                ["sourceWorkspaceIds"] = new JsonArray(ids.Where(id => id == workspaceId).Select(id => (JsonNode)JsonValue.Create(id)).ToArray()),
                 ["turn"] = null,
                 ["completedRequestIds"] = new JsonArray()
             };
+            if (portable["sourceWorkspaceIds"] is JsonArray { Count: 0 })
+            {
+                // Only other workspaces were named: the chat comes in unconfigured.
+                return filteredProperties;
+            }
+
             var filtered = JsonNode.Parse(filteredProperties)!.AsObject();
             filtered["$chat_config"] = portable.ToJsonString();
             return filtered.ToJsonString();

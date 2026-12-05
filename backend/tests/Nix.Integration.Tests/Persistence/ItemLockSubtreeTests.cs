@@ -118,6 +118,33 @@ public sealed class ItemLockSubtreeTests(NixPostgresFixture fixture) : IAsyncLif
     }
 
     [Fact]
+    public async Task Reading_inside_nested_closed_locks_names_the_outermost_one()
+    {
+        var middle = await CreateAsync("Middle", Folder);
+        var inner = await CreateAsync("Inner", middle);
+        var leaf = await CreateAsync("Leaf", inner);
+        await LockAsync(Locker, Folder, "outer-pass");
+        await LockAsync(Locker, middle, "middle-pass");
+        await LockAsync(Locker, inner, "inner-pass");
+
+        // The nearest lock's id sits behind the outer one: only the outer id may be said.
+        var closed = await GetAsync(OtherBrowser, leaf);
+        Assert.True(closed.IsFailure);
+        Assert.Contains(Folder.ToString(), closed.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(inner.ToString(), closed.Error.Message, StringComparison.Ordinal);
+
+        Assert.True((await UnlockAsync(OtherBrowser, Folder, "outer-pass")).IsSuccess);
+        var second = await GetAsync(OtherBrowser, leaf);
+        Assert.Contains(middle.ToString(), second.Error.Message, StringComparison.Ordinal);
+
+        Assert.True((await UnlockAsync(OtherBrowser, middle, "middle-pass")).IsSuccess);
+        Assert.Contains(inner.ToString(), (await GetAsync(OtherBrowser, leaf)).Error.Message, StringComparison.Ordinal);
+
+        Assert.True((await UnlockAsync(OtherBrowser, inner, "inner-pass")).IsSuccess);
+        Assert.True((await GetAsync(OtherBrowser, leaf)).IsSuccess);
+    }
+
+    [Fact]
     public async Task A_locked_items_children_are_not_listed_until_it_is_unlocked()
     {
         var child = await CreateAsync("Child", Folder);

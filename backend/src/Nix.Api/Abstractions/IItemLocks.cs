@@ -70,6 +70,14 @@ public interface IItemLocks
         !await MayReadBodyIgnoringWorkspaceLockAsync(parentId, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
+    /// The outermost lock over <paramref name="itemId"/> the caller has not opened, or
+    /// <see langword="null"/>: the one to name when a read is refused, since a nested lock's id is
+    /// itself hidden behind the outer one.
+    /// </summary>
+    public ValueTask<ItemId?> OutermostClosedLockAsync(ItemId itemId, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<ItemId?>(null);
+
+    /// <summary>
     /// Whether the item, any of its descendants, or any of its ancestors is locked, whoever has
     /// them unlocked.
     /// </summary>

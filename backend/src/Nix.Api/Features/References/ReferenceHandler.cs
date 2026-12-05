@@ -36,6 +36,7 @@ public sealed class ReferenceHandler(
     IItemReferenceStore store,
     IStructuralLock topology,
     INixSessionContextAccessor session,
+    AccessTokenSessionContext scope,
     TimeProvider clock) :
     ICommandHandler<AddReference, ItemReferenceResponse>,
     ICommandHandler<RemoveReference, Guid>,
@@ -138,6 +139,7 @@ public sealed class ReferenceHandler(
         // The stored row, not the visible one: a pin must stay removable while its holder is in the trash.
         var holder = await tree.FindStoredAsync(command.HolderId, cancellationToken).ConfigureAwait(false);
         if (holder is null || holder.LifecycleState == ItemLifecycleState.Purged
+            || await WithheldAsync(holder.Id, cancellationToken).ConfigureAwait(false)
             || !await permissions.CanWriteWorkspaceAsync(holder.WorkspaceId, cancellationToken).ConfigureAwait(false))
         {
             return NotFound<Guid>();
@@ -180,6 +182,11 @@ public sealed class ReferenceHandler(
         var items = new List<ItemReferenceResponse>(page.Count);
         foreach (var row in page)
         {
+            if (await WithheldAsync(row.TargetItemId, cancellationToken).ConfigureAwait(false))
+            {
+                continue;
+            }
+
             items.Add(await ToResponseAsync(row, states, cancellationToken).ConfigureAwait(false));
         }
 
@@ -212,6 +219,11 @@ public sealed class ReferenceHandler(
         var items = new List<ItemReferencedByResponse>(page.Count);
         foreach (var row in page)
         {
+            if (await WithheldAsync(row.HolderItemId, cancellationToken).ConfigureAwait(false))
+            {
+                continue;
+            }
+
             var (title, available) = await DescribeAsync(row.HolderItemId, cancellationToken).ConfigureAwait(false);
             items.Add(new ItemReferencedByResponse(
                 row.Id, row.HolderItemId.Value, title, available, row.TargetItemId.Value,
@@ -253,6 +265,7 @@ public sealed class ReferenceHandler(
     {
         var stored = await tree.FindStoredAsync(id, cancellationToken).ConfigureAwait(false);
         if (stored is null || stored.LifecycleState == ItemLifecycleState.Purged
+            || await WithheldAsync(id, cancellationToken).ConfigureAwait(false)
             || !await locks.MayReadBodyAsync(id, cancellationToken).ConfigureAwait(false))
         {
             return (null, false);
@@ -262,6 +275,10 @@ public sealed class ReferenceHandler(
             && await tree.FindAsync(id, cancellationToken).ConfigureAwait(false) is not null;
         return (ItemProperties.ReadTitle(stored.Properties), visible);
     }
+
+    // A pet turn must not learn a withheld item's title or id from a reference list; one lookup per row, at most 200 per page.
+    private async ValueTask<bool> WithheldAsync(ItemId id, CancellationToken cancellationToken) =>
+        scope.IsPetTurn && await tree.IsWithheldFromPetsAsync(id, cancellationToken).ConfigureAwait(false);
 
     private static int Clamp(int limit) => Math.Clamp(limit, 1, 200);
 

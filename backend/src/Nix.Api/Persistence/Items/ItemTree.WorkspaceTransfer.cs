@@ -118,6 +118,29 @@ public sealed partial class ItemTree
             // closure or document metadata changes can be committed by a refused command.
             return "Finish active uploads, background jobs and template operations, and disable scoped automations before moving this item.";
         }
+
+        // A chat that left its workspace must be configured again, through the acknowledgement,
+        // before it answers from any workspace but its new one.
+        var chatIds = await _dbContext.Database.SqlQuery<Guid>($"""
+            SELECT item.id AS "Value" FROM item
+            JOIN item_closure AS edge ON edge.tenant_id = item.tenant_id AND edge.descendant_id = item.id
+            WHERE item.tenant_id = {tenant.Value} AND edge.ancestor_id = {id.Value} AND item.properties ? '$chat_config'
+            """).ToListAsync(cancellationToken).ConfigureAwait(false) is { } rawIds
+            ? rawIds.Select(ItemId.From).ToArray() : [];
+        var chats = await _dbContext.Items.AsNoTracking()
+            .Where(item => item.TenantId == tenant && chatIds.Contains(item.Id))
+            .Select(item => new { item.Id, item.Properties })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var chat in chats)
+        {
+            var kept = ConversationImportProperties.KeepOwnWorkspaceSources(chat.Properties, destinationWorkspaceId.Value);
+            if (kept != chat.Properties)
+            {
+                await _dbContext.Items.Where(item => item.TenantId == tenant && item.Id == chat.Id)
+                    .ExecuteUpdateAsync(update => update.SetProperty(item => item.Properties, kept), cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         return null;
     }
 }

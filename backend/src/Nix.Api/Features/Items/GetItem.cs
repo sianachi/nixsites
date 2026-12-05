@@ -54,7 +54,7 @@ public sealed class GetItemHandler(
             && found.Value.ParentId is { } parent
             && await locks.HidesChildrenOfAsync(parent, cancellationToken).ConfigureAwait(false))
         {
-            var lockItemId = (await locks.GetStateAsync(parent, cancellationToken).ConfigureAwait(false)).LockItemId;
+            var lockItemId = await locks.OutermostClosedLockAsync(parent, cancellationToken).ConfigureAwait(false);
             return lockItemId is { } holder
                 ? Result.Failure<Item>(ItemErrors.Locked($"Item {holder} is locked. Unlock it to open what is inside it."))
                 : Result.Failure<Item>(ItemErrors.NotFound($"No item {itemId} is visible."));

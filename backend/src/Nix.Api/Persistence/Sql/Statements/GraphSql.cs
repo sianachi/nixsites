@@ -149,11 +149,13 @@ public static class GraphSql
                       FROM item_reference AS reference
                       WHERE reference.tenant_id = @tenant_id
                         AND reference.holder_item_id IN (SELECT near.id FROM inside AS near)
+                        AND reference.holder_item_id <> ALL(@closed_lock_ids)
                       UNION
                       SELECT reference.holder_item_id
                       FROM item_reference AS reference
                       WHERE reference.tenant_id = @tenant_id
                         AND reference.target_item_id IN (SELECT near.id FROM inside AS near)
+                        AND reference.holder_item_id <> ALL(@closed_lock_ids)
                   )
         """;
 
@@ -166,8 +168,9 @@ public static class GraphSql
     /// A text link is <c>kind</c> 0; an item reference is <c>kind</c> 1 and carries the id to pass
     /// to RemoveItemReference (the newest when several join the same pair, any role). A pair that
     /// has both gets both rows. A reference is a record of its own, not text in a body, so the
-    /// body-lock rule is for text links only: a closed lock is already out of the node sets, and
-    /// the reference lists refuse a holder under a closed lock the same way.
+    /// body-lock rule is for text links only. A closed lock root stays in the node sets, so a
+    /// reference it holds is excluded by id, as the reference list refuses that holder (a locked
+    /// body's items are not in the sets at all).
     /// </para>
     /// <para>
     /// Each <c>(source, target)</c> pair is one arm and the arms of a statement are disjoint (the
@@ -217,6 +220,7 @@ public static class GraphSql
                         FROM item_reference AS reference
                         WHERE reference.tenant_id = @tenant_id
                           AND reference.holder_item_id <> reference.target_item_id
+                          AND reference.holder_item_id <> ALL(@closed_lock_ids)
                           AND reference.holder_item_id IN (SELECT source.id FROM {arm.Source} AS source)
                         OFFSET 0
                     ) AS reference

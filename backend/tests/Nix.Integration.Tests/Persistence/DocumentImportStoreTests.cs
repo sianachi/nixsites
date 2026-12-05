@@ -72,7 +72,7 @@ public sealed class DocumentImportStoreTests(NixPostgresFixture fixture) : IAsyn
             archivedConfig["providerThreadId"] = "must-not-import";
             if (unavailableSource)
             {
-                archivedConfig["sourceWorkspaceIds"] = new JsonArray(JsonValue.Create(TestTenants.BetaWorkspace));
+                archivedConfig["sourceWorkspaceIds"] = new JsonArray(JsonValue.Create(TestTenants.BetaWorkspace), JsonValue.Create(TestTenants.AlphaWorkspace));
             }
             archivedBag["$chat_config"] = archivedConfig.ToJsonString();
             archivedBag["$chat_config_extra"] = "must-not-import";
@@ -87,6 +87,8 @@ public sealed class DocumentImportStoreTests(NixPostgresFixture fixture) : IAsyn
             var stagedBag = JsonNode.Parse(staged.Properties!)!.AsObject();
             var stagedConfig = JsonNode.Parse(stagedBag["$chat_config"]!.GetValue<string>())!.AsObject();
             Assert.Null(stagedConfig["turn"]);
+            // A source in another workspace is not carried in: the chat must be configured again.
+            Assert.Equal([TestTenants.AlphaWorkspace], stagedConfig["sourceWorkspaceIds"]!.AsArray().Select(id => id!.GetValue<Guid>()));
             Assert.Empty(stagedConfig["completedRequestIds"]!.AsArray());
             Assert.False(stagedConfig.ContainsKey("providerThreadId"));
             Assert.False(stagedBag.ContainsKey("$chat_config_extra"));
@@ -101,16 +103,12 @@ public sealed class DocumentImportStoreTests(NixPostgresFixture fixture) : IAsyn
             Assert.Equal(petId, read.Value.PetId);
             Assert.Null(read.Value.Turn);
             Assert.True(read.Value.CanEdit);
-            Assert.Equal(!unavailableSource, read.Value.CanSend);
+            Assert.True(read.Value.CanSend);
+            Assert.Equal([TestTenants.AlphaWorkspace], read.Value.SourceWorkspaceIds);
             var messages = await service.Messages(importedId, null, 50, Cancellation);
             Assert.Collection(messages.Value.Items, message => Assert.Equal("Compare priorities", message.Text), message => Assert.Equal("Saved insight", message.Text));
             var restored = await work.Resolve<IItemTree>().FindAsync(ItemId.From(importedId), Cancellation);
             Assert.Contains("chat", restored!.Views!, StringComparison.Ordinal);
-            if (unavailableSource)
-            {
-                var refused = await service.Begin(importedId, new(Guid.NewGuid(), "Do not reach inaccessible source"), Cancellation);
-                Assert.Equal("conversations.sources_unavailable", refused.Error.Code);
-            }
         }
         await using (var other = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.BetaContext, Cancellation))
         {

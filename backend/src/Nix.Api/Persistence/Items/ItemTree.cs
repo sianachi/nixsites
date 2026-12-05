@@ -288,7 +288,7 @@ public sealed partial class ItemTree(
         ArgumentNullException.ThrowIfNull(item);
 
         _dbContext.Items.Add(item);
-        _dbContext.Entry(item).Property(row => row.Properties).CurrentValue = ConversationImportProperties.Sanitize(item.Properties);
+        _dbContext.Entry(item).Property(row => row.Properties).CurrentValue = ConversationImportProperties.Sanitize(item.Properties, item.WorkspaceId.Value);
 
         // A new item starts with its workspace's defaults, whichever path created it.
         if (item.Settings is null

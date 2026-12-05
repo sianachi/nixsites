@@ -71,6 +71,13 @@ public sealed class ItemLockStore(
         && !await MayReadBodyIgnoringWorkspaceLockAsync(parentId, cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public async ValueTask<ItemId?> OutermostClosedLockAsync(ItemId itemId, CancellationToken cancellationToken) =>
+        await sql.ScalarAsync<Guid>(
+            ItemLockSql.OutermostClosedLock,
+            [TenantParameter(), ItemParameter(itemId), CredentialParameter(), NowParameter()],
+            cancellationToken).ConfigureAwait(false) is { } found ? ItemId.From(found) : null;
+
+    /// <inheritdoc />
     public async ValueTask<bool> AnyInSubtreeAsync(ItemId itemId, CancellationToken cancellationToken) =>
         await sql.ScalarAsync<bool>(
             ItemLockSql.AnyInSubtree,

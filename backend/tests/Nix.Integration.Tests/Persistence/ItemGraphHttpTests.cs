@@ -341,6 +341,111 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
         Assert.DoesNotContain(_inFolder.ToString("D"), petText, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_pet_turn_sees_no_withheld_title_or_id_in_the_reference_lists_and_cannot_remove_from_a_withheld_holder()
+    {
+        var toWithheld = await AddReferenceAsync(_a, _withheld);
+        var fromWithheld = await AddReferenceAsync(_withheld, _a);
+        var plain = await AddReferenceAsync(_a, _b);
+        var pet = _factory.Services.GetRequiredService<SelfIssuedTokenService>()
+            .MintPetTurn(PrincipalId.From(M0SchemaSeed.Alpha.PrincipalId), TenantId.From(M0SchemaSeed.Alpha.TenantId), Guid.NewGuid(), PetTurnMode.Write);
+
+        // The owner sees both; the pet sees only the plain edge.
+        using (var all = await SendAsync(HttpMethod.Get, $"/api/v1/items/{_a}/references", _owner))
+        {
+            Assert.Contains("Withheld", await all.Content.ReadAsStringAsync(Cancellation), StringComparison.Ordinal);
+        }
+
+        using (var held = await SendAsync(HttpMethod.Get, $"/api/v1/items/{_a}/references", pet))
+        {
+            var text = await held.Content.ReadAsStringAsync(Cancellation);
+            Assert.Equal(HttpStatusCode.OK, held.StatusCode);
+            Assert.DoesNotContain("Withheld", text, StringComparison.Ordinal);
+            Assert.DoesNotContain(_withheld.ToString("D"), text, StringComparison.Ordinal);
+            Assert.Contains(plain.ToString("D"), text, StringComparison.Ordinal);
+        }
+
+        using (var by = await SendAsync(HttpMethod.Get, $"/api/v1/items/{_a}/referenced-by", pet))
+        {
+            var text = await by.Content.ReadAsStringAsync(Cancellation);
+            Assert.Equal(HttpStatusCode.OK, by.StatusCode);
+            Assert.DoesNotContain(_withheld.ToString("D"), text, StringComparison.Ordinal);
+            Assert.DoesNotContain(fromWithheld.ToString("D"), text, StringComparison.Ordinal);
+        }
+
+        using (var remove = await SendAsync(HttpMethod.Delete, $"/api/v1/items/{_withheld}/references/{fromWithheld}", pet))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, remove.StatusCode);
+        }
+
+        using var ownerRemove = await SendAsync(HttpMethod.Delete, $"/api/v1/items/{_withheld}/references/{fromWithheld}", _owner);
+        Assert.True(ownerRemove.IsSuccessStatusCode, "the reference must have survived the pet's attempt");
+        Assert.NotEqual(toWithheld, fromWithheld);
+    }
+
+    [Fact]
+    public async Task A_reference_between_two_closed_locks_draws_no_edge_until_the_holder_s_lock_is_opened()
+    {
+        var admin = await AccessTokenAsync("item-graph-two-locks", M0SchemaSeed.Alpha.PrincipalId, admin: true);
+        var second = await CreateItemAsync(admin, WorkspaceA, "Second locked folder", _root);
+        using (var lockResponse = await SendAsync(HttpMethod.Put, $"/api/v1/items/{second}/lock", admin, new { password = "hunter22" }))
+        {
+            Assert.True(lockResponse.IsSuccessStatusCode, lockResponse.StatusCode.ToString());
+        }
+
+        await ExecuteAsync($$"""
+            INSERT INTO item_reference (id, tenant_id, workspace_id, holder_item_id, target_item_id, created_by, created_at)
+            VALUES (gen_random_uuid(), {{RawSql.Literal(M0SchemaSeed.Alpha.TenantId)}}, {{RawSql.Literal(WorkspaceA)}}, '{{_folder}}', '{{second}}',
+                    {{RawSql.Literal(M0SchemaSeed.Alpha.PrincipalId)}}, now());
+            """);
+        var fresh = await AccessTokenAsync("item-graph-two-locks-reader", M0SchemaSeed.Alpha.PrincipalId, admin: true);
+
+        using (var closed = await SendAsync(HttpMethod.Get, $"/api/v1/workspaces/{WorkspaceA:D}/graph", fresh))
+        {
+            Assert.DoesNotContain((_folder, second), Links(JsonDocument.Parse(await closed.Content.ReadAsStringAsync(Cancellation)).RootElement));
+        }
+
+        Assert.DoesNotContain((_folder, second), Links(await GraphAsync(fresh, _root)));
+
+        foreach (var id in new[] { _folder, second })
+        {
+            using var unlock = await SendAsync(HttpMethod.Post, $"/api/v1/items/{id}/unlock", fresh, new { password = "hunter22" });
+            Assert.True(unlock.IsSuccessStatusCode, unlock.StatusCode.ToString());
+        }
+
+        Assert.Contains((_folder, second), Links(await GraphAsync(fresh, _root)));
+        using var opened = await SendAsync(HttpMethod.Get, $"/api/v1/workspaces/{WorkspaceA:D}/graph", fresh);
+        Assert.Contains((_folder, second), Links(JsonDocument.Parse(await opened.Content.ReadAsStringAsync(Cancellation)).RootElement));
+    }
+
+    [Fact]
+    public async Task Sync_pages_list_only_the_graph_positions_the_reader_can_see()
+    {
+        var opener = await AccessTokenAsync("item-graph-sync-opener", M0SchemaSeed.Alpha.PrincipalId, admin: true);
+        using (var unlock = await SendAsync(HttpMethod.Post, $"/api/v1/items/{_folder}/unlock", opener, new { password = "hunter22" }))
+        {
+            Assert.True(unlock.IsSuccessStatusCode, unlock.StatusCode.ToString());
+        }
+
+        using (var saved = await SendRawAsync(HttpMethod.Put, $"/api/v1/items/{_root}/views", PositionsViews(_a, _inFolder), opener))
+        {
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        }
+
+        async Task<HashSet<Guid>> SyncedAsync(string bearer, string path)
+        {
+            using var response = await SendAsync(HttpMethod.Get, $"/api/v1/workspaces/{WorkspaceA:D}/sync/{path}", bearer);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+            var root = body.RootElement.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == _root);
+            return root.GetProperty("views").GetProperty("views").EnumerateArray().Single().GetProperty("graph").GetProperty("positions")
+                .EnumerateArray().Select(position => position.GetProperty("itemId").GetGuid()).ToHashSet();
+        }
+
+        Assert.Equal(new HashSet<Guid> { _a, _inFolder }, await SyncedAsync(opener, "snapshot"));
+        Assert.Equal(new HashSet<Guid> { _a }, await SyncedAsync(_owner, "snapshot"));
+    }
+
     private async Task<Guid> AddReferenceAsync(Guid holder, Guid target, string? role = null)
     {
         using var response = await SendAsync(HttpMethod.Post, $"/api/v1/items/{holder}/references", _owner, new { targetItemId = target, role });
