@@ -210,7 +210,7 @@ export function ChatView({
   function applySources(chosen: readonly string[], previous: readonly string[], revision: number) {
     setBusy(true);
     void client
-      .execute(conversations.sources(itemId, chosen, revision), {
+      .execute(conversations.sources(itemId, chosen, revision, true), {
         signal: lifetime.current?.signal,
       })
       .then((value) => {
@@ -222,7 +222,9 @@ export function ChatView({
           const latest = await client.query(conversations.conversation(itemId), {
             forceRefresh: true,
           });
-          setChat(await client.execute(conversations.sources(itemId, previous, latest.revision)));
+          setChat(
+            await client.execute(conversations.sources(itemId, previous, latest.revision, true)),
+          );
         });
       })
       .catch(() => {
@@ -312,6 +314,20 @@ export function ChatView({
                           }}
                         />
                       ))}
+                    {checked.some(
+                      (id) => id !== workspaceId && !chat.sourceWorkspaceIds.includes(id),
+                    ) ? (
+                      <Text variant="note">
+                        People who can read this chat will see answers drawn from{' '}
+                        {checked
+                          .filter(
+                            (id) => id !== workspaceId && !chat.sourceWorkspaceIds.includes(id),
+                          )
+                          .map(nameOf)
+                          .join(', ')}
+                        .
+                      </Text>
+                    ) : null}
                     <Text variant="note" tone="muted">
                       {running ? 'Applies to your next question.' : 'Your pet reads these only.'}
                     </Text>

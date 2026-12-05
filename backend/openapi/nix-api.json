@@ -19787,6 +19787,10 @@
           "petId": {
             "type": "string",
             "format": "uuid"
+          },
+          "acknowledgeSharedSources": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -20050,6 +20054,10 @@
               "string"
             ],
             "format": "int64"
+          },
+          "acknowledgeSharedSources": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -20225,6 +20233,10 @@
             "items": {
               "$ref": "#/components/schemas/ConversationImportMessage"
             }
+          },
+          "acknowledgeSharedSources": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

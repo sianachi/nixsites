@@ -5340,6 +5340,8 @@ export interface components {
       sourceWorkspaceIds: string[];
       /** Format: uuid */
       petId: string;
+      /** @default false */
+      acknowledgeSharedSources: boolean;
     };
     ConnectorConnection: {
       /** Format: uuid */
@@ -5405,6 +5407,8 @@ export interface components {
       sourceWorkspaceIds: string[];
       /** Format: int64 */
       expectedRevision: number | string;
+      /** @default false */
+      acknowledgeSharedSources: boolean;
     };
     ConversationTurnResponse: {
       /** Format: uuid */
@@ -5449,6 +5453,8 @@ export interface components {
       /** Format: uuid */
       groupId?: null | string;
       messages?: null | components['schemas']['ConversationImportMessage'][];
+      /** @default false */
+      acknowledgeSharedSources: boolean;
     };
     CreatedAccessTokenResponse: {
       token: string;

@@ -136,6 +136,9 @@ export function NewChatNote({
     (parentItem?.id === parentId &&
       parentItem.workspaceId === workspaceId &&
       unavailableParentId !== parentId);
+  const foreignSources = active.filter(
+    (entry) => sources.includes(entry.id) && entry.id !== workspaceId,
+  );
   const unavailableSources = sources.filter((id) => !active.some((entry) => entry.id === id));
   const disabled =
     busy ||
@@ -155,7 +158,11 @@ export function NewChatNote({
         createdChat ??
         (existingItemId
           ? await client.execute(
-              conversations.configure(existingItemId, { sourceWorkspaceIds: sources, petId }),
+              conversations.configure(existingItemId, {
+                sourceWorkspaceIds: sources,
+                petId,
+                ...(foreignSources.length ? { acknowledgeSharedSources: true } : {}),
+              }),
             )
           : await client.execute(
               conversations.create(workspaceId, {
@@ -163,6 +170,7 @@ export function NewChatNote({
                 parentId,
                 sourceWorkspaceIds: [...sources],
                 petId,
+                ...(foreignSources.length ? { acknowledgeSharedSources: true } : {}),
                 ...(groupId ? { groupId } : {}),
                 ...(messages ? { messages } : {}),
               }),
@@ -300,6 +308,12 @@ export function NewChatNote({
                 setConfirmed(false);
               }}
             />
+          ) : null}
+          {foreignSources.length ? (
+            <Text>
+              People who can read this chat will see answers drawn from{' '}
+              {foreignSources.map((entry) => entry.name).join(', ')}.
+            </Text>
           ) : null}
           {existingItemId ? (
             <>

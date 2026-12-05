@@ -52,6 +52,7 @@ export const createConversationInputSchema = z.object({
   sourceWorkspaceIds: z.array(z.uuid()).min(1),
   petId: z.uuid(),
   groupId: z.uuid().optional(),
+  acknowledgeSharedSources: z.boolean().optional(),
   messages: z.array(conversationMessageSchema.pick({ role: true, text: true })).optional(),
 });
 export type Conversation = z.infer<typeof conversationSchema>;
