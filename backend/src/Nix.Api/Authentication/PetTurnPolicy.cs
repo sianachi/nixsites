@@ -12,6 +12,8 @@ public static class PetTurnPolicy
     // Mirrors HUMAN_ONLY in packages/api-client/src/operations.ts, rule for rule. Keep the two
     // in step; the shared fixture packages/api-client/src/fixtures/human-only.json is replayed
     // against both (PetTurnPolicyTests), so a drift in either direction fails a test.
+    private static readonly Regex WorkspaceRoot = Rule(@"^/api/v1/workspaces/[^/]+$");
+
     private static readonly (Regex Pattern, bool AnyMethod)[] HumanOnly =
     [
         (Rule(@"^/api/v1/workspaces/[^/]+/pet-plans(/|$)"), true),
@@ -68,7 +70,9 @@ public static class PetTurnPolicy
         // Same trailing-slash rule as Classify, so "/approval/approve/" cannot slip past "$".
         var path = (request.Path.Value ?? string.Empty).TrimEnd('/');
         var get = HttpMethods.IsGet(request.Method); // the TS rule: "write" means any method but GET
-        return HumanOnly.Any(rule => (rule.AnyMethod || !get) && rule.Pattern.IsMatch(path));
+        // Deleting a workspace for good is a person's act; reading and renaming it stay open.
+        return (HttpMethods.IsDelete(request.Method) && WorkspaceRoot.IsMatch(path))
+            || HumanOnly.Any(rule => (rule.AnyMethod || !get) && rule.Pattern.IsMatch(path));
     }
 
     /// <summary>
