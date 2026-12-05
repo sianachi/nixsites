@@ -6,12 +6,12 @@ import type { TreeItem, WorkspaceTree } from './use-workspace-tree';
  * The server refuses a move into an item's own subtree, so the plan drops a selected descendant of
  * a selected ancestor: moving the ancestor carries it along, and moving it a second time would
  * either race the first move or be refused. The moves then run one at a time through the tree's
- * own `move`, which is the only write path that keeps the tree, closure and undo in step; there
- * is no batch endpoint, and pretending the sequence is atomic would be a lie the report below
- * exists to avoid.
+ * own `move`, which is the only write path that keeps the tree and closure in step; there is no
+ * batch endpoint, and pretending the sequence is atomic would be a lie the report below exists to
+ * avoid.
  *
  * shortcut: sequential moves, because each lands at the end of the target and concurrent ones would
- * scramble the selection order; add an ordered batch endpoint if moves of more than ~50 items get slow.
+ * scramble the selection order; run them through an ordered batch route once one exists.
  */
 
 export interface BulkMovePlan {
@@ -83,7 +83,38 @@ export interface BulkMoveOutcome {
   readonly refused: readonly { readonly id: string; readonly reason: string }[];
 }
 
-/** Moves each id to the end of `targetParentId`, taking every refusal seriously. */
+/** Small enough that a batch stays a trickle against Core's per-minute write limit. */
+const WRITE_CONCURRENCY = 4;
+
+/** Runs `run` over `items`, a few at a time; results keep the order of `items`. */
+export async function mapBounded<T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  let cursor = 0;
+  const worker = async (): Promise<void> => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      results[index] = await run(items[index] as T);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(WRITE_CONCURRENCY, items.length) }, worker));
+  return results;
+}
+
+/** Names the first three failures with their reasons and counts the rest. */
+export function describeFailures(
+  failed: readonly { readonly title: string; readonly reason: string }[],
+): string {
+  const named = failed
+    .slice(0, 3)
+    .map((entry) => `"${entry.title || 'Untitled'}": ${entry.reason.replace(/\.$/, '')}`);
+  const rest = failed.length - named.length;
+  return `${[...named, ...(rest > 0 ? [`and ${String(rest)} more`] : [])].join('; ')}.`;
+}
+
+/** Moves each id to the end of `targetParentId`, in order, taking every refusal seriously. */
 export async function executeBulkMove(
   tree: Pick<WorkspaceTree, 'move'>,
   ids: readonly string[],
@@ -99,8 +130,12 @@ export async function executeBulkMove(
   return { moved, refused };
 }
 
-/** The sentence a bulk move ends with. */
-export function describeBulkMove(outcome: BulkMoveOutcome, carried: number): string {
+/** The sentence a bulk move ends with, naming what did not move and why. */
+export function describeBulkMove(
+  outcome: BulkMoveOutcome,
+  carried: number,
+  find: (id: string) => TreeItem | null,
+): string {
   const total = outcome.moved.length + outcome.refused.length;
   const noun = (count: number): string => (count === 1 ? 'item' : 'items');
   const carriedNote =
@@ -108,8 +143,8 @@ export function describeBulkMove(outcome: BulkMoveOutcome, carried: number): str
   if (outcome.refused.length === 0) {
     return `${String(total)} ${noun(total)} moved.${carriedNote}`;
   }
-  const first = outcome.refused[0]?.reason ?? 'the move was refused';
-  return `${String(outcome.moved.length)} of ${String(total)} ${noun(total)} moved; ${String(
-    outcome.refused.length,
-  )} refused: ${first}${carriedNote}`;
+  const failures = describeFailures(
+    outcome.refused.map(({ id, reason }) => ({ title: find(id)?.title ?? '', reason })),
+  );
+  return `${String(outcome.moved.length)} of ${String(total)} ${noun(total)} moved. Not moved: ${failures}${carriedNote}`;
 }

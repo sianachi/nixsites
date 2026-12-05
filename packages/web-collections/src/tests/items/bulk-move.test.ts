@@ -53,15 +53,15 @@ describe('isInsideSelection', () => {
 });
 
 describe('executeBulkMove', () => {
-  it('moves one at a time and reports every refusal rather than a blanket success', async () => {
+  type Move = (
+    id: string,
+    parentId: string | null,
+    afterId: string | null,
+  ) => Promise<{ refusal: string | null }>;
+
+  it('reports every refusal by name and reason rather than a blanket success', async () => {
     const move = vi
-      .fn<
-        (
-          id: string,
-          parentId: string | null,
-          afterId: string | null,
-        ) => Promise<{ refusal: string | null }>
-      >()
+      .fn<Move>()
       .mockImplementation((id) =>
         Promise.resolve({ refusal: id === 'd' ? 'That would make a cycle.' : null }),
       );
@@ -70,10 +70,37 @@ describe('executeBulkMove', () => {
     expect(move).toHaveBeenNthCalledWith(1, 'a', 'x', null);
     expect(outcome.moved).toEqual(['a']);
     expect(outcome.refused).toEqual([{ id: 'd', reason: 'That would make a cycle.' }]);
-    expect(describeBulkMove(outcome, 1)).toBe(
-      '1 of 2 items moved; 1 refused: That would make a cycle. 1 selected item moved with their parent.',
+    expect(describeBulkMove(outcome, 1, find)).toBe(
+      '1 of 2 items moved. Not moved: "d": That would make a cycle. 1 selected item moved with their parent.',
     );
-    expect(describeBulkMove({ moved: ['a'], refused: [] }, 0)).toBe('1 item moved.');
+    expect(describeBulkMove({ moved: ['a'], refused: [] }, 0, find)).toBe('1 item moved.');
+  });
+
+  it('moves one at a time, in selection order, so the items land in that order', async () => {
+    let active = 0;
+    let peak = 0;
+    const started: string[] = [];
+    const move = vi.fn<Move>(async (id) => {
+      started.push(id);
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, id === 'i0' ? 10 : 1));
+      active--;
+      return { refusal: id === 'i1' ? `No ${id}.` : null };
+    });
+    const ids = ['i0', 'i1', 'i2', 'i3'];
+    const outcome = await executeBulkMove({ move }, ids, null);
+    expect(peak).toBe(1);
+    expect(started).toEqual(ids);
+    expect(outcome.moved).toEqual(['i0', 'i2', 'i3']);
+    expect(outcome.refused.map((entry) => entry.id)).toEqual(['i1']);
+  });
+
+  it('names the first three failures and counts the rest', () => {
+    const refused = ['a', 'b', 'c', 'd', 'zz'].map((id) => ({ id, reason: 'Locked.' }));
+    expect(describeBulkMove({ moved: [], refused }, 0, find)).toBe(
+      '0 of 5 items moved. Not moved: "a": Locked; "b": Locked; "c": Locked; and 2 more.',
+    );
   });
 });
 

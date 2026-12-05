@@ -83,7 +83,7 @@ export function ItemCommandsProvider({
         message:
           outcome.refused.length === 0
             ? `${String(total)} ${total === 1 ? 'item' : 'items'} moved into ${name}.`
-            : describeBulkMove(outcome, plan.carried.length),
+            : describeBulkMove(outcome, plan.carried.length, tree.find),
       });
       const moved = [...outcome.moved, ...plan.carried];
       onMoved?.(moved);
@@ -119,7 +119,7 @@ export function ItemCommandsProvider({
           onMove={async (targetParentId) => {
             const plan = planBulkMove(moving, tree.find);
             const outcome = await executeBulkMove(tree, plan.ids, targetParentId);
-            const sentence = describeBulkMove(outcome, plan.carried.length);
+            const sentence = describeBulkMove(outcome, plan.carried.length, tree.find);
             announce(sentence);
             onMoved?.([...outcome.moved, ...plan.carried]);
             // A clean single move closes quietly; anything else is said in the dialog.

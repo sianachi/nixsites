@@ -194,6 +194,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- A move or delete of several items that only partly works now names the items left behind and why, not only the first reason.
 - `nixctl mcp` lists 14 core tools instead of about 140. The rest are found with `find_nix_action` and run with `run_nix_action` (`tool` and `arguments`); every tool is still callable by its old name.
 - The companion pet's standing instructions are about half the size. Rules for planning, routines and reminders, records, designing systems, web reading and one-off looks load only when the conversation is about them.
 - The pet tool catalog lists `remove_view` and `look`, and Core checks the catalog by name, so upgrade Core and the companion together.

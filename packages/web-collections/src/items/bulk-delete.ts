@@ -1,4 +1,4 @@
-import { planBulkMove } from './bulk-move';
+import { describeFailures, mapBounded, planBulkMove } from './bulk-move';
 import type { TreeItem, WorkspaceTree } from './use-workspace-tree';
 
 /**
@@ -121,37 +121,28 @@ export interface BulkDeleteOutcome {
   readonly failed: readonly { readonly item: TreeItem; readonly reason: string }[];
 }
 
-const DELETE_CONCURRENCY = 4;
-
 /** Deletes each item, a few at a time, taking every refusal seriously. */
 export async function executeBulkDelete(
   tree: Pick<WorkspaceTree, 'remove'>,
   items: readonly TreeItem[],
 ): Promise<BulkDeleteOutcome> {
-  // Results land by index so the report keeps selection order whatever order requests finish in.
-  const refusals: (string | null)[] = [];
-  let cursor = 0;
-  const worker = async (): Promise<void> => {
-    while (cursor < items.length) {
-      const index = cursor++;
-      refusals[index] = (await tree.remove(items[index]?.id ?? '')).refusal;
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(DELETE_CONCURRENCY, items.length) }, worker));
+  const outcomes = await mapBounded(items, (item) => tree.remove(item.id));
   const deleted: TreeItem[] = [];
   const failed: { item: TreeItem; reason: string }[] = [];
   items.forEach((item, index) => {
-    const refusal = refusals[index] ?? null;
+    const refusal = outcomes[index]?.refusal ?? null;
     if (refusal === null) deleted.push(item);
     else failed.push({ item, reason: refusal });
   });
   return { deleted, failed };
 }
 
-/** The status-line sentence a bulk delete ends with, naming the first failure and why. */
+/** The status-line sentence a bulk delete ends with, naming what was not deleted and why. */
 export function describeBulkDelete(outcome: BulkDeleteOutcome): string {
   const total = outcome.deleted.length + outcome.failed.length;
-  const first = outcome.failed[0];
-  if (first === undefined) return `Deleted ${String(total)} ${noun(total)}`;
-  return `Deleted ${String(outcome.deleted.length)} of ${String(total)} ${noun(total)}. ${quoted(first.item.title)} could not be deleted: ${first.reason}`;
+  if (outcome.failed.length === 0) return `Deleted ${String(total)} ${noun(total)}`;
+  const failures = describeFailures(
+    outcome.failed.map(({ item, reason }) => ({ title: item.title, reason })),
+  );
+  return `Deleted ${String(outcome.deleted.length)} of ${String(total)} ${noun(total)}. Not deleted: ${failures}`;
 }
