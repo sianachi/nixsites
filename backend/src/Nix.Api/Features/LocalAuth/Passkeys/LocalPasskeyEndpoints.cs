@@ -256,7 +256,6 @@ internal static class LocalPasskeyEndpoints
         [FromServices] LocalPasskeyCeremony ceremony,
         [FromServices] AuthSettings settings,
         [FromServices] ILocalAccountLinks links,
-        [FromServices] ILocalAccounts accounts,
         [FromServices] ILocalChallenges challenges,
         [FromServices] ILocalCredentials credentials,
         [FromServices] TimeProvider clock,
@@ -287,16 +286,20 @@ internal static class LocalPasskeyEndpoints
         }
 
         // The link is spent only now that the credential is real, so a failed ceremony does not cost the person it.
+        var passkey = ToRecord(registration, settings, name, clock);
         if (LocalAuthEndpoints.LinkHash(token) is not { } hash
             || await links.ConsumeAsync(hash, ct).ConfigureAwait(false) is not { } link
-            || !await credentials.AddPasskeyAsync(link.PrincipalId, ToRecord(registration, settings, name, clock), ct).ConfigureAwait(false))
+            || !await credentials.AddPasskeyAsync(link.PrincipalId, passkey, ct).ConfigureAwait(false))
         {
             return TypedResults.NotFound();
         }
 
-        if (link.Purpose == LocalLinkPurpose.Reset)
+        // A reset leaves this passkey as the only way in: the password, every other passkey and security key,
+        // the authenticator app, access tokens and every session go in one transaction.
+        if (link.Purpose == LocalLinkPurpose.Reset
+            && !await links.ApplyResetAsync(link.Id, null, passkey.Id, ct).ConfigureAwait(false))
         {
-            _ = await accounts.RevokeSessionsAsync(link.PrincipalId, null, ct).ConfigureAwait(false);
+            return TypedResults.NotFound();
         }
 
         return await completer.CompleteAsync(httpContext, link.PrincipalId, null, null).ConfigureAwait(false);

@@ -49,6 +49,15 @@ public sealed class LocalAccountLinkStore(NpgsqlDataSource dataSource) : ILocalA
             NixParameter.Text("hash", tokenHash)).ConfigureAwait(false)).FirstOrDefault();
 
     /// <inheritdoc />
+    public async ValueTask<bool> ApplyResetAsync(Guid linkId, string? passwordHash, Guid? keepPasskeyId, CancellationToken cancellationToken) =>
+        await _db.ScalarAsync<bool>(
+            "SELECT nix_local_apply_reset(@link, @hash, @keep)",
+            cancellationToken,
+            NixParameter.Uuid("link", linkId),
+            NixParameter.Text("hash", passwordHash),
+            NixParameter.Uuid("keep", keepPasskeyId)).ConfigureAwait(false) ?? false;
+
+    /// <inheritdoc />
     public async ValueTask<bool> CreateAsync(
         Guid id,
         LocalChallengeKind kind,

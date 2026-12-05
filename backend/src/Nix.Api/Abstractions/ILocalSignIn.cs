@@ -203,6 +203,15 @@ public interface ILocalAccountLinks
 
     /// <summary>Uses a live link; exactly one concurrent caller gets a result.</summary>
     public ValueTask<LocalLinkRecord?> ConsumeAsync(string tokenHash, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Finishes a reset link that <see cref="ConsumeAsync"/> just returned, in one transaction: stores
+    /// <paramref name="passwordHash"/> (null clears the password), deletes every passkey and security key
+    /// except <paramref name="keepPasskeyId"/>, removes the authenticator app, and revokes every access
+    /// token and every browser and command-line session. Exactly one of the two must be given. False when
+    /// the link is not a reset link used in the last minute, or the passkey is not the person's.
+    /// </summary>
+    public ValueTask<bool> ApplyResetAsync(Guid linkId, string? passwordHash, Guid? keepPasskeyId, CancellationToken cancellationToken);
 }
 
 /// <summary>What a pending challenge is waiting for.</summary>
