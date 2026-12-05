@@ -106,10 +106,6 @@ One change per commit. Stage explicit paths (`git add path/to/file`), not `git a
 
 If users will notice the change, add a line to `CHANGELOG.md` under `## Unreleased` (add the heading if it is missing).
 
-## Hacktoberfest
-
-The repository carries the `hacktoberfest` topic. A pull request counts when a maintainer merges it or labels it `hacktoberfest-accepted`. Pick a listed issue and follow the steps above. Pull requests that only reformat, rename or repeat existing work will be closed.
-
 ## Reporting bugs and proposing features
 
 Use the issue forms: [new issue](https://github.com/sianachi/nixsites/issues/new/choose). A good bug report has steps that reproduce it, the version or commit, and where you run Nix (local dev, Compose or Kubernetes). Remove secrets, tokens and personal data from logs before you paste them.
@@ -118,6 +114,6 @@ Do not report security problems in public issues. Report them privately through 
 
 ## Licence
 
-Nix is released under [AGPL-3.0-only](LICENSE), with the [additional permissions](LICENSE-ADDITIONAL-PERMISSIONS.md) for plugins, output and programs that use Nix. By contributing, you agree that your contribution is licensed the same way.
+Nix is released under [AGPL-3.0-only](LICENSE), with the [additional permissions](LICENSE-ADDITIONAL-PERMISSIONS.md) for output and programs that use Nix. By contributing, you agree that your contribution is licensed the same way.
 
 Nix is also offered under a commercial licence, so outside contributions need the [contributor licence agreement](CLA.md) before they are merged. You keep your copyright; the CLA check on your first pull request asks you to sign once, by comment. See [docs/licensing.md](docs/licensing.md).
