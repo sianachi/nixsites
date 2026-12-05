@@ -456,7 +456,9 @@ describe('workspace management', () => {
     const failure = screen.getByRole('heading', { name: 'Invitations could not be loaded' });
     expect(failure).toBeVisible();
     // Other sections on the page have their own retry.
-    expect(within(failure.parentElement!).getByRole('button', { name: 'Try again' })).toBeVisible();
+    const panel = failure.parentElement;
+    if (!panel) throw new Error('The failure heading has no panel.');
+    expect(within(panel).getByRole('button', { name: 'Try again' })).toBeVisible();
     expect(screen.queryByText('No invitation history yet.')).not.toBeInTheDocument();
   });
 
