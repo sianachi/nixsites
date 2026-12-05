@@ -1,5 +1,6 @@
 package app.nix.shell
 
+import java.net.InetAddress
 import java.security.MessageDigest
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -26,6 +27,26 @@ object NixStoreRules {
         "foreign_keys" to setOf("on", "off", "1", "0"),
     )
     private val pagePragmas = pragmaValues.keys
+
+    /**
+     * Loopback, private, link-local and the like (the list of apps/desktop's `isPrivateAddress`). An
+     * IPv4-mapped IPv6 address is already its IPv4 one when Java hands it over.
+     */
+    fun isPrivateAddress(address: InetAddress): Boolean {
+        val b = address.address.map { it.toInt() and 0xff }
+        return address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
+            address.isSiteLocalAddress || address.isMulticastAddress ||
+            (b.size == 4 && (b[0] == 0 || (b[0] == 100 && b[1] and 0xc0 == 64) || b[0] >= 224)) ||
+            (b.size == 16 && b[0] and 0xfe == 0xfc)
+    }
+
+    /**
+     * Whether any address `host` resolves to is private. Blocks on the lookup, so never on the main
+     * thread. A host that does not resolve is not private; the request to it fails by itself.
+     */
+    fun isPrivateHost(host: String?): Boolean =
+        if (host.isNullOrEmpty()) false
+        else try { InetAddress.getAllByName(host).any(::isPrivateAddress) } catch (_: Exception) { false }
 
     /**
      * Statement classes the page may run. Everything else is refused: ATTACH/DETACH (another origin's

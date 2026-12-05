@@ -48,6 +48,7 @@ public actor Store {
     let filesURL: URL
     private let idleTimeout: TimeInterval
     private let downloads: Downloads
+    private let originHost: String?
     private var db: OpaquePointer?
     private let pageGate = PageGate()
 
@@ -61,6 +62,7 @@ public actor Store {
         dbURL = baseDir.appendingPathComponent("\(id).sqlite")
         filesURL = baseDir.appendingPathComponent("\(id)-files", isDirectory: true)
         self.idleTimeout = idleTimeout
+        originHost = URL(string: origin)?.host
         self.downloads = downloads ?? Downloads(baseDir: baseDir, configuration: .ephemeral)
     }
 
@@ -267,13 +269,21 @@ public actor Store {
     }
 
     /// GET an object-store capability URL through `Downloads`: no cookies, no credentials, and no
-    /// Core token is ever attached. Redirects off https are refused. Returns the stored size and the
+    /// Core token is ever attached. Redirects off https are refused, and so is a private address
+    /// unless the server's own is one (`Reach`). Returns the stored size and the
     /// hex SHA-256 of the stored file, read back in chunks so the page can verify the bytes.
     public func fileDownload(key: String, url: URL) async throws -> (bytes: Int64, sha256: String) {
         guard Self.downloadable(url) else { throw StoreError.invalid("Downloads must use https.") }
+        let (own, target) = (originHost, url.host)
+        // Off the actor: a slow lookup must not hold up the database.
+        let (privateOk, refused) = await Task.detached {
+            let privateOk = Reach.isPrivate(host: own)
+            return (privateOk, !privateOk && Reach.isPrivate(host: target))
+        }.value
+        guard !refused else { throw StoreError.invalid("Downloads cannot reach private addresses.") }
         try Self.prepareDirectory(filesURL)
         let dest = fileURL(key)
-        try await downloads.download(url, to: "\(filesURL.lastPathComponent)/\(dest.lastPathComponent)")
+        try await downloads.download(url, to: "\(filesURL.lastPathComponent)/\(dest.lastPathComponent)", privateOk: privateOk)
         let size = (try? FileManager.default.attributesOfItem(atPath: dest.path)[.size] as? Int64) ?? 0
         return (size, try Self.fileSha256Hex(dest))
     }

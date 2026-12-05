@@ -245,6 +245,46 @@ final class NixStoreTests: XCTestCase {
         XCTAssertEqual(StubProtocol.count, 1)
     }
 
+    func testDownloadsRefusePrivateAddressesForAServerOnTheInternetOnEveryHop() async throws {
+        for host in ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0",
+                     "::1", "[::1]", "::", "fe80::1", "fd00::1", "::ffff:10.0.0.1", "::ffff:7f00:1", "localhost"] {
+            XCTAssertTrue(Reach.isPrivate(host: host), host)
+        }
+        for host in ["93.184.216.34", "1.1.1.1", "172.32.0.1", "2606:4700:4700::1111", "::ffff:1.1.1.1", "", "nowhere.invalid"] {
+            XCTAssertFalse(Reach.isPrivate(host: host), host)
+        }
+        XCTAssertFalse(Reach.isPrivate(host: nil))
+
+        let stores = stubbedStores()
+        defer { StubProtocol.redirect = nil; StubProtocol.answersAs = nil }
+        func refused(_ url: String, _ key: String) async throws {
+            do {
+                _ = try await call(stores, ["op": "fileDownload", "key": key, "url": url])
+                XCTFail("stored \(url)")
+            } catch {}
+            let got = try await call(stores, ["op": "fileGet", "key": key])
+            XCTAssertTrue(got["data"] is NSNull, url)
+        }
+        for url in ["https://127.0.0.1/x", "https://[::1]/x", "https://[::ffff:10.0.0.1]/x", "https://169.254.169.254/latest/meta-data", "https://localhost/x"] {
+            try await refused(url, url)
+        }
+        XCTAssertEqual(StubProtocol.count, 0)
+        // A redirect the session asks about is not followed.
+        StubProtocol.redirect = URL(string: "https://127.0.0.1/x")
+        try await refused("https://cdn.example/obj", "r")
+        XCTAssertEqual(StubProtocol.count, 1)
+        // One it followed by itself (a background session) is not stored.
+        StubProtocol.redirect = nil
+        StubProtocol.answersAs = URL(string: "https://192.168.1.1/x")
+        try await refused("https://cdn.example/obj", "b")
+    }
+
+    func testAServerOnAPrivateNetworkMayKeepItsObjectStoreThere() async throws {
+        let stores = stubbedStores()
+        let r = try await call(stores, "https://localhost", ["op": "fileDownload", "key": "k", "url": "https://192.168.1.1/obj"])
+        XCTAssertEqual(r["bytes"] as? Int64, 5)
+    }
+
     func testFailedDownloadStoresNothingAndWipeStopsDownloads() async throws {
         let stores = stubbedStores()
         StubProtocol.status = 403
@@ -288,12 +328,23 @@ final class StubProtocol: URLProtocol {
     nonisolated(unsafe) static var seen: URLRequest?
     nonisolated(unsafe) static var count = 0
     nonisolated(unsafe) static var status = 200
+    /// Where the first request is sent on, and the address a response claims to come from.
+    nonisolated(unsafe) static var redirect: URL?
+    nonisolated(unsafe) static var answersAs: URL?
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         Self.seen = request
         Self.count += 1
-        let r = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: nil)!
+        if let to = Self.redirect, request.url != to {
+            let moved = HTTPURLResponse(url: request.url!, statusCode: 302, httpVersion: nil, headerFields: ["Location": to.absoluteString])!
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: to), redirectResponse: moved)
+            // A refused redirect ends with the redirect's own answer.
+            client?.urlProtocol(self, didReceive: moved, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+        let r = HTTPURLResponse(url: Self.answersAs ?? request.url!, statusCode: Self.status, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: r, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data("hello".utf8))
         client?.urlProtocolDidFinishLoading(self)

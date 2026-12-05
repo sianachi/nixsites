@@ -12,6 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
@@ -75,6 +76,7 @@ class NixStore(
     /** Bumped by every wipe; a download that started before one must not land after it. */
     @Volatile private var wipes = 0
     private val id = NixStoreRules.storeId(origin)
+    private val originHost = try { URI(origin).host } catch (_: Exception) { null }
     private val dbFile = File(baseDir, "$id.sqlite")
     private val filesDir = File(baseDir, "$id-files")
     private var db: SQLiteConnection? = null
@@ -296,7 +298,7 @@ class NixStore(
 
     /**
      * GET an object-store capability URL: no cookies, no credentials, never a Core token, and every
-     * hop must be https. Replies with the stored size and the hex SHA-256 of the stored file, so the
+     * hop must be https and, unless the server's own address is private, not a private address. Replies with the stored size and the hex SHA-256 of the stored file, so the
      * page can verify the bytes. A download already going for the key is joined; a file already there
      * is reused. Runs off the worker thread: a large file must not hold up the database.
      */
@@ -335,7 +337,7 @@ class NixStore(
             filesDir.mkdirs()
             val part = File(filesDir, dest.name + ".part")
             try {
-                NixDownload.fetch(first, part, maxBytes, { wipes == started }, track)
+                NixDownload.fetch(first, part, maxBytes, { wipes == started }, track, privateOk = NixStoreRules.isPrivateHost(originHost))
                 if (wipes != started || !part.renameTo(dest)) throw StoreError("Download failed.")
             } finally {
                 part.delete()
