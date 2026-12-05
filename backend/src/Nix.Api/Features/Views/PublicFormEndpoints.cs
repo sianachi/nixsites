@@ -101,7 +101,8 @@ public static class PublicFormEndpoints
             .WithTags("Forms")
             .WithName("GetPublicForm")
             .Produces<PublicInteractiveFormResponse>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireRateLimiting(RateLimitRefusal.PublicLinksPolicyName);
 
         endpoints.MapPost("/public/v1/forms/{token}", SubmitPublicForm)
             .WithTags("Forms")

@@ -518,6 +518,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - An access token, even one with the admin scope, can no longer make or remove a tenant administrator; that now needs a person's own session.
 - A pet in chat can no longer invite, remove or change members, change sharing, leave or recover a workspace, permanently delete an item or workspace, or create or revoke a public link or form; only a person can.
 - A message turn that read web or protected content no longer saves a remembered fact on its own; the fact waits for the owner's approval.
+- Reading a public form is now rate limited per address, like other public link reads.
 
 ## 0.7.0 - 2026-11-14
 

@@ -35,6 +35,18 @@ public sealed class EndpointHardeningTests(ContractHostFactory factory)
     }
 
     [Fact]
+    public void Reading_a_public_form_uses_the_anonymous_read_limit()
+    {
+        var endpoint = Assert.Single(
+            Routes(),
+            e => e.RoutePattern.RawText == "/public/v1/forms/{token}" && !IsMutating(e));
+
+        Assert.Equal(
+            RateLimitRefusal.PublicLinksPolicyName,
+            endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName);
+    }
+
+    [Fact]
     public void Internal_mutations_do_not_use_the_pre_authentication_address_partition()
     {
         var addressPartitioned = MutatingEndpoints()
