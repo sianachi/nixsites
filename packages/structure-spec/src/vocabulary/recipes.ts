@@ -17,7 +17,8 @@ export type StructuredRecipeId =
   | 'checklist'
   | 'matrix'
   | 'outline'
-  | 'properties';
+  | 'properties'
+  | 'graph';
 
 export type RecipeGroup = 'Organise' | 'Track' | 'Collect' | 'Analyse' | 'Life';
 
@@ -261,6 +262,18 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     keywords: ['fields', 'attributes'],
     defaultTitle: 'Untitled properties',
     defaultViewName: 'Properties',
+    properties: [],
+  },
+  {
+    id: 'graph',
+    label: 'Graph',
+    detail: 'Draw the items inside and the links between them; drag to arrange and to link.',
+    menu: 'view',
+    group: 'Organise',
+    viewKind: 'graph',
+    keywords: ['network', 'links', 'map', 'connections', 'backlinks'],
+    defaultTitle: 'Untitled graph',
+    defaultViewName: 'Graph',
     properties: [],
   },
   {
