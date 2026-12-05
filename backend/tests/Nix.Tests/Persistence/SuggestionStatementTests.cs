@@ -159,11 +159,12 @@ public sealed class SuggestionStatementTests
     }
 
     [Fact]
-    public void Reference_resolution_is_a_read_by_identifier_and_carries_no_lock_rule()
+    public void Reference_resolution_and_the_shelf_follow_the_item_read_under_a_closed_lock()
     {
-        // Resolving the references a readable document already holds is a read of named items,
-        // like the item read, not a search; ADR-0056 records why it stays unfiltered.
-        Assert.DoesNotContain("closed_lock_ids", SearchSql.ReadableItemsById, StringComparison.Ordinal);
+        // A read by identifier, like the item read, which no longer finds an item under a closed
+        // lock: a title is not served where the item itself is not. This departs from ADR-0056 rule 4.
+        Assert.Contains(ItemLockSql.ItemIsNotUnderClosedLock, SearchSql.ReadableItemsById, StringComparison.Ordinal);
+        Assert.Contains(ItemLockSql.ItemIsNotUnderClosedLock, BookmarkSql.ListShelf, StringComparison.Ordinal);
     }
 
     [Fact]

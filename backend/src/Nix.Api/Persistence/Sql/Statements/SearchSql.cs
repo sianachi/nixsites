@@ -350,6 +350,10 @@ public static class SearchSql
     /// and returns no row at all otherwise.
     /// </para>
     /// <para>
+    /// An item under a lock this credential has not opened is absent too, as it is from the item
+    /// read; the locked item itself keeps its row. Binds <c>@closed_lock_ids</c>.
+    /// </para>
+    /// <para>
     /// Index dependencies: <c>PK_item</c> for the identifier lookup, then the workspace and
     /// lifecycle columns as filters on the fetched rows.
     /// </para>
@@ -373,6 +377,7 @@ public static class SearchSql
           AND item.lifecycle_state = 'active'
           AND item.template_id IS NULL
           AND {ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}{PetWithholdSql.AndNotWithheld(petTurn, "item.id")}
+          AND {ItemLockSql.ItemIsNotUnderClosedLock}
         """;
 
     /// <summary>
