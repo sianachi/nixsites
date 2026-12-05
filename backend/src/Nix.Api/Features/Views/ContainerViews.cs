@@ -46,7 +46,9 @@ public sealed record GetContainerViews(ItemId ItemId) : IQuery<Result<ContainerV
 /// <summary>Handles <see cref="GetContainerViews"/>.</summary>
 public sealed class GetContainerViewsHandler(
     ISchemaResolver schemas,
-    IVisibleItems visible)
+    IVisibleItems visible,
+    IItemSearch search,
+    IPermissionResolver permissions)
     : IQueryHandler<GetContainerViews, Result<ContainerViewSet>>
 {
     /// <summary>Reads the views.</summary>
@@ -86,6 +88,7 @@ public sealed class GetContainerViewsHandler(
             .Select(view => view.Id)
             .ToImmutableArray();
 
+        views = await GraphPositionVisibility.ForReaderAsync(search, permissions, views, cancellationToken).ConfigureAwait(false);
         return Result.Success(new ContainerViewSet(views, unrenderable, stored.Resolve(), stored.HideDocument, ViewConfigurationVersion.FromStored(item.Views)));
     }
 }
@@ -121,7 +124,9 @@ public sealed class SetContainerViewsHandler(
     IVisibleItems visible,
     INixSessionContextAccessor session,
     TimeProvider clock,
-    ISchemaResolver schemas)
+    ISchemaResolver schemas,
+    IItemSearch search,
+    IPermissionResolver permissions)
     : ICommandHandler<SetContainerViews, ImmutableArray<ViewDefinition>>
 {
     private readonly INixSessionContextAccessor _session = session;
@@ -187,7 +192,10 @@ public sealed class SetContainerViewsHandler(
                 PropertyErrors.DocumentCannotBeHidden(visibility));
         }
 
-        var json = ViewDefinitionsJson.Write(views, checkedDefault, hideDocument);
+        // The writer saw a filtered list, so the stored positions it could not see are kept.
+        var toStore = await GraphPositionVisibility.KeepingHiddenAsync(
+            search, permissions, ViewDefinitionsJson.Read(item.Views).Views, views, cancellationToken).ConfigureAwait(false);
+        var json = ViewDefinitionsJson.Write(toStore, checkedDefault, hideDocument);
         if (json is not null
             && System.Text.Encoding.UTF8.GetByteCount(json) > ViewDefinitionsJson.MaximumBytes)
         {
@@ -381,5 +389,93 @@ internal static class SetContainerViewsEndpoint
                     set.HideDocument,
                     set.Version)),
             error => TypedResults.Problem(StructureEndpoints.Problem(httpContext, error)));
+    }
+}
+
+/// <summary>
+/// Keeps saved graph positions to the items the caller can read: a position is an item id, and an
+/// id under a lock the caller has not opened (or withheld from a pet turn) is not theirs to learn.
+/// </summary>
+/// <remarks>
+/// shortcut: a position for an item deleted since is unreadable too, so a write keeps it (up to the
+/// 500 cap) until the view is rebuilt by somebody whose list still names it; revisit if that clutters.
+/// </remarks>
+internal static class GraphPositionVisibility
+{
+    /// <summary>The views with only the positions the caller can read.</summary>
+    internal static async ValueTask<ImmutableArray<ViewDefinition>> ForReaderAsync(
+        IItemSearch search,
+        IPermissionResolver permissions,
+        ImmutableArray<ViewDefinition> views,
+        CancellationToken cancellationToken)
+    {
+        var ids = Ids(views);
+        if (ids.Count == 0)
+        {
+            return views;
+        }
+
+        var readable = await ReadableAsync(search, permissions, ids, cancellationToken).ConfigureAwait(false);
+        return [.. views.Select(view => view.Graph is { Positions.IsDefaultOrEmpty: false } graph
+            ? view with { Graph = graph with { Positions = [.. graph.Positions.Where(position => readable.Contains(position.ItemId))] } }
+            : view)];
+    }
+
+    /// <summary>
+    /// <paramref name="incoming"/> with each graph view's stored positions the writer cannot read
+    /// put back, so saving a filtered list does not delete what other people placed.
+    /// </summary>
+    internal static async ValueTask<ImmutableArray<ViewDefinition>> KeepingHiddenAsync(
+        IItemSearch search,
+        IPermissionResolver permissions,
+        ImmutableArray<ViewDefinition> stored,
+        ImmutableArray<ViewDefinition> incoming,
+        CancellationToken cancellationToken)
+    {
+        if (incoming.IsDefaultOrEmpty || stored.IsDefaultOrEmpty)
+        {
+            return incoming;
+        }
+
+        var storedById = stored
+            .Where(view => view.Graph is { Positions.IsDefaultOrEmpty: false })
+            .ToDictionary(view => view.Id, StringComparer.Ordinal);
+        var asked = Ids(storedById.Values);
+        if (asked.Count == 0)
+        {
+            return incoming;
+        }
+
+        var readable = await ReadableAsync(search, permissions, asked, cancellationToken).ConfigureAwait(false);
+        return [.. incoming.Select(view =>
+        {
+            if (view.Kind != ViewKind.Graph || !storedById.TryGetValue(view.Id, out var before))
+            {
+                return view;
+            }
+
+            var graph = view.Graph ?? new GraphOptions();
+            var positions = (graph.Positions.IsDefault ? [] : graph.Positions).ToList();
+            var named = positions.Select(position => position.ItemId).ToHashSet();
+            positions.AddRange(before.Graph!.Positions.Where(position => !readable.Contains(position.ItemId) && named.Add(position.ItemId)));
+            var merged = graph with { Positions = [.. positions.Take(GraphOptions.MaximumPositions)] };
+            return view with { Graph = merged.IsEmpty ? null : merged };
+        })];
+    }
+
+    private static List<Guid> Ids(IEnumerable<ViewDefinition> views) =>
+        [.. views.Where(view => view.Graph is { Positions.IsDefaultOrEmpty: false })
+            .SelectMany(view => view.Graph!.Positions.Select(position => position.ItemId))
+            .Distinct()];
+
+    private static async ValueTask<HashSet<Guid>> ReadableAsync(
+        IItemSearch search,
+        IPermissionResolver permissions,
+        List<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        var workspaces = await permissions.ReadableWorkspacesAsync(cancellationToken).ConfigureAwait(false);
+        var found = await search.ResolveAsync([.. ids.Select(ItemId.From)], workspaces, cancellationToken).ConfigureAwait(false);
+        return [.. found.Select(digest => digest.Id.Value)];
     }
 }

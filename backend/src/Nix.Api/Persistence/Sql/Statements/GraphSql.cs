@@ -125,7 +125,7 @@ public static class GraphSql
     private const string NeighboursOnly = """
 
                   AND @neighbours
-                  AND item.id NOT IN (SELECT member.id FROM subtree AS member)
+                  AND NOT EXISTS (SELECT 1 FROM subtree AS member WHERE member.id = item.id)
                   AND item.id IN (
                       SELECT link.target_item_id
                       FROM item_link AS link

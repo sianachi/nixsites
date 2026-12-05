@@ -30,7 +30,7 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
     private HttpClient _client = null!;
 
     private string _owner = null!;
-    private Guid _root, _a, _b, _folder, _inFolder, _outside, _farOutside, _incoming, _withheld, _otherWorkspace;
+    private Guid _root, _a, _b, _folder, _inFolder, _outside, _farOutside, _incoming, _withheld, _underWithheld, _linkedFromFolder, _otherWorkspace;
 
     public ItemGraphHttpTests(NixPostgresFixture fixture) => _fixture = fixture;
 
@@ -76,6 +76,8 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
         _folder = await CreateItemAsync(admin, WorkspaceA, "Locked folder", _root);
         _inFolder = await CreateItemAsync(admin, WorkspaceA, "Inside the lock", _folder);
         _withheld = await CreateItemAsync(admin, WorkspaceA, "Withheld", _root);
+        _underWithheld = await CreateItemAsync(admin, WorkspaceA, "Under withheld", _withheld);
+        _linkedFromFolder = await CreateItemAsync(admin, WorkspaceA, "Linked from the locked body");
         _outside = await CreateItemAsync(admin, WorkspaceA, "Outside");
         _farOutside = await CreateItemAsync(admin, WorkspaceA, "Far outside");
         _incoming = await CreateItemAsync(admin, WorkspaceA, "Links in");
@@ -91,7 +93,8 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
                 ({{tenant}}, '{{_outside}}', '{{_farOutside}}', 1, 1),
                 ({{tenant}}, '{{_a}}', '{{_inFolder}}', 1, 1),
                 ({{tenant}}, '{{_a}}', '{{_otherWorkspace}}', 1, 1),
-                ({{tenant}}, '{{_a}}', '{{_withheld}}', 1, 1);
+                ({{tenant}}, '{{_a}}', '{{_withheld}}', 1, 1),
+                ({{tenant}}, '{{_folder}}', '{{_linkedFromFolder}}', 1, 1);
             """);
 
         using var lockResponse = await SendAsync(HttpMethod.Put, $"/api/v1/items/{_folder}/lock", admin, new { password = "hunter22" });
@@ -111,7 +114,7 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
         var graph = await GraphAsync(_owner, _root);
 
         Assert.Equal(
-            new HashSet<Guid> { _root, _a, _b, _folder, _withheld },
+            new HashSet<Guid> { _root, _a, _b, _folder, _withheld, _underWithheld },
             Nodes(graph));
         Assert.Equal(
             new HashSet<(Guid, Guid)> { (_a, _b), (_a, _withheld) },
@@ -160,6 +163,7 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
 
         var graph = await GraphAsync(pet, _root);
         Assert.DoesNotContain(_withheld, Nodes(graph));
+        Assert.DoesNotContain(_underWithheld, Nodes(graph));
         Assert.DoesNotContain(Links(graph), link => link.Item1 == _withheld || link.Item2 == _withheld);
 
         var neighbours = await GraphAsync(pet, _a, "neighbours=true");
@@ -194,13 +198,14 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
     [Fact]
     public async Task A_graph_view_with_positions_round_trips_and_bad_options_are_refused()
     {
-        const string views = """
+        var views = """
             {"views":[{"id":"map","name":"Map","kind":"graph","columns":[],"groupOrder":[],"sortDescending":false,
               "graph":{"depth":3,"includeNeighbours":true,"types":["note"],"colorBy":"status",
                 "positions":[{"itemId":"6a4a4000-3333-4333-8333-6a4a40000010","x":-12.5,"y":40}]}}],
              "default":"map"}
             """;
 
+        views = views.Replace("6a4a4000-3333-4333-8333-6a4a40000010", _a.ToString("D"), StringComparison.Ordinal);
         using (var put = await SendRawAsync(HttpMethod.Put, $"/api/v1/items/{_root}/views", views))
         {
             Assert.Equal(HttpStatusCode.OK, put.StatusCode);
@@ -230,6 +235,66 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
             using var response = await SendRawAsync(HttpMethod.Put, $"/api/v1/items/{_root}/views", refused);
             Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task The_locked_folder_s_body_links_draw_no_neighbour_and_no_edge_while_the_lock_is_closed()
+    {
+        var graph = await GraphAsync(_owner, _root, "neighbours=true");
+
+        Assert.DoesNotContain(_linkedFromFolder, Nodes(graph));
+        Assert.DoesNotContain(_linkedFromFolder, graph.GetProperty("neighbourIds").EnumerateArray().Select(id => id.GetGuid()));
+        Assert.DoesNotContain(Links(graph), link => link.Item1 == _folder || link.Item2 == _folder);
+    }
+
+    [Fact]
+    public async Task Saved_positions_list_only_the_items_the_reader_can_see_and_a_filtered_save_keeps_the_rest()
+    {
+        var opener = await AccessTokenAsync("item-graph-opener", M0SchemaSeed.Alpha.PrincipalId, admin: true);
+        using (var unlock = await SendAsync(HttpMethod.Post, $"/api/v1/items/{_folder}/unlock", opener, new { password = "hunter22" }))
+        {
+            Assert.True(unlock.IsSuccessStatusCode, unlock.StatusCode.ToString());
+        }
+
+        using (var saved = await SendRawAsync(HttpMethod.Put, $"/api/v1/items/{_root}/views", PositionsViews(_a, _inFolder, _withheld, _underWithheld), opener))
+        {
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        }
+
+        Assert.Equal(
+            new HashSet<Guid> { _a, _inFolder, _withheld, _underWithheld },
+            await PositionIdsAsync(opener));
+
+        // The lock is closed for this credential: the item inside it is not listed.
+        Assert.Equal(new HashSet<Guid> { _a, _withheld, _underWithheld }, await PositionIdsAsync(_owner));
+
+        var pet = _factory.Services.GetRequiredService<SelfIssuedTokenService>()
+            .MintPetTurn(PrincipalId.From(M0SchemaSeed.Alpha.PrincipalId), TenantId.From(M0SchemaSeed.Alpha.TenantId), Guid.NewGuid(), PetTurnMode.Read);
+        Assert.Equal(new HashSet<Guid> { _a }, await PositionIdsAsync(pet));
+
+        // Saving the list the reader saw does not delete what it could not see.
+        using (var resaved = await SendRawAsync(HttpMethod.Put, $"/api/v1/items/{_root}/views", PositionsViews(_a), _owner))
+        {
+            Assert.Equal(HttpStatusCode.OK, resaved.StatusCode);
+        }
+
+        Assert.Equal(new HashSet<Guid> { _a, _inFolder }, await PositionIdsAsync(opener));
+    }
+
+    private static string PositionsViews(params Guid[] items) =>
+        "{\"views\":[{\"id\":\"map\",\"name\":\"Map\",\"kind\":\"graph\",\"columns\":[],\"groupOrder\":[],\"sortDescending\":false,\"graph\":{\"positions\":["
+        + string.Join(',', items.Select((item, index) => $"{{\"itemId\":\"{item:D}\",\"x\":{index},\"y\":1}}"))
+        + "]}}],\"default\":\"map\"}";
+
+    private async Task<HashSet<Guid>> PositionIdsAsync(string bearer)
+    {
+        using var get = await SendAsync(HttpMethod.Get, $"/api/v1/items/{_root}/views", bearer);
+        Assert.Equal(HttpStatusCode.OK, get.StatusCode);
+        using var body = JsonDocument.Parse(await get.Content.ReadAsStringAsync(Cancellation));
+        var graph = body.RootElement.GetProperty("views").EnumerateArray().Single().GetProperty("graph");
+        return graph.TryGetProperty("positions", out var positions)
+            ? positions.EnumerateArray().Select(position => position.GetProperty("itemId").GetGuid()).ToHashSet()
+            : [];
     }
 
     private async Task<JsonElement> GraphAsync(string bearer, Guid item, string? query = null)
@@ -284,13 +349,13 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
         return body.RootElement.GetProperty("accessToken").GetString()!;
     }
 
-    private async Task<HttpResponseMessage> SendRawAsync(HttpMethod method, string path, string json)
+    private async Task<HttpResponseMessage> SendRawAsync(HttpMethod method, string path, string json, string? bearer = null)
     {
         using var request = new HttpRequestMessage(method, path)
         {
             Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _owner);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer ?? _owner);
         return await _client.SendAsync(request, Cancellation);
     }
 

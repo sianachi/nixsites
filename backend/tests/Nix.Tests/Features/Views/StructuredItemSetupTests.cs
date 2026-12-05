@@ -259,7 +259,7 @@ public sealed class StructuredItemSetupTests
         var schema = compatible ? ChatFields() : PropertySchema.Empty;
         var item = Container(PropertySchema.Empty, [View("list")]);
         var tree = new RecordingTree(item);
-        var handler = new SetContainerViewsHandler(tree, new VisibleItems(tree, new WritablePermissions(), new OpenLocks()), new Session(), TimeProvider.System, new FixedSchemas(schema));
+        var handler = new SetContainerViewsHandler(tree, new VisibleItems(tree, new WritablePermissions(), new OpenLocks()), new Session(), TimeProvider.System, new FixedSchemas(schema), null!, null!);
         var result = await handler.HandleAsync(new SetContainerViews(item.Id, [View("chat") with { Kind = ViewKind.Chat }], "chat"), Cancellation);
         Assert.Equal(compatible, result.IsSuccess);
         Assert.Equal(compatible ? 1 : 0, tree.ViewsWrites);
