@@ -175,9 +175,24 @@ internal static class LocalAuthEndpoints
             return TypedResults.NotFound();
         }
 
-        _ = await accounts.SetPasswordAsync(link.PrincipalId, hasher.Hash(request!.Password!), changed: true, ct).ConfigureAwait(false);
-        // Whoever held the old password or a stolen session loses it now; the new sign-in below is the only one left.
-        _ = await accounts.RevokeSessionsAsync(link.PrincipalId, null, ct).ConfigureAwait(false);
+        var passwordHash = hasher.Hash(request!.Password!);
+        if (link.Purpose == LocalLinkPurpose.Reset)
+        {
+            // A reset leaves the new password as the only way in: passkeys, security keys, the authenticator
+            // app, access tokens and every session go in the same transaction, so an intruder who added
+            // their own keeps nothing. Refused means nothing changed, so nobody is signed in.
+            if (!await links.ApplyResetAsync(link.Id, passwordHash, null, ct).ConfigureAwait(false))
+            {
+                return TypedResults.NotFound();
+            }
+        }
+        else
+        {
+            // A setup link only adds a password; standing sessions end, other sign-in methods stay.
+            _ = await accounts.SetPasswordAsync(link.PrincipalId, passwordHash, changed: true, ct).ConfigureAwait(false);
+            _ = await accounts.RevokeSessionsAsync(link.PrincipalId, null, ct).ConfigureAwait(false);
+        }
+
         return await completer.CompleteAsync(httpContext, link.PrincipalId, null, null).ConfigureAwait(false);
     }
 

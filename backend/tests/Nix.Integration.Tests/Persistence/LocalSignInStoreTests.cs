@@ -158,6 +158,108 @@ public sealed class LocalSignInStoreTests(NixPostgresFixture fixture) : IAsyncLi
         Assert.True(await _credentials.RemovePasskeyAsync(Alpha, passkey.Id, Cancellation));
     }
 
+    [Fact]
+    public async Task A_reset_link_with_a_password_removes_every_other_way_in()
+    {
+        var intruder = await SeedOtherWaysInAsync();
+        var link = await ConsumeLinkAsync(LocalLinkPurpose.Reset);
+
+        Assert.True(await _links.ApplyResetAsync(link.Id, "$argon2id$new", null, Cancellation));
+
+        var account = await _accounts.FindByPrincipalAsync(Alpha, Cancellation);
+        Assert.Equal("$argon2id$new", account!.PasswordHash);
+        Assert.Equal((0, 0, false), (account.PasskeyCount, account.SecurityKeyCount, account.TotpEnabled));
+        Assert.Null(await _credentials.FindPasskeyAsync(intruder.CredentialId.ToArray(), Cancellation));
+        Assert.Equal(0, await StandingAsync());
+        // The other tenant's person keeps their token, and the link cannot be applied twice.
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM personal_access_token WHERE principal_id = '{Beta.Value:D}' AND revoked_at IS NULL"));
+        Assert.False(await _links.ApplyResetAsync(link.Id, "$argon2id$again", null, Cancellation));
+    }
+
+    [Fact]
+    public async Task A_reset_link_with_a_passkey_keeps_only_that_passkey_and_clears_the_password()
+    {
+        var intruder = await SeedOtherWaysInAsync();
+        var link = await ConsumeLinkAsync(LocalLinkPurpose.Reset);
+        var fresh = intruder with { Id = Guid.CreateVersion7(), CredentialId = new byte[] { 5, 5, 5 }, Name = "New" };
+        Assert.True(await _credentials.AddPasskeyAsync(Alpha, fresh, Cancellation));
+
+        // Neither or both arguments, and a passkey that is not the person's, change nothing.
+        Assert.False(await _links.ApplyResetAsync(link.Id, null, null, Cancellation));
+        Assert.False(await _links.ApplyResetAsync(link.Id, "$argon2id$x", fresh.Id, Cancellation));
+        Assert.False(await _links.ApplyResetAsync(link.Id, null, Guid.CreateVersion7(), Cancellation));
+        Assert.True(await _links.ApplyResetAsync(link.Id, null, fresh.Id, Cancellation));
+
+        var account = await _accounts.FindByPrincipalAsync(Alpha, Cancellation);
+        Assert.Null(account!.PasswordHash);
+        Assert.Equal((1, 0, false), (account.PasskeyCount, account.SecurityKeyCount, account.TotpEnabled));
+        Assert.Equal(fresh.Id, Assert.Single(await _credentials.ListPasskeysAsync(Alpha, Cancellation)).Id);
+        Assert.Equal(0, await StandingAsync());
+    }
+
+    [Fact]
+    public async Task A_setup_link_and_an_unused_reset_link_cannot_clear_an_account()
+    {
+        _ = await SeedOtherWaysInAsync();
+        var setup = await ConsumeLinkAsync(LocalLinkPurpose.Setup);
+        Assert.False(await _links.ApplyResetAsync(setup.Id, "$argon2id$new", null, Cancellation));
+
+        var token = LocalLinkToken.Mint();
+        Assert.True(await _links.CreateAsync(Alpha, LocalLinkPurpose.Reset, token.Hash, DateTimeOffset.UtcNow.AddHours(1), null, Cancellation));
+        var unused = await _links.FindAsync(token.Hash, Cancellation);
+        Assert.False(await _links.ApplyResetAsync(unused!.Id, "$argon2id$new", null, Cancellation));
+
+        Assert.Equal("$argon2id$old", (await _accounts.FindByPrincipalAsync(Alpha, Cancellation))!.PasswordHash);
+        Assert.Equal(3, await StandingAsync());
+    }
+
+    /// <summary>A password, an intruder's passkey, a security key, an authenticator app, a browser session and a command-line one.</summary>
+    private async Task<LocalPasskeyRecord> SeedOtherWaysInAsync()
+    {
+        Assert.True(await _accounts.SetPasswordAsync(Alpha, "$argon2id$old", changed: true, Cancellation));
+        var passkey = new LocalPasskeyRecord(
+            Guid.CreateVersion7(), new byte[] { 9, 9, 9 }, new byte[] { 1 }, 0, null, ["internal"], "nix.example", LocalPasskeyKind.Passkey, "Intruder", DateTimeOffset.UtcNow, null);
+        Assert.True(await _credentials.AddPasskeyAsync(Alpha, passkey, Cancellation));
+        Assert.True(await _credentials.AddPasskeyAsync(
+            Alpha, passkey with { Id = Guid.CreateVersion7(), CredentialId = new byte[] { 8, 8, 8 }, Kind = LocalPasskeyKind.SecurityKey }, Cancellation));
+        Assert.True(await _credentials.SetPendingTotpAsync(Alpha, [1, 2, 3, 4], Cancellation));
+        Assert.True(await _credentials.ConfirmTotpAsync(Alpha, 100, Cancellation));
+        var connection = await fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, null, $"""
+                INSERT INTO browser_session(session_id,tenant_id,principal_id,token_hash,created_at,expires_at)
+                SELECT md5('reset'||n)::uuid, '{M0SchemaSeed.Alpha.TenantId:D}', '{Alpha.Value:D}',
+                    md5('reset'||n)||md5('reset'||n), now(), now()+interval '8 hours' FROM generate_series(1,2) n;
+                INSERT INTO cli_session_link(session_id,source_session_id) VALUES (md5('reset2')::uuid, md5('reset1')::uuid);
+                """);
+        }
+
+        return passkey;
+    }
+
+    /// <summary>Live access tokens plus live sessions of the person: the seeded token and the two sessions before a reset.</summary>
+    private async Task<long> StandingAsync() => await CountAsync($"""
+        SELECT (SELECT count(*) FROM personal_access_token WHERE principal_id = '{Alpha.Value:D}' AND revoked_at IS NULL)
+             + (SELECT count(*) FROM browser_session WHERE principal_id = '{Alpha.Value:D}' AND revoked_at IS NULL)
+        """);
+
+    private async Task<long> CountAsync(string sql)
+    {
+        var connection = await fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            return await RawSql.CountAsync(connection, null, sql);
+        }
+    }
+
+    private async Task<LocalLinkRecord> ConsumeLinkAsync(LocalLinkPurpose purpose)
+    {
+        var token = LocalLinkToken.Mint();
+        Assert.True(await _links.CreateAsync(Alpha, purpose, token.Hash, DateTimeOffset.UtcNow.AddHours(1), null, Cancellation));
+        return (await _links.ConsumeAsync(token.Hash, Cancellation))!;
+    }
+
     private async Task<bool> CreateAccountAsync(PrincipalId principal, string email)
     {
         var connection = await fixture.OpenApplicationConnectionAsync();

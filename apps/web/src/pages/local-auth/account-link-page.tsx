@@ -91,6 +91,13 @@ export function AccountLinkPage(): ReactNode {
       <Text variant="body" as="p">
         This link is for {link.name === '' ? link.email : `${link.name} (${link.email})`}.
       </Text>
+      {link.purpose === 'reset' ? (
+        <Text variant="note" tone="muted" as="p">
+          Resetting signs you out everywhere and removes your other passkeys, security keys,
+          authenticator app and access tokens, including connected apps. If you create a passkey,
+          your password is removed too. You can add them again in Settings.
+        </Text>
+      ) : null}
       <form className="flex flex-col gap-4" onSubmit={submitPassword}>
         <Field label="New password" hint="At least 10 characters." required>
           {(field) => (
