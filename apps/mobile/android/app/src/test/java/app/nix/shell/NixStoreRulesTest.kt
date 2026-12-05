@@ -2,7 +2,9 @@ package app.nix.shell
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -116,6 +118,45 @@ class NixStoreRulesTest {
         // But it cannot index or write a shadow table.
         refused("CREATE INDEX i ON mirror_search_data (a)")
         refused("CREATE INDEX i ON 'mirror_search_idx' (a)")
+    }
+
+    @Test fun downloadsTreatLoopbackPrivateAndLinkLocalAddressesAsPrivate() {
+        for (host in listOf(
+            "127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0",
+            "::1", "[::1]", "::", "fe80::1", "fd00::1", "::ffff:10.0.0.1", "::ffff:7f00:1", "[::ffff:10.0.0.1]", "localhost",
+        )) assertTrue(host, NixStoreRules.isPrivateHost(host))
+        for (host in listOf("93.184.216.34", "1.1.1.1", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111", "::ffff:1.1.1.1", "", "nowhere.invalid"))
+            assertFalse(host, NixStoreRules.isPrivateHost(host))
+        assertFalse(NixStoreRules.isPrivateHost(null))
+    }
+
+    @Test fun aDownloadToAPrivateAddressIsRefusedBeforeAnyRequestUnlessTheServerIsPrivateToo() {
+        val server = java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())
+        val part = java.io.File.createTempFile("nix", ".part")
+        try {
+            val url = java.net.URL("http://127.0.0.1:${server.localPort}/x")
+            val tracked = ArrayList<java.net.HttpURLConnection?>()
+            try {
+                NixDownload.fetch(url, part, 1000, { true }, { tracked.add(it) }, setOf("http"))
+                fail("fetched")
+            } catch (e: StoreError) {
+                assertEquals("Downloads cannot reach private addresses.", e.message)
+            }
+            assertTrue(tracked.isEmpty())
+            // The check sits at the top of the hop loop, so a redirect meets it too.
+            Thread {
+                try {
+                    while (true) server.accept().use {
+                        it.getInputStream().bufferedReader().readLine()
+                        it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray())
+                    }
+                } catch (_: Exception) {}
+            }.apply { isDaemon = true; start() }
+            assertEquals(2L, NixDownload.fetch(url, part, 1000, { true }, {}, setOf("http"), privateOk = true))
+        } finally {
+            server.close()
+            part.delete()
+        }
     }
 
     @Test fun theDownloadCeilingCannotBeRaisedByThePage() {

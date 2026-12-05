@@ -496,6 +496,7 @@ follows semantic versioning (`0.x` pre-1.0).
 ### Security
 
 - Record upsert and batch are refused with `items.locked` for a collection under a lock the caller has not opened; upsert answers 423 and a batch row reports the error.
+- The iOS and Android apps no longer download offline files from private network addresses unless the server is on a private network itself, the rule the desktop app already follows.
 - An oversized or malformed CSV or TSV import (millions of columns on one line) can no longer exhaust the server's memory: the column-limit notice is recorded once and reading stops at the cell limit.
 - An oversized or malformed RTF, HTML, DOCX or ODT import can no longer stall the server: long unbroken text, many code lines and runs of stray `<` are read in linear time, and stray `<` count toward the element limit.
 - View pictures use a one-minute, read-only token bound to one workspace that only the browser service holds; it reaches only the routes a view needs and is treated as a pet read. The browser service's capture mode opens only the app's own address and paths.

@@ -49,6 +49,12 @@ object NixDownload {
      * otherwise), and returns the byte count. Stops and deletes `part` past `maxBytes`, and does not
      * leave the file when `wanted` turns false (the store was wiped meanwhile). `track` receives the
      * live connection so a wipe can cut it. No URL is logged or put in an error.
+     *
+     * The bytes go back to the page, so unless `privateOk` (the server is on a private network itself
+     * and may keep its object store there) no hop may resolve to a private address: the page of a
+     * server on the internet must not read what only this device can reach. The rule of apps/desktop's
+     * `#assertReachable`; a host that changes its answer between the check and the request can still
+     * slip past.
      */
     internal fun fetch(
         first: URL,
@@ -57,12 +63,14 @@ object NixDownload {
         wanted: () -> Boolean,
         track: (HttpURLConnection?) -> Unit,
         schemes: Set<String> = setOf("https"),
+        privateOk: Boolean = false,
     ): Long {
         downloading.set(true)
         try {
             var url = first
             for (hop in 0..MAX_REDIRECTS) {
                 ensureGuard()
+                if (!privateOk && NixStoreRules.isPrivateHost(url.host)) throw StoreError("Downloads cannot reach private addresses.")
                 val connection = (url.openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = false
                     useCaches = false

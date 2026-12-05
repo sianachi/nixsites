@@ -77,7 +77,7 @@ class NixDownloadInstrumentedTest {
     }
 
     private fun fetch(path: String, max: Long = 1000, wanted: () -> Boolean = { true }, schemes: Set<String> = setOf("http", "https")): Long =
-        NixDownload.fetch(URL("$base$path"), File(dir, "part"), max, wanted, {}, schemes)
+        NixDownload.fetch(URL("$base$path"), File(dir, "part"), max, wanted, {}, schemes, privateOk = true)
 
     @Test fun aDownloadSendsNoCookiesAndStoresNone() {
         cookies.setCookie("$base/", "session=secret")
