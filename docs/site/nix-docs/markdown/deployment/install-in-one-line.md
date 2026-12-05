@@ -68,7 +68,3 @@ Passkeys were registered for the old `auth.<host>` name, so keep its DNS record:
 
 The installer is the right tool for a new machine or cluster. An existing deployment that you operate by hand, with its own tunnel or release ledger, keeps using the release scripts described under [Docker Compose](nix://item/01a130b0-156d-7ac6-99ed-ebee0b7d7dfe) and [Upgrades](nix://item/01a130b0-16c2-776e-89d2-b80f0e28db40).
 
-## Properties
-
-- title: Install in one line
-

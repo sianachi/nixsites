@@ -19,7 +19,3 @@ Tasks can repeat. Nix works out each occurrence when you look at a calendar or l
 
 A habit tracker view shows each habit with a check-in button, its current status and a streak. Check-ins can be undone. Insights include charts and a year grid of the days you kept the habit. Each habit can have its own reminder time.
 
-## Properties
-
-- title: Tasks and habits
-

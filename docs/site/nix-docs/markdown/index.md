@@ -36,7 +36,3 @@ Nix is open source. If it is useful to you, a [star on GitHub](https://github.co
 
 **Self-hosted software should be safe to operate.** Nix ships CI-built images for amd64 and arm64, keeps derived data rebuildable, and reports partial or lossy results instead of implying success.
 
-## Properties
-
-- title: Nix
-

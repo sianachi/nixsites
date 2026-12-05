@@ -2,9 +2,35 @@
 
 # December 2026
 
-## Since 0.7.0
+## 0.8.0
 
-These changes are on `main` and will be in the next version. The November entry lists the earlier ones.
+Released 5 December 2026. Core and the companion are upgraded together. Several entries are marked **Breaking**: read them before upgrading.
+
+### Graph views
+
+- Graph is a view you can add to any item. It draws everything inside the item and the links between those items, and can also show items one link outside.
+- Drag a note to place it; it stays where you put it. Unpin a note from its menu, or reset the layout in the view's settings.
+- Drag from a note's link handle to another note to link them. The link is a real reference between the two items. A line you drew can be removed from the graph; a line that comes from a note's text says so and offers to open the note.
+- Add a note from the graph with the Add note button, by double-clicking empty space, or by dragging a link out to empty space, which creates the note and links it.
+- The workspace graph draws references as dashed lines beside the links found in note text.
+- A pet can read a graph, add or remove links through the usual approval, and add a graph view.
+
+### Adding things
+
+- Add view opens a searchable list of view types with a line about each. Search knows other words for a view: "kanban" finds Board. Asking the companion to suggest views is its own button.
+- The new structured note dialog has the same search across layouts, other kinds of item and your templates. Ask companion is a separate step in that dialog.
+- Every row in the explorer has a + that adds a note inside that item and lets you name it in place. Ctrl/Cmd+Alt+N does the same for the focused row.
+
+### Security
+
+- **Breaking:** using a reset link now removes every other way into the account: other passkeys and security keys, the authenticator app, all access tokens and every session. After a reset, add passkeys and the authenticator again in Settings > Security, make new access tokens and reconnect connected apps.
+- An item inside a locked folder is withheld until the lock is opened, wherever it would appear: lists, search, references, bookmarks, the graph. Opening a link to such an item asks for the folder's password.
+- Withholding an item from pets now covers everything inside it.
+- A pet no longer sees the titles of withheld items through reference lists.
+- A chat moved or imported into another workspace drops its sources from other workspaces; add them again to confirm.
+- A chat that draws on another workspace says that people who can read the chat will see answers drawn from it, and asks you to confirm.
+- Pets cannot create public links, purge items, delete a workspace, or change members and sharing. A person's own access token still can, within its scope.
+- A routine's unattended write that would store a link to another site waits for your approval.
 
 ### Import and export
 

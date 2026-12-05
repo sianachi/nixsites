@@ -4,7 +4,3 @@ Nix is self-hosted: you run it on a machine you control, and it signs people in 
 
 This section takes you from nothing to a working workspace.
 
-## Properties
-
-- title: Getting started
-

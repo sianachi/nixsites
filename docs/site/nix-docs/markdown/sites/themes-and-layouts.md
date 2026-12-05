@@ -52,7 +52,3 @@ The accent colour, given as `#rrggbb`, is used for links and highlights in both 
 - **Heading mark:** the shape before section headings, cards and the site name: square, diamond or none.
 - **Spacing:** compact, comfortable or airy. The site name, description, navigation and footer text are all site settings; see [Managing a site](nix://item/01a13137-b778-7f7e-9a3a-bd1413c167bf).
 
-## Properties
-
-- title: Themes and layouts
-

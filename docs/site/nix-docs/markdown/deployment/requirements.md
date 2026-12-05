@@ -57,7 +57,3 @@ Keep both for the lifetime of the deployment. The installer generates them.
 - **Google Cloud or Microsoft Entra** OAuth applications, for two-way calendar sync.
 - **A Claude or OpenRouter API key** for each person who wants to use the companion pet. Nobody needs one for anything else.
 
-## Properties
-
-- title: Requirements
-

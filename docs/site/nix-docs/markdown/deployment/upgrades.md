@@ -86,7 +86,3 @@ Keep the previous release's checkout and backup until the new version has been c
 
 `deploy/compose/prune.sh` lists old release checkouts and backups it would remove, keeping the running release and the one before it. Add `--apply` to delete them. It never touches volumes.
 
-## Properties
-
-- title: Upgrades
-

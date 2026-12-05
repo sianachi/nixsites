@@ -26,7 +26,3 @@ Choose **Kubernetes** if you already run a cluster, want Sites deployed alongsid
 
 Either way, keep the rules that apply to both: run images by release tag or full commit SHA, take a backup before every upgrade, and never let a migration and an old image run against each other.
 
-## Properties
-
-- title: Choosing a path
-

@@ -6,7 +6,3 @@
 
 Open the original attachment in Nix.
 
-## Properties
-
-- title: diagram.svg
-

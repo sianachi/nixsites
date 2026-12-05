@@ -64,7 +64,3 @@ On Kubernetes an Ingress sends `/mcp` to the MCP service instead of Caddy.
 
 With Sites enabled, requests for one-label hosts under the sites domain go to the sites serving process instead. Anything else on that listener is refused with `421`.
 
-## Properties
-
-- title: Architecture and services
-
