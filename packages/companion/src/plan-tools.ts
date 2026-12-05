@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { items, type Item } from '@nix/api-client';
 import { APP_ONLY_OPERATIONS } from './auto-apply.js';
 import { loadPreviewContext } from './context.js';
-import { checkItem } from './guards.js';
+import { checkItem, isPetItemWithheld } from './guards.js';
 import type { CompanionPorts } from './ports.js';
 import { describeToolCall } from './preview.js';
 import { anyUnderLock } from './read/locks.js';
@@ -137,7 +137,7 @@ export async function prepareWorkspacePlanTool(input: {
             'The restore target is unavailable in this workspace trash.',
           );
       } else item = await checkItem(ports, input.workspaceId, id, input.signal);
-      if (item.workspaceId !== input.workspaceId || item.settings.withholdFromPets)
+      if (item.workspaceId !== input.workspaceId || isPetItemWithheld(item))
         throw new WorkspaceToolRefusal('The plan target is unavailable to this companion.');
       return item;
     }),

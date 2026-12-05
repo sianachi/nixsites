@@ -200,8 +200,8 @@ public interface IItemTree
     public ValueTask<bool> AnyItemsWithheldFromPetsAsync(WorkspaceId workspaceId, CancellationToken cancellationToken) =>
         ValueTask.FromResult(true);
 
-    /// <summary>Whether an item, any active item under it, or any item above it is protected from pets.</summary>
-    public ValueTask<bool> AnyWithheldFromPetsInSubtreeAsync(ItemId itemId, CancellationToken cancellationToken) =>
+    /// <summary>Whether an item or any item above it is withheld from pets: the flag covers the subtree.</summary>
+    public ValueTask<bool> IsWithheldFromPetsAsync(ItemId itemId, CancellationToken cancellationToken) =>
         ValueTask.FromResult(true);
 
     /// <summary>Reads the current Postgres item row revision and optionally pins the row until the unit of work ends.</summary>

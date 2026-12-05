@@ -537,7 +537,13 @@ export { itemSchema as ItemSchema };
  * what the parse defaults them to.
  */
 type RelaxedItemField =
-  'computed' | 'noDelete' | 'noChildren' | 'collaboration' | 'managedBy' | 'settings';
+  | 'computed'
+  | 'noDelete'
+  | 'noChildren'
+  | 'collaboration'
+  | 'managedBy'
+  | 'settings'
+  | 'withheldFromPets';
 export type Item = Omit<ApiItem, RelaxedItemField> & Partial<Pick<ApiItem, RelaxedItemField>>;
 
 /**

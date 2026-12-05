@@ -43,6 +43,10 @@ namespace Nix.Features.Items;
 /// <param name="CreatedAt">When it was created.</param>
 /// <param name="UpdatedAt">When it was last modified.</param>
 /// <param name="DefaultViewKind">The kind of the default view, or null when the item opens on its body.</param>
+/// <param name="WithheldFromPets">
+/// Whether pets may not use this item. A read of one item by id also counts an item above it that
+/// is withheld; a row in a listing reports only its own setting, so read the item or its parent.
+/// </param>
 /// <remarks>
 /// <para>
 /// <b><see cref="Title"/> is a property, promoted.</b> The item table has no title column - a
@@ -83,4 +87,5 @@ internal sealed record ItemResponse(
     string? ManagedBy,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string? DefaultViewKind = null);
+    string? DefaultViewKind = null,
+    bool WithheldFromPets = false);

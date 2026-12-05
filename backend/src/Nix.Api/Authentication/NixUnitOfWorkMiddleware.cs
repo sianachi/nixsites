@@ -543,11 +543,11 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
                 && context.Request.Path.StartsWithSegments("/api/v1/items", StringComparison.OrdinalIgnoreCase)
                 && context.Request.RouteValues.TryGetValue("itemId", out var rawPetTarget)
                 && Guid.TryParse(rawPetTarget?.ToString(), out var petTarget)
-                && await context.RequestServices.GetRequiredService<IItemTree>()
-                    .FindStoredAsync(ItemId.From(petTarget), context.RequestAborted).ConfigureAwait(false) is { } target
+                && context.RequestServices.GetRequiredService<IItemTree>() is var petTree
+                && await petTree.FindStoredAsync(ItemId.From(petTarget), context.RequestAborted).ConfigureAwait(false) is { } target
                 // A look token reads one workspace: an item anywhere else answers as not found.
-                && (ItemSettings.Read(target.Settings).WithholdFromPets
-                    || lookItemCheck.LookWorkspace is { } lookOnly && target.WorkspaceId.Value != lookOnly))
+                && (lookItemCheck.LookWorkspace is { } lookOnly && target.WorkspaceId.Value != lookOnly
+                    || await petTree.IsWithheldFromPetsAsync(target.Id, context.RequestAborted).ConfigureAwait(false)))
             {
                 await transaction.RollbackAsync(context.RequestAborted).ConfigureAwait(false);
                 await WriteProblemAsync(

@@ -23046,6 +23046,10 @@
               "null",
               "string"
             ]
+          },
+          "withheldFromPets": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

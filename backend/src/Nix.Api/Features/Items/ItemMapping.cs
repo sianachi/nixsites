@@ -68,6 +68,7 @@ internal static class ItemMapping
         var views = ViewDefinitionsJson.Read(item.Views);
         var defaultId = views.Resolve();
         var defaultView = views.Views.FirstOrDefault(view => view.Id == defaultId);
+        var settings = ItemSettings.Read(item.Settings);
 
         return new ItemResponse(
             item.Id.Value,
@@ -83,11 +84,12 @@ internal static class ItemMapping
             item.NoDelete,
             item.NoChildren,
             item.Collaboration,
-            ItemSettings.Read(item.Settings),
+            settings,
             item.ManagedBy,
             item.CreatedAt,
             item.LastModifiedAt,
-            defaultView is null ? null : ViewKinds.ToText(defaultView.Kind));
+            defaultView is null ? null : ViewKinds.ToText(defaultView.Kind),
+            settings.WithholdFromPets);
     }
 
     /// <summary>

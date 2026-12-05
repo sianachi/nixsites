@@ -610,6 +610,7 @@ export function OpenItem({
     bodyKind !== 'chat' &&
     details.item?.managedBy == null &&
     details.item?.settings?.withholdFromPets !== true &&
+    details.item?.withheldFromPets !== true &&
     body?.editable !== false
       ? {
           workspaceId: workspace.workspaceId,

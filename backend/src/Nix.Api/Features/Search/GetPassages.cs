@@ -53,7 +53,7 @@ public sealed class GetPassagesHandler(
 
         var notFound = SearchErrors.NotFound($"No item {query.RootId} is visible.");
         var root = await tree.FindAsync(query.RootId, cancellationToken).ConfigureAwait(false);
-        if (root is null || access.IsPetTurn && ItemSettings.Read(root.Settings).WithholdFromPets)
+        if (root is null || access.IsPetTurn && await tree.IsWithheldFromPetsAsync(root.Id, cancellationToken).ConfigureAwait(false))
         {
             return Result.Failure<IReadOnlyList<NotePassage>>(notFound);
         }

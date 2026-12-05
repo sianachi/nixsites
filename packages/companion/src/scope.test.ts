@@ -98,14 +98,18 @@ describe('note-scoped workspace tools', () => {
     }
   });
 
-  it('omits a withheld intermediate item while preserving access to its unmarked child', async () => {
+  it('omits a withheld intermediate item and the unmarked item under it', async () => {
     const fake = setup();
     const marked = item(childId, rootId, 'Sensitive formula', { hasChildren: true });
     fake.tree.set(childId, {
       ...marked,
       settings: { ...marked.settings, withholdFromPets: true },
     });
-    fake.tree.set(outsideId, item(outsideId, childId, 'Shareable formula'));
+    // Core's read of one item counts the withheld item above it.
+    fake.tree.set(
+      outsideId,
+      item(outsideId, childId, 'Formula under it', { withheldFromPets: true }),
+    );
 
     const outcome = await runWorkspaceTool(
       fake.ports,
@@ -114,10 +118,9 @@ describe('note-scoped workspace tools', () => {
       fake.signal,
       { scope },
     );
-    expect(JSON.parse(outcome.text)).toMatchObject({
-      results: [{ id: outsideId, title: 'Shareable formula' }],
-    });
+    expect(JSON.parse(outcome.text)).toMatchObject({ results: [] });
     expect(outcome.text).not.toContain('Sensitive formula');
+    expect(outcome.text).not.toContain('Formula under it');
   });
 
   it.each(['read_note', 'read_item', 'read_structure'] as const)(
