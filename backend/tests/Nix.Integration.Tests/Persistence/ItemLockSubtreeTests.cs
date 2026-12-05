@@ -211,7 +211,14 @@ public sealed class ItemLockSubtreeTests(NixPostgresFixture fixture) : IAsyncLif
         Assert.True((await SendAsync<DeleteItem, ItemId>(Locker, new DeleteItem(trashed))).IsSuccess);
         await LockAsync(Locker, Folder, "hunter22");
 
-        Assert.Equal("items.not_found", (await GetAsync(OtherBrowser, child)).Error.Code);
+        // A member who reads it is told which lock opens it, and nothing else about the item.
+        var locked = (await GetAsync(OtherBrowser, child)).Error;
+        Assert.Equal("items.locked", locked.Code);
+        Assert.Contains(Folder.ToString(), locked.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Child", locked.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(child.ToString(), locked.Message, StringComparison.Ordinal);
+        Assert.Equal("items.not_found", (await GetAsync(OtherBrowser, child, petTurn: true)).Error.Code);
+        Assert.Equal("items.not_found", (await GetAsync(OtherBrowser, child, TestTenants.BetaContext)).Error.Code);
         Assert.Equal("items.not_found", (await SendAsync<RenameItem, Item>(OtherBrowser, new RenameItem(child, "Renamed"))).Error.Code);
         Assert.Equal(
             "items.not_found",
@@ -539,11 +546,16 @@ public sealed class ItemLockSubtreeTests(NixPostgresFixture fixture) : IAsyncLif
         }
     }
 
-    private async Task<Result<Item>> GetAsync(Guid? credential, ItemId item)
+    private async Task<Result<Item>> GetAsync(Guid? credential, ItemId item, NixSessionContext? tenant = null, bool petTurn = false)
     {
-        var work = await BeginAsync(credential);
+        var work = await BeginAsync(credential, tenant);
         await using (work.ConfigureAwait(false))
         {
+            if (petTurn)
+            {
+                work.Resolve<AccessTokenSessionContext>().SetPetTurn(mayWrite: false, mayAdminister: false);
+            }
+
             return await work.Resolve<NixDispatcher>().QueryAsync<GetItem, Result<Item>>(new GetItem(item), Cancellation);
         }
     }
@@ -673,9 +685,9 @@ public sealed class ItemLockSubtreeTests(NixPostgresFixture fixture) : IAsyncLif
         }
     }
 
-    private async Task<NixUnitOfWork> BeginAsync(Guid? credential)
+    private async Task<NixUnitOfWork> BeginAsync(Guid? credential, NixSessionContext? tenant = null)
     {
-        var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        var work = await fixture.Application.BeginUnitOfWorkAsync(tenant ?? TestTenants.AlphaContext, Cancellation);
         if (credential is { } id)
         {
             work.Resolve<CredentialSessionContext>().Set(id);

@@ -113,7 +113,7 @@ export interface MutationOutcome {
 /**
  * Where a reveal got to.
  *
- * `revealing` while the ancestor walk is in flight; then one of the four things it can have found.
+ * `revealing` while the ancestor walk is in flight; then one of the things it can have found. `locked` is an item inside a lock the caller has not opened.
  *
  * Each is a different sentence to a reader, which is the whole reason they are not one word.
  * `missing` says a document may be gone, so it is reserved for a server that actually said 404 -
@@ -121,7 +121,7 @@ export interface MutationOutcome {
  * and offers to try again. Telling somebody their document may have been deleted because a proxy
  * hiccupped is a worse lie than saying nothing.
  */
-export type RevealOutcome = 'revealing' | 'found' | 'missing' | 'forbidden' | 'failed';
+export type RevealOutcome = 'revealing' | 'found' | 'missing' | 'forbidden' | 'locked' | 'failed';
 
 export interface WorkspaceTree {
   readonly status: TreeStatus;
@@ -656,7 +656,13 @@ export function useWorkspaceTree(): WorkspaceTree {
           } catch (reason) {
             if (isNixApiError(reason)) {
               refusal =
-                reason.status === 403 ? 'forbidden' : reason.status === 404 ? 'missing' : 'failed';
+                reason.status === 403
+                  ? 'forbidden'
+                  : reason.status === 404
+                    ? 'missing'
+                    : reason.status === 423
+                      ? 'locked'
+                      : 'failed';
               break;
             }
             throw reason;

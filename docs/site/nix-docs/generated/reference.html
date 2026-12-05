@@ -1227,17 +1227,17 @@
 
 <p>Responses: <code>204</code>, <code>404</code>.</p>
 </article></section>
-<section id="items"><h2>Items</h2><article id="getitem" data-search="get /api/v1/items/{itemid} getitem one item returns the item, or a problem with code 'items.not_found'. an item the caller may not read is reported as not found rather than as forbidden. items">
+<section id="items"><h2>Items</h2><article id="getitem" data-search="get /api/v1/items/{itemid} getitem one item returns the item, or a problem with code 'items.not_found'. an item the caller may not read is reported as not found rather than as forbidden. fails with 'items.locked' (423) when a lock the caller has not opened covers the item's parent; the detail names the locked item whose password opens it, and nothing else about the item is said. items">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}</code></h3>
 <p>One item</p>
 <p class="id">Operation id: <code>GetItem</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Returns the item, or a problem with code 'items.not_found'. An item the caller may not read is reported as not found rather than as forbidden.</p>
+<p>Returns the item, or a problem with code 'items.not_found'. An item the caller may not read is reported as not found rather than as forbidden. Fails with 'items.locked' (423) when a lock the caller has not opened covers the item's parent; the detail names the locked item whose password opens it, and nothing else about the item is said.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 
-<p>Responses: <code>200</code>, <code>404</code>.</p>
+<p>Responses: <code>200</code>, <code>404</code>, <code>423</code>.</p>
 </article>
 <article id="updateitem" data-search="patch /api/v1/items/{itemid} updateitem rename an item changes the item's own fields. moving and deleting are separate operations. items">
 <h3><span class="verb">PATCH</span> <code>/api/v1/items/{itemId}</code></h3>

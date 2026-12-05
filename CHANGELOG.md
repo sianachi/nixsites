@@ -352,6 +352,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- A link to an item inside a locked folder asks for the folder's password again. Reading that item by id answers `items.locked` (423) to a workspace member, naming the locked item whose password opens it and saying nothing else about the item; a pet turn still gets not found. It was not found since the lock fix.
 - A companion tool result over 16,000 characters is no longer cut in the middle of its JSON. Whole records are dropped from the end, or one long text is shortened, and the result says what was left out and how to ask for it. `nix_find_action` lists each match by id, summary and risk, and gives the request shape when asked for one id.
 - Pets on Claude reuse the prompt cache between the tool calls of one turn. The tool allowance line changed the instructions on every call, so each call paid for the whole conversation again; it now follows the newest message. Models other than Claude through OpenRouter are unchanged.
 - Saving a new companion reuses the account's existing Claude or OpenRouter key. Changing providers clears the previous provider's model selection.

@@ -101,20 +101,15 @@ describe('a lock covers what is inside the locked item', () => {
     stubCoreApi({ items: [FOLDER, ENTRY], lockedItems: [FOLDER.id] });
     renderAt(<App />, `/?item=${ENTRY.id}`);
 
-    expect(
-      await screen.findByRole('heading', { name: 'Monday entry is locked' }),
-    ).toBeInTheDocument();
+    // Core says only that a lock covers the note, so the prompt does not name it.
+    expect(await screen.findByRole('heading', { name: 'This item is locked' })).toBeInTheDocument();
+    expect(screen.queryByText('Monday entry')).not.toBeInTheDocument();
     expect(await screen.findByText(/It is inside Journal, which is locked/)).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Password'), 'hunter22');
     await userEvent.click(screen.getByRole('button', { name: 'Unlock' }));
 
-    await waitFor(() => {
-      expect(
-        screen.queryByRole('heading', { name: 'Monday entry is locked' }),
-      ).not.toBeInTheDocument();
-    });
-    await userEvent.click(screen.getByRole('button', { name: 'Item actions' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Item actions' }));
     expect(await screen.findByRole('menuitem', { name: /^History$/ })).toBeVisible();
   });
 });

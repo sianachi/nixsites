@@ -1564,6 +1564,10 @@ export function stubCoreApi(options: StubOptions = {}): StubWrites {
       const singleItem = /^\/api\/v1\/items\/([0-9a-f-]{36})$/.exec(parsedUrl.pathname);
       if (singleItem !== null && method === 'GET') {
         const found = known.find((candidate) => candidate.id === singleItem[1]);
+        // Core says "locked" for an item under a closed lock, and nothing else about it.
+        if (found?.parentId != null && !isOpen(found.parentId)) {
+          return Promise.resolve(json({ code: 'items.locked' }, 423));
+        }
         return Promise.resolve(
           found === undefined ? json({ code: 'items.not_found' }, 404) : json(found),
         );

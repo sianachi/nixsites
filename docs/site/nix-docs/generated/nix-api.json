@@ -3658,7 +3658,7 @@
           "Items"
         ],
         "summary": "One item",
-        "description": "Returns the item, or a problem with code 'items.not_found'. An item the caller may not read is reported as not found rather than as forbidden.",
+        "description": "Returns the item, or a problem with code 'items.not_found'. An item the caller may not read is reported as not found rather than as forbidden. Fails with 'items.locked' (423) when a lock the caller has not opened covers the item's parent; the detail names the locked item whose password opens it, and nothing else about the item is said.",
         "operationId": "GetItem",
         "parameters": [
           {
@@ -3684,6 +3684,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/problem+json": {
                 "schema": {

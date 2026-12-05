@@ -29,7 +29,9 @@ public sealed record GetItem(ItemId ItemId) : IQuery<Result<Item>>;
 /// permission resolver answers the workspace one, and both must agree before a row is returned.
 /// </remarks>
 public sealed class GetItemHandler(
-    IVisibleItems visible)
+    IVisibleItems visible,
+    IItemLocks locks,
+    AccessTokenSessionContext scope)
     : IQueryHandler<GetItem, Result<Item>>
 {
     /// <summary>Reads the item.</summary>
@@ -42,7 +44,23 @@ public sealed class GetItemHandler(
 
         var itemId = query.ItemId;
 
-        return await visible.FindAsync(itemId, ItemAccess.Read, cancellationToken).ConfigureAwait(false);
+        // A pet turn learns nothing past a closed lock: it keeps the plain not-found below.
+        var found = await visible.FindAsync(itemId, ItemAccess.Read, cancellationToken, lockJudgedByCaller: !scope.IsPetTurn)
+            .ConfigureAwait(false);
+
+        // A member who follows a link into a closed lock is told which lock opens it, so the page can
+        // ask for that password. The item's own fields stay withheld: only the lock's id is said.
+        if (found.IsSuccess
+            && found.Value.ParentId is { } parent
+            && await locks.HidesChildrenOfAsync(parent, cancellationToken).ConfigureAwait(false))
+        {
+            var lockItemId = (await locks.GetStateAsync(parent, cancellationToken).ConfigureAwait(false)).LockItemId;
+            return lockItemId is { } holder
+                ? Result.Failure<Item>(ItemErrors.Locked($"Item {holder} is locked. Unlock it to open what is inside it."))
+                : Result.Failure<Item>(ItemErrors.NotFound($"No item {itemId} is visible."));
+        }
+
+        return found;
     }
 }
 

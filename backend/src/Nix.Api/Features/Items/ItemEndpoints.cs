@@ -136,9 +136,13 @@ internal static class ItemEndpoints
             .WithSummary("One item")
             .WithDescription(
                 "Returns the item, or a problem with code 'items.not_found'. An item the caller "
-                + "may not read is reported as not found rather than as forbidden.")
+                + "may not read is reported as not found rather than as forbidden. Fails with "
+                + "'items.locked' (423) when a lock the caller has not opened covers the item's "
+                + "parent; the detail names the locked item whose password opens it, and nothing "
+                + "else about the item is said.")
             .Produces<ItemResponse>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         items.MapPatch("/{itemId:guid}", RenameItemEndpoint.Handle)
             .WithName("UpdateItem")

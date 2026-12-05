@@ -73,6 +73,7 @@ Clients branch on `code` in the problem body. The codes named inside operation d
 
 ### `items.locked`
 
+- GET /api/v1/items/{itemId}
 - GET /api/v1/items/{itemId}/body
 - GET /api/v1/items/{itemId}/chart
 - GET /api/v1/items/{itemId}/query

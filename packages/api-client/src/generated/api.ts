@@ -997,7 +997,7 @@ export interface paths {
     };
     /**
      * One item
-     * @description Returns the item, or a problem with code 'items.not_found'. An item the caller may not read is reported as not found rather than as forbidden.
+     * @description Returns the item, or a problem with code 'items.not_found'. An item the caller may not read is reported as not found rather than as forbidden. Fails with 'items.locked' (423) when a lock the caller has not opened covers the item's parent; the detail names the locked item whose password opens it, and nothing else about the item is said.
      */
     get: operations['GetItem'];
     put?: never;
@@ -11113,6 +11113,15 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };
