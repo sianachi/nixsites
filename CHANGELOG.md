@@ -194,6 +194,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- Skills in Settings: each skill's buttons read View, Copy to this workspace and Delete; deleting says what it costs before you confirm; adding shows "Adding…"; and a list that fails to load offers Try again.
 - A move or delete of several items that only partly works now names the items left behind and why, not only the first reason.
 - `nixctl mcp` lists 14 core tools instead of about 140. The rest are found with `find_nix_action` and run with `run_nix_action` (`tool` and `arguments`); every tool is still callable by its old name.
 - The companion pet's standing instructions are about half the size. Rules for planning, routines and reminders, records, designing systems, web reading and one-off looks load only when the conversation is about them.
