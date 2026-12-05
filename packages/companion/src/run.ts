@@ -30,6 +30,7 @@ import type { CompanionPorts } from './ports.js';
 import {
   confineActionRun,
   findActions,
+  compactGraph,
   hasWorkspaceResult,
   parseActionRun,
   runAction,
@@ -939,7 +940,9 @@ export async function runWorkspaceTool(
       });
       result =
         hasWorkspaceResult(run) && (await canReadOpaqueWorkspaceData(ports, workspaceId, signal))
-          ? response
+          ? run.entry.id === 'GetItemGraph'
+            ? compactGraph(response)
+            : response
           : { completed: true, ...writeReceipt(response) };
       // An action cannot say which items its answer came from (POST queries and previews return
       // content too), so it is unbounded: Core re-checks the whole workspace before disclosure,

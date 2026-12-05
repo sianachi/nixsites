@@ -215,6 +215,39 @@ export async function confineActionRun(
   }
 }
 
+const GRAPH_NODES = 200;
+const GRAPH_LINKS = 400;
+
+/** What the model sees of an item graph: no timestamps or parents, a bounded list, links as id pairs. */
+export function compactGraph(response: unknown): unknown {
+  const graph = response as {
+    nodes?: { id: string; title: string | null; type: string }[];
+    links?: { sourceId: string; targetId: string }[];
+    neighbourIds?: string[];
+    nodesTruncated?: boolean;
+    linksTruncated?: boolean;
+  };
+  const nodes = graph.nodes ?? [];
+  const links = graph.links ?? [];
+  const outside = new Set(graph.neighbourIds ?? []);
+  return {
+    nodes: nodes.slice(0, GRAPH_NODES).map((node) => ({
+      id: node.id,
+      title: node.title,
+      type: node.type,
+      ...(outside.has(node.id) ? { outside: true } : {}),
+    })),
+    links: links.slice(0, GRAPH_LINKS).map((link) => [link.sourceId, link.targetId]),
+    nodesTruncated: graph.nodesTruncated === true || nodes.length > GRAPH_NODES,
+    linksTruncated: graph.linksTruncated === true || links.length > GRAPH_LINKS,
+    ...(nodes.length > GRAPH_NODES || links.length > GRAPH_LINKS
+      ? {
+          more: `Showing the first ${String(GRAPH_NODES)} nodes and ${String(GRAPH_LINKS)} links. Ask for a smaller depth.`,
+        }
+      : {}),
+  };
+}
+
 export const runAction = (
   client: NixClient,
   run: ActionRun,

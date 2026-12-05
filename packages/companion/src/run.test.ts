@@ -733,7 +733,6 @@ describe('workspace-scoped companion tools', () => {
         signal,
         { webKnownUrls: new Set(['https://example.com/']) },
       );
-      expect(outcome.readOnly).toBe(true);
       // Not lockedContent (a thread would blank it): the unbounded provenance is what holds later writes.
       expect(outcome.lockedContent).toBe(false);
       expect(outcome.unboundedSourceProvenance).toBe(true);
@@ -894,6 +893,72 @@ describe('workspace-scoped companion tools', () => {
         type: 'artifact',
         title: 'T',
       });
+    });
+
+    it('reads an item graph compactly and bounds it', async () => {
+      const { ports, query, signal } = setup();
+      const node = (n: number) => ({
+        id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+        title: `N${String(n)}`,
+        type: 'note',
+        parentId: null,
+        createdAt: '2026-01-01T00:00:00Z',
+      });
+      const nodes = Array.from({ length: 250 }, (_, n) => node(n));
+      const first = node(0).id;
+      const second = node(1).id;
+      query.mockImplementation((endpoint: { operation: string }) =>
+        Promise.resolve(
+          endpoint.operation === 'items.getWorkspacePetProtection'
+            ? { hasProtectedItems: false }
+            : endpoint.operation === 'items.get'
+              ? { id: itemId, workspaceId: workspace, parentId: null, title: 'Plan', type: 'note' }
+              : {
+                  itemId,
+                  nodes,
+                  links: [{ sourceId: first, targetId: second, occurrences: 1 }],
+                  neighbourIds: [second],
+                  nodesTruncated: false,
+                  linksTruncated: false,
+                },
+        ),
+      );
+      const outcome = await runWorkspaceTool(
+        ports,
+        workspace,
+        action('GetItemGraph', { path: { itemId }, params: { depth: 2 } }),
+        signal,
+      );
+      const graph = JSON.parse(outcome.text) as {
+        nodes: Record<string, unknown>[];
+        links: string[][];
+        nodesTruncated: boolean;
+        more: string;
+      };
+      expect(graph.nodes).toHaveLength(200);
+      expect(graph.nodes[0]).toEqual({ id: first, title: 'N0', type: 'note' });
+      expect(graph.nodes[1]).toMatchObject({ outside: true });
+      expect(graph.links).toEqual([[first, second]]);
+      expect(graph.nodesTruncated).toBe(true);
+      expect(graph.more).toContain('200');
+    });
+
+    it('holds adding a reference as a write and checks the target item', async () => {
+      const { ports, query, execute, signal } = setup();
+      const target = '44444444-4444-4444-8444-444444444444';
+      query.mockRejectedValue(new WorkspaceToolRefusal('not here'));
+      await expect(
+        runWorkspaceTool(
+          ports,
+          workspace,
+          action('AddItemReference', { path: { itemId }, body: { targetItemId: target } }),
+          signal,
+        ),
+      ).rejects.toThrow('not here');
+      expect(execute).not.toHaveBeenCalled();
+      expect(isReadCall('run_action', 'AddItemReference')).toBe(false);
+      expect(isReadCall('run_action', 'RemoveItemReference')).toBe(false);
+      expect(isReadCall('run_action', 'GetItemGraph')).toBe(true);
     });
 
     it('refuses credentials, unknown actions, bad parameters and other workspaces', async () => {

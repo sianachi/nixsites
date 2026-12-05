@@ -31,6 +31,7 @@ const perKind: Readonly<Record<string, readonly string[]>> = {
   properties: [],
   chat: [],
   custom: ['program'],
+  graph: ['graph'],
   drive: ['layout'],
 };
 
@@ -82,6 +83,7 @@ function checkReferences(
     reference(key, `patch.columns[${String(index)}]`, ['title']);
   });
   reference(patch.chart?.splitBy, 'patch.chart.splitBy');
+  reference(patch.graph?.colorBy, 'patch.graph.colorBy');
   patch.filters?.forEach((entry, index) => {
     const conditions = 'any' in entry ? entry.any : [entry];
     conditions.forEach((condition, conditionIndex) => {

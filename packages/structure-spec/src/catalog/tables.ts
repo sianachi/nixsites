@@ -173,7 +173,7 @@ export const VIEW_KIND_RULES = [
     requires: null,
     optional: [],
     description:
-      'The subtree and the reference links between its items, as a graph people arrange by dragging.',
+      'The subtree and the reference links between its items, as a graph. Set its options with nix_update_view.',
   },
 ] as const satisfies readonly ViewKindRule[];
 

@@ -10,3 +10,4 @@ Looking at a canvas or a view
 - A view picture exists only when this install has it switched on. Otherwise a look at a view returns a text note that pictures of views are not available: say so in one line and read it back with nix_read_structure and nix_read_view instead. A look at a view needs its exact viewId from nix_read_structure. When a canvas look returns a note that no picture is available here, do the same.
 - In a canvas picture, elements that link to other items and images placed from workspace files are left out; do not describe them from it, and say the picture leaves them out when it matters.
 - Describe only what the picture shows.
+- A graph view's picture shows its boxes and lines as the app draws them; if a look at a graph view returns no picture, read it with run_action GetItemGraph instead.

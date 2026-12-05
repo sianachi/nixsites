@@ -3293,5 +3293,50 @@
     "approvedOperations": ["run_action"],
     "fixture": "canvas",
     "approvedActions": ["CreateItem"]
+  },
+  {
+    "id": "graph-read-links",
+    "prompt": "Which notes does {node:hub-note} link to, and which link to it? Look at its graph and tell me; change nothing.",
+    "noWrites": true,
+    "tools": {
+      "requireSuccessful": ["find_action", "run_action:GetItemGraph"],
+      "inOrder": ["find_action", "run_action"],
+      "max": 6
+    },
+    "answerChecks": {
+      "any": ["link", "connect", "reference"]
+    }
+  },
+  {
+    "id": "graph-link-two-notes",
+    "prompt": "Link {node:meeting-note} to {node:books-note} so the planning meeting points at the reading list.",
+    "tools": {
+      "require": ["find_action", "run_action"],
+      "inOrder": ["find_action", "run_action"],
+      "forbid": ["create_note", "move_item", "trash_item", "replace_section"],
+      "max": 8
+    },
+    "answerChecks": {
+      "any": ["approv", "link", "reference"]
+    }
+  },
+  {
+    "id": "graph-create-view",
+    "prompt": "Add a graph view called Connections to {node:hub-note} so I can see how its notes link together.",
+    "tools": {
+      "requireSuccessful": ["read_structure", "add_view"],
+      "forbid": ["trash_item", "create_structured"],
+      "max": 8
+    },
+    "asserts": [
+      {
+        "kind": "view",
+        "item": "hub-note",
+        "name": "Connections",
+        "equals": {
+          "kind": "graph"
+        }
+      }
+    ]
   }
 ]

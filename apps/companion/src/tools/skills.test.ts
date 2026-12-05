@@ -65,6 +65,8 @@ const phrasings: [string, string[]][] = [
   ['turn this list into a board', ['views']],
   ['get rid of the calendar view', ['views']],
   ['put the table first', ['views']],
+  ['show how my notes link together as a graph', ['views']],
+  ['link these two notes', ['views']],
   ['I keep forgetting who owes me money', ['suggest']],
   ['add these 40 emails to the contacts', ['records']],
   ['set up a system for my reading', ['design']],

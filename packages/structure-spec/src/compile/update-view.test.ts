@@ -359,6 +359,55 @@ describe('compileUpdateView', () => {
     expect(selected.chart).toEqual({ ...target.chart, kind: 'area', splitBy: 'status' });
   });
 
+  it('merges graph options and keeps the saved positions unless new ones are sent', () => {
+    const positions = [{ itemId: 'a', x: 1, y: 2 }];
+    const target = view({ id: 'graph', kind: 'graph', graph: { depth: 2, positions } });
+    const { selected } = updated(
+      { viewId: 'graph', patch: { graph: { includeNeighbours: true, colorBy: 'status' } } },
+      [target],
+    );
+    expect(selected.graph).toEqual({
+      depth: 2,
+      includeNeighbours: true,
+      colorBy: 'status',
+      positions,
+    });
+    const moved = [{ itemId: 'a', x: 5, y: 6 }];
+    const { selected: arranged } = updated(
+      { viewId: 'graph', patch: { graph: { positions: moved } } },
+      [target],
+    );
+    expect(arranged.graph).toEqual({ depth: 2, positions: moved });
+  });
+
+  it('refuses graph options on another kind and an unknown colour field on a graph', () => {
+    expect(
+      validateSpec(
+        'update_view',
+        { viewId: 'list', patch: { graph: { depth: 2 } } },
+        validation([view()]),
+      ).ok,
+    ).toBe(false);
+    const graph = view({ id: 'graph', kind: 'graph' });
+    expect(
+      validateSpec(
+        'update_view',
+        { viewId: 'graph', patch: { graph: { colorBy: 'nope' } } },
+        validation([graph]),
+      ).ok,
+    ).toBe(false);
+    expect(
+      validateSpec(
+        'update_view',
+        {
+          viewId: 'graph',
+          patch: { graph: { colorBy: 'status', depth: 3 } },
+        },
+        validation([graph]),
+      ).ok,
+    ).toBe(true);
+  });
+
   it('clears optional references but refuses to clear a required grouping', () => {
     const { selected } = updated({ viewId: 'list', patch: { groupBy: null } }, [view()]);
     expect(selected.groupBy).toBeNull();

@@ -55,6 +55,7 @@ const VIEW_KINDS = [
   'properties',
   'chat',
   'custom',
+  'graph',
 ] as const;
 type ViewKind = (typeof VIEW_KINDS)[number];
 
@@ -100,6 +101,7 @@ const KIND_EXTRA_FIELDS: Record<ViewKind, readonly string[]> = {
   properties: [],
   chat: [],
   custom: ['program'],
+  graph: [],
 };
 
 const ALL_KIND_GATED_FIELDS = [
@@ -120,6 +122,28 @@ export const programSchema = z
   .trim()
   .min(1)
   .max(32 * 1024);
+
+/** A graph view's options; positions are saved only when the owner asks to arrange. Core's `GraphOptions` limits. */
+export const graphOptionsSchema = z
+  .object({
+    depth: z.number().int().min(1).max(10).optional(),
+    includeNeighbours: z.boolean().optional(),
+    types: z.array(z.string().min(1).max(40)).max(32).optional(),
+    colorBy: z.string().min(1).optional(),
+    positions: z
+      .array(
+        z
+          .object({
+            itemId: z.string().min(1),
+            x: z.number().min(-1e6).max(1e6),
+            y: z.number().min(-1e6).max(1e6),
+          })
+          .strict(),
+      )
+      .max(500)
+      .optional(),
+  })
+  .strict();
 
 const CALENDAR_MODES = new Set(['day', 'week', 'month']);
 const TIMELINE_MODES = new Set(['week', 'month', 'quarter']);
