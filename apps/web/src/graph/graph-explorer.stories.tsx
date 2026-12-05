@@ -27,14 +27,14 @@ const nodes: GraphNode[] = [
   lastModifiedAt: null,
 }));
 const links: GraphLink[] = [
-  { sourceId: 'research', targetId: 'interviews', occurrences: 3 },
-  { sourceId: 'interviews', targetId: 'findings', occurrences: 3 },
-  { sourceId: 'findings', targetId: 'research', occurrences: 3 },
-  { sourceId: 'design', targetId: 'prototype', occurrences: 3 },
-  { sourceId: 'prototype', targetId: 'feedback', occurrences: 3 },
-  { sourceId: 'feedback', targetId: 'design', occurrences: 3 },
-  { sourceId: 'findings', targetId: 'prototype', occurrences: 1 },
-  { sourceId: 'launch', targetId: 'feedback', occurrences: 1 },
+  { sourceId: 'research', targetId: 'interviews', occurrences: 3, kind: 'link', referenceId: null },
+  { sourceId: 'interviews', targetId: 'findings', occurrences: 3, kind: 'link', referenceId: null },
+  { sourceId: 'findings', targetId: 'research', occurrences: 3, kind: 'link', referenceId: null },
+  { sourceId: 'design', targetId: 'prototype', occurrences: 3, kind: 'link', referenceId: null },
+  { sourceId: 'prototype', targetId: 'feedback', occurrences: 3, kind: 'link', referenceId: null },
+  { sourceId: 'feedback', targetId: 'design', occurrences: 3, kind: 'link', referenceId: null },
+  { sourceId: 'findings', targetId: 'prototype', occurrences: 1, kind: 'link', referenceId: null },
+  { sourceId: 'launch', targetId: 'feedback', occurrences: 1, kind: 'link', referenceId: null },
 ];
 function view(representation: GraphRepresentation): ReactElement {
   return (

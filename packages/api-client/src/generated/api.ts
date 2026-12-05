@@ -5923,6 +5923,9 @@ export interface components {
       targetId: string;
       /** Format: int32 */
       occurrences: number | string;
+      kind: string;
+      /** Format: uuid */
+      referenceId: null | string;
     };
     GraphNodeResponse: {
       /** Format: uuid */

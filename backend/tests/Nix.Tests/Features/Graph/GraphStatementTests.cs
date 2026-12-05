@@ -57,14 +57,16 @@ public sealed class GraphStatementTests
         // An edge is disclosed only when the caller may read what is at each end. Joining one end
         // and projecting the other would publish the identifier of an item they cannot see - which
         // in a graph is most of what there is to publish.
-        Assert.Contains(
+        foreach (var fragment in new[]
+        {
             "link.source_item_id IN (SELECT source.id FROM visible AS source)",
-            GraphSql.WorkspaceGraph,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "JOIN visible AS target ON target.id = link.target_item_id",
-            GraphSql.WorkspaceGraph,
-            StringComparison.Ordinal);
+            "link.target_item_id IN (SELECT target.id FROM visible AS target)",
+            "reference.holder_item_id IN (SELECT source.id FROM visible AS source)",
+            "reference.target_item_id IN (SELECT target.id FROM visible AS target)",
+        })
+        {
+            Assert.Contains(fragment, GraphSql.WorkspaceGraph, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

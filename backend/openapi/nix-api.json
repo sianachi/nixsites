@@ -22146,7 +22146,9 @@
         "required": [
           "sourceId",
           "targetId",
-          "occurrences"
+          "occurrences",
+          "kind",
+          "referenceId"
         ],
         "type": "object",
         "properties": {
@@ -22165,6 +22167,16 @@
               "string"
             ],
             "format": "int32"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "referenceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

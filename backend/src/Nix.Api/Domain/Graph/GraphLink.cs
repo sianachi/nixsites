@@ -8,6 +8,10 @@ namespace Nix.Domain.Graph;
 /// <param name="SourceId">The item whose document holds the reference.</param>
 /// <param name="TargetId">The item being referred to.</param>
 /// <param name="Occurrences">How many times the source refers to the target. Always at least one.</param>
+/// <param name="ReferenceId">
+/// The item reference this edge is, or <see langword="null"/> for a link found in the source's text.
+/// When several references join the pair, the newest.
+/// </param>
 /// <remarks>
 /// <para>
 /// The occurrence count was left out at first, on the argument that a line drawn once does not
@@ -22,4 +26,4 @@ namespace Nix.Domain.Graph;
 /// something is there.
 /// </para>
 /// </remarks>
-public sealed record GraphLink(ItemId SourceId, ItemId TargetId, int Occurrences);
+public sealed record GraphLink(ItemId SourceId, ItemId TargetId, int Occurrences, Guid? ReferenceId = null);

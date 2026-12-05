@@ -140,7 +140,7 @@ export interface GraphViewProps {
   readonly focusId?: string | null;
   readonly distance?: number;
   readonly nodes: readonly GraphNode[];
-  readonly links: readonly ViewLink[];
+  readonly links: readonly GraphLink[];
 
   /** Opens an item. Wired to the same `useOpenItem` the tree and the palette use. */
   readonly onOpen: (itemId: string) => void;
@@ -208,15 +208,6 @@ export interface GraphViewProps {
   /** Whether any kind of item can hold a link (an item reference), not only a note. */
   readonly anyItemLinks?: boolean | undefined;
 }
-
-/**
- * A graph link. `kind` says where it comes from: a note's text (`link`, and what a link without
- * the field is) or an item reference, which carries the id that removes it.
- */
-export type ViewLink = GraphLink & {
-  readonly kind?: 'link' | 'reference' | undefined;
-  readonly referenceId?: string | null | undefined;
-};
 
 /** The key a link is known by. */
 export function linkKey(sourceId: string, targetId: string): string {
@@ -1715,15 +1706,16 @@ function GraphDrawing({
 
   const nudged = offsets.size > 0 && onPin === undefined;
   // The id that takes the picked link back, when it is an item reference and not note text.
-  const pickedLink =
-    selectedEdge === null
-      ? undefined
-      : links.find(
-          (link) =>
-            link.sourceId === selectedEdge.sourceId && link.targetId === selectedEdge.targetId,
-        );
+  // A pair can hold a text link and a reference: the reference is the one that can be taken back.
   const pickedReferenceId =
-    pickedLink?.kind === 'reference' ? (pickedLink.referenceId ?? null) : null;
+    selectedEdge === null
+      ? null
+      : (links.find(
+          (link) =>
+            link.kind === 'reference' &&
+            link.sourceId === selectedEdge.sourceId &&
+            link.targetId === selectedEdge.targetId,
+        )?.referenceId ?? null);
 
   return (
     <div className="flex min-w-0 flex-col gap-3 break-words">

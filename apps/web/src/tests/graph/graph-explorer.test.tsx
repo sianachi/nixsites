@@ -32,7 +32,7 @@ const nodes = [
 ];
 it('indexes both directions of structural and reference connections', () => {
   const connections = graphConnections(nodes, [
-    { sourceId: 'plan', targetId: 'project', occurrences: 1 },
+    { sourceId: 'plan', targetId: 'project', occurrences: 1, kind: 'link', referenceId: null },
   ]);
   expect(connections.get('plan')).toEqual([
     { id: 'project', relation: 'Inside' },

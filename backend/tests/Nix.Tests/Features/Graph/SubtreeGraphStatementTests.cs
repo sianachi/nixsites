@@ -16,8 +16,8 @@ public sealed class SubtreeGraphStatementTests
     [InlineData("item.template_id IS NULL")]
     [InlineData("FROM closed_lock_descendants AS hidden")]
     [InlineData("body_locked_nodes")]
-    [InlineData("link.source_item_id IN (SELECT source.id FROM visible AS source)")]
-    [InlineData("JOIN visible AS target ON target.id = link.target_item_id")]
+    [InlineData("link.target_item_id IN (SELECT target.id FROM visible AS target)")]
+    [InlineData("reference.target_item_id IN (SELECT target.id FROM visible AS target)")]
     public void The_subtree_statement_applies_what_the_workspace_statement_applies(string fragment)
     {
         Assert.Contains(fragment, GraphSql.WorkspaceGraph, StringComparison.Ordinal);

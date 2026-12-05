@@ -187,7 +187,16 @@ describe('the workspace graph schema', () => {
         { id: first, parentId: null, type: 'note', title: 'Programme', ...dates },
         { id: second, parentId: first, type: 'canvas', title: 'Ledger review', ...dates },
       ],
-      links: [{ sourceId: second, targetId: first, occurrences: 2 }],
+      links: [
+        { sourceId: second, targetId: first, occurrences: 2, kind: 'link', referenceId: null },
+        {
+          sourceId: first,
+          targetId: second,
+          occurrences: 1,
+          kind: 'reference',
+          referenceId: second,
+        },
+      ],
       nodeLimit: 2000,
       linkLimit: 4000,
       nodesTruncated: false,

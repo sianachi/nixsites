@@ -80,7 +80,10 @@ export function foldGraph(
     }
   }
 
-  const merged = new Map<string, { sourceId: string; targetId: string; occurrences: number }>();
+  const merged = new Map<
+    string,
+    Pick<GraphLink, 'sourceId' | 'targetId' | 'kind' | 'referenceId'> & { occurrences: number }
+  >();
   for (const link of links) {
     const sourceId = representative.get(link.sourceId);
     const targetId = representative.get(link.targetId);
@@ -98,7 +101,13 @@ export function foldGraph(
     const count = Math.max(1, Number(link.occurrences) || 1);
     const known = merged.get(key);
     if (known === undefined) {
-      merged.set(key, { sourceId, targetId, occurrences: count });
+      merged.set(key, {
+        sourceId,
+        targetId,
+        occurrences: count,
+        kind: link.kind,
+        referenceId: link.referenceId,
+      });
     } else {
       known.occurrences += count;
     }

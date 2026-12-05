@@ -29,11 +29,13 @@ internal sealed record GraphNodeResponse(
 /// <param name="SourceId">The item whose document holds the reference.</param>
 /// <param name="TargetId">The item being referred to.</param>
 /// <param name="Occurrences">How many times the source refers to the target.</param>
+/// <param name="Kind"><c>link</c> for a link in the source's text, <c>reference</c> for an item reference.</param>
+/// <param name="ReferenceId">For kind <c>reference</c>, the id to pass to RemoveItemReference on the source item (the newest when several join the pair); otherwise null.</param>
 /// <remarks>
 /// Both identifiers appear in <see cref="WorkspaceGraphResponse.Nodes"/>. An edge with an end the
 /// caller may not read is absent rather than half-drawn.
 /// </remarks>
-internal sealed record GraphLinkResponse(Guid SourceId, Guid TargetId, int Occurrences);
+internal sealed record GraphLinkResponse(Guid SourceId, Guid TargetId, int Occurrences, string Kind, Guid? ReferenceId);
 
 /// <summary>What an item's subtree graph read returned: the workspace graph's shape plus the neighbour marker.</summary>
 /// <param name="ItemId">The item the graph was drawn from, echoed so a client can discard a stale response.</param>

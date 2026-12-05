@@ -177,7 +177,8 @@ public sealed class WorkspaceGraphReader(
                         "A link row came back with no target. The graph statement inner-joins both "
                         + "ends of every edge, so this is a statement that has been edited into "
                         + "returning rows it cannot describe.")),
-                    row.Occurrences ?? 1));
+                    row.Occurrences ?? 1,
+                    row.ReferenceId));
             }
         }
 
@@ -212,9 +213,10 @@ public sealed class WorkspaceGraphReader(
         string? Title,
         DateTimeOffset? CreatedAt,
         DateTimeOffset? LastModifiedAt,
-        int? Occurrences);
+        int? Occurrences,
+        Guid? ReferenceId);
 
-    /// <summary>Reads the eight columns both row kinds share.</summary>
+    /// <summary>Reads the columns the row kinds share (column 8, the link kind, is implied by the reference id in column 9).</summary>
     /// <remarks>
     /// A struct, so the query loop devirtualises. Columns are read left to right because the reader
     /// is opened with sequential access.
@@ -235,7 +237,9 @@ public sealed class WorkspaceGraphReader(
             var lastModifiedAt = reader.IsDBNull(6) ? (DateTimeOffset?)null : reader.GetFieldValue<DateTimeOffset>(6);
             var occurrences = reader.IsDBNull(7) ? (int?)null : reader.GetInt32(7);
 
-            return new GraphRow(kind, left, right, type, title, createdAt, lastModifiedAt, occurrences);
+            var referenceId = reader.IsDBNull(9) ? (Guid?)null : reader.GetGuid(9);
+
+            return new GraphRow(kind, left, right, type, title, createdAt, lastModifiedAt, occurrences, referenceId);
         }
     }
 }

@@ -916,7 +916,22 @@ describe('workspace-scoped companion tools', () => {
               : {
                   itemId,
                   nodes,
-                  links: [{ sourceId: first, targetId: second, occurrences: 1 }],
+                  links: [
+                    {
+                      sourceId: first,
+                      targetId: second,
+                      occurrences: 1,
+                      kind: 'link',
+                      referenceId: null,
+                    },
+                    {
+                      sourceId: second,
+                      targetId: first,
+                      occurrences: 1,
+                      kind: 'reference',
+                      referenceId: 'ref-1',
+                    },
+                  ],
                   neighbourIds: [second],
                   nodesTruncated: false,
                   linksTruncated: false,
@@ -938,7 +953,11 @@ describe('workspace-scoped companion tools', () => {
       expect(graph.nodes).toHaveLength(200);
       expect(graph.nodes[0]).toEqual({ id: first, title: 'N0', type: 'note' });
       expect(graph.nodes[1]).toMatchObject({ outside: true });
-      expect(graph.links).toEqual([[first, second]]);
+      // A text link is a pair; an item reference carries the id that removes it.
+      expect(graph.links).toEqual([
+        [first, second],
+        [second, first, 'ref-1'],
+      ]);
       expect(graph.nodesTruncated).toBe(true);
       expect(graph.more).toContain('200');
     });

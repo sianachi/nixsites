@@ -144,8 +144,100 @@ public static class GraphSql
                             SELECT 1 FROM body_locked_nodes AS locked
                             WHERE locked.descendant_id = link.source_item_id
                         )
+                      UNION
+                      SELECT reference.target_item_id
+                      FROM item_reference AS reference
+                      WHERE reference.tenant_id = @tenant_id
+                        AND reference.holder_item_id IN (SELECT near.id FROM inside AS near)
+                      UNION
+                      SELECT reference.holder_item_id
+                      FROM item_reference AS reference
+                      WHERE reference.tenant_id = @tenant_id
+                        AND reference.target_item_id IN (SELECT near.id FROM inside AS near)
                   )
         """;
+
+    /// <summary>
+    /// The edge CTE: text links and item references between the node sets, each set pair read as
+    /// hash semi-joins on source and on target membership.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A text link is <c>kind</c> 0; an item reference is <c>kind</c> 1 and carries the id to pass
+    /// to RemoveItemReference (the newest when several join the same pair, any role). A pair that
+    /// has both gets both rows. A reference is a record of its own, not text in a body, so the
+    /// body-lock rule is for text links only: a closed lock is already out of the node sets, and
+    /// the reference lists refuse a holder under a closed lock the same way.
+    /// </para>
+    /// <para>
+    /// Each <c>(source, target)</c> pair is one arm and the arms of a statement are disjoint (the
+    /// subtree read uses inside to visible, then outside to inside), so nothing is de-duplicated.
+    /// </para>
+    /// <para>
+    /// <b>The source membership is fenced (<c>OFFSET 0</c>) from the target filter.</b> The node
+    /// sets carry no row estimate, so given both memberships in one <c>WHERE</c> the planner
+    /// probed the link index once per source/target pair: a 2,000-node subtree ran about four
+    /// million probes (roughly 2.5 s on the plan-evidence corpus). Fenced, the link index is read
+    /// by source and the targets are filtered afterwards.
+    /// </para>
+    /// </remarks>
+    private static string Edges(params (string Source, string Target)[] arms)
+    {
+        var parts = arms.SelectMany(arm => new[]
+        {
+            $"""
+                    SELECT link.source_item_id AS source_id,
+                           link.target_item_id AS target_id,
+                           link.occurrences AS occurrences,
+                           0 AS kind,
+                           NULL::uuid AS reference_id
+                    FROM (
+                        SELECT link.source_item_id, link.target_item_id, link.occurrences
+                        FROM item_link AS link
+                        WHERE link.tenant_id = @tenant_id
+                          AND link.source_item_id IN (SELECT source.id FROM {arm.Source} AS source)
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM body_locked_nodes AS locked
+                              WHERE locked.descendant_id = link.source_item_id
+                          )
+                        OFFSET 0
+                    ) AS link
+                    WHERE link.target_item_id IN (SELECT target.id FROM {arm.Target} AS target)
+            """,
+            $"""
+                    SELECT DISTINCT ON (reference.holder_item_id, reference.target_item_id)
+                           reference.holder_item_id,
+                           reference.target_item_id,
+                           1,
+                           1,
+                           reference.id
+                    FROM (
+                        SELECT reference.id, reference.holder_item_id, reference.target_item_id, reference.created_at
+                        FROM item_reference AS reference
+                        WHERE reference.tenant_id = @tenant_id
+                          AND reference.holder_item_id <> reference.target_item_id
+                          AND reference.holder_item_id IN (SELECT source.id FROM {arm.Source} AS source)
+                        OFFSET 0
+                    ) AS reference
+                    WHERE reference.target_item_id IN (SELECT target.id FROM {arm.Target} AS target)
+                    ORDER BY reference.holder_item_id, reference.target_item_id,
+                             reference.created_at DESC, reference.id DESC
+            """,
+        });
+
+        var union = string.Join("\n                    UNION ALL\n", parts.Select(part => $"                (\n{part}\n                )"));
+        return $"""
+            edge AS (
+                SELECT *
+                FROM (
+            {union}
+                ) AS drawn (source_id, target_id, occurrences, kind, reference_id)
+                ORDER BY source_id, target_id, kind
+                LIMIT @link_limit
+            )
+            """;
+    }
 
     /// <summary>
     /// One item's subtree as a graph, and optionally the items one reference outside it.
@@ -197,24 +289,7 @@ public static class GraphSql
             UNION ALL
             SELECT * FROM outside
         ),
-        edge AS (
-            SELECT link.source_item_id AS source_id,
-                   link.target_item_id AS target_id,
-                   link.occurrences AS occurrences
-            FROM item_link AS link
-            JOIN visible AS target ON target.id = link.target_item_id
-            WHERE link.tenant_id = @tenant_id
-              AND link.source_item_id IN (SELECT source.id FROM visible AS source)
-              AND (link.source_item_id IN (SELECT near.id FROM inside AS near)
-                   OR link.target_item_id IN (SELECT near.id FROM inside AS near))
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM body_locked_nodes AS locked
-                  WHERE locked.descendant_id = link.source_item_id
-              )
-            ORDER BY link.source_item_id, link.target_item_id
-            LIMIT @link_limit
-        )
+        {{Edges(("inside", "visible"), ("outside", "inside"))}}
         SELECT 0 AS row_kind,
                node.id AS left_id,
                parent.id AS right_id,
@@ -229,7 +304,9 @@ public static class GraphSql
                    ) THEN NULL
                    ELSE node.last_modified_at
                END AS last_modified_at,
-               NULL::integer AS occurrences
+               NULL::integer AS occurrences,
+               NULL::integer AS link_kind,
+               NULL::uuid AS reference_id
         FROM visible AS node
         LEFT JOIN visible AS parent
           ON parent.id = node.parent_id
@@ -241,7 +318,9 @@ public static class GraphSql
                NULL::text AS title,
                NULL::timestamptz AS created_at,
                NULL::timestamptz AS last_modified_at,
-               edge.occurrences AS occurrences
+               edge.occurrences AS occurrences,
+               edge.kind AS link_kind,
+               edge.reference_id AS reference_id
         FROM edge
         UNION ALL
         SELECT 2 AS row_kind,
@@ -251,9 +330,11 @@ public static class GraphSql
                NULL::text AS title,
                NULL::timestamptz AS created_at,
                NULL::timestamptz AS last_modified_at,
-               NULL::integer AS occurrences
+               NULL::integer AS occurrences,
+               NULL::integer AS link_kind,
+               NULL::uuid AS reference_id
         FROM outside AS far
-        ORDER BY row_kind, left_id, right_id
+        ORDER BY row_kind, left_id, right_id, link_kind
         """;
 
     /// <summary>
@@ -314,22 +395,7 @@ public static class GraphSql
         visible AS (
         {{VisibleNodes(petTurn, string.Empty, "@node_limit")}}
         ),
-        edge AS (
-            SELECT link.source_item_id AS source_id,
-                   link.target_item_id AS target_id,
-                   link.occurrences AS occurrences
-            FROM item_link AS link
-            JOIN visible AS target ON target.id = link.target_item_id
-            WHERE link.tenant_id = @tenant_id
-              AND link.source_item_id IN (SELECT source.id FROM visible AS source)
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM body_locked_nodes AS locked
-                  WHERE locked.descendant_id = link.source_item_id
-              )
-            ORDER BY link.source_item_id, link.target_item_id
-            LIMIT @link_limit
-        )
+        {{Edges(("visible", "visible"))}}
         SELECT 0 AS row_kind,
                node.id AS left_id,
                parent.id AS right_id,
@@ -344,7 +410,9 @@ public static class GraphSql
                    ) THEN NULL
                    ELSE node.last_modified_at
                END AS last_modified_at,
-               NULL::integer AS occurrences
+               NULL::integer AS occurrences,
+               NULL::integer AS link_kind,
+               NULL::uuid AS reference_id
         FROM visible AS node
         LEFT JOIN visible AS parent
           ON parent.id = node.parent_id
@@ -356,8 +424,10 @@ public static class GraphSql
                NULL::text AS title,
                NULL::timestamptz AS created_at,
                NULL::timestamptz AS last_modified_at,
-               edge.occurrences AS occurrences
+               edge.occurrences AS occurrences,
+               edge.kind AS link_kind,
+               edge.reference_id AS reference_id
         FROM edge
-        ORDER BY row_kind, left_id, right_id
+        ORDER BY row_kind, left_id, right_id, link_kind
         """;
 }

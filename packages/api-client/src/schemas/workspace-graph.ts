@@ -49,13 +49,22 @@ const graphNodeSchema = z.object({
 
 export type GraphNode = z.infer<typeof graphNodeSchema>;
 
-/** One reference edge. Both ends are nodes of the same response. */
+/**
+ * One edge. Both ends are nodes of the same response. A pair can have a `link` (found in the
+ * source's text) and a `reference` (an item reference drawn by hand).
+ */
 const graphLinkSchema = z.object({
   sourceId: z.uuid(),
   targetId: z.uuid(),
 
   /** How many times the source refers to the target. Published as an integer or its decimal string. */
   occurrences: z.union([z.int(), z.string().regex(/^-?\d+$/)]),
+
+  /** `link` is removed by editing the source's text; `reference` by removing the item reference. */
+  kind: z.enum(['link', 'reference']),
+
+  /** For kind `reference`, the id to remove it by on the source item; otherwise null. */
+  referenceId: z.uuid().nullable(),
 });
 
 export type GraphLink = z.infer<typeof graphLinkSchema>;

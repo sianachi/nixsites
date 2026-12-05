@@ -196,6 +196,47 @@ public sealed class WorkspaceGraphAuthorizationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_item_reference_is_drawn_beside_a_text_link_and_obeys_the_same_node_filters()
+    {
+        var opener = new Guid("6a4a4000-1111-4111-8111-6a4a400000cd");
+        var older = new Guid("6a4a4000-1111-4111-8111-6a4a40000101");
+        var newer = new Guid("6a4a4000-1111-4111-8111-6a4a40000102");
+        var tenant = RawSql.Literal(M0SchemaSeed.Alpha.TenantId);
+        var open = RawSql.Literal(M0SchemaSeed.Alpha.WorkspaceId);
+        var principal = RawSql.Literal(M0SchemaSeed.Alpha.PrincipalId);
+        var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, transaction: null, $"""
+                INSERT INTO item_reference (id, tenant_id, workspace_id, holder_item_id, target_item_id, role, created_by, created_at)
+                VALUES
+                    ({RawSql.Literal(older)}, {tenant}, {open}, {RawSql.Literal(VisibleSource)}, {RawSql.Literal(VisibleChild)}, 'a', {principal}, now() - interval '1 hour'),
+                    ({RawSql.Literal(newer)}, {tenant}, {open}, {RawSql.Literal(VisibleSource)}, {RawSql.Literal(VisibleChild)}, 'b', {principal}, now()),
+                    (gen_random_uuid(), {tenant}, {open}, {RawSql.Literal(VisibleSource)}, {RawSql.Literal(PrivateItem)}, NULL, {principal}, now()),
+                    (gen_random_uuid(), {tenant}, {open}, {RawSql.Literal(PrivateItem)}, {RawSql.Literal(VisibleSource)}, NULL, {principal}, now());
+                """);
+        }
+
+        var graph = await ReadGraphAsync(OpenWorkspace);
+
+        // The text link stays, and the two references between the pair collapse to the newest.
+        Assert.Contains(graph.Links, link => link.TargetId == ItemId.From(VisibleChild) && link.ReferenceId is null);
+        Assert.Single(graph.Links, link => link.ReferenceId == newer);
+        Assert.DoesNotContain(graph.Links, link => link.ReferenceId == older);
+        Assert.DoesNotContain(
+            graph.Links,
+            link => link.SourceId == ItemId.From(PrivateItem) || link.TargetId == ItemId.From(PrivateItem));
+
+        // Behind a closed lock the child is not drawn, so neither is a line into it; the opener sees both.
+        await AddLockedBodyEdgesAsync();
+        await LockVisibleRootAsync(grantedTo: opener);
+        var closed = await ReadGraphAsync(OpenWorkspace);
+        Assert.DoesNotContain(closed.Links, link => link.ReferenceId is not null && link.TargetId == ItemId.From(VisibleChild));
+        var opened = await ReadGraphAsync(OpenWorkspace, credential: opener);
+        Assert.Contains(opened.Links, link => link.ReferenceId == newer);
+    }
+
+    [Fact]
     public async Task A_hidden_early_node_does_not_spend_the_node_ceiling()
     {
         await SetSequenceAsync(VisibleChild, 1);
