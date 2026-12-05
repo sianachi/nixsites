@@ -11,25 +11,46 @@ const ADDABLE = STRUCTURED_RECIPES.filter(
     all.findIndex((candidate) => candidate.viewKind === recipe.viewKind) === index,
 ).sort((a, b) => RECIPE_GROUPS.indexOf(a.group) - RECIPE_GROUPS.indexOf(b.group));
 
-/** Label prefix first, then label contains, then detail, group or keyword contains; null for no match. */
-function rank(recipe: StructuredRecipe, query: string): number | null {
-  const label = recipe.label.toLowerCase();
-  if (label.startsWith(query)) return 0;
-  if (label.includes(query)) return 1;
-  const rest = [recipe.detail, recipe.group, ...(recipe.keywords ?? [])];
-  return rest.some((text) => text.toLowerCase().includes(query)) ? 2 : null;
+/**
+ * The items that match, best first: label prefix, then label contains, then any other text
+ * (detail, group, keywords) contains. An empty query keeps every item in its given order.
+ * Shared by the view picker and the new-item dialog so both rank the same way.
+ */
+export function searchRanked<T>(
+  items: readonly T[],
+  text: string,
+  fields: (item: T) => { readonly label: string; readonly rest: readonly string[] },
+): readonly T[] {
+  const query = text.trim().toLowerCase();
+  if (query === '') return items;
+  return items
+    .flatMap((item) => {
+      const { label, rest } = fields(item);
+      const lower = label.toLowerCase();
+      const score = lower.startsWith(query)
+        ? 0
+        : lower.includes(query)
+          ? 1
+          : rest.some((part) => part.toLowerCase().includes(query))
+            ? 2
+            : null;
+      return score === null ? [] : [{ item, score }];
+    })
+    .sort((a, b) => a.score - b.score)
+    .map((entry) => entry.item);
 }
+
+/** What a recipe is searched by: its label, then its detail, group and keywords. */
+export const recipeFields = (
+  recipe: StructuredRecipe,
+): { readonly label: string; readonly rest: readonly string[] } => ({
+  label: recipe.label,
+  rest: [recipe.detail, recipe.group, ...(recipe.keywords ?? [])],
+});
 
 /** The recipes that match, in the order the picker shows them. Exported for tests. */
 export function searchViewRecipes(text: string): readonly StructuredRecipe[] {
-  const query = text.trim().toLowerCase();
-  if (query === '') return ADDABLE;
-  return ADDABLE.flatMap((recipe) => {
-    const score = rank(recipe, query);
-    return score === null ? [] : [{ recipe, score }];
-  })
-    .sort((a, b) => a.score - b.score)
-    .map((entry) => entry.recipe);
+  return searchRanked(ADDABLE, text, recipeFields);
 }
 
 export interface ViewTypePickerProps {

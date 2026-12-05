@@ -46,7 +46,7 @@ async function openNew(
   const picker = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
   const choice = { 'New canvas': /^Canvas/, 'New sheet': /^Sheet/ }[entry];
   if (choice === undefined) return picker;
-  await user.click(within(picker).getByRole('button', { name: choice }));
+  await user.click(within(picker).getByRole('option', { name: choice }));
   return screen.findByRole('dialog', { name: dialogName });
 }
 
@@ -161,9 +161,9 @@ describe('the new-item menu', () => {
       'New list, board or tracker',
       'Planning chat',
     );
-    expect(within(dialog).getByRole('button', { name: /^Upload/ })).toBeVisible();
+    expect(within(dialog).getByRole('option', { name: /^Upload/ })).toBeVisible();
     await user.click(within(dialog).getByRole('button', { name: 'Inside Engineering' }));
-    await user.click(within(dialog).getByRole('button', { name: /^Chat/ }));
+    await user.click(within(dialog).getByRole('option', { name: /^Chat/ }));
     const chat = await screen.findByRole('dialog', { name: 'New chat' });
     expect(within(chat).getByRole('textbox', { name: 'Chat title' })).toHaveValue('Planning chat');
   });
@@ -220,14 +220,14 @@ describe('the new-item menu', () => {
       'New list, board or tracker',
       'Launch planning',
     );
-    const common = within(dialog).getByRole('list', { name: 'Common layouts' });
-    expect(within(common).getAllByRole('button')).toHaveLength(3);
+    const common = within(dialog).getByRole('group', { name: 'Common layouts' });
+    expect(within(common).getAllByRole('option')).toHaveLength(3);
     expect(within(common).getByText('Move cards from To do to Done')).toBeVisible();
-    expect(within(dialog).getByRole('list', { name: 'Organise' })).toBeVisible();
-    expect(within(dialog).getByRole('list', { name: 'Analyse' })).toBeVisible();
-    expect(within(dialog).getByRole('button', { name: /^chart/i })).toBeVisible();
-    expect(within(dialog).getAllByRole('button', { name: /^calendar/i })[0]).toBeVisible();
-    await user.click(within(common).getByRole('button', { name: /^Board/ }));
+    expect(within(dialog).getByRole('group', { name: 'Organise' })).toBeVisible();
+    expect(within(dialog).getByRole('group', { name: 'Analyse' })).toBeVisible();
+    expect(within(dialog).getByRole('option', { name: /^chart/i })).toBeVisible();
+    expect(within(dialog).getAllByRole('option', { name: /^calendar/i })[0]).toBeVisible();
+    await user.click(within(common).getByRole('option', { name: /^Board/ }));
     expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('Launch planning');
   });
 
@@ -243,8 +243,8 @@ describe('the new-item menu', () => {
       'New list, board or tracker',
       'Launch tracker',
     );
-    const templates = within(dialog).getByRole('list', { name: 'From a template' });
-    await user.click(await within(templates).findByRole('button', { name: /^kanban/i }));
+    const templates = within(dialog).getByRole('group', { name: 'From a template' });
+    await user.click(await within(templates).findByRole('option', { name: /^kanban/i }));
 
     expect(await screen.findByRole('heading', { name: /create from kanban/i })).toBeVisible();
     expect(screen.getByText(/destination: workspace root/i)).toBeVisible();

@@ -4,12 +4,15 @@ import {
   Field,
   Icon,
   Input,
+  Listbox,
   Segmented,
   Textarea,
   Text,
   cn,
   fieldLabel,
   focusRing,
+  useListbox,
+  type ListboxOption,
 } from '@nix/ui';
 import {
   LayoutTemplate,
@@ -25,6 +28,7 @@ import {
 import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 
 import { findViewKind } from '@nix/web-views/core/view-kinds';
+import { recipeFields, searchRanked } from '@nix/web-views/core/view-type-picker';
 import type { TemplateLibraryStatus } from '@nix/web-templates/templates/use-templates';
 import type { TemplateSummary } from '@nix/web-templates/templates/template-api';
 import {
@@ -139,7 +143,6 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
   const [mode, setMode] = useState<NewItemDialogMode>({ kind: 'structured' });
   const [place, setPlace] = useState<Place>(props.insideByDefault ? 'inside' : 'root');
   const [title, setTitle] = useState(props.initialTitle);
-  const [prompt, setPrompt] = useState('');
   const [target, setTarget] = useState('');
   const [picked, setPicked] = useState<LinkTargetHit | null>(null);
   const [hits, setHits] = useState<{
@@ -168,7 +171,6 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
     };
   }, [needle, onSearchItems]);
   const titleRef = useRef<HTMLInputElement>(null);
-  const pickerRef = useRef<HTMLUListElement>(null);
   // Naming starts at once, including after a canvas or sheet is picked from the structured list.
   useEffect(() => {
     if (mode.kind === 'item') titleRef.current?.focus();
@@ -373,65 +375,226 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
     );
   }
 
-  // Structured recipes and the workspace's templates in one dialog: both start a structured item.
-  const { templates, templateStatus } = props;
-  const common = ['list', 'board', 'habit-tracker'];
-  const chooseRecipe = (recipe: StructuredRecipeId): void => {
-    done(() => {
-      props.onStartStructured(parentId, recipe);
-    });
-  };
   return (
-    <Dialog
-      open
-      title={titleOf(mode)}
-      onClose={onClose}
-      initialFocus={pickerRef}
-      actions={
-        <Button
-          variant="ghost"
-          onClick={() => {
-            done(() => {
-              props.onBrowseTemplates(parentId);
-            });
-          }}
-        >
-          Manage templates
-        </Button>
-      }
-    >
-      <div className="flex min-w-0 flex-col gap-4">
-        <ul
-          ref={pickerRef}
-          tabIndex={-1}
-          aria-label="Common layouts"
-          className="-mx-3 flex flex-col"
-        >
-          {common.map((id) => {
-            const recipe = STRUCTURED_RECIPES.find((entry) => entry.id === id);
-            if (recipe === undefined) return null;
-            return (
-              <Choice
-                key={id}
-                label={recipe.label}
-                icon={findViewKind(recipe.viewKind)?.icon ?? LayoutTemplate}
-                detail={
-                  id === 'list'
-                    ? 'Keep track of tasks or ideas'
-                    : id === 'board'
-                      ? 'Move cards from To do to Done'
-                      : 'Check off habits each day'
-                }
-                onChoose={() => {
-                  chooseRecipe(recipe.id);
-                }}
-              />
-            );
-          })}
-        </ul>
-        {placeControl}
+    <StructuredPicker
+      {...props}
+      parentId={parentId}
+      placeControl={placeControl}
+      setMode={setMode}
+      done={done}
+    />
+  );
+}
+
+/** Common layouts first: the three most-made structures, with the sentence that sells each. */
+const COMMON: readonly StructuredRecipeId[] = ['list', 'board', 'habit-tracker'];
+const COMMON_DETAIL: Readonly<Record<string, string>> = {
+  list: 'Keep track of tasks or ideas',
+  board: 'Move cards from To do to Done',
+  'habit-tracker': 'Check off habits each day',
+};
+
+/** One thing the dialog can create: a row in the list, found by its label, detail or keywords. */
+interface Entry {
+  readonly id: string;
+  readonly label: string;
+  readonly detail: string;
+  readonly icon: LucideIcon;
+  readonly group: string;
+  readonly rest: readonly string[];
+  readonly run: () => void;
+}
+
+/** Structured recipes, the plain kinds and the workspace's templates in one searchable list. */
+function StructuredPicker(
+  props: NewItemDialogProps & {
+    readonly parentId: string | null;
+    readonly placeControl: ReactNode;
+    readonly setMode: (mode: NewItemDialogMode) => void;
+    readonly done: (action: () => void) => void;
+  },
+): ReactNode {
+  const { parentId, placeControl, setMode, done, onClose, templates, templateStatus } = props;
+  const [query, setQuery] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [prompt, setPrompt] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (asking) promptRef.current?.focus();
+  }, [asking]);
+
+  const kind = (
+    id: string,
+    label: string,
+    detail: string,
+    icon: LucideIcon,
+    keywords: readonly string[],
+    run: () => void,
+  ): Entry => ({
+    id: `kind:${id}`,
+    label,
+    detail,
+    icon,
+    group: 'Create or add',
+    rest: [detail, ...keywords],
+    run,
+  });
+  const entries: readonly Entry[] = [
+    ...COMMON.map((id): Entry => {
+      const recipe = STRUCTURED_RECIPES.find((candidate) => candidate.id === id);
+      return {
+        id: `recipe:${id}`,
+        label: recipe?.label ?? id,
+        detail: COMMON_DETAIL[id] ?? '',
+        icon: findViewKind(recipe?.viewKind ?? '')?.icon ?? LayoutTemplate,
+        group: 'Common layouts',
+        rest: recipe === undefined ? [] : recipeFields(recipe).rest,
+        run: () => {
+          done(() => {
+            props.onStartStructured(parentId, id);
+          });
+        },
+      };
+    }),
+    ...RECIPE_GROUPS.flatMap((group) =>
+      STRUCTURED_RECIPES.filter(
+        (recipe) => recipe.group === group && !COMMON.includes(recipe.id),
+      ).map((recipe): Entry => ({
+        id: `recipe:${recipe.id}`,
+        label: recipe.label,
+        detail: recipe.detail,
+        icon: findViewKind(recipe.viewKind)?.icon ?? LayoutTemplate,
+        group,
+        rest: recipeFields(recipe).rest,
+        run: () => {
+          done(() => {
+            props.onStartStructured(parentId, recipe.id);
+          });
+        },
+      })),
+    ),
+    kind(
+      'canvas',
+      'Canvas',
+      'A freeform board for shapes, notes and drawings',
+      PencilRuler,
+      ['whiteboard', 'drawing', 'diagram'],
+      () => {
+        setMode({ kind: 'item', type: 'canvas' });
+      },
+    ),
+    kind(
+      'sheet',
+      'Sheet',
+      'A spreadsheet with formulas',
+      Sheet,
+      ['spreadsheet', 'table', 'csv', 'excel'],
+      () => {
+        setMode({ kind: 'item', type: 'spreadsheet' });
+      },
+    ),
+    kind(
+      'link',
+      'Link',
+      'Point at an item in this workspace or another.',
+      Link2,
+      ['url', 'reference', 'shortcut'],
+      () => {
+        setMode({ kind: 'link' });
+      },
+    ),
+    kind(
+      'chat',
+      'Chat',
+      'Start a saved companion conversation.',
+      MessageSquare,
+      ['conversation', 'companion', 'ai'],
+      () => {
+        done(() => {
+          props.onChat(parentId);
+        });
+      },
+    ),
+    kind(
+      'group-chat',
+      'Group chat',
+      'Message several people and companions together.',
+      MessagesSquare,
+      ['conversation', 'people', 'team'],
+      () => {
+        done(props.onGroupChat);
+      },
+    ),
+    kind(
+      'upload',
+      'Upload',
+      'Add files from your device.',
+      Upload,
+      ['file', 'pdf', 'image', 'document', 'attachment'],
+      () => {
+        done(() => {
+          props.onUpload(parentId);
+        });
+      },
+    ),
+    ...templates.map((template): Entry => ({
+      id: `template:${template.id}`,
+      label: template.title,
+      detail: template.description ?? '',
+      icon: LayoutTemplate,
+      group: 'From a template',
+      rest: [template.description ?? ''],
+      run: () => {
+        done(() => {
+          props.onStartTemplate(parentId, template.id);
+        });
+      },
+    })),
+  ];
+  const searching = query.trim() !== '';
+  const shown = searchRanked(entries, query, (entry) => ({
+    label: entry.label,
+    rest: entry.rest,
+  }));
+  const options: ListboxOption[] = shown.map((entry) => ({
+    id: entry.id,
+    label: entry.label,
+    hint: entry.detail,
+    icon: entry.icon,
+    ...(searching ? {} : { group: entry.group }),
+  }));
+  const listbox = useListbox(options, (option) => {
+    shown.find((entry) => entry.id === option.id)?.run();
+  });
+
+  if (asking) {
+    return (
+      <Dialog
+        open
+        title={titleOf({ kind: 'structured' })}
+        onClose={onClose}
+        initialFocus={promptRef}
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setAsking(false);
+              }}
+            >
+              Back
+            </Button>
+            <Button type="submit" form="ask-companion-form" disabled={!prompt.trim()}>
+              <Icon icon={Sparkles} size="sm" />
+              Ask companion
+            </Button>
+          </>
+        }
+      >
         <form
-          className="flex flex-col gap-2 rounded-md border border-divider bg-surface p-3"
+          id="ask-companion-form"
+          className="flex min-w-0 flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             const request = prompt.trim();
@@ -445,7 +608,8 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
             {(control) => (
               <Textarea
                 {...control}
-                rows={2}
+                ref={promptRef}
+                rows={3}
                 maxLength={2000}
                 placeholder="A BMI calculator"
                 value={prompt}
@@ -455,125 +619,79 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
               />
             )}
           </Field>
-          <Button type="submit" disabled={!prompt.trim()} className="self-end">
+          {placeControl}
+        </form>
+      </Dialog>
+    );
+  }
+
+  return (
+    <Dialog
+      open
+      title={titleOf({ kind: 'structured' })}
+      onClose={onClose}
+      initialFocus={searchRef}
+      actions={
+        <>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setPrompt(query.trim());
+              setAsking(true);
+            }}
+          >
             <Icon icon={Sparkles} size="sm" />
             Ask companion
           </Button>
-        </form>
-        <div className="flex min-w-0 flex-col gap-1">
-          <Text as="h3" variant="kicker" tone="muted" id="new-structured-canvas">
-            Create or add
+          <Button
+            variant="ghost"
+            onClick={() => {
+              done(() => {
+                props.onBrowseTemplates(parentId);
+              });
+            }}
+          >
+            Manage templates
+          </Button>
+        </>
+      }
+    >
+      <div className="flex min-w-0 flex-col gap-4">
+        <Input
+          ref={searchRef}
+          role="combobox"
+          aria-expanded={listbox.expanded}
+          aria-autocomplete="list"
+          autoComplete="off"
+          aria-controls={listbox.id}
+          aria-activedescendant={listbox.activeOptionId}
+          aria-label="Search what to create"
+          placeholder="Search what to create"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            listbox.onKeyDown(event);
+          }}
+        />
+        <Listbox
+          label="What to create"
+          options={options}
+          controller={listbox}
+          emptyMessage={`Nothing matches "${query.trim()}"`}
+          className="max-h-[min(24rem,50dvh)] overflow-y-auto"
+        />
+        {searching || templates.length > 0 ? null : (
+          <Text variant="note" tone="muted" role="status">
+            {templateStatus === 'loading'
+              ? 'Loading templates…'
+              : templateStatus === 'error'
+                ? 'Templates are unavailable.'
+                : 'This workspace has no templates yet. Manage templates to make one.'}
           </Text>
-          <ul aria-labelledby="new-structured-canvas" className="-mx-3 flex flex-col">
-            <Choice
-              label="Canvas"
-              icon={PencilRuler}
-              detail="A freeform board for shapes, notes and drawings"
-              onChoose={() => {
-                setMode({ kind: 'item', type: 'canvas' });
-              }}
-            />
-            <Choice
-              label="Sheet"
-              icon={Sheet}
-              detail="A spreadsheet with formulas"
-              onChoose={() => {
-                setMode({ kind: 'item', type: 'spreadsheet' });
-              }}
-            />
-            <Choice
-              label="Link"
-              icon={Link2}
-              detail="Point at an item in this workspace or another."
-              onChoose={() => {
-                setMode({ kind: 'link' });
-              }}
-            />
-            <Choice
-              label="Chat"
-              icon={MessageSquare}
-              detail="Start a saved companion conversation."
-              onChoose={() => {
-                done(() => {
-                  props.onChat(parentId);
-                });
-              }}
-            />
-            <Choice
-              label="Group chat"
-              icon={MessagesSquare}
-              detail="Message several people and companions together."
-              onChoose={() => {
-                done(props.onGroupChat);
-              }}
-            />
-            <Choice
-              label="Upload"
-              icon={Upload}
-              detail="Add files from your device."
-              onChoose={() => {
-                done(() => {
-                  props.onUpload(parentId);
-                });
-              }}
-            />
-          </ul>
-        </div>
-        {RECIPE_GROUPS.map((group) => {
-          const recipes = STRUCTURED_RECIPES.filter(
-            (recipe) => recipe.group === group && !common.includes(recipe.id),
-          );
-          if (recipes.length === 0) return null;
-          return (
-            <div key={group} className="flex min-w-0 flex-col gap-1">
-              <Text as="h3" variant="kicker" tone="muted" id={`new-structured-${group}`}>
-                {group}
-              </Text>
-              <ul aria-labelledby={`new-structured-${group}`} className="-mx-3 flex flex-col">
-                {recipes.map((recipe) => (
-                  <Choice
-                    key={recipe.id}
-                    label={recipe.label}
-                    icon={findViewKind(recipe.viewKind)?.icon ?? LayoutTemplate}
-                    detail={recipe.detail}
-                    onChoose={() => {
-                      chooseRecipe(recipe.id);
-                    }}
-                  />
-                ))}
-              </ul>
-            </div>
-          );
-        })}
-        <div className="flex min-w-0 flex-col gap-1">
-          <Text as="h3" variant="kicker" tone="muted" id="new-structured-templates">
-            From a template
-          </Text>
-          {templates.length === 0 ? (
-            <Text variant="note" tone="muted" role="status">
-              {templateStatus === 'loading'
-                ? 'Loading templates…'
-                : templateStatus === 'error'
-                  ? 'Templates are unavailable.'
-                  : 'This workspace has no templates yet. Manage templates to make one.'}
-            </Text>
-          ) : (
-            <ul aria-labelledby="new-structured-templates" className="-mx-3 flex flex-col">
-              {templates.map((template) => (
-                <Choice
-                  key={template.id}
-                  label={template.title}
-                  detail={template.description}
-                  onChoose={() => {
-                    done(() => {
-                      props.onStartTemplate(parentId, template.id);
-                    });
-                  }}
-                />
-              ))}
-            </ul>
-          )}
-        </div>
+        )}
+        {placeControl}
       </div>
     </Dialog>
   );
