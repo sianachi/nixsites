@@ -1,4 +1,14 @@
-import { Button, ContextMenu, Icon, Skeleton, chromeSurface, Text, cn, useFlash } from '@nix/ui';
+import {
+  Button,
+  ContextMenu,
+  Icon,
+  Skeleton,
+  chromeSurface,
+  Text,
+  cn,
+  useFlash,
+  useUndo,
+} from '@nix/ui';
 import { CirclePlus } from 'lucide-react';
 import {
   collectDropped,
@@ -8,6 +18,8 @@ import {
   type UploadProgress,
 } from './drop-upload';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { matchesShortcut } from '@nix/web-foundation/lib/shortcuts';
+import { shortcutFor } from '@nix/web-foundation/keyboard/shortcut-registry';
 import { announce } from '@nix/web-foundation/a11y/announcer';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
@@ -121,6 +133,8 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps): ReactNode {
     treeRegionRef,
   } = props;
   const [dragged, setDragged] = useState<string | null>(null);
+  // The row just added inside another, while its title is a field.
+  const [namingId, setNamingId] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   // The row that just moved, tinted once where it landed (`useFlash` in the row).
@@ -323,6 +337,8 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps): ReactNode {
               besideRefusal={besideRefusal}
               dragged={dragged}
               setDragged={setDragged}
+              namingId={namingId}
+              setNamingId={setNamingId}
               onDropFiles={(dropped, parentId) => {
                 void uploadFiles(dropped, parentId);
               }}
@@ -413,6 +429,9 @@ interface TreeBodyProps {
   readonly besideRefusal: OpenBesideRefusal | null;
   readonly dragged: string | null;
   readonly setDragged: (itemId: string | null) => void;
+  /** The row whose title is a field because it was just added inside another. */
+  readonly namingId: string | null;
+  readonly setNamingId: (itemId: string | null) => void;
   /** Uploads files and folders dropped from the OS into a parent (null for the root). */
   readonly onDropFiles: (dropped: (File | FileSystemEntry)[], parentId: string | null) => void;
 
@@ -553,8 +572,11 @@ function TreeNode(props: TreeNodeProps): ReactNode {
     flashed,
     onFlash,
     onMoveItem,
+    namingId,
+    setNamingId,
   } = props;
   const move = useUndoableMove(tree, onFlash);
+  const undo = useUndo();
   const flashProps = useFlash(flashed?.id === item.id ? flashed.n : null);
 
   // Loading/revealing children must not opt the sidebar into showing them.
@@ -583,6 +605,38 @@ function TreeNode(props: TreeNodeProps): ReactNode {
 
   const title = item.title || 'Untitled';
 
+  // Not offered where a new child could not work or would not show: a refusing, locked or
+  // children-hiding row (chats, messages, calendars). Core still refuses a read-only member.
+  const canAddInside = item.noChildren !== true && !childrenHidden && !tree.isLocked(item.id);
+
+  /** Creates an untitled note last inside this row and lets its name be typed in place. */
+  async function addInside(): Promise<void> {
+    const loaded = tree.isExpanded(item.id);
+    const outcome = await tree.create(item.id, 'Untitled note');
+    if (outcome.id === null) {
+      undo.notify(outcome.refusal ?? 'The note could not be created.');
+      return;
+    }
+    const id = outcome.id;
+    setExpanded(true);
+    // The tree marks the parent open but only the new child is in memory unless its children
+    // were fetched before; read them so the new row sits among its siblings.
+    if (item.hasChildren && !loaded) void tree.expand(item.id);
+    onFlash(id);
+    setNamingId(id);
+    undo.push(`Added a note inside "${title}"`, async () => {
+      await tree.remove(id);
+    });
+  }
+
+  /** The new row's name field finished: `null` is Escape, which keeps the default title. */
+  function nameDone(typed: string | null): void {
+    setNamingId(null);
+    const name = typed?.trim() ?? '';
+    if (name !== '' && name !== item.title) void tree.rename(item.id, name);
+    requestAnimationFrame(() => openButtonRef.current?.focus());
+  }
+
   /**
    * Out of every parent, to the end of the workspace's top level - after the current last root, so
    * moving does not reorder the roots already there. Its refusal is said, not dropped: the row not
@@ -609,6 +663,11 @@ function TreeNode(props: TreeNodeProps): ReactNode {
     openButtonRef,
     moveToRoot,
     onMoveItem,
+    onAddInside: canAddInside
+      ? () => {
+          void addInside();
+        }
+      : undefined,
   });
 
   const rowSelection = useOptionalItemSelection();
@@ -675,6 +734,16 @@ function TreeNode(props: TreeNodeProps): ReactNode {
             gestures={gestures}
             onKeyDown={(event) => {
               gestures.onKeyDown(event);
+              // The chord that makes a note at the top level makes one inside the focused row.
+              if (
+                canAddInside &&
+                shortcutFor('new-note').keys.some((keys) =>
+                  matchesShortcut(event.nativeEvent, keys),
+                )
+              ) {
+                event.preventDefault();
+                void addInside();
+              }
               handleRowMoveKey(event, {
                 item,
                 tree,
@@ -690,6 +759,14 @@ function TreeNode(props: TreeNodeProps): ReactNode {
             onOpenPinned={onOpenPinned}
             flashProps={flashProps}
             contextItems={contextItems}
+            onAddInside={
+              canAddInside
+                ? () => {
+                    void addInside();
+                  }
+                : undefined
+            }
+            naming={namingId === item.id ? { onDone: nameDone } : undefined}
           />
         )}
       </ContextMenu>

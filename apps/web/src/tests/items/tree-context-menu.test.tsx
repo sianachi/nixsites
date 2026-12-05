@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { ApiClientProvider } from '@nix/web-platform/api/api-client-provider';
 import { AuthProvider } from '@nix/web-platform/auth/auth-provider';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
@@ -92,54 +93,57 @@ function renderSidebar(
   canManage = true,
 ): void {
   render(
-    <CapabilitiesProvider value={{ ...NO_CAPABILITIES, publicLinks, sites }}>
-      <MemoryRouter initialEntries={[`/w/${STUB_WORKSPACE.id}`]}>
-        <AuthProvider>
-          <ApiClientProvider>
-            <Routes>
-              <Route
-                path="/w/:workspaceId"
-                element={
-                  <WorkspaceProvider
-                    state={{
-                      status: 'ready',
-                      workspaces: [{ ...STUB_WORKSPACE, canManageMembers: canManage }],
-                      error: null,
-                      reload: () => undefined,
-                      workspaceCreated: () => undefined,
-                      workspaceUpdated: () => undefined,
-                      workspaceRemoved: () => undefined,
-                    }}
-                  >
-                    {view === 'mobile' ? (
-                      <MobileWorkspaceBrowser
-                        tree={tree}
-                        parentId={null}
-                        onParent={vi.fn()}
-                        onOpen={callbacks.onSelect ?? vi.fn()}
-                        onClose={vi.fn()}
-                      />
-                    ) : (
-                      <WorkspaceSidebar
-                        tree={tree}
-                        selectedId={selectedId}
-                        onSelect={callbacks.onSelect ?? vi.fn()}
-                        onOpenBeside={callbacks.onOpenBeside ?? (() => undefined)}
-                        onOpenPinned={callbacks.onOpenPinned ?? (() => undefined)}
-                        besideRefusal={null}
-                        canOpenBeside
-                        onDeleteItem={callbacks.onDeleteItem ?? vi.fn()}
-                        treeRegionRef={{ current: null }}
-                      />
-                    )}
-                  </WorkspaceProvider>
-                }
-              />
-            </Routes>
-          </ApiClientProvider>
-        </AuthProvider>
-      </MemoryRouter>
-    </CapabilitiesProvider>,
+    <UndoProvider>
+      <CapabilitiesProvider value={{ ...NO_CAPABILITIES, publicLinks, sites }}>
+        <MemoryRouter initialEntries={[`/w/${STUB_WORKSPACE.id}`]}>
+          <AuthProvider>
+            <ApiClientProvider>
+              <Routes>
+                <Route
+                  path="/w/:workspaceId"
+                  element={
+                    <WorkspaceProvider
+                      state={{
+                        status: 'ready',
+                        workspaces: [{ ...STUB_WORKSPACE, canManageMembers: canManage }],
+                        error: null,
+                        reload: () => undefined,
+                        workspaceCreated: () => undefined,
+                        workspaceUpdated: () => undefined,
+                        workspaceRemoved: () => undefined,
+                      }}
+                    >
+                      {view === 'mobile' ? (
+                        <MobileWorkspaceBrowser
+                          tree={tree}
+                          parentId={null}
+                          onParent={vi.fn()}
+                          onOpen={callbacks.onSelect ?? vi.fn()}
+                          onClose={vi.fn()}
+                        />
+                      ) : (
+                        <WorkspaceSidebar
+                          tree={tree}
+                          selectedId={selectedId}
+                          onSelect={callbacks.onSelect ?? vi.fn()}
+                          onOpenBeside={callbacks.onOpenBeside ?? (() => undefined)}
+                          onOpenPinned={callbacks.onOpenPinned ?? (() => undefined)}
+                          besideRefusal={null}
+                          canOpenBeside
+                          onDeleteItem={callbacks.onDeleteItem ?? vi.fn()}
+                          treeRegionRef={{ current: null }}
+                        />
+                      )}
+                    </WorkspaceProvider>
+                  }
+                />
+              </Routes>
+            </ApiClientProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </CapabilitiesProvider>
+      <StatusLine />
+    </UndoProvider>,
   );
 }
 
@@ -247,6 +251,7 @@ describe('the sidebar row context menu', () => {
       expect.stringContaining('Select'),
       'Open in a new tab',
       expect.stringContaining('Open beside'),
+      expect.stringContaining('Add a note inside'),
       'Hide children in tree',
       'Bookmark',
       'Copy link',
@@ -455,3 +460,101 @@ describe.each(['desktop', 'mobile'] as const)(
     });
   },
 );
+
+describe('adding a note inside a row', () => {
+  const NEW_ID = 'eeeeeeee-1111-4111-8111-eeeeeeeeeeee';
+
+  // The tree is a static stub, so the child Core would return is already in it, under a parent
+  // that shows it once the row opens.
+  const NEW: TreeItem = { ...ROOT_A, id: NEW_ID, title: 'Untitled note', parentId: ROOT_A.id };
+  function addable(items: readonly TreeItem[] = [ROOT_A, ROOT_B, NEW]): {
+    tree: WorkspaceTree;
+    create: ReturnType<typeof vi.fn>;
+    rename: ReturnType<typeof vi.fn>;
+    remove: ReturnType<typeof vi.fn>;
+  } {
+    const create = vi.fn(() => Promise.resolve({ id: NEW_ID, refusal: null }));
+    const rename = vi.fn(() => Promise.resolve({ refusal: null }));
+    const remove = vi.fn(() => Promise.resolve({ refusal: null }));
+    const tree = { ...treeOf(vi.fn(), items), create, rename, remove } as unknown as WorkspaceTree;
+    return { tree, create, rename, remove };
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    signedIn();
+  });
+
+  it('creates an untitled note inside the row and names it in place', async () => {
+    const user = userEvent.setup();
+    const { tree, create, rename } = addable();
+    renderSidebar(tree);
+    await user.click(screen.getByRole('button', { name: 'Add inside First' }));
+    expect(create).toHaveBeenCalledWith(ROOT_A.id, 'Untitled note');
+    const field = await screen.findByRole('textbox', { name: 'Name' });
+    expect(field).toHaveFocus();
+    await user.keyboard('Plans{Enter}');
+    expect(rename).toHaveBeenCalledWith(NEW_ID, 'Plans');
+  });
+
+  it('keeps the default title on Escape', async () => {
+    const user = userEvent.setup();
+    const { tree, rename } = addable();
+    renderSidebar(tree);
+    await user.click(screen.getByRole('button', { name: 'Add inside First' }));
+    await screen.findByRole('textbox', { name: 'Name' });
+    await user.keyboard('Plans{Escape}');
+    expect(rename).not.toHaveBeenCalled();
+  });
+
+  it('offers Undo that trashes the new note', async () => {
+    const user = userEvent.setup();
+    const { tree, remove } = addable();
+    renderSidebar(tree);
+    await user.click(screen.getByRole('button', { name: 'Add inside First' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(remove).toHaveBeenCalledWith(NEW_ID);
+  });
+
+  it('says why when the note could not be made', async () => {
+    const user = userEvent.setup();
+    const { tree, create } = addable();
+    create.mockResolvedValue({ id: null, refusal: 'You cannot add here.' });
+    renderSidebar(tree);
+    await user.click(screen.getByRole('button', { name: 'Add inside First' }));
+    expect(await screen.findByText('You cannot add here.')).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+  });
+
+  it('does the same from the keyboard with Ctrl+Alt+N on a focused row', async () => {
+    const { tree, create } = addable();
+    renderSidebar(tree);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'First' }), {
+      key: 'n',
+      code: 'KeyN',
+      ctrlKey: true,
+      altKey: true,
+    });
+    await waitFor(() => {
+      expect(create).toHaveBeenCalledWith(ROOT_A.id, 'Untitled note');
+    });
+  });
+
+  it('is absent on rows that take no children', () => {
+    const { tree } = addable([
+      { ...ROOT_A, noChildren: true },
+      { ...ROOT_B, type: 'chat' },
+    ]);
+    renderSidebar(tree);
+    expect(screen.queryByRole('button', { name: /^Add inside/ })).toBeNull();
+  });
+
+  it('is on the phone browser row menu', async () => {
+    const user = userEvent.setup();
+    const { tree, create } = addable();
+    renderSidebar(tree, null, {}, 'mobile');
+    await user.click(screen.getByRole('button', { name: 'Actions for First' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Add a note inside' }));
+    expect(create).toHaveBeenCalledWith(ROOT_A.id, 'Untitled note');
+  });
+});
