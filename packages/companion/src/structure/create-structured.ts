@@ -68,6 +68,7 @@ export function toViewRequest(view: StructureView): ViewRequestContract {
     rowBy: view.rowBy ?? null,
     open: view.open ?? null,
     program: view.program ?? null,
+    graph: view.graph ?? null,
   };
 }
 

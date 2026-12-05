@@ -1849,12 +1849,12 @@ export interface paths {
     };
     /**
      * The views a container offers
-     * @description Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties' and 'custom') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.
+     * @description Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom' and 'graph') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.
      */
     get: operations['GetContainerViews'];
     /**
      * Replace the views a container offers
-     * @description A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.
+     * @description A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'graph', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.
      */
     put: operations['SetContainerViews'];
     post?: never;
@@ -3302,6 +3302,26 @@ export interface paths {
      * @description Returns everything needed to draw one workspace as a graph: a node per item, carrying its identifier, parent, body kind and title, and a link per reference edge between two of those nodes. Only items the caller may read are included, and they are excluded while the query runs rather than filtered out of its results - an item that is not visible is absent from the nodes, absent from every link, and absent from the counts. A link is returned only when both of its ends are nodes in the same response, so nothing points outside the payload; a node's parentId is likewise null when the parent is not itself in it. The response is bounded at 2,000 nodes and 4,000 links, applied in that order. When a ceiling is reached the matching 'nodesTruncated' or 'linksTruncated' flag is true and the graph shown is a real part of the workspace rather than all of it - which a drawing cannot convey on its own, so a client must say so. Nodes enter in the workspace's own sibling order, so a truncated read keeps the top of the tree. A workspace the caller may not see is reported as not found rather than as forbidden, so the response cannot be used to confirm that it exists.
      */
     get: operations['GetWorkspaceGraph'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/items/{itemId}/graph': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * An item's subtree as nodes and reference edges
+     * @description Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). With 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. Every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or template item, anything under a lock the caller has not opened, and anything withheld from pets on a pet turn is absent from the nodes and from every link. The response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. An item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does.
+     */
+    get: operations['GetItemGraph'];
     put?: never;
     post?: never;
     delete?: never;
@@ -5916,6 +5936,22 @@ export interface components {
       /** Format: date-time */
       lastModifiedAt: null | string;
     };
+    GraphOptionsContract: {
+      /** Format: int32 */
+      depth?: null | number | string;
+      includeNeighbours?: null | boolean;
+      types?: null | string[];
+      colorBy?: null | string;
+      positions?: null | components['schemas']['GraphPositionContract'][];
+    };
+    GraphPositionContract: {
+      /** Format: uuid */
+      itemId: string;
+      /** Format: double */
+      x: number | string;
+      /** Format: double */
+      y: number | string;
+    };
     HabitCheckInRequest: {
       completed: boolean;
       /** Format: double */
@@ -6065,6 +6101,21 @@ export interface components {
       /** Format: int32 */
       updateBytes: number | string;
       markdownChanges: components['schemas']['ItemBodyMarkdownChanges'];
+    };
+    ItemGraphResponse: {
+      /** Format: uuid */
+      itemId: string;
+      /** Format: uuid */
+      workspaceId: string;
+      nodes: components['schemas']['GraphNodeResponse'][];
+      links: components['schemas']['GraphLinkResponse'][];
+      neighbourIds: string[];
+      /** Format: int32 */
+      nodeLimit: number | string;
+      /** Format: int32 */
+      linkLimit: number | string;
+      nodesTruncated: boolean;
+      linksTruncated: boolean;
     };
     ItemLockPasswordRequest: {
       password: string;
@@ -8221,6 +8272,7 @@ export interface components {
       chart?: null | components['schemas']['ChartOptionsContract'];
       open?: null | string;
       program?: null | string;
+      graph?: null | components['schemas']['GraphOptionsContract'];
     };
     ViewResponse: {
       id: string;
@@ -8253,6 +8305,7 @@ export interface components {
       chart?: null | components['schemas']['ChartOptionsContract'];
       open?: null | string;
       program?: null | string;
+      graph?: null | components['schemas']['GraphOptionsContract'];
     };
     ViewSortContract: {
       property: string;
@@ -16348,6 +16401,49 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  GetItemGraph: {
+    parameters: {
+      query?: {
+        depth?: number | string;
+        neighbours?: boolean;
+      };
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ItemGraphResponse'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };

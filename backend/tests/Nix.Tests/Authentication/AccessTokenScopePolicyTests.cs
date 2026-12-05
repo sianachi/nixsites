@@ -196,6 +196,7 @@ public sealed class AccessTokenScopePolicyTests
         ["PetWebRead"] = Requirement.Read,
         ["PetWebSearch"] = Requirement.Read,
         ["GetWorkspaceGraph"] = Requirement.Read,
+        ["GetItemGraph"] = Requirement.Read,
         ["ListItems"] = Requirement.Read,
         ["ListTrash"] = Requirement.Read,
         ["ListWorkspaceMembers"] = Requirement.Read,

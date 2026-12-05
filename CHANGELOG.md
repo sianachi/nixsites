@@ -7,6 +7,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Added
 
+- A `graph` view kind and `GET /api/v1/items/{itemId}/graph?depth=&neighbours=`: an item's subtree and the reference links between its items, in the workspace graph's shape with the same visibility, lock and pet-withholding rules, plus `neighbourIds` for items one reference outside it. A graph view stores its depth, neighbours, type filter, colour property and up to 500 saved item positions in the view.
 - Choose a provider model for a saved chat note or for each addressed companion in a message chat. Choices stay with the chat on this device, and a discussion uses the chosen models throughout.
 - Review companion failure diagnostics before copying them. The report contains failure codes and request or item identifiers so the server logs can be matched to the failure.
 - Chats page: one list of your companion conversations (every pet's), chat notes, group chats, message threads and pet jobs, with what needs you on top, filters by kind and title, and an Automations tab that shows every rule in plain words, whether it is on, paused or failing, when it last ran and why each run did or did not happen, with on/off, run now and delete. `/automations` now opens it, and a job started by a routine says so.

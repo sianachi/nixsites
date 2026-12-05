@@ -50,7 +50,8 @@ internal static class ViewMapping
             view.RowBy,
             ToContract(view.Chart),
             view.Open,
-            view.Program);
+            view.Program,
+            ToContract(view.Graph));
     }
 
     /// <summary>
@@ -138,7 +139,8 @@ internal static class ViewMapping
                     view.RowBy,
                     ToDomain(view.Chart),
                     view.Open,
-                    view.Program)));
+                    view.Program,
+                    ToDomain(view.Graph))));
         }
 
         views = mapped.ToImmutable();
@@ -204,6 +206,40 @@ internal static class ViewMapping
             chart.Cumulative ?? false,
             chart.RollingAverage ?? false,
             chart.Stacked ?? false);
+
+        return options.IsEmpty ? null : options;
+    }
+
+    private static GraphOptionsContract? ToContract(GraphOptions? graph) =>
+        graph is null
+            ? null
+            : new GraphOptionsContract(
+                graph.Depth,
+                graph.IncludeNeighbours,
+                graph.Types.IsDefaultOrEmpty ? null : graph.Types,
+                graph.ColorBy,
+                graph.Positions.IsDefaultOrEmpty
+                    ? null
+                    : [.. graph.Positions.Select(position => new GraphPositionContract(position.ItemId, position.X, position.Y))]);
+
+    /// <summary>Reads requested graph options; an all-default object stores as none.</summary>
+    private static GraphOptions? ToDomain(GraphOptionsContract? graph)
+    {
+        if (graph is null)
+        {
+            return null;
+        }
+
+        var options = new GraphOptions(
+            graph.Depth,
+            graph.IncludeNeighbours ?? false,
+            graph.Types is null ? default : [.. graph.Types],
+            graph.ColorBy,
+            graph.Positions is null
+                ? default
+                : [.. graph.Positions.Select(position => position is null
+                    ? null!
+                    : new GraphPosition(position.ItemId, position.X, position.Y))]);
 
         return options.IsEmpty ? null : options;
     }

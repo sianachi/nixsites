@@ -68,6 +68,7 @@ namespace Nix.Features.Views;
 /// <c>groupBy</c>, the board's own field.
 /// </param>
 /// <param name="Program">Custom views: the openui-lang program the browser draws.</param>
+/// <param name="Graph">Graph views: depth, neighbours, type filter, colouring and saved item positions.</param>
 /// <param name="Filters">
 /// The conditions a view's items must meet, AND-combined. Empty means no conditions - for a query
 /// view, everything the reader can see, newest first. A query view compiles them across the
@@ -110,7 +111,8 @@ internal sealed record ViewResponse(
     string? RowBy = null,
     ChartOptionsContract? Chart = null,
     string? Open = null,
-    string? Program = null);
+    string? Program = null,
+    GraphOptionsContract? Graph = null);
 
 /// <summary>One key a view orders by; the first is mirrored into <c>sortBy</c>.</summary>
 /// <param name="Property">The property key, or <c>title</c>.</param>
@@ -286,6 +288,7 @@ internal sealed record SetViewsRequest(
 /// <param name="DoneProperty">Checklist views: the checkbox each line ticks, or null for the default.</param>
 /// <param name="RowBy">Matrix views: the property whose values become rows.</param>
 /// <param name="Program">Custom views: the openui-lang program, at most 32 KB.</param>
+/// <param name="Graph">Graph views: depth, neighbours, type filter, colouring and saved item positions.</param>
 internal sealed record ViewRequest(
     string Id,
     string Name,
@@ -316,7 +319,8 @@ internal sealed record ViewRequest(
     string? RowBy = null,
     ChartOptionsContract? Chart = null,
     string? Open = null,
-    string? Program = null);
+    string? Program = null,
+    GraphOptionsContract? Graph = null);
 
 /// <summary>A configured embedded habit chart.</summary>
 internal sealed record HabitWidgetContract(string Id, string Kind, Guid HabitId, DateOnly From, DateOnly To);
@@ -358,3 +362,22 @@ internal sealed record ChartOptionsContract(
     bool? Cumulative = null,
     bool? RollingAverage = null,
     bool? Stacked = null);
+
+/// <summary>A graph view's scope, filters and saved item positions.</summary>
+/// <param name="Depth">Levels of the subtree to draw, 1 to 10; null draws all of it.</param>
+/// <param name="IncludeNeighbours">Also draw items one reference outside the subtree, in the same workspace.</param>
+/// <param name="Types">Item types to show, at most 32; null or empty shows all.</param>
+/// <param name="ColorBy">A property whose value colours each node.</param>
+/// <param name="Positions">Saved item positions, at most 500, one per item, finite and within a million of the origin.</param>
+internal sealed record GraphOptionsContract(
+    int? Depth = null,
+    bool? IncludeNeighbours = null,
+    IReadOnlyList<string>? Types = null,
+    string? ColorBy = null,
+    IReadOnlyList<GraphPositionContract>? Positions = null);
+
+/// <summary>Where one item sits on a graph view's canvas.</summary>
+/// <param name="ItemId">The item.</param>
+/// <param name="X">Horizontal position.</param>
+/// <param name="Y">Vertical position.</param>
+internal sealed record GraphPositionContract(Guid ItemId, double X, double Y);

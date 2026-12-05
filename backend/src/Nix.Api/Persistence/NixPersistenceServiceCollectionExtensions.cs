@@ -404,6 +404,7 @@ public static class NixPersistenceServiceCollectionExtensions
                 provider => provider.GetRequiredService<Nix.Persistence.Scheduling.TriggerPlanner>());
         }
         services.AddScoped<IWorkspaceGraph, WorkspaceGraphReader>();
+        services.AddScoped<IItemGraph>(provider => (WorkspaceGraphReader)provider.GetRequiredService<IWorkspaceGraph>());
         services.AddScoped<IWorkspaceCalendar, WorkspaceCalendarReader>();
         services.AddScoped<IRecurrenceCandidates, RecurrenceCandidateReader>();
         services.AddScoped<IRecurrenceStore, RecurrenceStore>();
@@ -555,6 +556,7 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<ICommandHandler<SaveCanvasLibrary, CanvasLibraryItems>, SaveCanvasLibraryHandler>();
 
         services.AddScoped<IQueryHandler<GetWorkspaceGraph, Result<WorkspaceGraphResults>>, GetWorkspaceGraphHandler>();
+        services.AddScoped<IQueryHandler<GetItemGraph, Result<ItemGraphResults>>, GetItemGraphHandler>();
         services.AddScoped<IQueryHandler<GetWorkspaceCalendar, Result<WorkspaceCalendarResults>>, GetWorkspaceCalendarHandler>();
         services.AddScoped<IQueryHandler<FindFreeSlots, Result<FreeSlotResults>>, FindFreeSlotsHandler>();
         services.AddScoped<IQueryHandler<GetMyCalendar, Result<MyCalendarResults>>, GetMyCalendarHandler>();

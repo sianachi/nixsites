@@ -111,6 +111,7 @@ export type {
   MyCalendar,
   MyCalendarEntry,
   WorkspaceGraph,
+  ItemGraph,
   RecurrenceFreq,
   RecurrenceWeekday,
   DailyNoteSettings,
@@ -242,6 +243,8 @@ export type { WorkspaceQueryResults } from './schemas/workspace-query.js';
 export type { WorkspaceAggregateQuery, WorkspaceQueryMatch } from './resources/workspace-query.js';
 export * as workspaceCalendar from './resources/workspace-calendar.js';
 export * as workspaceGraph from './resources/workspace-graph.js';
+export * as itemGraph from './resources/item-graph.js';
+export type { ItemGraphOptions } from './resources/item-graph.js';
 export * as templates from './resources/templates.js';
 export * as templateImports from './resources/template-imports.js';
 export type { BeginTemplateImportInput } from './resources/template-imports.js';

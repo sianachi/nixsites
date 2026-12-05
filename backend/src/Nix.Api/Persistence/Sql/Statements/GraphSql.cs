@@ -117,7 +117,61 @@ public static class GraphSql
     /// <summary>The pet-turn form of <see cref="WorkspaceGraph"/>: no item withheld from pets, nor anything under one.</summary>
     public static readonly string WorkspaceGraphForPetTurn = WorkspaceGraphFor(petTurn: true);
 
-    private static string WorkspaceGraphFor(bool petTurn) => $$"""
+    private const string SubtreeOnly = """
+
+                  AND item.id IN (SELECT member.id FROM subtree AS member)
+        """;
+
+    private const string NeighboursOnly = """
+
+                  AND @neighbours
+                  AND item.id NOT IN (SELECT member.id FROM subtree AS member)
+                  AND item.id IN (
+                      SELECT link.target_item_id
+                      FROM item_link AS link
+                      WHERE link.tenant_id = @tenant_id
+                        AND link.source_item_id IN (SELECT near.id FROM inside AS near)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM body_locked_nodes AS locked
+                            WHERE locked.descendant_id = link.source_item_id
+                        )
+                      UNION
+                      SELECT link.source_item_id
+                      FROM item_link AS link
+                      WHERE link.tenant_id = @tenant_id
+                        AND link.target_item_id IN (SELECT near.id FROM inside AS near)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM body_locked_nodes AS locked
+                            WHERE locked.descendant_id = link.source_item_id
+                        )
+                  )
+        """;
+
+    /// <summary>
+    /// One item's subtree as a graph, and optionally the items one reference outside it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The same node set as <see cref="WorkspaceGraph"/> (<see cref="VisibleNodes"/>), cut to the
+    /// closure rows under <c>@root_id</c> down to <c>@max_depth</c>, so every filter the workspace
+    /// graph applies (readable workspace, lifecycle, templates, imported calendar events, closed
+    /// locks, hidden ancestors, pet withholding) applies here by construction. It starts from
+    /// <c>IX_item_closure_tenant_id_ancestor_id_depth</c> on the root, not from the workspace.
+    /// </para>
+    /// <para>
+    /// <b>Neighbours</b> are chosen from the already-filtered subtree nodes, through links whose
+    /// source body is not locked (a locked body's references are not drawn, in either direction),
+    /// and pass the same node filters. They never spend more than what is left of the node ceiling.
+    /// An edge needs one end inside the subtree, so two neighbours are not joined to each other.
+    /// Neighbour ids come back as row kind 2.
+    /// </para>
+    /// </remarks>
+    public static readonly string SubtreeGraph = SubtreeGraphFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="SubtreeGraph"/>.</summary>
+    public static readonly string SubtreeGraphForPetTurn = SubtreeGraphFor(petTurn: true);
+
+    private static string SubtreeGraphFor(bool petTurn) => $$"""
         WITH {{ItemLockSql.ClosedLockDescendants}},
         body_locked_nodes AS MATERIALIZED (
             SELECT lock_edge.descendant_id
@@ -125,7 +179,92 @@ public static class GraphSql
             WHERE lock_edge.tenant_id = @tenant_id
               AND lock_edge.ancestor_id = ANY(@lock_ids || @closed_lock_ids)
         ),
+        subtree AS MATERIALIZED (
+            SELECT edge.descendant_id AS id
+            FROM item_closure AS edge
+            WHERE edge.tenant_id = @tenant_id
+              AND edge.ancestor_id = @root_id
+              AND edge.depth <= @max_depth
+        ),
+        inside AS MATERIALIZED (
+        {{VisibleNodes(petTurn, SubtreeOnly, "@node_limit")}}
+        ),
+        outside AS MATERIALIZED (
+        {{VisibleNodes(petTurn, NeighboursOnly, "GREATEST(@node_limit - (SELECT count(*) FROM inside), 0)")}}
+        ),
         visible AS (
+            SELECT * FROM inside
+            UNION ALL
+            SELECT * FROM outside
+        ),
+        edge AS (
+            SELECT link.source_item_id AS source_id,
+                   link.target_item_id AS target_id,
+                   link.occurrences AS occurrences
+            FROM item_link AS link
+            JOIN visible AS target ON target.id = link.target_item_id
+            WHERE link.tenant_id = @tenant_id
+              AND link.source_item_id IN (SELECT source.id FROM visible AS source)
+              AND (link.source_item_id IN (SELECT near.id FROM inside AS near)
+                   OR link.target_item_id IN (SELECT near.id FROM inside AS near))
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM body_locked_nodes AS locked
+                  WHERE locked.descendant_id = link.source_item_id
+              )
+            ORDER BY link.source_item_id, link.target_item_id
+            LIMIT @link_limit
+        )
+        SELECT 0 AS row_kind,
+               node.id AS left_id,
+               parent.id AS right_id,
+               node.type AS type,
+               node.title AS title,
+               node.created_at AS created_at,
+               CASE
+                   WHEN EXISTS (
+                       SELECT 1
+                       FROM body_locked_nodes AS locked
+                       WHERE locked.descendant_id = node.id
+                   ) THEN NULL
+                   ELSE node.last_modified_at
+               END AS last_modified_at,
+               NULL::integer AS occurrences
+        FROM visible AS node
+        LEFT JOIN visible AS parent
+          ON parent.id = node.parent_id
+        UNION ALL
+        SELECT 1 AS row_kind,
+               edge.source_id AS left_id,
+               edge.target_id AS right_id,
+               NULL::text AS type,
+               NULL::text AS title,
+               NULL::timestamptz AS created_at,
+               NULL::timestamptz AS last_modified_at,
+               edge.occurrences AS occurrences
+        FROM edge
+        UNION ALL
+        SELECT 2 AS row_kind,
+               far.id AS left_id,
+               NULL::uuid AS right_id,
+               NULL::text AS type,
+               NULL::text AS title,
+               NULL::timestamptz AS created_at,
+               NULL::timestamptz AS last_modified_at,
+               NULL::integer AS occurrences
+        FROM outside AS far
+        ORDER BY row_kind, left_id, right_id
+        """;
+
+    /// <summary>
+    /// The node set both graph statements draw: readable, active, non-template, not an imported
+    /// calendar event, outside every closed lock, with no deleted or template ancestor, and (for a
+    /// pet turn) not withheld. One fragment so the workspace and subtree reads cannot drift apart.
+    /// </summary>
+    /// <param name="petTurn">Whether the pet-turn withheld filter applies.</param>
+    /// <param name="extra">An extra predicate on the candidate rows, starting with <c>AND</c>, or empty.</param>
+    /// <param name="limit">The node ceiling expression.</param>
+    private static string VisibleNodes(bool petTurn, string extra, string limit) => $$"""
             SELECT item.id AS id,
                    item.parent_id AS parent_id,
                    item.type AS type,
@@ -151,7 +290,7 @@ public static class GraphSql
                       SELECT 1
                       FROM closed_lock_descendants AS hidden
                       WHERE hidden.descendant_id = item.id
-                  )
+                  ){{extra}}
                 ORDER BY item.seq, item.id
                 OFFSET 0
             ) AS item
@@ -161,7 +300,19 @@ public static class GraphSql
                 OFFSET 0
             ) AS allowed
             ORDER BY item.seq, item.id
-            LIMIT @node_limit
+            LIMIT {{limit}}
+        """;
+
+    private static string WorkspaceGraphFor(bool petTurn) => $$"""
+        WITH {{ItemLockSql.ClosedLockDescendants}},
+        body_locked_nodes AS MATERIALIZED (
+            SELECT lock_edge.descendant_id
+            FROM item_closure AS lock_edge
+            WHERE lock_edge.tenant_id = @tenant_id
+              AND lock_edge.ancestor_id = ANY(@lock_ids || @closed_lock_ids)
+        ),
+        visible AS (
+        {{VisibleNodes(petTurn, string.Empty, "@node_limit")}}
         ),
         edge AS (
             SELECT link.source_item_id AS source_id,

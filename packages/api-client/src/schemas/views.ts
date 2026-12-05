@@ -129,6 +129,19 @@ export const viewConfigurationSchema = z.object({
   doneProperty: nullableText,
   rowBy: nullableText,
   program: nullableText,
+  graph: z
+    .object({
+      depth: wireInteger.nullable().default(null),
+      includeNeighbours: z.boolean().nullable().default(null),
+      types: z.array(z.string()).nullish().default(null),
+      colorBy: nullableText,
+      positions: z
+        .array(z.object({ itemId: z.uuid(), x: z.number(), y: z.number() }))
+        .nullish()
+        .default(null),
+    })
+    .nullable()
+    .default(null),
   chart: z
     .object({
       kind: nullableText,

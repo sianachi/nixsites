@@ -110,6 +110,11 @@ public static class ViewDefinitionRules
                 return $"'{view.Name}': {chart}.";
             }
 
+            if (view.Graph?.Refuse() is { } graph)
+            {
+                return $"'{view.Name}': {graph}.";
+            }
+
             if (view.CardSize is { } size && !GalleryCardSizes.IsValid(size))
             {
                 return $"'{view.Name}': '{size}' is not a card size; "

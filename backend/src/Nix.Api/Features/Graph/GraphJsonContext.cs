@@ -11,4 +11,5 @@ namespace Nix.Serialization;
 /// </remarks>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(WorkspaceGraphResponse))]
+[JsonSerializable(typeof(ItemGraphResponse))]
 internal sealed partial class GraphJsonContext : JsonSerializerContext;

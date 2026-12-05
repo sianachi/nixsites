@@ -64,6 +64,28 @@ describe('full stored view configuration reads', () => {
     });
   });
 
+  it('reads a graph view with its saved positions, and defaults it to none on other views', () => {
+    const itemId = '00000000-0000-4000-8000-0000000000a1';
+    const view = viewConfigurationSchema.parse({
+      id: 'graph',
+      name: 'Graph',
+      kind: 'graph',
+      graph: {
+        depth: 3,
+        includeNeighbours: true,
+        types: ['note'],
+        colorBy: 'status',
+        positions: [{ itemId, x: -12.5, y: 40 }],
+      },
+    });
+    expect(view.graph).toMatchObject({
+      depth: 3,
+      includeNeighbours: true,
+      positions: [{ itemId, x: -12.5, y: 40 }],
+    });
+    expect(viewConfigurationSchema.parse({ id: 'l', name: 'L', kind: 'list' }).graph).toBeNull();
+  });
+
   it('preserves conditional form pages, field conditions and confirmation behavior', () => {
     const view = viewConfigurationSchema.parse({
       id: 'intake',

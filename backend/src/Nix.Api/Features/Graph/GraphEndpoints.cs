@@ -60,6 +60,30 @@ internal static class GraphEndpoints
             .Produces<WorkspaceGraphResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        endpoints.MapGroup("/api/v1/items").WithTags("Graph")
+            .MapGet("/{itemId:guid}/graph", GetItemGraphEndpoint.Handle)
+            .WithName("GetItemGraph")
+            .WithSummary("An item's subtree as nodes and reference edges")
+            .WithDescription(
+                "Draws one item and everything under it as a graph, in the shape of the workspace graph: "
+                + "a node per item and a link per reference edge between two of them. 'depth' limits how "
+                + "many levels below the item are drawn (1 to 10; omitted draws the whole subtree). "
+                + "With 'neighbours' true, items one reference outside the subtree in the same workspace "
+                + "are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. "
+                + "Every filter of the workspace graph applies while the query runs: an item the caller "
+                + "may not read, a deleted or template item, anything under a lock the caller has not opened, "
+                + "and anything withheld from pets on a pet turn is absent from the nodes and from every link. "
+                + "The response is bounded at "
+                + NodeCeiling
+                + " nodes and "
+                + LinkCeiling
+                + " links, with the same truncation flags as the workspace graph. "
+                + "An item the caller may not read is reported as not found; one inside a closed lock "
+                + "answers as reading that item does.")
+            .Produces<ItemGraphResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status423Locked);
+
         return endpoints;
     }
 

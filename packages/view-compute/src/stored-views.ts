@@ -15,6 +15,7 @@ const KINDS = [
   'outline',
   'properties',
   'custom',
+  'graph',
   'matrix',
   'chart',
 ];
