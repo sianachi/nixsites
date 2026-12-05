@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { programSchema, queryOperatorSchema } from './view.js';
+import { graphOptionsSchema, programSchema, queryOperatorSchema } from './view.js';
 
 const key = z.string().min(1).max(128);
 const reference = key.nullable();
@@ -58,6 +58,7 @@ export const updateViewSpecSchema = z
         doneProperty: reference.optional(),
         rowBy: reference.optional(),
         program: programSchema.optional(),
+        graph: graphOptionsSchema.nullable().optional(),
         position: z.number().int().min(0).optional(),
       })
       .strict()

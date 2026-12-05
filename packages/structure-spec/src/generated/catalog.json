@@ -465,7 +465,7 @@
       "label": "Graph",
       "requires": null,
       "optional": [],
-      "description": "The subtree and the reference links between its items, as a graph people arrange by dragging.",
+      "description": "The subtree and the reference links between its items, as a graph. Set its options with nix_update_view.",
       "supportsFilters": false
     }
   ],

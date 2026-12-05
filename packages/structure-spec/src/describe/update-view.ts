@@ -24,6 +24,7 @@ const labels = {
   doneProperty: 'Completion field',
   rowBy: 'Matrix rows',
   program: 'Program',
+  graph: 'Graph options',
 } as const;
 const references = new Set<string>([
   'groupBy',
@@ -88,6 +89,10 @@ function setting(key: string, value: unknown, effective: readonly StructurePrope
       : value
           .map((entry) => (key === 'columns' ? field(String(entry), effective) : String(entry)))
           .join(', ');
+  if (key === 'graph') {
+    const { positions, ...rest } = value as NonNullable<StructureView['graph']>;
+    return `${JSON.stringify(rest)}${positions?.length ? `, ${String(positions.length)} saved positions` : ''}`;
+  }
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (typeof value === 'string' || typeof value === 'number') {
     return references.has(key) ? field(String(value), effective) : String(value);

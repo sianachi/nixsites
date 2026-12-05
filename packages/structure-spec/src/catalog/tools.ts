@@ -196,9 +196,10 @@ export function omitCustomViews(schema: unknown): unknown {
   if (properties && kind && Array.isArray(kind.enum) && kind.enum.includes('custom')) {
     const rest: JsonObject = {
       ...properties,
-      kind: { ...kind, enum: kind.enum.filter((k) => k !== 'custom') },
+      kind: { ...kind, enum: kind.enum.filter((k) => k !== 'custom' && k !== 'graph') },
     };
     delete rest.program;
+    delete rest.graph;
     node.properties = rest;
   }
   for (const key of Object.keys(node)) node[key] = omitCustomViews(node[key]);
@@ -502,7 +503,7 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   update_view: () => ({
     description:
-      "Refine one existing view using exact field keys from nix_read_structure. Only patch named settings; unmentioned settings, fields, kind, default and companions stay intact. Shows before and after and always asks for approval. Use nix_edit_form for form pages; read structure and results back after success. On a custom view, patch.program replaces its whole program. patch.position (0-based) moves the view to that place in the item's view order." +
+      "Refine one existing view using exact field keys from nix_read_structure. Only patch named settings; unmentioned settings, fields, kind, default and companions stay intact. Shows before and after and always asks for approval. Use nix_edit_form for form pages; read structure and results back after success. On a custom view, patch.program replaces its whole program. On a graph view, patch.graph merges depth, includeNeighbours, types, colorBy and positions into the stored options; send positions only when asked to arrange. patch.position (0-based) moves the view to that place in the item's view order." +
       FORM_MODE_DESCRIPTION,
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),

@@ -1,5 +1,5 @@
 import type { UpdateViewSpec } from '../spec/update-view.js';
-import type { StructureChartOptions, StructureView } from '../types.js';
+import type { StructureChartOptions, StructureGraphOptions, StructureView } from '../types.js';
 
 const emptyChart: StructureChartOptions = {
   kind: null,
@@ -18,7 +18,7 @@ export function applyViewPatch(view: StructureView, spec: UpdateViewSpec): Struc
   const patch = Object.fromEntries(
     Object.entries(spec.patch).filter(([, value]) => value !== undefined),
   ) as UpdateViewSpec['patch'];
-  const { chart, filters, ...plain } = patch;
+  const { chart, filters, graph, ...plain } = patch;
   // `position` places the view in the set (see `placeView`); it is not a stored setting.
   delete plain.position;
   // The strict spec has checked these field types; filtering above removes explicit undefined
@@ -33,6 +33,9 @@ export function applyViewPatch(view: StructureView, spec: UpdateViewSpec): Struc
           ) as Partial<StructureChartOptions>);
     updated.chart = supplied === null ? null : { ...(view.chart ?? emptyChart), ...supplied };
   }
+  // Merged over the stored options so a rewrite of one setting keeps the saved positions.
+  if (graph !== undefined)
+    updated.graph = graph === null ? null : ({ ...view.graph, ...graph } as StructureGraphOptions);
   if (filters !== undefined) {
     updated.filters = filters.map((entry) =>
       'any' in entry ? { property: null, operator: null, value: null, any: entry.any } : entry,
