@@ -173,9 +173,10 @@ public sealed class PublicLinkTests : IAsyncLifetime
 
         await Sql(LockSql(Alpha.ItemId));
         Assert.Equal(HttpStatusCode.NotFound, await ReadStatusAsync(link.Token));
+        // Under a closed lock above it the item is not found at all, so there is nothing to link.
         using (var refused = await Send(HttpMethod.Put, $"/api/v1/items/{file}/public-link", new { }))
         {
-            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
         }
 
         await Sql($"DELETE FROM item_lock WHERE item_id = '{Alpha.ItemId}'");

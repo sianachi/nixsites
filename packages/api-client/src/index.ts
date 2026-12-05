@@ -349,6 +349,7 @@ export {
   OperationCallError,
   callOperation,
   findOperations,
+  isHumanOnlyForTokens,
   isHumanOnlyOperation,
   operationById,
   operationRequest,

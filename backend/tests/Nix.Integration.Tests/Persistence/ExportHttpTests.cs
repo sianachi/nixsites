@@ -454,8 +454,8 @@ public sealed class ExportHttpTests : IAsyncLifetime
         var connection = await _fixture.OpenMigratorConnectionAsync();
         await using (connection.ConfigureAwait(false))
         {
-            await RawSql.ExecuteAsync(connection, null, $"""
-                UPDATE item SET settings = '{"withholdFromPets": true}'::jsonb WHERE id = '{secret:D}'
+            await RawSql.ExecuteAsync(connection, null, $$"""
+                UPDATE item SET settings = '{"withholdFromPets": true}'::jsonb WHERE id = '{{secret:D}}'
                 """);
         }
 

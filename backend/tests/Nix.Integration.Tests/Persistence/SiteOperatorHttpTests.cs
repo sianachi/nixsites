@@ -171,8 +171,9 @@ public sealed class SiteOperatorHttpTests(NixPostgresFixture fixture) : IAsyncLi
     public async Task An_administrator_manages_administrators_but_the_last_one_stays()
     {
         await using var host = SiteHttpHost.Create(fixture, Configured);
-        var admin = await host.TokenAsync(SiteScenario.Manager);
-        var editor = await host.TokenAsync(SiteScenario.EditorContext);
+        // Changing administrators is a person's act: no access token reaches it, so both sign in.
+        var admin = await host.InteractiveTokenAsync(SiteScenario.Manager);
+        var editor = await host.InteractiveTokenAsync(SiteScenario.EditorContext);
         var self = TestTenants.AlphaPrincipal;
 
         using (var notAdmin = await host.SendAsync(HttpMethod.Put, $"/api/v1/tenant/admins/{SiteScenario.Editor}", editor))

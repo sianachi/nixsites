@@ -357,6 +357,16 @@ public sealed class RecordKeyHttpTests(NixPostgresFixture fixture) : IAsyncLifet
             Assert.Equal(HttpStatusCode.NoContent, locked.StatusCode);
         }
 
+        // Setting a lock leaves the setter unlocked; close it for this caller.
+        await using (var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation))
+        {
+            await RawSql.ExecuteAsync(
+                (NpgsqlConnection)work.DbContext.Database.GetDbConnection(),
+                (NpgsqlTransaction)work.Transaction.GetDbTransaction(),
+                $"DELETE FROM item_unlock WHERE item_id = '{vault}'");
+            await work.CommitAsync(Cancellation);
+        }
+
         // The lock sits on an ancestor; a match must not come back as "unchanged" with its values.
         using (var upsert = await _client.PostAsJsonAsync($"/api/v1/items/{collection}/records/upsert", new { keyField = "url", keyValue = "https://example.com/hidden" }, Cancellation))
         {
