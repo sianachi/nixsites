@@ -14,6 +14,7 @@ public sealed class RecordKeyStore(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock) : IRecordKeyStore
 {
     private TenantId Tenant => (session.Current
@@ -212,7 +213,7 @@ public sealed class RecordKeyStore(
             SELECT item.id, (item.lifecycle_state <> 'active' OR NOT {Nix.Persistence.Sql.Statements.ItemVisibilitySql.NoHiddenAncestor}) AS trashed
             FROM item
             WHERE item.tenant_id = @tenant_id AND item.id = ANY(@ids) AND item.lifecycle_state <> 'purged'
-              AND {Nix.Persistence.Sql.Statements.ItemLockSql.ItemIsNotUnderClosedLock}
+              AND {Nix.Persistence.Sql.Statements.ItemLockSql.ItemIsNotUnderClosedLock}{Nix.Persistence.Sql.Statements.PetWithholdSql.AndNotWithheld(scope.IsPetTurn, "item.id")}
             ORDER BY item.created_at, item.id
             """,
             default,

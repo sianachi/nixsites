@@ -27,7 +27,10 @@ public sealed partial class TemplateStore
         }
 
         var root = await RegularItemAsync(sourceItemId, cancellationToken).ConfigureAwait(false);
-        if (root is null || root.WorkspaceId != workspaceId)
+        if (root is null || root.WorkspaceId != workspaceId
+            // A template is a copy without the source's settings: a pet turn never captures a
+            // withheld item, or a tree holding one, and is told no more than that it is not there.
+            || scope.IsPetTurn && await tree.AnyWithheldFromPetsInSubtreeAsync(sourceItemId, cancellationToken).ConfigureAwait(false))
         {
             return Result.Failure<TemplateCaptureSnapshot>(TemplateErrors.NotFound("No such capture source is visible."));
         }

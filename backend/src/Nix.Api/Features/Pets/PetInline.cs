@@ -249,6 +249,7 @@ internal static class PetInlineEndpoint
         HttpContext context,
         [FromServices] NixDispatcher dispatcher,
         [FromServices] IItemLocks locks,
+        [FromServices] IItemTree tree,
         [FromServices] PetInlineLimiter limiter,
         [FromServices] PetWorkerClient worker,
         [FromServices] INixSessionContextAccessor session,
@@ -282,7 +283,7 @@ internal static class PetInlineEndpoint
         // (c) The caller can read the item, and it is in the workspace they named.
         var item = await dispatcher.QueryAsync<GetItem, Result<Item>>(new(new ItemId(request.ItemId)), aborted).ConfigureAwait(false);
         if (item.IsFailure || item.Value.WorkspaceId.Value != request.WorkspaceId
-            || ItemSettings.Read(item.Value.Settings).WithholdFromPets)
+            || await tree.IsWithheldFromPetsAsync(item.Value.Id, aborted).ConfigureAwait(false))
         {
             return Refuse(context, StatusCodes.Status404NotFound, "pets.not_found", "Item not found", "The item is unavailable.");
         }

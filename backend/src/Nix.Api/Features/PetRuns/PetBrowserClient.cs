@@ -136,7 +136,7 @@ internal sealed class PetBrowserClient(
         {
             var item = await items.FindAsync(ItemId.From(input.FileId), cancellationToken).ConfigureAwait(false);
             if (item?.WorkspaceId != run.WorkspaceId || item.LifecycleState != ItemLifecycleState.Active
-                || ItemSettings.Read(item.Settings).WithholdFromPets)
+                || await items.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false))
             {
                 return Result.Failure<IReadOnlyList<BrowserFile>>(PetBrowserErrors.Attachments());
             }

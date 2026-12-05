@@ -140,7 +140,7 @@ internal sealed class SheetPetCapability(
         }
         var lookup = await visible.FindAsync(itemId, ItemAccess.Write, cancellationToken).ConfigureAwait(false);
         return lookup.IsSuccess && lookup.Value is { Type: "spreadsheet" } item && item.WorkspaceId == run.WorkspaceId
-            && !ItemSettings.Read(item.Settings).WithholdFromPets
+            && !await tree.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false)
             && (await locks.LockedAmongAsync([itemId], cancellationToken).ConfigureAwait(false)).Count == 0
             ? item : null;
     }

@@ -31,6 +31,7 @@ public sealed class ItemQueryReader(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock)
     : IItemQuery
 {
@@ -155,7 +156,7 @@ public sealed class ItemQueryReader(
             return QueryResults.Empty;
         }
 
-        var compiled = QuerySql.Compile(spec);
+        var compiled = QuerySql.Compile(spec, scope.IsPetTurn);
         var parameters = await FixedParametersAsync(compiled, spec, readableWorkspaces, cancellationToken).ConfigureAwait(false);
 
         // One more than the ceiling: the extra row is the truncation flag, and is never returned.
@@ -219,7 +220,7 @@ public sealed class ItemQueryReader(
             return QueryAggregateResults.Empty;
         }
 
-        var compiled = QuerySql.CompileAggregate(spec, aggregate);
+        var compiled = QuerySql.CompileAggregate(spec, aggregate, scope.IsPetTurn);
         var parameters = await FixedParametersAsync(compiled, spec, readableWorkspaces, cancellationToken).ConfigureAwait(false);
         parameters.Add(NixParameter.Integer("group_limit", maximumGroups));
 

@@ -333,7 +333,7 @@ internal sealed partial class PetRunService(
 
     private async Task<bool> ScopeAvailableAsync(Item item, IReadOnlyList<Guid> sources, CancellationToken cancellationToken)
     {
-        if (!CanUseSource(item)
+        if (!await CanUseSourceAsync(item, cancellationToken).ConfigureAwait(false)
             || !await WorkspaceAvailableAsync(item.WorkspaceId, cancellationToken).ConfigureAwait(false))
         {
             return false;
@@ -346,7 +346,7 @@ internal sealed partial class PetRunService(
         foreach (var id in ids.Skip(1))
         {
             var source = await items.FindAsync(id, cancellationToken).ConfigureAwait(false);
-            if (source is null || source.WorkspaceId != item.WorkspaceId || !CanUseSource(source))
+            if (source is null || source.WorkspaceId != item.WorkspaceId || !await CanUseSourceAsync(source, cancellationToken).ConfigureAwait(false))
             {
                 return false;
             }
@@ -354,8 +354,9 @@ internal sealed partial class PetRunService(
         return true;
     }
 
-    private static bool CanUseSource(Item item) => item.LifecycleState == ItemLifecycleState.Active
-        && !ItemSettings.Read(item.Settings).WithholdFromPets;
+    private async ValueTask<bool> CanUseSourceAsync(Item item, CancellationToken cancellationToken) =>
+        item.LifecycleState == ItemLifecycleState.Active
+        && !await items.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false);
 
     private async Task<bool> WorkspaceAvailableAsync(WorkspaceId workspace, CancellationToken cancellationToken) =>
         await permissions.CanReadWorkspaceAsync(workspace, cancellationToken).ConfigureAwait(false)

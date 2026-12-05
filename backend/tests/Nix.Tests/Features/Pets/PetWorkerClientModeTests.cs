@@ -198,6 +198,7 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
             services.AddSingleton(Dispatcher("anthropic", inlineWriting: true));
             services.AddSingleton<INixSessionContextAccessor>(Session());
             services.AddSingleton<IItemLocks>(new OpenLocks());
+            services.AddSingleton<IItemTree>(new Nix.Tests.Support.NothingWithheldTree());
         }));
         using var client = host.CreateClient();
 
@@ -540,6 +541,7 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
             services.AddSingleton(Dispatcher(inlineWriting: true));
             services.AddSingleton<INixSessionContextAccessor>(session);
             services.AddSingleton<IItemLocks>(new OpenLocks());
+            services.AddSingleton<IItemTree>(new Nix.Tests.Support.NothingWithheldTree());
         }));
         using var client = host.CreateClient();
 
@@ -564,6 +566,7 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
             services.AddSingleton(Dispatcher(inlineWriting: true));
             services.AddSingleton<INixSessionContextAccessor>(session);
             services.AddSingleton<IItemLocks>(new OpenLocks());
+            services.AddSingleton<IItemTree>(new Nix.Tests.Support.NothingWithheldTree());
         }));
         using var client = host.CreateClient();
 
@@ -611,6 +614,7 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
             services.AddSingleton(dispatcher);
             services.AddSingleton<INixSessionContextAccessor>(session);
             services.AddSingleton<IItemLocks>(new OpenLocks());
+            services.AddSingleton<IItemTree>(new Nix.Tests.Support.NothingWithheldTree());
         }));
         using var client = host.CreateClient();
 

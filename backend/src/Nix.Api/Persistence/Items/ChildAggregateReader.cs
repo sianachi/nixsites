@@ -31,6 +31,7 @@ public sealed class ChildAggregateReader(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock)
     : IChildAggregates
 {
@@ -81,7 +82,7 @@ public sealed class ChildAggregateReader(
         var folds = new Dictionary<ChildAggregateKey, ChildAggregate>(parents.Count * keys.Count);
 
         var rows = sql.QueryAsync<FoldRow, FoldRowMapper>(
-            RollupSql.AggregateChildProperties,
+            scope.IsPetTurn ? RollupSql.AggregateChildPropertiesForPetTurn : RollupSql.AggregateChildProperties,
             default,
             [
                 Uuid("tenant_id", Tenant.Value),
@@ -118,7 +119,7 @@ public sealed class ChildAggregateReader(
         long children = 0;
 
         var rows = sql.QueryAsync<BucketRow, BucketRowMapper>(
-            RollupSql.BucketChildrenByProperty,
+            scope.IsPetTurn ? RollupSql.BucketChildrenByPropertyForPetTurn : RollupSql.BucketChildrenByProperty,
             default,
             [
                 Uuid("tenant_id", Tenant.Value),
@@ -173,7 +174,7 @@ public sealed class ChildAggregateReader(
         long series = 0;
 
         var rows = sql.QueryAsync<SeriesCellRow, SeriesCellRowMapper>(
-            RollupSql.BucketChildrenByPropertyAndSeries,
+            scope.IsPetTurn ? RollupSql.BucketChildrenByPropertyAndSeriesForPetTurn : RollupSql.BucketChildrenByPropertyAndSeries,
             default,
             [
                 Uuid("tenant_id", Tenant.Value),
@@ -232,7 +233,7 @@ public sealed class ChildAggregateReader(
         var rowsRead = 0;
 
         var rows = sql.QueryAsync<DayCellRow, DayCellRowMapper>(
-            RollupSql.BucketChildrenByDay,
+            scope.IsPetTurn ? RollupSql.BucketChildrenByDayForPetTurn : RollupSql.BucketChildrenByDay,
             default,
             [
                 Uuid("tenant_id", Tenant.Value),

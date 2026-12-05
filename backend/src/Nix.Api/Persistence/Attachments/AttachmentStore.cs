@@ -27,10 +27,17 @@ public sealed class AttachmentStore(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock)
     : IAttachmentStore
 {
-    public const string Statement = $"""
+    /// <summary>The page a person's session reads.</summary>
+    public static readonly string Statement = Page(petTurn: false);
+
+    /// <summary>The same page for a pet turn: no file withheld from pets, nor any under a withheld item.</summary>
+    public static readonly string PetTurnStatement = Page(petTurn: true);
+
+    private static string Page(bool petTurn) => $"""
         SELECT item.id, item.properties ->> 'title', shown.media_type, shown.file_version_id, shown.state,
                item.properties::text, shown.source_item_id,
                (SELECT count(*) FROM item_reference AS pin
@@ -66,7 +73,7 @@ public sealed class AttachmentStore(
           AND (NOT @expiring OR (COALESCE(item.properties ->> 'expiry', '') <> '' AND item.properties ? '$expiry_set_by'))
           AND NOT (item.id = ANY(@closed_lock_ids))
           AND {ItemLockSql.ItemIsNotUnderClosedLock}
-          AND {ItemVisibilitySql.NoHiddenAncestor}
+          AND {ItemVisibilitySql.NoHiddenAncestor}{PetWithholdSql.AndNotWithheld(petTurn, "item.id")}
         ORDER BY item.id DESC
         LIMIT @limit
         """;
@@ -86,7 +93,7 @@ public sealed class AttachmentStore(
 
         var rows = new List<AttachmentRow>(limit);
         await foreach (var row in sql.QueryAsync<AttachmentRow, RowMapper>(
-            Statement,
+            scope.IsPetTurn ? PetTurnStatement : Statement,
             default,
             [
                 Uuid("tenant_id", tenant.Value),

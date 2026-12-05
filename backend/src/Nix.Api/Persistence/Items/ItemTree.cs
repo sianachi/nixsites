@@ -36,6 +36,7 @@ public sealed partial class ItemTree(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock)
     : IItemTree
 {
@@ -61,7 +62,7 @@ public sealed partial class ItemTree(
         // store and is hand-written for the same reason as closure maintenance: the measured LINQ
         // anti-join started from every lifecycle candidate in the tenant rather than from this
         // item's descendant range.
-        return await _dbContext.Items
+        var item = await _dbContext.Items
             .FromSqlRaw(
                 ItemVisibilitySql.FindVisible,
                 Uuid("tenant_id", tenant.Value),
@@ -70,7 +71,19 @@ public sealed partial class ItemTree(
             .TagWith("ItemTree.FindAsync")
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        // A pet turn reads as the person, so the one visible-item read every handler shares is
+        // where an item withheld from pets, or anything under one, stops existing for it.
+        return item is not null && scope.IsPetTurn
+            && await IsWithheldFromPetsAsync(id, cancellationToken).ConfigureAwait(false)
+            ? null
+            : item;
     }
+
+    // What a listing reads from: for a pet turn, never a withheld item or anything under one.
+    private IQueryable<Item> ListedItems() => scope.IsPetTurn
+        ? _dbContext.Items.FromSqlRaw(PetWithholdSql.PetVisibleItems, Uuid("tenant_id", Tenant.Value))
+        : _dbContext.Items;
 
     /// <inheritdoc />
     public async ValueTask<Item?> FindStoredAsync(ItemId id, CancellationToken cancellationToken) =>
@@ -152,7 +165,7 @@ public sealed partial class ItemTree(
         int limit,
         CancellationToken cancellationToken)
     {
-        var query = _dbContext.Items
+        var query = ListedItems()
             .Where(item => item.WorkspaceId == workspaceId && item.ParentId == parentId);
 
         if (!includeDeleted)
@@ -186,7 +199,7 @@ public sealed partial class ItemTree(
             .ClosedLocksAsync(_sql, Tenant, _credential, _clock, cancellationToken)
             .ConfigureAwait(false);
         var closedLocks = ((Guid[])closedLockParameter.Value!).Select(ItemId.From).ToList();
-        var query = _dbContext.Items.Where(item =>
+        var query = ListedItems().Where(item =>
             item.WorkspaceId == workspaceId
             && item.LifecycleState == ItemLifecycleState.Deleted
             && (closedLocks.Count == 0 || !_dbContext.ItemClosure.Any(edge =>
@@ -366,6 +379,12 @@ public sealed partial class ItemTree(
     public async ValueTask<bool> IsWithheldFromPetsAsync(ItemId itemId, CancellationToken cancellationToken) =>
         await _dbContext.Database
             .SqlQueryRaw<bool>(PetWithholdSql.IsWithheld, Uuid("tenant_id", Tenant.Value), Uuid("item_id", itemId.Value))
+            .SingleAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async ValueTask<bool> AnyWithheldFromPetsInSubtreeAsync(ItemId itemId, CancellationToken cancellationToken) =>
+        await _dbContext.Database
+            .SqlQueryRaw<bool>(PetWithholdSql.AnyAtAboveOrUnder, Uuid("tenant_id", Tenant.Value), Uuid("item_id", itemId.Value))
             .SingleAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />

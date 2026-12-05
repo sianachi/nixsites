@@ -25,6 +25,7 @@ public sealed class RecurrenceCandidateReader(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock)
     : IRecurrenceCandidates
 {
@@ -63,7 +64,7 @@ public sealed class RecurrenceCandidateReader(
         }
 
         var rows = sql.QueryAsync<CandidateRow, CandidateRowMapper>(
-            RecurrenceSql.WorkspaceRecurrenceCandidates,
+            scope.IsPetTurn ? RecurrenceSql.WorkspaceRecurrenceCandidatesForPetTurn : RecurrenceSql.WorkspaceRecurrenceCandidates,
             default,
             [
                 NixParameter.Uuid("tenant_id", Tenant.Value),

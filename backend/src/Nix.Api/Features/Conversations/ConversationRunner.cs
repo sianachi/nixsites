@@ -66,7 +66,7 @@ public sealed class ConversationRunner(IIsolatedUnitOfWork units, IHostApplicati
                     {
                         return new IsolatedOutcome<bool>(false, false);
                     }
-                    if (ItemSettings.Read(found.Value.Settings).WithholdFromPets)
+                    if (await services.GetRequiredService<IItemTree>().IsWithheldFromPetsAsync(found.Value.Id, token).ConfigureAwait(false))
                     {
                         await service.UpdateTurn(id, request.RequestId, "interrupted", "", "This conversation is withheld from pets.", token).ConfigureAwait(false);
                         return new IsolatedOutcome<bool>(false, true);

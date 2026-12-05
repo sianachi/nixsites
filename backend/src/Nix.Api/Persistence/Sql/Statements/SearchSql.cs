@@ -354,7 +354,12 @@ public static class SearchSql
     /// lifecycle columns as filters on the fetched rows.
     /// </para>
     /// </remarks>
-    public static readonly string ReadableItemsById = $"""
+    public static readonly string ReadableItemsById = ReadableItemsByIdFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="ReadableItemsById"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string ReadableItemsByIdForPetTurn = ReadableItemsByIdFor(petTurn: true);
+
+    private static string ReadableItemsByIdFor(bool petTurn) => $"""
         SELECT item.id,
                item.workspace_id,
                item.type,
@@ -367,7 +372,7 @@ public static class SearchSql
           AND item.workspace_id = ANY(@workspace_ids)
           AND item.lifecycle_state = 'active'
           AND item.template_id IS NULL
-          AND {ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}
+          AND {ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}{PetWithholdSql.AndNotWithheld(petTurn, "item.id")}
         """;
 
     /// <summary>
@@ -401,7 +406,12 @@ public static class SearchSql
     /// <c>item_pkey</c> for each source.
     /// </para>
     /// </remarks>
-    public static readonly string ItemsLinkingTo = $"""
+    public static readonly string ItemsLinkingTo = ItemsLinkingToFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="ItemsLinkingTo"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string ItemsLinkingToForPetTurn = ItemsLinkingToFor(petTurn: true);
+
+    private static string ItemsLinkingToFor(bool petTurn) => $"""
         SELECT candidate.id,
                candidate.workspace_id,
                candidate.type,
@@ -439,7 +449,7 @@ public static class SearchSql
                   AND lock_edge.descendant_id = candidate.id
                   AND lock_edge.ancestor_id = ANY(@lock_ids)
                ))
-              AND {ItemVisibilitySql.NoHiddenStoredAncestor("candidate.id")}
+              AND {ItemVisibilitySql.NoHiddenStoredAncestor("candidate.id")}{PetWithholdSql.AndNotWithheld(petTurn, "candidate.id")}
             OFFSET 0
         ) AS allowed
         ORDER BY candidate.occurrences DESC, candidate.title, candidate.id
@@ -521,7 +531,12 @@ public static class SearchSql
     /// identifier because two items may share a title and an unstable order flickers.
     /// </para>
     /// </remarks>
-    public static readonly string CoCitedItems = $$"""
+    public static readonly string CoCitedItems = CoCitedItemsFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="CoCitedItems"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string CoCitedItemsForPetTurn = CoCitedItemsFor(petTurn: true);
+
+    private static string CoCitedItemsFor(bool petTurn) => $$"""
         WITH {{ItemLockSql.ClosedLockDescendants}},
         sources AS (
             SELECT link.source_item_id AS source_id
@@ -543,7 +558,7 @@ public static class SearchSql
                     AND lock_edge.descendant_id = link.source_item_id
                     AND lock_edge.ancestor_id = ANY(@lock_ids)
                  ))
-              AND {{ItemVisibilitySql.NoHiddenStoredAncestor("source.id")}}
+              AND {{ItemVisibilitySql.NoHiddenStoredAncestor("source.id")}}{{PetWithholdSql.AndNotWithheld(petTurn, "source.id")}}
             ORDER BY link.occurrences DESC, link.source_item_id
             LIMIT @source_limit
         ),
@@ -592,7 +607,7 @@ public static class SearchSql
         JOIN item
           ON item.tenant_id = @tenant_id
          AND item.id = ranked.item_id
-        WHERE {{ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}}
+        WHERE {{ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}}{{PetWithholdSql.AndNotWithheld(petTurn, "item.id")}}
         ORDER BY ranked.shared_sources DESC, ranked.title, ranked.item_id
         LIMIT @limit
         """;
@@ -690,7 +705,12 @@ public static class SearchSql
     /// two implementations of <c>lower</c> agree.
     /// </para>
     /// </remarks>
-    public static readonly string ItemsTitledAs = $$"""
+    public static readonly string ItemsTitledAs = ItemsTitledAsFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="ItemsTitledAs"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string ItemsTitledAsForPetTurn = ItemsTitledAsFor(petTurn: true);
+
+    private static string ItemsTitledAsFor(bool petTurn) => $$"""
         WITH {{ItemLockSql.ClosedLockDescendants}},
         matches AS MATERIALIZED (
             SELECT candidate.id,
@@ -743,7 +763,7 @@ public static class SearchSql
         JOIN item
           ON item.tenant_id = @tenant_id
          AND item.id = ordered.id
-        WHERE {{ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}}
+        WHERE {{ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}}{{PetWithholdSql.AndNotWithheld(petTurn, "item.id")}}
         ORDER BY ordered.phrase_length DESC, ordered.matched_phrase, ordered.phrase_rank
         LIMIT @limit
         """;

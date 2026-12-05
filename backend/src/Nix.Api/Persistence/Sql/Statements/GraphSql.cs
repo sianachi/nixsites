@@ -112,7 +112,12 @@ public static class GraphSql
     /// of the tree rather than an arbitrary sample of it.
     /// </para>
     /// </remarks>
-    public static readonly string WorkspaceGraph = $$"""
+    public static readonly string WorkspaceGraph = WorkspaceGraphFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="WorkspaceGraph"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string WorkspaceGraphForPetTurn = WorkspaceGraphFor(petTurn: true);
+
+    private static string WorkspaceGraphFor(bool petTurn) => $$"""
         WITH {{ItemLockSql.ClosedLockDescendants}},
         body_locked_nodes AS MATERIALIZED (
             SELECT lock_edge.descendant_id
@@ -152,7 +157,7 @@ public static class GraphSql
             ) AS item
             CROSS JOIN LATERAL (
                 SELECT 1
-                WHERE {{ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}}
+                WHERE {{ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}}{{PetWithholdSql.AndNotWithheld(petTurn, "item.id")}}
                 OFFSET 0
             ) AS allowed
             ORDER BY item.seq, item.id

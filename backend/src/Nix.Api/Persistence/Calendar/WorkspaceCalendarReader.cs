@@ -30,6 +30,7 @@ public sealed class WorkspaceCalendarReader(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock)
     : IWorkspaceCalendar
 {
@@ -70,7 +71,7 @@ public sealed class WorkspaceCalendarReader(
         }
 
         var rows = sql.QueryAsync<CalendarRow, CalendarRowMapper>(
-            CalendarSql.WorkspaceCalendar,
+            scope.IsPetTurn ? CalendarSql.WorkspaceCalendarForPetTurn : CalendarSql.WorkspaceCalendar,
             default,
             [
                 NixParameter.Uuid("tenant_id", Tenant.Value),

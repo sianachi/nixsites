@@ -417,7 +417,7 @@ public sealed class AutomationExecutor(
 
         // A note withheld from pets is refused by the run service; skip it here so a teammate's edits
         // to it cannot fail the rule's runs, trip its failure bound or use up its daily pet cap.
-        if (eventPet && item is not null && ItemSettings.Read(item.Settings).WithholdFromPets)
+        if (eventPet && item is not null && await tree.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false))
         {
             return Evaluation.Skip(rule, context, "pet_run.target_withheld");
         }

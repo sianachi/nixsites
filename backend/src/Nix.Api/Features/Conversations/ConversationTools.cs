@@ -36,7 +36,7 @@ public static class ConversationTools
         ArgumentNullException.ThrowIfNull(services);
         var service = services.GetRequiredService<ConversationService>();
         var found = await service.Find(conversationId, true, token).ConfigureAwait(false);
-        if (found.IsFailure || ItemSettings.Read(found.Value.Settings).WithholdFromPets)
+        if (found.IsFailure || await services.GetRequiredService<IItemTree>().IsWithheldFromPetsAsync(found.Value.Id, token).ConfigureAwait(false))
         {
             return new(false, "The conversation is unavailable.");
         }
@@ -68,7 +68,7 @@ public static class ConversationTools
         WorkspaceId[] source = [new(workspaceId)];
         async Task<bool> AvailableToPet(Item row)
         {
-            if (ItemSettings.Read(row.Settings).WithholdFromPets)
+            if (await services.GetRequiredService<IItemTree>().IsWithheldFromPetsAsync(row.Id, token).ConfigureAwait(false))
             {
                 return false;
             }
@@ -187,7 +187,7 @@ public static class ConversationTools
             }.ToJsonString());
         }
         if (item is null || item.WorkspaceId.Value != workspaceId
-            || ItemSettings.Read(item.Settings).WithholdFromPets)
+            || await services.GetRequiredService<IItemTree>().IsWithheldFromPetsAsync(item.Id, token).ConfigureAwait(false))
         {
             return new(false, "The item is unavailable.");
         }

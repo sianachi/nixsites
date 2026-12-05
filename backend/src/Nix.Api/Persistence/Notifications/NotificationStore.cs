@@ -9,6 +9,8 @@ using Nix.Domain.Items;
 using Nix.Domain.Locks;
 using Nix.Domain.Notifications;
 using Nix.Domain.Tenancy;
+using Nix.Persistence.Sql;
+using Nix.Persistence.Sql.Statements;
 
 namespace Nix.Persistence.Notifications;
 
@@ -30,6 +32,7 @@ public sealed class NotificationStore(
     IWorkerJobStore workerJobs,
     IConfiguration configuration,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock) : INotificationStore, INotificationWriter
 {
     private const string VapidPublicKeyConfigurationKey = "Nix:Push:VapidPublicKey";
@@ -67,8 +70,26 @@ public sealed class NotificationStore(
         // row's Seq), so it can return below the fold; re-sort by return time with a new cursor and index if that bites.
         var fetched = await query.OrderByDescending(row => row.Seq).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         var items = fetched.Count > limit ? fetched.GetRange(0, limit) : fetched;
-        var (unread, revision) = await SummaryAsync(tenantId, principalId, cancellationToken).ConfigureAwait(false);
         var nextCursor = fetched.Count > limit ? items[^1].Seq.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        if (scope.IsPetTurn)
+        {
+            // Notification text carries item titles, so a pet turn gets none about an item withheld from pets.
+            // shortcut: one probe per row and a page that can come back short; fold the predicate into the query if pets page through long inboxes.
+            var shown = new List<Notification>(items.Count);
+            foreach (var row in items)
+            {
+                if (row.ItemId is not { } about || !await db.Database
+                    .SqlQueryRaw<bool>(PetWithholdSql.IsWithheld, NixParameter.Uuid("tenant_id", tenantId.Value), NixParameter.Uuid("item_id", about.Value))
+                    .SingleAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    shown.Add(row);
+                }
+            }
+
+            items = shown;
+        }
+
+        var (unread, revision) = await SummaryAsync(tenantId, principalId, cancellationToken).ConfigureAwait(false);
         return new NotificationPage(items, nextCursor, unread, revision, await MarkableTasksAsync(tenantId, items, cancellationToken).ConfigureAwait(false));
     }
 

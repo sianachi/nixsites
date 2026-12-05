@@ -29,6 +29,7 @@ public sealed class WorkspaceGraphReader(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock)
     : IWorkspaceGraph
 {
@@ -67,7 +68,7 @@ public sealed class WorkspaceGraphReader(
         }
 
         var rows = sql.QueryAsync<GraphRow, GraphRowMapper>(
-            GraphSql.WorkspaceGraph,
+            scope.IsPetTurn ? GraphSql.WorkspaceGraphForPetTurn : GraphSql.WorkspaceGraph,
             default,
             [
                 NixParameter.Uuid("tenant_id", Tenant.Value),

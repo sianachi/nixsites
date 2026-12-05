@@ -344,7 +344,7 @@ public sealed class MessageHandler(
             return new NixError("messages.workspace_protected", "Pets are not available in a password-protected workspace. Remove the workspace password to use them.");
         }
 
-        return ItemSettings.Read(parent.Settings).WithholdFromPets
+        return await tree.IsWithheldFromPetsAsync(parent.Id, cancellationToken).ConfigureAwait(false)
             || (await itemLocks.LockedAmongAsync([parent.Id], cancellationToken).ConfigureAwait(false)).Contains(parent.Id)
             ? new NixError("messages.pet_unavailable", "This item is withheld from pets or locked.")
             : null;

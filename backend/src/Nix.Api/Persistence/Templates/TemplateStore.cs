@@ -31,7 +31,9 @@ public sealed partial class TemplateStore(
     TemplateMergePlanner mergePlanner,
     IWorkerJobStore jobs,
     Nix.Persistence.ObjectStorage.S3CapabilitySigner signer,
-    IItemLocks locks)
+    IItemLocks locks,
+    IItemTree tree,
+    AccessTokenSessionContext scope)
     : ITemplateCatalogStore,
     ITemplateDraftStore,
     ITemplateStagingStore,

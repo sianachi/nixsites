@@ -205,7 +205,7 @@ internal sealed partial class PetRunService
         foreach (var raw in proposal.SourceItemIds ?? [])
         {
             var item = await items.FindAsync(ItemId.From(raw), cancellationToken).ConfigureAwait(false);
-            if (item is null || !CanUseSource(item) || item.WorkspaceId != run.WorkspaceId
+            if (item is null || !await CanUseSourceAsync(item, cancellationToken).ConfigureAwait(false) || item.WorkspaceId != run.WorkspaceId
                 && Checkpoint(run).PlanRequest?.SourceScope.ReadOnlyWorkspaceIds?.Contains(item.WorkspaceId.Value) != true
                 || !await WorkspaceAvailableAsync(item.WorkspaceId, cancellationToken).ConfigureAwait(false)
                 || (await itemLocks.GetStateAsync(item.Id, cancellationToken).ConfigureAwait(false)).Locked)

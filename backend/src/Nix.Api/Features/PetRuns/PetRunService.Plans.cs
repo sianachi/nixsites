@@ -296,7 +296,7 @@ internal sealed partial class PetRunService :
         foreach (var id in ids)
         {
             var source = await items.FindAsync(id, cancellationToken).ConfigureAwait(false);
-            if (source is null || source.WorkspaceId != workspaceId || !CanUseSource(source))
+            if (source is null || source.WorkspaceId != workspaceId || !await CanUseSourceAsync(source, cancellationToken).ConfigureAwait(false))
             {
                 return false;
             }

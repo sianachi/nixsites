@@ -99,7 +99,7 @@ public static class QuerySql
     /// ordered by group first, so grouping happens before the limit and a cut list has whole
     /// groups first.
     /// </remarks>
-    public static CompiledQuery Compile(QuerySpec spec)
+    public static CompiledQuery Compile(QuerySpec spec, bool petTurn = false)
     {
         ArgumentNullException.ThrowIfNull(spec);
 
@@ -140,7 +140,7 @@ public static class QuerySql
             AppendGroupingJoin(sql, parameters, grouping);
         }
 
-        AppendMatch(sql, parameters, spec);
+        AppendMatch(sql, parameters, spec, petTurn);
 
         sql.Append("\nORDER BY ");
         if (spec.Grouping is { } order)
@@ -166,7 +166,7 @@ public static class QuerySql
     /// result is still exactly one row: the totals with null group columns. The reader binds
     /// <c>@group_limit</c> besides the fixed parameters <see cref="Compile"/> lists.
     /// </remarks>
-    public static CompiledQuery CompileAggregate(QuerySpec spec, QueryAggregate aggregate)
+    public static CompiledQuery CompileAggregate(QuerySpec spec, QueryAggregate aggregate, bool petTurn = false)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(aggregate);
@@ -216,7 +216,7 @@ public static class QuerySql
             AppendGroupingJoin(sql, parameters, grouping);
         }
 
-        AppendMatch(sql, parameters, spec);
+        AppendMatch(sql, parameters, spec, petTurn);
 
         sql.Append(CultureInfo.InvariantCulture, $"""
 
@@ -277,7 +277,7 @@ public static class QuerySql
     /// The shared match: the readable, active, unlocked, in-scope items the rules admit. Writes the
     /// <c>WHERE</c> clause onward; the caller has written <c>FROM item</c> and any joins.
     /// </summary>
-    private static void AppendMatch(StringBuilder sql, List<NpgsqlParameter> parameters, QuerySpec spec)
+    private static void AppendMatch(StringBuilder sql, List<NpgsqlParameter> parameters, QuerySpec spec, bool petTurn)
     {
         sql.Append(
             """
@@ -299,6 +299,7 @@ public static class QuerySql
         sql.Append(ItemVisibilitySql.NoHiddenAncestor);
         sql.Append("\n  AND ");
         sql.Append(ItemLockSql.ItemIsNotUnderClosedLock);
+        sql.Append(PetWithholdSql.AndNotWithheld(petTurn, "item.id"));
 
         if (spec.Scope is { } scope)
         {
