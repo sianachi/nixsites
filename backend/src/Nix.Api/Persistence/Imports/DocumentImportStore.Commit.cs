@@ -140,7 +140,8 @@ public sealed partial class DocumentImportStore
                     ConversationNativeImportProperties.Restore(operation.Format == "nix" ? planned.Properties : null,
                         ReservedPropertyContent.Strip(
                             ItemProperties.WithTitle(planned.Properties, planned.Title),
-                            ReservedPropertyContent.ContentPrefixes)),
+                            ReservedPropertyContent.ContentPrefixes),
+                        operation.WorkspaceId.Value),
                     context.PrincipalId.ToString()),
                 Schema = planned.Schema,
                 Views = planned.Views,

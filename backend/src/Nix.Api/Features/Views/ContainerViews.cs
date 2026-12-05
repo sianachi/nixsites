@@ -455,10 +455,7 @@ internal static class GraphPositionVisibility
             }
 
             var graph = view.Graph ?? new GraphOptions();
-            var positions = (graph.Positions.IsDefault ? [] : graph.Positions).ToList();
-            var named = positions.Select(position => position.ItemId).ToHashSet();
-            positions.AddRange(before.Graph!.Positions.Where(position => !readable.Contains(position.ItemId) && named.Add(position.ItemId)));
-            var merged = graph with { Positions = [.. positions.Take(GraphOptions.MaximumPositions)] };
+            var merged = graph with { Positions = GraphPositions.KeepHidden(graph.Positions, before.Graph!.Positions, readable.Contains) };
             return view with { Graph = merged.IsEmpty ? null : merged };
         })];
     }
@@ -468,7 +465,7 @@ internal static class GraphPositionVisibility
             .SelectMany(view => view.Graph!.Positions.Select(position => position.ItemId))
             .Distinct()];
 
-    private static async ValueTask<HashSet<Guid>> ReadableAsync(
+    internal static async ValueTask<HashSet<Guid>> ReadableAsync(
         IItemSearch search,
         IPermissionResolver permissions,
         List<Guid> ids,

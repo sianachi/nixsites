@@ -73,6 +73,29 @@ public static class ItemLockSql
         """;
 
     /// <summary>
+    /// The outermost lock covering the item that this credential has not opened: the one whose
+    /// own row is always visible to a member, unlike a nested lock behind it.
+    /// </summary>
+    public const string OutermostClosedLock = """
+        SELECT item_lock.item_id
+        FROM item_closure AS edge
+        JOIN item_lock
+          ON item_lock.tenant_id = edge.tenant_id
+         AND item_lock.item_id = edge.ancestor_id
+        WHERE edge.tenant_id = @tenant_id
+          AND edge.descendant_id = @item_id
+          AND NOT EXISTS (
+              SELECT 1 FROM item_unlock
+              WHERE item_unlock.tenant_id = @tenant_id
+                AND item_unlock.item_id = item_lock.item_id
+                AND item_unlock.credential_id = @credential_id
+                AND item_unlock.expires_at > @now
+          )
+        ORDER BY edge.depth DESC
+        LIMIT 1
+        """;
+
+    /// <summary>
     /// Whether this credential may read the item's body and list its children: no lock covers it,
     /// or this credential holds an unexpired grant for every lock that does.
     /// </summary>

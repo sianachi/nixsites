@@ -54,6 +54,55 @@ public sealed class WorkspaceItemMoveTests(NixPostgresFixture fixture) : IAsyncL
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
+    public async Task A_cross_workspace_move_drops_foreign_chat_sources_from_the_item_and_its_descendants_but_a_same_workspace_move_keeps_them()
+    {
+        var alpha = M0SchemaSeed.Alpha;
+        var foreign = Guid.NewGuid();
+        string Config(params Guid[] sources) => new JsonObject
+        {
+            ["sourceWorkspaceIds"] = new JsonArray(sources.Select(id => (JsonNode)JsonValue.Create(id)).ToArray()),
+            ["petId"] = Guid.NewGuid(),
+            ["revision"] = 1,
+        }.ToJsonString();
+        Guid[] SourcesOf(Item item) => JsonNode.Parse(JsonNode.Parse(item.Properties!)!["$chat_config"]!.GetValue<string>())!
+            ["sourceWorkspaceIds"]!.AsArray().Select(id => id!.GetValue<Guid>()).ToArray();
+
+        var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var dispatcher = work.Resolve<NixDispatcher>();
+            var workspace = WorkspaceId.From(alpha.WorkspaceId);
+            var chat = (await dispatcher.SendAsync<CreateItem, Item>(new CreateItem(workspace, "note", "Chat", ItemId.From(alpha.ItemId), null), Cancellation)).Value;
+            var sibling = (await dispatcher.SendAsync<CreateItem, Item>(new CreateItem(workspace, "note", "Sibling", ItemId.From(alpha.ItemId), null), Cancellation)).Value;
+            await work.DbContext.Database.ExecuteSqlRawAsync(
+                "UPDATE item SET properties = COALESCE(properties, '{{}}'::jsonb) || jsonb_build_object('$chat_config', {0}::text) WHERE id = {1}",
+                [Config(alpha.WorkspaceId, foreign, Destination.Value), chat.Id.Value], Cancellation);
+            await work.DbContext.Database.ExecuteSqlRawAsync(
+                "UPDATE item SET properties = COALESCE(properties, '{{}}'::jsonb) || jsonb_build_object('$chat_config', {0}::text) WHERE id = {1}",
+                [Config(alpha.WorkspaceId, foreign), alpha.ItemId], Cancellation);
+            work.DbContext.ChangeTracker.Clear();
+            var tree = work.Resolve<IItemTree>();
+
+            // Inside the workspace the sources stay.
+            Assert.True((await dispatcher.SendAsync<MoveItem, Item>(new MoveItem(chat.Id, sibling.Id, null, null), Cancellation)).IsSuccess);
+            Assert.Equal([alpha.WorkspaceId, foreign, Destination.Value], SourcesOf((await tree.FindAsync(chat.Id, Cancellation))!));
+
+            // The folder holding two chats moves across: the foreign source goes, the own one stays,
+            // and a chat that named only the old workspace would have lost its configuration.
+            var result = await dispatcher.SendAsync<MoveItem, Item>(new MoveItem(ItemId.From(alpha.ItemId), null, null, Destination), Cancellation);
+            Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Message : null);
+            work.DbContext.ChangeTracker.Clear();
+            var movedChat = (await tree.FindAsync(chat.Id, Cancellation))!;
+            Assert.Equal(Destination, movedChat.WorkspaceId);
+            Assert.Equal([Destination.Value], SourcesOf(movedChat));
+            var movedRoot = (await tree.FindAsync(ItemId.From(alpha.ItemId), Cancellation))!;
+            Assert.Null(JsonNode.Parse(movedRoot.Properties!)!["$chat_config"]);
+
+            await work.CommitAsync(Cancellation);
+        }
+    }
+
+    [Fact]
     public async Task Transfer_preserves_subtree_document_log_and_identity_with_destination_containment()
     {
         var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
