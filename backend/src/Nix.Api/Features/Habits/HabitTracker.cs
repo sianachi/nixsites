@@ -298,7 +298,8 @@ public sealed class HabitTrackerHandler(
 
     private async ValueTask<Item?> FindAsync(ItemId itemId, bool write, CancellationToken cancellationToken)
     {
-        var lookup = await visible.FindAsync(itemId, write ? ItemAccess.Write : ItemAccess.Read, cancellationToken).ConfigureAwait(false);
+        // A read answers a closed lock itself (ChildrenAsync); a write under one is not found.
+        var lookup = await visible.FindAsync(itemId, write ? ItemAccess.Write : ItemAccess.Read, cancellationToken, lockJudgedByCaller: !write).ConfigureAwait(false);
         return lookup.IsSuccess ? lookup.Value : null;
     }
 

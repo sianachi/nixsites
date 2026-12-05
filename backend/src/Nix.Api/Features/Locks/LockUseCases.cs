@@ -397,14 +397,14 @@ internal static class LockAccess
         IVisibleItems visible,
         ItemId itemId,
         CancellationToken cancellationToken) =>
-        (await visible.FindAsync(itemId, ItemAccess.Read, cancellationToken).ConfigureAwait(false)).IsSuccess;
+        (await visible.FindAsync(itemId, ItemAccess.Read, cancellationToken, lockJudgedByCaller: true).ConfigureAwait(false)).IsSuccess;
 
     /// <summary>Whether the caller may change the item, which setting or removing a lock needs.</summary>
     internal static async ValueTask<bool> MayWriteAsync(
         IVisibleItems visible,
         ItemId itemId,
         CancellationToken cancellationToken) =>
-        (await visible.FindAsync(itemId, ItemAccess.Write, cancellationToken).ConfigureAwait(false)).IsSuccess;
+        (await visible.FindAsync(itemId, ItemAccess.Write, cancellationToken, lockJudgedByCaller: true).ConfigureAwait(false)).IsSuccess;
 
     /// <summary>The tenant the request runs in, which keys the password backoff.</summary>
     internal static Nix.Domain.Tenancy.TenantId Tenant(INixSessionContextAccessor session) =>

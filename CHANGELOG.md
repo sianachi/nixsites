@@ -495,6 +495,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Security
 
+- An item under a lock you have not opened is now not found when read, renamed, changed, trashed or restored by its id; open the lock first. The locked item's own row is still shown, and routes that already answered `items.locked` still do.
 - Record upsert and batch are refused with `items.locked` for a collection under a lock the caller has not opened; upsert answers 423 and a batch row reports the error.
 - The iOS and Android apps no longer download offline files from private network addresses unless the server is on a private network itself, the rule the desktop app already follows.
 - An oversized or malformed CSV or TSV import (millions of columns on one line) can no longer exhaust the server's memory: the column-limit notice is recorded once and reading stops at the cell limit.

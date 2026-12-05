@@ -144,7 +144,7 @@ internal static class ExportEndpoints
             return Problem(context, 503, "exports.format_unavailable", "Export format unavailable", "The active worker advertised an invalid export format contract.");
         }
 
-        var lookup = await visible.FindAsync(ItemId.From(request.ItemId), ItemAccess.Read, context.RequestAborted).ConfigureAwait(false);
+        var lookup = await visible.FindAsync(ItemId.From(request.ItemId), ItemAccess.Read, context.RequestAborted, lockJudgedByCaller: true).ConfigureAwait(false);
         if (lookup.IsFailure)
         {
             return Problem(context, 404, "exports.item_not_found", "Export source not found", "No such item is visible.");

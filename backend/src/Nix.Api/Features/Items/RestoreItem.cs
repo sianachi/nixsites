@@ -41,6 +41,7 @@ public sealed record RestoreItem(ItemId ItemId) : ICommand<Item>;
 public sealed class RestoreItemHandler(
     IItemTree tree,
     IPermissionResolver permissions,
+    IItemLocks locks,
     INixSessionContextAccessor session,
     TimeProvider clock)
     : ICommandHandler<RestoreItem, Item>
@@ -60,7 +61,7 @@ public sealed class RestoreItemHandler(
         var context = _session.Current
             ?? throw new InvalidOperationException("No session context; the pipeline must establish one.");
 
-        var (visible, item) = await ItemLifecycleLookup.FindWritableAsync(tree, permissions, itemId, cancellationToken)
+        var (visible, item) = await ItemLifecycleLookup.FindWritableAsync(tree, permissions, locks, itemId, cancellationToken)
             .ConfigureAwait(false);
         if (item is null)
         {

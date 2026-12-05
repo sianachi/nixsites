@@ -199,6 +199,56 @@ public sealed class ItemLockSubtreeTests(NixPostgresFixture fixture) : IAsyncLif
         Assert.Contains(open.Items, row => row.Id == child);
     }
 
+    /// <summary>
+    /// Addressed by its id, an item under a closed lock is not found, for reads and writes alike;
+    /// the locked item's own row stays visible, and opening the lock brings the child back.
+    /// </summary>
+    [Fact]
+    public async Task An_item_under_a_closed_lock_is_not_found_by_its_id_until_the_lock_is_opened()
+    {
+        var child = await CreateAsync("Child", Folder);
+        var trashed = await CreateAsync("Trashed", Folder);
+        Assert.True((await SendAsync<DeleteItem, ItemId>(Locker, new DeleteItem(trashed))).IsSuccess);
+        await LockAsync(Locker, Folder, "hunter22");
+
+        Assert.Equal("items.not_found", (await GetAsync(OtherBrowser, child)).Error.Code);
+        Assert.Equal("items.not_found", (await SendAsync<RenameItem, Item>(OtherBrowser, new RenameItem(child, "Renamed"))).Error.Code);
+        Assert.Equal(
+            "items.not_found",
+            (await SendAsync<Nix.Features.Properties.SetItemProperties, Item>(
+                OtherBrowser, new Nix.Features.Properties.SetItemProperties(child, """{"status":"done"}"""))).Error.Code);
+        Assert.Equal(
+            "items.not_found",
+            (await SendAsync<SetItemSettings, Item>(OtherBrowser, new SetItemSettings(child, null, null, null, true, null))).Error.Code);
+        Assert.Equal("items.not_found", (await SendAsync<DeleteItem, ItemId>(OtherBrowser, new DeleteItem(child))).Error.Code);
+        Assert.Equal("items.not_found", (await SendAsync<RestoreItem, Item>(OtherBrowser, new RestoreItem(trashed))).Error.Code);
+
+        // Nothing above changed the child, and the locked item's own row is still served.
+        Assert.Equal("Child", ItemProperties.ReadTitle((await GetAsync(Locker, child)).Value.Properties));
+        Assert.True((await GetAsync(OtherBrowser, Folder)).IsSuccess);
+
+        Assert.True((await UnlockAsync(OtherBrowser, Folder, "hunter22")).IsSuccess);
+
+        Assert.True((await GetAsync(OtherBrowser, child)).IsSuccess);
+        Assert.True((await SendAsync<RenameItem, Item>(OtherBrowser, new RenameItem(child, "Renamed"))).IsSuccess);
+        Assert.True((await SendAsync<Nix.Features.Properties.SetItemProperties, Item>(
+            OtherBrowser, new Nix.Features.Properties.SetItemProperties(child, """{"status":"done"}"""))).IsSuccess);
+        Assert.True((await SendAsync<SetItemSettings, Item>(OtherBrowser, new SetItemSettings(child, null, null, null, true, null))).IsSuccess);
+        Assert.True((await SendAsync<RestoreItem, Item>(OtherBrowser, new RestoreItem(trashed))).IsSuccess);
+        Assert.True((await SendAsync<DeleteItem, ItemId>(OtherBrowser, new DeleteItem(child))).IsSuccess);
+    }
+
+    /// <summary>In-process work holds no credential and could never open a lock; it still reaches the item.</summary>
+    [Fact]
+    public async Task In_process_work_still_reaches_an_item_under_a_lock()
+    {
+        var child = await CreateAsync("Child", Folder);
+        await LockAsync(Locker, Folder, "hunter22");
+
+        Assert.True((await GetAsync(null, child)).IsSuccess);
+        Assert.True((await SendAsync<DeleteItem, ItemId>(null, new DeleteItem(child))).IsSuccess);
+    }
+
     [Fact]
     public async Task Derived_paths_treat_an_item_under_a_lock_as_locked()
     {
@@ -436,6 +486,15 @@ public sealed class ItemLockSubtreeTests(NixPostgresFixture fixture) : IAsyncLif
             var result = await work.Resolve<NixDispatcher>().SendAsync<TCommand, TResult>(command, Cancellation);
             await work.CommitAsync(Cancellation);
             return result;
+        }
+    }
+
+    private async Task<Result<Item>> GetAsync(Guid? credential, ItemId item)
+    {
+        var work = await BeginAsync(credential);
+        await using (work.ConfigureAwait(false))
+        {
+            return await work.Resolve<NixDispatcher>().QueryAsync<GetItem, Result<Item>>(new GetItem(item), Cancellation);
         }
     }
 
