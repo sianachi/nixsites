@@ -748,7 +748,9 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
 
         var locked = await locks.LockedAmongAsync([.. walked.Select(item => item.Id), message.Id, .. under is null ? [] : new[] { under.Id }], cancellationToken).ConfigureAwait(false);
         bool Hidden(Item item) => locked.Contains(item.Id) || ItemSettings.Read(item.Settings).WithholdFromPets;
-        if (Hidden(message) || under is not null && Hidden(under))
+        // The message's own walk up covers `under` and everything above both.
+        if (Hidden(message) || under is not null && Hidden(under)
+            || await tree.IsWithheldFromPetsAsync(message.Id, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }

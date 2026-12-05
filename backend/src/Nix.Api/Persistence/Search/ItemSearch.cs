@@ -33,6 +33,7 @@ public sealed class ItemSearch(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock,
     LocalEmbedder embedder)
     : IItemSearch
@@ -97,7 +98,7 @@ public sealed class ItemSearch(
         }
 
         var rows = sql.QueryAsync<ItemDigest, DigestMapper>(
-            SearchSql.ReadableItemsById,
+            scope.IsPetTurn ? SearchSql.ReadableItemsByIdForPetTurn : SearchSql.ReadableItemsById,
             default,
             [
                 Uuid("tenant_id", Tenant.Value),
@@ -201,7 +202,7 @@ public sealed class ItemSearch(
         }
 
         var rows = sql.QueryAsync<TitleMention, MentionMapper>(
-            SearchSql.ItemsTitledAs,
+            scope.IsPetTurn ? SearchSql.ItemsTitledAsForPetTurn : SearchSql.ItemsTitledAs,
             default,
             [
                 Uuid("tenant_id", Tenant.Value),

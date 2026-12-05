@@ -445,6 +445,40 @@ public sealed class ExportHttpTests : IAsyncLifetime
         return file.ItemId;
     }
 
+    [Fact]
+    public async Task A_pet_turn_cannot_export_a_withheld_item_or_a_tree_holding_one()
+    {
+        var root = await CreateItemAsync("Pet export root", M0SchemaSeed.Alpha.ItemId);
+        var secret = await CreateItemAsync("Pet export secret", root);
+        var open = await CreateItemAsync("Pet export open", M0SchemaSeed.Alpha.ItemId);
+        var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, null, $"""
+                UPDATE item SET settings = '{"withholdFromPets": true}'::jsonb WHERE id = '{secret:D}'
+                """);
+        }
+
+        var pet = _factory.Services.GetRequiredService<SelfIssuedTokenService>().MintPetTurn(
+            TestTenants.AlphaContext.PrincipalId, TestTenants.AlphaContext.TenantId, Guid.NewGuid(), PetTurnMode.Write);
+        var person = await AccessTokenAsync();
+
+        async Task<HttpResponseMessage> Export(Guid item, string scope, string bearer, string key) => await SendAsync(
+            HttpMethod.Post, "/api/v1/exports", bearer, new { itemId = item, format = "pdf", scope, idempotencyKey = key });
+
+        using var withheld = await Export(secret, "item", pet, "pet-export-withheld");
+        using var holding = await Export(root, "subtree", pet, "pet-export-holding");
+        using var above = await Export(root, "item", pet, "pet-export-above");
+        using var allowed = await Export(open, "item", pet, "pet-export-open");
+        using var owner = await Export(root, "subtree", person, "pet-export-person");
+
+        Assert.Equal(HttpStatusCode.NotFound, withheld.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, holding.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, above.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, allowed.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, owner.StatusCode);
+    }
+
     private async Task<Guid> CreateItemAsync(string title, Guid parentId)
     {
         await using var work = await _fixture.Application.BeginUnitOfWorkAsync(

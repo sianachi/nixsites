@@ -201,7 +201,30 @@ public interface IItemTree
         ValueTask.FromResult(true);
 
     /// <summary>Whether an item or any item above it is withheld from pets: the flag covers the subtree.</summary>
-    public ValueTask<bool> IsWithheldFromPetsAsync(ItemId itemId, CancellationToken cancellationToken) =>
+    /// <remarks>
+    /// The store answers in one statement. This walk up the parents is the same rule for an
+    /// implementation without one; an item it cannot find counts as withheld.
+    /// </remarks>
+    public async ValueTask<bool> IsWithheldFromPetsAsync(ItemId itemId, CancellationToken cancellationToken)
+    {
+        ItemId? next = itemId;
+        for (var depth = 0; next is { } id; depth++)
+        {
+            if (depth > 64
+                || await FindStoredAsync(id, cancellationToken).ConfigureAwait(false) is not { } item
+                || ItemSettings.Read(item.Settings).WithholdFromPets)
+            {
+                return true;
+            }
+
+            next = item.ParentId;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether an item, anything above it or anything under it is withheld from pets: what a copy of the subtree asks.</summary>
+    public ValueTask<bool> AnyWithheldFromPetsInSubtreeAsync(ItemId itemId, CancellationToken cancellationToken) =>
         ValueTask.FromResult(true);
 
     /// <summary>Reads the current Postgres item row revision and optionally pins the row until the unit of work ends.</summary>

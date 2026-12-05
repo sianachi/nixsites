@@ -30,12 +30,6 @@ public sealed class ChatListReader(
     TimeProvider clock)
     : IChatList
 {
-    // An explicit malformed setting withholds the item, matching ItemSettings.Read and SearchSql.
-    private static string VisibleToPets(string alias) => $"""
-        (jsonb_typeof({alias}.settings) = 'object' AND {alias}.settings ? 'withholdFromPets'
-            AND ({alias}.settings -> 'withholdFromPets') IS DISTINCT FROM 'false'::jsonb) IS NOT TRUE
-        """;
-
     private static readonly string Statement = $"""
         WITH chat AS (
             SELECT item.id,
@@ -80,8 +74,7 @@ public sealed class ChatListReader(
                             SELECT 1 FROM jsonb_array_elements(item.views -> 'views') AS view_entry(value)
                             WHERE view_entry.value ->> 'kind' = 'chat'))
                   )
-              AND (NOT @for_pet OR ({VisibleToPets("item")}
-                    AND (item.type <> 'message' OR {VisibleToPets("parent")})))
+              AND (NOT @for_pet OR NOT {PetWithholdSql.WithheldAtOrAbove("item.id")})
               AND {ItemVisibilitySql.NoHiddenAncestor}
               AND {ItemLockSql.ItemIsNotUnderClosedLock}
         )

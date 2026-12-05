@@ -108,7 +108,7 @@ public static class PetActionRequestBinding
             var itemId = ItemId.From(rawItemId);
             var pinned = await tree.ReadPetRevisionAsync(workspaceId, itemId, pin: true, cancellationToken).ConfigureAwait(false);
             var item = await tree.FindStoredAsync(itemId, cancellationToken).ConfigureAwait(false);
-            if (pinned != expected || item is null || ItemSettings.Read(item.Settings).WithholdFromPets
+            if (pinned != expected || item is null || await tree.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false)
                 || (await locks.GetStateAsync(itemId, cancellationToken).ConfigureAwait(false)).Locked)
             {
                 return false;

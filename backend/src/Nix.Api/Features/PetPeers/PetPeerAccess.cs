@@ -14,12 +14,12 @@ namespace Nix.Features.PetPeers;
 internal sealed class PetPeerAccess(
     IVisibleItems visible, IItemLocks locks, IWorkspaceLocks workspaceLocks,
     ITenantSettingsStore tenant, NixDispatcher dispatcher, TimeProvider clock, IIdentityDirectory identity,
-    INixSessionContextAccessor session, IConfiguration configuration)
+    INixSessionContextAccessor session, IConfiguration configuration, IItemTree tree)
 {
     internal async Task<Item?> GetTaskAsync(ItemId itemId, CancellationToken cancellationToken)
     {
         var item = await GetOwnedTaskAsync(itemId, cancellationToken).ConfigureAwait(false);
-        if (item is null || ItemSettings.Read(item.Settings).WithholdFromPets
+        if (item is null || await tree.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false)
             || !PetRunService.IsEnabled(configuration, item.WorkspaceId)
             || (await workspaceLocks.GetStateAsync(item.WorkspaceId, cancellationToken).ConfigureAwait(false)).PasswordProtected
             || (await locks.LockedAmongAsync([itemId], cancellationToken).ConfigureAwait(false)).Contains(itemId))

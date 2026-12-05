@@ -25,8 +25,14 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
     IPetProviderCredentialStore credentials, PetProviderKeyProtector protector,
     ILogger<PetWorkerClient>? logger = null, SelfIssuedTokenService? tokens = null,
     IPetDisclosureConsentGuard? disclosure = null, PetUsageService? usage = null,
-    Nix.Features.Skills.PetSkillService? skills = null)
+    Nix.Features.Skills.PetSkillService? skills = null, IItemTree? tree = null)
 {
+    // Withholding covers the subtree; a client built without the tree still honours the item's own flag.
+    private async ValueTask<bool> WithheldAsync(Item item, CancellationToken cancellationToken) =>
+        tree is null
+            ? ItemSettings.Read(item.Settings).WithholdFromPets
+            : await tree.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false);
+
     internal const int MaxRuntimeMessageLength = 8000;
     private readonly ILogger _log = logger ?? NullLogger<PetWorkerClient>.Instance;
 
@@ -228,7 +234,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
                 var root = await dispatcher.QueryAsync<GetItem, Result<Item>>(new(new ItemId(rootItemId)), cancellationToken).ConfigureAwait(false);
                 if (root.IsFailure || root.Value.WorkspaceId.Value != request.WorkspaceId
                     || request.MessageId is not null && root.Value.Type != MessageItem.Type
-                    || ItemSettings.Read(root.Value.Settings).WithholdFromPets)
+                    || await WithheldAsync(root.Value, cancellationToken).ConfigureAwait(false))
                 {
                     return Result.Failure<PetConnectionResponse>(new("pets.not_found", "The conversation item is unavailable."));
                 }
@@ -301,7 +307,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             {
                 var item = await dispatcher.QueryAsync<GetItem, Result<Item>>(new(new ItemId(sharedId)), cancellationToken).ConfigureAwait(false);
                 if (item.IsFailure || item.Value.WorkspaceId.Value != request.WorkspaceId
-                    || ItemSettings.Read(item.Value.Settings).WithholdFromPets)
+                    || await WithheldAsync(item.Value, cancellationToken).ConfigureAwait(false))
                 {
                     return Result.Failure<PetConnectionResponse>(new("pets.not_found", "The shared item is unavailable."));
                 }
@@ -332,7 +338,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
                     var id = ItemId.From(entry.Id);
                     var item = await dispatcher.QueryAsync<GetItem, Result<Item>>(new(id), cancellationToken).ConfigureAwait(false);
                     if (item.IsFailure || item.Value.WorkspaceId.Value != request.WorkspaceId
-                        || ItemSettings.Read(item.Value.Settings).WithholdFromPets)
+                        || await WithheldAsync(item.Value, cancellationToken).ConfigureAwait(false))
                     {
                         continue;
                     }

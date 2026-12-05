@@ -160,4 +160,71 @@ public sealed class ItemPetProtectionHttpTests(NixPostgresFixture fixture)
         using var humanHits = await SiteHttpHost.JsonAsync(humanSearch);
         Assert.Equal(childId, Assert.Single(humanHits.RootElement.GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
     }
+
+    [Fact]
+    public async Task A_pet_turns_listings_query_and_capture_preview_drop_a_withheld_item_and_what_is_under_it()
+    {
+        await fixture.ResetAsync();
+        await M0SchemaSeed.SeedBothTenantsAsync(fixture);
+        await using var host = SiteHttpHost.Create(fixture);
+        var owner = await host.InteractiveTokenAsync(TestTenants.AlphaContext);
+        var pet = host.PetTurnToken(TestTenants.AlphaContext);
+        var workspace = $"/api/v1/workspaces/{M0SchemaSeed.Alpha.WorkspaceId:D}";
+        var folderId = M0SchemaSeed.Alpha.ItemId;
+
+        async Task<Guid> Create(string title, Guid parent)
+        {
+            using var created = await host.SendAsync(HttpMethod.Post, workspace + "/items", owner, new { type = "note", title, parentId = parent });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            using var body = await SiteHttpHost.JsonAsync(created);
+            return body.RootElement.GetProperty("id").GetGuid();
+        }
+
+        async Task<Guid[]> Ids(HttpMethod method, string path, string bearer, string list, object? body = null)
+        {
+            using var response = await host.SendAsync(method, path, bearer, body);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var json = await SiteHttpHost.JsonAsync(response);
+            return [.. json.RootElement.GetProperty(list).EnumerateArray().Select(row => row.GetProperty("id").GetGuid())];
+        }
+
+        var open = await Create("petlistopen", folderId);
+        var secret = await Create("petlistsecret", folderId);
+        var under = await Create("petlistunder", secret);
+        using var mark = await host.SendAsync(HttpMethod.Put, $"/api/v1/items/{secret:D}/pet-protection", owner, new { withholdFromPets = true });
+        Assert.Equal(HttpStatusCode.OK, mark.StatusCode);
+
+        // List children: the withheld row is gone, its sibling stays, and what is under it has no parent to list from.
+        var children = workspace + $"/items?parentId={folderId:D}";
+        Assert.Contains(secret, await Ids(HttpMethod.Get, children, owner, "items"));
+        var petChildren = await Ids(HttpMethod.Get, children, pet, "items");
+        Assert.Contains(open, petChildren);
+        Assert.DoesNotContain(secret, petChildren);
+        using var petUnder = await host.SendAsync(HttpMethod.Get, workspace + $"/items?parentId={secret:D}", pet);
+        Assert.Equal(HttpStatusCode.NotFound, petUnder.StatusCode);
+
+        // Workspace query: neither the withheld item nor the one under it.
+        var everything = new { scope = new { parentId = folderId, descendants = true } };
+        var ownerRows = await Ids(HttpMethod.Post, workspace + "/query", owner, "results", everything);
+        Assert.Contains(secret, ownerRows);
+        Assert.Contains(under, ownerRows);
+        var petRows = await Ids(HttpMethod.Post, workspace + "/query", pet, "results", everything);
+        Assert.Contains(open, petRows);
+        Assert.DoesNotContain(secret, petRows);
+        Assert.DoesNotContain(under, petRows);
+
+        // Capture preview: the route names the item as sourceItemId, and a tree holding a withheld item is not there either.
+        using var previewSecret = await host.SendAsync(
+            HttpMethod.Get, workspace + $"/templates/capture-preview/{under:D}?includeChildren=false", pet);
+        using var previewTree = await host.SendAsync(
+            HttpMethod.Get, workspace + $"/templates/capture-preview/{folderId:D}?includeChildren=true", pet);
+        using var previewOpen = await host.SendAsync(
+            HttpMethod.Get, workspace + $"/templates/capture-preview/{open:D}?includeChildren=true", pet);
+        using var previewOwner = await host.SendAsync(
+            HttpMethod.Get, workspace + $"/templates/capture-preview/{folderId:D}?includeChildren=true", owner);
+        Assert.Equal(HttpStatusCode.NotFound, previewSecret.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, previewTree.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, previewOpen.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, previewOwner.StatusCode);
+    }
 }

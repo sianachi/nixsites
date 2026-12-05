@@ -208,6 +208,8 @@ public sealed class MessagePetRunnerPromptTests
         public override ValueTask<Item?> FindAsync(ItemId id, CancellationToken cancellationToken) =>
             ValueTask.FromResult(items.FirstOrDefault(item => item.Id == id));
 
+        public override ValueTask<Item?> FindStoredAsync(ItemId id, CancellationToken cancellationToken) => FindAsync(id, cancellationToken);
+
         public override ValueTask<IReadOnlyList<Item>> ListChildrenAsync(
             WorkspaceId workspaceId, ItemId? parentId, bool includeDeleted, long? afterSeq, int limit, CancellationToken cancellationToken) =>
             ValueTask.FromResult<IReadOnlyList<Item>>(items.Where(item => item.ParentId == parentId && (afterSeq is null || item.Seq > afterSeq)).OrderBy(item => item.Seq).Take(limit).ToList());

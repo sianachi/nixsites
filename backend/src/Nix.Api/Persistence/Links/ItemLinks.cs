@@ -22,6 +22,7 @@ public sealed class ItemLinks(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
+    AccessTokenSessionContext scope,
     TimeProvider clock)
     : IItemLinks
 {
@@ -54,7 +55,7 @@ public sealed class ItemLinks(
         }
 
         var rows = sql.QueryAsync<Backlink, BacklinkMapper>(
-            SearchSql.ItemsLinkingTo,
+            scope.IsPetTurn ? SearchSql.ItemsLinkingToForPetTurn : SearchSql.ItemsLinkingTo,
             default,
             [
                 NixParameter.Uuid("tenant_id", Tenant.Value),
@@ -105,7 +106,7 @@ public sealed class ItemLinks(
         }
 
         var rows = sql.QueryAsync<RelatedItem, RelatedItemMapper>(
-            SearchSql.CoCitedItems,
+            scope.IsPetTurn ? SearchSql.CoCitedItemsForPetTurn : SearchSql.CoCitedItems,
             default,
             [
                 NixParameter.Uuid("tenant_id", Tenant.Value),

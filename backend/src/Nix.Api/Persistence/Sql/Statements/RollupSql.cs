@@ -155,7 +155,12 @@ public static class RollupSql
     /// produces no row at all, so the answer is the size of what was found rather than the size of
     /// what was asked.
     /// </remarks>
-    public static readonly string AggregateChildProperties = $"""
+    public static readonly string AggregateChildProperties = AggregateChildPropertiesFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="AggregateChildProperties"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string AggregateChildPropertiesForPetTurn = AggregateChildPropertiesFor(petTurn: true);
+
+    private static string AggregateChildPropertiesFor(bool petTurn) => $"""
         SELECT container.id AS parent_id,
                fold.key,
                fold.children,
@@ -187,7 +192,7 @@ public static class RollupSql
               AND c.parent_id = container.id
               AND c.lifecycle_state = 'active'
               AND c.template_id IS NULL
-              AND c.type <> 'message'
+              AND c.type <> 'message'{PetWithholdSql.AndNotWithheld(petTurn, "c.id")}
             GROUP BY k.key
         ) AS fold
         WHERE {ItemVisibilitySql.NoHiddenStoredAncestor("container.id", includeSelf: true)}
@@ -221,7 +226,12 @@ public static class RollupSql
     /// quietly drawing the top few as if they were all of them.
     /// </para>
     /// </remarks>
-    public static readonly string BucketChildrenByProperty = $"""
+    public static readonly string BucketChildrenByProperty = BucketChildrenByPropertyFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="BucketChildrenByProperty"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string BucketChildrenByPropertyForPetTurn = BucketChildrenByPropertyFor(petTurn: true);
+
+    private static string BucketChildrenByPropertyFor(bool petTurn) => $"""
         SELECT c.properties ->> @group_key AS bucket,
                count(*) AS children,
                round({NumberSql.CappedSum(ChartNumber)}, 6) AS total,
@@ -233,7 +243,7 @@ public static class RollupSql
           AND c.parent_id = @parent_id
           AND c.lifecycle_state = 'active'
           AND c.template_id IS NULL
-          AND c.type <> 'message'
+          AND c.type <> 'message'{PetWithholdSql.AndNotWithheld(petTurn, "c.id")}
           AND {ItemVisibilitySql.NoHiddenStoredAncestor("@parent_id", includeSelf: true)}
         GROUP BY c.properties ->> @group_key
         ORDER BY count(*) DESC, bucket ASC NULLS LAST
@@ -274,7 +284,12 @@ public static class RollupSql
     /// distinct from an empty string while allowing a hash join.
     /// </para>
     /// </remarks>
-    public static readonly string BucketChildrenByPropertyAndSeries = $"""
+    public static readonly string BucketChildrenByPropertyAndSeries = BucketChildrenByPropertyAndSeriesFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="BucketChildrenByPropertyAndSeries"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string BucketChildrenByPropertyAndSeriesForPetTurn = BucketChildrenByPropertyAndSeriesFor(petTurn: true);
+
+    private static string BucketChildrenByPropertyAndSeriesFor(bool petTurn) => $"""
         WITH cell AS (
             SELECT c.properties ->> @group_key AS bucket,
                    c.properties ->> @split_key AS series,
@@ -285,7 +300,7 @@ public static class RollupSql
               AND c.parent_id = @parent_id
               AND c.lifecycle_state = 'active'
               AND c.template_id IS NULL
-              AND c.type <> 'message'
+              AND c.type <> 'message'{PetWithholdSql.AndNotWithheld(petTurn, "c.id")}
               AND {ItemVisibilitySql.NoHiddenStoredAncestor("@parent_id", includeSelf: true)}
         ),
         series_ranked AS (
@@ -367,7 +382,12 @@ public static class RollupSql
     /// knows the earliest day it holds may be incomplete.
     /// </para>
     /// </remarks>
-    public static readonly string BucketChildrenByDay = $$"""
+    public static readonly string BucketChildrenByDay = BucketChildrenByDayFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="BucketChildrenByDay"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string BucketChildrenByDayForPetTurn = BucketChildrenByDayFor(petTurn: true);
+
+    private static string BucketChildrenByDayFor(bool petTurn) => $$"""
         WITH placed AS (
             SELECT CASE WHEN pg_input_is_valid(prefix.day, 'date') THEN prefix.day END AS day,
                    c.properties ->> @split_key AS series,
@@ -382,7 +402,7 @@ public static class RollupSql
               AND c.parent_id = @parent_id
               AND c.lifecycle_state = 'active'
               AND c.template_id IS NULL
-              AND c.type <> 'message'
+              AND c.type <> 'message'{{PetWithholdSql.AndNotWithheld(petTurn, "c.id")}}
               AND {{ItemVisibilitySql.NoHiddenStoredAncestor("@parent_id", includeSelf: true)}}
         ),
         windowed AS (

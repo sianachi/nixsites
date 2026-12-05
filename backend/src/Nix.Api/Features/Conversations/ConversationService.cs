@@ -237,7 +237,7 @@ public sealed class ConversationService(IItemTree tree, IVisibleItems visible, I
         {
             return Result.Failure<ConversationMessagesResponse>(found.Error);
         }
-        if (forModel && ItemSettings.Read(found.Value.Settings).WithholdFromPets)
+        if (forModel && await tree.IsWithheldFromPetsAsync(found.Value.Id, cancellationToken).ConfigureAwait(false))
         {
             return Result.Failure<ConversationMessagesResponse>(Missing);
         }
@@ -389,7 +389,7 @@ public sealed class ConversationService(IItemTree tree, IVisibleItems visible, I
         {
             return Result.Failure<ConversationResponse>(found.Error);
         }
-        if (ItemSettings.Read(found.Value.Settings).WithholdFromPets)
+        if (await tree.IsWithheldFromPetsAsync(found.Value.Id, cancellationToken).ConfigureAwait(false))
         {
             return Result.Failure<ConversationResponse>(Missing);
         }

@@ -20,7 +20,8 @@ namespace Nix.Persistence.Bookmarks;
 /// </remarks>
 public sealed class BookmarkShelfStore(
     NixSqlExecutor sql,
-    INixSessionContextAccessor session)
+    INixSessionContextAccessor session,
+    AccessTokenSessionContext scope)
     : IBookmarkShelf
 {
     private readonly INixSessionContextAccessor _session = session;
@@ -50,7 +51,7 @@ public sealed class BookmarkShelfStore(
         }
 
         var rows = sql.QueryAsync<KeptItem, KeptItemMapper>(
-            BookmarkSql.ListShelf,
+            scope.IsPetTurn ? BookmarkSql.ListShelfForPetTurn : BookmarkSql.ListShelf,
             default,
             [
                 NixParameter.Uuid("tenant_id", Tenant.Value),

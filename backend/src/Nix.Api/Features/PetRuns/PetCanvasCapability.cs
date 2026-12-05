@@ -225,7 +225,7 @@ internal sealed class PetCanvasCapability(
         }
         var lookup = await visible.FindAsync(itemId, ItemAccess.Write, cancellationToken).ConfigureAwait(false);
         return lookup.IsSuccess && lookup.Value is { Type: "canvas" } item && item.WorkspaceId == run.WorkspaceId
-            && !ItemSettings.Read(item.Settings).WithholdFromPets
+            && !await tree.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false)
             && (await locks.LockedAmongAsync([itemId], cancellationToken).ConfigureAwait(false)).Count == 0
             ? item
             : null;
@@ -247,7 +247,7 @@ internal sealed class PetCanvasCapability(
             }
             var item = await tree.FindAsync(link, cancellationToken).ConfigureAwait(false);
             if (item?.WorkspaceId != run.WorkspaceId || item.LifecycleState != ItemLifecycleState.Active
-                || ItemSettings.Read(item.Settings).WithholdFromPets)
+                || await tree.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false))
             {
                 return false;
             }
@@ -358,7 +358,7 @@ internal sealed class PetCanvasCapability(
         }
         var lookup = await visible.FindAsync(id, ItemAccess.Read, cancellationToken).ConfigureAwait(false);
         return lookup.IsSuccess && lookup.Value is { Type: "canvas" } item && item.WorkspaceId == run.WorkspaceId
-            && !ItemSettings.Read(item.Settings).WithholdFromPets
+            && !await tree.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false)
             && (await locks.LockedAmongAsync([id], cancellationToken).ConfigureAwait(false)).Count == 0;
     }
 

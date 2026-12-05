@@ -96,7 +96,12 @@ public static class CalendarSql
     /// and the ordering apply to the two arms together, so truncation stays honest.
     /// </para>
     /// </remarks>
-    public static readonly string WorkspaceCalendar = $"""
+    public static readonly string WorkspaceCalendar = WorkspaceCalendarFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="WorkspaceCalendar"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string WorkspaceCalendarForPetTurn = WorkspaceCalendarFor(petTurn: true);
+
+    private static string WorkspaceCalendarFor(bool petTurn) => $"""
         WITH calendar_view AS (
             SELECT container.id AS container_id,
                    container.properties ->> 'title' AS container_title,
@@ -161,7 +166,7 @@ public static class CalendarSql
                 WHERE chosen.date_property IS NOT NULL
                   AND child.properties ->> chosen.date_property IS NOT NULL
                   AND left(child.properties ->> chosen.date_property, 10) >= @from
-                  AND left(child.properties ->> chosen.date_property, 10) <= @to
+                  AND left(child.properties ->> chosen.date_property, 10) <= @to{PetWithholdSql.AndNotWithheld(petTurn, "child.id")}
 
                 UNION ALL
 
@@ -192,7 +197,7 @@ public static class CalendarSql
                   AND note.properties ->> '$daily' ~ '^[0-9][0-9][0-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
                   AND note.properties ->> '$daily' >= @from
                   AND note.properties ->> '$daily' <= @to
-                  AND {ItemVisibilitySql.NoHiddenStoredAncestor("note.id")}
+                  AND {ItemVisibilitySql.NoHiddenStoredAncestor("note.id")}{PetWithholdSql.AndNotWithheld(petTurn, "note.id")}
                   AND {ItemLockSql.ContainerIsOpen}
                   AND NOT EXISTS (
                       SELECT 1

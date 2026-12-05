@@ -98,7 +98,8 @@ internal static class ExportEndpoints
         [FromServices] IConfiguration configuration,
         [FromServices] TimeProvider clock,
         [FromServices] IExportRevisionNamer namer,
-        [FromServices] IExportSources sources)
+        [FromServices] IExportSources sources,
+        [FromServices] AccessTokenSessionContext access)
     {
         var format = NormalizeFormat(request.Format);
         var scope = NormalizeScope(request.Scope);
@@ -151,6 +152,14 @@ internal static class ExportEndpoints
         }
 
         var item = lookup.Value;
+
+        // An export is a copy that leaves the item's settings behind, so a pet turn that exported
+        // a withheld item, or a tree holding one, could read the copy back. Whatever the scope:
+        // a note's export can draw on what sits under it. Answered as the item not being there.
+        if (access.IsPetTurn && await tree.AnyWithheldFromPetsInSubtreeAsync(item.Id, context.RequestAborted).ConfigureAwait(false))
+        {
+            return Problem(context, 404, "exports.item_not_found", "Export source not found", "No such item is visible.");
+        }
 
         // An export copies bodies out of Nix, which is exactly what a lock withholds, and it runs
         // in a worker under a delegation that cannot hold an unlock. Refused up front rather than

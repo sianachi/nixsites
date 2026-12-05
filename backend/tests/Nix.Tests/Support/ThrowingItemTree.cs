@@ -41,3 +41,9 @@ internal abstract class ThrowingItemTree : IItemTree
 
     public virtual ValueTask SetLifecycleAsync(ItemId id, ItemLifecycleState state, PrincipalId actor, DateTimeOffset at, CancellationToken cancellationToken) => throw new NotSupportedException();
 }
+
+/// <summary>A tree for a host that never reads one, where no item is withheld from pets.</summary>
+internal sealed class NothingWithheldTree : ThrowingItemTree, IItemTree
+{
+    ValueTask<bool> IItemTree.IsWithheldFromPetsAsync(ItemId itemId, CancellationToken cancellationToken) => ValueTask.FromResult(false);
+}

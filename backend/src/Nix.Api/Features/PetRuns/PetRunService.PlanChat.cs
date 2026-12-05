@@ -407,7 +407,7 @@ internal sealed partial class PetRunService
                         continue;
                     }
                     var item = await items.FindAsync(Nix.Domain.Items.ItemId.From(itemId), cancellationToken).ConfigureAwait(false);
-                    if (item is not null && item.WorkspaceId == run.WorkspaceId && CanUseSource(item))
+                    if (item is not null && item.WorkspaceId == run.WorkspaceId && await CanUseSourceAsync(item, cancellationToken).ConfigureAwait(false))
                     {
                         verified.Add(new(node, itemId, "done"));
                     }

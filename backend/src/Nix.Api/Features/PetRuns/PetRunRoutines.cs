@@ -381,7 +381,7 @@ internal sealed class PetTaskRenameCapability(
             || (await locks.LockedAmongAsync([anchor], cancellationToken).ConfigureAwait(false)).Count != 0
             || await items.FindAsync(anchor, cancellationToken).ConfigureAwait(false) is not
             { Type: "note", ManagedBy: null, LifecycleState: ItemLifecycleState.Active } item
-            || item.WorkspaceId != run.WorkspaceId || ItemSettings.Read(item.Settings).WithholdFromPets)
+            || item.WorkspaceId != run.WorkspaceId || await items.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }

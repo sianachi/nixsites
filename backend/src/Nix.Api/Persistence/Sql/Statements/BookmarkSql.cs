@@ -41,7 +41,12 @@ public static class BookmarkSql
     /// the column directly.
     /// </para>
     /// </remarks>
-    public static readonly string ListShelf = $"""
+    public static readonly string ListShelf = ListShelfFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="ListShelf"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string ListShelfForPetTurn = ListShelfFor(petTurn: true);
+
+    private static string ListShelfFor(bool petTurn) => $"""
         SELECT item.id AS item_id,
                item.properties ->> 'title' AS title,
                item.type AS type,
@@ -55,7 +60,7 @@ public static class BookmarkSql
           AND item.lifecycle_state = 'active'
           AND item.template_id IS NULL
           AND item.workspace_id = ANY(@workspace_ids)
-          AND {ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}
+          AND {ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}{PetWithholdSql.AndNotWithheld(petTurn, "item.id")}
         ORDER BY bookmark.seq DESC
         """;
 

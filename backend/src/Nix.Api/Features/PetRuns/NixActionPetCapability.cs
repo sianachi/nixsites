@@ -375,7 +375,7 @@ internal sealed partial class NixActionPetCapability(
                 : await tree.FindAsync(id, cancellationToken).ConfigureAwait(false);
             var inSubtree = run.ScopeRootItemId is { } root
                 && await tree.IsVisibleSubtreeMemberAsync(run.WorkspaceId, ItemId.From(root), id, cancellationToken).ConfigureAwait(false);
-            if (item is null || item.WorkspaceId != run.WorkspaceId || ItemSettings.Read(item.Settings).WithholdFromPets
+            if (item is null || item.WorkspaceId != run.WorkspaceId || await tree.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false)
                 || (!read && run.ReadOnlySourceItemIds?.Contains(raw) == true)
                 || (!read && run.ScopeRootItemId is not null && !inSubtree)
                 || (!run.WorkspaceScope && run.ItemId != id && !run.SourceItemIds.Contains(raw)
@@ -620,7 +620,7 @@ internal sealed partial class NixActionPetCapability(
         {
             var source = await tree.FindStoredAsync(ItemId.From(reference), cancellationToken).ConfigureAwait(false);
             // A routine's scope is its item's subtree (ResolveAsync allows the same), so its children are readable too.
-            if (source is not null && (source.WorkspaceId != run.WorkspaceId || ItemSettings.Read(source.Settings).WithholdFromPets
+            if (source is not null && (source.WorkspaceId != run.WorkspaceId || await tree.IsWithheldFromPetsAsync(source.Id, cancellationToken).ConfigureAwait(false)
                 || !run.WorkspaceScope && source.Id != run.ItemId && !run.SourceItemIds.Contains(reference)
                     && run.ReadOnlySourceItemIds?.Contains(reference) != true
                     && !(run.ScopeRootItemId is { } root

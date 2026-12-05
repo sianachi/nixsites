@@ -301,7 +301,7 @@ internal sealed partial class PetRunService
         foreach (var id in sourceIds.Distinct())
         {
             var item = await items.FindAsync(ItemId.From(id), cancellationToken).ConfigureAwait(false);
-            if (item is null || item.WorkspaceId != step.Run.WorkspaceId || !CanUseSource(item))
+            if (item is null || item.WorkspaceId != step.Run.WorkspaceId || !await CanUseSourceAsync(item, cancellationToken).ConfigureAwait(false))
             {
                 return new IsolatedOutcome<PreparedTurn?>(null, false);
             }

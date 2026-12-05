@@ -65,7 +65,7 @@ internal static partial class PetLookEndpoints
         }
 
         var item = await items.FindAsync(ItemId.From(itemId), http.RequestAborted).ConfigureAwait(false);
-        if (item is null || item.LifecycleState != ItemLifecycleState.Active || ItemSettings.Read(item.Settings).WithholdFromPets)
+        if (item is null || item.LifecycleState != ItemLifecycleState.Active || await items.IsWithheldFromPetsAsync(item.Id, http.RequestAborted).ConfigureAwait(false))
         {
             return Refuse(http, 404, "items.not_found", "Item not found", "No such item is visible.");
         }

@@ -53,7 +53,12 @@ public static class RecurrenceSql
     /// dropped, so the caller can say "repeats, but has no date to repeat from" instead of the
     /// series quietly not existing.
     /// </remarks>
-    public static readonly string WorkspaceRecurrenceCandidates = $"""
+    public static readonly string WorkspaceRecurrenceCandidates = WorkspaceRecurrenceCandidatesFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="WorkspaceRecurrenceCandidates"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string WorkspaceRecurrenceCandidatesForPetTurn = WorkspaceRecurrenceCandidatesFor(petTurn: true);
+
+    private static string WorkspaceRecurrenceCandidatesFor(bool petTurn) => $"""
         WITH calendar_view AS (
             SELECT container.id AS container_id,
                    container.properties ->> 'title' AS container_title,
@@ -96,7 +101,7 @@ public static class RecurrenceSql
         WHERE chosen.date_property IS NOT NULL
           AND (child.due_day IS NULL OR child.due_day <= @to)
           AND (child.recurrence ->> 'until' IS NULL
-               OR child.recurrence ->> 'until' >= @from)
+               OR child.recurrence ->> 'until' >= @from){PetWithholdSql.AndNotWithheld(petTurn, "child.id")}
         ORDER BY child.seq, child.id
         LIMIT @candidate_limit
         """;

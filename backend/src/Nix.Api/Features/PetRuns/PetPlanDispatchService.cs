@@ -324,7 +324,7 @@ internal sealed partial class PetPlanDispatchService(IPetRunStore runs, IIsolate
             var state = State(run);
             var root = state.PlanRequest?.ChatSource?.RootItemId ?? (state.PlanRequest?.SourceScope.Kind == "subtree" ? run.ItemId?.Value : null);
             var inSubtree = root is { } rootId && await items.IsVisibleSubtreeMemberAsync(run.WorkspaceId, ItemId.From(rootId), ItemId.From(id), cancellationToken).ConfigureAwait(false);
-            return item is not null && !ItemSettings.Read(item.Settings).WithholdFromPets
+            return item is not null && !await items.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false)
                 && (item.WorkspaceId == run.WorkspaceId && (workspaceScope || run.ItemId?.Value == id || sourceIds.Contains(id) || inSubtree)
                     || readOnlyWorkspaces.Contains(item.WorkspaceId.Value))
                 && await permissions.CanReadWorkspaceAsync(item.WorkspaceId, cancellationToken).ConfigureAwait(false)
@@ -359,7 +359,7 @@ internal sealed partial class PetPlanDispatchService(IPetRunStore runs, IIsolate
         var item = await items.FindAsync(ItemId.From(itemId), cancellationToken).ConfigureAwait(false);
         return child is { Destination: "collab", Status: "dispatched" or "completed" }
             && child.Target.Split('?', 2)[0].Split('/').Contains(itemId.ToString("D"), StringComparer.OrdinalIgnoreCase)
-            && item is not null && item.WorkspaceId == run!.WorkspaceId && !ItemSettings.Read(item.Settings).WithholdFromPets
+            && item is not null && item.WorkspaceId == run!.WorkspaceId && !await items.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false)
             && await permissions.CanReadWorkspaceAsync(item.WorkspaceId, cancellationToken).ConfigureAwait(false)
             && !(await itemLocks.GetStateAsync(item.Id, cancellationToken).ConfigureAwait(false)).Locked;
     }
@@ -416,7 +416,7 @@ internal sealed partial class PetPlanDispatchService(IPetRunStore runs, IIsolate
         {
             var item = await items.FindAsync(ItemId.From(id), cancellationToken).ConfigureAwait(false);
             if (item is null || item.WorkspaceId != run.WorkspaceId && scope?.ReadOnlyWorkspaceIds?.Contains(item.WorkspaceId.Value) != true
-                || ItemSettings.Read(item.Settings).WithholdFromPets
+                || await items.IsWithheldFromPetsAsync(item.Id, cancellationToken).ConfigureAwait(false)
                 || !await permissions.CanReadWorkspaceAsync(item.WorkspaceId, cancellationToken).ConfigureAwait(false)
                 || (await workspaceLocks.GetStateAsync(item.WorkspaceId, cancellationToken).ConfigureAwait(false)).PasswordProtected
                 || (await itemLocks.GetStateAsync(item.Id, cancellationToken).ConfigureAwait(false)).Locked)

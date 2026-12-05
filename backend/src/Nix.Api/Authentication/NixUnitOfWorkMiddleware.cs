@@ -540,14 +540,7 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
             }
 
             if (validated is ValidatedPetTurnToken lookItemCheck
-                && context.Request.Path.StartsWithSegments("/api/v1/items", StringComparison.OrdinalIgnoreCase)
-                && context.Request.RouteValues.TryGetValue("itemId", out var rawPetTarget)
-                && Guid.TryParse(rawPetTarget?.ToString(), out var petTarget)
-                && context.RequestServices.GetRequiredService<IItemTree>() is var petTree
-                && await petTree.FindStoredAsync(ItemId.From(petTarget), context.RequestAborted).ConfigureAwait(false) is { } target
-                // A look token reads one workspace: an item anywhere else answers as not found.
-                && (lookItemCheck.LookWorkspace is { } lookOnly && target.WorkspaceId.Value != lookOnly
-                    || await petTree.IsWithheldFromPetsAsync(target.Id, context.RequestAborted).ConfigureAwait(false)))
+                && await PetTurnMayNotReachRouteItemAsync(context, lookItemCheck).ConfigureAwait(false))
             {
                 await transaction.RollbackAsync(context.RequestAborted).ConfigureAwait(false);
                 await WriteProblemAsync(
@@ -819,6 +812,39 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
             : requirement == AccessTokenScopePolicy.Requirement.Write
                 ? " Create a new personal access token with the write scope in Settings > Access tokens."
                 : string.Empty;
+
+    /// <summary>Whether a route value names an item: <c>itemId</c>, <c>sourceItemId</c>, <c>containerItemId</c>, <c>parentId</c> and the like.</summary>
+    public static bool IsItemRouteValue(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return name.EndsWith("itemId", StringComparison.OrdinalIgnoreCase) || name.Equals("parentId", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Every item a pet turn's route names, whatever the parameter is called: one withheld from
+    // pets, or under one that is, answers as not found before the handler runs.
+    private static async ValueTask<bool> PetTurnMayNotReachRouteItemAsync(HttpContext context, ValidatedPetTurnToken token)
+    {
+        if (!context.Request.Path.StartsWithSegments("/api/v1", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var tree = context.RequestServices.GetRequiredService<IItemTree>();
+        foreach (var (name, raw) in context.Request.RouteValues)
+        {
+            if (IsItemRouteValue(name)
+                && Guid.TryParse(raw?.ToString(), out var id)
+                && await tree.FindStoredAsync(ItemId.From(id), context.RequestAborted).ConfigureAwait(false) is { } target
+                // A look token reads one workspace: an item anywhere else answers as not found.
+                && (token.LookWorkspace is { } lookOnly && target.WorkspaceId.Value != lookOnly
+                    || await tree.IsWithheldFromPetsAsync(target.Id, context.RequestAborted).ConfigureAwait(false)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static async Task WriteProblemAsync(
         HttpContext context,

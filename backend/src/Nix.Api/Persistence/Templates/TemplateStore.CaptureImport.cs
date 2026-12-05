@@ -85,7 +85,9 @@ public sealed partial class TemplateStore
         }
 
         var root = await LockRegularItemAsync(sourceItemId, cancellationToken).ConfigureAwait(false);
-        if (root is null || root.WorkspaceId != workspaceId)
+        if (root is null || root.WorkspaceId != workspaceId
+            // The preview's rule, held here too: a pet turn never captures a withheld item or a tree holding one.
+            || scope.IsPetTurn && await tree.AnyWithheldFromPetsInSubtreeAsync(sourceItemId, cancellationToken).ConfigureAwait(false))
         {
             return Result.Failure<TemplateCapturePlan>(
                 TemplateErrors.Invalid($"A template may contain at most {MaximumTemplateItems:N0} items."));
