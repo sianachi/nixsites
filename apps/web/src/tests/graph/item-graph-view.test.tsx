@@ -1,0 +1,204 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createNixClient } from '@nix/api-client';
+import { UndoProvider } from '@nix/ui';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ContainerViewsSchema } from '@nix/web-collections/core/container-model';
+import { aContainer } from '@nix/web-collections/testing/container-fixture';
+import { aView } from '@nix/web-collections/testing/view-fixture';
+import { findViewKind } from '@nix/web-views/core/view-kinds';
+
+import { ItemGraphView } from '../../graph/item-graph-view';
+
+/**
+ * The graph view over a stubbed subtree read: it is registered, draws what Core sent, keeps a
+ * dropped node where it was put, and makes and takes back links as item references.
+ */
+const ROOT = '11111111-1111-4111-8111-111111111111';
+const A = '22222222-2222-4222-8222-222222222222';
+const B = '33333333-3333-4333-8333-333333333333';
+const C = '44444444-4444-4444-8444-444444444444';
+const REFERENCE = '55555555-5555-4555-8555-555555555555';
+
+const query = vi.hoisted(() => vi.fn());
+const execute = vi.hoisted(() => vi.fn());
+const client = vi.hoisted((): { current: unknown } => ({ current: null }));
+const cache = createNixClient({
+  baseUrl: 'http://localhost',
+  tokens: {
+    getAccessToken: () => Promise.resolve(null),
+    refreshAccessToken: () => Promise.resolve(null),
+  },
+}).cache;
+
+vi.mock('@nix/web-platform/api/api-client-provider', () => ({
+  useApiClient: () => (client.current ??= { query, execute, cache }),
+}));
+
+function node(id: string, title: string, parentId: string | null = ROOT): Record<string, unknown> {
+  return {
+    id,
+    parentId,
+    type: 'note',
+    title,
+    createdAt: '2026-12-01T10:00:00Z',
+    lastModifiedAt: '2026-12-02T10:00:00Z',
+  };
+}
+
+// A parsed response, with `kind` and `referenceId` on its links as Core sends them.
+function graphOf(links: unknown[] = [], neighbourIds: string[] = []): unknown {
+  return {
+    itemId: ROOT,
+    workspaceId: '99999999-9999-4999-8999-999999999999',
+    nodes: [node(ROOT, 'Project', null), node(A, 'Alpha'), node(B, 'Bravo'), node(C, 'Charlie')],
+    links,
+    neighbourIds,
+    nodeLimit: 2000,
+    linkLimit: 4000,
+    nodesTruncated: false,
+    linksTruncated: false,
+  };
+}
+
+const view = aView({ id: 'graph-1', kind: 'graph', name: 'Graph' });
+const setViews = vi.fn();
+
+function renderGraph(): ReturnType<typeof render> {
+  const container = aContainer({
+    itemId: ROOT,
+    views: ContainerViewsSchema.parse({ views: [view], default: view.id, unrenderable: [] }),
+    setViews,
+  });
+  return render(
+    <UndoProvider>
+      <ItemGraphView container={container} view={view} onOpen={vi.fn()} />
+    </UndoProvider>,
+  );
+}
+
+function discOf(container: HTMLElement, id: string): Element {
+  const disc = container.querySelector(`[data-graph-node="${id}"]`);
+  if (disc === null) throw new Error('The graph node is missing.');
+  return disc;
+}
+
+beforeEach(() => {
+  query.mockReset();
+  execute.mockReset();
+  setViews.mockReset();
+  setViews.mockResolvedValue(null);
+  query.mockResolvedValue(graphOf());
+  execute.mockResolvedValue({ id: REFERENCE, targetItemId: B });
+});
+
+describe('the graph view', () => {
+  it('is a registered kind that draws the nodes of the subtree read', async () => {
+    expect(findViewKind('graph')).not.toBeNull();
+    renderGraph();
+
+    expect(await screen.findByRole('button', { name: /Alpha/ })).toBeInTheDocument();
+    expect(query.mock.calls[0]?.[0]).toMatchObject({ path: `/api/v1/items/${ROOT}/graph` });
+  });
+
+  it('saves a dropped node into the view once, after the drag ends', async () => {
+    const { container } = renderGraph();
+    await screen.findByRole('button', { name: /Alpha/ });
+    const disc = discOf(container, A);
+
+    fireEvent.pointerDown(disc, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(disc, { pointerId: 1, clientX: 160, clientY: 140 });
+    fireEvent.pointerMove(disc, { pointerId: 1, clientX: 200, clientY: 180 });
+    fireEvent.pointerUp(disc, { pointerId: 1, clientX: 200, clientY: 180 });
+
+    await waitFor(() => {
+      expect(setViews).toHaveBeenCalledTimes(1);
+    });
+    const saved = setViews.mock.calls[0]?.[0] as { graph: { positions: { itemId: string }[] } }[];
+    expect(saved[0]?.graph.positions.map((p) => p.itemId)).toEqual([A]);
+  });
+
+  it('says nothing when the member cannot edit the views', async () => {
+    setViews.mockResolvedValue('You cannot change these views.');
+    const { container } = renderGraph();
+    await screen.findByRole('button', { name: /Alpha/ });
+    const disc = discOf(container, A);
+
+    fireEvent.pointerDown(disc, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(disc, { pointerId: 1, clientX: 200, clientY: 180 });
+    fireEvent.pointerUp(disc, { pointerId: 1, clientX: 200, clientY: 180 });
+
+    await waitFor(() => {
+      expect(setViews).toHaveBeenCalled();
+    });
+    expect(screen.queryByText(/cannot change/)).not.toBeInTheDocument();
+  });
+
+  it('links two items as an item reference, and undo takes it back', async () => {
+    const { container } = renderGraph();
+    await screen.findByRole('button', { name: /Alpha/ });
+    const press = { button: 0, pointerId: 1, clientX: 100, clientY: 100 };
+    fireEvent.pointerDown(discOf(container, A), press);
+    fireEvent.pointerUp(discOf(container, A), press);
+
+    await userEvent.selectOptions(await screen.findByLabelText('Link to'), B);
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledTimes(1);
+    });
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({
+      method: 'POST',
+      path: `/api/v1/items/${A}/references`,
+      body: { targetItemId: B },
+    });
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledTimes(2);
+    });
+    expect(execute.mock.calls[1]?.[0]).toMatchObject({
+      method: 'DELETE',
+      path: `/api/v1/items/${A}/references/${REFERENCE}`,
+    });
+  });
+
+  it('offers Remove link on an item reference and not on a link in a note', async () => {
+    query.mockResolvedValue(
+      graphOf([
+        { sourceId: A, targetId: B, occurrences: 1, kind: 'link', referenceId: null },
+        { sourceId: A, targetId: C, occurrences: 1, kind: 'reference', referenceId: REFERENCE },
+      ]),
+    );
+    const { container } = renderGraph();
+    await screen.findAllByRole('button', { name: /Alpha/ });
+    const press = { button: 0, pointerId: 1, clientX: 100, clientY: 100 };
+    fireEvent.pointerDown(discOf(container, A), press);
+    fireEvent.pointerUp(discOf(container, A), press);
+
+    const picks = [...container.querySelectorAll('path.cursor-pointer')];
+    expect(picks).toHaveLength(2);
+
+    const seen: Record<string, boolean> = {};
+    for (const pick of picks) {
+      fireEvent.click(pick);
+      const bar = screen.getByRole('region', { name: 'Selected link' });
+      const target = bar.textContent.includes('Bravo') ? 'Bravo' : 'Charlie';
+      seen[target] = screen.queryByRole('button', { name: 'Remove link' }) !== null;
+      if (target === 'Bravo') {
+        expect(bar).toHaveTextContent("This link is in the note's text.");
+        expect(screen.getByRole('button', { name: 'Open Alpha' })).toBeInTheDocument();
+      }
+    }
+    expect(seen).toEqual({ Bravo: false, Charlie: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove link' }));
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledTimes(1);
+    });
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({
+      method: 'DELETE',
+      path: `/api/v1/items/${A}/references/${REFERENCE}`,
+    });
+  });
+});

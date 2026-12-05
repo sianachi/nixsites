@@ -47,6 +47,9 @@ export function GraphSelectionBar({
   onFocus,
   onMove,
   onLink,
+  anyItemLinks = false,
+  pinned = false,
+  onUnpin,
   onClose,
 }: {
   readonly node: GraphNode;
@@ -56,6 +59,11 @@ export function GraphSelectionBar({
   readonly onFocus?: ((itemId: string) => void) | undefined;
   readonly onMove?: ((itemId: string, parentId: string) => void) | undefined;
   readonly onLink?: ((sourceId: string, targetId: string) => void) | undefined;
+
+  /** Whether any item can hold a link, not only a note (item references rather than note text). */
+  readonly anyItemLinks?: boolean;
+  readonly pinned?: boolean;
+  readonly onUnpin?: ((itemId: string) => void) | undefined;
   readonly onClose: () => void;
 }): ReactElement {
   const moveTargets = useMemo(() => {
@@ -113,6 +121,16 @@ export function GraphSelectionBar({
             Focus connections
           </Button>
         )}
+        {pinned && onUnpin !== undefined && (
+          <Button
+            variant="subtle"
+            onClick={() => {
+              onUnpin(node.id);
+            }}
+          >
+            Unpin
+          </Button>
+        )}
         <Button variant="subtle" onClick={onClose}>
           Deselect
         </Button>
@@ -131,7 +149,7 @@ export function GraphSelectionBar({
           </Select>
         )}
         {onLink !== undefined &&
-          (node.type === 'note' ? (
+          (node.type === 'note' || anyItemLinks ? (
             <Select
               aria-label="Link to"
               value=""
@@ -148,6 +166,64 @@ export function GraphSelectionBar({
             </Text>
           ))}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A picked link and what can be done to it.
+ *
+ * A link made as an item reference can be removed here. Every other link is written in its note's
+ * text, which is the only place it can change, so the way there is offered instead.
+ */
+export function GraphEdgeBar({
+  source,
+  target,
+  removable,
+  onRemove,
+  onOpen,
+  onClose,
+}: {
+  readonly source: GraphNode | undefined;
+  readonly target: GraphNode | undefined;
+  readonly removable: boolean;
+  readonly onRemove: () => void;
+  readonly onOpen: (itemId: string) => void;
+  readonly onClose: () => void;
+}): ReactElement {
+  return (
+    <div
+      role="region"
+      aria-label="Selected link"
+      className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-md border border-divider bg-background p-3"
+    >
+      <Text as="span" variant="note" className="min-w-0 break-all">
+        {`${source === undefined ? 'Untitled' : titleOf(source)} links to ${target === undefined ? 'Untitled' : titleOf(target)}`}
+      </Text>
+      {removable ? (
+        <Button variant="secondary" onClick={onRemove}>
+          Remove link
+        </Button>
+      ) : (
+        <>
+          <Text as="span" variant="caption" tone="muted">
+            This link is in the note&apos;s text.
+          </Text>
+          {source !== undefined && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onOpen(source.id);
+              }}
+            >
+              {`Open ${titleOf(source)}`}
+            </Button>
+          )}
+        </>
+      )}
+      <Button variant="subtle" onClick={onClose}>
+        Deselect
+      </Button>
     </div>
   );
 }

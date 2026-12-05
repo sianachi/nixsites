@@ -55,6 +55,7 @@ import { provideArtifactView } from '@nix/web-editor/editor/artifact-view-slot';
 import { provideEmbeddedViews } from '@nix/web-editor/editor/embedded-views-slot';
 import { EmbeddedNoteViews } from './pages/editor/embedded-note-views';
 import { registerViews } from '@nix/web-pets/register-views';
+import { registerGraphView } from './graph/register-graph-view';
 
 // An embedded artifact brings the OpenUI renderer, loaded only when one is embedded.
 provideArtifactView(lazy(() => import('@nix/web-pets/openui/artifact-view')));
@@ -62,6 +63,7 @@ provideEmbeddedViews(EmbeddedNoteViews);
 
 // Every view kind, before the first render: the real app and the demo both mount from here.
 registerViews();
+registerGraphView();
 
 // Loaded when somebody opens /tokens, not before: the specimens are about 35 kB of design-lane
 // reference material - every ramp step, every type scale, every rhythm demo - and nobody working

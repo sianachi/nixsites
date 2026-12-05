@@ -52,7 +52,7 @@ import {
 } from './graph-layout';
 import { AT_HOME } from './graph-spring';
 import { creationOrder, graphStats, recencyOf, type Recency } from './graph-time';
-import { GraphSelectionBar, kindLabel } from './graph-selection-bar';
+import { GraphEdgeBar, GraphSelectionBar, kindLabel } from './graph-selection-bar';
 import { GraphTree } from './graph-tree';
 import { stepIn, stepOut } from './graph-zoom';
 import { useSprungOffsets } from './use-sprung-offsets';
@@ -140,7 +140,7 @@ export interface GraphViewProps {
   readonly focusId?: string | null;
   readonly distance?: number;
   readonly nodes: readonly GraphNode[];
-  readonly links: readonly GraphLink[];
+  readonly links: readonly ViewLink[];
 
   /** Opens an item. Wired to the same `useOpenItem` the tree and the palette use. */
   readonly onOpen: (itemId: string) => void;
@@ -186,6 +186,54 @@ export interface GraphViewProps {
 
   /** Items to pick out for a moment because something just happened to them (a move, an undo). */
   readonly flash?: { readonly ids: readonly string[]; readonly token: number } | null;
+
+  /**
+   * Where items are pinned, in the drawing's own units. A pinned node is drawn there instead of
+   * where the layout puts it; the map is the source of truth, so releasing or resetting a pin is
+   * the caller changing it. Used by a graph view, which keeps these in the view.
+   */
+  readonly pins?: ReadonlyMap<string, { readonly x: number; readonly y: number }> | undefined;
+
+  /** A dragged node was dropped in open space: pin it there. Passing it makes the drawing a pinning one. */
+  readonly onPin?: ((itemId: string, x: number, y: number) => void) | undefined;
+  readonly onUnpin?: ((itemId: string) => void) | undefined;
+
+  /** Nodes drawn quieter because they are context rather than the subject (items outside the subtree). */
+  readonly quietIds?: ReadonlySet<string> | undefined;
+
+  /** Takes back an item reference. Offered for `kind: 'reference'` links only; the rest are in a note's text. */
+  readonly onRemoveLink?:
+    ((sourceId: string, targetId: string, referenceId: string) => void) | undefined;
+
+  /** Whether any kind of item can hold a link (an item reference), not only a note. */
+  readonly anyItemLinks?: boolean | undefined;
+}
+
+/**
+ * A graph link. `kind` says where it comes from: a note's text (`link`, and what a link without
+ * the field is) or an item reference, which carries the id that removes it.
+ */
+export type ViewLink = GraphLink & {
+  readonly kind?: 'link' | 'reference' | undefined;
+  readonly referenceId?: string | null | undefined;
+};
+
+/** The key a link is known by. */
+export function linkKey(sourceId: string, targetId: string): string {
+  return `${sourceId}:${targetId}`;
+}
+
+/** Pinned positions as offsets from where the layout puts each node. */
+function pinOffsets(
+  pins: ReadonlyMap<string, { readonly x: number; readonly y: number }>,
+  nodes: readonly PositionedNode[],
+): Map<string, Offset> {
+  const offsets = new Map<string, Offset>();
+  for (const node of nodes) {
+    const pin = pins.get(node.id);
+    if (pin !== undefined) offsets.set(node.id, { dx: pin.x - node.x, dy: pin.y - node.y });
+  }
+  return offsets;
 }
 
 /**
@@ -219,6 +267,9 @@ interface Drag {
   readonly startY: number;
   readonly from: Offset;
   moved: boolean;
+
+  /** Where the drag has taken the node, as an offset from its layout position. */
+  to?: Offset;
 }
 
 /**
@@ -347,6 +398,9 @@ interface NodeMarkProps {
   /** Whether this node is among the ones currently brought forward. */
   readonly lit: boolean;
 
+  /** Context rather than subject: drawn quieter than the rest. */
+  readonly quiet: boolean;
+
   /** How recently it was modified, which its outline shows. */
   readonly recency: Recency;
 
@@ -398,6 +452,7 @@ const NodeMark = memo(function NodeMark({
   named,
   selected,
   lit,
+  quiet,
   recency,
   absent,
   fold,
@@ -444,7 +499,7 @@ const NodeMark = memo(function NodeMark({
       {/* The dimming sits on an inner group so its fade is not held back by the ripple's delay,
           which belongs to the entrance and is set on the group above. */}
       <g
-        className={`transition-opacity motion-reduce:transition-none ${absent ? 'opacity-0' : lit ? '' : DIMMED}`}
+        className={`transition-opacity motion-reduce:transition-none ${absent ? 'opacity-0' : lit ? '' : DIMMED} ${quiet ? 'opacity-60' : ''}`}
       >
         {/* `transform-box: fill-box` (in SHAPE) makes `origin-center` mean the shape's own
             centre. Without it an SVG element's transform origin is resolved against the viewBox,
@@ -608,6 +663,9 @@ interface EdgeLayerProps {
   /** Draw only the references, for a reader who wants the links without the tree under them. */
   readonly hideStructure: boolean;
   readonly emphasizeStructure: boolean;
+
+  /** Links drawn dashed: item references. */
+  readonly dashedKeys: ReadonlySet<string>;
 }
 
 /**
@@ -624,6 +682,7 @@ const EdgeLayer = memo(function EdgeLayer({
   settled,
   hideStructure,
   emphasizeStructure,
+  dashedKeys,
 }: EdgeLayerProps): ReactElement {
   return (
     // The edges fade in behind the nodes rather than flying with them: a line whose two ends
@@ -659,6 +718,9 @@ const EdgeLayer = memo(function EdgeLayer({
             key={`${edge.sourceId}-${edge.targetId}-${String(index)}`}
             d={edge.path}
             strokeWidth={referenceWidth(edge.occurrences)}
+            strokeDasharray={
+              dashedKeys.has(linkKey(edge.sourceId, edge.targetId)) ? '5 3' : undefined
+            }
             markerEnd="url(#graph-arrow-reference)"
           />
         ))}
@@ -674,6 +736,9 @@ interface HighlightLayerProps {
   readonly parentEdges: readonly ParentEdge[];
   readonly referenceEdges: readonly ReferenceEdge[];
   readonly pulses: boolean;
+
+  /** Makes a reference edge pickable. Left out, edges are drawn only. */
+  readonly onPickEdge?: ((edge: ReferenceEdge) => void) | undefined;
 }
 
 /**
@@ -687,6 +752,7 @@ function HighlightLayer({
   parentEdges,
   referenceEdges,
   pulses,
+  onPickEdge,
 }: HighlightLayerProps): ReactElement {
   return (
     <g className="pointer-events-none" fill="none" stroke="currentColor">
@@ -704,6 +770,20 @@ function HighlightLayer({
             markerEnd="url(#graph-arrow-reference)"
           />
         ))}
+        {onPickEdge !== undefined &&
+          referenceEdges.map((edge, index) => (
+            // A wide, invisible stroke to hit: the visible line is two pixels.
+            <path
+              key={`pick-${edge.sourceId}-${edge.targetId}-${String(index)}`}
+              d={edge.path}
+              strokeWidth={14}
+              pointerEvents="stroke"
+              className="cursor-pointer stroke-transparent"
+              onClick={() => {
+                onPickEdge(edge);
+              }}
+            />
+          ))}
         {pulses &&
           referenceEdges.slice(0, PULSE_LIMIT).map((edge, index) => (
             <circle
@@ -796,6 +876,12 @@ function GraphDrawing({
   representation = 'radial',
   focusId = null,
   distance = 1,
+  pins,
+  onPin,
+  onUnpin,
+  quietIds,
+  onRemoveLink,
+  anyItemLinks = false,
 }: GraphViewProps): ReactElement {
   const arrangementId =
     workspaceId === undefined || representation === 'focused'
@@ -809,6 +895,18 @@ function GraphDrawing({
     arrangementId === undefined
       ? NO_ARRANGEMENT
       : readArrangement(arrangementId, new Set(nodes.map((node) => node.id))),
+  );
+
+  // Item references are drawn dashed, so a link written in a note reads differently from one made
+  // between items.
+  const referenceKeys = useMemo(
+    () =>
+      new Set(
+        links
+          .filter((link) => link.kind === 'reference')
+          .map((link) => linkKey(link.sourceId, link.targetId)),
+      ),
+    [links],
   );
 
   // Folding happens to the payload, before layout: what is left is laid out as a workspace of
@@ -871,7 +969,17 @@ function GraphDrawing({
   const [chosen, setChosen] = useState<View | null>(stored.view);
   const camera = chosen === null ? fitCamera(layout, pane) : cameraOf(chosen, pane);
 
-  const [offsets, setOffsets] = useState<ReadonlyMap<string, Offset>>(stored.offsets);
+  // What the reader has nudged here. With pins, only a drag in flight: a dropped node is pinned by
+  // the caller and the offset below follows the pin, so a reset or unpin takes effect at once.
+  const [nudges, setOffsets] = useState<ReadonlyMap<string, Offset>>(stored.offsets);
+  const pinned = useMemo(
+    () => (pins === undefined ? null : pinOffsets(pins, layout.nodes)),
+    [pins, layout.nodes],
+  );
+  const offsets = useMemo(
+    () => (pinned === null ? nudges : new Map([...pinned, ...nudges])),
+    [pinned, nudges],
+  );
   const dragRef = useRef<Drag | null>(null);
   const [pull, setPull] = useState<Pull | null>(null);
 
@@ -994,7 +1102,16 @@ function GraphDrawing({
   // The node a coarse-pointer tap has picked out, waiting for the confirming second tap or its own
   // "Open" button. `null` on every other pointer, since a mouse never leaves this set - it opens on
   // the first tap, same as before.
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedIdOnly] = useState<string | null>(null);
+  // A picked link, shown with what can be done to it. Picking a node lets go of it.
+  const [selectedEdge, setSelectedEdge] = useState<{
+    readonly sourceId: string;
+    readonly targetId: string;
+  } | null>(null);
+  const setSelectedId = useCallback((id: string | null): void => {
+    setSelectedIdOnly(id);
+    setSelectedEdge(null);
+  }, []);
 
   // The node under a mouse. React state rather than CSS because the neighbours have to know, and
   // discrete - it changes on entering and leaving a node, not on every pointer move.
@@ -1171,9 +1288,27 @@ function GraphDrawing({
    * memoisation they exist for is undone on each render. They therefore read the camera, the
    * offsets and the selection from here instead of closing over them.
    */
-  const live = useRef({ camera, pane, offsets, positioned, onMove, onLink });
+  const live = useRef({
+    camera,
+    pane,
+    offsets,
+    positioned,
+    onMove,
+    onLink,
+    onPin,
+    layoutNodes: layout.nodes,
+  });
   useEffect(() => {
-    live.current = { camera, pane, offsets, positioned, onMove, onLink };
+    live.current = {
+      camera,
+      pane,
+      offsets,
+      positioned,
+      onMove,
+      onLink,
+      onPin,
+      layoutNodes: layout.nodes,
+    };
   });
 
   // The node a drag would land on if released now, and a link being drawn. A drop moves at once;
@@ -1410,9 +1545,10 @@ function GraphDrawing({
       const scale = live.current.camera.scale;
       setDropTargetId(moveTargetAt(toGraph(event.clientX, event.clientY), drag.id)?.id ?? null);
       setPull({ id: drag.id, dx: dx / scale, dy: dy / scale });
+      drag.to = { dx: drag.from.dx + dx / scale, dy: drag.from.dy + dy / scale };
       setOffsets((current) => {
         const next = new Map(current);
-        next.set(drag.id, { dx: drag.from.dx + dx / scale, dy: drag.from.dy + dy / scale });
+        if (drag.to !== undefined) next.set(drag.id, drag.to);
         return next;
       });
     },
@@ -1423,7 +1559,9 @@ function GraphDrawing({
   const restoreOffset = useCallback((drag: Drag): void => {
     setOffsets((current) => {
       const next = new Map(current);
-      if (drag.from.dx === 0 && drag.from.dy === 0) next.delete(drag.id);
+      // With pins the pin is the place it was picked up from, so the drag's own entry just goes.
+      if (live.current.onPin !== undefined || (drag.from.dx === 0 && drag.from.dy === 0))
+        next.delete(drag.id);
       else next.set(drag.id, drag.from);
       return next;
     });
@@ -1449,6 +1587,15 @@ function GraphDrawing({
       if (drag !== null && landed !== undefined) {
         restoreOffset(drag);
         live.current.onMove?.(drag.id, landed.id);
+        return;
+      }
+
+      // Dropped in open space on a pinning drawing: it stays where it was put.
+      if (drag?.moved === true && drag.to !== undefined && live.current.onPin !== undefined) {
+        const home = live.current.layoutNodes.find((candidate) => candidate.id === drag.id);
+        const to = drag.to;
+        restoreOffset(drag);
+        if (home !== undefined) live.current.onPin(drag.id, home.x + to.dx, home.y + to.dy);
         return;
       }
 
@@ -1566,7 +1713,17 @@ function GraphDrawing({
   const linkSource =
     linking === null ? undefined : positioned.find((node) => node.id === linking.sourceId);
 
-  const nudged = offsets.size > 0;
+  const nudged = offsets.size > 0 && onPin === undefined;
+  // The id that takes the picked link back, when it is an item reference and not note text.
+  const pickedLink =
+    selectedEdge === null
+      ? undefined
+      : links.find(
+          (link) =>
+            link.sourceId === selectedEdge.sourceId && link.targetId === selectedEdge.targetId,
+        );
+  const pickedReferenceId =
+    pickedLink?.kind === 'reference' ? (pickedLink.referenceId ?? null) : null;
 
   return (
     <div className="flex min-w-0 flex-col gap-3 break-words">
@@ -1692,6 +1849,16 @@ function GraphDrawing({
                 showNode(node.id);
               },
             },
+            ...(pins?.has(node.id) === true && onUnpin !== undefined
+              ? [
+                  {
+                    label: 'Unpin',
+                    onSelect: () => {
+                      onUnpin(node.id);
+                    },
+                  },
+                ]
+              : []),
             ...(representation !== 'focused' && folded.parents.has(node.id)
               ? [
                   {
@@ -1808,6 +1975,7 @@ function GraphDrawing({
                 settled={settled}
                 hideStructure={hideStructure}
                 emphasizeStructure={representation === 'hierarchy'}
+                dashedKeys={referenceKeys}
               />
 
               {activeEdges !== null && (
@@ -1817,6 +1985,9 @@ function GraphDrawing({
                   parentEdges={arrivedEdges(arrived, activeEdges).parentEdges}
                   referenceEdges={arrivedEdges(arrived, activeEdges).referenceEdges}
                   pulses={!prefersReducedMotion()}
+                  onPickEdge={(edge) => {
+                    setSelectedEdge({ sourceId: edge.sourceId, targetId: edge.targetId });
+                  }}
                 />
               )}
 
@@ -1841,6 +2012,7 @@ function GraphDrawing({
                   named={node.id === hoveredId || node.id === focusedId || node.id === selectedId}
                   selected={node.id === selectedId}
                   lit={lit?.has(node.id) === true}
+                  quiet={quietIds?.has(node.id) === true}
                   recency={recencyOf(node.lastModifiedAt, now)}
                   absent={arrived !== null && !arrived.has(node.id)}
                   fold={
@@ -2053,8 +2225,29 @@ function GraphDrawing({
           onFocus={onFocus}
           onMove={onMove}
           onLink={onLink}
+          anyItemLinks={anyItemLinks}
+          pinned={pins?.has(selectedNode.id) === true}
+          onUnpin={onUnpin}
           onClose={() => {
             setSelectedId(null);
+          }}
+        />
+      )}
+
+      {selectedEdge !== null && (
+        <GraphEdgeBar
+          source={nodes.find((node) => node.id === selectedEdge.sourceId)}
+          target={nodes.find((node) => node.id === selectedEdge.targetId)}
+          removable={onRemoveLink !== undefined && pickedReferenceId !== null}
+          onRemove={() => {
+            if (pickedReferenceId !== null) {
+              onRemoveLink?.(selectedEdge.sourceId, selectedEdge.targetId, pickedReferenceId);
+            }
+            setSelectedEdge(null);
+          }}
+          onOpen={open}
+          onClose={() => {
+            setSelectedEdge(null);
           }}
         />
       )}
