@@ -48,7 +48,7 @@ it('opens a child over its parent and closes back to the same view', async () =>
   expect(within(dialog).getByRole('textbox', { name: 'Note title' })).toHaveValue('Plan');
   expect(await within(dialog).findByRole('region', { name: 'Record detail' })).toBeVisible();
   await user.click(await within(dialog).findByRole('button', { name: 'Add view' }));
-  expect(await screen.findByRole('menuitem', { name: 'Calendar' })).toBeVisible();
+  expect(await screen.findByRole('option', { name: /^Calendar/ })).toBeVisible();
   await user.keyboard('{Escape}');
   await user.click(within(dialog).getByRole('button', { name: 'Nested list' }));
   expect(await within(dialog).findByRole('region', { name: 'Container' })).toBeVisible();

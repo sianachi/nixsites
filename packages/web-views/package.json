@@ -197,6 +197,10 @@
       "types": "./src/core/view-tools.tsx",
       "default": "./src/core/view-tools.tsx"
     },
+    "./core/view-type-picker": {
+      "types": "./src/core/view-type-picker.tsx",
+      "default": "./src/core/view-type-picker.tsx"
+    },
     "./drive/drive-icons": {
       "types": "./src/drive/drive-icons.ts",
       "default": "./src/drive/drive-icons.ts"

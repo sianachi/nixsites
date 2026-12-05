@@ -36,7 +36,7 @@ describe('adding a view by hand', () => {
     await user.click(within(panel).getByRole('button', { name: 'Views' }));
 
     await user.click(await within(panel).findByRole('button', { name: /add a view/i }));
-    await user.selectOptions(within(panel).getByRole('combobox', { name: 'View type' }), 'list');
+    await user.click(await screen.findByRole('option', { name: /^List/ }));
 
     expect(await screen.findByRole('heading', { name: /add list view/i })).toBeVisible();
     // The studio adds from its first step; Options is optional.

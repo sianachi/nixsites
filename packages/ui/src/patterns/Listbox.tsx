@@ -332,7 +332,12 @@ export function Listbox(props: ListboxProps): ReactNode {
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
 
                 {option.hint === undefined ? null : (
-                  <Text as="span" variant="caption" tone="muted" className="shrink-0">
+                  <Text
+                    as="span"
+                    variant="caption"
+                    tone="muted"
+                    className="max-w-[60%] min-w-0 truncate"
+                  >
                     {option.hint}
                   </Text>
                 )}

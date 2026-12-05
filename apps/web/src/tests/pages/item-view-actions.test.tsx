@@ -46,7 +46,7 @@ it('opens the existing guided setup from the view bar of a plain note', async ()
   const user = userEvent.setup();
   renderAt(<App />, `/?item=${parent.id}`);
   await user.click(await screen.findByRole('button', { name: 'Add view' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'List' }));
+  await user.click(await screen.findByRole('option', { name: /^List/ }));
   expect(await screen.findByRole('textbox', { name: 'Name' })).toBeVisible();
 });
 
@@ -121,8 +121,7 @@ it('requests suggestions with field definitions and saves only a suggestion the 
   });
   const user = userEvent.setup();
   renderAt(<App />, `/?item=${parent.id}`);
-  await user.click(await screen.findByRole('button', { name: 'Add view' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Suggest views' }));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }));
   const suggestions = within(await screen.findByRole('dialog', { name: 'Suggested views' }));
   await user.click(await suggestions.findByRole('button', { name: /In progress/ }));
   const preview = within(await screen.findByRole('region', { name: 'Suggested view preview' }));

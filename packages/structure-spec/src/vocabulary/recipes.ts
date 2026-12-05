@@ -38,6 +38,8 @@ export interface StructuredRecipe {
   /** The heading the New menu lists the recipe under. */
   readonly group: RecipeGroup;
   readonly viewKind: string;
+  /** Words people type for this view that its label and detail do not say; the view picker searches them. */
+  readonly keywords?: readonly string[];
   readonly defaultTitle: string;
   readonly defaultViewName: string;
   readonly properties: readonly StructureProperty[];
@@ -68,6 +70,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'structured',
     group: 'Organise',
     viewKind: 'board',
+    keywords: ['kanban', 'columns', 'status'],
     defaultTitle: 'Untitled board',
     defaultViewName: 'Board',
     properties: [STATUS],
@@ -79,6 +82,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'structured',
     group: 'Track',
     viewKind: 'timeline',
+    keywords: ['gantt', 'roadmap', 'schedule'],
     defaultTitle: 'Untitled timeline',
     defaultViewName: 'Timeline',
     properties: [
@@ -93,6 +97,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'structured',
     group: 'Collect',
     viewKind: 'gallery',
+    keywords: ['cards', 'images', 'photos'],
     defaultTitle: 'Untitled gallery',
     defaultViewName: 'Gallery',
     properties: [{ key: 'cover', label: 'Cover', type: 'image', options: [], required: false }],
@@ -104,6 +109,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'structured',
     group: 'Collect',
     viewKind: 'sheet',
+    keywords: ['table', 'spreadsheet', 'grid', 'rows'],
     defaultTitle: 'Untitled table',
     defaultViewName: 'Spreadsheet',
     properties: [
@@ -124,6 +130,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'structured',
     group: 'Collect',
     viewKind: 'form',
+    keywords: ['survey', 'input'],
     defaultTitle: 'Untitled quick form',
     defaultViewName: 'Form',
     properties: [{ key: 'response', label: 'Response', type: 'text', options: [], required: true }],
@@ -135,6 +142,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'structured',
     group: 'Collect',
     viewKind: 'interactive_form',
+    keywords: ['survey', 'steps', 'wizard'],
     defaultTitle: 'Untitled interactive form',
     defaultViewName: 'Form',
     properties: [
@@ -148,6 +156,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'structured',
     group: 'Analyse',
     viewKind: 'query',
+    keywords: ['filter', 'search', 'saved'],
     defaultTitle: 'Untitled smart list',
     defaultViewName: 'Results',
     properties: [],
@@ -159,6 +168,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'structured',
     group: 'Analyse',
     viewKind: 'chart',
+    keywords: ['graph', 'plot', 'bar', 'pie'],
     defaultTitle: 'Untitled chart',
     defaultViewName: 'Chart',
     properties: [STATUS],
@@ -170,6 +180,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'view',
     group: 'Track',
     viewKind: 'calendar',
+    keywords: ['schedule', 'dates', 'agenda'],
     defaultTitle: 'Untitled calendar',
     defaultViewName: 'Calendar',
     properties: [STARTS],
@@ -181,6 +192,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'view',
     group: 'Organise',
     viewKind: 'list',
+    keywords: ['todo', 'rows'],
     defaultTitle: 'Untitled list',
     defaultViewName: 'All',
     properties: [
@@ -195,6 +207,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'view',
     group: 'Organise',
     viewKind: 'checklist',
+    keywords: ['tasks', 'todo', 'tick'],
     defaultTitle: 'Untitled checklist',
     defaultViewName: 'Checklist',
     properties: [{ key: 'done', label: 'Done', type: 'checkbox', options: [], required: false }],
@@ -206,6 +219,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'view',
     group: 'Organise',
     viewKind: 'matrix',
+    keywords: ['eisenhower', 'quadrant', 'priority'],
     defaultTitle: 'Untitled matrix',
     defaultViewName: 'Matrix',
     properties: [
@@ -232,6 +246,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'view',
     group: 'Organise',
     viewKind: 'outline',
+    keywords: ['tree', 'nested', 'hierarchy'],
     defaultTitle: 'Untitled outline',
     defaultViewName: 'Outline',
     properties: [],
@@ -243,6 +258,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'view',
     group: 'Organise',
     viewKind: 'properties',
+    keywords: ['fields', 'attributes'],
     defaultTitle: 'Untitled properties',
     defaultViewName: 'Properties',
     properties: [],
@@ -256,6 +272,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'structured',
     group: 'Collect',
     viewKind: 'drive',
+    keywords: ['files', 'folder', 'documents'],
     defaultTitle: 'Untitled drive',
     defaultViewName: 'Drive',
     // No properties: a drive reads what an item already is - its kind, size and date - and
@@ -269,6 +286,7 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     menu: 'structured',
     group: 'Life',
     viewKind: 'habit_tracker',
+    keywords: ['streak', 'routine', 'daily'],
     defaultTitle: 'Untitled habit tracker',
     defaultViewName: 'Habits',
     properties: [],
