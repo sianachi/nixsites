@@ -201,6 +201,8 @@ public sealed class LocalSignInStoreTests(NixPostgresFixture fixture) : IAsyncLi
     public async Task A_setup_link_and_an_unused_reset_link_cannot_clear_an_account()
     {
         _ = await SeedOtherWaysInAsync();
+        // Other tests in this class leave sessions behind, so compare with what stood before.
+        var standing = await StandingAsync();
         var setup = await ConsumeLinkAsync(LocalLinkPurpose.Setup);
         Assert.False(await _links.ApplyResetAsync(setup.Id, "$argon2id$new", null, Cancellation));
 
@@ -210,7 +212,7 @@ public sealed class LocalSignInStoreTests(NixPostgresFixture fixture) : IAsyncLi
         Assert.False(await _links.ApplyResetAsync(unused!.Id, "$argon2id$new", null, Cancellation));
 
         Assert.Equal("$argon2id$old", (await _accounts.FindByPrincipalAsync(Alpha, Cancellation))!.PasswordHash);
-        Assert.Equal(3, await StandingAsync());
+        Assert.Equal(standing, await StandingAsync());
     }
 
     /// <summary>A password, an intruder's passkey, a security key, an authenticator app, a browser session and a command-line one.</summary>
