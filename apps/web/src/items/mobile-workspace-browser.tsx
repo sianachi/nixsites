@@ -1,5 +1,5 @@
 import { treeChildrenEntry } from '@nix/web-collections/items/item-menu-entries';
-import { Button, ContextMenu, Icon, Menu, Text, type MenuEntry } from '@nix/ui';
+import { Button, ContextMenu, Icon, Menu, Text, useUndo, type MenuEntry } from '@nix/ui';
 import {
   ArrowLeft,
   ChevronRight,
@@ -8,6 +8,7 @@ import {
   FolderUp,
   MoreHorizontal,
   Pin,
+  Plus,
   Shapes,
   Trash2,
   X,
@@ -46,6 +47,7 @@ export function MobileWorkspaceBrowser({
   const visibility = useHiddenItems();
   const commands = useOptionalItemCommands();
   const move = useUndoableMove(tree);
+  const undo = useUndo();
   const [movingId, setMovingId] = useState<string | null>(null);
   const landmarks = useItemLandmarks();
   const iconReturnFocus = useRef<HTMLButtonElement | null>(null);
@@ -143,6 +145,28 @@ export function MobileWorkspaceBrowser({
           {visible.map((item) => {
             const kept = keptIds.has(item.id);
             const actions: MenuEntry[] = [
+              ...(item.noChildren === true || childrenHiddenInTree(item) || tree.isLocked(item.id)
+                ? []
+                : [
+                    {
+                      kind: 'action' as const,
+                      label: 'Add a note inside',
+                      icon: Plus,
+                      onSelect: () => {
+                        const name = item.title || 'Untitled';
+                        void tree.create(item.id, 'Untitled note').then(({ id, refusal }) => {
+                          if (id === null) {
+                            undo.notify(refusal ?? 'The note could not be created.');
+                            return;
+                          }
+                          onOpen(id);
+                          undo.push(`Added a note inside "${name}"`, async () => {
+                            await tree.remove(id);
+                          });
+                        });
+                      },
+                    },
+                  ]),
               ...(kept
                 ? []
                 : [

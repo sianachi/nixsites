@@ -23,6 +23,7 @@ import {
   FolderUp,
   Globe,
   Link2,
+  Plus,
   Shapes,
   Shield,
   ShieldOff,
@@ -52,6 +53,8 @@ interface RowMenuArgs {
   readonly openButtonRef: RefObject<HTMLButtonElement | null>;
   readonly moveToRoot: () => void;
   readonly onMoveItem: (itemId: string) => void;
+  /** Absent where the row cannot take children. */
+  readonly onAddInside: (() => void) | undefined;
 }
 
 /**
@@ -75,6 +78,7 @@ export function useRowMenuItems(args: RowMenuArgs): () => MenuEntry[] {
     openButtonRef,
     moveToRoot,
     onMoveItem,
+    onAddInside,
   } = args;
   const { workspaceId } = useWorkspace();
   const { publicLinks } = useCapabilities();
@@ -134,6 +138,17 @@ export function useRowMenuItems(args: RowMenuArgs): () => MenuEntry[] {
               onSelect: () => {
                 onOpenBeside(item.id);
               },
+            },
+          ]),
+      ...(onAddInside === undefined
+        ? []
+        : [
+            {
+              kind: 'action' as const,
+              label: 'Add a note inside',
+              icon: Plus,
+              shortcut: APPLE ? '⌥⌘N' : 'Ctrl+Alt+N',
+              onSelect: onAddInside,
             },
           ]),
       { kind: 'separator' },

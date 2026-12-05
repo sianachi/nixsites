@@ -212,6 +212,12 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     handledBy: 'local',
   },
   {
+    label: 'Add a note inside the focused row',
+    group: 'Explorer',
+    keys: [{ key: 'n', code: 'KeyN', mod: true, alt: true }],
+    handledBy: 'local',
+  },
+  {
     label: 'Open the focused row beside',
     group: 'Explorer',
     keys: [{ key: 'Enter', alt: true }],
