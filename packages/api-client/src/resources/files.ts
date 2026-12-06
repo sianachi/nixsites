@@ -115,7 +115,12 @@ export async function putUploadCapability(
 ): Promise<void> {
   if (uploadUrl === null) throw new Error('The upload capability is no longer available.');
   const url = new URL(uploadUrl);
-  if (url.protocol !== 'https:' && url.hostname !== 'localhost' && url.hostname !== '127.0.0.1') {
+  if (
+    url.protocol !== 'https:' &&
+    url.hostname !== 'localhost' &&
+    !url.hostname.endsWith('.localhost') &&
+    url.hostname !== '127.0.0.1'
+  ) {
     throw new TypeError('Upload capabilities must use HTTPS outside local development.');
   }
   if (url.username !== '' || url.password !== '') {
@@ -195,6 +200,7 @@ export async function fetchFileContent(
     !isOwnBlobUrl(capability.url) &&
     url.protocol !== 'https:' &&
     url.hostname !== 'localhost' &&
+    !url.hostname.endsWith('.localhost') &&
     url.hostname !== '127.0.0.1'
   ) {
     throw new TypeError('Download capabilities must use HTTPS outside local development.');

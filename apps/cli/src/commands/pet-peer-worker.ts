@@ -19,7 +19,9 @@ const claimReply = z.object({
 
 export async function servePetPeer(options: PetPeerWorkerOptions): Promise<void> {
   const endpoint = new URL(options.endpoint);
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname);
+  const local =
+    ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname) ||
+    endpoint.hostname.endsWith('.localhost');
   if (
     (endpoint.protocol !== 'https:' && !(local && endpoint.protocol === 'http:')) ||
     endpoint.username !== '' ||

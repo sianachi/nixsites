@@ -171,7 +171,7 @@ export interface SessionEndpoints {
 export function endpointsFor(profile: Profile): SessionEndpoints {
   return {
     apiUrl: profile.apiUrl,
-    collabUrl: profile.collabUrl ?? deriveUrl(profile.apiUrl, 8100),
+    collabUrl: profile.collabUrl ?? collabFor(profile.apiUrl),
     mediaUrl: profile.mediaUrl ?? deriveUrl(profile.apiUrl, 8200),
   };
 }
@@ -252,6 +252,16 @@ export async function whoami(
   }
 
   return (await response.json()) as CurrentPrincipal;
+}
+
+// Core on its dev port (pnpm dev) has collab beside it on 8100; every install serves it at <origin>/collab.
+function collabFor(apiUrl: string): string {
+  try {
+    const url = new URL(apiUrl);
+    return url.port === '5014' ? deriveUrl(apiUrl, 8100) : `${url.origin}/collab`;
+  } catch {
+    return apiUrl;
+  }
 }
 
 function deriveUrl(apiUrl: string, port: number): string {

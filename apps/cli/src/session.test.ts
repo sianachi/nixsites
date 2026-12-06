@@ -261,6 +261,15 @@ describe('endpoint resolution', () => {
     });
   });
 
+  it('uses the edge path /collab for an installed origin', () => {
+    expect(endpointsFor({ ...profile, apiUrl: 'https://nix.example.org' }).collabUrl).toBe(
+      'https://nix.example.org/collab',
+    );
+    expect(endpointsFor({ ...profile, apiUrl: 'http://nix.localhost' }).collabUrl).toBe(
+      'http://nix.localhost/collab',
+    );
+  });
+
   it('honours explicit service URLs', () => {
     expect(
       endpointsFor({ ...profile, collabUrl: 'http://collab', mediaUrl: 'http://media' }),

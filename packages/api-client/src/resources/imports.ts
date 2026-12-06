@@ -199,6 +199,7 @@ async function capabilityFetch(url: string, init: RequestInit): Promise<Response
   if (
     parsed.protocol !== 'https:' &&
     parsed.hostname !== 'localhost' &&
+    !parsed.hostname.endsWith('.localhost') &&
     parsed.hostname !== '127.0.0.1'
   ) {
     throw new TypeError('Object capabilities must use HTTPS outside local development.');

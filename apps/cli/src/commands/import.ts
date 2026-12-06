@@ -490,6 +490,7 @@ async function runWorkerDocumentImport(
     if (
       uploadUrl.protocol !== 'https:' &&
       uploadUrl.hostname !== 'localhost' &&
+      !uploadUrl.hostname.endsWith('.localhost') &&
       uploadUrl.hostname !== '127.0.0.1'
     ) {
       throw new Error('Object capabilities must use HTTPS outside local development.');

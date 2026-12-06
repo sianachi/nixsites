@@ -3,6 +3,15 @@
 All notable changes to Nix are recorded here. The format follows Keep a Changelog and the project
 follows semantic versioning (`0.x` pre-1.0).
 
+## Unreleased
+
+### Fixed
+
+- The one-line Kubernetes install (`install.sh --kubernetes`) stopped before deploying anything because `deploy/k8s/deploy.sh` read `package.json`, which the installer does not download, and ingress-nginx refused the `/.well-known/webauthn` path as `Exact`. `verify.sh` now follows `PUBLIC_ORIGIN`, so it can check an `http://<name>.localhost` try-out.
+- The Docker install writes its image tags into `nix.env`, so the `Logs:` command it prints (and any other `docker compose` call with that env file) works.
+- On the `http://nix.localhost` try-out, uploading files in the web app failed with "Upload capabilities must use HTTPS", and `nixctl` refused the address. `.localhost` names now count as local everywhere the web app and `nixctl` check for one.
+- `nixctl` without `--collab-url` now reaches note bodies at `<origin>/collab` on an installed Nix; it used port 8100 of the API host, which only the dev stack serves.
+
 ## 0.8.0 - 2026-12-05
 
 ### Added

@@ -124,7 +124,12 @@ export async function downloadFileValue(
 
 function capabilityUrl(value: string): URL {
   const url = new URL(value);
-  if (url.protocol !== 'https:' && url.hostname !== 'localhost' && url.hostname !== '127.0.0.1') {
+  if (
+    url.protocol !== 'https:' &&
+    url.hostname !== 'localhost' &&
+    !url.hostname.endsWith('.localhost') &&
+    url.hostname !== '127.0.0.1'
+  ) {
     throw new Error('Object capabilities must use HTTPS outside local development.');
   }
   if (url.username !== '' || url.password !== '') {
