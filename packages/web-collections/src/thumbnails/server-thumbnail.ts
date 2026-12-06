@@ -35,6 +35,7 @@ export async function loadServerThumbnail(
     !ownBlob &&
     url.protocol !== 'https:' &&
     url.hostname !== 'localhost' &&
+    !url.hostname.endsWith('.localhost') &&
     url.hostname !== '127.0.0.1'
   ) {
     throw new TypeError('Thumbnail capabilities must use HTTPS outside local development.');

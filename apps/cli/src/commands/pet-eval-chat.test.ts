@@ -634,7 +634,7 @@ describe('pet eval chat', () => {
           itemCount: 1,
         }),
       ),
-      http.post('http://nix.eval.test:8100/templates/captures', capture),
+      http.post('http://nix.eval.test/collab/templates/captures', capture),
       http.get(`${CORE}/api/v1/templates/${OUTSIDE}`, () =>
         HttpResponse.json({ title: 'Detail unavailable', status: 503 }, { status: 503 }),
       ),
@@ -682,7 +682,7 @@ describe('pet eval chat', () => {
           itemCount: 1,
         }),
       ),
-      http.post('http://nix.eval.test:8100/templates/captures', () =>
+      http.post('http://nix.eval.test/collab/templates/captures', () =>
         HttpResponse.json({ title: 'Uncertain', status: 503 }, { status: 503 }),
       ),
     );
@@ -970,7 +970,7 @@ describe('pet eval chat', () => {
           unrenderable: [],
         }),
       ),
-      http.get('http://nix.eval.test:8100/documents/:itemId/updates', () =>
+      http.get('http://nix.eval.test/collab/documents/:itemId/updates', () =>
         HttpResponse.json({
           headSeq: '1',
           schemaVersion: 2,

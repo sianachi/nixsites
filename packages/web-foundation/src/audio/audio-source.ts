@@ -18,7 +18,9 @@ export async function authorisedAudioUrl(
     forceRefresh: true,
   });
   const url = new URL(capability.url);
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const local =
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||
+    url.hostname.endsWith('.localhost');
   if (
     !fileResources.isOwnBlobUrl(capability.url) &&
     url.protocol !== 'https:' &&
