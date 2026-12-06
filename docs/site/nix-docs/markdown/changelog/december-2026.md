@@ -2,6 +2,15 @@
 
 # December 2026
 
+## 0.8.1
+
+Released 6 December 2026. Fixes for the one-line installs; nothing changes on an install that is already running.
+
+- The Kubernetes install (`install.sh --kubernetes`) deploys again. It used to stop before deploying anything, and clusters with ingress-nginx refused its ingress. `verify.sh` can now check a `http://nix.localhost` try-out.
+- On the `http://nix.localhost` try-out, uploading files in the web app works, and `nixctl` accepts that address.
+- The `Logs:` command the Docker installer prints works.
+- `nixctl` finds note bodies on an installed Nix without `--collab-url`.
+
 ## 0.8.0
 
 Released 5 December 2026. Core and the companion are upgraded together. Several entries are marked **Breaking**: read them before upgrading.
