@@ -402,7 +402,7 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
 
         using (var closed = await SendAsync(HttpMethod.Get, $"/api/v1/workspaces/{WorkspaceA:D}/graph", fresh))
         {
-            Assert.DoesNotContain((_folder, second), Links(JsonDocument.Parse(await closed.Content.ReadAsStringAsync(Cancellation)).RootElement));
+            Assert.DoesNotContain((_folder, second), Links(JsonElement.Parse(await closed.Content.ReadAsStringAsync(Cancellation))));
         }
 
         Assert.DoesNotContain((_folder, second), Links(await GraphAsync(fresh, _root)));
@@ -415,7 +415,7 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
 
         Assert.Contains((_folder, second), Links(await GraphAsync(fresh, _root)));
         using var opened = await SendAsync(HttpMethod.Get, $"/api/v1/workspaces/{WorkspaceA:D}/graph", fresh);
-        Assert.Contains((_folder, second), Links(JsonDocument.Parse(await opened.Content.ReadAsStringAsync(Cancellation)).RootElement));
+        Assert.Contains((_folder, second), Links(JsonElement.Parse(await opened.Content.ReadAsStringAsync(Cancellation))));
     }
 
     [Fact]
