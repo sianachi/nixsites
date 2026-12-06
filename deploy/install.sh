@@ -434,6 +434,9 @@ CADDYEOF
   "${compose[@]}" config --quiet
 fi
 
+# Also kept in the env file, so the Logs command printed at the end and later compose calls resolve the images.
+set_env NIX_IMAGE_REGISTRY "$registry"; set_env NIX_IMAGE_TAG "$version"; set_env NIX_WEB_IMAGE_TAG "$version"
+
 say "starting the database and object store"
 "${compose[@]}" up -d --wait --wait-timeout 180 postgres nix-versitygw
 "${compose[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \

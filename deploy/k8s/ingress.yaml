@@ -46,8 +46,9 @@ spec:
     - host: "auth.${DOMAIN}"
       http:
         paths:
+          # ImplementationSpecific (a prefix on Traefik and ingress-nginx): ingress-nginx refuses a dot in an Exact path.
           - path: /.well-known/webauthn
-            pathType: Exact
+            pathType: ImplementationSpecific
             backend:
               service: { name: nix-api, port: { number: 8080 } }
 ---

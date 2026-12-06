@@ -95,8 +95,14 @@ export function trustedVerificationUrl(
 }
 
 // Duplicated with apps/sites/src/shared/object-transfer.ts: the CLI and the sites app share no package.
+// *.localhost resolves to loopback (RFC 6761), as for the installer's http://nix.localhost try-out.
 function isLoopback(hostname: string): boolean {
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+  return (
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname === '127.0.0.1' ||
+    hostname === '[::1]'
+  );
 }
 
 function isSafeOrigin(url: URL): boolean {

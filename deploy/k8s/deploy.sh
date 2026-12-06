@@ -181,7 +181,8 @@ case "$NIX_WEB_LANDING:$NIX_WEB_DEMO" in
   *) echo "NIX_WEB_LANDING and NIX_WEB_DEMO must be true or false" >&2; exit 1 ;;
 esac
 # The release every pod reports in Settings > About: this checkout's version, and TAG as its commit.
-NIX_RELEASE_VERSION="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json)"
+# install.sh keeps only deploy/, so there is no package.json there and the version stays empty.
+NIX_RELEASE_VERSION="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json 2>/dev/null || true)"
 export NIX_RELEASE_VERSION
 SITES_FOREIGN_LABEL_SUFFIX="${SITES_FOREIGN_LABEL_SUFFIX--home}"
 export REGISTRY TAG OIDC_ISSUER OIDC_CLIENT_ID DOMAIN SITES_REQUIRE_OPERATOR_APPROVAL SITES_FOREIGN_LABEL_SUFFIX BACKUP_OFFSITE PUBLIC_LINKS_ENABLED
@@ -425,4 +426,4 @@ else
 fi
 
 
-echo "Deployed tag $TAG. Next: DOMAIN=$DOMAIN deploy/k8s/verify.sh"
+echo "Deployed tag $TAG. Next: DOMAIN=$DOMAIN PUBLIC_ORIGIN=$PUBLIC_ORIGIN deploy/k8s/verify.sh"

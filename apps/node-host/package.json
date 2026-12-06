@@ -1,6 +1,6 @@
 {
   "name": "@nix/node-host",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "type": "module",
   "description": "Nix node host: runs the collaboration service, the pet companion and the sites worker in one process",
