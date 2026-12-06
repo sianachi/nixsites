@@ -222,6 +222,9 @@ grep -q '^NIX_OIDC_CLIENT_ID=$' "$sdir/nix.env"
 case "$(env_val NIX_AUTH_SETUP_CODE)" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) ;; *) echo 'no setup code' >&2; exit 1 ;; esac
 [ "$(env_val NIX_COLLAB_OIDC_AUDIENCE)" = nix ]
 [ "$(env_val NIX_COLLAB_OIDC_ISSUERS)" = 'http://nix.localhost|http://nix-api:8080/public/v1/auth/jwks' ]
+# The printed Logs command reads only the env file, so the image tags must be in it.
+[ "$(env_val NIX_IMAGE_TAG)" = v0.0.0 ]
+[ "$(env_val NIX_WEB_IMAGE_TAG)" = v0.0.0 ]
 ! grep -q -i -E 'ZITADEL|OIDC_ISSUER|OIDC_CLIENT|AUTH_HOST|ADMIN_PASSWORD' "$sdir/nix.env"
 assert_log_lacks compose.zitadel.yml
 assert_log_lacks 'up -d zitadel'

@@ -3,6 +3,8 @@
 #
 #   DOMAIN=nix.example.com SITE_HOST=docs.nix.example.com deploy/k8s/verify.sh
 #
+# PUBLIC_ORIGIN defaults to https://$DOMAIN; an http://<name>.localhost try-out passes its own.
+#
 # SITE_HOST is optional: a published site's hostname under $DOMAIN, checked for the site CSP and
 # for the absence of Set-Cookie.
 #
@@ -12,6 +14,7 @@
 # and reloading on a deep route (a 404 there means Caddy's try_files fallback is not in effect).
 set -euo pipefail
 : "${DOMAIN:?set DOMAIN, e.g. nix.example.com}"
+ORIGIN="${PUBLIC_ORIGIN:-https://$DOMAIN}"
 
 echo "== Pods =="
 kubectl -n nix get pods
@@ -39,15 +42,15 @@ kubectl -n nix run verify-curl-versitygw --rm -i --image=curlimages/curl --resta
   curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://nix-versitygw:7070/health
 object_bucket="$(kubectl -n nix get secret nix-object-store -o jsonpath='{.data.bucket}' | base64 -d)"
 # An unsigned request reaches versitygw through Caddy and is refused (403), not the app shell (200).
-bucket_status="$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN/$object_bucket/verify-unsigned")"
+bucket_status="$(curl -s -o /dev/null -w '%{http_code}' "$ORIGIN/$object_bucket/verify-unsigned")"
 echo "$bucket_status unsigned object request (want 403)"
 if [ "$bucket_status" != 403 ]; then
-  echo "The capability route https://$DOMAIN/$object_bucket/ does not reach the object store." >&2
+  echo "The capability route $ORIGIN/$object_bucket/ does not reach the object store." >&2
   exit 1
 fi
 
 # The install's own answer decides which sign-in to check: Core itself, or the identity provider.
-if curl -fsS "https://$DOMAIN/auth/session" | grep -q '"mode":"local"'; then
+if curl -fsS "$ORIGIN/auth/session" | grep -q '"mode":"local"'; then
   echo "== Sign-in (Nix Core, local mode) =="
 else
   echo "== Sign-in (an identity provider you run; not checked here) =="
@@ -58,24 +61,24 @@ echo "== Sites serve (health answers only a loopback Host) =="
 kubectl -n nix run verify-curl-sites-serve --rm -i --image=curlimages/curl --restart=Never -- \
   curl -fsS -H 'Host: localhost' http://nix-sites-serve:8400/healthz
 
-echo "== Single origin (https://$DOMAIN) =="
-curl -fsS "https://$DOMAIN/" -o /dev/null -w '%{http_code} app\n'
-curl -fsS "https://$DOMAIN/api/v1/health/status" -w ' core\n'
-curl -fsS "https://$DOMAIN/auth/session" -w ' browser auth\n'
-curl -fsS "https://$DOMAIN/collab/healthz" -w ' collab\n'
+echo "== Single origin ($ORIGIN) =="
+curl -fsS "$ORIGIN/" -o /dev/null -w '%{http_code} app\n'
+curl -fsS "$ORIGIN/api/v1/health/status" -w ' core\n'
+curl -fsS "$ORIGIN/auth/session" -w ' browser auth\n'
+curl -fsS "$ORIGIN/collab/healthz" -w ' collab\n'
 
 echo "== /internal must be unreachable (expect 404) =="
-curl -s -o /dev/null -w '%{http_code} internal (want 404)\n' "https://$DOMAIN/internal/authorize"
+curl -s -o /dev/null -w '%{http_code} internal (want 404)\n' "$ORIGIN/internal/authorize"
 
 echo "== Security headers keep provider communication server-side =="
-curl -sI "https://$DOMAIN/" | grep -i content-security-policy
-if ! curl -sI "https://$DOMAIN/" | grep -qi "^content-security-policy:.*frame-ancestors 'none'" || ! curl -sI "https://$DOMAIN/" | grep -qi '^x-frame-options: DENY'; then
+curl -sI "$ORIGIN/" | grep -i content-security-policy
+if ! curl -sI "$ORIGIN/" | grep -qi "^content-security-policy:.*frame-ancestors 'none'" || ! curl -sI "$ORIGIN/" | grep -qi '^x-frame-options: DENY'; then
   echo "The app must send frame-ancestors 'none' and X-Frame-Options DENY." >&2
   exit 1
 fi
 
 echo "== Sites: the apex stays the app, a site host is anonymous =="
-apex_headers="$(curl -sSI "https://$DOMAIN/")"
+apex_headers="$(curl -sSI "$ORIGIN/")"
 if printf '%s\n' "$apex_headers" | grep -qi "^content-security-policy: default-src 'none'"; then
   echo "The apex is answered by the sites server instead of the app." >&2
   exit 1

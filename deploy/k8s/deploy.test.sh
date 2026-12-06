@@ -769,7 +769,7 @@ assert_before "delete:-n nix delete job/nix-import-zitadel --ignore-not-found" "
 grep -A1 -F 'name: Nix__Auth__Passkeys__RpId' "$RENDERED_API" | grep -Fq 'value: "auth.nix.example.test"'
 assert_before "rollout:-n nix rollout status deployment/nix-node --timeout=180s" "kubectl:-n nix scale deployment/nix-zitadel --replicas=0"
 grep -Fq 'path: /.well-known/webauthn' "$RENDERED_INGRESS"
-grep -Fq 'pathType: Exact' "$RENDERED_INGRESS"
+grep -Fq 'pathType: ImplementationSpecific' "$RENDERED_INGRESS"
 grep -Fq 'service: { name: nix-api, port: { number: 8080 } }' "$RENDERED_INGRESS"
 if grep -Fq 'nix-zitadel' "$RENDERED_INGRESS"; then
   echo 'The local-mode Ingress still points at the Zitadel Service.' >&2
