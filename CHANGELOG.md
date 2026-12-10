@@ -8,6 +8,7 @@ follows semantic versioning (`0.x` pre-1.0).
 ### Added
 
 - The demo has a group chat: a "Hosting decision" thread addressed to three pets (Pip, Fox and Octo) who answer each other. A message you send there gets a scripted reply from each of them.
+- A first visit to the demo opens on "Make Nix yours", where you pick a layout, a theme and what the sidebar shows. The browser remembers it was shown, so later visits open on the board.
 
 ### Changed
 
