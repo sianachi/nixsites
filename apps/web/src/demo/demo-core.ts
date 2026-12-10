@@ -2,6 +2,7 @@ import { computeView, type ViewSource } from '@nix/view-compute';
 import type { Comment, CommentThread } from '@nix/api-client';
 
 import { createDemoAi } from './demo-ai';
+import { createDemoMessages, seedThread } from './demo-messages';
 import { seededUpdate } from './demo-collab';
 import { createDemoHabits, type DemoHabit } from './demo-habits';
 
@@ -25,6 +26,7 @@ interface DemoItem {
   seq: number;
   properties: Json;
   updatedAt: string;
+  createdAt?: string;
 }
 
 /** A date `offset` days from today, as the YYYY-MM-DD a date property stores. */
@@ -171,6 +173,7 @@ function sampleItems(): DemoItem[] {
     item(null, 'Plan launch week with Pip', 4, {}, CHAT),
     item(null, 'Habits', 5, {}, HABITS),
     { ...item(null, 'Launch budget', 6, {}, BUDGET), type: 'artifact' },
+    ...seedThread({ id: DEMO_PRINCIPAL, name: DEMO_PROFILE.name }, nextId, 7),
     ...HABIT_LIST.map((habit, index) =>
       item(HABITS, HABIT_TITLES[index] ?? 'Habit', index + 1, {}, habit.id),
     ),
@@ -447,7 +450,7 @@ export function createDemoFetch(): typeof fetch {
     lifecycleState: trashed.has(entry.id) ? 'deleted' : 'active',
     properties: entry.properties,
     settings: settingsOf(entry.id),
-    createdAt: CREATED,
+    createdAt: entry.createdAt ?? CREATED,
     updatedAt: entry.updatedAt,
   });
   const siblingsOf = (parentId: string | null): DemoItem[] =>
@@ -756,6 +759,25 @@ export function createDemoFetch(): typeof fetch {
       },
       json,
     }),
+    ...createDemoMessages({
+      principal: { id: DEMO_PRINCIPAL, name: DEMO_PROFILE.name },
+      json,
+      add: (parentId, properties) => {
+        if (items.get(parentId)?.type !== 'message') return null;
+        const entry: DemoItem = {
+          id: nextId(),
+          parentId,
+          type: 'message',
+          title: 'Message',
+          seq: Math.max(0, ...siblingsOf(parentId).map((sibling) => sibling.seq)) + 1,
+          properties,
+          updatedAt: now(),
+          createdAt: now(),
+        };
+        items.set(entry.id, entry);
+        return toItem(entry);
+      },
+    }),
     ...createDemoHabits({ habits: HABIT_LIST, json }),
     [
       'GET',
@@ -929,7 +951,13 @@ export function createDemoFetch(): typeof fetch {
             [CHAT, BETA_OUTREACH],
             [CHAT, LANDING_PAGE],
             [BUDGET, LAUNCH_VIDEO],
-          ].map(([sourceId, targetId]) => ({ sourceId, targetId, occurrences: 1 })),
+          ].map(([sourceId, targetId]) => ({
+            sourceId,
+            targetId,
+            occurrences: 1,
+            kind: 'link',
+            referenceId: null,
+          })),
           nodeLimit: 1000,
           linkLimit: 1000,
           nodesTruncated: false,

@@ -27,6 +27,8 @@ type Route = [
 
 export const DEMO_PET_ID = '0199a000-0000-7000-8000-0000000000c1';
 export const DEMO_PET_NAME = 'Pip';
+export const DEMO_FOX = { id: '0199a000-0000-7000-8000-0000000000c3', name: 'Fox' };
+export const DEMO_OCTO = { id: '0199a000-0000-7000-8000-0000000000c4', name: 'Octo' };
 export const SCRIPTED_REPLY =
   'This is the demo, so my replies are scripted. On your own Nix, add a Claude or OpenRouter key and I can search, plan and change your workspace — always asking before I write.';
 
@@ -48,6 +50,16 @@ export const demoPetSettings = (): Json => ({
       provider: 'anthropic',
       model: '',
     },
+    ...[
+      { ...DEMO_FOX, appearance: 'fox' },
+      { ...DEMO_OCTO, appearance: 'octopus' },
+    ].map((pet) => ({
+      ...pet,
+      instructions: '',
+      applyWithoutAsking: false,
+      provider: 'anthropic',
+      model: '',
+    })),
   ],
   inlineWriting: false,
   memories: [{ id: MEMORY_ID, text: MEMORY_TEXT, createdAt: SEEDED_AT }],
@@ -260,6 +272,13 @@ export function createDemoAi(env: DemoAiEnv): Route[] {
       'GET',
       /^\/api\/v1\/me\/pets\/providers$/,
       () => env.json({ keys: [{ provider: 'anthropic', keyHint: 'demo', savedAt: SEEDED_AT }] }),
+    ],
+    // Jobs and plans need a server: "not found" hides their part of the panel, where the default
+    // "not in the demo" answer would show a failed refresh.
+    [
+      'GET',
+      /^\/api\/v1\/(items|workspaces)\/[^/]+\/pet-(runs|plans)$/,
+      () => env.json({ detail: 'Jobs need a Nix server.' }, 404),
     ],
     ['POST', /^\/api\/v1\/me\/pets\/runtime(\/note)?$/, runtime],
     ['GET', /^\/api\/v1\/me\/pets\/runtime(\/note)?\/watch$/, watch],

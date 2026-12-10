@@ -66,6 +66,7 @@ describe('the demo', () => {
       'Plan launch week with Pip',
       'Habits',
       'Launch budget',
+      'Hosting decision',
     ]);
 
     const created = await nix.execute(
