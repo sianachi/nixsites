@@ -88,7 +88,11 @@ async function capture(scheme, deviceName) {
     if (phone) {
       await page.getByRole('button', { name: 'Explorer' }).first().click();
       await page.getByText(title, { exact: true }).first().click();
-    } else await page.getByText(title, { exact: true }).first().click();
+      return;
+    }
+    // In the Explorer's list: the sidebar's page links carry some of the same names (Habits).
+    const explorer = page.getByRole('list', { name: 'Items' });
+    await explorer.getByText(title, { exact: true }).first().click();
   };
   const openPage = async (name) => {
     if (phone) await page.getByRole('button', { name: 'Menu' }).click();

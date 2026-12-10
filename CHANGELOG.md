@@ -3,6 +3,21 @@
 All notable changes to Nix are recorded here. The format follows Keep a Changelog and the project
 follows semantic versioning (`0.x` pre-1.0).
 
+## Unreleased
+
+### Added
+
+- The demo has a group chat: a "Hosting decision" thread addressed to three pets (Pip, Fox and Octo) who answer each other. A message you send there gets a scripted reply from each of them.
+
+### Changed
+
+- The homepage shows five recordings (writing, pet chat, an artifact, the graph and a chart) in place of Brief, Board and Calendar, and they loop faster. Every recording and every view still has a dark version that follows the theme, and the theme switch shows a sun and a moon side by side.
+
+### Fixed
+
+- The demo's Graph page showed "The graph could not be loaded".
+- The demo's pet panel showed "Could not refresh" under the conversation.
+
 ## 0.8.1 - 2026-12-06
 
 ### Fixed
