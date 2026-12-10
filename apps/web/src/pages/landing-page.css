@@ -263,10 +263,10 @@
   margin: 0;
   min-width: 0;
   position: relative;
-  border: 1px solid #c2d3df;
+  border: 1px solid var(--rule);
   border-radius: 8px;
-  background: #fff;
-  color: #263440;
+  background: var(--paper);
+  color: var(--ink);
   overflow: hidden;
   box-shadow: 0 14px 32px #0c1d3040;
 }
@@ -277,9 +277,9 @@
   gap: 7px;
   min-height: 30px;
   padding: 4px 12px;
-  background: #f1f5f8;
-  border-bottom: 1px solid #d8e2ea;
-  color: #445664;
+  background: var(--soft);
+  border-bottom: 1px solid var(--rule);
+  color: var(--quiet);
 }
 .nx-home .capture-head img {
   width: 16px;
@@ -661,11 +661,59 @@
   cursor: pointer;
 }
 .nx-home .theme-switch {
-  padding: 9px 11px;
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  justify-items: center;
+  width: 76px;
+  height: 42px;
+  padding: 4px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--quiet);
+}
+.nx-home .theme-switch:hover {
+  border-color: var(--blue);
 }
 .nx-home .theme-switch svg {
+  position: relative;
   width: 16px;
   height: 16px;
+  transition:
+    color 0.25s,
+    transform 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+/* The marker sits under the sun in the light theme and slides under the moon in the dark one. */
+.nx-home .theme-switch .thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow:
+    0 1px 3px #0003,
+    0 0 0 1px var(--rule);
+  transition: transform 0.3s cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+.nx-home .theme-switch[data-ground='dark'] .thumb {
+  transform: translateX(34px);
+}
+.nx-home .theme-switch[data-ground='light'] svg:first-of-type {
+  color: #c77d0a;
+  transform: rotate(45deg);
+}
+.nx-home .theme-switch[data-ground='dark'] svg:last-of-type {
+  color: var(--blue);
+  transform: rotate(-20deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-home .theme-switch :is(svg, .thumb) {
+    transition: none;
+  }
 }
 .nx-home .signin:disabled {
   opacity: 0.6;

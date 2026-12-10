@@ -1,9 +1,11 @@
 import {
-  CalendarDays,
-  Columns3,
+  Blocks,
+  ChartColumn,
   FileText,
+  MessageCircle,
   Monitor,
   Moon,
+  Network,
   Smartphone,
   Sun,
   type LucideIcon,
@@ -11,7 +13,7 @@ import {
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { selectIsBusy, useSessionStore } from '@nix/web-foundation/lib/session-store';
-import { useTheme } from '@nix/web-foundation/theme/use-theme';
+import { useTheme, type Theme } from '@nix/web-foundation/theme/use-theme';
 
 import './landing-page.css';
 
@@ -33,7 +35,10 @@ const Out = (): ReactNode => (
   </span>
 );
 
-/** The three recorded views of one project; each is a short looping GIF with a still beside it. */
+/**
+ * The recordings of one workspace; each is a short looping GIF with a still beside it, in the light
+ * and the dark theme. Retaken from the demo by `pnpm --filter @nix/web capture:landing-gifs`.
+ */
 const STAGE: readonly {
   readonly id: string;
   readonly label: string;
@@ -45,29 +50,47 @@ const STAGE: readonly {
 }[] = [
   {
     id: 'note',
-    label: 'Brief',
+    label: 'Write',
     icon: FileText,
     caption: 'Add a launch-day goal to the brief.',
     alt: 'A new goal is typed into the launch brief: Send the launch email on Friday.',
   },
   {
-    id: 'board',
-    label: 'Board',
-    icon: Columns3,
-    caption: 'Find the press kit among the launch tasks.',
-    alt: 'Filtering the launch board by title narrows the tasks to Press kit. Clearing the filter restores the full board.',
+    id: 'pet',
+    label: 'Pet chat',
+    icon: MessageCircle,
+    caption:
+      'Ask your pet: it answers from your notes, draws a table and asks before it changes anything.',
+    alt: 'The pet Pip answers what could slip before launch with links to three notes, lays out launch week as a table, then sets a task to In progress after approval.',
   },
   {
-    id: 'calendar',
-    label: 'Calendar',
-    icon: CalendarDays,
-    caption: 'See the same tasks on their due dates.',
-    alt: 'Landing page design is dragged to Thursday in the month calendar.',
-    phoneAlt: 'The mobile calendar switches from the month grid to the week’s agenda.',
+    id: 'artifact',
+    label: 'Artifact',
+    icon: Blocks,
+    caption: 'Keep a working tool your pet made: change a figure and the rest follows.',
+    alt: 'In the launch budget artifact, the amounts for the launch video and events are changed; the planned spend, what is left and the chart update.',
+  },
+  {
+    id: 'graph',
+    label: 'Graph',
+    icon: Network,
+    caption: 'See how your notes link to each other.',
+    alt: 'The workspace graph zooms in; pointing at Launch brief, then Beta tester outreach, picks out each note and its links.',
+    phoneAlt: 'The workspace graph zooms in on the notes around the launch brief.',
+  },
+  {
+    id: 'chart',
+    label: 'Chart',
+    icon: ChartColumn,
+    caption: 'Count the launch tasks by status.',
+    alt: 'The chart of launch tasks by status switches from bars to columns to a pie; choosing In progress lists its four tasks.',
   },
 ];
 
-/** The other views, one still each: /landing/view-<id>.avif and view-<id>-phone.avif. */
+/**
+ * The other views, one still each: /landing/view-<id>.avif and view-<id>-phone.avif, with a
+ * -dark twin of both for the dark theme.
+ */
 const MORE: readonly (readonly [id: string, label: string])[] = [
   ['homebase', 'Homebase'],
   ['search', 'Search'],
@@ -103,9 +126,9 @@ function usePrefersReducedMotion(): boolean {
   );
 }
 
-/** One project in three views, recorded on a desktop and a phone. A phone shows the phone one alone. */
-function Workstage(): ReactNode {
-  const [view, setView] = useState('board');
+/** One workspace in five recordings, each on a desktop and a phone. A phone shows the phone one alone. */
+function Workstage({ dark }: { readonly dark: boolean }): ReactNode {
+  const [view, setView] = useState('pet');
   // null until the person chooses: the recordings play unless the device asks for less motion.
   const [chosen, setChosen] = useState<boolean | null>(null);
   const reduced = usePrefersReducedMotion();
@@ -113,7 +136,7 @@ function Workstage(): ReactNode {
   const current = STAGE.find((entry) => entry.id === view) ?? STAGE[0];
   if (current === undefined) return null;
   const source = (suffix: string): string =>
-    `/landing/${current.id}${suffix}${playing ? '.gif' : '-still.webp'}`;
+    `/landing/${current.id}${suffix}${dark ? '-dark' : ''}${playing ? '.gif' : '-still.webp'}`;
 
   return (
     <section className="workstage" id="workspace" aria-labelledby="work-heading">
@@ -123,7 +146,7 @@ function Workstage(): ReactNode {
           <p aria-live="polite">{current.caption}</p>
         </div>
         <div className="stage-controls">
-          <div className="switches" role="group" aria-label="Project view">
+          <div className="switches" role="group" aria-label="Recording">
             {STAGE.map((entry) => (
               <button
                 key={entry.id}
@@ -194,9 +217,10 @@ function Workstage(): ReactNode {
   );
 }
 
-function MoreViews(): ReactNode {
+function MoreViews({ dark }: { readonly dark: boolean }): ReactNode {
   const [id, setId] = useState('homebase');
   const label = MORE.find(([entry]) => entry === id)?.[1] ?? '';
+  const twin = dark ? '-dark' : '';
   return (
     <details className="more">
       <summary>Explore more workspace views</summary>
@@ -221,7 +245,7 @@ function MoreViews(): ReactNode {
             <figcaption className="device-label">Desktop</figcaption>
             <img
               className="more-shot"
-              src={`/landing/view-${id}.avif`}
+              src={`/landing/view-${id}${twin}.avif`}
               width={720}
               height={450}
               loading="lazy"
@@ -232,7 +256,7 @@ function MoreViews(): ReactNode {
             <figcaption className="device-label">Mobile</figcaption>
             <img
               className="more-shot"
-              src={`/landing/view-${id}-phone.avif`}
+              src={`/landing/view-${id}-phone${twin}.avif`}
               width={340}
               height={736}
               loading="lazy"
@@ -245,20 +269,26 @@ function MoreViews(): ReactNode {
   );
 }
 
-/** Starts in the device's appearance; a press chooses the other one and the choice is kept. */
-function ThemeSwitch(): ReactNode {
-  const { ground, palette, setTheme } = useTheme();
+/**
+ * Starts in the device's appearance; a press chooses the other one and the choice is kept. Sun and
+ * moon sit side by side and the marker slides to the one in use.
+ */
+function ThemeSwitch({ ground, palette, setTheme }: Theme): ReactNode {
   const next = ground === 'dark' ? 'light' : 'dark';
   return (
     <button
       type="button"
-      className="action theme-switch"
+      className="theme-switch"
+      data-ground={ground}
       aria-label={`Switch to ${next} theme`}
+      title={`Switch to ${next} theme`}
       onClick={() => {
         setTheme(next, palette);
       }}
     >
-      {ground === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+      <span className="thumb" aria-hidden="true" />
+      <Sun aria-hidden="true" />
+      <Moon aria-hidden="true" />
     </button>
   );
 }
@@ -269,6 +299,9 @@ function ThemeSwitch(): ReactNode {
  */
 export function LandingPage({ onSignIn, demo }: LandingPageProps): ReactNode {
   const isBusy = useSessionStore(selectIsBusy);
+  // One reading of the theme for the whole page: the switch and the recordings must agree.
+  const theme = useTheme();
+  const dark = theme.ground === 'dark';
 
   return (
     <div className="nx-home">
@@ -286,7 +319,7 @@ export function LandingPage({ onSignIn, demo }: LandingPageProps): ReactNode {
               Docs
               <Out />
             </a>
-            <ThemeSwitch />
+            <ThemeSwitch {...theme} />
             <button type="button" className="action signin" onClick={onSignIn} disabled={isBusy}>
               {isBusy ? 'Redirecting…' : 'Sign in'}
             </button>
@@ -319,8 +352,8 @@ export function LandingPage({ onSignIn, demo }: LandingPageProps): ReactNode {
               ) : null}
             </div>
           </section>
-          <Workstage />
-          <MoreViews />
+          <Workstage dark={dark} />
+          <MoreViews dark={dark} />
           <section className="feature" id="portability" aria-labelledby="portability-heading">
             <h2 id="portability-heading" className="sh">
               Import and export your work.

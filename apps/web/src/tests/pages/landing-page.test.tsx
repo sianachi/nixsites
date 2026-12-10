@@ -59,32 +59,45 @@ describe('the landing page', () => {
     expect(screen.getByRole('link', { name: 'Install Nix' })).toBeInTheDocument();
   });
 
-  it('opens on the board, playing, and switches view on both devices', async () => {
+  it('opens on the pet chat, playing, and switches view on both devices', async () => {
     stubAppearance({});
     render(<LandingPage onSignIn={() => undefined} demo />);
 
-    expect(screen.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-pressed', 'true');
-    expect(sources()).toEqual(['/landing/board.gif', '/landing/board-phone.gif']);
+    expect(screen.getByRole('button', { name: 'Pet chat' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(sources()).toEqual(['/landing/pet.gif', '/landing/pet-phone.gif']);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Calendar' }));
-    expect(sources()).toEqual(['/landing/calendar.gif', '/landing/calendar-phone.gif']);
-    expect(screen.getByText('See the same tasks on their due dates.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Chart' }));
+    expect(sources()).toEqual(['/landing/chart.gif', '/landing/chart-phone.gif']);
+    expect(screen.getByText('Count the launch tasks by status.')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Stop GIFs' }));
-    expect(sources()).toEqual([
-      '/landing/calendar-still.webp',
-      '/landing/calendar-phone-still.webp',
-    ]);
+    expect(sources()).toEqual(['/landing/chart-still.webp', '/landing/chart-phone-still.webp']);
     expect(screen.getByRole('button', { name: 'Play GIFs' })).toBeInTheDocument();
+  });
+
+  it('shows the dark recordings and stills in the dark theme', async () => {
+    stubAppearance({});
+    render(<LandingPage onSignIn={() => undefined} demo />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
+    expect(sources()).toEqual(['/landing/pet-dark.gif', '/landing/pet-phone-dark.gif']);
+    expect(document.querySelector('img.more-shot')).toHaveAttribute(
+      'src',
+      '/landing/view-homebase-dark.avif',
+    );
+    expect(screen.queryByRole('button', { name: 'Group chat' })).toBeNull();
   });
 
   it('shows stills to a device that asks for less motion, until Play', async () => {
     stubAppearance({ lessMotion: true });
     render(<LandingPage onSignIn={() => undefined} demo />);
 
-    expect(sources()).toEqual(['/landing/board-still.webp', '/landing/board-phone-still.webp']);
+    expect(sources()).toEqual(['/landing/pet-still.webp', '/landing/pet-phone-still.webp']);
     await userEvent.click(screen.getByRole('button', { name: 'Play GIFs' }));
-    expect(sources()).toEqual(['/landing/board.gif', '/landing/board-phone.gif']);
+    expect(sources()).toEqual(['/landing/pet.gif', '/landing/pet-phone.gif']);
   });
 
   it('never downloads the desktop captures a phone hides', () => {
@@ -98,6 +111,7 @@ describe('the landing page', () => {
   });
 
   it('shows another view on both devices from the list', async () => {
+    stubAppearance({});
     render(<LandingPage onSignIn={() => undefined} demo />);
 
     await userEvent.selectOptions(
