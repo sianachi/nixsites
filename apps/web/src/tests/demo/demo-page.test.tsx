@@ -129,8 +129,19 @@ describe('the demo', () => {
 
     expect(await screen.findByText('Press kit', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getAllByText('Product launch').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Make Nix yours')).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('greets a first visit with the preferences prompt, and only the first', async () => {
+    await prepareDemo();
+    const first = render(<DemoPage />);
+    expect(await screen.findByText('Make Nix yours', {}, { timeout: 5000 })).toBeInTheDocument();
+    first.unmount();
+
+    await prepareDemo();
+    render(<DemoPage />);
+    expect(await screen.findByText('Press kit', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByText('Make Nix yours')).not.toBeInTheDocument();
   });
 
   it('shows a connected pet and a conversation that already happened', async () => {

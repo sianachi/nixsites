@@ -378,7 +378,9 @@ type MirrorItem = NonNullable<Awaited<ReturnType<ViewSource['item']>>>;
  */
 export function createDemoFetch(): typeof fetch {
   const items = new Map(sampleItems().map((entry) => [entry.id, entry]));
-  let uiSettings: Json = { 'editor.viewSuggestions': 'off', 'shell.preferencesSeen': true };
+  // No 'shell.preferencesSeen': a first visit opens on "Make Nix yours" (layout and theme), and the
+  // browser remembers it was shown, so later visits go straight to the board.
+  let uiSettings: Json = { 'editor.viewSuggestions': 'off' };
   let uiSettingsRevision = 0;
   const demoComment = (authorName: string, body: string): Comment => ({
     id: nextId(),
