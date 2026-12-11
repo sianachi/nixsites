@@ -2,7 +2,7 @@
 # Sites image: the build worker (default command) and the anonymous serving process
 # (override the command with src/serve/index.ts). Both run from source under Node's
 # type stripping; the workspace packages they import are built by the root "prepare".
-FROM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS deps
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS deps
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable
 WORKDIR /repo
@@ -16,7 +16,7 @@ RUN pnpm install --frozen-lockfile
 RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
  && pnpm install --prod --frozen-lockfile --ignore-scripts --offline --filter "@nix/sites..."
 
-FROM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS sites
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS sites
 ENV NODE_ENV=production
 WORKDIR /repo/apps/sites
 COPY --from=deps /repo /repo

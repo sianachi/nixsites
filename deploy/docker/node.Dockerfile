@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Node host image: collaboration, the pet companion and the sites worker run in one process
 # (apps/node-host, roles chosen by NIX_NODE_ROLES). The image keeps the name "collab".
-FROM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS deps
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS deps
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable
 WORKDIR /repo
@@ -25,7 +25,7 @@ RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
       --filter "@nix/node-host..." --filter "@nix/collab..." \
       --filter "@nix/companion-service..." --filter "@nix/sites..."
 
-FROM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS collab
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS collab
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH NODE_ENV=production
 RUN corepack enable
 WORKDIR /repo

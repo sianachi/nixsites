@@ -10,7 +10,7 @@
 #
 # nixctl reads $XDG_CONFIG_HOME/nixctl/config.json, so the host profile file is mounted
 # read-only at /config/nixctl/config.json.
-FROM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS deps
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS deps
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable
 WORKDIR /repo
@@ -28,7 +28,7 @@ RUN pnpm install --frozen-lockfile
 RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
  && pnpm install --prod --frozen-lockfile --ignore-scripts --offline --filter "@nix/cli..."
 
-FROM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS release-tools
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS release-tools
 # smoke.mjs runs verify-artifact.py (python3), which uses pdftotext for the PDF content check.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends poppler-utils python3 ca-certificates \
