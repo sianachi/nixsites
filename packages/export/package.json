@@ -25,8 +25,8 @@
   "dependencies": {
     "@nix/editor-schema": "workspace:*",
     "@nix/sheet": "workspace:*",
-    "@noble/hashes": "2.4.0",
-    "fflate": "^0.8.2"
+    "@noble/hashes": "2.5.0",
+    "fflate": "^0.8.4"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
