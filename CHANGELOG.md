@@ -19,6 +19,10 @@ follows semantic versioning (`0.x` pre-1.0).
 - The demo's Graph page showed "The graph could not be loaded".
 - The demo's pet panel showed "Could not refresh" under the conversation.
 
+### Removed
+
+- **Breaking:** `nixctl stress` and `nixctl pet eval` are no longer part of `nixctl`. They are tools for working on Nix itself and now run from a checkout, with the same options: `node --experimental-strip-types apps/cli/src/dev.ts stress ...` or `... pet eval ...`.
+
 ## 0.8.1 - 2026-12-06
 
 ### Fixed

@@ -124,8 +124,8 @@ The full list of what Nix does today, moved out of the README. Behaviour is defi
 - `nixctl`, a scriptable CLI with JSON output: health, auth, workspaces, items, notes, canvases,
   properties, schema, views, query, search, structure and blueprints, templates, history,
   recurrence, calendar and calendar sync, My Day, habits, notifications, reminders, automations,
-  files, export, import, document import, operations, chat notes, the companion, sites, tokens, MCP
-  and stress runs. `nixctl --help` lists the commands.
+  files, export, import, document import, operations, chat notes, the companion, sites, tokens and
+  MCP. `nixctl --help` lists the commands.
 - An MCP server started through `nixctl mcp`, on stdio for one profile or over Streamable HTTP with
   `--listen`, where every request carries its own personal access token. It acts as that principal,
   limited to their reach. It lists a small set of core tools and reaches the rest through

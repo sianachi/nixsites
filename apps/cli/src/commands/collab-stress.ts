@@ -1,5 +1,5 @@
 /**
- * `nixctl stress run --scenario collab-edit`: n real Yjs clients on the collaboration socket, each
+ * `stress run --scenario collab-edit` (dev.ts): n real Yjs clients on the collaboration socket, each
  * appending unique markers to one note body, timed to the server's persisted barrier.
  *
  * The check is end to end: after every client is done, the body is read back through the normal

@@ -37,4 +37,4 @@ else
 fi
 
 cd "$repo_root"
-node --experimental-strip-types apps/cli/src/index.ts "${args[@]}"
+node --experimental-strip-types apps/cli/src/dev.ts "${args[@]}"
