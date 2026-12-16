@@ -65,7 +65,7 @@
         UI reports an address the server just accepted as wrong. It also allows blob: because the
         file viewer turns an authorized image download into a revocable blob URL. img-src cannot
         execute anything, which is what makes the loosest directive here the cheapest one.
-      - connect-src allows blob: so WebKit can fetch file bytes from the native offline copy.
+      - connect-src allows blob: for object URLs the app makes itself.
       - media-src is its own directive: audio and video do not inherit from img-src, and without it
         they fall back to default-src 'self', which blocks the signed object-store URL an audio
         player sets as its src. It admits the app, blob: (the video viewer plays an object URL made
