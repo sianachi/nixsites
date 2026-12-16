@@ -287,7 +287,7 @@ internal sealed class PetRoutinePolicy(
 [SuppressMessage("Performance", "CA1812", Justification = "Created by ASP.NET Core dependency injection.")]
 internal sealed class PetTaskRenameCapability(
     IItemTree items, IPermissionResolver permissions, IItemLocks locks, IStructuralLock topology,
-    INativeReplayStore revisions, IWorkspaceSync sync, NixDispatcher dispatcher) : IPetRunCapability
+    IOperationReceiptStore revisions, NixDispatcher dispatcher) : IPetRunCapability
 {
     internal const string Id = "task.rename";
 
@@ -363,7 +363,6 @@ internal sealed class PetTaskRenameCapability(
             return Result.Failure<string>(renamed.Error);
         }
 
-        await sync.PublishPendingAsync(cancellationToken).ConfigureAwait(false);
         var written = await revisions.LockItemRevisionAsync(run.WorkspaceId, anchor, cancellationToken).ConfigureAwait(false);
         if (written is not { } newRevision || newRevision <= revision || ItemProperties.ReadTitle(renamed.Value.Properties) != title)
         {

@@ -84,8 +84,7 @@ public sealed class BrowserAuthCoordinator(
     /// <summary>Creates a protected PKCE transaction and the provider redirect.</summary>
     public async ValueTask<BrowserLoginStart> BeginAsync(
         string? requestedReturnTo,
-        CancellationToken cancellationToken,
-        string? nativeChallenge = null)
+        CancellationToken cancellationToken)
     {
         AssertConfigured();
         var metadata = await _metadata.GetAsync(cancellationToken).ConfigureAwait(false);
@@ -95,20 +94,13 @@ public sealed class BrowserAuthCoordinator(
         var challenge = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
         var returnTo = SafeReturnTo(requestedReturnTo);
         var issued = _clock.GetUtcNow();
-        var parts = new List<string>
-        {
+        var payload = string.Join(
+            '\n',
             state,
             nonce,
             verifier,
             issued.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
-            Convert.ToBase64String(Encoding.UTF8.GetBytes(returnTo)),
-        };
-        if (nativeChallenge is not null)
-        {
-            parts.Add(nativeChallenge);
-        }
-
-        var payload = string.Join('\n', parts);
+            Convert.ToBase64String(Encoding.UTF8.GetBytes(returnTo)));
 
         var fields = new List<KeyValuePair<string, string?>>
         {
@@ -121,12 +113,6 @@ public sealed class BrowserAuthCoordinator(
             new("code_challenge", challenge),
             new("code_challenge_method", "S256"),
         };
-        if (nativeChallenge is not null)
-        {
-            // RFC 8252 section 8.6: never ride the shared browser's IdP session from a native-app flow.
-            fields.Add(new("prompt", "login"));
-        }
-
         var query = QueryString.Create(fields);
 
         return new BrowserLoginStart(
@@ -220,8 +206,7 @@ public sealed class BrowserAuthCoordinator(
                 secret.Token,
                 session.ExpiresAt,
                 login.ReturnTo,
-                completed.Value.Principal,
-                login.NativeChallenge);
+                completed.Value.Principal);
         }
     }
 
@@ -231,12 +216,10 @@ public sealed class BrowserAuthCoordinator(
     /// </summary>
     /// <param name="principal">The authenticated person; must be active.</param>
     /// <param name="requestedReturnTo">The path to land on, sanitized here.</param>
-    /// <param name="nativeChallenge">The native handoff challenge when the phone or desktop app started the sign-in.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     public async ValueTask<BrowserLoginCompletion> SignInLocalAsync(
         AuthenticatedPrincipal principal,
         string? requestedReturnTo,
-        string? nativeChallenge,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(principal);
@@ -259,7 +242,7 @@ public sealed class BrowserAuthCoordinator(
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        return new BrowserLoginCompletion(secret.Token, session.ExpiresAt, SafeReturnTo(requestedReturnTo), principal, nativeChallenge);
+        return new BrowserLoginCompletion(secret.Token, session.ExpiresAt, SafeReturnTo(requestedReturnTo), principal);
     }
 
     /// <summary>Resolves the opaque cookie without exposing it beyond this boundary.</summary>
@@ -360,7 +343,7 @@ public sealed class BrowserAuthCoordinator(
         try
         {
             var parts = _stateProtector.Unprotect(protectedState).Split('\n');
-            if (parts.Length is not (5 or 6)
+            if (parts.Length != 5
                 || !FixedEquals(parts[0], returnedState)
                 || !long.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out var issuedSeconds))
             {
@@ -375,7 +358,7 @@ public sealed class BrowserAuthCoordinator(
             }
 
             var returnTo = Encoding.UTF8.GetString(Convert.FromBase64String(parts[4]));
-            return new BrowserLoginState(parts[1], parts[2], SafeReturnTo(returnTo), parts.Length == 6 ? parts[5] : null);
+            return new BrowserLoginState(parts[1], parts[2], SafeReturnTo(returnTo));
         }
         catch (Exception exception) when (exception is CryptographicException or FormatException)
         {
@@ -431,7 +414,7 @@ public sealed class BrowserAuthCoordinator(
 
     private sealed record OidcTokenPair(string AccessToken, string IdToken);
 
-    private sealed record BrowserLoginState(string Nonce, string Verifier, string ReturnTo, string? NativeChallenge);
+    private sealed record BrowserLoginState(string Nonce, string Verifier, string ReturnTo);
 }
 
 /// <summary>The provider redirect and protected login transaction.</summary>
@@ -442,8 +425,7 @@ public sealed record BrowserLoginCompletion(
     string CookieToken,
     DateTimeOffset ExpiresAt,
     string ReturnTo,
-    AuthenticatedPrincipal Principal,
-    string? NativeChallenge = null);
+    AuthenticatedPrincipal Principal);
 
 /// <summary>Closed, non-sensitive browser authentication failure categories.</summary>
 public enum BrowserAuthFailure
@@ -457,7 +439,7 @@ public enum BrowserAuthFailure
     JitDisabled,
     PrincipalInactive,
     ProvisioningFailed,
-    HandoffBusy,
+    SignInBusy,
 }
 
 /// <summary>A safe expected browser authentication refusal.</summary>

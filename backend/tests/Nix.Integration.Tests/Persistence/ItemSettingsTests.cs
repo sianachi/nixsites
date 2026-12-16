@@ -130,7 +130,7 @@ public sealed class ItemSettingsTests(NixPostgresFixture fixture) : IAsyncLifeti
         {
             var tree = work.Resolve<IItemTree>();
             Assert.False(await tree.AnyItemsWithheldFromPetsAsync(Workspace, Cancellation));
-            before = await work.Resolve<INativeReplayStore>().LockItemRevisionAsync(Workspace, item.Id, Cancellation);
+            before = await work.Resolve<IOperationReceiptStore>().LockItemRevisionAsync(Workspace, item.Id, Cancellation);
             Assert.NotNull(before);
             Assert.False(await tree.SetItemPetProtectionAsync(item.Id, otherWorkspace, true, Cancellation));
             Assert.True(await tree.SetItemPetProtectionAsync(item.Id, Workspace, true, Cancellation));
@@ -143,7 +143,7 @@ public sealed class ItemSettingsTests(NixPostgresFixture fixture) : IAsyncLifeti
             Assert.True(await tree.AnyItemsWithheldFromPetsAsync(Workspace, Cancellation));
             Assert.False(await tree.AnyItemsWithheldFromPetsAsync(otherWorkspace, Cancellation));
             Assert.False(ItemSettings.Read((await tree.FindAsync(child.Id, Cancellation))!.Settings).WithholdFromPets);
-            var after = await work.Resolve<INativeReplayStore>().LockItemRevisionAsync(Workspace, item.Id, Cancellation);
+            var after = await work.Resolve<IOperationReceiptStore>().LockItemRevisionAsync(Workspace, item.Id, Cancellation);
             Assert.Equal(before + 1, after);
         }
 
@@ -161,7 +161,7 @@ public sealed class ItemSettingsTests(NixPostgresFixture fixture) : IAsyncLifeti
         var cleared = await read.Resolve<IItemTree>().FindAsync(item.Id, Cancellation);
         Assert.Equal(new ItemSettings(Comments: true, FullWidth: true), ItemSettings.Read(cleared!.Settings));
         Assert.False(await read.Resolve<IItemTree>().AnyItemsWithheldFromPetsAsync(Workspace, Cancellation));
-        Assert.Equal(before + 3, await read.Resolve<INativeReplayStore>().LockItemRevisionAsync(Workspace, item.Id, Cancellation));
+        Assert.Equal(before + 3, await read.Resolve<IOperationReceiptStore>().LockItemRevisionAsync(Workspace, item.Id, Cancellation));
     }
 
     [Fact]

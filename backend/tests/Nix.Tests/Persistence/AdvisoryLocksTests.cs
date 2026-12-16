@@ -28,8 +28,8 @@ public sealed class AdvisoryLocksTests
         Assert.Equal("33333333-cccc-4ccc-8ccc-333333333333", AdvisoryLockKeys.DailyNote(Other));
         Assert.Equal("item-create:11111111-aaaa-4aaa-8aaa-111111111111:22222222-bbbb-4bbb-8bbb-222222222222:33333333-cccc-4ccc-8ccc-333333333333",
             AdvisoryLockKeys.ItemCreation(Tenant, Principal, Other));
-        Assert.Equal("native-replay:11111111-aaaa-4aaa-8aaa-111111111111:22222222-bbbb-4bbb-8bbb-222222222222:33333333-cccc-4ccc-8ccc-333333333333",
-            AdvisoryLockKeys.NativeReplay(Tenant, Principal, Other));
+        Assert.Equal("operation-receipt:11111111-aaaa-4aaa-8aaa-111111111111:22222222-bbbb-4bbb-8bbb-222222222222:33333333-cccc-4ccc-8ccc-333333333333",
+            AdvisoryLockKeys.OperationReceipt(Tenant, Principal, Other));
         Assert.Equal("site.tunnel_config", AdvisoryLockKeys.SiteTunnelConfig);
         Assert.Equal("site.create:11111111-aaaa-4aaa-8aaa-111111111111", AdvisoryLockKeys.SiteCreation(Tenant));
         Assert.Equal("nix.automation_rule.quota:11111111-aaaa-4aaa-8aaa-111111111111:22222222-bbbb-4bbb-8bbb-222222222222:33333333-cccc-4ccc-8ccc-333333333333",
@@ -104,7 +104,7 @@ public sealed class AdvisoryLocksTests
             "setup" => locks.LockSetupAsync(token),
             "daily" => locks.LockDailyNoteAsync(Other, token),
             "creation" => locks.LockItemCreationAsync(Tenant, Principal, Other, token),
-            "replay" => locks.LockNativeReplayAsync(Tenant, Principal, Other, token),
+            "replay" => locks.LockOperationReceiptAsync(Tenant, Principal, Other, token),
             "tunnel" => locks.LockSiteTunnelConfigAsync(token),
             "site" => locks.LockSiteCreationAsync(Tenant, token),
             "quota" => locks.LockAutomationQuotaAsync(Tenant, Principal, Other, token),

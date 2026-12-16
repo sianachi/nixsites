@@ -102,6 +102,10 @@ public sealed class OAuthClients(IDataProtectionProvider dataProtection)
     public static bool IsVerifier(string? value) =>
         value is { Length: >= 43 and <= 128 } && value.All(static c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~');
 
+    /// <summary>A PKCE S256 challenge: exactly 43 base64url characters, unpadded.</summary>
+    public static bool IsS256Challenge(string? value) =>
+        value is { Length: 43 } && value.All(static c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
     /// <summary>The punycode host (and a non-default port) a redirect URI sends the browser to, so a look-alike domain cannot read as another.</summary>
     public static string RedirectHost(string redirectUri)
     {

@@ -59,15 +59,13 @@ public sealed class LocalSecondStepGate(IEnumerable<ILocalSecondStepMethod> meth
 /// </summary>
 public sealed class LocalSignInCompleter(
     ILocalAccounts accounts,
-    BrowserAuthCoordinator coordinator,
-    NativeHandoffCoordinator handoffs)
+    BrowserAuthCoordinator coordinator)
 {
     /// <summary>Creates the session and returns <c>{status:"signed_in", redirectTo}</c>, or a refusal.</summary>
     /// <param name="httpContext">The request.</param>
     /// <param name="principalId">The person who has proved who they are.</param>
     /// <param name="returnTo">The path to land on; sanitized by the coordinator.</param>
-    /// <param name="native">The native handoff challenge when the phone or desktop app started the sign-in.</param>
-    internal async Task<IResult> CompleteAsync(HttpContext httpContext, PrincipalId principalId, string? returnTo, string? native)
+    internal async Task<IResult> CompleteAsync(HttpContext httpContext, PrincipalId principalId, string? returnTo)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
         var ct = httpContext.RequestAborted;
@@ -82,12 +80,8 @@ public sealed class LocalSignInCompleter(
             var completed = await coordinator.SignInLocalAsync(
                 new AuthenticatedPrincipal(account.PrincipalId, account.TenantId, account.Status, account.DisplayName),
                 returnTo,
-                native,
                 ct).ConfigureAwait(false);
-            var redirect = await BrowserAuthEndpoints.FinishSignInAsync(httpContext, coordinator, handoffs, completed).ConfigureAwait(false);
-            return redirect is null
-                ? BrowserAuthEndpoints.Problem(httpContext, BrowserAuthFailure.HandoffBusy)
-                : TypedResults.Ok(LocalSignedInResponse.At(redirect));
+            return TypedResults.Ok(LocalSignedInResponse.At(BrowserAuthEndpoints.FinishSignIn(httpContext, coordinator, completed)));
         }
         catch (BrowserAuthException exception)
         {

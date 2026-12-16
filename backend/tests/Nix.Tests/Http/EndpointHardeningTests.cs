@@ -143,19 +143,6 @@ public sealed class EndpointHardeningTests(ContractHostFactory factory)
         Assert.Empty(raisedReads);
     }
 
-    [Fact]
-    public void The_native_reconciliation_body_bound_accepts_five_hundred_identifiers()
-    {
-        var endpoint = Assert.Single(MutatingEndpoints(),
-            e => e.RoutePattern.RawText == "/api/v1/workspaces/{workspaceId:guid}/sync/reconcile");
-        var declared = endpoint.Metadata.GetMetadata<RequestBodyLimitMetadata>();
-        Assert.NotNull(declared);
-        var request = new { itemIds = Enumerable.Range(0, 500).Select(_ => Guid.NewGuid()).ToArray() };
-        Assert.True(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(request, WebJson).Length <= declared.MaxRequestBodyBytes);
-        var oversized = new { itemIds = Enumerable.Range(0, 1_000).Select(_ => Guid.NewGuid()).ToArray() };
-        Assert.True(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(oversized, WebJson).Length > declared.MaxRequestBodyBytes);
-    }
-
     /// <summary>
     /// The policy for each write or read sent as a POST. The two unauthenticated public
     /// surfaces carry their own windows. Other mutations share the writes policy.
@@ -192,7 +179,6 @@ public sealed class EndpointHardeningTests(ContractHostFactory factory)
         // dashboard's tiles or an assistant's lookups never spend a person's saves.
         "/api/v1/workspaces/{workspaceId:guid}/query"
             or "/api/v1/workspaces/{workspaceId:guid}/query/aggregate"
-            or "/api/v1/workspaces/{workspaceId:guid}/sync/reconcile"
             or "/api/v1/workspaces/{workspaceId:guid}/lookup"
             or "/api/v1/workspaces/{workspaceId:guid}/pets/web/read"
             or "/api/v1/workspaces/{workspaceId:guid}/pets/web/search" => RateLimitRefusal.QueriesPolicyName,

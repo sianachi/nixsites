@@ -61,7 +61,7 @@ public sealed class SchemaBaseConcurrencyTests(NixPostgresFixture fixture) : IAs
         var gate = new SchemaWriteGate();
         await using var application = NixPersistenceHost.Create(fixture.ApplicationConnectionString, gate);
         await using var replay = await application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
-        var store = replay.Resolve<INativeReplayStore>();
+        var store = replay.Resolve<IOperationReceiptStore>();
         await store.BeginMutationAsync(Cancellation);
         // The base is the schema the device saw; the new one makes "k" unique, which claims keys first.
         var save = replay.Resolve<NixDispatcher>().SendAsync<SetItemSchema, PropertySchema>(

@@ -12,7 +12,7 @@ using Nix.Http;
 namespace Nix.Features.LocalAuth;
 
 /// <summary>Starts a passkey sign-in.</summary>
-internal sealed record LocalPasskeySignInOptionsRequest(string? ReturnTo, string? Native);
+internal sealed record LocalPasskeySignInOptionsRequest(string? ReturnTo);
 
 /// <summary>A browser's answer to a challenge it was given.</summary>
 internal sealed record LocalPasskeyAssertionRequest(Guid ChallengeId, JsonElement Credential);
@@ -91,18 +91,13 @@ internal static class LocalPasskeyEndpoints
             return refusal;
         }
 
-        if (request?.Native is not null && !NativeHandoffCoordinator.IsChallenge(request.Native))
-        {
-            return BrowserAuthEndpoints.Problem(httpContext, BrowserAuthFailure.InvalidState);
-        }
-
         var options = ceremony.SignInOptions();
         var id = Guid.CreateVersion7();
         return await challenges.CreateAsync(
-                id, LocalChallengeKind.PasskeySignIn, null, options.ToJson(), Truncate(request?.ReturnTo), request?.Native,
+                id, LocalChallengeKind.PasskeySignIn, null, options.ToJson(), Truncate(request?.ReturnTo),
                 clock.GetUtcNow() + ILocalChallenges.Lifetime, httpContext.RequestAborted).ConfigureAwait(false)
             ? Json($$"""{"challengeId":"{{id}}","options":{{options.ToJson()}}}""")
-            : BrowserAuthEndpoints.Problem(httpContext, BrowserAuthFailure.HandoffBusy);
+            : BrowserAuthEndpoints.Problem(httpContext, BrowserAuthFailure.SignInBusy);
     }
 
     private static async Task<IResult> SignInVerify(
@@ -133,7 +128,7 @@ internal static class LocalPasskeyEndpoints
         }
 
         await credentials.TouchPasskeyAsync(owner.Id, signCount, ct).ConfigureAwait(false);
-        return await completer.CompleteAsync(httpContext, owner.PrincipalId, challenge.ReturnTo, challenge.Native).ConfigureAwait(false);
+        return await completer.CompleteAsync(httpContext, owner.PrincipalId, challenge.ReturnTo).ConfigureAwait(false);
     }
 
     // ---- security key as the second step ---------------------------------------------------------------------
@@ -209,7 +204,7 @@ internal static class LocalPasskeyEndpoints
         }
 
         await credentials.TouchPasskeyAsync(owner.Id, signCount, ct).ConfigureAwait(false);
-        return await completer.CompleteAsync(httpContext, principal, taken.ReturnTo, taken.Native).ConfigureAwait(false);
+        return await completer.CompleteAsync(httpContext, principal, taken.ReturnTo).ConfigureAwait(false);
     }
 
     // ---- first passkey from a setup or reset link ------------------------------------------------------------
@@ -242,10 +237,10 @@ internal static class LocalPasskeyEndpoints
         var id = LocalPasskeyCeremony.DeterministicId("link-passkey", token);
         _ = await challenges.TakeAsync(id, LocalChallengeKind.LinkPasskey, ct).ConfigureAwait(false);
         return await challenges.CreateAsync(
-                id, LocalChallengeKind.LinkPasskey, link.PrincipalId, options.ToJson(), null, null,
+                id, LocalChallengeKind.LinkPasskey, link.PrincipalId, options.ToJson(), null,
                 clock.GetUtcNow() + ILocalChallenges.Lifetime, ct).ConfigureAwait(false)
             ? Json(options.ToJson())
-            : BrowserAuthEndpoints.Problem(httpContext, BrowserAuthFailure.HandoffBusy);
+            : BrowserAuthEndpoints.Problem(httpContext, BrowserAuthFailure.SignInBusy);
     }
 
     private static async Task<IResult> LinkVerify(
@@ -302,7 +297,7 @@ internal static class LocalPasskeyEndpoints
             return TypedResults.NotFound();
         }
 
-        return await completer.CompleteAsync(httpContext, link.PrincipalId, null, null).ConfigureAwait(false);
+        return await completer.CompleteAsync(httpContext, link.PrincipalId, null).ConfigureAwait(false);
     }
 
     // ---- Settings > Security ---------------------------------------------------------------------------------
@@ -341,7 +336,7 @@ internal static class LocalPasskeyEndpoints
         var id = LocalPasskeyCeremony.DeterministicId("add-passkey", account.PrincipalId.ToString());
         _ = await challenges.TakeAsync(id, LocalChallengeKind.AddPasskey, ct).ConfigureAwait(false);
         return await challenges.CreateAsync(
-                id, LocalChallengeKind.AddPasskey, account.PrincipalId, options.ToJson(), null, null,
+                id, LocalChallengeKind.AddPasskey, account.PrincipalId, options.ToJson(), null,
                 clock.GetUtcNow() + ILocalChallenges.Lifetime, ct).ConfigureAwait(false)
             ? Json(options.ToJson())
             : LocalAuthProblems.Refuse(httpContext, StatusCodes.Status503ServiceUnavailable, "busy", "Try again", "Too many sign-ins are pending.");

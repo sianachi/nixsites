@@ -85,8 +85,8 @@ public sealed class AdvisoryLocks(NixDbContext database) : IStructuralLock, IHab
     public ValueTask LockItemCreationAsync(Guid tenantId, Guid principalId, Guid key, CancellationToken cancellationToken) =>
         LockAsync(AdvisoryLockKeys.ItemCreation(tenantId, principalId, key), cancellationToken);
 
-    public ValueTask LockNativeReplayAsync(Guid tenantId, Guid principalId, Guid operationId, CancellationToken cancellationToken) =>
-        LockAsync(AdvisoryLockKeys.NativeReplay(tenantId, principalId, operationId), cancellationToken);
+    public ValueTask LockOperationReceiptAsync(Guid tenantId, Guid principalId, Guid operationId, CancellationToken cancellationToken) =>
+        LockAsync(AdvisoryLockKeys.OperationReceipt(tenantId, principalId, operationId), cancellationToken);
 
     public ValueTask LockSiteTunnelConfigAsync(CancellationToken cancellationToken) =>
         LockAsync(AdvisoryLockKeys.SiteTunnelConfig, cancellationToken);
@@ -174,8 +174,8 @@ public static class AdvisoryLockKeys
     public static string ItemCreation(Guid tenantId, Guid principalId, Guid key) =>
         $"item-create:{tenantId:D}:{principalId:D}:{key:D}";
 
-    public static string NativeReplay(Guid tenantId, Guid principalId, Guid operationId) =>
-        $"native-replay:{tenantId:D}:{principalId:D}:{operationId:D}";
+    public static string OperationReceipt(Guid tenantId, Guid principalId, Guid operationId) =>
+        $"operation-receipt:{tenantId:D}:{principalId:D}:{operationId:D}";
 
     public const string SiteTunnelConfig = "site.tunnel_config";
 

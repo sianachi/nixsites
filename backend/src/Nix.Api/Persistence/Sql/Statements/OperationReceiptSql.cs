@@ -1,8 +1,11 @@
 namespace Nix.Persistence.Sql.Statements;
 
 /// <summary>Exact receipt and item-revision point reads, using the composite primary keys.</summary>
-internal static class NativeReplaySql
+internal static class OperationReceiptSql
 {
+    /// <summary>Counts this transaction's staged item changes now instead of at commit.</summary>
+    internal const string FlushPending = "SET CONSTRAINTS item_revision_flush IMMEDIATE; SET CONSTRAINTS item_revision_flush DEFERRED;";
+
     internal const string FindReceipt = """
         SELECT workspace_id, request_fingerprint, response::text
         FROM native_replay_receipt
@@ -13,11 +16,6 @@ internal static class NativeReplaySql
         SELECT id FROM item
         WHERE tenant_id = @tenant_id AND workspace_id = @workspace_id AND id = @item_id
         FOR UPDATE;
-        """;
-
-    internal const string ItemExists = """
-        SELECT id FROM item
-        WHERE tenant_id = @tenant_id AND workspace_id = @workspace_id AND id = @item_id;
         """;
 
     internal const string ItemRevision = """

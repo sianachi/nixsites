@@ -107,7 +107,7 @@ public sealed class AdvisoryLocksTests(NixPostgresFixture fixture) : IAsyncLifet
             "keys" => locks.LockRecordKeysAsync(Tenant, Target, [("f", "v"), ("a", "b")], token),
             "daily" => locks.LockDailyNoteAsync(Target, token),
             "creation" => locks.LockItemCreationAsync(Tenant, Principal, Target, token),
-            "replay" => locks.LockNativeReplayAsync(Tenant, Principal, Target, token),
+            "replay" => locks.LockOperationReceiptAsync(Tenant, Principal, Target, token),
             "tunnel" => locks.LockSiteTunnelConfigAsync(token),
             "site" => locks.LockSiteCreationAsync(Tenant, token),
             "quota" => locks.LockAutomationQuotaAsync(Tenant, Principal, Target, token),

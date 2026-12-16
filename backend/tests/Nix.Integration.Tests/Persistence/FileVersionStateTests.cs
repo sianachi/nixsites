@@ -338,20 +338,6 @@ public sealed class FileVersionStateTests(NixPostgresFixture fixture) : IAsyncLi
         Assert.Equal(5, results.Count(result => result.Outcome == FileVersionStateOutcome.InvalidTransition));
     }
 
-    [Fact]
-    public async Task The_sync_snapshot_shows_the_approved_version_and_its_state()
-    {
-        var file = await UploadAsync("sync", 2);
-        await ChangeAsync(file, 0, "approved", interactive: true);
-
-        await using var read = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
-        var snapshot = await read.Resolve<IWorkspaceSync>().SnapshotAsync(
-            WorkspaceId.From(TestTenants.AlphaWorkspace), null, null, 500, Cancellation);
-        var item = snapshot!.Items.Single(candidate => candidate.Id == file.ItemId);
-        Assert.Equal(file.Versions[0], item.File!.VersionId);
-        Assert.Equal("approved", item.File.State);
-    }
-
     // The same gate the endpoint supplies.
     private static Func<Workspace, bool> MayChangeApproval(AccessTokenSessionContext session) =>
         workspace => Nix.Features.Workspaces.AgentPolicyGate.MayChangeVersionState(session, workspace);

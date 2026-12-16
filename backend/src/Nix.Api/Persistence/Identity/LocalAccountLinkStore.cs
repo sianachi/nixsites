@@ -10,7 +10,7 @@ namespace Nix.Persistence.Identity;
 public sealed class LocalAccountLinkStore(NpgsqlDataSource dataSource) : ILocalAccountLinks, ILocalChallenges
 {
     private const string LinkColumns = "id, principal_id, tenant_id, purpose, email, display_name";
-    private const string ChallengeColumns = "id, kind, principal_id, tenant_id, state, return_to, native, attempts";
+    private const string ChallengeColumns = "id, kind, principal_id, tenant_id, state, return_to, attempts";
 
     private readonly PooledSql _db = new(dataSource);
 
@@ -64,18 +64,16 @@ public sealed class LocalAccountLinkStore(NpgsqlDataSource dataSource) : ILocalA
         PrincipalId? principalId,
         string? state,
         string? returnTo,
-        string? native,
         DateTimeOffset expiresAt,
         CancellationToken cancellationToken) =>
         await _db.ScalarAsync<bool>(
-            "SELECT nix_local_create_challenge(@id, @kind, @principal, @state, @return, @native, @expires)",
+            "SELECT nix_local_create_challenge(@id, @kind, @principal, @state, @return, @expires)",
             cancellationToken,
             NixParameter.Uuid("id", id),
             NixParameter.Text("kind", KindName(kind)),
             NixParameter.Uuid("principal", principalId?.Value),
             NixParameter.Text("state", state),
             NixParameter.Text("return", returnTo),
-            NixParameter.Text("native", native),
             NixParameter.Instant("expires", expiresAt)).ConfigureAwait(false) ?? false;
 
     /// <inheritdoc />
@@ -142,6 +140,5 @@ public sealed class LocalAccountLinkStore(NpgsqlDataSource dataSource) : ILocalA
         reader.IsDBNull(3) ? null : TenantId.From(reader.GetGuid(3)),
         reader.IsDBNull(4) ? null : reader.GetString(4),
         reader.IsDBNull(5) ? null : reader.GetString(5),
-        reader.IsDBNull(6) ? null : reader.GetString(6),
-        reader.GetInt32(7));
+        reader.GetInt32(6));
 }

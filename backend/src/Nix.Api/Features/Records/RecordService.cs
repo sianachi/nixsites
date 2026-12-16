@@ -28,7 +28,7 @@ internal sealed class RecordService(
     IItemLocks locks,
     IRecordKeyStore store,
     IStructuralLock topology,
-    INativeReplayStore receipts,
+    IOperationReceiptStore receipts,
     NixDispatcher dispatcher)
 {
     /// <summary>The most rows one batch may carry.</summary>

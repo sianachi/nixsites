@@ -28,14 +28,12 @@ internal static class BrowserAuthEndpoints
         auth.MapGet("/callback", CompleteLogin).RequireRateLimiting(LoginPolicy).RequireAuthMode(AuthMode.Oidc);
         auth.MapGet("/session", GetSession);
         auth.MapPost("/token", RefreshToken);
-        auth.MapPost("/native/redeem", RedeemNative).WithRequestBodyLimit(2048).RequireRateLimiting(RateLimitRefusal.TokenExchangePolicyName);
         auth.MapPost("/logout", Logout);
         return endpoints;
     }
 
     private static async Task<Results<RedirectHttpResult, ProblemHttpResult>> BeginLogin(
         string? returnTo,
-        string? native,
         HttpContext httpContext,
         [FromServices] BrowserAuthCoordinator coordinator,
         [FromServices] AuthSettings settings)
@@ -47,18 +45,13 @@ internal static class BrowserAuthEndpoints
 
         if (settings.IsLocal)
         {
-            // The CLI, phone and desktop flows all open /auth/login; the web sign-in page takes the same query.
+            // The CLI flow opens /auth/login; the web sign-in page takes the same query.
             return TypedResults.Redirect("/sign-in" + httpContext.Request.QueryString.Value);
-        }
-
-        if (native is not null && !NativeHandoffCoordinator.IsChallenge(native))
-        {
-            return Problem(httpContext, BrowserAuthFailure.InvalidState);
         }
 
         try
         {
-            var start = await coordinator.BeginAsync(returnTo, httpContext.RequestAborted, native).ConfigureAwait(false);
+            var start = await coordinator.BeginAsync(returnTo, httpContext.RequestAborted).ConfigureAwait(false);
             httpContext.Response.Cookies.Append(
                 coordinator.LoginCookieName,
                 start.ProtectedState,
@@ -84,12 +77,10 @@ internal static class BrowserAuthEndpoints
         string? state,
         string? error,
         HttpContext httpContext,
-        [FromServices] BrowserAuthCoordinator coordinator,
-        [FromServices] NativeHandoffCoordinator handoffs)
+        [FromServices] BrowserAuthCoordinator coordinator)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
         ArgumentNullException.ThrowIfNull(coordinator);
-        ArgumentNullException.ThrowIfNull(handoffs);
         SetNoStore(httpContext);
 
         var protectedState = httpContext.Request.Cookies[coordinator.LoginCookieName];
@@ -111,10 +102,7 @@ internal static class BrowserAuthEndpoints
                 state,
                 protectedState,
                 httpContext.RequestAborted).ConfigureAwait(false);
-            var redirect = await FinishSignInAsync(httpContext, coordinator, handoffs, completed).ConfigureAwait(false);
-            return redirect is null
-                ? Problem(httpContext, BrowserAuthFailure.HandoffBusy)
-                : TypedResults.Redirect(redirect);
+            return TypedResults.Redirect(FinishSignIn(httpContext, coordinator, completed));
         }
         catch (BrowserAuthException exception)
         {
@@ -134,29 +122,15 @@ internal static class BrowserAuthEndpoints
         }
     }
 
-    /// <summary>
-    /// Finishes a sign-in the same way for every mode: a native flow gets a one-time handoff code instead of
-    /// the session, a browser flow gets the session cookie. Returns where to send the person next, or null
-    /// when too many app handoffs are waiting.
-    /// </summary>
-    internal static async Task<string?> FinishSignInAsync(
+    /// <summary>Finishes a sign-in the same way for every mode: sets the session cookie and returns where to go next.</summary>
+    internal static string FinishSignIn(
         HttpContext httpContext,
         BrowserAuthCoordinator coordinator,
-        NativeHandoffCoordinator handoffs,
         BrowserLoginCompletion completed)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
         ArgumentNullException.ThrowIfNull(coordinator);
-        ArgumentNullException.ThrowIfNull(handoffs);
         ArgumentNullException.ThrowIfNull(completed);
-        if (completed.NativeChallenge is not null)
-        {
-            // The system sheet never receives the session: only a one-time code the app redeems with its verifier.
-            var handoff = await handoffs.CreateAsync(completed, completed.NativeChallenge, httpContext.RequestAborted)
-                .ConfigureAwait(false);
-            return handoff is null ? null : NativeHandoffCoordinator.CallbackUrl(handoff, coordinator.PublicOrigin);
-        }
-
         httpContext.Response.Cookies.Append(
             coordinator.SessionCookieName,
             completed.CookieToken,
@@ -220,50 +194,6 @@ internal static class BrowserAuthEndpoints
 
         var expiresAt = tokens.Clock.GetUtcNow() + tokens.Lifetime;
         return TypedResults.Ok(new BrowserTokenResponse(coordinator.MintAccessToken(session), expiresAt));
-    }
-
-    private static async Task<Results<NoContent, ProblemHttpResult>> RedeemNative(
-        HttpContext httpContext,
-        [FromServices] BrowserAuthCoordinator coordinator,
-        [FromServices] NativeHandoffCoordinator handoffs)
-    {
-        ArgumentNullException.ThrowIfNull(httpContext);
-        ArgumentNullException.ThrowIfNull(coordinator);
-        ArgumentNullException.ThrowIfNull(handoffs);
-        SetNoStore(httpContext);
-
-        if (!HasSameOrigin(httpContext, coordinator))
-        {
-            return CsrfProblem(httpContext);
-        }
-
-        NativeRedeemRequest? request;
-        try
-        {
-            request = await httpContext.Request.ReadFromJsonAsync<NativeRedeemRequest>(httpContext.RequestAborted).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is JsonException or InvalidOperationException or BadHttpRequestException)
-        {
-            request = null;
-        }
-
-        // Every refusal is the same answer, so a caller cannot tell an unknown, used or expired code from a bad verifier.
-        var session = await handoffs.RedeemAsync(request?.Code, request?.Verifier, httpContext.RequestAborted).ConfigureAwait(false);
-        if (session is not { } redeemed)
-        {
-            return TypedResults.Problem(ApiProblem.Create(
-                httpContext,
-                StatusCodes.Status400BadRequest,
-                "invalid_handoff",
-                "Sign-in handoff refused",
-                "The sign-in handoff is invalid or has expired."));
-        }
-
-        httpContext.Response.Cookies.Append(
-            coordinator.SessionCookieName,
-            redeemed.CookieToken,
-            Cookie(coordinator, "/", redeemed.ExpiresAt));
-        return TypedResults.NoContent();
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> Logout(
@@ -380,11 +310,11 @@ internal static class BrowserAuthEndpoints
                 "auth.provisioning_unavailable",
                 "Sign-in could not be completed",
                 "The local account and workspace could not be prepared. Try again."),
-            BrowserAuthFailure.HandoffBusy => (
+            BrowserAuthFailure.SignInBusy => (
                 StatusCodes.Status429TooManyRequests,
-                "auth.handoff_busy",
-                "Too many app sign-ins are waiting",
-                "Finish or close an earlier sign-in in the app, or wait a minute, then try again."),
+                "auth.sign_in_busy",
+                "Too many sign-ins are waiting",
+                "Finish or close an earlier sign-in, or wait a minute, then try again."),
             BrowserAuthFailure.TokenExchangeFailed or BrowserAuthFailure.InvalidProviderResponse => (
                 StatusCodes.Status502BadGateway,
                 "auth.provider_unavailable",
