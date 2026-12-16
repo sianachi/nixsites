@@ -60,11 +60,7 @@ function Runs({
   if (first.state.status === 'error') {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Text role="alert">
-          {first.state.offline
-            ? 'You are offline, so runs cannot be shown.'
-            : 'Runs could not be loaded.'}
-        </Text>
+        <Text role="alert">Runs could not be loaded.</Text>
         <Button variant="secondary" onClick={first.reload}>
           Try again
         </Button>
@@ -397,10 +393,8 @@ export function AutomationsTab({
       />
     ) : (
       <ErrorPanel
-        title={
-          state.offline ? 'Automations are unavailable offline' : 'Automations could not be loaded'
-        }
-        detail={state.offline ? 'Reconnect to see them.' : 'Check your connection and try again.'}
+        title="Automations could not be loaded"
+        detail="Check your connection and try again."
         action={<Button onClick={rules.reload}>Try again</Button>}
       />
     );

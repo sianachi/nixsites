@@ -1,5 +1,4 @@
 import { useReducer } from 'react';
-import { useOfflineState } from '@nix/web-platform/offline/offline-state';
 import type { SyncState } from './collab-sync';
 
 interface BodyState {
@@ -29,9 +28,7 @@ interface ConnectedBody {
 /** Canvas and sheet bodies can cache a confirmed copy, but have no durable offline draft journal. */
 export function useConnectedBody(noun: 'canvas' | 'sheet'): ConnectedBody {
   const [state, report] = useReducer(reduceBody, { connection: 'connecting', copy: 'missing' });
-  const { networkDown, bootOffline } = useOfflineState();
-  const disconnected =
-    bootOffline || networkDown || state.connection === 'offline' || state.connection === 'pending';
+  const disconnected = state.connection === 'offline' || state.connection === 'pending';
   const hasCopy = state.copy !== 'missing';
   const notice = disconnected ? `Reconnect to ${hasCopy ? 'edit' : 'open'} this ${noun}.` : null;
   return {

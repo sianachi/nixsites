@@ -20,12 +20,7 @@ export function LocalSignInPage(): ReactNode {
   const { setupRequired } = useAuth();
   const [params] = useSearchParams();
   const returnTo = params.get('returnTo') ?? undefined;
-  // The app's handoff challenge, passed to Core unchanged.
-  const native = params.get('native') ?? undefined;
-  const extras = {
-    ...(returnTo === undefined ? {} : { returnTo }),
-    ...(native === undefined ? {} : { native }),
-  };
+  const extras = returnTo === undefined ? {} : { returnTo };
 
   const [step, setStep] = useState<Step>({ kind: 'credentials' });
   const [email, setEmail] = useState('');

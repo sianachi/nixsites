@@ -9,19 +9,15 @@ afterEach(() => {
 });
 
 describe('one document issue dialog', () => {
-  it('lets a mirrored note open and take edits offline while reporting local save failures', () => {
-    const { rerender } = render(<DocumentIssueDialog noun="note" state="offline" canEditOffline />);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    rerender(<DocumentIssueDialog noun="note" state="pending" draftState="local" canEditOffline />);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    rerender(<DocumentIssueDialog noun="note" state="pending" draftState="error" canEditOffline />);
+  it('reports a lost connection and local save failures', () => {
+    const { rerender } = render(<DocumentIssueDialog noun="note" state="offline" />);
+    expect(screen.getByRole('dialog')).toHaveTextContent('lost its connection');
+    rerender(<DocumentIssueDialog noun="note" state="pending" draftState="error" />);
     expect(screen.getByRole('dialog')).toHaveTextContent(
       'could not save your edits on this device',
     );
-    rerender(<DocumentIssueDialog noun="note" state="degraded" canEditOffline />);
+    rerender(<DocumentIssueDialog noun="note" state="degraded" />);
     expect(screen.getByRole('dialog')).toHaveTextContent('cannot sync your open documents');
-    rerender(<DocumentIssueDialog noun="canvas" state="offline" />);
-    expect(screen.getByRole('dialog')).toHaveTextContent('lost its connection');
   });
 
   it('leaves healthy and connecting documents quiet, without a footer', () => {

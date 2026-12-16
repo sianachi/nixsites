@@ -6,7 +6,6 @@ import { useItemOpenProps } from '@nix/web-collections/core/item-open-click';
 import { SelectCheckbox } from '../core/select-checkbox';
 import { useItemContextActions } from '@nix/web-collections/core/use-item-context-actions';
 import type { HabitTracker } from '@nix/api-client';
-import { tap } from '@nix/web-foundation/native/native-shell';
 import { shiftedDay, spokenDayName, todayInTimezone, weekdayFor } from './habit-days';
 
 /** A table cell that tints once when its check-in changes (including by undo). */
@@ -289,7 +288,6 @@ export function HabitRow({
           next: { readonly completed: boolean; readonly quantity: number | null } | null,
           said: string,
         ): Promise<void> => {
-          tap(next === null ? 'light' : 'medium');
           const before = entry;
           const write = (
             to: { readonly completed: boolean; readonly quantity: number | null } | null,

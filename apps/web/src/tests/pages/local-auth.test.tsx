@@ -41,11 +41,11 @@ afterEach(() => {
 });
 
 describe('sign-in page', () => {
-  it('signs in and carries returnTo and native', async () => {
+  it('signs in and carries returnTo', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(json(200, { status: 'signed_in', redirectTo: '/w/1' }));
-    mount('/sign-in?returnTo=%2Fw%2F1&native=abc123', <LocalSignInPage />, '/sign-in');
+    mount('/sign-in?returnTo=%2Fw%2F1', <LocalSignInPage />, '/sign-in');
     await userEvent.type(screen.getByLabelText(/email/i), 'a@b.co');
     await userEvent.type(screen.getByLabelText(/password/i), 'correct horse battery');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -58,7 +58,6 @@ describe('sign-in page', () => {
       email: 'a@b.co',
       password: 'correct horse battery',
       returnTo: '/w/1',
-      native: 'abc123',
     });
   });
 

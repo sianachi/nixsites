@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "description": "Core's computed view reads (query, chart, calendar, habit) recalculated over the synced copy, for the iOS app offline",
+  "description": "Core's computed query reads recalculated over a set of items, used by the web demo",
   "exports": {
     ".": {
       "types": "./src/index.ts",
@@ -16,9 +16,6 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
-  },
-  "dependencies": {
-    "@nix/sync-core": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

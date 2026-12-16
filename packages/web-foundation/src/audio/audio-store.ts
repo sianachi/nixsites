@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import { retainOfflineFileUrl } from '../lib/offline-file-url';
 
 import {
   forgetAudioPosition,
@@ -74,7 +73,6 @@ let state: AudioState = INITIAL;
 const listeners = new Set<() => void>();
 
 let element: HTMLAudioElement | null = null;
-let releaseSource: (() => void) | undefined;
 let freshUrl: FreshAudioUrl | null = null;
 let refreshed = false;
 let wantsToPlay = false;
@@ -213,12 +211,9 @@ function startPlayback(el: HTMLAudioElement): void {
 
 function load(url: string, at: number | null, play: boolean): void {
   const el = audioElement();
-  const releasePrevious = releaseSource;
-  releaseSource = retainOfflineFileUrl(url);
   pendingSeek = at;
   wantsToPlay = play;
   el.src = url;
-  releasePrevious?.();
   el.defaultPlaybackRate = state.rate;
   el.playbackRate = state.rate;
   if (play) startPlayback(el);
@@ -413,8 +408,6 @@ export function stop(): void {
   element.pause();
   element.removeAttribute('src');
   element.load();
-  releaseSource?.();
-  releaseSource = undefined;
   describeToMediaSession(null);
   update({ ...INITIAL, rate: state.rate, viewing: state.viewing });
 }

@@ -4,7 +4,7 @@
  * are dropped here the way `NoHiddenAncestor` and `ItemIsNotUnderClosedLock` drop them.
  */
 
-import type { MirrorItem } from '@nix/sync-core/mirror';
+import type { MirrorItem } from '../types';
 
 import { type Order, type Rule, isGroup, resolveDay } from './rules';
 import {

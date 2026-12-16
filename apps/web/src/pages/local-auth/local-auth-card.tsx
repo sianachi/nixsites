@@ -68,7 +68,7 @@ export function describeError(error: unknown): string {
   return 'Nix could not reach the server. Try again.';
 }
 
-/** A full load, so the session cookie Core just set restores the session (and the native handoff runs). */
+/** A full load, so the session cookie Core just set restores the session. */
 export function finishSignIn(redirectTo: string): void {
   globalThis.location.assign(redirectTo);
 }

@@ -8,9 +8,6 @@ interface GenerateBundlePlugin {
   readonly generateBundle: (
     this: {
       emitFile: (asset: { fileName: string; source: string }) => void;
-      getModuleInfo: (
-        id: string,
-      ) => { importedIds: string[]; dynamicallyImportedIds: string[] } | null;
     },
     options: unknown,
     bundle: Record<string, unknown>,
@@ -43,7 +40,6 @@ describe('the PWA asset build transform', () => {
       emitFile: (asset: { fileName: string; source: string }) => {
         emitted[asset.fileName] = asset.source;
       },
-      getModuleInfo: () => null,
     };
 
     await plugin.generateBundle.call(
@@ -103,16 +99,6 @@ describe('the PWA asset build transform', () => {
     const nestedLayout = '/node_modules/layout/dist/nested.mjs';
     const katex = '/node_modules/katex/dist/katex.mjs';
     const viewers = '/repo/packages/web-editor/src/plugins/built-in-file-viewers.ts';
-    const moduleGraph = new Map([
-      [viewers, { importedIds: [mermaidRoot], dynamicallyImportedIds: [] }],
-      [mermaidRoot, { importedIds: [shared], dynamicallyImportedIds: [flow, sequence] }],
-      [shared, { importedIds: [], dynamicallyImportedIds: [katex] }],
-      [flow, { importedIds: [shared], dynamicallyImportedIds: [layout] }],
-      [sequence, { importedIds: [shared], dynamicallyImportedIds: [] }],
-      [layout, { importedIds: [], dynamicallyImportedIds: [nestedLayout] }],
-      [nestedLayout, { importedIds: [], dynamicallyImportedIds: [] }],
-      [katex, { importedIds: [], dynamicallyImportedIds: [] }],
-    ]);
     const emitted: Record<string, string> = {};
     const chunk = ({
       fileName,
@@ -140,7 +126,6 @@ describe('the PWA asset build transform', () => {
         emitFile: (asset) => {
           emitted[asset.fileName] = asset.source;
         },
-        getModuleInfo: (id) => moduleGraph.get(id) ?? null,
       },
       {},
       {
@@ -212,27 +197,8 @@ describe('the PWA asset build transform', () => {
       expect(shell).not.toContain(`/assets/${file}`);
     expect(shell).not.toContain('/assets/canvas.js');
     expect(shell).not.toContain('/assets/pdf.js');
-    const native = JSON.parse(
-      worker?.match(/const NATIVE_ASSETS = (\[.*?\]);/u)?.[1] ?? '[]',
-    ) as string[];
-    for (const file of [
-      'flow.js',
-      'sequence.js',
-      'layout.js',
-      'nested-layout.js',
-      'katex.js',
-      'katex.css',
-      'katex.ttf',
-      'pdf.worker.min-example.js',
-    ]) {
-      expect(native).toContain(`/assets/${file}`);
-    }
-    expect(native).toContain('/pdf-assets/cmaps/Adobe-Japan1-UCS2.bcmap');
-    expect(native).toContain('/pdf-assets/fonts/LiberationSans-Regular.ttf');
-    expect(native).not.toContain('/assets/canvas.js');
-    expect(native).not.toContain('/assets/app-main.js');
   });
-  it('keeps the graph and template studio chunks out of the shell but in the offline asset list', async () => {
+  it('keeps the graph and template studio chunks out of the shell but in the asset list', async () => {
     const emitted: Record<string, string> = {};
     const chunk = (fileName: string, dynamicImports: string[] = [], isEntry = false) => ({
       type: 'chunk',
@@ -250,7 +216,6 @@ describe('the PWA asset build transform', () => {
         emitFile: (asset) => {
           emitted[asset.fileName] = asset.source;
         },
-        getModuleInfo: () => null,
       },
       {},
       {

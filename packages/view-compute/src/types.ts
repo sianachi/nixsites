@@ -1,14 +1,55 @@
-import type { MirrorItem } from '@nix/sync-core/mirror';
+/** One item as a computed read sees it: Core's item snapshot. */
+export interface MirrorItem {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly parentId: string | null;
+  readonly type: string;
+  readonly title: string;
+  readonly seq: number | string;
+  readonly revision: string;
+  readonly lifecycleState: string;
+  readonly properties: Record<string, unknown>;
+  readonly computedProperties: Record<string, unknown> | null;
+  readonly schema: Record<string, unknown> | null;
+  readonly views: Record<string, unknown> | null;
+  readonly recurrence: Record<string, unknown> | null;
+  readonly noDelete: boolean;
+  readonly noChildren: boolean;
+  readonly settings?: {
+    readonly comments: boolean;
+    readonly suggesting: boolean;
+    readonly reviewStates: boolean;
+    readonly fullWidth: boolean;
+    readonly hideChildren?: boolean | null;
+  } | null;
+  readonly viewsVersion?: string | null;
+  readonly managedBy: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string | null;
+  readonly canWrite: boolean;
+  readonly locked: boolean;
+  readonly canPersistBody: boolean;
+  readonly metadataExpiresAt: string | null;
+  readonly bodyDocId: string | null;
+  readonly bodyHeadSeq: string | null;
+  readonly file: {
+    readonly versionId: string;
+    readonly fileName: string;
+    readonly mediaType: string;
+    readonly byteLength: number;
+    readonly sha256: string;
+  } | null;
+}
 
-/** What a computed read may see: the synced copy, read-only, and the clock. */
+/** What a computed read may see: the items, read-only, and the clock. */
 export interface ViewSource {
-  /** One item by id, or undefined when it is not in the synced copy. */
+  /** One item by id, or undefined when it is not there. */
   readonly item: (id: string) => Promise<MirrorItem | undefined>;
   /** Every active item of one workspace, siblings in Core's order. */
   readonly workspaceItems: (workspaceId: string) => Promise<readonly MirrorItem[]>;
-  /** A committed snapshot distinguishes an empty workspace from a copy that is still downloading. */
+  /** Distinguishes an empty workspace from one whose items are still loading. */
   readonly workspaceComplete?: (workspaceId: string) => Promise<boolean>;
-  /** The workspace's daily-note feature and calendar setting together; unknown until downloaded. */
+  /** The workspace's daily-note feature and calendar setting together; unknown until loaded. */
   readonly dailyNotesOnCalendar?: (workspaceId: string) => Promise<boolean | undefined>;
   /**
    * One parent's active children, in the same order. Optional: a source that already keeps a
@@ -37,10 +78,7 @@ export type ViewAnswer =
   | { readonly status: 200; readonly body: unknown }
   | { readonly status: number; readonly code: string; readonly detail: string };
 
-/**
- * One slice's computation. Returns null when the slice cannot answer this request offline
- * (the caller then says plainly that it needs a connection), never a guess.
- */
+/** One slice's computation. Returns null when it cannot answer this request, never a guess. */
 export type ViewCompute = (
   source: ViewSource,
   request: ViewRequest,
@@ -53,7 +91,7 @@ export interface ViewRoute {
   readonly compute: ViewCompute;
 }
 
-/** Only treat an empty list as authoritative after the source has committed its snapshot. */
+/** Only treat an empty list as authoritative once the source says the workspace is complete. */
 export async function syncedWorkspaceItems(
   source: ViewSource,
   workspaceId: string,

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion, @typescript-eslint/restrict-template-expressions, @typescript-eslint/prefer-optional-chain, @typescript-eslint/no-unnecessary-condition -- ported refusal text interpolates Core's numeric limits; request-shape checks are narrowed by hand */
-import type { MirrorItem } from '@nix/sync-core/mirror';
+import type { MirrorItem } from '../types';
 
 import {
   syncedWorkspaceItems,

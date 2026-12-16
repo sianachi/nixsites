@@ -79,9 +79,8 @@ export const localAuth = {
     name: string;
     password: string;
     returnTo?: string;
-    native?: string;
   }) => post<SignedIn>('/auth/local/setup', body),
-  signIn: (body: { email: string; password: string; returnTo?: string; native?: string }) =>
+  signIn: (body: { email: string; password: string; returnTo?: string }) =>
     post<SignedIn | SecondStep>('/auth/local/sign-in', body),
   totp: (challengeId: string, code: string) =>
     post<SignedIn>('/auth/local/second-step/totp', { challengeId, code }),
@@ -89,7 +88,7 @@ export const localAuth = {
     post<unknown>('/auth/local/second-step/security-key/options', { challengeId }),
   securityKeyVerify: (challengeId: string, credential: unknown) =>
     post<SignedIn>('/auth/local/second-step/security-key/verify', { challengeId, credential }),
-  passkeyOptions: (body: { returnTo?: string; native?: string }) =>
+  passkeyOptions: (body: { returnTo?: string }) =>
     post<{ challengeId: string; options: unknown }>('/auth/local/passkey/options', body),
   passkeyVerify: (challengeId: string, credential: unknown) =>
     post<SignedIn>('/auth/local/passkey/verify', { challengeId, credential }),

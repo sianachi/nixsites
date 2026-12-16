@@ -22,7 +22,6 @@ function worker({
   storedPushKey,
   windowClients = [],
   cacheNames = [],
-  native = false,
 }: {
   readonly script?: string;
   readonly cached?: Record<string, Response>;
@@ -33,7 +32,6 @@ function worker({
     readonly navigate?: (url: string) => Promise<unknown>;
   }[];
   readonly cacheNames?: readonly string[];
-  readonly native?: boolean;
 } = {}) {
   const handlers = new Map<string, (event: Record<string, unknown>) => void>();
   const entries = new Map(Object.entries(cached));
@@ -85,7 +83,7 @@ function worker({
     self: {
       addEventListener: (name: string, handler: (event: Record<string, unknown>) => void) =>
         handlers.set(name, handler),
-      location: { origin: 'https://nix.test', search: native ? '?native-offline=1' : '' },
+      location: { origin: 'https://nix.test', search: '' },
       skipWaiting,
       registration: { showNotification, pushManager: { subscribe } },
       clients: {
@@ -129,37 +127,6 @@ function navigate(runtime: ReturnType<typeof worker>, path: string): Promise<Res
 }
 
 describe('PWA caching boundaries', () => {
-  it('installs missing first-open viewers only for a native mirror and refuses an incomplete installation', async () => {
-    const entry = '/assets/app.js';
-    const script = built(entry).replace(
-      'const NATIVE_ASSETS = [];',
-      'const NATIVE_ASSETS = ["/assets/epub.js", "/assets/calendar.js"];',
-    );
-    const cached = { '/index.html': new Response(entry), '/assets/epub.js': new Response('book') };
-    const install = (runtime: ReturnType<typeof worker>) => {
-      let installing: Promise<unknown> | undefined;
-      runtime.handlers.get('install')?.({
-        waitUntil: (value: Promise<unknown>) => {
-          installing = value;
-        },
-      });
-      return installing;
-    };
-    const browser = worker({ script, cached });
-    await install(browser);
-    expect(browser.cache.addAll).toHaveBeenCalledTimes(1);
-    const native = worker({ script, cached, native: true });
-    await install(native);
-    expect(native.cache.addAll).toHaveBeenLastCalledWith(['/assets/calendar.js']);
-    expect(await navigate(native, '/assets/epub.js')?.then((response) => response.text())).toBe(
-      'book',
-    );
-    native.cache.addAll
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error('offline'));
-    await expect(install(native)).rejects.toThrow('offline');
-    await expect(install(worker({ native: true }))).rejects.toThrow('built application');
-  });
   it('never intercepts authenticated API, sign-in, public form or capability requests', () => {
     const runtime = worker({ cached: { '/index.html': new Response('shell') } });
     for (const path of [

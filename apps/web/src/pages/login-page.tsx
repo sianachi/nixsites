@@ -3,7 +3,6 @@ import { ArrowRight, Loader2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { selectIsBusy, useSessionStore } from '@nix/web-foundation/lib/session-store';
-import { inNativeShell, switchServer } from '@nix/web-platform/pwa/install-nix';
 
 export interface LoginPageProps {
   /** Starts the redirect to the identity provider. */
@@ -88,11 +87,6 @@ export function LoginPage({ onSignIn, error = null }: LoginPageProps): ReactNode
                 </Text>
               </div>
             )}
-            {inNativeShell ? (
-              <Button variant="ghost" onClick={switchServer} className="min-h-11 self-start">
-                Switch server
-              </Button>
-            ) : null}
           </section>
         </div>
       </div>

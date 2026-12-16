@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 
 import { browserStorage } from '../lib/browser-storage';
-import { syncStatusBar } from '../native/native-shell';
 import {
   readStoredMode,
   readStoredPalette,
@@ -72,7 +71,6 @@ export function useTheme(preview: ThemeSelection | null = null): Theme {
     const root = document.documentElement;
     if (shownMode === null) root.removeAttribute('data-theme');
     else root.setAttribute('data-theme', shownMode);
-    syncStatusBar(ground);
   }, [ground, shownMode]);
 
   useEffect(() => {
