@@ -4,21 +4,16 @@ import { fixtureRequest, fixtureSource, idsToKeys, loadFixtures } from './fixtur
 import { computeView } from './index';
 
 describe('fixture ids', () => {
-  it.each(['chart', 'calendar'])(
-    'accepts uppercase UUIDs in %s routes as Core does',
-    async (slice) => {
-      const fixture = loadFixtures(slice).find((entry) => entry.expected.status === 200);
-      if (fixture === undefined) throw new Error(`Missing ${slice} fixture`);
-      const request = fixtureRequest(fixture);
-      const source = fixtureSource(fixture);
-      const expected = await computeView(source, request);
-      expect(expected?.status).toBe(200);
-      request.url.pathname = request.url.pathname.replace(/[a-f0-9-]{36}/g, (id) =>
-        id.toUpperCase(),
-      );
-      expect(await computeView(source, request)).toEqual(expected);
-    },
-  );
+  it.each(['query'])('accepts uppercase UUIDs in %s routes as Core does', async (slice) => {
+    const fixture = loadFixtures(slice).find((entry) => entry.expected.status === 200);
+    if (fixture === undefined) throw new Error(`Missing ${slice} fixture`);
+    const request = fixtureRequest(fixture);
+    const source = fixtureSource(fixture);
+    const expected = await computeView(source, request);
+    expect(expected?.status).toBe(200);
+    request.url.pathname = request.url.pathname.replace(/[a-f0-9-]{36}/g, (id) => id.toUpperCase());
+    expect(await computeView(source, request)).toEqual(expected);
+  });
 
   it('round-trips keys through ids', () => {
     const fixture = {
@@ -35,7 +30,7 @@ describe('fixture ids', () => {
 });
 
 // The same files are replayed through Core's handlers by the C# side, so the two cannot drift.
-for (const slice of ['query', 'chart', 'calendar', 'habit']) {
+for (const slice of ['query']) {
   const fixtures = loadFixtures(slice);
   describe.skipIf(fixtures.length === 0)(`${slice} fixtures`, () => {
     for (const fixture of fixtures)

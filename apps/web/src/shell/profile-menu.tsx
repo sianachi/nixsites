@@ -4,7 +4,6 @@ import {
   Download,
   KeyRound,
   LogOut,
-  Server,
   Settings,
   SlidersHorizontal,
   User,
@@ -14,7 +13,7 @@ import { Link } from 'react-router';
 
 import { useAuth } from '@nix/web-platform/auth/auth-provider';
 import { useAuthMode } from '@nix/web-platform/auth/use-auth-mode';
-import { inNativeShell, switchServer, useInstallNix } from '@nix/web-platform/pwa/install-nix';
+import { useInstallNix } from '@nix/web-platform/pwa/install-nix';
 import type { CurrentPrincipalState } from '@nix/web-platform/session/use-current-principal';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { useWorkspaceMenuEntries } from '@nix/web-workspaces/workspaces/workspace-switcher';
@@ -124,16 +123,6 @@ export function ProfileMenu({
             label: 'Install Nix',
             icon: Download,
             onSelect: install.install,
-          } satisfies MenuEntry,
-        ]
-      : []),
-    ...(inNativeShell
-      ? [
-          {
-            kind: 'action',
-            label: 'Switch server',
-            icon: Server,
-            onSelect: switchServer,
           } satisfies MenuEntry,
         ]
       : []),

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { MirrorItem } from '@nix/sync-core/mirror';
+import type { MirrorItem } from './types';
 
 import type { ViewAnswer, ViewRequest, ViewSource } from './types';
 

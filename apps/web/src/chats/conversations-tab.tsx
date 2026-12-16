@@ -259,8 +259,7 @@ export function ConversationsTab({
       {failure === '' ? null : <Text role="alert">{failure}</Text>}
       {data.failed.length === 0 ? null : (
         <Text role="alert" variant="note">
-          {data.offline ? 'You are offline. ' : ''}Could not load {data.failed.join(', ')}. The rest
-          is shown.{' '}
+          Could not load {data.failed.join(', ')}. The rest is shown.{' '}
           <button type="button" className={`underline ${focusRing}`} onClick={data.retry}>
             Try again
           </button>
@@ -270,8 +269,8 @@ export function ConversationsTab({
         <LoadingPanel label="chats" />
       ) : data.failed.length > 0 && data.rows.length === 0 ? (
         <ErrorPanel
-          title={data.offline ? 'Chats are unavailable offline' : 'Chats could not be loaded'}
-          detail={data.offline ? 'Reconnect to see them.' : 'Check your connection and try again.'}
+          title="Chats could not be loaded"
+          detail="Check your connection and try again."
           action={<Button onClick={data.retry}>Try again</Button>}
         />
       ) : shown.length === 0 ? (

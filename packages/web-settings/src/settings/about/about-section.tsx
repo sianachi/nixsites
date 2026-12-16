@@ -6,7 +6,6 @@ import { ErrorPanel, LoadingPanel } from '@nix/web-foundation/components/states/
 import { formatRelativeTime } from '@nix/web-foundation/lib/date-format';
 import { useWebConfig } from '@nix/web-foundation/lib/web-config';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
-import { OfflineCopyUsage } from '@nix/web-platform/offline/offline-copy-usage';
 import { SettingsSection } from '../shared/settings-section';
 import { useLoadOnMount } from '@nix/web-foundation/lib/use-load-on-mount';
 
@@ -117,7 +116,6 @@ export function AboutSection(): ReactElement {
           Services appear once they have called Core since it last started.
         </Text>
       ) : null}
-      <OfflineCopyUsage />
     </SettingsSection>
   );
 }

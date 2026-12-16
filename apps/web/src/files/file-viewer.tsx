@@ -9,9 +9,7 @@ import {
   useCacheInvalidation,
 } from '@nix/web-platform/api/use-cache-invalidation';
 import { useOverlayDetails } from '@nix/web-foundation/layout/viewport';
-import { saveFile } from '@nix/web-foundation/native/save-file';
-import { isIosShell } from '@nix/web-foundation/native/native-shell';
-import { PdfPreview } from './pdf-preview';
+import { saveFile } from '@nix/web-foundation/lib/save-file';
 import { csvViewerPlugin } from '@nix/web-editor/plugins/csv-viewer';
 import { findBuiltInFileViewer } from '@nix/web-editor/plugins/built-in-file-viewers';
 import { CsvSheetViewer } from '@nix/web-views/sheet/csv-sheet-viewer';
@@ -488,8 +486,6 @@ function Stage({
     }
   }
   if (preview.url !== null && file.mediaType === 'application/pdf') {
-    if (isIosShell() && preview.blob !== undefined)
-      return <PdfPreview key={file.id} blob={preview.blob} name={file.fileName} />;
     return <iframe title={file.fileName} src={preview.url} className="h-full w-full flex-1" />;
   }
   if (preview.url !== null && file.mediaType.startsWith('image/')) {

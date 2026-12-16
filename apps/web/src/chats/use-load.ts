@@ -6,8 +6,6 @@ export type Load<T> =
   | { readonly status: 'loading' }
   | {
       readonly status: 'error';
-      /** The offline mirror had nothing cached for this read. */
-      readonly offline: boolean;
       /** Core answered 403 or 404: the person may not see this. */
       readonly forbidden: boolean;
     }
@@ -38,7 +36,6 @@ export function useLoad<T>(
           key,
           value: {
             status: 'error',
-            offline: api?.code === 'offline.unavailable',
             forbidden: api?.status === 403 || api?.status === 404,
           },
         });

@@ -3,7 +3,7 @@ import { useUndo } from '@nix/ui';
 import { useCallback, useState } from 'react';
 
 import { announce } from '@nix/web-foundation/a11y/announcer';
-import { saveFile } from '@nix/web-foundation/native/save-file';
+import { saveFile } from '@nix/web-foundation/lib/save-file';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useWorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';

@@ -3,8 +3,6 @@ import { type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 
 import { useAuth } from '@nix/web-platform/auth/auth-provider';
-import { OfflineBanner } from '@nix/web-platform/offline/offline-banner';
-import { inNativeShell } from '@nix/web-platform/pwa/install-nix';
 import { useSessionStore, type Unreachable } from '@nix/web-foundation/lib/session-store';
 import { useWebConfig } from '@nix/web-foundation/lib/web-config';
 import { LandingPage } from '../pages/landing-page';
@@ -33,12 +31,7 @@ export function RequireSession(): ReactNode {
   const { pathname, search, hash } = useLocation();
 
   if (status === 'authenticated') {
-    return (
-      <>
-        <OfflineBanner />
-        <Outlet />
-      </>
-    );
+    return <Outlet />;
   }
 
   // Before the restoring screen, and also while a retry is in flight: the unreachable screen
@@ -70,8 +63,7 @@ export function RequireSession(): ReactNode {
 
   // The public front door, where an install turns it on: only at the bare root, so a deep link
   // still lands on sign-in and then where it was going, and never over a reason sign-in must show.
-  // Never in the iOS shell: the app is already installed, and sign-in carries its Switch server.
-  if (landing && !inNativeShell && status === 'anonymous' && error === null && pathname === '/') {
+  if (landing && status === 'anonymous' && error === null && pathname === '/') {
     return (
       <LandingPage
         onSignIn={() => {
@@ -82,9 +74,8 @@ export function RequireSession(): ReactNode {
     );
   }
 
-  // Local mode has its own pages. The iOS shell keeps the button: passkeys need its system
-  // session, which opens /auth/login and lands on these pages.
-  if (mode === 'local' && !inNativeShell && status === 'anonymous') {
+  // Local mode has its own pages.
+  if (mode === 'local' && status === 'anonymous') {
     const returnTo = encodeURIComponent(`${pathname}${search}${hash}`);
     return (
       <Navigate

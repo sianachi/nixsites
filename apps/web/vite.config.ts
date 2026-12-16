@@ -12,7 +12,7 @@
 // during tests - component tests assert behaviour and roles, never computed
 // styles, so compiling Tailwind for them would only cost time.
 import { createHash } from 'node:crypto';
-import { cp, readdir, readFile } from 'node:fs/promises';
+import { cp, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -167,16 +167,11 @@ function excalidrawFontAssets(): Plugin {
 
 /**
  * The scripts and styles the application needs before it can paint: the entry chunk, the chunk it
- * loads the application from, and everything those import statically. Native installations also
- * prepare the features that read the workspace mirror.
+ * loads the application from, and everything those import statically.
  */
-export function startupGraph(
-  bundle: Rollup.OutputBundle,
-  getModuleInfo: Rollup.PluginContext['getModuleInfo'],
-): {
+export function startupGraph(bundle: Rollup.OutputBundle): {
   readonly entry: string;
   readonly startup: readonly string[];
-  readonly native: readonly string[];
 } {
   const chunks = Object.values(bundle).filter(
     (output): output is Rollup.OutputChunk => output.type === 'chunk',
@@ -205,49 +200,9 @@ export function startupGraph(
     );
   }
   for (const dynamic of entry.dynamicImports) visit(dynamic);
-  const startup = new Set(files);
-
-  // Resolve the lazy modules from their importers, since Rollup can put a diagram renderer in
-  // the same chunk as the app. Following that whole chunk would also install every studio.
-  const nativeRoots = [
-    '/packages/sync-sqlite/src/mirror.ts',
-    '/packages/web-views/src/builtin-views.tsx',
-    '/packages/web-views/src/core/create-item-control.tsx',
-    '/packages/web-editor/src/plugins/built-in-file-viewers.ts',
-    '/packages/web-editor/src/editor/markdown-mode-panel.tsx',
-    '/packages/web-collections/src/thumbnails/pdf-first-page.ts',
-  ];
-  const chunksByModule = new Map<string, string>();
-  for (const chunk of chunks) {
-    for (const id of [...chunk.moduleIds, ...Object.keys(chunk.modules)]) {
-      chunksByModule.set(id, chunk.fileName);
-      if (
-        /\/apps\/web\/src\/pages\/(settings|trash|attachments)-page\.tsx$/u.test(id) ||
-        id.endsWith('/packages/web-editor/src/editor/canvas-editor.tsx')
-      )
-        visit(chunk.fileName);
-    }
-  }
-  const reachable = new Set(
-    [...chunksByModule.keys()].filter((id) => nativeRoots.some((root) => id.endsWith(root))),
-  );
-  for (const id of reachable) {
-    const file = chunksByModule.get(id);
-    if (file) visit(file);
-    const info = getModuleInfo(id);
-    if (info) {
-      for (const dependency of info.importedIds) reachable.add(dependency);
-      for (const dependency of info.dynamicallyImportedIds) reachable.add(dependency);
-    }
-  }
-  // Vite's ?worker module contains the worker URL as generated text.
-  for (const file of Object.keys(bundle)) {
-    if (/^assets\/pdf\.worker\.min-[^/]+\.js$/u.test(file)) files.add(file);
-  }
   return {
     entry: `/${entry.fileName}`,
-    startup: [...startup].map((file) => `/${file}`),
-    native: [...files].filter((file) => !startup.has(file)).map((file) => `/${file}`),
+    startup: [...files].map((file) => `/${file}`),
   };
 }
 
@@ -382,17 +337,9 @@ export default defineConfig({
           new URL('./public/service-worker.js', import.meta.url),
           'utf8',
         );
-        const { entry, startup, native } = startupGraph(bundle, (id) => this.getModuleInfo(id));
-        const nativeAssets = [...native];
-        for (const [name, directory] of Object.entries(pdfDirectories)) {
-          for (const file of (await readdir(directory)).sort()) {
-            if (/\.(?:bcmap|pfb|ttf)$/u.test(file))
-              nativeAssets.push(`/pdf-assets/${name}/${file}`);
-          }
-        }
+        const { entry, startup } = startupGraph(bundle);
         const version = createHash('sha256')
           .update(JSON.stringify(assets))
-          .update(JSON.stringify(nativeAssets))
           // The offline shell caches index.html with its CSP response header.
           .update(browserPolicy)
           .update(worker)
@@ -416,10 +363,6 @@ export default defineConfig({
           [
             /const SHELL_ASSETS = \[.*?\];/su,
             `const SHELL_ASSETS = ${JSON.stringify([...new Set([...baseShellFiles, '/index.html', offlineCss, ...startup])])};`,
-          ],
-          [
-            /const NATIVE_ASSETS = \[.*?\];/su,
-            `const NATIVE_ASSETS = ${JSON.stringify(nativeAssets)};`,
           ],
           [
             /const ASSETS = \[.*?\];/su,

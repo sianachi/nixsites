@@ -1175,7 +1175,7 @@ export function createDemoFetch(): typeof fetch {
     [
       'GET',
       /^\/api\/v1\/items\/([^/]+)\/query$/,
-      // The same engine the iOS app uses offline, over the sample items: filters and sorts apply.
+      // The same engine the query fixtures replay against Core, over the sample items: filters and sorts apply.
       async ({ path, query }) => {
         const answer = await computeView(viewSource(), {
           method: 'GET',

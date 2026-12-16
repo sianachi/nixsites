@@ -4,8 +4,6 @@ import {
   bodyCacheSealed,
   bodyCacheScopeCurrent,
   bodyCacheScopeEpoch,
-  currentBodyCache,
-  currentPendingBodySink,
   indexedBodyCache,
   onBodyForgetting,
   type BodyCacheStore,
@@ -115,8 +113,6 @@ export interface CollabSyncOptions {
   readonly bodyCache?: BodyCacheStore;
   /** Told when the saved copy has been painted, so the footer can say what is on screen. */
   readonly onLocalCopy?: () => void;
-  /** The native mirror knows the document exists but has not downloaded its contents. */
-  readonly onMissingBody?: () => void;
   readonly onDraftState?: (state: DraftState) => void;
   readonly itemId: string;
   /** Overrides the ordinary item WebSocket route for staged or library-only document aliases. */
@@ -226,11 +222,8 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
   const cache: BodyCacheStore | null =
     cacheScope === undefined
       ? null
-      : (options.bodyCache ??
-        currentBodyCache() ??
-        (typeof indexedDB === 'undefined' ? null : indexedBodyCache));
+      : (options.bodyCache ?? (typeof indexedDB === 'undefined' ? null : indexedBodyCache));
   const sharedScope = options.draftScope ?? cacheScope;
-  // The shell's injected cache still sits under the account fences, which live in localStorage.
   const sharedCache = options.bodyCache === undefined || options.bodyCache === indexedBodyCache;
   const initialCacheFence =
     sharedCache && sharedScope !== undefined ? bodyCacheFenceVersion(sharedScope) : null;
@@ -266,9 +259,7 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
     cache === null || cacheScope === undefined
       ? undefined
       : cache
-          .read(cacheScope, () => {
-            if (!isDestroyed()) options.onMissingBody?.();
-          })
+          .read(cacheScope)
           .then((record) => {
             if (record === null || isDestroyed()) return;
             if (sharedCache && !cacheWriteAdmitted()) return;
@@ -563,10 +554,6 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
 
     if (socket === null || !ready || socket.readyState !== 1 || mode === 'read') {
       unsynced = true;
-      // The shell also queues it for its own sync pass; the draft journal still replays it if
-      // this note is reopened, which Yjs applies idempotently.
-      if (cacheScope !== undefined && mode !== 'read')
-        void currentPendingBodySink()?.(cacheScope, update).catch(() => undefined);
       report();
       return;
     }

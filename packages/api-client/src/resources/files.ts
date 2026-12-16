@@ -175,15 +175,6 @@ export async function uploadAndCompleteFile(
   }
 }
 
-/**
- * The iOS shell answers offline with a blob of the file it downloaded, made by this page. Such an
- * address never leaves the page, so it needs neither HTTPS nor an object store.
- */
-export function isOwnBlobUrl(url: string): boolean {
-  const pageOrigin = (globalThis as { location?: { origin?: string } }).location?.origin;
-  return pageOrigin !== undefined && url.startsWith(`blob:${pageOrigin}/`);
-}
-
 export async function fetchFileContent(
   client: NixClient,
   itemId: string,
@@ -197,7 +188,6 @@ export async function fetchFileContent(
   });
   const url = new URL(capability.url);
   if (
-    !isOwnBlobUrl(capability.url) &&
     url.protocol !== 'https:' &&
     url.hostname !== 'localhost' &&
     !url.hostname.endsWith('.localhost') &&

@@ -34,10 +34,7 @@ export function LocalSetupPage(): ReactNode {
     }
     setBusy(true);
     setError(null);
-    // A first run started from the phone or desktop app carries its handoff challenge, so setup
-    // ends back in the app and not signed in inside the system's sign-in sheet.
     const returnTo = params.get('returnTo');
-    const native = params.get('native');
     localAuth
       .setup({
         setupCode,
@@ -45,7 +42,6 @@ export function LocalSetupPage(): ReactNode {
         name: name.trim(),
         password,
         ...(returnTo === null ? {} : { returnTo }),
-        ...(native === null ? {} : { native }),
       })
       .then(
         (result) => {

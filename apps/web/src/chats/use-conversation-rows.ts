@@ -42,7 +42,6 @@ export interface ConversationRows {
   readonly rows: readonly ChatRow[];
   /** Sources that did not load, by name; the rest of the list is still shown. */
   readonly failed: readonly string[];
-  readonly offline: boolean;
   readonly loading: boolean;
   /** Plain sentences about a source that is cut off at its cap. */
   readonly cutOff: readonly string[];
@@ -207,9 +206,6 @@ export function useConversationRows(
   return {
     rows,
     failed,
-    offline: [history.state, chats.state].some(
-      (state) => state.status === 'error' && state.offline,
-    ),
     loading: chats.state.status === 'loading' || runs.feed.status === 'loading',
     cutOff: [
       ...histories.flatMap(({ pet: owner, entries }) =>

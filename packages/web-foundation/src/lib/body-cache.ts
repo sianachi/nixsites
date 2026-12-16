@@ -49,8 +49,7 @@ export interface BodyCacheRecord {
 }
 
 export interface BodyCacheStore {
-  /** A known server body without local contents must not open as a new blank note. */
-  read: (scope: string, onMissingBody?: () => void) => Promise<BodyCacheRecord | null>;
+  read: (scope: string) => Promise<BodyCacheRecord | null>;
   write: (record: BodyCacheRecord, admitted?: () => boolean) => Promise<void>;
   discard: (scope: string) => Promise<void>;
   /** Known access refusal, which must also refuse later writes from another provider. */
@@ -753,34 +752,6 @@ export const indexedBodyCache: BodyCacheStore = {
   discard: discardBodyCache,
   seal: sealBodyCache,
 };
-
-let injected: BodyCacheStore | undefined;
-
-export function currentBodyCache(): BodyCacheStore | undefined {
-  return injected;
-}
-
-/** The iOS shell reads bodies through its offline mirror; every other place keeps IndexedDB. */
-export function injectBodyCache(store: BodyCacheStore | undefined): void {
-  injected = store;
-}
-
-/**
- * Where the shell queues local note edits made while the collaboration socket is not live, so its
- * sync pass can send them without the note being reopened. Null outside the shell. Returns
- * whether the edit was queued.
- */
-export type PendingBodySink = (scope: string, update: Uint8Array) => Promise<boolean>;
-
-let pendingSink: PendingBodySink | undefined;
-
-export function currentPendingBodySink(): PendingBodySink | undefined {
-  return pendingSink;
-}
-
-export function injectPendingBodySink(sink: PendingBodySink | undefined): void {
-  pendingSink = sink;
-}
 
 /**
  * The scope of one document body - who is reading it, where, and which body - shared by this
