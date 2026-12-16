@@ -486,7 +486,7 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
         var input = Activator.CreateInstance(product.GetType("Nix.Features.Pets.PetTaskStepInput")!, Guid.NewGuid(), Guid.NewGuid(), WorkspaceGuid,
             (Guid?)Guid.NewGuid(), "Tidy the notes", new List<string>(), capabilities, null, plan, "granted", routine)!;
         var call = (Task)typeof(PetWorkerClient).GetMethod("PrepareTaskStepAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(gateway, [new PetProfile(PetGuid, "Sani", "", ""), input, Cancellation])!;
+            .Invoke(gateway, [new PetProfile(PetGuid, "Pip", "", ""), input, Cancellation])!;
         await call;
         var result = call.GetType().GetProperty("Result")!.GetValue(call)!;
         var type = result.GetType();

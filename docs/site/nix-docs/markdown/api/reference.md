@@ -3429,28 +3429,6 @@ Request body: `SavePetBrowserSiteRequest`.
 
 Responses: `200`.
 
-### POST /api/v1/workspaces/{workspaceId}/pet-connections/register-mcp
-
-<a id="registerpetmcpconnection"></a>
-
-Register one exact remote MCP tool against its input schema.
-
-Operation id: `RegisterPetMcpConnection`.
-
-**Can.** Write what the summary names.
-
-**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
-
-**Token.** A personal access token cannot call this. Only an interactive browser session can.
-
-Parameters:
-
-- `workspaceId` in path (required, string (uuid))
-
-Request body: `RegisterPetMcpConnectionRequest`.
-
-Responses: `204`.
-
 ### DELETE /api/v1/workspaces/{workspaceId}/pet-connections/{connectionId}
 
 <a id="disconnectpetconnection"></a>

@@ -11,7 +11,6 @@ import {
 import type { CompanionConfig } from '../core/config.ts';
 import { CoreClient } from '../core/core-client.ts';
 import { Manager, type ManagerDeps } from '../providers/manager.ts';
-import { runRegisteredMcp } from '../sani/registered-mcp.ts';
 import { readBody } from '../shared/http.ts';
 import { runPetCanvas } from '../tools/pet-canvas.ts';
 import { runPetSheet } from '../tools/pet-sheet.ts';
@@ -54,7 +53,7 @@ function writable(dir: string): boolean {
   }
 }
 
-async function readSaniRequest(req: IncomingMessage, limit: number): Promise<unknown> {
+async function readRouteRequest(req: IncomingMessage, limit: number): Promise<unknown> {
   try {
     const text = await readBody(req, limit);
     if (text !== undefined) {
@@ -68,20 +67,16 @@ async function readSaniRequest(req: IncomingMessage, limit: number): Promise<unk
 
 export function createCompanion(config: CompanionConfig, deps: CompanionDeps = {}): Companion {
   const workspacePlan = createWorkspacePlanRpc(config, deps.fetch);
-  const saniRoutes = new Map<
+  const petRoutes = new Map<
     string,
     { run: (value: unknown) => Promise<unknown>; limit: number; invalid: string }
   >([
     [
-      '/v1/sani/pet-workspace-plan',
+      '/v1/pets/pet-workspace-plan',
       { run: workspacePlan, limit: 1_100_000, invalid: 'invalid_workspace_plan_request' },
     ],
     [
-      '/v1/sani/registered-mcp',
-      { run: runRegisteredMcp, limit: 64 << 10, invalid: 'invalid_registered_mcp_request' },
-    ],
-    [
-      '/v1/sani/pet-canvas',
+      '/v1/pets/pet-canvas',
       {
         run: (value) => runPetCanvas(value, config.collabUrl, config, deps.fetch),
         limit: 540 << 10,
@@ -89,7 +84,7 @@ export function createCompanion(config: CompanionConfig, deps: CompanionDeps = {
       },
     ],
     [
-      '/v1/sani/pet-sheet',
+      '/v1/pets/pet-sheet',
       {
         run: (value) => runPetSheet(value, config.collabUrl, deps.fetch, config),
         limit: 64 << 10,
@@ -138,9 +133,9 @@ export function createCompanion(config: CompanionConfig, deps: CompanionDeps = {
         json(res, ready ? 200 : 503, { status: ready ? 'ready' : 'not_ready' });
         return;
       }
-      const sani = saniRoutes.get(path ?? '');
-      if (path === '/v1/companion' || sani !== undefined) {
-        if (sani !== undefined) res.setHeader('Cache-Control', 'no-store');
+      const route = petRoutes.get(path ?? '');
+      if (path === '/v1/companion' || route !== undefined) {
+        if (route !== undefined) res.setHeader('Cache-Control', 'no-store');
         if (req.method !== 'POST') {
           json(res, 405, { code: 'method_not_allowed' }, { Allow: 'POST' });
           return;
@@ -153,9 +148,9 @@ export function createCompanion(config: CompanionConfig, deps: CompanionDeps = {
           });
           return;
         }
-        if (sani !== undefined) {
-          const reply = await sani.run(await readSaniRequest(req, sani.limit));
-          if (reply === undefined) json(res, 400, { code: sani.invalid });
+        if (route !== undefined) {
+          const reply = await route.run(await readRouteRequest(req, route.limit));
+          if (reply === undefined) json(res, 400, { code: route.invalid });
           else json(res, 200, reply);
         } else {
           await manager.serve(req, res);

@@ -48,8 +48,6 @@ const abilityLabels = new Map([
   ['browser.search', 'Search the web'],
   ['browser.browse', 'Browse websites'],
   ['browser.submitForm', 'Submit a website form'],
-  ['connection.catalog', 'Find connected resources'],
-  ['connection.action', 'Use a connected service'],
   ['peer.delegate', 'Hand off work to an agent'],
   ['peer.read_result', 'Read an agent’s result'],
   ['peer.share_result', 'Share a result with an agent'],

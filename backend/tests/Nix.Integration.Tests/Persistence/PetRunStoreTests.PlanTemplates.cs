@@ -355,7 +355,7 @@ public sealed partial class PetRunStoreTests
         {
             using var input = await request.Content!.ReadFromJsonAsync<JsonDocument>(cancellationToken);
             var root = input!.RootElement;
-            if (request.RequestUri!.AbsolutePath != "/v1/sani/pet-workspace-plan")
+            if (request.RequestUri!.AbsolutePath != "/v1/pets/pet-workspace-plan")
             {
                 ModelCalls++;
                 throw new InvalidOperationException("A prepared template plan cannot call a model.");

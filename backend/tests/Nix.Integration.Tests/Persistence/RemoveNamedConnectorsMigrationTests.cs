@@ -21,7 +21,7 @@ public sealed class RemoveNamedConnectorsMigrationTests(NixPostgresFixture fixtu
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task Upgrade_drops_provider_connections_and_mailbox_rules_and_keeps_registered_tools()
+    public async Task Upgrade_drops_provider_connections_and_mailbox_rules_and_deletes_registered_remote_tools_after_the_later_migration()
     {
         var options = new DbContextOptionsBuilder<NixDbContext>()
             .UseNpgsql(fixture.MigratorConnectionString).Options;
@@ -40,6 +40,11 @@ public sealed class RemoveNamedConnectorsMigrationTests(NixPostgresFixture fixtu
                 SELECT gen_random_uuid(), tenant_id, workspace_id, owner_id, gen_random_uuid(), 'slack', 'channel', 'C1',
                        'protected', repeat('a', 64), 'pending', now() + interval '5 minutes'
                   FROM pet_connector_grant WHERE provider = 'mcp' LIMIT 1;
+                INSERT INTO pet_connector_grant
+                    (id, tenant_id, workspace_id, owner_id, revision, provider, resource_kind, resource_id, protected_tokens)
+                SELECT gen_random_uuid(), tenant_id, workspace_id, owner_id, gen_random_uuid(), 'browser-site', 'origin',
+                       'https://site.test', 'protected'
+                  FROM pet_connector_grant WHERE provider = 'mcp' LIMIT 1;
                 UPDATE automation_rule SET actions = '[{{"type": "poll_pet_mailbox", "provider": "gmail"}}]'::jsonb
                  WHERE id = (SELECT id FROM automation_rule ORDER BY id LIMIT 1);
                 INSERT INTO pet_mailbox_cursor (rule_id, connection_id, connection_revision, cursor, baselined)
@@ -50,8 +55,9 @@ public sealed class RemoveNamedConnectorsMigrationTests(NixPostgresFixture fixtu
 
             await migrator.MigrateAsync(targetMigration: null, cancellationToken: Cancellation);
 
-            Assert.Equal(0, await CountAsync(context, "SELECT count(*)::int AS \"Value\" FROM pet_connector_grant WHERE provider <> 'mcp'"));
-            Assert.Equal(before, await CountAsync(context, "SELECT count(*)::int AS \"Value\" FROM pet_connector_grant WHERE provider = 'mcp'"));
+            Assert.Equal(0, await CountAsync(context, "SELECT count(*)::int AS \"Value\" FROM pet_connector_grant WHERE provider NOT IN ('mcp', 'browser-site')"));
+            Assert.Equal(0, await CountAsync(context, "SELECT count(*)::int AS \"Value\" FROM pet_connector_grant WHERE provider = 'mcp'"));
+            Assert.Equal(1, await CountAsync(context, "SELECT count(*)::int AS \"Value\" FROM pet_connector_grant WHERE provider = 'browser-site'"));
             Assert.Equal(rules - 1, await CountAsync(context, "SELECT count(*)::int AS \"Value\" FROM automation_rule"));
             Assert.Equal(0, await CountAsync(context, """
                 SELECT count(*)::int AS "Value" FROM information_schema.tables

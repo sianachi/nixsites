@@ -1414,11 +1414,6 @@
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/recover"
   },
-  "RegisterPetMcpConnection": {
-    "mode": "human",
-    "method": "POST",
-    "path": "/api/v1/workspaces/{workspaceId}/pet-connections/register-mcp"
-  },
   "RegisterPetPeer": {
     "mode": "human",
     "method": "POST",

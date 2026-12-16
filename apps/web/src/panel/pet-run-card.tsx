@@ -77,27 +77,10 @@ const browserVisitSchema = z
     ({ connectionId, connectionRevision }) =>
       (connectionId == null) === (connectionRevision == null),
   );
-const remoteCallSchema = z.object({
-  action: z.literal('remote.invoke'),
-  destination: z.string(),
-  arguments: z.record(z.string(), z.unknown()),
-});
-// Plain view of a registered tool call; undefined keeps the complete preview.
-function remoteCall({ capability, preview }: PetRunProposal) {
-  if (capability !== 'connection.action') return undefined;
-  const call = remoteCallSchema.safeParse(preview);
-  if (!call.success) return undefined;
-  const at = call.data.destination.lastIndexOf('#');
-  const server = call.data.destination.slice(0, at);
-  const tool = call.data.destination.slice(at + 1);
-  return at > 0 && tool !== '' ? { server, tool, inputs: call.data.arguments } : undefined;
-}
 function appendNoteOf({ capability, preview }: PetRunProposal) {
   return capability === 'nix.action' ? appendNoteSchema.safeParse(preview).data : undefined;
 }
 function proposalHeading(proposal: PetRunProposal): string {
-  const call = remoteCall(proposal);
-  if (call !== undefined) return `Call ${call.tool}`;
   return appendNoteOf(proposal) === undefined ? proposal.description : 'Add to end of note';
 }
 const appendOperation = z.literal('AppendItemBody');
@@ -251,7 +234,6 @@ export function PetRunCard({
     run.failure?.stage === 'apply' && !run.proposals.some((p) => p.status === 'undo_refused')
       ? run.proposals.findLast((p) => p.status === 'refused')
       : undefined;
-  const failedCall = failedProposal && remoteCall(failedProposal);
   const failedNote = failedProposal && appendNoteOf(failedProposal);
   return (
     <article className="flex min-w-0 flex-col gap-2">
@@ -281,9 +263,7 @@ export function PetRunCard({
           </Text>
           {failedProposal !== undefined ? (
             <Text variant="note" tone="muted">
-              {failedCall !== undefined
-                ? `Call ${failedCall.tool} on ${failedCall.server}`
-                : proposalHeading(failedProposal)}
+              {proposalHeading(failedProposal)}
               {failedNote !== undefined ? (
                 <>
                   {' '}
@@ -327,7 +307,6 @@ export function PetRunCard({
         const canDecide = waiting && proposal.status === 'pending';
         const stale = waiting && proposal.status === 'stale';
         const appendNote = appendNoteOf(proposal);
-        const call = remoteCall(proposal);
         const heading = proposalHeading(proposal);
         const preview =
           appendNote === undefined ? (
@@ -413,11 +392,6 @@ export function PetRunCard({
                   </div>
                 )}
               >
-                {call === undefined ? null : (
-                  <Text variant="note" tone="muted" className="wrap-anywhere">
-                    {call.server}
-                  </Text>
-                )}
                 <Text variant="note" tone="muted">
                   The target changed. Refresh the draft to review it again.
                 </Text>
@@ -427,11 +401,6 @@ export function PetRunCard({
                 <Text variant="bodySmall" className="wrap-anywhere">
                   {heading}
                 </Text>
-                {call === undefined ? null : (
-                  <Text variant="note" tone="muted" className="wrap-anywhere">
-                    {call.server}
-                  </Text>
-                )}
                 <Text variant="note" tone="muted">
                   {proposalStatusText[proposal.status] ?? proposal.status}
                 </Text>
@@ -781,12 +750,6 @@ export function PetRunProposalPreview({
   readonly proposal: PetRunProposal;
 }): ReactElement {
   const { capability, preview } = proposal;
-  const call = remoteCall(proposal);
-  if (call !== undefined) {
-    return (
-      <ValueFields label="Call details" value={{ server: call.server, inputs: call.inputs }} />
-    );
-  }
   if (capability === 'browser.browse') {
     const visit = browserVisitSchema.safeParse(preview);
     if (visit.success) {

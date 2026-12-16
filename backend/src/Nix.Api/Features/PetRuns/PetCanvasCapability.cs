@@ -308,7 +308,7 @@ internal sealed class PetCanvasCapability(
         {
             body["planExecution"] = PetPlanExecution.NativeContext(run, planRevisions ?? "");
         }
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, "/v1/sani/pet-canvas"))
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, "/v1/pets/pet-canvas"))
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };

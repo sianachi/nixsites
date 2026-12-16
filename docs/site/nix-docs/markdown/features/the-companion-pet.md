@@ -96,12 +96,12 @@ What a job can do depends on the abilities you allow:
 - **Sheets.** Proposed edits show the exact before and after values or formulas.
 - **Tasks.** The pet can post a comment on a task or rename it.
 - **Browsing.** The pet can search the web and browse public websites, or use a saved session for one exact website. Before it submits a supported form, you review the destination and the fields. When a form needs you to finish it yourself, you can open the reviewed page from the pet dialog.
-- **Connected services.** See below.
+- **Website sessions.** See below.
 - **Routines.** Schedule a named routine from the pet dialog. A routine's owner can allow one exact, reversible task rename to apply automatically. Everything else it proposes still asks for review.
 
 ### Connections
 
-In **Settings > Connections**, a pet connection is either a registered remote MCP tool, with its own grant, or a saved session for one website that the pet may browse. Each names one resource and the actions it allows, and can be reconnected or disconnected at any time. You review outbound changes in the pet dialog before they happen. Nix no longer ships connectors for particular mail, chat, issue or code services.
+In **Settings > Connections**, a pet connection is a saved session for one website that the pet may browse. It names one website and the actions it allows, and can be reconnected or disconnected at any time. You review outbound changes in the pet dialog before they happen. Pets do not connect to outside services over MCP, and Nix does not ship connectors for particular mail, chat, issue or code services.
 
 ### Starting a routine from an event
 

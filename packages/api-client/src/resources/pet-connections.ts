@@ -45,22 +45,3 @@ export const disconnect = (workspaceId: string, connectionId: string): CommandEn
     schema: noContentSchema,
     invalidates: [key(workspaceId)],
   });
-
-export interface RegisterPetMcpConnection {
-  readonly url: string;
-  readonly tool: string;
-  readonly token: string;
-}
-
-export const registerMcp = (
-  workspaceId: string,
-  body: RegisterPetMcpConnection,
-): CommandEndpoint<undefined> =>
-  defineCommand({
-    operation: 'petConnections.registerMcp',
-    method: 'POST',
-    path: `${path(workspaceId)}/register-mcp`,
-    schema: noContentSchema,
-    body,
-    invalidates: [key(workspaceId)],
-  });

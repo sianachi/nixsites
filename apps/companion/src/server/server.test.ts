@@ -68,7 +68,7 @@ describe('routes and authentication', () => {
 
   it('requires Core authentication and keeps worker replies uncached', async () => {
     const b = await up();
-    const path = `${b.url}/v1/sani/registered-mcp`;
+    const path = `${b.url}/v1/pets/pet-sheet`;
     const denied = await fetch(path, { method: 'POST', body: '{}' });
     expect(denied.status).toBe(401);
     expect(denied.headers.get('Cache-Control')).toBe('no-store');
@@ -76,7 +76,7 @@ describe('routes and authentication', () => {
     const invalid = await fetch(path, { method: 'POST', headers, body: '{' });
     expect(invalid.status).toBe(400);
     expect(invalid.headers.get('Cache-Control')).toBe('no-store');
-    expect(await invalid.json()).toEqual({ code: 'invalid_registered_mcp_request' });
+    expect(await invalid.json()).toEqual({ code: 'invalid_sheet_request' });
   });
 });
 

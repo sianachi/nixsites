@@ -161,7 +161,7 @@ internal sealed class SheetPetCapability(
         body["itemId"] = itemId.Value;
         body["token"] = run.RequestId is not null ? tokens.MintPetPlanRead(run.ActorId, run.TenantId, run.Id)
             : tokens.MintPetAction(run.ActorId, run.TenantId, actionId, write ? PetTurnMode.Write : PetTurnMode.Read, binding);
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, "/v1/sani/pet-sheet"))
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, "/v1/pets/pet-sheet"))
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };

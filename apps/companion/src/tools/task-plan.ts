@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-import { assertScreened } from '../sani/vendor/screen.ts';
 import { PROVIDERS } from '../shared/models.ts';
 import type { Request } from '../shared/types.ts';
 import { byteLen, UUID } from '../shared/util.ts';
@@ -54,17 +53,26 @@ const contextSchema = z.strictObject({
   scopeAbilities: z.array(capabilityName).max(128).optional(),
 });
 
+const MAX_PLANNER_TEXT_BYTES = 64 * 1024;
+
+/** True when the text is over the size limit or carries the secret raw, URL-encoded, base64 or base64url. */
+export function holdsSecret(text: string, secret: string): boolean {
+  if (Buffer.byteLength(text) > MAX_PLANNER_TEXT_BYTES) return true;
+  if (!secret) return false;
+  return [
+    secret,
+    encodeURIComponent(secret),
+    Buffer.from(secret).toString('base64'),
+    Buffer.from(secret).toString('base64url'),
+  ].some((form) => text.includes(form));
+}
+
 function screenPlannerText(text: string, apiKey: string): string {
   const recognized = text.replaceAll(privateKeyBlock, withheld).replaceAll(token, withheld);
   if (!apiKey) return recognized;
 
   const screened = recognized.replaceAll(apiKey, withheld.includes(apiKey) ? '' : withheld);
-  try {
-    assertScreened(screened, [apiKey]);
-    return screened;
-  } catch {
-    return '';
-  }
+  return holdsSecret(screened, apiKey) ? '' : screened;
 }
 
 /** The model sees typed descriptions and observations, not provider credentials or tools. */

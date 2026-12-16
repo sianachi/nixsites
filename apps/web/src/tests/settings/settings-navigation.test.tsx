@@ -81,10 +81,10 @@ describe('reaching the settings screen', () => {
     const connection = {
       id: '6a16da3f-d587-47c0-be4d-a125ca5a3961',
       revision: 'c6fb32a2-d9bc-41df-aeb9-8403e24b2b58',
-      provider: 'mcp',
-      resourceKind: 'tool',
-      resourceId: 'https://mcp.test/mcp#lookup',
-      actions: ['remote.invoke'],
+      provider: 'browser-site',
+      resourceKind: 'origin',
+      resourceId: 'https://site.test',
+      actions: ['browser.browse'],
     };
     const inner = globalThis.fetch;
     let disconnected = false;
@@ -105,10 +105,10 @@ describe('reaching the settings screen', () => {
     renderAt(<App />, `/w/${STUB_WORKSPACE_ID}/settings?tab=connections`);
 
     const area = within(await screen.findByRole('region', { name: 'Pet connections' }));
-    expect(area.getByText(/mcp\.test/)).toBeVisible();
+    expect(area.getByText(/site\.test/)).toBeVisible();
     await userEvent.setup().click(area.getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => {
-      expect(screen.queryByText(/mcp\.test/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/site\.test/)).not.toBeInTheDocument();
     });
     expect(disconnected).toBe(true);
   });

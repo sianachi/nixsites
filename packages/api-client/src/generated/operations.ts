@@ -3429,22 +3429,6 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     },
   },
   {
-    id: 'RegisterPetMcpConnection',
-    method: 'POST',
-    path: '/api/v1/workspaces/{workspaceId}/pet-connections/register-mcp',
-    area: 'Pet Connections',
-    summary: 'Register one exact remote MCP tool against its input schema.',
-    detail: '',
-    pathParams: ['workspaceId'],
-    uuidParams: ['workspaceId'],
-    queryParams: [],
-    body: {
-      type: 'object',
-      required: ['url', 'tool', 'token'],
-      properties: { url: { type: 'string' }, tool: { type: 'string' }, token: { type: 'string' } },
-    },
-  },
-  {
     id: 'RegisterPetPeer',
     method: 'POST',
     path: '/api/v1/items/{itemId}/pet-peers',

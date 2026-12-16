@@ -9,7 +9,6 @@ import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { SettingsSection } from '@nix/web-settings/settings/shared/settings-section';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { useEffect, useState, type ReactElement } from 'react';
-import { PetRemoteConnectionForm } from './pet-remote-connection-form';
 import { PetSiteSessionForm } from './pet-site-session-form';
 
 export function ConnectionsSection(): ReactElement {
@@ -108,18 +107,11 @@ function PetConnections({ workspaceId }: { readonly workspaceId: string }): Reac
   return (
     <section aria-label="Pet connections" className="flex min-w-0 flex-col gap-3">
       {data.enabled ? (
-        <>
-          <PetRemoteConnectionForm
-            workspaceId={workspaceId}
-            onRegistered={refresh}
-            disabled={busy !== null}
-          />
-          <PetSiteSessionForm
-            workspaceId={workspaceId}
-            onRegistered={refresh}
-            disabled={busy !== null}
-          />
-        </>
+        <PetSiteSessionForm
+          workspaceId={workspaceId}
+          onRegistered={refresh}
+          disabled={busy !== null}
+        />
       ) : (
         <Text variant="note" tone="muted">
           Pet connections are paused. You can still disconnect a resource.
@@ -138,7 +130,7 @@ function PetConnections({ workspaceId }: { readonly workspaceId: string }): Reac
               className="flex min-w-0 flex-col gap-2 rounded-sm border border-divider p-3"
             >
               <Text variant="bodySmall" className="wrap-anywhere">
-                {connection.provider === 'mcp' ? 'MCP tool' : 'Website'} · {connection.resourceId}
+                Website · {connection.resourceId}
               </Text>
               <Text variant="note" tone="muted" className="wrap-anywhere">
                 {connection.actions.join(' · ')}
