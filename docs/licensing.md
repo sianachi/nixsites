@@ -37,7 +37,7 @@ is published.
 Nix is built on open-source libraries, fonts and models under permissive licences such as MIT, BSD,
 Apache-2.0, ISC, PostgreSQL, SIL OFL and MS-PL, with one MPL-2.0 library used unmodified. Their
 licence texts are in [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt), which every Nix image
-and the desktop app ship, and which the web app serves at `/THIRD-PARTY-NOTICES.txt`.
+ships, and which the web app serves at `/THIRD-PARTY-NOTICES.txt`.
 `scripts/third-party-notices.mjs` generates it.
 
 The services Nix talks to over the network are separate programs under their own licences. Nix

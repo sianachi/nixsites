@@ -24,8 +24,8 @@ and the bundled Zitadel is gone (an install that used it must migrate when it up
 jobs run inside Core, so the installer needs no message broker. Companions run on your own Claude or
 OpenRouter key, each with its own model, usage and monthly limit, and you can have several. Other new
 things: message threads, automations with event triggers, a calendar agenda across workspaces, a Graph view,
-imports from many more formats, page setup for exports, an install without Docker, and offline
-sync and passkeys in the Android app. [CHANGELOG.md](CHANGELOG.md) lists everything, including the
+imports from many more formats, page setup for exports and an install without Docker.
+[CHANGELOG.md](CHANGELOG.md) lists everything, including the
 breaking changes.
 
 **[Live demo and docs](https://nix.nixsites.com/).** That site is itself a Nix workspace, published
@@ -86,24 +86,10 @@ The full list is in [docs/features.md](docs/features.md).
 
 ## Apps
 
-Every app talks to the same server. The iOS, Android and desktop apps ask for your server's address, then
-open that server's own web app, so they stay in step with it.
-
 | App | Runs on | What it does |
 | --- | --- | --- |
 | Web (`apps/web`) | Any modern browser | The full app, installable as a PWA with a share target |
-| iOS (`apps/mobile`) | iPhone and iPad | The web app with full offline sync: open it, edit notes, work with files, and create, rename, move or trash items with no connection. Changes sync when you are back online |
-| Android (`apps/mobile`) | Android phones and tablets | The same offline sync as iOS, with passkey sign-in through a Custom Tab |
-| Desktop (`apps/desktop`) | macOS, Windows, Linux | The same offline sync on the desktop, with sign-in in your normal browser. Early: unsigned, no auto-update, and the Windows and Linux builds are untested |
 | `nixctl` (`apps/cli`) | Any machine with Node | A JSON CLI for scripts, and `nixctl mcp` for AI tools |
-
-This repository builds the native apps from source; it does not link a store listing.
-
-```sh
-pnpm --filter @nix/mobile sync && pnpm --filter @nix/mobile open                  # iOS, in Xcode
-pnpm --filter @nix/mobile sync:android && pnpm --filter @nix/mobile open:android  # Android, in Android Studio
-pnpm --filter @nix/desktop package                                                # desktop, into apps/desktop/dist
-```
 
 ## How it compares
 
@@ -210,8 +196,6 @@ apps/browser-worker  Headless browser for companions that read the web or look a
 apps/cli             nixctl and the MCP server
 apps/collab          Collaboration service
 apps/companion       Companion (Claude and OpenRouter)
-apps/desktop         macOS, Windows and Linux shell (Electron)
-apps/mobile          iOS and Android shell (Capacitor)
 apps/node-host       One process for collab, companion and the sites worker
 apps/sites           Static site builder and server
 apps/web             React app, installable as a PWA

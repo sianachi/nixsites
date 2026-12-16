@@ -306,24 +306,3 @@ accepts a full commit SHA.
 
 Published packages are listed on the [repository packages page](https://github.com/sianachi/nixsites/packages).
 
-## Signing in from the iOS app (installs that use an outside identity provider)
-
-The iOS app refuses any `http://` address, including one hop in the middle of the sign-in
-redirects; the sign-in page then fails with an App Transport Security error. Desktop browsers
-often upgrade that hop silently, so the web app can look fine while the phone cannot sign in.
-Check the chain from `/auth/login` with `curl -sI` and follow each `location` until it reaches
-the sign-in form: every hop must be `https://`.
-
-The bundled install is https end to end. The usual cause is an identity provider of your own
-behind a tunnel or proxy that reaches it over plain http. Zitadel's separate login UI
-(`/ui/v2/login`) builds its redirects from `X-Forwarded-Proto`, and Traefik replaces that header
-with `http` on a plain entrypoint unless it trusts the sender. Set the header on the login
-router, for example with Traefik Docker labels:
-
-```yaml
-traefik.http.middlewares.login-proto.headers.customrequestheaders.X-Forwarded-Proto: https
-traefik.http.routers.<login-router>.middlewares: login-proto
-```
-
-or list the tunnel or proxy addresses in the entrypoint's `forwardedHeaders.trustedIPs`.
-
