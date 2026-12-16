@@ -51,7 +51,7 @@ afterAll(() => {
 
 const withProfile = () => makeProfile({ apiUrl: API, token: 'nixpat_abc' });
 
-describe('nixctl stress seed', () => {
+describe('stress seed', () => {
   it('creates a parent, then the requested children under it', async () => {
     const { env, done } = await withProfile();
     const parentIds: (string | null)[] = [];
@@ -160,7 +160,7 @@ describe('percentile', () => {
   });
 });
 
-describe('nixctl stress run read-storm', () => {
+describe('stress run read-storm', () => {
   const ITEM = '11111111-1111-4111-8111-111111111111';
 
   it('reads the item each iteration and reports the latency spread from an injected clock', async () => {
@@ -245,7 +245,7 @@ describe('nixctl stress run read-storm', () => {
   });
 });
 
-describe('nixctl stress run search-storm', () => {
+describe('stress run search-storm', () => {
   it('runs the query each iteration and reports the latency spread', async () => {
     const { env, done } = await withProfile();
     let searches = 0;
@@ -289,7 +289,7 @@ describe('nixctl stress run search-storm', () => {
   });
 });
 
-describe('nixctl stress run query-storm', () => {
+describe('stress run query-storm', () => {
   const ITEM = '11111111-1111-4111-8111-111111111111';
 
   it('runs the container view each iteration and reports the latency spread', async () => {

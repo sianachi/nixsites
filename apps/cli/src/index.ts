@@ -32,7 +32,6 @@ import { registerReminderCommands } from './commands/register-reminder.ts';
 import { registerAutomationCommands } from './commands/register-automation.ts';
 import { registerSearchTransferCommands } from './commands/register-search-transfer.ts';
 import { registerFileCommands } from './commands/register-file.ts';
-import { registerStressCommands } from './commands/register-stress.ts';
 import { registerItemCommands } from './commands/register-item.ts';
 import { registerSiteCommands } from './commands/register-site.ts';
 import { registerTenantCommands } from './commands/register-tenant.ts';
@@ -66,7 +65,7 @@ async function run(body: () => Promise<void>): Promise<void> {
 }
 
 /** {@link run} with the global profile and output shape read from the command. */
-function act(
+export function act(
   command: Command,
   body: (profile: string | undefined, output: OutputOptions) => Promise<void>,
 ): Promise<void> {
@@ -177,7 +176,6 @@ export function buildProgram(): Command {
   registerAutomationCommands(program, act);
   registerSearchTransferCommands(program, act);
   registerFileCommands(program, act);
-  registerStressCommands(program, act);
   registerItemCommands(program, act);
   registerSiteCommands(program, act);
   registerTenantCommands(program, act);

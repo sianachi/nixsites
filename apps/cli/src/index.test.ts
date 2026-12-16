@@ -28,6 +28,21 @@ vi.mock('./commands/pets.ts', async () => {
 // buildProgram() is imported after the mock above is registered, so `pet <operation>`'s action
 // calls the stub instead of driving a real session and network request.
 const { buildProgram } = await import('./index.ts');
+const { buildDevProgram } = await import('./dev.ts');
+
+describe('dev-only commands', () => {
+  const names = (program: Command) => ({
+    top: program.commands.map((c) => c.name()),
+    pet: program.commands.find((c) => c.name() === 'pet')?.commands.map((c) => c.name()),
+  });
+
+  it('keeps stress and pet eval out of nixctl and in the dev entry point', () => {
+    expect(names(buildProgram()).top).not.toContain('stress');
+    expect(names(buildProgram()).pet).not.toContain('eval');
+    expect(names(buildDevProgram()).top).toContain('stress');
+    expect(names(buildDevProgram()).pet).toContain('eval');
+  });
+});
 
 describe('public health command', () => {
   it('passes an explicit Core origin to the anonymous health probe', async () => {
@@ -123,7 +138,7 @@ describe('pet --max-tool-calls', () => {
   });
 
   it('rejects the limit on eval, which uses each case’s own limit', async () => {
-    const program = buildProgram();
+    const program = buildDevProgram();
     await expect(
       program.parseAsync(['pet', 'eval', '--suite', 'workflows', '--max-tool-calls', '1'], {
         from: 'user',

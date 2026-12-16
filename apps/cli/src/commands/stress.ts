@@ -1,5 +1,5 @@
 /**
- * `nixctl stress seed`: populate a container with children, at the scale the stress rows name.
+ * `stress seed` (dev.ts): populate a container with children, at the scale the stress rows name.
  *
  * The whole point of the CLI's stress surface is that the scale runs cost no model tokens: a script
  * seeds the 3,000+ children §1.9, §2.5 and §3.13 ask for and reads them back, and no agent walks the
