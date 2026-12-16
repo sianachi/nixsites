@@ -218,16 +218,6 @@ jobs:
       - name: Frontend layering guard (the leaves are leaves; the shell is not imported for a value)
         run: ./scripts/check-frontend-layering.sh
 
-      # The Electron desktop app: its unit tests run in frontend-packages (`pnpm -r test`); this adds
-      # what needs a display and a real window: the app against a fake server (boundary run) and the
-      # sync-sqlite suites with the desktop store under the driver. The Electron binary downloads on
-      # first use, so there is no install script to allow.
-      - name: sync-sqlite suites through the desktop store
-        run: pnpm --filter @nix/desktop test:mirror
-
-      - name: Desktop boundary run against a fake server
-        run: xvfb-run -a pnpm --filter @nix/desktop test:e2e
-
   # Lint, typecheck and unit tests per workspace package, split across seven jobs. The packages
   # are divided by scripts/ci/package-shard.mjs from the live workspace list, so every package is
   # in exactly one shard and a new package is picked up without editing anything. Each job also runs

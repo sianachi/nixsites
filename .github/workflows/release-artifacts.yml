@@ -1,11 +1,10 @@
 # Release artifacts: the same build as the images, as plain files on the GitHub release, for
-# projects that run Nix without containers (a desktop bundle, a packaged install).
+# projects that run Nix without containers (a packaged install).
 #
 #   nix-web-<tag>.tar.gz          the built web app (static files; serve with an SPA fallback)
 #   nix-core-<tag>-<rid>.tar.gz   Core (Nix.Api) and the migrator (Nix.Migrator), self-contained: no .NET install
 #   nix-node-<tag>.tar.gz         collaboration, companion and sites worker with production dependencies
-#   nix-sync-core-<version>.tgz   npm tarballs, installable by URL
-#   nix-api-client-<version>.tgz
+#   nix-api-client-<version>.tgz  npm tarball, installable by URL
 #
 # Runs when a release is published, so the release exists to attach to. Dispatch by hand with a
 # tag to rebuild the files of an existing release.

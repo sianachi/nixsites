@@ -16,8 +16,6 @@
   "packages/sheet": 15,
   "packages/site-render": 19,
   "packages/structure-spec": 27,
-  "packages/sync-core": 16,
-  "packages/sync-sqlite": 13,
   "packages/ui": 42,
   "packages/view-compute": 17,
   "packages/view-render": 8,

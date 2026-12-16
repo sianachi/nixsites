@@ -14,8 +14,7 @@ packages/site-render/src/__golden__/
 # Written by apps/web openui-prompt.test.ts as a file snapshot; regenerate with vitest -u, never reformat.
 packages/structure-spec/evals/openui-library.json
 packages/companion/src/generated/openui-library.ts
-# Written by Xcode and the Capacitor CLI (`cap add`, `cap sync`), never reformat.
-apps/mobile/ios/
+# Recorded scenarios replayed byte for byte, never reformat.
 fixtures/parity/
 # Written by the template-catalog build; a reformatted copy would differ from every rebuild.
 packages/template-catalog/templates/index.json

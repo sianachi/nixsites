@@ -67,7 +67,6 @@ fi
 has_frontend=false
 has_frontend_sources=false
 has_backend=false
-has_desktop=false
 has_openapi=false
 has_shared_frontend_config=false
 has_frontend_guard=false

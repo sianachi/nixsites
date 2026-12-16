@@ -21,9 +21,7 @@ case "$kind" in
     cp THIRD-PARTY-NOTICES.txt apps/web/dist/
     tar -czf "$out/nix-web-$tag.tar.gz" -C apps/web/dist .
 
-    # shortcut: sync-core ships TypeScript source, which Node will not run from node_modules;
-    # the consumer bundles it. Give the package a build when something needs it unbundled.
-    pnpm --filter @nix/sync-core --filter @nix/api-client exec pnpm pack --pack-destination "$out"
+    pnpm --filter @nix/api-client exec pnpm pack --pack-destination "$out"
 
     # The same tree deploy/docker/node.Dockerfile ships. Start with:
     #   node --experimental-strip-types apps/node-host/src/index.ts
