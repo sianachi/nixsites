@@ -71,7 +71,7 @@ internal static class LocalTotpEndpoints
             : await totp.CheckAsync(request.ChallengeId, request.Code, httpContext.RequestAborted).ConfigureAwait(false);
         return outcome.Kind switch
         {
-            TotpAttemptKind.Accepted => await completer.CompleteAsync(httpContext, outcome.PrincipalId!.Value, outcome.ReturnTo, outcome.Native).ConfigureAwait(false),
+            TotpAttemptKind.Accepted => await completer.CompleteAsync(httpContext, outcome.PrincipalId!.Value, outcome.ReturnTo).ConfigureAwait(false),
             TotpAttemptKind.Paused => LocalAuthProblems.Paused(httpContext, outcome.RetryAfter),
             _ => LocalAuthProblems.InvalidCredentials(httpContext),
         };

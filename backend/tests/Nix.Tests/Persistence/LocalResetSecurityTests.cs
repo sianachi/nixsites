@@ -30,7 +30,7 @@ public sealed class LocalResetSecurityTests
         foreach (var removed in new[]
                  {
                      "DELETE FROM local_passkey", "DELETE FROM local_totp", "DELETE FROM local_second_step",
-                     "DELETE FROM oauth_authorization_code", "DELETE FROM native_login_handoff",
+                     "DELETE FROM oauth_authorization_code",
                      "UPDATE personal_access_token t SET revoked_at", "UPDATE browser_session s SET revoked_at",
                      "SET password_hash = p_password_hash",
                  })

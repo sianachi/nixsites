@@ -805,16 +805,6 @@
     "method": "GET",
     "path": "/api/v1/workspaces/{workspaceId}/skills/{id}"
   },
-  "GetWorkspaceSyncChanges": {
-    "mode": "human",
-    "method": "GET",
-    "path": "/api/v1/workspaces/{workspaceId}/sync/changes"
-  },
-  "GetWorkspaceSyncSnapshot": {
-    "mode": "human",
-    "method": "GET",
-    "path": "/api/v1/workspaces/{workspaceId}/sync/snapshot"
-  },
   "GrantSiteOperator": {
     "mode": "human",
     "method": "PUT",
@@ -1394,11 +1384,6 @@
     "method": "DELETE",
     "path": "/api/v1/workspaces/{workspaceId}"
   },
-  "ReconcileWorkspaceSync": {
-    "mode": "human",
-    "method": "POST",
-    "path": "/api/v1/workspaces/{workspaceId}/sync/reconcile"
-  },
   "RecordPetPlanClientIoResult": {
     "mode": "human",
     "method": "POST",
@@ -1509,11 +1494,6 @@
     "mode": "review",
     "method": "PUT",
     "path": "/api/v1/items/{itemId}/view-setups/{viewId}"
-  },
-  "ReplayNativeOperation": {
-    "mode": "human",
-    "method": "POST",
-    "path": "/api/v1/workspaces/{workspaceId}/sync/replay"
   },
   "ReplyComment": {
     "mode": "review",

@@ -235,7 +235,7 @@ public sealed class LocalTotpTests
         public int Attempts { get; private set; }
 
         private LocalChallenge? Live(Guid id) => id == world.ChallengeId
-            ? new(id, LocalChallengeKind.SecondStep, world.Principal, null, null, "/home", null, Attempts)
+            ? new(id, LocalChallengeKind.SecondStep, world.Principal, null, null, "/home", Attempts)
             : null;
 
         public ValueTask<LocalChallenge?> GetAsync(Guid id, LocalChallengeKind kind, CancellationToken cancellationToken) => ValueTask.FromResult(Live(id));
@@ -248,7 +248,7 @@ public sealed class LocalTotpTests
             return ValueTask.FromResult(Live(id));
         }
 
-        public ValueTask<bool> CreateAsync(Guid id, LocalChallengeKind kind, PrincipalId? principalId, string? state, string? returnTo, string? native, DateTimeOffset expiresAt, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<bool> CreateAsync(Guid id, LocalChallengeKind kind, PrincipalId? principalId, string? state, string? returnTo, DateTimeOffset expiresAt, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public ValueTask<bool> SetStateAsync(Guid id, string state, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

@@ -126,7 +126,7 @@ public sealed class LocalSignInStoreTests(NixPostgresFixture fixture) : IAsyncLi
     public async Task A_challenge_is_taken_once_and_five_wrong_answers_end_it()
     {
         var id = Guid.CreateVersion7();
-        Assert.True(await _links.CreateAsync(id, LocalChallengeKind.SecondStep, Alpha, "state", "/home", null, DateTimeOffset.UtcNow.AddMinutes(5), Cancellation));
+        Assert.True(await _links.CreateAsync(id, LocalChallengeKind.SecondStep, Alpha, "state", "/home", DateTimeOffset.UtcNow.AddMinutes(5), Cancellation));
 
         Assert.NotNull(await _links.GetAsync(id, LocalChallengeKind.SecondStep, Cancellation));
         Assert.Null(await _links.GetAsync(id, LocalChallengeKind.PasskeySignIn, Cancellation));
@@ -138,7 +138,7 @@ public sealed class LocalSignInStoreTests(NixPostgresFixture fixture) : IAsyncLi
         Assert.Null(await _links.TakeAsync(id, LocalChallengeKind.SecondStep, Cancellation));
 
         var other = Guid.CreateVersion7();
-        Assert.True(await _links.CreateAsync(other, LocalChallengeKind.PasskeySignIn, null, "{}", null, null, DateTimeOffset.UtcNow.AddMinutes(5), Cancellation));
+        Assert.True(await _links.CreateAsync(other, LocalChallengeKind.PasskeySignIn, null, "{}", null, DateTimeOffset.UtcNow.AddMinutes(5), Cancellation));
         Assert.NotNull(await _links.TakeAsync(other, LocalChallengeKind.PasskeySignIn, Cancellation));
         Assert.Null(await _links.TakeAsync(other, LocalChallengeKind.PasskeySignIn, Cancellation));
     }

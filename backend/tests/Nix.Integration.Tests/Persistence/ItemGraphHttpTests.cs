@@ -418,34 +418,6 @@ public sealed class ItemGraphHttpTests : IAsyncLifetime
         Assert.Contains((_folder, second), Links(JsonElement.Parse(await opened.Content.ReadAsStringAsync(Cancellation))));
     }
 
-    [Fact]
-    public async Task Sync_pages_list_only_the_graph_positions_the_reader_can_see()
-    {
-        var opener = await AccessTokenAsync("item-graph-sync-opener", M0SchemaSeed.Alpha.PrincipalId, admin: true);
-        using (var unlock = await SendAsync(HttpMethod.Post, $"/api/v1/items/{_folder}/unlock", opener, new { password = "hunter22" }))
-        {
-            Assert.True(unlock.IsSuccessStatusCode, unlock.StatusCode.ToString());
-        }
-
-        using (var saved = await SendRawAsync(HttpMethod.Put, $"/api/v1/items/{_root}/views", PositionsViews(_a, _inFolder), opener))
-        {
-            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        }
-
-        async Task<HashSet<Guid>> SyncedAsync(string bearer, string path)
-        {
-            using var response = await SendAsync(HttpMethod.Get, $"/api/v1/workspaces/{WorkspaceA:D}/sync/{path}", bearer);
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
-            var root = body.RootElement.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == _root);
-            return root.GetProperty("views").GetProperty("views").EnumerateArray().Single().GetProperty("graph").GetProperty("positions")
-                .EnumerateArray().Select(position => position.GetProperty("itemId").GetGuid()).ToHashSet();
-        }
-
-        Assert.Equal(new HashSet<Guid> { _a, _inFolder }, await SyncedAsync(opener, "snapshot"));
-        Assert.Equal(new HashSet<Guid> { _a }, await SyncedAsync(_owner, "snapshot"));
-    }
-
     private async Task<Guid> AddReferenceAsync(Guid holder, Guid target, string? role = null)
     {
         using var response = await SendAsync(HttpMethod.Post, $"/api/v1/items/{holder}/references", _owner, new { targetItemId = target, role });

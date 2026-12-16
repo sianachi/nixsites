@@ -41,12 +41,6 @@ public static class NixTables
     /// <summary>Anonymous, single-use browser approval challenges, accessed only by exact secret hashes.</summary>
     public const string CliLoginPairing = "cli_login_pairing";
 
-    /// <summary>
-    /// One-time handoff codes for the iOS app's system-sheet sign-in, hashed, reachable only through
-    /// exact security-definer create and consume functions.
-    /// </summary>
-    public const string NativeLoginHandoff = "native_login_handoff";
-
     /// <summary>Pending OAuth authorization codes for remote MCP sign-in; reachable only through exact functions.</summary>
     public const string OAuthAuthorizationCode = "oauth_authorization_code";
 
@@ -143,20 +137,14 @@ public static class NixTables
     /// <summary>One person's workspace groups and pins; a convenience, never a permission.</summary>
     public const string WorkspaceArrangement = "workspace_arrangement";
 
-    /// <summary>Transaction-held workspace change counters.</summary>
-    public const string WorkspaceSyncRevision = "workspace_sync_revision";
-
-    /// <summary>Thirty-day rebuildable sync change markers.</summary>
-    public const string WorkspaceSyncChange = "workspace_sync_change";
-
-    /// <summary>Durable metadata revisions retained independently of feed retention and rebuilding.</summary>
+    /// <summary>Durable per-item metadata revisions, counted once per transaction by a trigger on item.</summary>
     public const string WorkspaceSyncItemRevision = "workspace_sync_item_revision";
 
     /// <summary>Transaction-local change staging, emptied by its deferred publication trigger.</summary>
     public const string WorkspaceSyncPending = "workspace_sync_pending";
 
-    /// <summary>One principal's stored answer to an offline replay operation; immutable.</summary>
-    public const string NativeReplayReceipt = "native_replay_receipt";
+    /// <summary>One principal's stored answer to an idempotent operation; immutable.</summary>
+    public const string OperationReceipt = "native_replay_receipt";
 
     /// <summary>One person's protected API key per model provider for their pets.</summary>
     public const string PetProviderCredential = "pet_provider_credential";
@@ -368,11 +356,9 @@ public static class NixTables
         PrincipalPreferences,
         PrincipalUiSettings,
         WorkspaceArrangement,
-        WorkspaceSyncRevision,
-        WorkspaceSyncChange,
         WorkspaceSyncItemRevision,
         WorkspaceSyncPending,
-        NativeReplayReceipt,
+        OperationReceipt,
         PetProviderCredential,
         PetPlanConsent,
         PetPlanDecisionContext,
@@ -445,7 +431,7 @@ public static class NixTables
     /// browser. Exact security-definer functions derive identity from a standing source session;
     /// they never accept a caller-supplied tenant or principal. Both tables force RLS with no policies.
     /// </remarks>
-    public static ImmutableArray<string> CapabilityOnly { get; } = [CliLoginPairing, CliSessionLink, BackupRuns, NativeLoginHandoff, OAuthAuthorizationCode, CalendarFeed, LocalAccount, LocalPasskey, LocalTotp, LocalAccountLink, LocalSecondStep];
+    public static ImmutableArray<string> CapabilityOnly { get; } = [CliLoginPairing, CliSessionLink, BackupRuns, OAuthAuthorizationCode, CalendarFeed, LocalAccount, LocalPasskey, LocalTotp, LocalAccountLink, LocalSecondStep];
 
     /// <summary>
     /// Read and write, sorted the way <c>information_schema.table_privileges</c> reports them.
@@ -496,7 +482,6 @@ public static class NixTables
             [IdentityProvider] = FullDml,
             [BrowserSession] = ["INSERT", "SELECT", "UPDATE"],
             [CliLoginPairing] = [],
-            [NativeLoginHandoff] = [],
             [OAuthAuthorizationCode] = [],
             [CalendarFeed] = [],
             [LocalAccount] = [],
@@ -588,13 +573,11 @@ public static class NixTables
             [PrincipalPreferences] = FullDml,
             [PrincipalUiSettings] = FullDml,
             [WorkspaceArrangement] = FullDml,
-            // Markers are written only by the definer triggers in NativeWorkspaceSyncSecuritySql;
-            // the staging table is not even readable.
-            [WorkspaceSyncRevision] = ReadOnly,
-            [WorkspaceSyncChange] = ReadOnly,
+            // Revisions are written only by the definer triggers of RemoveNativeSync; the staging table
+            // is not even readable.
             [WorkspaceSyncItemRevision] = ReadOnly,
             [WorkspaceSyncPending] = [],
-            [NativeReplayReceipt] = ImmutableRegistration,
+            [OperationReceipt] = ImmutableRegistration,
             [PetProviderCredential] = FullDml,
             [PetPlanConsent] = FullDml,
             [PetPlanDecisionContext] = FullDml,

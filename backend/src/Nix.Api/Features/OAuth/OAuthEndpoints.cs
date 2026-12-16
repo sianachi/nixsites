@@ -481,7 +481,7 @@ internal sealed class OAuthConsentGuard(
             return (null, OAuthEndpoints.Problem(httpContext, StatusCodes.Status400BadRequest, "oauth.invalid_redirect_uri", "That redirect URI is not registered for this client."));
         }
 
-        if (!NativeHandoffCoordinator.IsChallenge(challenge) || method != "S256")
+        if (!OAuthClients.IsS256Challenge(challenge) || method != "S256")
         {
             return (null, OAuthEndpoints.Problem(httpContext, StatusCodes.Status400BadRequest, InvalidRequestCode, "A PKCE S256 code challenge is required."));
         }

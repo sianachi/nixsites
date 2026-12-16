@@ -43,7 +43,6 @@ using Nix.Features.References;
 using Nix.Features.Roles;
 using Nix.Features.Search;
 using Nix.Features.Sites;
-using Nix.Features.Sync;
 using Nix.Features.TemplateImports;
 using Nix.Features.Templates;
 using Nix.Features.Tokens;
@@ -53,7 +52,7 @@ using Nix.Features.Workspaces;
 using Nix.Http;
 using Nix.Persistence;
 using Nix.Persistence.ObjectStorage;
-using Nix.Persistence.Sync;
+using Nix.Persistence.Receipts;
 using Nix.Serialization;
 using Nix.Workers;
 
@@ -131,8 +130,6 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.TypeInfoResolverChain.Add(DocumentImportsJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(ExportsJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.Sites.SitesJsonContext.Default);
-    options.SerializerOptions.TypeInfoResolverChain.Add(WorkspaceSyncJsonContext.Default);
-    options.SerializerOptions.TypeInfoResolverChain.Add(NativeReplayJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.References.ReferencesJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.Records.RecordsJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.PublicLinks.PublicLinksJsonContext.Default);
@@ -549,7 +546,6 @@ if (persistenceConfigured)
     builder.Services.AddScoped<CliLoginCoordinator>();
     builder.Services.AddScoped<BrowserAccess>();
     builder.Services.AddPetPeers();
-    builder.Services.AddScoped<NativeHandoffCoordinator>();
     builder.Services.AddSingleton<Nix.Features.OAuth.OAuthClients>();
     builder.Services.AddScoped<Nix.Features.OAuth.OAuthConsentGuard>();
     Nix.Features.LocalAuth.LocalAuthServiceCollectionExtensions.AddLocalAuth(builder.Services);
@@ -797,8 +793,6 @@ app.MapTokenEndpoints();
 app.MapTokenExchangeEndpoints();
 Nix.Features.OAuth.OAuthEndpoints.MapOAuthEndpoints(app);
 app.MapSiteEndpoints();
-app.MapWorkspaceSyncEndpoints();
-app.MapNativeReplayEndpoints();
 
 // Agent records, document lifecycle, attachments and public links. Each lane replaces the handlers
 // in its own file and leaves these registrations alone.

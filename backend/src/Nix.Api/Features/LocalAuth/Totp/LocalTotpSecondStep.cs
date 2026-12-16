@@ -21,7 +21,6 @@ public sealed record TotpAttemptOutcome(
     TotpAttemptKind Kind,
     PrincipalId? PrincipalId = null,
     string? ReturnTo = null,
-    string? Native = null,
     TimeSpan RetryAfter = default);
 
 /// <summary>An authenticator app as a second step after a correct password (decision 6).</summary>
@@ -76,7 +75,7 @@ public sealed class LocalTotpSecondStep(
 
         // The take is the single-use gate on the challenge itself.
         return await challenges.TakeAsync(challengeId, LocalChallengeKind.SecondStep, cancellationToken).ConfigureAwait(false) is { } taken
-            ? new(TotpAttemptKind.Accepted, principal, taken.ReturnTo, taken.Native)
+            ? new(TotpAttemptKind.Accepted, principal, taken.ReturnTo)
             : invalid;
     }
 }

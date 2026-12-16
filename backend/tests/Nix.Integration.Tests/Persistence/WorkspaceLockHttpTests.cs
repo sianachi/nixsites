@@ -534,13 +534,6 @@ public sealed class WorkspaceLockHttpTests : IAsyncLifetime
             Assert.True(response.StatusCode == HttpStatusCode.NotFound, $"{path} answered {response.StatusCode}.");
         }
 
-        // A device mirror must be able to tell "locked" (keep everything, wait) from "no access"
-        // (wipe): a member gets 423, a stranger the 404.
-        using (var sync = await SendAsync(HttpMethod.Get, $"/api/v1/workspaces/{Vault:D}/sync/snapshot", token))
-        {
-            Assert.Equal(member ? (HttpStatusCode)423 : HttpStatusCode.NotFound, sync.StatusCode);
-        }
-
         using (var query = await SendAsync(HttpMethod.Post, $"/api/v1/workspaces/{Vault:D}/query", token, new { }))
         {
             Assert.Equal(HttpStatusCode.NotFound, query.StatusCode);
@@ -572,7 +565,6 @@ public sealed class WorkspaceLockHttpTests : IAsyncLifetime
         {
             $"/api/v1/items/{itemId:D}",
             $"/api/v1/workspaces/{Vault:D}/graph",
-            $"/api/v1/workspaces/{Vault:D}/sync/snapshot",
         })
         {
             using var response = await SendAsync(HttpMethod.Get, path, token);

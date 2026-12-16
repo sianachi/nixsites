@@ -3,12 +3,12 @@ using System.Text.Json.Serialization;
 namespace Nix.Features.LocalAuth;
 
 /// <summary>First-run setup: the operator's code plus the first account.</summary>
-internal sealed record LocalSetupRequest(string? SetupCode, string? Email, string? Name, string? Password, string? ReturnTo = null, string? Native = null);
+internal sealed record LocalSetupRequest(string? SetupCode, string? Email, string? Name, string? Password, string? ReturnTo = null);
 
 /// <summary>Password sign-in.</summary>
-internal sealed record LocalSignInRequest(string? Email, string? Password, string? ReturnTo, string? Native);
+internal sealed record LocalSignInRequest(string? Email, string? Password, string? ReturnTo);
 
-/// <summary>A finished sign-in; the session cookie has been set (or the native handoff prepared).</summary>
+/// <summary>A finished sign-in; the session cookie has been set.</summary>
 internal sealed record LocalSignedInResponse(string Status, string RedirectTo)
 {
     internal static LocalSignedInResponse At(string redirectTo) => new("signed_in", redirectTo);

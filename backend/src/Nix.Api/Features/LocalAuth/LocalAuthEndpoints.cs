@@ -65,13 +65,6 @@ internal static class LocalAuthEndpoints
             return LocalAuthProblems.Refuse(httpContext, StatusCodes.Status403Forbidden, "invalid_setup_code", "Setup code is wrong", "The setup code did not match.");
         }
 
-        // Checked before the account exists: a first run started from the phone or desktop app ends in
-        // its handoff, and a malformed challenge must not leave an account behind a refusal.
-        if (request.Native is not null && !NativeHandoffCoordinator.IsChallenge(request.Native))
-        {
-            return BrowserAuthEndpoints.Problem(httpContext, BrowserAuthFailure.InvalidState);
-        }
-
         if (!TryReadPerson(request.Email, request.Name, request.Password, httpContext, out var email, out var name, out var invalid))
         {
             return invalid!;
@@ -85,7 +78,7 @@ internal static class LocalAuthEndpoints
         var result = await provisioner.CreateFirstAdminAsync(tenant, email, name, hasher.Hash(request.Password!), ct).ConfigureAwait(false);
         return result.Outcome switch
         {
-            LocalProvisionOutcome.Created => await completer.CompleteAsync(httpContext, result.Principal!.Id, request.ReturnTo, request.Native).ConfigureAwait(false),
+            LocalProvisionOutcome.Created => await completer.CompleteAsync(httpContext, result.Principal!.Id, request.ReturnTo).ConfigureAwait(false),
             _ => LocalAuthProblems.Refuse(httpContext, StatusCodes.Status409Conflict, "setup_closed", "Setup is finished", "The first account already exists."),
         };
     }
@@ -106,11 +99,6 @@ internal static class LocalAuthEndpoints
         }
 
         var ct = httpContext.RequestAborted;
-        if (request?.Native is not null && !NativeHandoffCoordinator.IsChallenge(request.Native))
-        {
-            return BrowserAuthEndpoints.Problem(httpContext, BrowserAuthFailure.InvalidState);
-        }
-
         var outcome = await passwords.CheckAsync(request?.Email, request?.Password, ct).ConfigureAwait(false);
         switch (outcome.Kind)
         {
@@ -119,7 +107,7 @@ internal static class LocalAuthEndpoints
             case PasswordSignInKind.SecondStepUnavailable:
                 return LocalAuthProblems.Refuse(httpContext, StatusCodes.Status503ServiceUnavailable, "second_step_unavailable", "Second step unavailable", "This account has a second step this server cannot check.");
             case PasswordSignInKind.SignedIn:
-                return await completer.CompleteAsync(httpContext, outcome.PrincipalId!.Value, request!.ReturnTo, request.Native).ConfigureAwait(false);
+                return await completer.CompleteAsync(httpContext, outcome.PrincipalId!.Value, request!.ReturnTo).ConfigureAwait(false);
             case PasswordSignInKind.SecondStep:
                 var id = Guid.CreateVersion7();
                 return await challenges.CreateAsync(
@@ -128,11 +116,10 @@ internal static class LocalAuthEndpoints
                         outcome.PrincipalId,
                         state: null,
                         Truncate(request!.ReturnTo),
-                        request.Native,
                         clock.GetUtcNow() + ILocalChallenges.Lifetime,
                         ct).ConfigureAwait(false)
                     ? TypedResults.Ok(new LocalSecondStepResponse("second_step", id, outcome.Methods!))
-                    : BrowserAuthEndpoints.Problem(httpContext, BrowserAuthFailure.HandoffBusy);
+                    : BrowserAuthEndpoints.Problem(httpContext, BrowserAuthFailure.SignInBusy);
             default:
                 return LocalAuthProblems.InvalidCredentials(httpContext);
         }
@@ -193,7 +180,7 @@ internal static class LocalAuthEndpoints
             _ = await accounts.RevokeSessionsAsync(link.PrincipalId, null, ct).ConfigureAwait(false);
         }
 
-        return await completer.CompleteAsync(httpContext, link.PrincipalId, null, null).ConfigureAwait(false);
+        return await completer.CompleteAsync(httpContext, link.PrincipalId, null).ConfigureAwait(false);
     }
 
     /// <summary>Resolves a presented link token without using it; shared with the passkey link routes.</summary>

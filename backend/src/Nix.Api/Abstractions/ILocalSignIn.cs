@@ -237,7 +237,6 @@ public enum LocalChallengeKind
 /// <param name="TenantId">Their tenant.</param>
 /// <param name="State">Caller-owned text, for example the serialized WebAuthn options.</param>
 /// <param name="ReturnTo">The sanitized path to land on.</param>
-/// <param name="Native">The native handoff challenge, when the app started this sign-in.</param>
 /// <param name="Attempts">Wrong answers so far; five end it.</param>
 public sealed record LocalChallenge(
     Guid Id,
@@ -246,7 +245,6 @@ public sealed record LocalChallenge(
     TenantId? TenantId,
     string? State,
     string? ReturnTo,
-    string? Native,
     int Attempts);
 
 /// <summary>Short-lived challenge rows (five minutes) for the second step and WebAuthn ceremonies.</summary>
@@ -262,7 +260,6 @@ public interface ILocalChallenges
         PrincipalId? principalId,
         string? state,
         string? returnTo,
-        string? native,
         DateTimeOffset expiresAt,
         CancellationToken cancellationToken);
 

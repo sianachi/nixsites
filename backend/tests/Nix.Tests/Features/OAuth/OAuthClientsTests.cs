@@ -79,6 +79,17 @@ public sealed class OAuthClientsTests
     public void A_verifier_follows_rfc_7636(string value, bool expected) =>
         Assert.Equal(expected, OAuthClients.IsVerifier(value));
 
+    [Theory]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", true)]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", false)]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", false)]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", false)]
+    [InlineData("-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-", true)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void A_challenge_is_exactly_43_base64url_characters(string? value, bool expected) =>
+        Assert.Equal(expected, OAuthClients.IsS256Challenge(value));
+
     [Fact]
     public void Client_names_lose_control_characters_and_are_bounded()
     {
