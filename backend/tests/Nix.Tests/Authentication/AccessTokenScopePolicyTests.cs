@@ -66,7 +66,6 @@ public sealed class AccessTokenScopePolicyTests
         ["RevokePetPeer"] = Requirement.InteractiveOnly,
         ["ListPetConnections"] = Requirement.InteractiveOnly,
         ["DisconnectPetConnection"] = Requirement.InteractiveOnly,
-        ["RegisterPetMcpConnection"] = Requirement.InteractiveOnly,
         ["SavePetBrowserSite"] = Requirement.InteractiveOnly,
         ["CreatePetRun"] = Requirement.InteractiveOnly,
         ["ListItemPetRuns"] = Requirement.InteractiveOnly,

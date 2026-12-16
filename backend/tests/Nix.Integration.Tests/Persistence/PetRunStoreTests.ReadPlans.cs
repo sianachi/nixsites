@@ -344,7 +344,7 @@ public sealed partial class PetRunStoreTests
                         throw new InvalidOperationException("Unexpected model request in a synthetic read batch.");
                 }
             }
-            if (request.RequestUri.AbsolutePath != "/v1/sani/pet-workspace-plan")
+            if (request.RequestUri.AbsolutePath != "/v1/pets/pet-workspace-plan")
             {
                 throw new InvalidOperationException("The read adapter cannot leave its private RPC route.");
             }

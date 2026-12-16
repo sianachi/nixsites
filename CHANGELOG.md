@@ -21,6 +21,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Removed
 
+- **Breaking:** Pets no longer connect to outside services over MCP. You can no longer register a remote MCP tool in Settings > Connections, and pet jobs no longer offer the connection catalog or connected-service actions. Saved remote MCP connections and their credentials are deleted when you upgrade. Saved website sessions, Nix's own MCP server and signing in from AI apps are unchanged. Core and the companion must be deployed together.
 - **Breaking:** `nixctl stress` and `nixctl pet eval` are no longer part of `nixctl`. They are tools for working on Nix itself and now run from a checkout, with the same options: `node --experimental-strip-types apps/cli/src/dev.ts stress ...` or `... pet eval ...`.
 
 ## 0.8.1 - 2026-12-06

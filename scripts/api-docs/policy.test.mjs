@@ -50,7 +50,6 @@ test('pet connection setup, registration, and revocation require a browser sessi
   const connections = '/api/v1/workspaces/{workspaceId}/pet-connections';
   assert.equal(classify('GET', connections), 'interactive');
   assert.equal(classify('POST', `${connections}/authorize`), 'interactive');
-  assert.equal(classify('POST', `${connections}/register-mcp`), 'interactive');
   assert.equal(classify('POST', `${connections}/browser-site`), 'interactive');
   assert.equal(classify('DELETE', `${connections}/{connectionId}`), 'interactive');
 });

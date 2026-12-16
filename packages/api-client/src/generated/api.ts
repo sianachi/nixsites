@@ -2750,23 +2750,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/workspaces/{workspaceId}/pet-connections/register-mcp': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Register one exact remote MCP tool against its input schema. */
-    post: operations['RegisterPetMcpConnection'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/v1/workspaces/{workspaceId}/pets/web/read': {
     parameters: {
       query?: never;
@@ -7374,11 +7357,6 @@ export interface components {
       peer: components['schemas']['PetPeerRegistration'];
       endpoint: string;
       credential: string;
-    };
-    RegisterPetMcpConnectionRequest: {
-      url: string;
-      tool: string;
-      token: string;
     };
     RegisterPetPeerRequest: {
       name: null | string;
@@ -15420,30 +15398,6 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
-    responses: {
-      /** @description No Content */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  RegisterPetMcpConnection: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspaceId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['RegisterPetMcpConnectionRequest'];
-      };
-    };
     responses: {
       /** @description No Content */
       204: {

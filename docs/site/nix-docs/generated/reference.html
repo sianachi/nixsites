@@ -1983,18 +1983,6 @@
 <p>Request body: <code>SavePetBrowserSiteRequest</code>.</p>
 <p>Responses: <code>200</code>.</p>
 </article>
-<article id="registerpetmcpconnection" data-search="post /api/v1/workspaces/{workspaceid}/pet-connections/register-mcp registerpetmcpconnection register one exact remote mcp tool against its input schema.  pet connections">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-connections/register-mcp</code></h3>
-<p>Register one exact remote MCP tool against its input schema.</p>
-<p class="id">Operation id: <code>RegisterPetMcpConnection</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>RegisterPetMcpConnectionRequest</code>.</p>
-<p>Responses: <code>204</code>.</p>
-</article>
 <article id="disconnectpetconnection" data-search="delete /api/v1/workspaces/{workspaceid}/pet-connections/{connectionid} disconnectpetconnection revoke a pet connection in nix.  pet connections">
 <h3><span class="verb">DELETE</span> <code>/api/v1/workspaces/{workspaceId}/pet-connections/{connectionId}</code></h3>
 <p>Revoke a pet connection in Nix.</p>

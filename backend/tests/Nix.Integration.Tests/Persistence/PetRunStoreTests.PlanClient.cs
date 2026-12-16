@@ -668,7 +668,7 @@ public sealed partial class PetRunStoreTests
                         return AdapterJson(new { resolved = true });
                 }
             }
-            if (request.RequestUri!.AbsolutePath != "/v1/sani/pet-workspace-plan")
+            if (request.RequestUri!.AbsolutePath != "/v1/pets/pet-workspace-plan")
             {
                 ModelCalls++;
                 throw new InvalidOperationException("A prepared client plan must not call a model.");

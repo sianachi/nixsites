@@ -11,7 +11,7 @@ public sealed class ConnectorStoreTests(NixPostgresFixture fixture) : IAsyncLife
     private static readonly WorkspaceId Workspace = WorkspaceId.From(TestTenants.AlphaWorkspace);
     private static readonly Guid OtherOwner = new("1b1b1b1b-3333-4333-8333-1b1b1b1b1b1b");
     private static readonly Guid OtherWorkspace = new("1a1a1a1a-3333-4333-8333-1a1a1a1a1a1a");
-    private const string Resource = "https://mcp.test/mcp#lookup";
+    private const string Resource = "https://site.test";
     private const string InitialTokens = "protected initial tokens";
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
@@ -48,10 +48,10 @@ public sealed class ConnectorStoreTests(NixPostgresFixture fixture) : IAsyncLife
         var listed = Assert.Single(await InSessionAsync(store => store.ListAsync(Workspace, Cancellation)),
             row => row.Id == grant.Id);
         Assert.Equal(Workspace, listed.WorkspaceId);
-        Assert.Equal("mcp", listed.Provider);
-        Assert.Equal("tool", listed.ResourceKind);
+        Assert.Equal("browser-site", listed.Provider);
+        Assert.Equal("origin", listed.ResourceKind);
         Assert.Equal(Resource, listed.ResourceId);
-        Assert.Equal(["remote.invoke"], listed.Actions);
+        Assert.Equal(["browser.browse"], listed.Actions);
         Assert.Null(listed.ProtectedTokens);
         Assert.Equal(InitialTokens, grant.ProtectedTokens);
     }
@@ -61,7 +61,7 @@ public sealed class ConnectorStoreTests(NixPostgresFixture fixture) : IAsyncLife
     {
         var original = await ConnectAsync();
         Assert.True(await InSessionAsync(store => store.SaveScopedAsync(
-            Workspace, "mcp", "tool", Resource, ["remote.invoke"], "protected renewed tokens", Cancellation)));
+            Workspace, "browser-site", "origin", Resource, ["browser.browse"], "protected renewed tokens", Cancellation)));
         var renewed = await InSessionAsync(store => store.GetAsync(Workspace, original.Id, lockForUpdate: true, Cancellation));
         Assert.NotNull(renewed);
         Assert.NotEqual(original.Revision, renewed.Revision);
@@ -112,7 +112,7 @@ public sealed class ConnectorStoreTests(NixPostgresFixture fixture) : IAsyncLife
     private async Task<ConnectorGrant> ConnectAsync()
     {
         Assert.True(await InSessionAsync(store => store.SaveScopedAsync(
-            Workspace, "mcp", "tool", Resource, ["remote.invoke"], InitialTokens, Cancellation)));
+            Workspace, "browser-site", "origin", Resource, ["browser.browse"], InitialTokens, Cancellation)));
         var listed = Assert.Single(await InSessionAsync(store => store.ListAsync(Workspace, Cancellation)),
             row => row.ResourceId == Resource);
         var grant = await InSessionAsync(store => store.GetAsync(Workspace, listed.Id, lockForUpdate: false, Cancellation));

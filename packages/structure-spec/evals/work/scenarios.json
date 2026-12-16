@@ -492,13 +492,6 @@
       "limits": "chats can only explain pet jobs",
       "gap": "G-webchat"
     },
-    "mcp-connect": {
-      "name": "Registered remote MCP tools",
-      "exists": "partial",
-      "evidence": "ConnectorActions.cs:189-232 connection.catalog / connection.action in pet runs; RegisterPetMcpConnection is human-only",
-      "limits": "pet runs only; owner registers the server",
-      "gap": null
-    },
     "group": {
       "name": "Pets answer in message threads and group chats; pet-to-pet via To: lines",
       "exists": "yes",

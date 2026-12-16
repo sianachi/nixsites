@@ -677,16 +677,6 @@ it.each([
 
 it.each([
   {
-    capability: 'connection.action',
-    description: 'remote.invoke in https://mcp.test/mcp#lookup',
-    preview: {
-      action: 'remote.invoke',
-      destination: 'https://mcp.test/mcp#lookup',
-      arguments: { issueId: 'NIX-37' },
-    },
-    text: 'Call lookup on https://mcp.test/mcp',
-  },
-  {
     capability: 'nix.action',
     description: 'Run AppendItemBody in the selected Nix scope.',
     preview: {
@@ -730,9 +720,20 @@ it.each([
 
 it('names no action when an undo failed, because the failure does not say which step', async () => {
   const call = {
-    capability: 'connection.action',
-    description: 'remote.invoke in https://mcp.test/mcp#lookup',
-    preview: { action: 'remote.invoke', destination: 'https://mcp.test/mcp#lookup', arguments: {} },
+    capability: 'nix.action',
+    description: 'Run AppendItemBody in the selected Nix scope.',
+    preview: {
+      operationId: 'AppendItemBody',
+      method: 'POST',
+      target: `/api/v1/items/${source.id}/body`,
+      inputs: {
+        operationId: 'AppendItemBody',
+        path: { itemId: source.id },
+        body: { markdown: 'More' },
+      },
+      documentId: source.id,
+      headSeq: 1,
+    },
   };
   showTask({
     ...firstRun,
@@ -753,7 +754,7 @@ it('names no action when an undo failed, because the failure does not say which 
   const dialog = within(await screen.findByRole('dialog'));
   const failure = within(await dialog.findByRole('region', { name: 'Job failure' }));
   expect(failure.getByText('Nix could not confirm this change.')).toBeVisible();
-  expect(failure.queryByText(/Call lookup/u)).not.toBeInTheDocument();
+  expect(failure.queryByText(/Add to end of note/u)).not.toBeInTheDocument();
 });
 
 it('keeps the generic failure and exact retry for an older job response', async () => {
@@ -780,105 +781,6 @@ it('labels a job that waits on an answer with the shared status words', async ()
     'accent',
   );
   expect(screen.queryByText('Waiting for your answer')).not.toBeInTheDocument();
-});
-
-it('shows a registered tool call as proposed and approves that exact proposal', async () => {
-  const call = {
-    connectionId: petId,
-    connectionRevision: routineId,
-    action: 'remote.invoke',
-    kind: 'write',
-    resourceId: 'https://mcp.test/mcp#lookup',
-    destination: 'https://mcp.test/mcp#lookup',
-    schemaHash: 'a'.repeat(64),
-    arguments: { issueId: 'NIX-37' },
-  };
-  const calls = showTask({
-    ...firstRun,
-    status: 'waiting_for_approval',
-    question: null,
-    proposals: [
-      {
-        id: proposalId,
-        capability: 'connection.action',
-        description: `remote.invoke in ${call.destination}`,
-        preview: call,
-        status: 'pending',
-      },
-    ],
-  });
-  const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
-  const dialog = within(await screen.findByRole('dialog'));
-  const group = await dialog.findByRole('group', { name: 'Call lookup' });
-  const draft = within(group);
-  expect(draft.getByText('Server')).toBeVisible();
-  expect(draft.getByText('https://mcp.test/mcp')).toBeVisible();
-  expect(draft.getByRole('textbox', { name: /issue id/iu })).toHaveValue('NIX-37');
-  const text = group.textContent;
-  expect(text).not.toContain('{');
-  expect(text).not.toContain(call.schemaHash);
-  expect(text).not.toContain(call.connectionId);
-  expect(calls).toEqual([]);
-
-  await user.click(draft.getByRole('button', { name: 'Approve request' }));
-  expect(calls).toEqual([
-    { path: `${route}/${runId}/proposals/${proposalId}/decision`, body: { approve: true } },
-  ]);
-});
-
-it('shows every registered-tool input and unfamiliar preview as review fields', async () => {
-  const destination = 'https://mcp.test/mcp#search';
-  showTask({
-    ...firstRun,
-    status: 'waiting_for_approval',
-    question: null,
-    proposals: [
-      {
-        id: proposalId,
-        capability: 'connection.action',
-        description: `remote.invoke in ${destination}`,
-        preview: {
-          action: 'remote.invoke',
-          destination,
-          arguments: { filter: { state: 'open' }, limit: 5, cursor: null, note: '' },
-        },
-        status: 'pending',
-      },
-      {
-        id: petId,
-        capability: 'connection.action',
-        description: 'remote.invoke in https://other.test/mcp#archive',
-        preview: {
-          action: 'remote.invoke',
-          destination: 'https://other.test/mcp#archive',
-          arguments: {},
-        },
-        status: 'declined',
-      },
-      {
-        id: routineId,
-        capability: 'connection.action',
-        description: 'something.else in x',
-        preview: { action: 'something.else', destination: 'x' },
-        status: 'pending',
-      },
-    ],
-  });
-  const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
-  const dialog = within(await screen.findByRole('dialog'));
-  const plain = within(await dialog.findByRole('group', { name: 'Call search' }));
-  expect(plain.getByRole('textbox', { name: 'Limit' })).toHaveValue('5');
-  expect(plain.getByRole('textbox', { name: 'Cursor' })).toHaveValue('');
-  expect(plain.getByRole('textbox', { name: 'Cursor' })).toHaveAttribute('placeholder', 'No value');
-  expect(plain.getByRole('textbox', { name: 'Note' })).toHaveValue('');
-  expect(plain.getByRole('textbox', { name: 'Note' })).toHaveAttribute('placeholder', 'Empty text');
-  const decided = within(dialog.getByRole('region', { name: 'Call archive' }));
-  expect(decided.getByText('https://other.test/mcp')).toBeVisible();
-  expect(plain.getByRole('textbox', { name: 'State' })).toHaveValue('open');
-  const other = within(await dialog.findByRole('group', { name: 'something.else in x' }));
-  expect(other.getByRole('textbox', { name: 'Action' })).toHaveValue('something.else');
 });
 
 it('reviews an exact note append as literal text and retains other Nix action previews', async () => {

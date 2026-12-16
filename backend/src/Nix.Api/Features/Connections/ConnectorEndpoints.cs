@@ -6,7 +6,6 @@ using Nix.Domain.Primitives;
 using Nix.Domain.Tenancy;
 using Nix.Errors;
 using Nix.Features.BrowserAuth;
-using Nix.Features.PetRuns;
 using Nix.Http;
 using Nix.Persistence.Connections;
 
@@ -17,16 +16,6 @@ internal static class ConnectorEndpoints
     internal static void AddPetConnections(this IServiceCollection services)
     {
         services.AddScoped<IConnectorStore, ConnectorStore>();
-        services.AddScoped<ConnectorRegistration>();
-        services.AddScoped<ConnectorSecrets>();
-        services.AddScoped<ConnectorActions>();
-        services.AddScoped<IPetRunCapability, ConnectorRunCapability>();
-        services.AddScoped<IPetRunCapability, ConnectorCatalogCapability>();
-        services.AddHttpClient<ConnectorWorkerClient>(static client =>
-        {
-            client.Timeout = TimeSpan.FromSeconds(25);
-            client.MaxResponseContentBufferSize = 1024 * 1024;
-        }).ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
     }
 
     internal static void MapPetConnections(this IEndpointRouteBuilder endpoints)
@@ -34,9 +23,6 @@ internal static class ConnectorEndpoints
         var group = endpoints.MapGroup("/api/v1/workspaces/{workspaceId:guid}/pet-connections").WithTags("Pet Connections");
         group.MapGet("", List).WithName("ListPetConnections").WithSummary("List the owner’s scoped pet connections.");
         group.MapDelete("/{connectionId:guid}", Disconnect).WithName("DisconnectPetConnection").WithSummary("Revoke a pet connection in Nix.")
-            .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
-        group.MapPost("/register-mcp", RegisterMcp).WithName("RegisterPetMcpConnection")
-            .WithSummary("Register one exact remote MCP tool against its input schema.")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
     }
 
@@ -80,31 +66,8 @@ internal static class ConnectorEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> RegisterMcp(
-        Guid workspaceId, RegisterPetMcpConnectionRequest request, HttpContext http,
-        [FromServices] BrowserAccess browser, [FromServices] ConnectorRegistration registration, [FromServices] IConfiguration config)
-    {
-        NoStore(http);
-        var workspace = WorkspaceId.From(workspaceId);
-        if (!Enabled(config, workspace) || await browser.VerifyAsync(http, requireOrigin: true).ConfigureAwait(false) is null)
-        {
-            return Problem(http, ConnectorErrors.Browser());
-        }
-        var result = await registration.RegisterRemoteMcpAsync(workspace, request, http.RequestAborted).ConfigureAwait(false);
-        return result.Match<Results<NoContent, ProblemHttpResult>>(_ => TypedResults.NoContent(), error => Problem(http, error));
-    }
-
-    private static ProblemHttpResult Problem(HttpContext http, NixError error)
-    {
-        var (status, title) = error.Code switch
-        {
-            "connector.not_found" => (StatusCodes.Status404NotFound, "Connection unavailable"),
-            "connector.browser_required" => (StatusCodes.Status403Forbidden, "Browser approval required"),
-            "connector.changed" => (StatusCodes.Status409Conflict, "Connection changed"),
-            _ => (StatusCodes.Status422UnprocessableEntity, "Invalid connection"),
-        };
-        return TypedResults.Problem(ApiProblem.Create(http, status, error.Code, title, error.Message));
-    }
+    private static ProblemHttpResult Problem(HttpContext http, NixError error) =>
+        TypedResults.Problem(ApiProblem.Create(http, StatusCodes.Status404NotFound, error.Code, "Connection unavailable", error.Message));
 
     private static void NoStore(HttpContext http) => http.Response.Headers.CacheControl = "no-store";
 }

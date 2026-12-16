@@ -15,7 +15,6 @@ it.each([
   'I would like an editable diagram of the review process.',
   'look up issue ENG-12',
   'Could you look up ENG-12?',
-  'Using the connected tool catalog, find the scoped remote.invoke action and request approval to read only issue NIX-37. Report its title and status only.',
   'Create a weekly tracker.',
   'Update the task title to Estimate reviewed.',
   'Set the formula in B2 to =SUM(A2:A5).',

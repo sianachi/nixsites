@@ -9760,41 +9760,6 @@
         }
       }
     },
-    "/api/v1/workspaces/{workspaceId}/pet-connections/register-mcp": {
-      "post": {
-        "tags": [
-          "Pet Connections"
-        ],
-        "summary": "Register one exact remote MCP tool against its input schema.",
-        "operationId": "RegisterPetMcpConnection",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterPetMcpConnectionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          }
-        }
-      }
-    },
     "/api/v1/workspaces/{workspaceId}/pets/web/read": {
       "post": {
         "tags": [
@@ -27988,25 +27953,6 @@
             "type": "string"
           },
           "credential": {
-            "type": "string"
-          }
-        }
-      },
-      "RegisterPetMcpConnectionRequest": {
-        "required": [
-          "url",
-          "tool",
-          "token"
-        ],
-        "type": "object",
-        "properties": {
-          "url": {
-            "type": "string"
-          },
-          "tool": {
-            "type": "string"
-          },
-          "token": {
             "type": "string"
           }
         }

@@ -56,7 +56,6 @@ describe('operation catalog', () => {
       'RelockWorkspace',
       'JoinWorkspace',
       'ListPetConnections',
-      'RegisterPetMcpConnection',
       'SavePetBrowserSite',
       'DisconnectPetConnection',
       'CreatePetRun',

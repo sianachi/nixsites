@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { IDS, request } from '../testing/testing.ts';
-import { TASK_PLAN_INSTRUCTIONS, taskPlanInput } from './task-plan.ts';
+import { holdsSecret, TASK_PLAN_INSTRUCTIONS, taskPlanInput } from './task-plan.ts';
 
 const context = (value: unknown) =>
   request({
@@ -47,5 +47,22 @@ describe('whole-plan planner input', () => {
     expect(TASK_PLAN_INSTRUCTIONS).toContain('"kind":"plan"');
     expect(TASK_PLAN_INSTRUCTIONS).toContain('1 to 12');
     expect(TASK_PLAN_INSTRUCTIONS).toContain('Only Nix can approve or run actions.');
+  });
+});
+
+describe('holdsSecret', () => {
+  const secret = 'sk-test/secret+key=1';
+
+  it('finds the secret in each encoding and refuses oversize text', () => {
+    for (const form of [
+      secret,
+      encodeURIComponent(secret),
+      Buffer.from(secret).toString('base64'),
+      Buffer.from(secret).toString('base64url'),
+    ]) {
+      expect(holdsSecret(`before ${form} after`, secret)).toBe(true);
+    }
+    expect(holdsSecret('plain text', secret)).toBe(false);
+    expect(holdsSecret('a'.repeat(70 * 1024), secret)).toBe(true);
   });
 });

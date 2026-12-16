@@ -37,22 +37,6 @@ public sealed class PetPlanSharingTests
         Assert.Matches("^[0-9a-f]{64}$", baseline);
     }
 
-    [Theory]
-    [InlineData("pet_plans")]
-    [InlineData("pet_plan_decide")]
-    [InlineData("pet_plan_decision_context")]
-    [InlineData("pet_sharing_decide")]
-    [InlineData("nix.pet_plan_decide")]
-    [InlineData("mcp__nix__pet_plans")]
-    public void Operator_decisions_cannot_be_registered_as_companion_remote_tools(string tool)
-    {
-        var policy = Core.GetType("Nix.Features.PetRuns.PetPlanOperatorToolPolicy", throwOnError: true)!;
-        var method = policy.GetMethod("IsDecisionTool", BindingFlags.Static | BindingFlags.NonPublic)!;
-        Assert.Equal(true, method.Invoke(null, [tool]));
-        Assert.Equal(false, method.Invoke(null, ["third_party_search"]));
-        Assert.Equal(false, method.Invoke(null, ["pet_planet_search"]));
-    }
-
     [Fact]
     public void Owner_text_pinning_needs_only_a_saved_key_not_a_browser_session()
     {
