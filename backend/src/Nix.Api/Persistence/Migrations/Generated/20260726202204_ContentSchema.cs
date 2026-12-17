@@ -1,4 +1,5 @@
 using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Nix.Persistence.Migrations;
 // ReSharper disable All
@@ -8,7 +9,9 @@ using Nix.Persistence.Migrations;
 namespace Nix.Persistence.Migrations.Generated
 {
     /// <inheritdoc />
-    public partial class ContentSchema : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20260726202204_ContentSchema")]
+    public class ContentSchema : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

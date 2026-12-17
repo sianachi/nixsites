@@ -1,4 +1,5 @@
 using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -7,7 +8,9 @@ namespace Nix.Persistence.Migrations.Generated
 {
     /// <inheritdoc />
 #pragma warning disable CA1724 // Justification: EF derives the class from the migration name; the name Sites is the migration's identity and the Nix.Domain.Sites namespace is unrelated to it.
-    public partial class Sites : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20261011225541_Sites")]
+    public class Sites : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

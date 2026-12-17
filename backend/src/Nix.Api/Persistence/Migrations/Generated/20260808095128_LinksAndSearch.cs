@@ -1,4 +1,5 @@
 using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 // ReSharper disable All
 
@@ -7,7 +8,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Nix.Persistence.Migrations.Generated
 {
     /// <inheritdoc />
-    public partial class LinksAndSearch : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20260808095128_LinksAndSearch")]
+    public class LinksAndSearch : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

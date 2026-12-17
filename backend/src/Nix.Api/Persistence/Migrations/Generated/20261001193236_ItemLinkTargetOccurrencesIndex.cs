@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -5,7 +6,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Nix.Persistence.Migrations.Generated
 {
     /// <inheritdoc />
-    public partial class ItemLinkTargetOccurrencesIndex : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20261001193236_ItemLinkTargetOccurrencesIndex")]
+    public class ItemLinkTargetOccurrencesIndex : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

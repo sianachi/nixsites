@@ -1,4 +1,5 @@
 using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -9,7 +10,9 @@ namespace Nix.Persistence.Migrations.Generated
     // a bound, applied below via ContentVersionSecuritySql). This
     // migration requires owner approval before merge.
     /// <inheritdoc />
-    public partial class ContentVersions : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20260921204439_ContentVersions")]
+    public class ContentVersions : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

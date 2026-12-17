@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -10,7 +11,9 @@ namespace Nix.Persistence.Migrations.Generated
     // schema change, so the model snapshot is untouched. Widens the collaboration role's grants:
     // requires security review and owner approval before merge.
     /// <inheritdoc />
-    public partial class ItemLockSubtrees : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20260923102339_ItemLockSubtrees")]
+    public class ItemLockSubtrees : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

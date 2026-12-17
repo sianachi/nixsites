@@ -1,4 +1,5 @@
 using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Nix.Persistence.Migrations;
 
@@ -7,7 +8,9 @@ using Nix.Persistence.Migrations;
 namespace Nix.Persistence.Migrations.Generated
 {
     /// <inheritdoc />
-    public partial class AddCalendarSync : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20260930182746_AddCalendarSync")]
+    public class AddCalendarSync : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

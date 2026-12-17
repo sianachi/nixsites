@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Nix.Persistence.Migrations;
 // ReSharper disable All
@@ -7,7 +8,9 @@ using Nix.Persistence.Migrations;
 namespace Nix.Persistence.Migrations.Generated
 {
     /// <inheritdoc />
-    public partial class AuthBootstrap : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20260726184611_AuthBootstrap")]
+    public class AuthBootstrap : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
