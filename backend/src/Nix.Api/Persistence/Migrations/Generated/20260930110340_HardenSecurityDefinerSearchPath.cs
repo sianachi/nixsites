@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -10,7 +11,9 @@ namespace Nix.Persistence.Migrations.Generated
     // function names and run a trigger as the schema owner. No schema change, so the model
     // snapshot is untouched. Requires security review and owner approval before merge.
     /// <inheritdoc />
-    public partial class HardenSecurityDefinerSearchPath : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20260930110340_HardenSecurityDefinerSearchPath")]
+    public class HardenSecurityDefinerSearchPath : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

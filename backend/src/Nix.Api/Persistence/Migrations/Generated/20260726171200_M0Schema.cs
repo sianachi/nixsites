@@ -1,5 +1,6 @@
 using System;
 using System.Net;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Nix.Persistence.Migrations;
 // ReSharper disable All
@@ -9,7 +10,9 @@ using Nix.Persistence.Migrations;
 namespace Nix.Persistence.Migrations.Generated
 {
     /// <inheritdoc />
-    public partial class M0Schema : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20260726171200_M0Schema")]
+    public class M0Schema : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

@@ -25,8 +25,9 @@ Two facts shape every migration here:
 
 - A hand-written class in `Persistence/Migrations/Generated/` named `<timestamp>_<Name>.cs` with
   raw SQL in `Up` and `Down`. Larger security SQL goes in a `<Feature>SecuritySql` class one
-  folder up, which `Up` and `Down` call. Leave `NixDbContextModelSnapshot.cs` alone and add no
-  designer file unless the EF model itself changed. Copy the nearest recent migration of the
+  folder up, which `Up` and `Down` call. Leave `NixDbContextModelSnapshot.cs` alone
+  unless the EF model itself changed. Keep no designer file: after `dotnet ef migrations add`, move its
+  `[DbContext]` and `[Migration]` attributes onto the class and delete it. Copy the nearest recent migration of the
   same kind.
 - **Additive.** A release never drops or rewrites a column in the version that stops reading it,
   so the previous commit keeps running on the new schema. A destructive change ships one version

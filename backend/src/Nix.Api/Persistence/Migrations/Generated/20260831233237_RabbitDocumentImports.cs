@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -5,7 +6,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Nix.Persistence.Migrations.Generated;
 
 /// <inheritdoc />
-public partial class RabbitDocumentImports : Migration
+[DbContext(typeof(NixDbContext))]
+[Migration("20260831233237_RabbitDocumentImports")]
+public class RabbitDocumentImports : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

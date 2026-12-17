@@ -1,4 +1,5 @@
 using System;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -9,7 +10,9 @@ namespace Nix.Persistence.Migrations.Generated
     // item's body (RLS policy, grant split and bounds applied below via ItemLockSecuritySql). An
     // authorization change: requires security review and owner approval before merge.
     /// <inheritdoc />
-    public partial class ItemLocks : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20260922215052_ItemLocks")]
+    public class ItemLocks : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

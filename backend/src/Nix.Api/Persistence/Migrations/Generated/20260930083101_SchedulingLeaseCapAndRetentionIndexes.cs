@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Nix.Persistence.Migrations;
 
@@ -6,7 +7,9 @@ using Nix.Persistence.Migrations;
 namespace Nix.Persistence.Migrations.Generated
 {
     /// <inheritdoc />
-    public partial class SchedulingLeaseCapAndRetentionIndexes : Migration
+    [DbContext(typeof(NixDbContext))]
+    [Migration("20260930083101_SchedulingLeaseCapAndRetentionIndexes")]
+    public class SchedulingLeaseCapAndRetentionIndexes : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
