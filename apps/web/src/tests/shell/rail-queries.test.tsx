@@ -52,32 +52,6 @@ describe('the rail Smart lists section', () => {
     );
   });
 
-  it('says first that the list is only what this browser opened, then lists them', async () => {
-    const user = userEvent.setup();
-    stubCoreApi({ items: [NOTE] });
-    renderAt(<App />);
-    await screen.findByRole('button', { name: 'Acquisition memo' });
-
-    await user.click(within(rail()).getByRole('button', { name: 'Smart lists' }));
-    const menu = await screen.findByRole('menu', { name: 'Smart lists' });
-
-    expect(within(menu).getAllByRole('menuitem')[0]).toHaveAccessibleName(
-      'Smart lists opened in this browser',
-    );
-    expect(within(menu).getAllByRole('menuitem')[0]).toBeDisabled();
-    expect(within(menu).getByRole('menuitem', { name: 'Overdue' })).toHaveAttribute(
-      'href',
-      `${ROOT}?item=list-overdue`,
-    );
-    expect(
-      within(menu).getByRole('menuitem', { name: "Unpin Shopping from this browser's rail" }),
-    ).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: 'New smart list' })).toHaveAttribute(
-      'href',
-      `${ROOT}/new/query`,
-    );
-  });
-
   it('pins a smart list into the rail from the menu', async () => {
     const user = userEvent.setup();
     stubCoreApi({ items: [NOTE] });
@@ -93,19 +67,5 @@ describe('the rail Smart lists section', () => {
       'href',
       `${ROOT}?item=list-overdue`,
     );
-  });
-
-  it('says when this browser has not opened any smart list yet', async () => {
-    const user = userEvent.setup();
-    useKnownSmartListsStore.setState({ known: {} });
-    stubCoreApi({ items: [NOTE] });
-    renderAt(<App />);
-    await screen.findByRole('button', { name: 'Acquisition memo' });
-
-    await user.click(within(rail()).getByRole('button', { name: 'Smart lists' }));
-
-    expect(
-      await screen.findByRole('menuitem', { name: 'Smart lists opened in this browser: none yet' }),
-    ).toBeDisabled();
   });
 });

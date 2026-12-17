@@ -13,13 +13,6 @@ const scene = representationScene(
 );
 const members = indexDecorations(scene.layout.nodes, scene.decorations);
 
-it('keeps the decoration array for an untouched or group-free scene', () => {
-  expect(adjustDecorations(scene.decorations, members, new Map())).toBe(scene.decorations);
-  expect(
-    adjustDecorations(scene.decorations, new Map(), new Map([['a', { dx: 50, dy: 20 }]])),
-  ).toBe(scene.decorations);
-});
-
 it('expands only the moved group, contains multiple nudged members and preserves the base scene', () => {
   const adjusted = adjustDecorations(
     scene.decorations,

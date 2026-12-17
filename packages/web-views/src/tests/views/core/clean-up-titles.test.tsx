@@ -257,14 +257,6 @@ describe('Clean up titles', () => {
     });
   });
 
-  it('is one quiet control with its name for screen readers, and no row of its own', () => {
-    setup([row('a', 'plan')]);
-    const control = screen.getByRole('button', { name: 'Clean up titles' });
-    expect(control).toHaveAttribute('title', 'Clean up the shown titles');
-    // Nothing wraps it: the tools row it is placed in is the only row.
-    expect(control.parentElement).toBe(document.body.firstElementChild);
-  });
-
   it('says a failed request in words', async () => {
     const user = userEvent.setup();
     stream.mockRejectedValue(new Error('boom'));

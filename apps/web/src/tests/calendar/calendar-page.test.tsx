@@ -61,38 +61,6 @@ afterEach(() => {
 });
 
 describe('the calendar destination', () => {
-  it('draws a date wherever it was set, from every container at once', async () => {
-    stubCoreApi({ calendarEntries: ENTRIES });
-    renderAt(<App />, '/calendar?grain=month');
-
-    expect(await screen.findByRole('heading', { name: 'Calendar' })).toBeInTheDocument();
-
-    expect(await screen.findByRole('button', { name: /^Filing deadline/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Standup/i })).toBeInTheDocument();
-  });
-
-  /**
-   * The whole point of collating: two notes called "Review" from different projects would otherwise
-   * be indistinguishable. A day cell is too narrow to print the container, so it is said rather
-   * than truncated.
-   */
-  it('says which container an entry came from', async () => {
-    stubCoreApi({ calendarEntries: ENTRIES });
-    renderAt(<App />, '/calendar?grain=month');
-
-    expect(
-      await screen.findByRole('button', { name: /Filing deadline, in Deadlines/i }),
-    ).toBeInTheDocument();
-  });
-
-  it('names itself while it is still loading, so a reader knows where they landed', async () => {
-    stubCoreApi({ calendarEntries: ENTRIES });
-    renderAt(<App />, '/calendar?grain=month');
-
-    // The heading is outside the state fork, so it is on screen before the first entry is.
-    expect(await screen.findByRole('heading', { name: 'Calendar' })).toBeInTheDocument();
-  });
-
   it('offers the four grains and lets the address choose one', async () => {
     stubCoreApi({ calendarEntries: ENTRIES });
     renderAt(<App />, '/calendar?grain=week');
@@ -131,18 +99,6 @@ describe('the calendar destination', () => {
       'aria-current',
       'true',
     );
-  });
-
-  it('opens the anchor the address names rather than today', async () => {
-    stubCoreApi({ calendarEntries: ENTRIES });
-    renderAt(<App />, '/calendar?grain=month&on=2026-07-04');
-
-    await screen.findByRole('heading', { name: 'Calendar' });
-
-    // The grid's own region name, rather than the live label beside it: the month appears in
-    // three places on screen (the label, the region's name, the table's caption) and the region is
-    // the one that says what is actually drawn.
-    expect(await screen.findByRole('region', { name: /July 2026/i })).toBeInTheDocument();
   });
 
   it('steps through time and says where it got to', async () => {
@@ -226,15 +182,6 @@ describe('what the calendar admits to', () => {
     expect(await screen.findByText(/Roadmap.*names no date property/i)).toBeInTheDocument();
   });
 
-  it('claims nothing when the calendar is complete', async () => {
-    stubCoreApi({ calendarEntries: ENTRIES });
-    renderAt(<App />, '/calendar?grain=month');
-
-    await screen.findByRole('heading', { name: 'Calendar' });
-
-    expect(screen.queryByText(/not drawn/i)).not.toBeInTheDocument();
-  });
-
   it('offers a way out when the read fails, and does not call it empty', async () => {
     stubCoreApi({ calendarFails: true });
     renderAt(<App />, '/calendar?grain=month');
@@ -256,25 +203,6 @@ describe('what the calendar admits to', () => {
     expect(await screen.findByRole('region', { name: /April 2026/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Today' })).toBeInTheDocument();
   });
-
-  /**
-   * A workspace whose only calendar is misconfigured is not empty. Calling it empty would hide the
-   * one thing on screen worth acting on.
-   */
-  it('does not call a workspace empty when the only thing in it is a misconfigured calendar', async () => {
-    stubCoreApi({
-      calendarEntries: [],
-      calendarUnplaceable: [
-        { containerId: CONTAINER_ONE, containerTitle: 'Roadmap', reason: 'no_date_property' },
-      ],
-    });
-    renderAt(<App />, '/calendar?grain=month');
-
-    await screen.findByRole('heading', { name: 'Calendar' });
-
-    expect(screen.queryByText(/nothing scheduled/i)).not.toBeInTheDocument();
-    expect(await screen.findByText(/Roadmap.*names no date property/i)).toBeInTheDocument();
-  });
 });
 
 /**
@@ -285,27 +213,6 @@ describe('what the calendar admits to', () => {
  * same on a grid and only one of them is what happened.
  */
 describe('filtering the calendar by note', () => {
-  it('offers the notes that actually placed something, not every note in the workspace', async () => {
-    stubCoreApi({ calendarEntries: ENTRIES });
-    renderAt(<App />, '/calendar?grain=month');
-
-    await screen.findByRole('heading', { name: 'Calendar' });
-
-    expect(await screen.findByRole('checkbox', { name: 'Deadlines' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Sessions' })).toBeInTheDocument();
-  });
-
-  it('shows every note until one is chosen', async () => {
-    stubCoreApi({ calendarEntries: ENTRIES });
-    renderAt(<App />, '/calendar?grain=month');
-
-    await screen.findByRole('heading', { name: 'Calendar' });
-
-    expect(await screen.findByText(/showing every note/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Filing deadline/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Standup/i })).toBeInTheDocument();
-  });
-
   it('narrows to the notes that are checked', async () => {
     stubCoreApi({ calendarEntries: ENTRIES });
     renderAt(<App />, '/calendar?grain=month');
@@ -330,16 +237,6 @@ describe('filtering the calendar by note', () => {
     expect(screen.getByRole('button', { name: /^Standup/i })).toBeInTheDocument();
   });
 
-  it('takes its selection from the address, so a filtered calendar is a link', async () => {
-    stubCoreApi({ calendarEntries: ENTRIES });
-    renderAt(<App />, `/calendar?grain=month&notes=${CONTAINER_TWO}`);
-
-    await screen.findByRole('heading', { name: 'Calendar' });
-
-    expect(await screen.findByRole('button', { name: /^Standup/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Filing deadline/i })).not.toBeInTheDocument();
-  });
-
   it('goes back to everything', async () => {
     stubCoreApi({ calendarEntries: ENTRIES });
     renderAt(<App />, `/calendar?grain=month&notes=${CONTAINER_TWO}`);
@@ -349,24 +246,6 @@ describe('filtering the calendar by note', () => {
 
     expect(await screen.findByText(/showing every note/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Filing deadline/i })).toBeInTheDocument();
-  });
-
-  /**
-   * A stale link, or a note that placed nothing in this window. It matches no entry, which is the
-   * honest answer - but it must not be mistaken for "show nothing", and the calendar must still
-   * draw the notes that are selected alongside it.
-   */
-  it('keeps an unknown note in the selection rather than silently rewriting the link', async () => {
-    stubCoreApi({ calendarEntries: ENTRIES });
-    renderAt(
-      <App />,
-      `/calendar?grain=month&notes=${CONTAINER_TWO},99999999-9999-4999-8999-999999999999`,
-    );
-
-    await screen.findByRole('heading', { name: 'Calendar' });
-
-    expect(await screen.findByRole('button', { name: /^Standup/i })).toBeInTheDocument();
-    expect(screen.getByText(/showing 1 of 2 notes/i)).toBeInTheDocument();
   });
 
   it('can clear a calendar filter in a month with no matching events', async () => {

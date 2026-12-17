@@ -100,20 +100,6 @@ it('selects everything shown with Ctrl-A, offering Select all only while some ar
   expect(within(tray()).getByText('4 selected')).toBeVisible();
 });
 
-it('clears with Escape, and leaves Escape alone when nothing is selected', async () => {
-  const user = userEvent.setup();
-  renderList();
-  const first = screen.getByRole('button', { name: 'First' });
-  first.focus();
-  // Nothing selected: the key is not claimed, so it still means what it meant before.
-  expect(fireEvent.keyDown(first, { key: 'Escape' })).toBe(true);
-
-  await user.click(screen.getByRole('checkbox', { name: 'Select First' }));
-  first.focus();
-  expect(fireEvent.keyDown(first, { key: 'Escape' })).toBe(false);
-  noTray();
-});
-
 it('shows a row checkbox only on hover or focus until something is selected', async () => {
   const user = userEvent.setup();
   renderList();

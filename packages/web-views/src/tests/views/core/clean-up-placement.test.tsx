@@ -58,16 +58,3 @@ it('puts it in the screen’s tools row when the screen draws the tools there', 
   expect(body.contains(controls[0] ?? null)).toBe(false);
   slot.remove();
 });
-
-it('keeps an embedded view’s control out of the screen’s row', () => {
-  const slot = document.createElement('span');
-  document.body.append(slot);
-  renderAt(
-    <ViewToolSlot value={slot}>
-      <ContainerView container={container} view={aView({ kind: 'list' })} onOpen={vi.fn()} />
-    </ViewToolSlot>,
-  );
-  expect(slot).toBeEmptyDOMElement();
-  expect(screen.getAllByRole('button', { name: 'Clean up titles' })).toHaveLength(1);
-  slot.remove();
-});

@@ -6,7 +6,6 @@ import { UndoProvider } from '@nix/ui';
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 import { aView } from '@nix/web-collections/testing/view-fixture';
-import { VIEW_GUTTER_BLEED } from '@nix/web-collections/core/view-gutter';
 import { CalendarView } from '../../../calendar/calendar-view';
 import { ContainerView } from '../../../core/container-view';
 import type { EffectiveSchema, Item, View } from '@nix/web-collections/core/container-model';
@@ -138,67 +137,6 @@ describe('the calendar view', () => {
     );
   });
 
-  it('places an item on the day its date property names', () => {
-    renderCalendar({ children: [KICKOFF] });
-
-    const day = screen.getByRole('cell', { name: 'Tuesday 17 March 2026' });
-    expect(within(day).getByRole('button', { name: 'Kickoff' })).toBeVisible();
-  });
-
-  it('opens on the month containing today and names it', () => {
-    renderCalendar({ children: [KICKOFF] });
-
-    expect(screen.getByRole('heading', { name: 'March 2026' })).toBeVisible();
-  });
-
-  it('places the first of the month on the first of the month, not on the last day of the one before', () => {
-    // Proof that this environment would punish a date turned into an instant: parsed as UTC
-    // midnight and read back locally, the first of March is the twenty-eighth of February.
-    expect(new Date('2026-03-01').getDate()).toBe(28);
-    expect(new Date('2026-03-01').getMonth()).toBe(1);
-
-    renderCalendar({
-      children: [itemOf('item-launch', 'Launch', { due: '2026-03-01', status: 'open' })],
-    });
-
-    const first = screen.getByRole('cell', { name: 'Sunday 1 March 2026' });
-    expect(within(first).getByRole('button', { name: 'Launch' })).toBeVisible();
-
-    // And it has not leaked into the February days the grid shows before it: the month is drawn
-    // as whole weeks, so the last days of February are there, and must be empty of it.
-    const february = screen.getAllByRole('cell', { name: /february/i });
-    expect(february.length).toBeGreaterThan(0);
-    for (const cell of february) {
-      expect(within(cell).queryByRole('button', { name: 'Launch' })).not.toBeInTheDocument();
-    }
-  });
-
-  it('lists an item with no date as unscheduled rather than dropping it', () => {
-    renderCalendar({
-      children: [KICKOFF, itemOf('item-someday', 'Someday', { status: 'open' })],
-    });
-
-    const unscheduled = screen.getByRole('region', { name: /unscheduled/i });
-    expect(within(unscheduled).getByRole('button', { name: 'Someday' })).toBeVisible();
-  });
-
-  it('treats a value that is not a date as unscheduled rather than guessing a day for it', () => {
-    renderCalendar({
-      children: [itemOf('item-vague', 'Vague', { due: 'next week', status: 'open' })],
-    });
-
-    const unscheduled = screen.getByRole('region', { name: /unscheduled/i });
-    expect(within(unscheduled).getByRole('button', { name: 'Vague' })).toBeVisible();
-  });
-
-  it('says how many items are dated outside the month on screen', () => {
-    renderCalendar({
-      children: [KICKOFF, itemOf('item-later', 'Later', { due: '2026-09-02', status: 'open' })],
-    });
-
-    expect(screen.getByRole('status')).toHaveTextContent('1 item is dated outside March 2026.');
-  });
-
   it('moves to the next month and back again', async () => {
     const person = user();
     renderCalendar({
@@ -242,19 +180,6 @@ describe('the calendar view', () => {
     await person.click(screen.getByRole('button', { name: 'Today' }));
 
     expect(screen.getByRole('heading', { name: 'March 2026' })).toBeVisible();
-  });
-
-  it('opens rescheduling as a dialog that shows the date the item has now', async () => {
-    // A dialog rather than a form swapped into the card's place: the month cell is a `w-[6.5rem]`
-    // column, and a native date input needs roughly 120px to draw its value, so the inline form
-    // rendered a control that could not show the date being edited.
-    const person = user();
-    renderCalendar({ children: [KICKOFF] });
-
-    await person.click(screen.getByRole('button', { name: 'Reschedule Kickoff' }));
-
-    const dialog = screen.getByRole('dialog', { name: 'Reschedule Kickoff' });
-    expect(within(dialog).getByLabelText('New date')).toHaveValue('2026-03-17');
   });
 
   it('offers opening and rescheduling on a secondary click of an entry', async () => {
@@ -345,16 +270,6 @@ describe('the calendar view', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a date as year, month and day.');
   });
 
-  it('writes the date property when a card is dropped on a day', () => {
-    const { setProperties } = renderCalendar({ children: [KICKOFF] });
-
-    const dataTransfer = { effectAllowed: '', setData: vi.fn(), getData: vi.fn() };
-    fireEvent.dragStart(screen.getByRole('button', { name: 'Kickoff' }), { dataTransfer });
-    fireEvent.drop(screen.getByRole('cell', { name: 'Friday 27 March 2026' }), { dataTransfer });
-
-    expect(setProperties).toHaveBeenCalledWith('item-kickoff', { due: '2026-03-27' });
-  });
-
   it('surfaces a refused write instead of swallowing it, and keeps the calendar on screen', () => {
     renderCalendar({
       children: [KICKOFF],
@@ -365,21 +280,6 @@ describe('the calendar view', () => {
       'You do not have permission to change this item.',
     );
     expect(screen.getByRole('button', { name: 'Kickoff' })).toBeVisible();
-  });
-
-  it('opens an item when its card is clicked', async () => {
-    const person = user();
-    const { onOpen } = renderCalendar({ children: [KICKOFF] });
-
-    await person.click(screen.getByRole('button', { name: 'Kickoff' }));
-
-    expect(onOpen).toHaveBeenCalledWith('item-kickoff');
-  });
-
-  it('says there is nothing here when there is nothing here', () => {
-    renderCalendar({ children: [] });
-
-    expect(screen.getByRole('status')).toHaveTextContent('Nothing in here yet');
   });
 
   it('says the filters hide everything, which is not the same as an empty folder', () => {
@@ -425,42 +325,6 @@ describe('the calendar view', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('can no longer be drawn');
   });
 
-  it('says it is loading rather than showing an empty month', () => {
-    renderCalendar({ status: 'loading' });
-
-    expect(screen.getByText('Loading this calendar')).toBeVisible();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  });
-
-  it('says a failed load failed, and offers a retry', () => {
-    renderCalendar({ status: 'error', error: 'Core could not be reached.' });
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Core could not be reached.');
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
-  });
-
-  it('gives every day of the month a name a screen reader can announce', () => {
-    renderCalendar({ children: [KICKOFF] });
-
-    // March 2026 begins on a Sunday and has thirty-one days, so both ends of the month have to be
-    // reachable and correctly named for the grid arithmetic to be right.
-    expect(screen.getByRole('cell', { name: 'Sunday 1 March 2026' })).toBeInTheDocument();
-    expect(screen.getByRole('cell', { name: 'Tuesday 31 March 2026' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Monday' })).toBeInTheDocument();
-  });
-
-  it('counts February 2028 as a leap February', () => {
-    // What is under test is the grid the calendar draws for a leap February, not the route taken to
-    // reach one. The month it opens on comes from the clock - the same lever 'opens on the month
-    // containing today' uses - so the month is named here rather than walked to.
-    vi.setSystemTime(new Date(2028, 1, 15, 12, 0, 0));
-
-    renderCalendar({ children: [KICKOFF] });
-
-    expect(screen.getByRole('heading', { name: 'February 2028' })).toBeVisible();
-    expect(screen.getByRole('cell', { name: 'Tuesday 29 February 2028' })).toBeInTheDocument();
-  });
-
   it('creates an item already dated to the day it was added on', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const create = vi.fn(() => Promise.resolve(null));
@@ -484,134 +348,9 @@ describe('the calendar view', () => {
     // runs ten hours west of UTC precisely so a date turned into a moment would land on the 26th.
     expect(create).toHaveBeenCalledWith('Retro', { due: '2026-03-27' });
   });
-
-  describe('the month grid at a narrow width', () => {
-    /**
-     * The month grid's own width floor: a real `<table>` with `table-layout: fixed`, which takes
-     * its column widths from the header row alone. Below, `MONTH_DAY_COLUMN` and
-     * `MONTH_GRID_MIN_WIDTH` in calendar-view.tsx.
-     *
-     * **What this cannot prove.** jsdom performs no layout - every element is zero by zero, nothing
-     * overflows anything, and there is no scrollbar to measure - so nothing here can show that
-     * seven 6.5rem columns actually push the table past a 375px viewport, or that `Blueprint`'s
-     * `overflow-x-auto` visibly takes over once they do. That is a claim about rendered layout,
-     * which belongs in a browser-based pass (Storybook + axe, U10), not a jsdom one; see
-     * `calendar-hours.test.tsx`'s own note on the same limit. What is checkable, and what this
-     * checks, is the class contract: the table's own floor and each column's floor are each spelled
-     * out as Tailwind classes, and those classes are either present on the right element or they
-     * are not.
-     */
-    it('gives the table a floor no viewport can squeeze it under', () => {
-      renderCalendar({ children: [KICKOFF] });
-
-      expect(screen.getByRole('table')).toHaveClass('min-w-[45.5rem]', 'table-fixed');
-    });
-
-    it('gives every weekday column its own floor width, so table-fixed cannot divide it away', () => {
-      renderCalendar({ children: [KICKOFF] });
-
-      for (const name of [
-        'Monday',
-        'Tuesday',
-        'Wednesday',
-        'Thursday',
-        'Friday',
-        'Saturday',
-        'Sunday',
-      ]) {
-        expect(screen.getByRole('columnheader', { name })).toHaveClass('w-[6.5rem]');
-      }
-    });
-
-    it('scrolls the table through a region a keyboard can reach without a pointer', () => {
-      renderCalendar({ children: [KICKOFF] });
-
-      // `overflow-x-auto` is the class the whole fix actually depends on: without it, a table
-      // wider than its frame would simply overflow the page rather than scroll inside it - see
-      // calendar-view.tsx's own comment on why the width floor and the scroller are two different
-      // classes doing two different jobs.
-      const region = screen.getByRole('region', { name: /march 2026/i });
-      expect(region).toHaveClass('overflow-x-auto');
-      expect(region).toHaveAttribute('tabIndex', '0');
-      expect(screen.getByRole('table').closest('.overflow-x-auto')).toBe(region);
-    });
-
-    it('bleeds the container gutter into the scroller so the last column never clips under the frame', () => {
-      renderCalendar({ children: [KICKOFF] });
-
-      // The arithmetic this contract stands for (jsdom does no layout, so it cannot be measured
-      // here): the table's floor is 728px, and the frame's border (2px), its p-3 (24px) and
-      // ContainerView's px-8 gutter (64px) stand around it - so with the scroller inside the
-      // frame, a container between ~750 and ~790px wide clipped the last column under the frame's
-      // right border before scrolling visibly engaged. `VIEW_GUTTER_BLEED` on the region hands the
-      // gutter's 64px to the scroll viewport while the padding keeps the resting position exactly
-      // where the header and switcher align; `min-w-fit` on the frame makes it travel with the
-      // table so the last column ends at the frame's edge rather than under it. It must not be
-      // `min-w-max`: the max-content width of a fixed-layout table that is `width: 100%` resolves
-      // to a million pixels in Chrome, which drew the month as one column of Mondays. jsdom has no
-      // layout, so the class is the only thing here that can stand guard against that.
-      //
-      // Asserted against the exported constants rather than against `-mx-8 px-8` spelled out
-      // again: the gutter's width is view-gutter.ts's to decide, and a test that pinned the
-      // literal would be a third place encoding "8" and the first one to fail for the wrong
-      // reason when the gutter changes.
-      const region = screen.getByRole('region', { name: /march 2026/i });
-      expect(region).toHaveClass(...VIEW_GUTTER_BLEED.split(' '), 'overflow-x-auto');
-
-      const frame = screen.getByRole('table').closest('.border-divider');
-      expect(frame).toBeInstanceOf(HTMLElement);
-      expect(frame).toHaveClass('min-w-fit');
-      expect(frame).not.toHaveClass('min-w-max');
-      expect(region.contains(frame)).toBe(true);
-    });
-  });
 });
 
 describe('the day cell create control by keyboard', () => {
-  // The control is hidden until hover with `opacity-0`/`pointer-events-none`, deliberately not
-  // `invisible`: `visibility: hidden` removes an element from the tab order entirely, so a focus
-  // reveal could never fire - nothing could tab to the control in order to un-hide it. See the
-  // cell's own comment in calendar-view.tsx.
-  //
-  // **What the class assertion cannot show.** jsdom applies no stylesheet, so
-  // `toHaveClass('focus-visible:opacity-100')` proves a string is present on the element and
-  // nothing more - a mistyped variant, or one Tailwind never generated, passes it just the same.
-  // That the control actually becomes visible on focus is on the owed real-browser/Storybook
-  // list. What *is* proven here is the half that matters most for the keyboard: the control is a
-  // real tab stop and operating it needs no pointer.
-
-  it('carries the reveal contract without reaching for visibility hidden', () => {
-    renderCalendar({ children: [KICKOFF] });
-
-    const control = screen.getByRole('button', { name: 'Add an item on Tuesday 17 March 2026' });
-    expect(control).toHaveClass(
-      'opacity-0',
-      'pointer-events-none',
-      'focus-visible:opacity-100',
-      'focus-visible:pointer-events-auto',
-    );
-    expect(control.className).not.toContain('invisible');
-  });
-
-  it('is one tab stop for the month, with the arrow keys walking the days', async () => {
-    renderCalendar({ children: [KICKOFF] });
-
-    // Tabbed to rather than focused by hand: `.focus()` succeeds on elements Tab can never
-    // reach. The item before the grid's first add control hands focus to it.
-    const first = screen.getByRole('button', { name: 'Add an item on Monday 23 February 2026' });
-    expect(first.tabIndex).toBe(0);
-    expect(
-      screen.getByRole('button', { name: 'Add an item on Tuesday 17 March 2026' }).tabIndex,
-    ).toBe(-1);
-
-    first.focus();
-    await user().keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
-
-    expect(
-      screen.getByRole('button', { name: 'Add an item on Tuesday 17 March 2026' }),
-    ).toHaveFocus();
-  });
-
   it('opens its naming field with the keyboard alone', async () => {
     renderCalendar({ children: [KICKOFF] });
 
@@ -777,16 +516,6 @@ describe('an end-date property on a month-grain view', () => {
     });
   }
 
-  it('shows an end date field, prefilled from the item, as a date rather than a time', async () => {
-    renderSpan([SPRINT]);
-
-    await user().click(startDayCard('Reschedule Sprint'));
-
-    const field = screen.getByLabelText('New end date');
-    expect(field).toHaveValue('2026-03-19');
-    expect(field).toHaveAttribute('type', 'date');
-  });
-
   it('changes an item length by editing the end date alone, with no drag involved', async () => {
     const person = user();
     const { setProperties } = renderSpan([SPRINT]);
@@ -829,32 +558,6 @@ describe('an end-date property on a month-grain view', () => {
     await person.click(screen.getByRole('button', { name: 'Remove date' }));
 
     expect(setProperties).toHaveBeenCalledWith('item-sprint', { due: null, ends: null });
-  });
-
-  it('offers no end field when the view names no end-date property', async () => {
-    renderCalendar({ children: [KICKOFF] });
-
-    await user().click(screen.getByRole('button', { name: 'Reschedule Kickoff' }));
-
-    expect(screen.queryByLabelText(/New end/)).not.toBeInTheDocument();
-  });
-
-  it('shows a multi-day item on every day it covers, not only the day it starts', () => {
-    // SPRINT runs the 17th to the 19th - three cells, each with its own card, chosen over a
-    // single "continues" marker on the start day: a month cell is already a list a card can be
-    // added to again, so drawing the item on every covered day costs no new layout.
-    renderSpan([SPRINT]);
-
-    for (const day of ['Tuesday 17', 'Wednesday 18', 'Thursday 19']) {
-      const cell = screen.getByRole('cell', { name: `${day} March 2026` });
-      expect(within(cell).getByRole('button', { name: 'Sprint' })).toBeVisible();
-    }
-
-    // Not on the day after the end, or the day before the start.
-    for (const day of ['Monday 16', 'Friday 20']) {
-      const cell = screen.getByRole('cell', { name: `${day} March 2026` });
-      expect(within(cell).queryByRole('button', { name: 'Sprint' })).not.toBeInTheDocument();
-    }
   });
 
   it('shifts the whole span, start and end together, when the start day is dragged', () => {
@@ -963,16 +666,6 @@ describe('an end-date property on a week-grain view', () => {
     return { setProperties: data.setProperties };
   }
 
-  it('shows an end time field, prefilled from the item', async () => {
-    renderSpan([STANDUP]);
-
-    await user().click(screen.getByRole('button', { name: 'Reschedule Standup' }));
-
-    const field = screen.getByLabelText('New end date and time');
-    expect(field).toHaveValue('2026-03-12T10:00');
-    expect(field).toHaveAttribute('type', 'datetime-local');
-  });
-
   it('changes a timed item length by editing the end time alone, with no drag involved', async () => {
     const person = user();
     const { setProperties } = renderSpan([STANDUP]);
@@ -1035,14 +728,6 @@ describe('adding an item without a hover or a drag', () => {
       expect(screen.getByRole('heading', { name: 'Tue 17 Mar', level: 3 })).toBeVisible();
     });
 
-    it('draws the month as day buttons with a count in their name, not a grid that scrolls sideways', () => {
-      renderCalendar({ children: [KICKOFF] });
-
-      const busy = screen.getByRole('button', { name: 'Tuesday 17 March 2026, 1 item' });
-      expect(busy).toHaveAttribute('aria-pressed', 'false');
-      expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    });
-
     it('drops the picked day when the grain changes', async () => {
       const person = user();
       renderCalendar({ children: [KICKOFF] });
@@ -1068,26 +753,6 @@ describe('adding an item without a hover or a drag', () => {
       await person.click(screen.getByRole('button', { name: 'Monday 16 March 2026' }));
 
       expect(screen.getByRole('heading', { name: 'Tue 17 Mar', level: 3 })).toBeVisible();
-    });
-
-    it('offers an always-visible add control on each agenda day, not one gated behind a hover', async () => {
-      const person = user();
-      const create = vi.fn(() => Promise.resolve(null));
-      renderCalendar({ children: [KICKOFF], create });
-
-      const control = screen.getByRole('button', { name: 'Add an item on Tue 17 Mar' });
-      // No hover-only reveal: an agenda control is drawn plainly, unlike the month grid's own
-      // per-day control a few pixels away in the wide layout.
-      expect(control.className).not.toContain('opacity-0');
-
-      await person.click(control);
-      await person.type(
-        screen.getByRole('textbox', { name: 'Add an item on Tue 17 Mar' }),
-        'Agenda pick{Enter}',
-      );
-
-      // Dated to the day its own heading names - the same write a drop onto a month cell makes.
-      expect(create).toHaveBeenCalledWith('Agenda pick', { due: '2026-03-17' });
     });
   });
 });

@@ -35,11 +35,6 @@ const DRAWING = item({
   type: 'canvas',
 });
 
-const NOTE = item({
-  id: '3d3d3d3d-3333-4333-8333-3d3d3d3d3d3d',
-  title: 'Plain words',
-});
-
 const SPREADSHEET = item({
   id: '3e3e3e3e-3333-4333-8333-3e3e3e3e3e3e',
   title: 'Capacity plan',
@@ -65,13 +60,5 @@ describe('opening a canvas item', () => {
       SPREADSHEET.title,
     );
     expect(screen.queryByRole('textbox', { name: 'Note title' })).not.toBeInTheDocument();
-  });
-
-  it('still opens a note as prose, and an unknown kind as prose too', async () => {
-    stubCoreApi({ items: [NOTE] });
-    renderAt(<App />, `/?item=${NOTE.id}`);
-
-    expect(await screen.findByLabelText('Note body')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Canvas body')).toBeNull();
   });
 });

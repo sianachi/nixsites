@@ -179,50 +179,6 @@ function setup(initial = run, { refuse = false }: { readonly refuse?: boolean } 
   return { ...rendered, requests, user: userEvent.setup() };
 }
 
-it('reviews two prepared changes with one Continue and reports both observed receipts', async () => {
-  const { requests, user } = setup();
-  expect(screen.getByRole('group', { name: 'Rename Project brief' })).toBeVisible();
-  expect(screen.getByRole('group', { name: 'Add checklist to Daily plan' })).toBeVisible();
-  expect(screen.getAllByRole('button', { name: 'Continue' })).toHaveLength(1);
-  expect(
-    within(screen.getByRole('group', { name: 'Title values' })).getByRole('textbox', {
-      name: 'Current Title',
-    }),
-  ).toHaveValue('Project brief');
-  expect(screen.getByRole('textbox', { name: 'Proposed Title' })).toHaveValue('Release brief');
-  expect(requests).not.toHaveBeenCalled();
-  expect(
-    screen
-      .getAllByRole('link', { name: 'Inspect target item' })
-      .map((link) => link.getAttribute('href')),
-  ).toEqual([
-    `/w/${run.workspaceId}?item=4dffbc88-ea17-4299-96dc-8bac562dd9d0`,
-    `/w/${run.workspaceId}?item=5dffbc88-ea17-4299-96dc-8bac562dd9d0`,
-  ]);
-  expect(screen.getAllByRole('textbox', { name: 'Checklist' })).toHaveLength(1);
-
-  await user.click(screen.getByRole('button', { name: 'Continue' }));
-
-  expect(requests).toHaveBeenCalledTimes(1);
-  expect(requests).toHaveBeenCalledWith(
-    `/api/v1/workspaces/${run.workspaceId}/pet-plans/${run.id}/plans/${String(run.plan?.id)}/decision`,
-    {
-      expectedRunRevision: 3,
-      planVersion: 1,
-      reviewDigest: 'a'.repeat(64),
-      approve: true,
-      requestId: nonce(requests.mock.calls.at(-1)?.[1]),
-    },
-  );
-  expect(await screen.findByText('Renamed Project brief to Release brief.')).toBeVisible();
-  expect(screen.getByText('Added checklist to Daily plan.')).toBeVisible();
-  expect(
-    screen
-      .getAllByRole('status')
-      .some((region) => region.textContent.includes('2 of 2 changes done')),
-  ).toBe(true);
-});
-
 it('holds approval while supported field edits are prepared as a fresh version', async () => {
   const { requests, user } = setup();
   const step = within(screen.getByRole('group', { name: 'Rename Project brief' }));

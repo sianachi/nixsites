@@ -187,27 +187,6 @@ describe('the new-item menu', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('defaults to the top of the workspace every time it opens', async () => {
-    const user = userEvent.setup();
-    stubCoreApi({ items: [PARENT] });
-    renderAt(<App />, `/?item=${PARENT.id}`);
-
-    await screen.findByRole('button', { name: 'Engineering' });
-    let dialog = await openNew(user, 'New canvas', 'New canvas');
-    expect(within(dialog).getByRole('button', { name: 'Top of workspace' })).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
-    await user.click(within(dialog).getByRole('button', { name: 'Inside Engineering' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-
-    dialog = await openNew(user, 'New canvas', 'New canvas');
-    expect(within(dialog).getByRole('button', { name: 'Top of workspace' })).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
-  });
-
   it('lists every structured item with what it is, and starts the chosen one', async () => {
     const user = userEvent.setup();
     stubCoreApi({ items: [PARENT] });

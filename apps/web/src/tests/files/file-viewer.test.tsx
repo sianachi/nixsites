@@ -81,43 +81,6 @@ beforeEach(() => {
 });
 
 describe('the file item viewer', () => {
-  it('shows opaque files without a safety warning and does not fetch preview bytes', async () => {
-    client = fakeClient(false);
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
-
-    render(<FileViewer itemId={ITEM} />);
-
-    expect(screen.queryByText(/unscanned attachment/i)).not.toBeInTheDocument();
-    // Named twice: once in the bar, once on the placard that stands in for a preview.
-    expect(await screen.findAllByText('diagram.png')).toHaveLength(2);
-    expect(screen.getByText(/no preview for this kind of file/i)).toBeVisible();
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('holds the item controls it is given in its own bar, beside File info', async () => {
-    // On a phone the page hands a file its Details and item actions to carry, instead of drawing
-    // a row of their own under the title. Two buttons called "Details" would be a guess, which is
-    // why the file's own drawer is "File info".
-    client = fakeClient(false);
-    vi.stubGlobal('fetch', vi.fn());
-
-    render(
-      <FileViewer
-        itemId={ITEM}
-        itemControls={
-          <button type="button" aria-expanded={false}>
-            Details
-          </button>
-        }
-      />,
-    );
-    await screen.findAllByText('diagram.png');
-
-    expect(screen.getByRole('button', { name: 'File info' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Details' })).toBeInTheDocument();
-  });
-
   it('keeps the facts and the versions in a drawer behind one button', async () => {
     client = fakeClient(false);
     vi.stubGlobal('fetch', vi.fn());

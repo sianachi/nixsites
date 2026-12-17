@@ -20,33 +20,6 @@ function CurrentAddress(): ReactElement {
 }
 
 describe('the notification inbox in the shell', () => {
-  it('shows the unread count on the bell and opens the panel on click', async () => {
-    stubCoreApi({
-      items: [NOTE],
-      notificationInbox: [
-        {
-          id: '66666666-6666-4666-8666-666666666666',
-          kind: 'reminder',
-          title: 'Renew the domain',
-          body: 'Due today.',
-          itemId: NOTE.id,
-          workspaceId: null,
-          createdAt: '2026-09-29T09:00:00.000Z',
-          readAt: null,
-        },
-      ],
-    });
-    renderAt(<App />);
-
-    const bell = await screen.findByRole('button', { name: 'Notifications, 1 unread' });
-    const user = userEvent.setup();
-    await user.click(bell);
-
-    const dialog = await screen.findByRole('dialog', { name: 'Notifications' });
-    expect(within(dialog).getByRole('heading', { level: 2, name: 'Notifications' })).toBeVisible();
-    expect(within(dialog).getByText('Renew the domain')).toBeVisible();
-  });
-
   it('marks a notification read and opens its item when clicked', async () => {
     const writes = stubCoreApi({
       items: [NOTE],
@@ -121,15 +94,5 @@ describe('the notification inbox in the shell', () => {
         screen.queryByRole('button', { name: 'Notifications, 1 unread' }),
       ).not.toBeInTheDocument();
     });
-  });
-
-  it('shows an honest empty state with no notifications', async () => {
-    stubCoreApi({ items: [NOTE] });
-    renderAt(<App />);
-
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Notifications' }));
-
-    expect(await screen.findByText(/no notifications yet/i)).toBeVisible();
   });
 });

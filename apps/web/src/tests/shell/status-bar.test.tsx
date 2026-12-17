@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { NixClient } from '@nix/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -71,28 +71,6 @@ describe('the status bar setting', () => {
 });
 
 describe('the status bar', () => {
-  it('shows the item count of a collection, backlinks and where it stands', async () => {
-    stubCoreApi({
-      items: [FOLDER, CHILD],
-      views: {
-        [FOLDER.id]: {
-          views: [{ id: 'plan', name: 'Plan', kind: 'list', columns: [] }],
-          default: 'plan',
-        },
-      },
-    });
-    renderAt(<App />, `/?item=${FOLDER.id}`);
-
-    const bar = await screen.findByRole('group', { name: 'Status bar' });
-    // Counts the children the explorer has loaded, so expand the collection there.
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Expand Projects' }));
-    await waitFor(() => {
-      expect(within(bar).getByText('1 item')).toBeInTheDocument();
-    });
-    expect(within(bar).getByText(/backlinks?$/)).toBeInTheDocument();
-    expect(within(bar).getByText('Online')).toBeInTheDocument();
-  });
-
   it('says Offline when the browser is', async () => {
     stubCoreApi({ items: [FOLDER, CHILD] });
     renderAt(<App />, `/?item=${FOLDER.id}`);

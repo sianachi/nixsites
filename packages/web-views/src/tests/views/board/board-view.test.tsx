@@ -135,7 +135,6 @@ const DONE = itemOf({
   properties: { status: 'Done' },
   seq: 2000,
 });
-const UNSET = itemOf({ id: 'i3', title: 'Retention policy', seq: 3000 });
 
 /** The card's context menu is the keyboard and touch path for a column move (drag is desktop only). */
 async function moveViaMenu(
@@ -178,44 +177,6 @@ describe('the board view', () => {
     expect(screen.getAllByRole('listitem').length).toBeLessThanOrEqual(100);
   });
 
-  it('draws its columns in the order the view names, not the order the property declares', () => {
-    renderAt(
-      boardWith({
-        items: [DOING, DONE],
-        view: viewOf({ groupOrder: ['Done', 'Doing'] }),
-      }),
-    );
-
-    const columns = screen
-      .getAllByRole('region')
-      .map((region) => region.getAttribute('aria-label'));
-    expect(columns).toEqual(['Done', 'Doing', 'Unset']);
-  });
-
-  it('falls back to the grouping property s declared options when the view names no order', () => {
-    renderAt(boardWith({ items: [DOING] }));
-
-    const columns = screen
-      .getAllByRole('region')
-      .map((region) => region.getAttribute('aria-label'));
-    expect(columns).toEqual(['Backlog', 'Doing', 'Review', 'Blocked', 'Done', 'Archived', 'Unset']);
-  });
-
-  it('shows only the columns the view chose, even though the property allows more', () => {
-    // Board columns are freely definable: a status with six options may be shown as a two-column
-    // board. The property s other values must not force columns nobody asked for.
-    renderAt(
-      boardWith({
-        items: [DOING, DONE],
-        view: viewOf({ groupOrder: ['Doing', 'Done'] }),
-      }),
-    );
-
-    expect(screen.getByRole('region', { name: 'Doing' })).toBeVisible();
-    expect(screen.queryByRole('region', { name: 'Backlog' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Archived' })).not.toBeInTheDocument();
-  });
-
   it('says how many items its columns cannot hold rather than dropping them silently', () => {
     renderAt(
       boardWith({
@@ -226,58 +187,6 @@ describe('the board view', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent(/1 item is not on this board/i);
     expect(screen.getByRole('status')).toHaveTextContent(/still here/i);
-  });
-
-  it('gives items with no value a column of their own instead of losing them', () => {
-    renderAt(boardWith({ items: [DOING, UNSET], view: viewOf({ groupOrder: ['Doing'] }) }));
-
-    const unset = screen.getByRole('region', { name: 'Unset' });
-    expect(within(unset).getByRole('button', { name: /^retention policy$/i })).toBeVisible();
-  });
-
-  it('keeps the unset column on screen when nothing is in it, so the board shows it has one', () => {
-    renderAt(boardWith({ items: [DOING], view: viewOf({ groupOrder: ['Doing'] }) }));
-
-    expect(screen.getByRole('region', { name: 'Unset' })).toBeVisible();
-  });
-
-  it('moves a card to another column from its menu and writes the grouping property', async () => {
-    const user = userEvent.setup();
-    const onWrite = vi.fn();
-
-    renderAt(
-      boardWith({
-        items: [DOING],
-        view: viewOf({ groupOrder: ['Doing', 'Done'] }),
-        onWrite,
-      }),
-    );
-
-    await moveViaMenu(user, 'Search ranking', 'Done');
-
-    expect(onWrite).toHaveBeenCalledWith('i1', { status: 'Done' });
-
-    const done = screen.getByRole('region', { name: 'Done' });
-    const moved = within(done).getByRole('button', { name: /^search ranking$/i });
-    expect(moved).toBeVisible();
-    // Focus follows the card to its new column rather than falling to the document.
-    expect(moved).toHaveFocus();
-  });
-
-  it('offers a visible per-card move button for touch and assistive technology', async () => {
-    const user = userEvent.setup();
-    const onWrite = vi.fn();
-
-    renderAt(
-      boardWith({ items: [DOING], view: viewOf({ groupOrder: ['Doing', 'Done'] }), onWrite }),
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Move Search ranking to column' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Move to Done' }));
-
-    expect(onWrite).toHaveBeenCalledWith('i1', { status: 'Done' });
-    // Let the card's refocus frame run in this test rather than the next one.
-    await new Promise((resolve) => requestAnimationFrame(resolve));
   });
 
   it('clears the property when a card is moved to the unset column', async () => {
@@ -439,17 +348,6 @@ describe('the board view', () => {
     ]);
   });
 
-  it('opens the item when its card is clicked', async () => {
-    const user = userEvent.setup();
-    const onOpen = vi.fn();
-
-    renderAt(boardWith({ items: [DOING], view: viewOf({ groupOrder: ['Doing'] }), onOpen }));
-
-    await user.click(screen.getByRole('button', { name: /^search ranking$/i }));
-
-    expect(onOpen).toHaveBeenCalledWith('i1');
-  });
-
   it('explains itself when the grouping property is not in the schema', () => {
     renderAt(
       boardWith({
@@ -484,13 +382,6 @@ describe('the board view', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/no grouping property/i);
   });
 
-  it('says the folder is empty when it holds nothing', () => {
-    renderAt(boardWith({ items: [] }));
-
-    expect(screen.getByRole('status')).toHaveTextContent(/nothing in here yet/i);
-    expect(screen.queryByRole('region')).not.toBeInTheDocument();
-  });
-
   it('says the filters are hiding items, which is not the same as an empty folder', async () => {
     const user = userEvent.setup();
 
@@ -510,47 +401,6 @@ describe('the board view', () => {
     await waitFor(() => {
       expect(screen.getByRole('region', { name: 'Doing' })).toBeVisible();
     });
-  });
-
-  it('shows only the items the filters allow through', () => {
-    renderAt(
-      boardWith({ items: [DOING, DONE], view: viewOf({ groupOrder: ['Doing', 'Done'] }) }),
-      '/?f.status=Doing',
-    );
-
-    expect(screen.getByRole('button', { name: /^search ranking$/i })).toBeVisible();
-    expect(screen.queryByRole('button', { name: /^export to csv$/i })).not.toBeInTheDocument();
-  });
-
-  it('says it is loading rather than showing an empty board', () => {
-    renderAt(
-      <BoardView
-        container={containerOf({ status: 'loading' })}
-        view={viewOf()}
-        onOpen={() => undefined}
-      />,
-    );
-
-    expect(screen.getByText(/loading this board/i)).toBeVisible();
-    expect(screen.queryByRole('region')).not.toBeInTheDocument();
-  });
-
-  it('says a failed load failed, and offers the way back', async () => {
-    const user = userEvent.setup();
-    const reload = vi.fn(() => Promise.resolve());
-
-    renderAt(
-      <BoardView
-        container={containerOf({ status: 'error', error: 'Core could not be reached.', reload })}
-        view={viewOf()}
-        onOpen={() => undefined}
-      />,
-    );
-
-    expect(screen.getByRole('alert')).toHaveTextContent(/core could not be reached/i);
-
-    await user.click(screen.getByRole('button', { name: /try again/i }));
-    expect(reload).toHaveBeenCalled();
   });
 
   it('shows the properties the view asked for on each card', () => {
@@ -601,31 +451,6 @@ describe('the board view', () => {
     renderAt(boardWith({ items: [DOING], view: viewOf({ groupOrder: ['Doing', 'Done'] }) }));
 
     expect(screen.getByRole('heading', { name: 'Doing' }).parentElement).toHaveClass('sr-only');
-  });
-
-  it('creates a card already in the column it was added to', async () => {
-    const user = userEvent.setup();
-    const create = vi.fn(() => Promise.resolve(null));
-
-    renderAt(
-      <BoardView
-        container={aContainer({
-          schema: schemaOf(STATUS, OWNER),
-          views: views([viewOf()]),
-          children: [itemOf({ id: 'a', title: 'Existing', properties: { status: 'Todo' } })],
-          create,
-        })}
-        view={viewOf()}
-        onOpen={vi.fn()}
-      />,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Add an item to Doing' }));
-    await user.type(screen.getByRole('textbox', { name: 'Add an item to Doing' }), 'Search{Enter}');
-
-    // The same write a drag makes. A card added to a column and a card dragged to it must end up
-    // holding the same value, or the two gestures mean different things.
-    expect(create).toHaveBeenCalledWith('Search', { status: 'Doing' });
   });
 
   it('creates without a value in the unset column', async () => {

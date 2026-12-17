@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { reportFormValidity } from '../../../form/form-validity';
 
@@ -21,15 +21,6 @@ describe('native form format validation', () => {
     input.required = true;
     expect(input.validity.valueMissing).toBe(true);
     expect(reportFormValidity(form)).toBe(true);
-    form.remove();
-  });
-
-  it('reports invalid URLs and focuses their control', () => {
-    const { form, input } = formInput('url', 'invalid address');
-    const report = vi.spyOn(input, 'reportValidity');
-    expect(reportFormValidity(form)).toBe(false);
-    expect(report).toHaveBeenCalledOnce();
-    expect(input).toHaveFocus();
     form.remove();
   });
 

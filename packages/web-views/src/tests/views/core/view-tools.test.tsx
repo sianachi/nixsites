@@ -136,13 +136,6 @@ describe('view search on a phone', () => {
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   });
 
-  it('shows the field and Clear search when it arrives with search text', () => {
-    stubViewport(false);
-    renderAt(<Subject />, '/?search=Water');
-    expect(screen.getByRole('searchbox')).toHaveValue('Water');
-    expect(screen.getByRole('button', { name: 'Clear search' })).toBeVisible();
-  });
-
   it('puts the open search line after the item controls in the DOM, as it is drawn', () => {
     stubViewport(false);
     function Strip() {

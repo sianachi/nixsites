@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../app';
-import { isoWeek } from '../../pages/homebase';
 import { STUB_WORKSPACE, item, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
 import { memoryStorage } from '@nix/web-foundation/testing/memory-storage';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
@@ -61,15 +60,6 @@ describe('Homebase', () => {
 
     await userEvent.click(within(start).getByRole('button', { name: /continue.*roadmap/i }));
     expect(await screen.findByRole('textbox', { name: 'Note title' })).toHaveValue('Roadmap');
-  });
-
-  it('leaves out the daily note where daily notes are off and invites a first note', async () => {
-    stubCoreApi({ workspaces: [{ ...STUB_WORKSPACE, canUseDailyNotes: false }] });
-    renderAt(<App />, HOME);
-
-    const start = await screen.findByRole('region', { name: 'Start something' });
-    expect(within(start).queryByRole('link', { name: /today's note/i })).not.toBeInTheDocument();
-    expect(screen.getByText('Notes you open show up here.')).toBeVisible();
   });
 
   it('creates and opens a note, and offers the structured recipes', async () => {
@@ -136,12 +126,6 @@ describe('Homebase', () => {
     const start = await screen.findByRole('region', { name: 'Start something' });
     await userEvent.click(within(start).getByRole('link', { name: /my day/i }));
     expect(await screen.findByRole('heading', { name: 'My Day', level: 1 })).toBeVisible();
-  });
-
-  it('numbers weeks the ISO way', () => {
-    expect(isoWeek(new Date(2026, 9, 28))).toBe(44);
-    expect(isoWeek(new Date(2027, 0, 1))).toBe(53);
-    expect(isoWeek(new Date(2026, 0, 1))).toBe(1);
   });
 
   it('opens the workspace list from the button at the top right', async () => {

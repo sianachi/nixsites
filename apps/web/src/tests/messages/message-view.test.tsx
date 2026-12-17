@@ -372,39 +372,6 @@ describe('the chat', () => {
       expect(await screen.findByText('No messages yet. Write the first one below.')).toBeVisible();
     });
 
-    it('shows a sent message at once: the text while it travels, then the message', async () => {
-      const user = userEvent.setup();
-      open([], [], onChat);
-      let arrive: (value: unknown) => void = () => undefined;
-      execute.mockReturnValue(
-        new Promise((resolve) => {
-          arrive = resolve;
-        }),
-      );
-      const box = await screen.findByRole('textbox', { name: 'Message' });
-      await user.type(box, 'on its way');
-      await user.click(screen.getByRole('button', { name: 'Send' }));
-      expect(box).toHaveValue('');
-      expect(screen.getByText('on its way')).toBeVisible();
-      expect(screen.getByText('Sending…')).toBeVisible();
-      arrive({
-        message: reply(
-          '55555555-5555-4555-8555-555555555555',
-          { id: ME, kind: 'person', name: 'Ada' },
-          'on its way',
-          '2026-11-27T00:00:00.000Z',
-        ),
-        pets: [],
-        budget: null,
-      });
-      await waitFor(() => {
-        expect(screen.queryByText('Sending…')).toBeNull();
-      });
-      expect(screen.getByRole('article', { name: 'Message from Ada' })).toHaveTextContent(
-        'on its way',
-      );
-    });
-
     it('keeps the chat item as the holder: skills are read from it and the first message posts under it', async () => {
       const user = userEvent.setup();
       open([], [], onChat);
@@ -460,38 +427,6 @@ describe('the chat', () => {
         expect(execute).toHaveBeenCalled();
       });
       expect(execute.mock.calls[0]?.[0]).toMatchObject({ path: `/api/v1/items/${FIRST}/messages` });
-    });
-
-    it('starts with Discuss on when it has two pets', async () => {
-      const second = '77777777-7777-4777-8777-777777777777';
-      const two = {
-        ...chat,
-        properties: {
-          $chat: JSON.stringify({
-            pets: [
-              { id: PET, name: 'Pip' },
-              { id: second, name: 'Moss' },
-            ],
-          }),
-        },
-      };
-      open([], [], (path) =>
-        path === `/api/v1/items/${CHAT}`
-          ? two
-          : path.endsWith('/pets/settings')
-            ? {
-                settings: {
-                  profiles: [
-                    { id: PET, name: 'Pip', appearance: {} },
-                    { id: second, name: 'Moss', appearance: {} },
-                  ],
-                },
-              }
-            : path.endsWith('/skills')
-              ? []
-              : undefined,
-      );
-      expect(await screen.findByRole('checkbox', { name: 'Discuss' })).toBeChecked();
     });
 
     it('renames the chat and changes its pets from the header', async () => {

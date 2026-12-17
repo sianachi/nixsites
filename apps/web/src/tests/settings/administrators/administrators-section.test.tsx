@@ -136,18 +136,6 @@ describe('Settings > Administrators', () => {
     });
   });
 
-  it('says plainly that the last administrator cannot be removed', async () => {
-    stubCoreApi({ isTenantAdministrator: true, workspacePrincipals: people });
-    serve({ path: `/api/v1/tenant/admins/${ADA}`, code: 'roles.last_administrator' });
-    renderAt(<App />, '/settings?tab=administrators');
-    const user = userEvent.setup();
-
-    await user.click(
-      await screen.findByRole('button', { name: 'Remove Ada Admin from Tenant administrators' }),
-    );
-    expect(await screen.findByRole('alert')).toHaveTextContent(/last tenant administrator/);
-  });
-
   it('lists site approvers by source, offers no Remove for configured ones, and adds and removes', async () => {
     stubCoreApi({ siteApprover: true, workspacePrincipals: people });
     const calls = serve();

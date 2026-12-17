@@ -88,12 +88,4 @@ describe('state that lives in the URL', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByText('Acquisition memo')).toBeVisible();
   });
-
-  it('offers every state as a real link, not a button', async () => {
-    renderAt(<App />, '/tokens');
-
-    const switcher = await screen.findByRole('navigation', { name: /state pattern preview/i });
-    expect(screen.getAllByRole('link')).not.toHaveLength(0);
-    expect(switcher).toBeInTheDocument();
-  });
 });

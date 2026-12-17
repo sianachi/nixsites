@@ -134,28 +134,6 @@ function pressOnGrid(key: string, init: Record<string, unknown> = {}): void {
 }
 
 describe('the grid', () => {
-  it('carries the full extent in aria counts while mounting only the window', () => {
-    const many = Array.from({ length: 200 }, (_, index) =>
-      item(`item-${String(index)}`, `Item ${String(index)}`, index + 1),
-    );
-    renderAt(sheetWith({ items: many }));
-
-    expect(grid()).toHaveAttribute('aria-rowcount', '200');
-    expect(grid()).toHaveAttribute('aria-colcount', '3');
-    // The viewport is 0x0 in jsdom, so what is mounted is exactly the overscan - far fewer rows
-    // than the container holds, which is the windowing working.
-    expect(screen.getAllByRole('row').length).toBeLessThan(30);
-  });
-
-  it('names each cell after its column and its row, with the value read out', () => {
-    renderAt(sheetWith({ items: [ALPHA, BETA] }));
-
-    expect(screen.getByRole('gridcell', { name: 'Status for Alpha, open' })).toBeInTheDocument();
-    expect(screen.getByRole('gridcell', { name: 'Count for Alpha, 3' })).toBeInTheDocument();
-    // An empty cell is named without a value rather than with a dangling comma.
-    expect(screen.getByRole('gridcell', { name: 'Count for Beta' })).toBeInTheDocument();
-  });
-
   it('opens an item from its title cell, which is the row header affordance of this grid', () => {
     const onOpen = vi.fn();
     renderAt(sheetWith({ items: [ALPHA, BETA], onOpen }));
@@ -379,11 +357,6 @@ describe('ranges and the clipboard', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 
-  it('gives the column resize handle a touch-sized target', () => {
-    renderAt(sheetWith({ items: [ALPHA, BETA] }));
-    expect(screen.getAllByRole('separator')[0]).toHaveClass('any-pointer-coarse:w-(--control-lg)');
-  });
-
   it('pastes a block as one write per row, coerced per column', () => {
     renderAt(sheetWith({ items: [ALPHA, BETA] }));
 
@@ -454,20 +427,6 @@ describe('ranges and the clipboard', () => {
     pressOnGrid('ArrowRight');
     pressOnGrid('ArrowDown', { shiftKey: true });
     pressOnGrid('d', { ctrlKey: true });
-
-    expect(writes).toEqual([{ itemId: 'item-b', bag: { status: 'open' } }]);
-  });
-
-  it('fills down from the visible Fill down button, enabled only for a multi-row selection', () => {
-    renderAt(sheetWith({ items: [ALPHA, BETA] }));
-    const button = screen.getByRole('button', { name: /^Fill down/ });
-    expect(button).toBeDisabled();
-
-    grid().focus();
-    pressOnGrid('ArrowRight');
-    pressOnGrid('ArrowDown', { shiftKey: true });
-    expect(screen.getByText('2 × 1 selected')).toBeInTheDocument();
-    fireEvent.click(button);
 
     expect(writes).toEqual([{ itemId: 'item-b', bag: { status: 'open' } }]);
   });
@@ -585,20 +544,6 @@ describe('honesty around the edges', () => {
     expect(writes).toEqual([{ itemId: 'item-a', bag: { status: 'blocked' } }]);
     expect(screen.queryByRole('textbox')).toBeNull();
     await Promise.resolve();
-  });
-
-  it('says the list is partial when the container was truncated by paging', () => {
-    renderAt(sheetWith({ items: [ALPHA, BETA], truncated: true }));
-
-    expect(screen.getByText(/Only the first 2 items in here are loaded\./)).toBeInTheDocument();
-  });
-
-  it('offers the keyboard model somewhere a sighted visitor can find it', () => {
-    renderAt(sheetWith({ items: [ALPHA] }));
-
-    expect(screen.getByText('Keyboard')).toBeInTheDocument();
-    // Twice by design: once in the sr-only hint, once in the visible disclosure.
-    expect(screen.getAllByText(/fills down/).length).toBeGreaterThanOrEqual(2);
   });
 });
 

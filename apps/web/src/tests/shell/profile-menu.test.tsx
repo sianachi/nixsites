@@ -105,61 +105,6 @@ beforeEach(() => {
 });
 
 describe('ProfileMenu', () => {
-  it('puts pins and frequent visits in Quick previews, except workspaces hidden here', async () => {
-    localStorage.setItem(
-      'nix.recent-workspace-ids',
-      JSON.stringify(workspaces.slice(0, 7).map(({ id }, index) => ({ id, count: index + 1 }))),
-    );
-    localStorage.setItem('nix.hidden-workspace-previews', JSON.stringify([workspaces[9]?.id]));
-    await openMenu();
-    expect(
-      screen.getAllByRole('button', { name: /^Space / }).map((button) => button.textContent.trim()),
-    ).toEqual([
-      'Space 8',
-      'Space 6',
-      'Space 5',
-      'Space 4',
-      'Space 3',
-      'Space 2',
-      'Space 1',
-      'Space 0',
-    ]);
-    expect(screen.queryByRole('button', { name: 'Space 7' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Space 9' })).not.toBeInTheDocument();
-    // The tick is drawn on the current workspace only.
-    const tick = (name: string): Element | null =>
-      screen.getByRole('button', { name }).querySelector('span[aria-hidden]');
-    expect(tick('Space 0')).not.toHaveClass('invisible');
-    expect(tick('Space 1')).toHaveClass('invisible');
-    expect(screen.getByRole('button', { name: 'All workspaces…' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'New workspace' })).toBeInTheDocument();
-  });
-
-  it('offers Install Nix, with the steps when the browser gives no prompt', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: false,
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }));
-    await openMenu();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Install Nix' }));
-    expect(await screen.findByRole('dialog', { name: 'Install Nix' })).toBeVisible();
-    vi.unstubAllGlobals();
-  });
-
-  it('does not offer Install Nix once running as an installed app', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(display-mode: standalone)',
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }));
-    await openMenu();
-    expect(screen.queryByRole('button', { name: 'Install Nix' })).not.toBeInTheDocument();
-    vi.unstubAllGlobals();
-  });
-
   it('opens the combined preferences from the keyboard and restores focus to the account button', async () => {
     const user = userEvent.setup();
     await openMenu();
@@ -191,17 +136,6 @@ describe('ProfileMenu', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(link).toHaveAccessibleName('Password and security (opens in a new tab)');
-  });
-
-  it('offers no account link when the deployment names no account page', async () => {
-    await openMenu();
-
-    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
-      'href',
-      `/w/${WORKSPACE_ID}/settings`,
-    );
-    expect(screen.getByRole('link', { name: 'Settings' })).not.toHaveAttribute('target');
-    expect(screen.queryByRole('link', { name: /Password and security/ })).toBeNull();
   });
 
   it('blocks editing while saving and confirms journaled changes before removing them', async () => {

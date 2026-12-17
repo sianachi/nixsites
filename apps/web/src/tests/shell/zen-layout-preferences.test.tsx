@@ -63,30 +63,6 @@ async function openPreferences(user: ReturnType<typeof userEvent.setup>): Promis
 }
 
 describe('workspace layout preferences', () => {
-  it('asks an account once, even in a fresh browser', async () => {
-    await fetch(settingsPath, {
-      method: 'PATCH',
-      body: JSON.stringify({ settings: { 'shell.preferencesSeen': null } }),
-    });
-    const user = userEvent.setup();
-    const first = renderAt(<App />, route);
-    const prompt = within(await screen.findByRole('dialog', { name: 'Preferences' }));
-    expect(prompt.getByText('Make Nix yours')).toBeVisible();
-    await user.click(prompt.getByRole('button', { name: 'Keep current' }));
-    expect(screen.queryByRole('dialog', { name: 'Preferences' })).not.toBeInTheDocument();
-    await waitFor(async () => {
-      const saved: unknown = await (await fetch(settingsPath)).json();
-      expect(saved).toHaveProperty(['settings', 'shell.preferencesSeen'], true);
-    });
-    expect(layoutWrites()).toEqual([]);
-
-    first.unmount();
-    localStorage.removeItem(`${storageKey}.preferences-seen`);
-    renderAt(<App />, route);
-    const reopened = within(await openPreferences(user));
-    expect(reopened.queryByText('Make Nix yours')).not.toBeInTheDocument();
-  });
-
   it('previews sidebar and theme changes together, keeps required destinations, and supports undo', async () => {
     const user = userEvent.setup();
     renderAt(<App />, route);

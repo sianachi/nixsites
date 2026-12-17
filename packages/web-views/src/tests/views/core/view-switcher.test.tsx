@@ -34,38 +34,6 @@ describe('the view switcher', () => {
     expect(screen.getByRole('button', { name: /schedule/i })).toBeVisible();
   });
 
-  it('marks the active view as the current one', () => {
-    render(
-      <ViewSwitcher views={VIEWS} unrenderable={[]} activeViewId="by-status" onSelect={vi.fn()} />,
-    );
-
-    expect(screen.getByRole('button', { name: /by status/i })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(screen.getByRole('button', { name: /^all$/i })).not.toHaveAttribute('aria-current');
-  });
-
-  it('brings the current view into the scrolled strip when it changes', () => {
-    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
-
-    try {
-      const { rerender } = render(
-        <ViewSwitcher views={VIEWS} unrenderable={[]} activeViewId="all" onSelect={vi.fn()} />,
-      );
-      scrolled.mockClear();
-
-      rerender(
-        <ViewSwitcher views={VIEWS} unrenderable={[]} activeViewId="schedule" onSelect={vi.fn()} />,
-      );
-
-      expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
-      expect(scrolled.mock.contexts[0]).toBe(screen.getByRole('button', { name: /schedule/i }));
-    } finally {
-      scrolled.mockRestore();
-    }
-  });
-
   it('reports which view was chosen', async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();

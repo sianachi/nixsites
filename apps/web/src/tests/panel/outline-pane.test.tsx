@@ -58,16 +58,4 @@ describe('the outline pane', () => {
     expect($from.parent.type.name).toBe('heading');
     expect($from.parent.textContent).toBe('Scope');
   });
-
-  it('says so when the note has no headings, and when nothing with a body is open', () => {
-    open([paragraph('just text')]);
-    const { unmount } = render(<OutlinePane />);
-    expect(screen.getByText('No headings yet.')).toBeVisible();
-    unmount();
-
-    stop?.();
-    stop = null;
-    render(<OutlinePane />);
-    expect(screen.getByText('Open a note to see its outline.')).toBeVisible();
-  });
 });

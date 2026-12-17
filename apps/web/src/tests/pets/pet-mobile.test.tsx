@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { StrictMode, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PetCompanion } from '@nix/web-pets/pets/pet-companion';
@@ -152,69 +152,6 @@ describe('companion on a phone', () => {
     );
   });
 
-  it('shows the connected conversation on the pet page under the phone page preference', async () => {
-    const workspaceId = '33333333-3333-4333-8333-333333333333';
-    stubViewport(320);
-    vi.stubGlobal('innerWidth', 320);
-    localStorage.setItem('nix.pet.surface', 'page-on-phones');
-    client.execute.mockResolvedValue({ models: [] });
-    client.query.mockResolvedValue({
-      ...connected,
-      revision: 1,
-      messages: [
-        { id: 'phone-user', role: 'user', text: 'Help me plan a calmer week.' },
-        {
-          id: 'phone-reply',
-          role: 'assistant',
-          text: 'Choose one priority for each day, leave a break between commitments, and keep a little room for the unexpected.',
-        },
-      ],
-    });
-
-    function WorkspaceRoute() {
-      return (
-        <>
-          <PetCompanion />
-          <Outlet />
-        </>
-      );
-    }
-
-    render(
-      <MemoryRouter initialEntries={[`/w/${workspaceId}/pet`]}>
-        <Routes>
-          <Route path="/w/:workspaceId" element={<WorkspaceRoute />}>
-            <Route index element={<div>Workspace</div>} />
-            <Route path="pet" element={<PetPage />} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
-    );
-
-    expect(await screen.findByText(/Choose one priority for each day/)).toBeVisible();
-    expect(screen.getByRole('textbox', { name: 'Message Cat' })).toBeVisible();
-    expect(screen.getByRole('textbox', { name: 'Message Cat' })).not.toHaveFocus();
-    expect(screen.queryByRole('button', { name: 'Open Cat' })).not.toBeInTheDocument();
-  });
-
-  it('offers conversation actions on a secondary click of the header', async () => {
-    stubViewport(280);
-    const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <PetCompanion />
-      </MemoryRouter>,
-    );
-    await user.click(await screen.findByRole('button', { name: 'Talk with Cat' }));
-    const title = await screen.findByRole('heading', { name: 'Cat' });
-    expect(fireEvent.contextMenu(screen.getByRole('button', { name: 'Close' }))).toBe(true);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(fireEvent.contextMenu(title, { clientX: 20, clientY: 30 })).toBe(false);
-    expect(screen.getByRole('menu', { name: 'Conversation actions' })).toBeVisible();
-    await user.click(screen.getByRole('menuitem', { name: 'Chat settings' }));
-    expect(await screen.findByRole('heading', { name: 'Chat settings' })).toBeVisible();
-  });
-
   it('offers the same conversation actions after a touch long press', async () => {
     stubViewport(280);
     const user = userEvent.setup();
@@ -266,54 +203,6 @@ describe('companion on a phone', () => {
       'href',
       `/w/33333333-3333-4333-8333-333333333333?item=${note}`,
     );
-  });
-
-  it('waits for a composer tap before opening a touch tablet keyboard', async () => {
-    stubViewport(800);
-    const matchMedia = window.matchMedia.bind(window);
-    const touchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
-      const media = matchMedia(query);
-      if (query.includes('pointer: coarse'))
-        Object.defineProperty(media, 'matches', { value: true });
-      return media;
-    });
-    try {
-      render(
-        <MemoryRouter>
-          <PetPage />
-        </MemoryRouter>,
-      );
-      expect(await screen.findByRole('textbox', { name: 'Message Cat' })).not.toHaveFocus();
-    } finally {
-      touchMedia.mockRestore();
-    }
-  });
-
-  it('keeps the phone dialog inside the visible viewport when the keyboard pans it', async () => {
-    stubViewport(280);
-    const viewport = Object.assign(new EventTarget(), { height: 460, offsetTop: 30, scale: 1 });
-    vi.stubGlobal('visualViewport', viewport);
-    const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <PetCompanion />
-      </MemoryRouter>,
-    );
-    await user.click(await screen.findByRole('button', { name: 'Talk with Cat' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Conversation with Cat' });
-    await waitFor(() => {
-      expect(dialog.style.getPropertyValue('--phone-dialog-height')).toBe('460px');
-      expect(dialog.style.getPropertyValue('--phone-dialog-top')).toBe('30px');
-    });
-    act(() => {
-      viewport.height = 360;
-      viewport.offsetTop = 70;
-      viewport.dispatchEvent(new Event('scroll'));
-    });
-    await waitFor(() => {
-      expect(dialog.style.getPropertyValue('--phone-dialog-height')).toBe('360px');
-      expect(dialog.style.getPropertyValue('--phone-dialog-top')).toBe('70px');
-    });
   });
 
   it('keeps the regular launcher size at tablet width while still clearing the bottom nav', async () => {

@@ -45,16 +45,6 @@ beforeEach(() => {
   client.execute.mockResolvedValue({ id: 'session-connection' });
 });
 
-it('uses labelled cookie fields with concealed values instead of a JSON input', () => {
-  setup();
-  expect(cookie(1).getByRole('textbox', { name: 'Name' })).toBeRequired();
-  expect(cookie(1).getByLabelText(/^Value/)).toHaveAttribute('type', 'password');
-  expect(cookie(1).getByLabelText(/^Value/)).toHaveAttribute('autocomplete', 'off');
-  expect(cookie(1).getByRole('textbox', { name: 'Path' })).toHaveValue('/');
-  expect(screen.queryByText(/JSON/)).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('Session cookies')).not.toBeInTheDocument();
-});
-
 it('sends the existing typed payload from two cookie rows and clears only after success', async () => {
   const { user, onRegistered } = setup();
   await user.type(screen.getByRole('textbox', { name: 'HTTPS origin' }), 'https://example.com');

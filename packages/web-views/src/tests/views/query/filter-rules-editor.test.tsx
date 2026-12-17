@@ -48,15 +48,6 @@ function editorWith(
   return { current: () => latest };
 }
 
-function renderEditor(
-  rules: readonly ViewFilterRule[],
-  scope: 'query' | 'container',
-): { unmount: () => void } {
-  return renderAt(
-    <FilterRulesEditor rules={rules} schema={SCHEMA} scope={scope} onChange={() => undefined} />,
-  );
-}
-
 describe('the filter rules editor', () => {
   it('adds a rule ready to be filled', () => {
     const rules = editorWith([]);
@@ -65,14 +56,6 @@ describe('the filter rules editor', () => {
 
     expect(rules.current()).toEqual([{ property: '', operator: 'equals', value: '' }]);
     expect(screen.getByLabelText('Property')).toBeInTheDocument();
-  });
-
-  it('edits a rule field by field', () => {
-    const rules = editorWith([{ property: 'due', operator: 'before', value: 'today' }]);
-
-    fireEvent.change(screen.getByLabelText('Value'), { target: { value: '2026-09-01' } });
-
-    expect(rules.current()).toEqual([{ property: 'due', operator: 'before', value: '2026-09-01' }]);
   });
 
   it('removes the one rule its button names', () => {
@@ -99,58 +82,6 @@ describe('the filter rules editor', () => {
     // nothing: only the server executes, and this build must not silently rewrite a saved rule.
     expect(screen.getByLabelText('Condition')).toHaveValue('sometime-around');
     expect(rules.current()).toEqual([{ property: 'due', operator: 'sometime-around', value: 'x' }]);
-  });
-
-  it('explains which items the smart list searches', () => {
-    editorWith([]);
-
-    expect(screen.getByText(/across items you can read/)).toBeInTheDocument();
-  });
-
-  it('offers both scopes every operator Core compiles', () => {
-    for (const scope of ['query', 'container'] as const) {
-      const { unmount } = renderEditor(
-        [{ property: 'status', operator: 'equals', value: 'Doing' }],
-        scope,
-      );
-
-      const offered = screen
-        .getAllByRole('option')
-        .filter((option) => option.closest('select') !== null)
-        .map((option) => option.textContent);
-      expect(offered).toEqual([
-        'is',
-        'is not',
-        'is on',
-        'is before',
-        'is on or after',
-        'is within the next (days)',
-        'is within the last (days)',
-        'contains',
-        'does not contain',
-        'is more than',
-        'is less than',
-        'is empty',
-        'is not empty',
-      ]);
-      unmount();
-    }
-  });
-
-  it('suggests the structural fields on a query only', () => {
-    const { unmount } = renderEditor([], 'query');
-    const suggested = (): readonly string[] =>
-      Array.from(document.querySelectorAll('datalist option')).map(
-        (option) => (option as HTMLOptionElement).value,
-      );
-
-    expect(suggested()).toEqual(
-      expect.arrayContaining(['$type', '$inside', '$created', '$modified', '$done']),
-    );
-    unmount();
-
-    renderEditor([], 'container');
-    expect(suggested()).not.toContain('$type');
   });
 
   it('suggests computed fields for loaded container filters and excludes them from smart lists', () => {

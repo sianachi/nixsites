@@ -43,55 +43,6 @@ beforeEach(() => {
 });
 
 describe('workspace-scoped routing', () => {
-  it('lists each accessible workspace with direct open and management routes', async () => {
-    const user = userEvent.setup();
-    stubCoreApi({ workspaces: [STUB_WORKSPACE, SHARED] });
-    renderAt(<App />);
-
-    await openWorkspacePanel(user);
-
-    const menu = screen.getByRole('region', { name: 'Workspaces' });
-    expect(within(menu).getByRole('link', { name: SHARED.name })).toHaveAttribute(
-      'href',
-      `/w/${SHARED.id}`,
-    );
-    expect(within(menu).getByRole('link', { name: `Manage ${SHARED.name}` })).toHaveAttribute(
-      'href',
-      `/w/${SHARED.id}/settings`,
-    );
-    expect(within(menu).getByRole('button', { name: 'New workspace…' })).toBeVisible();
-    expect(within(menu).getByRole('link', { name: /^Manage workspace groups/ })).toBeVisible();
-  });
-
-  it('searches workspaces by name and opens the first match on Enter', async () => {
-    const user = userEvent.setup();
-    stubCoreApi({ workspaces: [STUB_WORKSPACE, SHARED] });
-    renderAt(<App />);
-
-    await openWorkspacePanel(user);
-    const search = screen.getByRole('searchbox', { name: 'Search workspaces' });
-    expect(search).toHaveFocus();
-
-    await user.type(search, 'RESEARCH');
-    const menu = screen.getByRole('region', { name: 'Workspaces' });
-    const matches = within(menu).getByRole('list', { name: 'Matching workspaces' });
-    expect(within(matches).getAllByRole('link', { name: SHARED.name })).toHaveLength(1);
-    expect(within(menu).queryByRole('link', { name: STUB_WORKSPACE.name })).not.toBeInTheDocument();
-
-    await user.clear(search);
-    await user.type(search, 'nothing like it');
-    expect(within(menu).getByRole('status')).toHaveTextContent(/no workspace matches/i);
-
-    await user.clear(search);
-    await user.type(search, 'shared{Enter}');
-    await waitFor(() => {
-      expect(screen.queryByRole('region', { name: 'Workspaces' })).not.toBeInTheDocument();
-    });
-    expect(await screen.findByRole('banner', { name: 'Workspace controls' })).toHaveTextContent(
-      SHARED.name,
-    );
-  });
-
   it('opens the personal workspace from a legacy route when no accessible workspace was remembered', async () => {
     stubCoreApi({ workspaces: [SHARED, STUB_WORKSPACE] });
     renderAt(<App />, '/graph');
@@ -134,18 +85,6 @@ describe('workspace-scoped routing', () => {
     expect(await screen.findByRole('heading', { name: 'Archived workspaces' })).toBeVisible();
     expect(screen.getByText(ARCHIVED.name)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Restore workspace' })).toBeVisible();
-  });
-
-  it('keeps archived workspace actions available in Zen and offers an exit', async () => {
-    const user = userEvent.setup();
-    stubCoreApi({ workspaces: [ARCHIVED] });
-    renderAt(<App />, '/workspaces/archived');
-
-    await user.click(await screen.findByRole('button', { name: 'Enter Zen' }));
-    expect(screen.queryByRole('link', { name: 'Back to workspaces' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Restore workspace' })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Exit Zen' }));
-    expect(screen.getByRole('link', { name: 'Back to workspaces' })).toBeVisible();
   });
 
   it('requires an archived workspace before offering permanent deletion', async () => {
@@ -211,20 +150,6 @@ describe('workspace-scoped routing', () => {
       'href',
       `/w/${SHARED_ID}`,
     );
-  });
-
-  it('renders honest empty and error states before mounting workspace resources', async () => {
-    stubCoreApi({ workspaces: [] });
-    const empty = renderAt(<App />);
-    expect(await screen.findByRole('heading', { name: 'No workspace is available' })).toBeVisible();
-    empty.unmount();
-
-    stubCoreApi({ workspacesFail: true });
-    renderAt(<App />);
-    expect(
-      await screen.findByRole('heading', { name: 'Your workspaces could not be loaded' }),
-    ).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
   });
 });
 

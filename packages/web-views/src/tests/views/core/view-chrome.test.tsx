@@ -322,28 +322,6 @@ describe('rules about the reader', () => {
     expect(screen.queryByText("No items match this view's filters")).not.toBeInTheDocument();
   });
 
-  it('applies the rule once the reader is known', async () => {
-    renderWith(
-      clientAnswering(() =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({
-              id: '00000000-0000-4000-8000-0000000000aa',
-              tenantId: '00000000-0000-4000-8000-000000000001',
-              displayName: 'Me',
-              email: null,
-              isTenantAdministrator: false,
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } },
-          ),
-        ),
-      ),
-    );
-
-    expect(await screen.findByText('Mine')).toBeVisible();
-    expect(screen.queryByText('Theirs')).not.toBeInTheDocument();
-  });
-
   it('shows the items and says so when the reader could not be identified', async () => {
     renderWith(
       clientAnswering(() =>

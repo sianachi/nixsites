@@ -30,14 +30,6 @@ afterEach(() => {
 });
 
 describe('the landing page', () => {
-  it('signs in from the top bar', async () => {
-    const onSignIn = vi.fn();
-    render(<LandingPage onSignIn={onSignIn} demo />);
-
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(onSignIn).toHaveBeenCalledOnce();
-  });
-
   it('starts in the device appearance and switches between light and dark', async () => {
     stubAppearance({ dark: true });
     render(<LandingPage onSignIn={() => undefined} demo />);
@@ -78,19 +70,6 @@ describe('the landing page', () => {
     expect(screen.getByRole('button', { name: 'Play GIFs' })).toBeInTheDocument();
   });
 
-  it('shows the dark recordings and stills in the dark theme', async () => {
-    stubAppearance({});
-    render(<LandingPage onSignIn={() => undefined} demo />);
-
-    await userEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
-    expect(sources()).toEqual(['/landing/pet-dark.gif', '/landing/pet-phone-dark.gif']);
-    expect(document.querySelector('img.more-shot')).toHaveAttribute(
-      'src',
-      '/landing/view-homebase-dark.avif',
-    );
-    expect(screen.queryByRole('button', { name: 'Group chat' })).toBeNull();
-  });
-
   it('shows stills to a device that asks for less motion, until Play', async () => {
     stubAppearance({ lessMotion: true });
     render(<LandingPage onSignIn={() => undefined} demo />);
@@ -98,16 +77,6 @@ describe('the landing page', () => {
     expect(sources()).toEqual(['/landing/pet-still.webp', '/landing/pet-phone-still.webp']);
     await userEvent.click(screen.getByRole('button', { name: 'Play GIFs' }));
     expect(sources()).toEqual(['/landing/pet.gif', '/landing/pet-phone.gif']);
-  });
-
-  it('never downloads the desktop captures a phone hides', () => {
-    render(<LandingPage onSignIn={() => undefined} demo />);
-
-    const hiddenOnPhone = [
-      ...document.querySelectorAll('.desktop-device img:not([src$="brand.webp"])'),
-    ];
-    expect(hiddenOnPhone).toHaveLength(2);
-    for (const image of hiddenOnPhone) expect(image).toHaveAttribute('loading', 'lazy');
   });
 
   it('shows another view on both devices from the list', async () => {

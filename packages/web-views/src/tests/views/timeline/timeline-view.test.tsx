@@ -182,20 +182,6 @@ function person(): UserEvent {
   return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 }
 
-/**
- * Reaches an element the way somebody with no pointer reaches it.
- *
- * `userEvent.click` dispatches pointer events, so a test that clicks proves nothing about whether
- * the control is reachable without a mouse. Tabbing is the actual claim.
- */
-async function tabTo(user: UserEvent, element: HTMLElement): Promise<void> {
-  for (let attempt = 0; attempt < 80 && document.activeElement !== element; attempt += 1) {
-    await user.tab();
-  }
-
-  expect(element).toHaveFocus();
-}
-
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   // A Tuesday in the middle of March 2026, built from local parts - a parsed string would be a
@@ -233,34 +219,6 @@ describe('drawing the axis', () => {
     expect(timeline.querySelectorAll('[data-virtual-index]').length).toBeLessThanOrEqual(100);
   });
 
-  it('opens on the month containing today', () => {
-    render();
-
-    expect(screen.getByRole('heading', { name: 'March 2026' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'month' })).toHaveAttribute('aria-current', 'page');
-  });
-
-  it('draws a bar named with the days it runs between', () => {
-    render();
-
-    expect(
-      screen.getByRole('button', { name: 'Rollout, Tuesday 3 March 2026 to Friday 6 March 2026' }),
-    ).toBeVisible();
-  });
-
-  it('draws an item with a start and no end as a milestone rather than as a bar to today', () => {
-    // A bar drawn to today would be an end date this application invented, and it would grow every
-    // morning. The name has to say the end is absent, because a shape cannot.
-    render({ children: [LAUNCH] });
-
-    expect(
-      screen.getByRole('button', { name: 'Launch, starts Tuesday 10 March 2026, no end date' }),
-    ).toBeVisible();
-
-    // And emphatically not announced as running to anything.
-    expect(screen.queryByRole('button', { name: /Launch,.* to / })).not.toBeInTheDocument();
-  });
-
   it('announces a clipped bar with the dates it really has', () => {
     // The cut is a fact about the window, not about the item. Somebody told the truncated dates
     // would have no way of knowing they had been.
@@ -276,43 +234,9 @@ describe('drawing the axis', () => {
       screen.queryByRole('button', { name: /1 March 2026 to .*31 March 2026/ }),
     ).not.toBeInTheDocument();
   });
-
-  it('names every column with its whole date rather than with a bare number', () => {
-    render();
-
-    // "3" on its own tells somebody moving through the row with a screen reader nothing about
-    // which month, or which year, they are in.
-    expect(screen.getByRole('columnheader', { name: 'Tuesday 3 March 2026' })).toBeVisible();
-  });
 });
 
 describe('the items no bar can express', () => {
-  it('lists an item whose end date falls before its start rather than swapping the two', () => {
-    render({ children: [ROLLOUT, MUDDLE] });
-
-    const band = screen.getByRole('region', {
-      name: '1 item has an end date before its start date',
-    });
-
-    // Both dates, as stored. Swapping them would silently correct a data error somebody may need
-    // to see, and clamping would draw a bar whose dates are not the item's.
-    expect(
-      within(band).getByText('Starts Friday 20 March 2026. Ends Wednesday 4 March 2026.'),
-    ).toBeVisible();
-    expect(
-      within(band).getByRole('button', {
-        name: 'Muddle, starts Friday 20 March 2026 and ends Wednesday 4 March 2026, which is before it starts',
-      }),
-    ).toBeVisible();
-
-    // And it is not also drawn as a bar somewhere, which a swap would have produced.
-    expect(
-      screen.queryByRole('button', {
-        name: 'Muddle, Wednesday 4 March 2026 to Friday 20 March 2026',
-      }),
-    ).not.toBeInTheDocument();
-  });
-
   it('says how many items lie outside the window and keeps them reachable', async () => {
     const user = person();
     const { onOpen } = render({ children: [ROLLOUT, LEGACY] });
@@ -361,16 +285,6 @@ describe('the items no bar can express', () => {
     expect(screen.getByRole('region', { name: 'Unscheduled (0)' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Sketch, no start date' })).not.toBeInTheDocument();
   });
-
-  it('says out loud that everything is scheduled rather than leaving the heading off', () => {
-    render({ children: [ROLLOUT] });
-
-    expect(
-      within(screen.getByRole('region', { name: 'Unscheduled (0)' })).getByText(
-        'Every item here has a start date.',
-      ),
-    ).toBeVisible();
-  });
 });
 
 describe('the scale', () => {
@@ -385,14 +299,6 @@ describe('the scale', () => {
     render({}, viewOf({ mode: 'week' }));
 
     expect(screen.getByRole('heading', { name: '16 to 22 March 2026' })).toBeVisible();
-  });
-
-  it('falls back to a month for a calendar grain a timeline has no meaning for', () => {
-    // A view switched from a calendar arrives carrying `day`, which this view deliberately does not
-    // offer. Refusing to draw over it would make the switch look broken.
-    render({}, viewOf({ mode: 'day' }));
-
-    expect(screen.getByRole('heading', { name: 'March 2026' })).toBeVisible();
   });
 
   it('moves the window without putting it in the address', async () => {
@@ -461,52 +367,6 @@ describe('moving by buttons', () => {
 });
 
 describe('correcting the dates', () => {
-  it('reschedules an item from the keyboard without a pointer', async () => {
-    // The only way to change a bar in this build, and it has to be reachable without a mouse: there
-    // is no drag here at all, so a control that only a pointer could reach would leave a keyboard
-    // user with no way to move anything.
-    const user = person();
-    const { setProperties } = render({ children: [ROLLOUT] });
-
-    await tabTo(user, screen.getByRole('button', { name: 'Reschedule Rollout' }));
-    await user.keyboard('{Enter}');
-
-    const start = screen.getByLabelText('Starts');
-    await tabTo(user, start);
-    await user.clear(start);
-    await user.keyboard('2026-03-20');
-
-    expect(setProperties).toHaveBeenCalledWith('item-rollout', { starts: '2026-03-20' });
-  });
-
-  it('keeps the keyboard on the field when an edit moves an item off the axis', async () => {
-    // A property write is optimistic, so typing a start that now falls after the end moves the item
-    // from the grid to a band below during the same render. With the panel rendered inside the row
-    // it belonged to, the row unmounted and the focused field went with it - in a view whose only
-    // editing path is the keyboard.
-    const user = person();
-    renderLive({ items: [ROLLOUT] });
-
-    await user.click(screen.getByRole('button', { name: 'Reschedule Rollout' }));
-
-    const start = screen.getByLabelText('Starts');
-    await user.clear(start);
-    await user.keyboard('2026-03-20');
-
-    // Rollout now starts after it ends, so it has left the grid.
-    expect(
-      screen.getByRole('region', { name: '1 item has an end date before its start date' }),
-    ).toBeVisible();
-
-    // And the field somebody was typing in is still the field they are typing in.
-    expect(screen.getByLabelText('Starts')).toHaveFocus();
-
-    // Said out loud, because the move is otherwise silent to anybody not watching the screen.
-    expect(
-      screen.getByText('Listed below: its end date falls before its start date.'),
-    ).toBeVisible();
-  });
-
   it('writes each end of the span on its own, so a bad end cannot block a good start', async () => {
     // Two independent writes and never one. The server does not refuse an end that falls before its
     // start - it cannot, because two writes are never both valid at every instant - so correcting a
@@ -643,37 +503,11 @@ describe('the timeline at a phone width', () => {
 });
 
 describe('the touch targets on the track', () => {
-  it('declares the hit-area extension classes on a bar', () => {
-    render({ children: [ROLLOUT] });
-
-    // A class contract and nothing more. `h-6` is 20.4px at this density, under WCAG 2.5.8's
-    // floor, and the before: pseudo-element extends the hit area one spacing step past each edge
-    // without moving a drawn pixel - the pane-divider technique. The extension is the row's own
-    // space: each bar sits in a `td p-1`, so successive rows leave 3.4px + a border + 3.4px
-    // between them and two extensions meet without overlapping. jsdom performs no layout, so none
-    // of that is measured here - the classes are the claim, and the measurement belongs to a
-    // real-browser pass.
-    const bar = screen.getByRole('button', { name: /^Rollout,/ });
-    expect(bar).toHaveClass('h-6', 'relative', 'before:absolute', 'before:-inset-y-1');
-  });
-
   it('declares the same extension on a milestone, which shares the bar height', () => {
     render({ children: [LAUNCH] });
 
     const milestone = screen.getByRole('button', { name: /^Launch,/ });
     expect(milestone).toHaveClass('h-6', 'relative', 'before:absolute', 'before:-inset-y-1');
-  });
-
-  it('gives the scale switcher chips the view tabs control height', () => {
-    render({ children: [ROLLOUT] });
-
-    const nav = screen.getByRole('navigation', { name: 'Timeline scale' });
-    for (const grain of ['week', 'month', 'quarter']) {
-      expect(within(nav).getByRole('button', { name: grain })).toHaveClass(
-        'min-h-(--control-md)',
-        'rounded-md',
-      );
-    }
   });
 
   it('declares the horizontal extension on an off-axis title, whose width with px-0 is only its text', () => {

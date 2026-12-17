@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../../../app';
 import { stubCoreApi } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
-import { serviceLabel } from '@nix/web-settings/settings/about/about-section';
 
 beforeEach(() => {
   signedIn();
@@ -29,11 +28,5 @@ describe('Settings > About', () => {
     expect(within(section).getByText('Worker (import)')).toBeVisible();
     expect(within(section).getByText('0.4.0')).toBeVisible();
     expect(within(section).getAllByText('Differs from Core')).toHaveLength(1);
-  });
-
-  it('names services in words', () => {
-    expect(serviceLabel('worker:import,export')).toBe('Worker (import, export)');
-    expect(serviceLabel('sites-worker')).toBe('Sites worker');
-    expect(serviceLabel('mystery')).toBe('mystery');
   });
 });

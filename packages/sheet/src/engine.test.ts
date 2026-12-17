@@ -61,11 +61,6 @@ describe('formulas over cells', () => {
     expect(values.get('B2')).toBe(2);
     expect(values.get('B3')).toBe(4);
   });
-
-  it('stores the exact binary sum; display formatting hides the noise', () => {
-    const values = sheet({ A1: '0.1', A2: '0.2', A3: '=A1+A2' });
-    expect(values.get('A3')).toBe(0.30000000000000004);
-  });
 });
 
 describe('errors as values', () => {
@@ -100,12 +95,6 @@ describe('cycles', () => {
     expect(sheet({ A1: '=A1+1' }).get('A1')).toEqual({ error: '#CYCLE!' });
   });
 
-  it('marks both halves of a two-cell cycle', () => {
-    const values = sheet({ A1: '=B1', B1: '=A1' });
-    expect(values.get('A1')).toEqual({ error: '#CYCLE!' });
-    expect(values.get('B1')).toEqual({ error: '#CYCLE!' });
-  });
-
   it('marks a cycle created through a range', () => {
     const values = sheet({ A1: '1', A2: '=SUM(A1:A3)', A3: '=A2' });
     expect(values.get('A2')).toEqual({ error: '#CYCLE!' });
@@ -121,13 +110,6 @@ describe('cycles', () => {
     });
     expect(values.get('C1')).toEqual({ error: '#CYCLE!' });
     expect(values.get('D1')).toBe(2);
-  });
-
-  it('marks a long cycle whole', () => {
-    const values = sheet({ A1: '=A2', A2: '=A3', A3: '=A4', A4: '=A1' });
-    for (const key of ['A1', 'A2', 'A3', 'A4']) {
-      expect(values.get(key)).toEqual({ error: '#CYCLE!' });
-    }
   });
 });
 

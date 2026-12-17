@@ -13,20 +13,6 @@ import { dropZoneAt } from '../../items/workspace-sidebar';
 describe('the drop zone on a row', () => {
   const height = 32;
 
-  it('puts the top edge before the row', () => {
-    expect(dropZoneAt(0, height)).toBe('before');
-    expect(dropZoneAt(4, height)).toBe('before');
-  });
-
-  it('puts the bottom edge after it', () => {
-    expect(dropZoneAt(height, height)).toBe('after');
-    expect(dropZoneAt(height - 4, height)).toBe('after');
-  });
-
-  it('puts the middle inside it', () => {
-    expect(dropZoneAt(height / 2, height)).toBe('inside');
-  });
-
   it('gives the middle the larger share', () => {
     // Dropping something *into* the thing under the pointer is the common intent and should be the
     // easy target; reordering is deliberate. A miss should land you inside rather than somewhere

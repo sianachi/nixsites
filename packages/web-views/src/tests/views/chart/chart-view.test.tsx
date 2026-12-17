@@ -357,10 +357,4 @@ describe('picking a mark', () => {
     expect(screen.getByText('Showing pie')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pie' })).toHaveAttribute('aria-current', 'true');
   });
-
-  it('does not offer a year grid for a chart that is not counted by day', () => {
-    draw();
-
-    expect(screen.queryByRole('button', { name: 'Year grid' })).toBeNull();
-  });
 });

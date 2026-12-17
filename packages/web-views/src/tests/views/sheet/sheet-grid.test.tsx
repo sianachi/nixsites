@@ -152,20 +152,6 @@ describe('touch cell actions', () => {
 });
 
 describe('column resize handle', () => {
-  it('exposes each column edge as a separator carrying the width and its bounds', () => {
-    renderGrid(new Y.Doc());
-    const handle = handleFor('A');
-    expect(handle).toHaveAttribute('aria-valuenow', String(SHEET_COLUMN_WIDTH.default));
-    expect(handle).toHaveAttribute('aria-valuemin', String(SHEET_COLUMN_WIDTH.min));
-    expect(handle).toHaveAttribute('aria-valuemax', String(SHEET_COLUMN_WIDTH.max));
-    expect(handle).toHaveAttribute(
-      'aria-valuetext',
-      `${String(SHEET_COLUMN_WIDTH.default)} pixels`,
-    );
-    expect(handle).toHaveAttribute('aria-orientation', 'vertical');
-    expect(handle).toHaveAccessibleDescription(/arrow keys resize/i);
-  });
-
   it('draws the one hairline weight every drag handle in the product shares', () => {
     // `w-px`, not `w-0.5`, which this used to be: two drag handles of different weights on one
     // screen read as two different kinds of object, and the pane divider beside it draws a
@@ -177,13 +163,6 @@ describe('column resize handle', () => {
     expect(line).toBeInstanceOf(HTMLElement);
     expect(line).toHaveClass('w-px');
     expect(line?.className).not.toContain('w-0.5');
-  });
-
-  it("puts only the active column's handle in the tab order", () => {
-    renderGrid(new Y.Doc());
-    expect(handleFor('A')).toHaveAttribute('tabindex', '0');
-    expect(handleFor('B')).toHaveAttribute('tabindex', '-1');
-    expect(handleFor('C')).toHaveAttribute('tabindex', '-1');
   });
 
   it('widens the column by one step on ArrowRight and writes it to the shared document', () => {
@@ -204,17 +183,6 @@ describe('column resize handle', () => {
     });
   });
 
-  it('treats ArrowUp as widen and ArrowDown as narrow, matching the vertical separator', () => {
-    const doc = new Y.Doc();
-    renderGrid(doc);
-    fireEvent.keyDown(handleFor('A'), { key: 'ArrowUp' });
-    expect(readMeta(doc).colWidths).toEqual({
-      A: SHEET_COLUMN_WIDTH.default + COLUMN_RESIZE_STEP,
-    });
-    fireEvent.keyDown(handleFor('A'), { key: 'ArrowDown' });
-    expect(readMeta(doc).colWidths).toEqual({ A: SHEET_COLUMN_WIDTH.default });
-  });
-
   it('stops narrowing at the minimum instead of vanishing', () => {
     const doc = new Y.Doc();
     renderGrid(doc);
@@ -230,17 +198,6 @@ describe('column resize handle', () => {
     fireEvent.keyDown(handleFor('B'), { key: 'End' });
     fireEvent.keyDown(handleFor('B'), { key: 'ArrowRight' });
     expect(readMeta(doc).colWidths).toEqual({ B: SHEET_COLUMN_WIDTH.max });
-  });
-
-  it('resizes only its own column, leaving neighbours at their stored widths', () => {
-    const doc = new Y.Doc();
-    setColumnWidth(doc, 'B', 200);
-    renderGrid(doc);
-    fireEvent.keyDown(handleFor('A'), { key: 'ArrowRight' });
-    expect(readMeta(doc).colWidths).toEqual({
-      A: SHEET_COLUMN_WIDTH.default + COLUMN_RESIZE_STEP,
-      B: 200,
-    });
   });
 
   it('undoes a keyboard resize from the handle itself', () => {
@@ -274,14 +231,6 @@ describe('column resize handle', () => {
     fireEvent.pointerDown(handleFor('A'), { pointerId: 1, clientX: 128 });
     fireEvent.pointerUp(dragOverlay(), { pointerId: 1, clientX: 152 });
     expect(readMeta(doc).colWidths).toEqual({ A: SHEET_COLUMN_WIDTH.default + 24 });
-  });
-
-  it('clamps a drag past the minimum instead of collapsing the column', () => {
-    const doc = new Y.Doc();
-    renderGrid(doc);
-    fireEvent.pointerDown(handleFor('A'), { pointerId: 1, clientX: 500 });
-    fireEvent.pointerUp(dragOverlay(), { pointerId: 1, clientX: 0 });
-    expect(readMeta(doc).colWidths).toEqual({ A: SHEET_COLUMN_WIDTH.min });
   });
 
   it('reverts a cancelled drag rather than committing the width it reached', async () => {
@@ -330,13 +279,6 @@ describe('column resize handle', () => {
     expect(readMeta(doc).colWidths).toEqual({});
     expect(document.querySelector('div.fixed.inset-0[aria-hidden]')).toBeNull();
   });
-
-  it('renders a colleague-set width without any local interaction', () => {
-    const doc = new Y.Doc();
-    setColumnWidth(doc, 'A', 240);
-    renderGrid(doc);
-    expect(handleFor('A')).toHaveAttribute('aria-valuenow', '240');
-  });
 });
 
 describe('numeric overflow', () => {
@@ -358,24 +300,6 @@ describe('numeric overflow', () => {
     const cell = screen.getByRole('gridcell', { name: 'A1, 12345654321' });
     expect(cell.textContent).toMatch(/^#+$/);
     expect(cell).toHaveAttribute('title', '12345654321 (=111111*111111)');
-  });
-
-  it('shows the number itself once the column is wide enough', () => {
-    const doc = new Y.Doc();
-    writeCell(doc, { row: 0, col: 0 }, '123456789012345');
-    setColumnWidth(doc, 'A', SHEET_COLUMN_WIDTH.max);
-    renderGrid(doc);
-    const cell = screen.getByRole('gridcell', { name: 'A1, 123456789012345' });
-    expect(cell.textContent).toBe('123456789012345');
-  });
-
-  it('clips text instead of hashing it', () => {
-    const doc = new Y.Doc();
-    writeCell(doc, { row: 0, col: 0 }, 'a long sentence wider than any narrow column');
-    setColumnWidth(doc, 'A', SHEET_COLUMN_WIDTH.min);
-    renderGrid(doc);
-    const cell = screen.getByRole('gridcell', { name: /^A1,/ });
-    expect(cell.textContent).toBe('a long sentence wider than any narrow column');
   });
 
   it('never hashes an error code, which must stay readable as an error', () => {

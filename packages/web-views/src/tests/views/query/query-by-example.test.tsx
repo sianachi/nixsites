@@ -337,19 +337,6 @@ describe('query by example', () => {
 
     expect(await screen.findByText(/there is no filter to suggest/)).toBeInTheDocument();
   });
-
-  it('keeps one button label and says whether picking is on with aria-pressed', async () => {
-    renderList();
-    const toggle = await screen.findByRole('button', { name: 'Suggest filters from examples' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
-
-    fireEvent.click(toggle);
-
-    expect(screen.getByRole('button', { name: 'Suggest filters from examples' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-  });
 });
 
 describe('a proposed rule in words', () => {

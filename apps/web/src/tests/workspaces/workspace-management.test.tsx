@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { vi, beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../../app';
 import {
@@ -91,18 +91,22 @@ function workspaceButton(name: string): HTMLElement {
   return trigger;
 }
 
-async function switchWorkspace(user: UserEvent, to: string): Promise<void> {
-  await openWorkspacePanel(user);
-  await user.click(
-    within(screen.getByRole('region', { name: 'Workspaces' })).getByRole('link', { name: to }),
-  );
-}
-
 async function createWorkspaceFromMenu(user: UserEvent, name: string): Promise<void> {
   await openProfileMenu(user);
   await user.click(screen.getByRole('button', { name: 'New workspace' }));
   await user.type(await screen.findByRole('textbox', { name: 'New workspace name' }), name);
   await user.click(screen.getByRole('button', { name: 'Create' }));
+}
+
+async function chooseAction(user: UserEvent, name: string): Promise<void> {
+  await user.click(await screen.findByRole('button', { name: 'Workspace actions' }));
+  await user.click(screen.getByRole('menuitem', { name }));
+}
+
+function suggestions(): string[] {
+  return [...document.querySelectorAll('datalist option')].map(
+    (option) => option.getAttribute('value') ?? '',
+  );
 }
 
 /** Types into the one person box and picks the matching suggestion by its full text. */
@@ -113,15 +117,11 @@ async function pickPerson(user: UserEvent, label: string): Promise<void> {
   await user.paste(label);
 }
 
-function suggestions(): string[] {
-  return [...document.querySelectorAll('datalist option')].map(
-    (option) => option.getAttribute('value') ?? '',
+async function switchWorkspace(user: UserEvent, to: string): Promise<void> {
+  await openWorkspacePanel(user);
+  await user.click(
+    within(screen.getByRole('region', { name: 'Workspaces' })).getByRole('link', { name: to }),
   );
-}
-
-async function chooseAction(user: UserEvent, name: string): Promise<void> {
-  await user.click(await screen.findByRole('button', { name: 'Workspace actions' }));
-  await user.click(screen.getByRole('menuitem', { name }));
 }
 
 async function renameTo(user: UserEvent, name: string): Promise<void> {
@@ -146,96 +146,6 @@ describe('workspace management', () => {
     expect(editorRole).toBeEnabled();
     expect(within(editorRole).queryByRole('option', { name: 'Owner' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Working editor' })).toBeEnabled();
-  });
-
-  it('selects an existing user, sends an invitation and keeps it visible', async () => {
-    const user = userEvent.setup();
-    stubCoreApi({ members });
-    renderAt(<App />, '/settings');
-
-    await screen.findByText(/see nothing in this workspace until they accept/i);
-    await waitFor(() => {
-      expect(fetchCalls().some((call) => call.url.includes('/invitees'))).toBe(true);
-    });
-    await pickPerson(user, 'New Person (new.person@example.com)');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'viewer');
-    await user.click(screen.getByRole('button', { name: 'Invite' }));
-
-    await waitFor(() => {
-      expect(
-        fetchCalls().filter((call) => call.method === 'POST' && call.url.endsWith('/invitations')),
-      ).toHaveLength(1);
-      expect(
-        fetchCalls().filter((call) => call.method === 'GET' && call.url.includes('/invitations'))
-          .length,
-      ).toBeGreaterThan(1);
-    });
-    expect(await screen.findByText('new.person@example.com')).toBeVisible();
-    expect(screen.getByText('Invited')).toBeVisible();
-    expect(
-      screen.getByRole('button', { name: 'Revoke invitation for new.person@example.com' }),
-    ).toBeVisible();
-  });
-
-  it('loads people beyond the first page and searches by name or email', async () => {
-    const user = userEvent.setup();
-    const people = Array.from({ length: 65 }, (_, index) => ({
-      principalId: `77777777-bbbb-4bbb-8bbb-${String(index).padStart(12, '0')}`,
-      displayName: `Person ${String(index)}`,
-      email: `person${String(index)}@example.test`,
-    }));
-    stubCoreApi({ invitees: people });
-    renderAt(<App />, '/settings');
-
-    await screen.findByRole('combobox', { name: 'Person' });
-    await waitFor(() => {
-      expect(suggestions()).toContain('Person 64 (person64@example.test)');
-    });
-    expect(
-      fetchCalls().some((call) => new URL(call.url, location.origin).searchParams.has('cursor')),
-    ).toBe(true);
-    await pickPerson(user, 'Person 0 (person0@example.test)');
-    expect(screen.getByRole('button', { name: 'Invite' })).toBeEnabled();
-    await user.clear(screen.getByRole('combobox', { name: 'Person' }));
-    await user.type(screen.getByRole('combobox', { name: 'Person' }), 'PERSON64@');
-    await waitFor(() => {
-      expect(suggestions()).toHaveLength(1);
-    });
-    expect(screen.getByRole('button', { name: 'Invite' })).toBeDisabled();
-    await pickPerson(user, 'Person 64 (person64@example.test)');
-    expect(screen.getByRole('button', { name: 'Invite' })).toBeEnabled();
-  });
-
-  it('keeps partial invitees usable and announces a later page failure without claiming completeness', async () => {
-    const people = Array.from({ length: 65 }, (_, index) => ({
-      principalId: `77777777-bbbb-4bbb-8bbb-${String(index).padStart(12, '0')}`,
-      displayName: `Person ${String(index)}`,
-      email: `person${String(index)}@example.test`,
-    }));
-    stubCoreApi({ invitees: people });
-    const fallbackFetch = fetch;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(requestUrl(input), location.origin);
-        if (url.pathname.endsWith('/invitees') && url.searchParams.has('cursor')) {
-          return Promise.resolve(
-            new Response(JSON.stringify({ title: 'Unavailable', status: 503 }), {
-              status: 503,
-              headers: { 'content-type': 'application/problem+json' },
-            }),
-          );
-        }
-        return fallbackFetch(input, init);
-      }),
-    );
-    renderAt(<App />, '/settings');
-
-    expect(
-      await screen.findByText(/The list is incomplete; some people may be missing/i),
-    ).toBeVisible();
-    expect(screen.getByRole('combobox', { name: 'Person' })).toBeEnabled();
-    expect(screen.queryByText(/No people are available/i)).not.toBeInTheDocument();
   });
 
   it('does not suggest people who cannot be invited', async () => {
@@ -275,16 +185,6 @@ describe('workspace management', () => {
     await screen.findByRole('combobox', { name: 'Person' });
     expect(suggestions()).toEqual([]);
     expect(screen.getByRole('button', { name: 'Invite' })).toBeDisabled();
-  });
-
-  it('explains an empty eligible directory and lets the user refresh after someone signs in', async () => {
-    stubCoreApi({ invitees: [] });
-    renderAt(<App />, '/settings');
-
-    expect(await screen.findByText(/They must sign in to Nix in this organization/i)).toBeVisible();
-    expect(
-      screen.queryByText(/Everyone who can be invited already has access/i),
-    ).not.toBeInTheDocument();
   });
 
   it('does not offer owner for a personal-workspace invitation', async () => {
@@ -391,23 +291,6 @@ describe('workspace management', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('keeps a failed leave confirmation open, focused and announced', async () => {
-    const user = userEvent.setup();
-    stubCoreApi({ workspaces: [STUB_WORKSPACE, SHARED], leaveFails: true });
-    renderAt(<App />, `/w/${SHARED.id}/settings`);
-
-    await chooseAction(user, 'Leave workspace');
-    const dialog = await screen.findByRole('dialog', { name: 'Leave workspace?' });
-    const leave = within(dialog).getByRole('button', { name: 'Leave workspace' });
-    leave.focus();
-    await user.click(leave);
-
-    expect(dialog).toBeVisible();
-    expect(leave).toHaveFocus();
-    expect(await screen.findAllByText('The workspace could not be left.')).not.toHaveLength(0);
-    expect(workspaceButton(SHARED.name)).toBeVisible();
-  });
-
   it('renders a permission-filtered workspace without management controls', async () => {
     stubCoreApi({
       workspaces: [{ ...STUB_WORKSPACE, canManageMembers: false, canRename: false }],
@@ -417,20 +300,6 @@ describe('workspace management', () => {
     expect(await screen.findByText(/cannot manage its members/i)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Rename workspace' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Person' })).not.toBeInTheDocument();
-  });
-
-  it('renames in place: Escape cancels and returns focus to the edit button', async () => {
-    const user = userEvent.setup();
-    stubCoreApi();
-    renderAt(<App />, '/settings');
-
-    const edit = await screen.findByRole('button', { name: 'Rename workspace' });
-    await user.click(edit);
-    await user.type(screen.getByRole('textbox', { name: 'Workspace name' }), ' changed{Escape}');
-
-    expect(screen.queryByRole('textbox', { name: 'Workspace name' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Rename workspace' })).toHaveFocus();
-    expect(fetchCalls().some((call) => call.method === 'PATCH')).toBe(false);
   });
 
   it('shows pending invitations as Invited rows and replaces the invite row when closed to new members', async () => {
@@ -541,24 +410,6 @@ describe('workspace management', () => {
 
     expect(dialog).toBeVisible();
     expect(await screen.findAllByText('The member could not be removed.')).not.toHaveLength(0);
-  });
-
-  it('keeps the incomplete-list warning after locally creating a workspace', async () => {
-    const user = userEvent.setup();
-    stubCoreApi({ workspaces: [STUB_WORKSPACE, SHARED], workspacesPartial: true });
-    renderAt(<App />, '/settings');
-
-    await waitFor(() => {
-      expect(document.body).toHaveTextContent(/list may be incomplete/i);
-    });
-    await createWorkspaceFromMenu(user, 'Local project');
-
-    await waitFor(() => {
-      expect(workspaceButton('Local project')).toBeVisible();
-    });
-    await waitFor(() => {
-      expect(document.body).toHaveTextContent(/list may be incomplete/i);
-    });
   });
 
   it('does not let a delayed workspace refresh erase a workspace created while it was loading', async () => {

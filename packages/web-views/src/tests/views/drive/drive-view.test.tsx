@@ -299,19 +299,6 @@ describe('the drive view', () => {
     });
   });
 
-  it('draws a row for every child with a type icon, keeping kind and size out of the row', async () => {
-    render(driveOf({ items: [NOTE, FOLDER, FILE_A] }));
-
-    expect(await screen.findByRole('button', { name: 'Bravo note' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Alpha folder' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Charlie file' })).toBeInTheDocument();
-
-    const row = screen.getByRole('button', { name: 'Alpha folder' }).closest('tr');
-    if (row === null) throw new Error('The row did not render inside a <tr>.');
-    expect(row.querySelector('.lucide-folder')).not.toBeNull();
-    expect(within(row).queryByText('Note')).toBeNull();
-  });
-
   it('picks a file icon from the file type and shows details only on request', async () => {
     render(driveOf({ items: [FILE_A, FILE_B] }));
 

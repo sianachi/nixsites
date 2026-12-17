@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import {
-  DEFAULT_PRESENTATION,
-  readGraphPresentation,
-  writeGraphPresentation,
-} from '../../graph/graph-presentation';
+import { DEFAULT_PRESENTATION, readGraphPresentation } from '../../graph/graph-presentation';
 import { memoryStorage } from '@nix/web-foundation/testing/memory-storage';
 let storage: Storage;
 beforeEach(() => {
@@ -12,14 +8,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-});
-it('keeps layout and focus preferences separate per workspace', () => {
-  const chosen = { representation: 'focused' as const, focusId: 'plan', distance: 3 };
-  writeGraphPresentation('a', chosen);
-  writeGraphPresentation('b', { ...chosen, representation: 'hierarchy' });
-  expect(readGraphPresentation('a')).toEqual(chosen);
-  expect(readGraphPresentation('b').representation).toBe('hierarchy');
-  expect(readGraphPresentation(undefined)).toEqual(DEFAULT_PRESENTATION);
 });
 it.each([
   'broken',

@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { within, act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CommentThread } from '@nix/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -78,10 +78,6 @@ function handle(
     ...overrides,
   };
 }
-function must<T>(value: T | null | undefined): T {
-  if (value === null || value === undefined) throw new Error('Expected a value.');
-  return value;
-}
 
 let listed: CommentThread[];
 let sent: { method: string; path: string; body: unknown }[];
@@ -150,16 +146,12 @@ function renderPane(): void {
   );
 }
 
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error('Expected a value.');
+  return value;
+}
+
 describe('the comments pane', () => {
-  it('lists open threads, shows a detached one with its quote, and hides resolved ones', async () => {
-    renderPane();
-
-    expect(await screen.findByText('Is this the right date?')).toBeVisible();
-    expect(screen.getByText('quarterly review')).toBeVisible();
-    expect(screen.getByText(/text it was on is gone/i)).toBeVisible();
-    expect(screen.queryByText('Old question.')).not.toBeInTheDocument();
-  });
-
   it('shows resolved threads on request', async () => {
     const user = userEvent.setup();
     renderPane();

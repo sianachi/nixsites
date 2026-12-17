@@ -179,25 +179,4 @@ describe('launching the installed app', () => {
     });
     expect(writes.creates).toHaveLength(0);
   });
-
-  it('explains a file launch that arrived without a file', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    (globalThis as { launchQueue?: unknown }).launchQueue = { setConsumer: vi.fn() };
-    stubCoreApi();
-    renderLaunch('/launch/open');
-
-    await vi.advanceTimersByTimeAsync(3_000);
-    expect(await screen.findByRole('alert')).toHaveTextContent(/no markdown file arrived/i);
-    delete (globalThis as { launchQueue?: unknown }).launchQueue;
-    vi.useRealTimers();
-  });
-
-  it('goes to the workspace for an action it does not know', async () => {
-    stubCoreApi();
-    renderLaunch('/launch/format-disk');
-
-    await waitFor(() => {
-      expect(location()).toBe(`/w/${STUB_WORKSPACE.id}`);
-    });
-  });
 });

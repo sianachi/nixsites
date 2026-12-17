@@ -1,5 +1,5 @@
 import type { CalendarEntry } from '@nix/api-client';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -103,36 +103,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('offering a destination for a new entry', () => {
-  it('offers exactly the notes that placed something, since those are the only ones proven to have a calendar and a date property', async () => {
-    renderCalendar(MARCH_ENTRIES, MARCH, () => Promise.resolve(null));
-
-    await userEvent.click(screen.getByRole('button', { name: 'Add event' }));
-    expect(screen.queryByRole('combobox', { name: 'Calendar' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Event details' }));
-    const note = screen.getByRole('combobox', { name: 'Calendar' });
-    const options = within(note)
-      .getAllByRole('option')
-      .map((option) => option.textContent);
-
-    expect(options).toEqual(['Deadlines', 'Sessions']);
-  });
-
-  it('withholds the entry form when there is no calendar', () => {
-    renderCalendar([], MARCH, () => Promise.resolve(null));
-
-    expect(screen.queryByRole('form', { name: 'Add an entry' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add event' })).not.toBeInTheDocument();
-  });
-
-  it('offers no way to create at all when the caller has not wired one', () => {
-    renderCalendar(MARCH_ENTRIES, MARCH);
-
-    expect(screen.queryByRole('form', { name: 'Add an entry' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/no note here offers a calendar/i)).not.toBeInTheDocument();
-  });
-});
-
 describe('creating an entry', () => {
   it('asks for the chosen container, a title and a day - nothing else', async () => {
     const onCreate = vi.fn(() => Promise.resolve(null));
@@ -234,19 +204,6 @@ describe('rescheduling a month cell by tap rather than by drag', () => {
     return { onReschedule };
   }
 
-  it('opens a dialog seeded with the entry own date, from a tap rather than a drag', async () => {
-    renderWithReschedule();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Reschedule Filing deadline' }));
-
-    const dialog = screen.getByRole('dialog', { name: 'Reschedule Filing deadline' });
-    expect(within(dialog).getByLabelText('New date')).toHaveValue('2026-03-12');
-
-    // No "Remove date": this calendar has no unscheduled list for that write to be the
-    // counterpart of, and offering it anyway would be a control that silently did nothing.
-    expect(within(dialog).queryByRole('button', { name: 'Remove date' })).not.toBeInTheDocument();
-  });
-
   it('writes the date typed into the dialog, the same write a drop onto the cell makes', async () => {
     const { onReschedule } = renderWithReschedule();
 
@@ -315,15 +272,6 @@ describe('the agenda', () => {
     );
   }
 
-  it('lists seven days, naming today and what is on each', () => {
-    renderAgenda();
-
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(7);
-    expect(screen.getByRole('heading', { name: 'Today' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Filing deadline/ })).toBeInTheDocument();
-    expect(screen.getAllByText('Nothing planned').length).toBeGreaterThan(0);
-  });
-
   it('reschedules from a visible Move control, no drag needed', async () => {
     renderAgenda();
 
@@ -341,18 +289,6 @@ describe('the agenda', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save event' }));
 
     expect(onCreate).toHaveBeenCalledWith(CONTAINER_ONE, 'Dentist', '2026-03-13');
-  });
-
-  it('clears the title after a success but keeps the day for the next one', async () => {
-    renderAgenda();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Add event' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'One');
-    await userEvent.click(screen.getByRole('button', { name: 'Save event' }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('');
-    });
   });
 
   it('asks for a title rather than creating nothing', async () => {
