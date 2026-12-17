@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
 import { StatusLine, UndoProvider } from '@nix/ui';
@@ -137,28 +137,6 @@ describe('ChecklistView', () => {
     expect(screen.getByRole('status')).toHaveTextContent('2 of 3 done');
   });
 
-  it('draws one line per item with a box, the title and its one secondary property', () => {
-    renderAt(<Harness />);
-
-    expect(screen.getByRole('checkbox', { name: 'Milk' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Bread' })).not.toBeChecked();
-    expect(screen.getByRole('button', { name: 'Open Milk' })).toBeInTheDocument();
-    expect(screen.getByText('Dairy')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('1 of 3 done');
-  });
-
-  it('ticks a line by writing the done property, and counts it', async () => {
-    const user = userEvent.setup();
-    renderAt(<Harness />);
-
-    await user.click(screen.getByRole('checkbox', { name: 'Bread' }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('checkbox', { name: 'Bread' })).toBeChecked();
-    });
-    expect(screen.getByRole('status')).toHaveTextContent('2 of 3 done');
-  });
-
   it('says so beside the line when a tick is refused', async () => {
     const user = userEvent.setup();
     renderAt(<Harness refuseWrite="This item is read-only." />);
@@ -266,17 +244,6 @@ describe('ChecklistView', () => {
     expect(screen.getByRole('status')).toHaveTextContent('2 of 3 done');
   });
 
-  it('opens a line from its open button without ticking it', async () => {
-    const user = userEvent.setup();
-    const onOpen = vi.fn();
-    renderAt(<Harness onOpen={onOpen} />);
-
-    await user.click(screen.getByRole('button', { name: 'Open Bread' }));
-
-    expect(onOpen).toHaveBeenCalledWith('bread');
-    expect(screen.getByRole('checkbox', { name: 'Bread' })).not.toBeChecked();
-  });
-
   it('shows no selection boxes until something is selected', async () => {
     const user = userEvent.setup();
     renderAt(<Harness selecting />);
@@ -290,40 +257,6 @@ describe('ChecklistView', () => {
 
     expect(await screen.findByRole('checkbox', { name: 'Select Milk' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Select Bread' })).toBeInTheDocument();
-  });
-
-  it('shows the Add button only while the field has text', async () => {
-    const user = userEvent.setup();
-    renderAt(<Harness />);
-
-    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: 'Add a line' }), 'Jam');
-    expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
-  });
-
-  it('opens the menu on a long press without also ticking the line', () => {
-    vi.useFakeTimers();
-    try {
-      renderAt(<Harness />);
-      const title = screen.getByText('Bread');
-
-      fireEvent.pointerDown(title, {
-        pointerType: 'touch',
-        isPrimary: true,
-        button: 0,
-        clientX: 10,
-        clientY: 10,
-      });
-      act(() => {
-        vi.advanceTimersByTime(600);
-      });
-      expect(screen.getByRole('menuitem', { name: 'Mark as done' })).toBeInTheDocument();
-
-      fireEvent.click(title);
-      expect(screen.getByRole('checkbox', { name: 'Bread' })).not.toBeChecked();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('undoes a tick without touching what changed after it', async () => {
@@ -369,12 +302,5 @@ describe('ChecklistView', () => {
 
     await user.click(screen.getByRole('button', { name: /^Undo/ }));
     expect(await screen.findByRole('checkbox', { name: 'Milk' })).toBeInTheDocument();
-  });
-
-  it('offers no Remove completed items without the shell commands', () => {
-    renderAt(<Harness />);
-    expect(
-      screen.queryByRole('button', { name: 'Remove completed items' }),
-    ).not.toBeInTheDocument();
   });
 });

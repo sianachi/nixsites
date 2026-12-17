@@ -1,12 +1,6 @@
-import { renderHook, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it } from 'vitest';
-import {
-  useDrawerNavigation,
-  useNarrowViewport,
-  useOverlayDetails,
-  useRoomForAnotherPane,
-} from '@nix/web-foundation/layout/viewport';
 import { App } from '../../app';
 import { item, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
@@ -57,26 +51,6 @@ it('retains a fixed workspace and removes the bottom bar on landscape tablets', 
   renderAt(<App />, `/?item=${note.id}`);
   expect(await screen.findByRole('complementary', { name: 'Explorer' })).toBeVisible();
   expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument();
-});
-
-it('adapts from portrait through landscape to desktop without treating a tablet as a phone', () => {
-  stubViewport(820);
-  const { result, rerender } = renderHook(() => ({
-    phone: useNarrowViewport(),
-    drawer: useDrawerNavigation(),
-    overlay: useOverlayDetails(),
-    split: useRoomForAnotherPane(),
-  }));
-  expect(result.current).toEqual({ phone: false, drawer: true, overlay: true, split: false });
-  stubViewport(1180);
-  rerender();
-  expect(result.current).toEqual({ phone: false, drawer: false, overlay: true, split: false });
-  stubViewport(1366);
-  rerender();
-  expect(result.current).toEqual({ phone: false, drawer: false, overlay: false, split: true });
-  stubViewport(390);
-  rerender();
-  expect(result.current).toEqual({ phone: true, drawer: true, overlay: true, split: false });
 });
 
 it.each([

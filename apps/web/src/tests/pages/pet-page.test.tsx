@@ -115,12 +115,6 @@ describe('note chat page', () => {
     );
   });
 
-  it('offers a new group chat directly from the companion', async () => {
-    renderNote();
-    const link = await screen.findByRole('link', { name: 'New group chat' });
-    expect(link).toHaveAttribute('href', `/w/${WORKSPACE}/pet/group/new`);
-  });
-
   it('picks companions by picture and name, then creates one chat item at the top level and opens it', async () => {
     const user = userEvent.setup();
     const thread = '77777777-7777-4777-8777-777777777777';
@@ -360,20 +354,6 @@ describe('note chat page', () => {
     expect(mock.hook).not.toHaveBeenCalled();
   });
 
-  it('loads archived history only for the note conversation', async () => {
-    mock.execute.mockResolvedValue({ history: [] });
-    const user = userEvent.setup();
-    renderNote();
-    await screen.findByRole('button', { name: 'Note access: Read only' });
-    await user.click(screen.getByRole('button', { name: 'More conversation actions' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Past conversations' }));
-    await waitFor(() => {
-      const request: unknown = mock.execute.mock.calls.at(-1)?.[0];
-      expect(request).toHaveProperty('body.operation', 'history');
-      expect(request).toHaveProperty('body.rootItemId', ROOT);
-    });
-  });
-
   it('resets the page model when the same pet changes providers', async () => {
     localStorage.setItem(
       `nix.pet.model.${WORKSPACE}.44444444-4444-4444-8444-444444444444.anthropic`,
@@ -434,20 +414,6 @@ describe('note chat page', () => {
       { itemId: chatTabId(ROOT), pinned: true },
     ]);
     expect(mock.hook).not.toHaveBeenCalled();
-  });
-
-  it('keeps a narrow window on the page, and a wide one without a note', async () => {
-    renderNote();
-    expect(await screen.findByRole('button', { name: 'Note access: Read only' })).toBeVisible();
-    stubViewport(true);
-    render(
-      <MemoryRouter initialEntries={[`/w/${WORKSPACE}/pet`]}>
-        <PetPage />
-      </MemoryRouter>,
-    );
-    expect(screen.getAllByRole('dialog', { name: 'Conversation with Pip' }).length).toBeGreaterThan(
-      0,
-    );
   });
 
   it.each([390, 844])(

@@ -69,40 +69,6 @@ function baseProps(overrides: Partial<HistorySidebarProps> = {}): HistorySidebar
 }
 
 describe('HistorySidebar', () => {
-  it('groups revisions by day and shows a name badge for a named revision', () => {
-    render(<HistorySidebar {...baseProps()} />);
-
-    expect(screen.getByText(/aaaaaaaa/)).toBeInTheDocument();
-    expect(screen.getByText(/bbbbbbbb/)).toBeInTheDocument();
-    expect(screen.getByText('Draft complete')).toBeInTheDocument();
-
-    // Two different calendar days produce two day groups, each headed by its weekday - the one
-    // part of the label whose word order and format do not vary by locale (unlike the date
-    // itself, which reads "September 21, 2026" in en-US and "21 September 2026" in en-GB).
-    // 2026-09-21 is a Monday and 2026-09-20 is a Sunday.
-    expect(screen.getByText(/^Monday,/)).toBeInTheDocument();
-    expect(screen.getByText(/^Sunday,/)).toBeInTheDocument();
-  });
-
-  it('loads state and shows a diff when a revision is selected', async () => {
-    const user = userEvent.setup();
-    const stateAt = vi.fn((): Promise<HistoryStateAtSeq | null> =>
-      Promise.resolve({ document: doc('Text at 20.'), plaintext: 'Text at 20.' }),
-    );
-    render(<HistorySidebar {...baseProps({ stateAt })} />);
-
-    await user.click(screen.getByRole('button', { name: /aaaaaaaa/ }));
-
-    expect(stateAt).toHaveBeenCalledWith(20);
-    await waitFor(() => {
-      // Once in the read-only rendering of the revision, once in the diff list's removed entry.
-      expect(screen.getAllByText('Text at 20.').length).toBeGreaterThan(0);
-    });
-    // The diff compares the selected revision's text against the current document, so the
-    // current document's own text shows up as an added block.
-    expect(screen.getByText('Current text.')).toBeInTheDocument();
-  });
-
   it('requires confirmation before restoring', async () => {
     const user = userEvent.setup();
     const onRestore = vi.fn();

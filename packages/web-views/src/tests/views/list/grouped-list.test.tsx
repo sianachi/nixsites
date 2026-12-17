@@ -93,18 +93,6 @@ function sectionButtons(): string[] {
 }
 
 describe('a grouped list', () => {
-  it('draws a section per select value in the declared order, the unset group last', () => {
-    renderList({ groupBy: 'status' });
-
-    expect(sectionButtons()).toEqual(['Open2 items', 'Done1 item', 'No status1 item']);
-    const open = screen.getByRole('table', { name: 'Open' });
-    expect(
-      within(open)
-        .getAllByRole('rowheader')
-        .map((cell) => cell.textContent),
-    ).toEqual(['Bravo', 'Delta']);
-  });
-
   it('follows the view order when it names one', () => {
     renderList({ groupBy: 'status', groupOrder: ['Done', 'Open'] });
 

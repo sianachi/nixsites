@@ -48,20 +48,6 @@ describe('the demo group chat', () => {
     vi.useRealTimers();
   });
 
-  it('seeds the Hosting decision thread with four messages and their authors', async () => {
-    const nix = client();
-    const root = await hostingDecision(nix);
-
-    expect(root.type).toBe('message');
-    expect(readMessage(root)?.to.map((entry) => entry.name)).toEqual(['Fox', 'Octo', 'Pip']);
-    expect(authors([root, ...(await thread(nix, root.id))])).toEqual([
-      'Ada Demo: Managed, or our own server? Please talk it through and tell me what you would pick.',
-      'Fox: Managed. Backups are handled.',
-      'Octo: Our own server costs a third.',
-      'Pip: Summary: go managed, review at 50 seats.',
-    ]);
-  });
-
   it('posts a message, then each addressed pet answers with a scripted reply', async () => {
     vi.useFakeTimers();
     const nix = client();

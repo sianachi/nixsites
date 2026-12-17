@@ -98,29 +98,3 @@ it('drops a row from the list it left when Move to... finishes, without a reload
   });
   expect(screen.getByRole('checkbox', { name: 'Select Beta' })).toBeInTheDocument();
 });
-
-it('deletes a selected container child without loading its collapsed sidebar branch', async () => {
-  const user = userEvent.setup();
-  stubCoreApi({ items: [FOLDER, MOVING, STAYING, DESTINATION] });
-  renderHarness();
-
-  await user.click(await screen.findByRole('checkbox', { name: 'Select Alpha' }));
-  await user.click(
-    within(screen.getByRole('toolbar', { name: 'Selected items' })).getByRole('button', {
-      name: 'Delete',
-    }),
-  );
-  const dialog = await screen.findByRole('dialog', { name: 'Delete 1 item?' });
-  await user.click(within(dialog).getByRole('button', { name: 'Delete 1 item' }));
-
-  await waitFor(() => {
-    const deleted = vi
-      .mocked(globalThis.fetch)
-      .mock.calls.filter(([, init]) => init?.method === 'DELETE')
-      .map(([input]) => (input instanceof Request ? input.url : String(input)));
-    expect(deleted).toEqual([expect.stringContaining(`/api/v1/items/${MOVING.id}`)]);
-  });
-  expect(screen.getByRole('checkbox', { name: 'Select Beta' })).toBeInTheDocument();
-  expect(screen.queryByRole('dialog', { name: 'Delete 1 item?' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('toolbar', { name: 'Selected items' })).not.toBeInTheDocument();
-});

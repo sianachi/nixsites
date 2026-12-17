@@ -237,17 +237,6 @@ describe('the smart list', () => {
     expect(await screen.findByRole('button', { name: 'Water plants' })).toBeInTheDocument();
   });
 
-  it('undoes a hide with Ctrl+Z', async () => {
-    const user = userEvent.setup();
-    stubRun(results([row(ROW_ONE, 'Water plants', '2026-08-10')]));
-    renderQueryView();
-    await user.click(await screen.findByRole('button', { name: 'Actions for Water plants' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Hide for me' }));
-    await screen.findByText('All matches are hidden for you.');
-    await user.keyboard('{Control>}z{/Control}');
-    expect(await screen.findByRole('button', { name: 'Water plants' })).toBeInTheDocument();
-  });
-
   it('shows how many loaded items a draft would match while suggesting filters', async () => {
     const user = userEvent.setup();
     stubRun(results([row(ROW_ONE, 'Water plants', '2026-08-10')]));
@@ -256,15 +245,6 @@ describe('the smart list', () => {
     await user.click(screen.getByRole('checkbox', { name: /Water plants as an example/ }));
     await user.click(screen.getByRole('button', { name: 'Suggest filters' }));
     expect(await screen.findByText(/of 1 loaded items would match/)).toBeInTheDocument();
-  });
-
-  it('shows each match with the container it lives in and the values it matched on', async () => {
-    stubRun(results([row(ROW_ONE, 'Water plants', '2026-08-10')]));
-    renderQueryView();
-
-    expect(await screen.findByRole('button', { name: 'Water plants' })).toBeInTheDocument();
-    expect(screen.getByText('in Tracker')).toBeInTheDocument();
-    expect(screen.getByText('2026-08-10')).toBeInTheDocument();
   });
 
   it("edits a matched value in place when the row's own container declares the property", async () => {

@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { createNixClient } from '@nix/api-client';
 import { UndoProvider } from '@nix/ui';
@@ -11,6 +10,7 @@ import { aView } from '@nix/web-collections/testing/view-fixture';
 import { findViewKind } from '@nix/web-views/core/view-kinds';
 
 import { ItemGraphView } from '../../graph/item-graph-view';
+import type { ReactElement } from 'react';
 
 /**
  * The graph view over a stubbed subtree read: it is registered, draws what Core sent, keeps a

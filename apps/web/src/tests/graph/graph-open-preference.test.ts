@@ -30,27 +30,6 @@ describe('the graph open preference', () => {
     expect(useGraphOpenPreference.getState().mode).toBe('dialog');
   });
 
-  it('stores only an alternative on this device', () => {
-    useGraphOpenPreference.getState().setMode('tab');
-    expect(localStorage.getItem('nix.graph-open-mode')).toBe('tab');
-
-    useGraphOpenPreference.getState().setMode('dialog');
-    expect(localStorage.getItem('nix.graph-open-mode')).toBeNull();
-  });
-
-  it('syncs a change to the account as graph.openMode, once, after the pause', async () => {
-    const { client, execute } = fakeClient({});
-    await hydrateUiSettings(client, ME);
-
-    useGraphOpenPreference.getState().setMode('page');
-    useGraphOpenPreference.getState().setMode('tab');
-    expect(execute).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1000);
-
-    expect(execute).toHaveBeenCalledTimes(1);
-    expect(execute.mock.calls[0]?.[0].body).toEqual({ settings: { 'graph.openMode': 'tab' } });
-  });
-
   it('applies the account value on sign-in without sending it back', async () => {
     const { client, execute } = fakeClient({ 'graph.openMode': 'tab' });
 

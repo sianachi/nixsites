@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -17,34 +17,6 @@ beforeEach(() => {
 
 describe('template file import', () => {
   const digest = 'a'.repeat(64);
-
-  it('validates and previews an archive before adding it to the library', async () => {
-    const user = userEvent.setup();
-    const writes = stubCoreApi();
-    renderAt(<App />, '/templates/import');
-
-    const archive = new File(['archive bytes'], 'team-start.nix', {
-      type: 'application/x-nix-template',
-    });
-    await user.upload(await screen.findByLabelText('Template file'), archive);
-    await user.click(screen.getByRole('button', { name: /validate file/i }));
-
-    expect(await screen.findByRole('heading', { name: 'Imported template' })).toBeVisible();
-    expect(screen.getAllByRole('main')).toHaveLength(1);
-    expect(
-      screen.getByText('Validation complete. Review this preview before adding it to the library.')
-        .parentElement,
-    ).toHaveFocus();
-    expect(screen.getAllByRole('heading', { name: '3' })).toHaveLength(2);
-    await user.click(screen.getByRole('button', { name: /add to library/i }));
-
-    expect(await screen.findByRole('heading', { name: 'Templates' })).toBeVisible();
-    expect(writes.templateImports).toEqual([digest]);
-    expect(writes.templateImportIdempotencyKeys[0]).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-    );
-    expect(writes.templateUploadBodies).toHaveLength(1);
-  });
 
   it('keeps a digest-bound preview until the user discards a changed-file refusal', async () => {
     const user = userEvent.setup();

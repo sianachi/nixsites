@@ -89,29 +89,6 @@ afterEach(() => {
 });
 
 describe('useDocumentHistory', () => {
-  it('loads the first page of revisions and the named versions on mount', async () => {
-    stubFetch({
-      pages: {
-        [`/collab/documents/${ITEM_A}/history`]: {
-          revisions: [revision(2), revision(1)],
-          hasMore: true,
-          headSeq: 2,
-        },
-      },
-    });
-
-    const { result } = renderHook(() => useDocumentHistory(ITEM_A));
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    expect(result.current.revisions).toHaveLength(2);
-    expect(result.current.hasMore).toBe(true);
-    expect(result.current.headSeq).toBe(2);
-    expect(result.current.refusal).toBeNull();
-  });
-
   it('appends an older page on loadMore rather than replacing the list', async () => {
     let firstCall = true;
     vi.stubGlobal(

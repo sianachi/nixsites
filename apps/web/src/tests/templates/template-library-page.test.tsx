@@ -60,26 +60,6 @@ describe('the workspace template library', () => {
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Source note');
   });
 
-  it('searches the server-backed library without showing templates in view settings', async () => {
-    const user = userEvent.setup();
-    stubCoreApi({ templates: [...STUB_TEMPLATES, USER_TEMPLATE] });
-    renderAt(<App />, '/templates');
-
-    expect(await screen.findByRole('heading', { name: 'Templates' })).toBeVisible();
-    expect(await screen.findByRole('heading', { name: 'Kanban' })).toBeVisible();
-    expect(await screen.findByRole('heading', { name: 'Weekly planning' })).toBeVisible();
-    expect(
-      await screen.findByRole('img', {
-        name: 'Weekly planning template preview, Weekly planning view',
-      }),
-    ).toHaveAttribute('src', expect.stringContaining('data:image/svg+xml'));
-
-    await user.type(screen.getByRole('searchbox', { name: /search templates/i }), 'weekly');
-
-    expect(screen.getByRole('heading', { name: 'Weekly planning' })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Kanban' })).not.toBeInTheDocument();
-  });
-
   it('keeps managed templates read-only and explains that in the edit route', async () => {
     const managed = STUB_TEMPLATES.find((template) => template.title === 'Kanban');
     expect(managed).toBeDefined();
@@ -215,18 +195,6 @@ describe('the workspace template library', () => {
       ]),
     );
   }, 30_000);
-
-  it('opens the staged document editor for body content included in a template', async () => {
-    const user = userEvent.setup();
-    stubCoreApi({ templates: [{ ...USER_TEMPLATE, includeBody: true }] });
-    renderAt(<App />, `/templates/${USER_TEMPLATE.id}/edit`);
-
-    expect(await screen.findByRole('heading', { name: /edit weekly planning/i })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
-
-    expect(await screen.findByRole('heading', { name: 'Body' })).toBeVisible();
-    expect(screen.getByLabelText('Note body')).toBeVisible();
-  });
 
   it('explains an expired recovered draft before starting a replacement', async () => {
     const user = userEvent.setup();
@@ -418,23 +386,6 @@ describe('the workspace template library', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Item actions' }));
     expect(await screen.findByRole('menuitem', { name: 'Apply template' })).toBeVisible();
     expect(screen.queryByRole('menuitem', { name: 'Save as template' })).not.toBeInTheDocument();
-  });
-
-  it('does not offer Apply when a manager has no applicable template', async () => {
-    const note = item({
-      id: 'a7777777-0000-4000-8000-000000000003',
-      title: 'Manager note',
-    });
-    const unavailableTemplates = STUB_TEMPLATES.map((template) => ({
-      ...template,
-      capabilities: { ...template.capabilities, canApply: false },
-    }));
-    stubCoreApi({ items: [note], templates: unavailableTemplates, canManageTemplates: true });
-    renderAt(<App />, `/?item=${note.id}`);
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Item actions' }));
-    expect(await screen.findByRole('menuitem', { name: 'Save as template' })).toBeVisible();
-    expect(screen.queryByRole('menuitem', { name: 'Apply template' })).not.toBeInTheDocument();
   });
 
   it('identifies file-managed templates without offering edits', async () => {

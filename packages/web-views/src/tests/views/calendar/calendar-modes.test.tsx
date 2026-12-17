@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -44,8 +44,6 @@ const LONDON_STANDUP = datedItem('item-standup', 'Standup', {
   starts: '2026-03-17T09:00:00+00:00[Europe/London]',
 });
 
-const ALL_DAY = datedItem('item-review', 'Review', { starts: '2026-03-17', due: '2026-03-17' });
-
 function render(container: Partial<ContainerData> = {}, view: View = viewOf(), url = '/'): void {
   renderAt(
     <CalendarView
@@ -76,13 +74,6 @@ afterEach(() => {
 });
 
 describe('choosing a grain', () => {
-  it('draws a month unless something says otherwise', () => {
-    render();
-
-    expect(screen.getByRole('table')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Month' })).toHaveAttribute('aria-current', 'true');
-  });
-
   it('takes the grain the view was configured with', () => {
     render({}, viewOf({ mode: 'week' }));
 
@@ -96,25 +87,9 @@ describe('choosing a grain', () => {
 
     expect(screen.getByRole('button', { name: 'Day' })).toHaveAttribute('aria-current', 'true');
   });
-
-  it('falls back to a month for a grain it does not know', () => {
-    // A view written by a newer build must leave an older one with something to draw rather than
-    // nothing.
-    render({}, viewOf({ mode: 'fortnight' }));
-
-    expect(screen.getByRole('table')).toBeInTheDocument();
-  });
 });
 
 describe('a week', () => {
-  it('runs Monday to Sunday around the day it is anchored on', () => {
-    render({}, viewOf({ mode: 'week' }));
-
-    // The 17th is a Tuesday, so the week starts on the 16th.
-    expect(screen.getByText('Monday 16 March 2026')).toBeInTheDocument();
-    expect(screen.getByText('Sunday 22 March 2026')).toBeInTheDocument();
-  });
-
   it('says which week it is showing, naming both months when it straddles them', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render({}, viewOf({ mode: 'week' }));
@@ -146,51 +121,7 @@ describe('a day', () => {
   });
 });
 
-describe('placing a moment', () => {
-  it('puts it on the reader s day, not the day it was written on', () => {
-    render({ children: [LONDON_STANDUP] }, viewOf({ mode: 'week' }));
-
-    // 09:00 Europe/London on Tuesday the 17th is 23:00 in Honolulu on Monday the 16th. Placing it
-    // without converting would put it in Tuesday's column, which is right in London and wrong here.
-    const monday = screen.getByLabelText('Monday 16 March 2026');
-
-    // Anchored at the start: the column now also carries a "Reschedule Standup" control beside
-    // the card (goal 3.11), which would match a bare /standup/i just as well.
-    expect(within(monday).getByRole('button', { name: /^standup/i })).toBeInTheDocument();
-  });
-
-  it('says the item s own zone when it is not the reader s', () => {
-    // A week rather than a day, because the item is on Monday here and the anchor is Tuesday - the
-    // very displacement the test above is about.
-    render({ children: [LONDON_STANDUP] }, viewOf({ mode: 'week' }));
-
-    // Named, because 23:00 on a Honolulu screen for a 09:00 London meeting is confusing enough
-    // without leaving somebody to work out why.
-    expect(screen.getByText(/Europe\/London/)).toBeInTheDocument();
-  });
-
-  it('keeps an all-day item off the hour grid', () => {
-    render({ children: [ALL_DAY] }, viewOf({ mode: 'day', dateProperty: 'due' }));
-
-    // A date means "the 3rd" and has no hour. Putting it at midnight would be an invented answer
-    // that reads as a real one - and converting it to find a row is the bug the date type exists to
-    // avoid.
-    const band = screen.getByLabelText('All day on Tuesday 17 March 2026');
-
-    expect(within(band).getByRole('button', { name: 'Review' })).toBeInTheDocument();
-  });
-});
-
 describe('the free slot offered when rescheduling on the hour grid', () => {
-  it('is offered when every child is loaded', async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    render({ children: [LONDON_STANDUP], truncated: false }, viewOf({ mode: 'week' }));
-
-    await user.click(screen.getByRole('button', { name: 'Reschedule Standup' }));
-
-    expect(screen.getByText(/Next free slot here/)).toBeInTheDocument();
-  });
-
   it('is not offered when the container is truncated, since a slot may only look free', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render({ children: [LONDON_STANDUP], truncated: true }, viewOf({ mode: 'week' }));

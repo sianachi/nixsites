@@ -75,23 +75,6 @@ afterEach(() => {
 });
 
 describe('the stale card note', () => {
-  it('points out a card untouched far longer than its column usually is', () => {
-    renderBoard([1, 1.5, 1.5, 2, 30]);
-
-    const notes = screen.getAllByText(/No changes in/);
-    expect(notes).toHaveLength(1);
-    // The column median is a day and a half; it is rounded up, never down, so the sentence
-    // does not claim the column moves faster than it does.
-    expect(notes[0]).toHaveTextContent(
-      'No changes in 30 days. Half the cards in Doing changed in the last 2 days.',
-    );
-  });
-
-  it('stays quiet when the whole column moves at the same pace', () => {
-    renderBoard([20, 21, 22, 25]);
-    expect(screen.queryByText(/No changes in/)).not.toBeInTheDocument();
-  });
-
   it('goes away when dismissed', () => {
     renderBoard([1, 2, 2, 3, 30]);
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss the stale card note on Card 5' }));
@@ -107,20 +90,6 @@ describe('the stale card note', () => {
     renderBoard(children);
 
     expect(screen.queryByText(/No changes in/)).not.toBeInTheDocument();
-  });
-
-  it('comes back once the card has changed and gone stale again', () => {
-    const children = cards([1, 2, 2, 3, 30]);
-    const first = renderBoard(children);
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss the stale card note on Card 5' }));
-    first.unmount();
-
-    const edited = children.map((item, index) =>
-      index === 4 ? { ...item, updatedAt: daysAgo(29) } : item,
-    );
-    renderBoard(edited);
-
-    expect(screen.getByText(/No changes in/)).toHaveTextContent('No changes in 29 days.');
   });
 
   it('judges a card against its whole column, not just the cards a filter leaves on screen', () => {

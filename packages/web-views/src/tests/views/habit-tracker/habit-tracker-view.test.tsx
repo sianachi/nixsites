@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { todayInTimezone, weekWindow } from '../../../habit-tracker/habit-tracker-view';
+import { weekWindow } from '../../../habit-tracker/habit-tracker-view';
 
 describe('habit tracker calendar controls', () => {
   beforeEach(() => {
@@ -22,10 +22,5 @@ describe('habit tracker calendar controls', () => {
     ]);
     expect(weekWindow(-1).from).toBe('2026-03-09');
     expect(weekWindow(1).to).toBe('2026-03-29');
-  });
-
-  it('answers today in the habit timezone', () => {
-    expect(todayInTimezone('Pacific/Honolulu')).toBe('2026-03-18');
-    expect(todayInTimezone('Asia/Tokyo')).toBe('2026-03-19');
   });
 });

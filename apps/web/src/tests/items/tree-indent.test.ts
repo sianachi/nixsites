@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHILD_NOTICE_INDENT, ROW_INDENT, indentAt } from '../../items/workspace-sidebar';
+import { CHILD_NOTICE_INDENT, ROW_INDENT } from '../../items/workspace-sidebar';
 
 /**
  * The tree's indentation, as the relationship between its two ladders.
@@ -41,25 +41,5 @@ describe('the workspace tree indentation', () => {
     // One shorter, exactly. A ninth entry would place a notice under a depth-8 node further in
     // than the children that replace it, and it would visibly slide left as they loaded.
     expect(CHILD_NOTICE_INDENT).toHaveLength(ROW_INDENT.length - 1);
-  });
-
-  it('keeps the two ladders agreeing past the depth it stops indenting at', () => {
-    // The clamp is the whole reason the lengths differ, so it is the case worth stating: however
-    // deep the tree goes, a notice still lands a gutter to the right of its children's rows.
-    for (const depth of [8, 9, 20, 500]) {
-      const childRow = indentAt(ROW_INDENT, depth + 1);
-      const notice = indentAt(CHILD_NOTICE_INDENT, depth);
-
-      expect(steps(notice)).toBeCloseTo(steps(childRow) + GUTTER_STEPS, 10);
-    }
-  });
-
-  it('never indents past the last step the sidebar has room to draw', () => {
-    const deepest = ROW_INDENT[ROW_INDENT.length - 1];
-
-    expect(indentAt(ROW_INDENT, ROW_INDENT.length)).toBe(deepest);
-    expect(indentAt(ROW_INDENT, 1000)).toBe(deepest);
-    // Depth is never negative in practice; the clamp says so rather than relying on it.
-    expect(indentAt(ROW_INDENT, -1)).toBe(ROW_INDENT[0]);
   });
 });

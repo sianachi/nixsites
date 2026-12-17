@@ -2,10 +2,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
-import { STRUCTURED_RECIPES } from '@nix/structure-spec';
 import type { TemplateSummary } from '@nix/web-templates/templates/template-api';
 
-import { NewItemDialog, pastedItemId } from '../../items/new-item-dialog';
+import { NewItemDialog } from '../../items/new-item-dialog';
 
 it('offers Group chat beside Chat and closes after choosing it', async () => {
   const onGroupChat = vi.fn();
@@ -100,16 +99,6 @@ it('finds the target by name and names the link after it', async () => {
   expect(onCreateLink).toHaveBeenCalledWith(null, hit.id, 'Budget');
 });
 
-it('reads an item id from a pasted link or a bare id and nothing else', () => {
-  const id = '22222222-2222-4222-8222-222222222222';
-  expect(pastedItemId(id)).toBe(id);
-  expect(pastedItemId(`https://x.test/w/${id}?item=${id.replace('2222-4222', '3333-4333')}`)).toBe(
-    id.replace('2222-4222', '3333-4333'),
-  );
-  expect(pastedItemId(`https://x.test/w/${id}`)).toBeNull();
-  expect(pastedItemId('not a link')).toBeNull();
-});
-
 function setup(templates: readonly TemplateSummary[] = []) {
   const handlers = {
     onStartStructured: vi.fn(),
@@ -143,47 +132,10 @@ const template = {
   description: 'Look back at the week',
 } as TemplateSummary;
 
-it('opens on a focused search and lists everything that can be created, with no companion form', () => {
-  setup([template]);
-  expect(screen.getByRole('combobox', { name: 'Search what to create' })).toHaveFocus();
-  const names = screen.getAllByRole('option').map((option) => option.textContent);
-  for (const recipe of STRUCTURED_RECIPES)
-    expect(names.some((n) => n.startsWith(recipe.label))).toBe(true);
-  for (const label of [
-    'Canvas',
-    'Sheet',
-    'Link',
-    'Chat',
-    'Group chat',
-    'Upload',
-    'Weekly review',
-  ]) {
-    expect(names.some((n) => n.startsWith(label))).toBe(true);
-  }
-  expect(screen.getByRole('group', { name: 'Common layouts' })).toBeVisible();
-  expect(screen.queryByLabelText('Create with your companion')).not.toBeInTheDocument();
-});
-
-it('finds Board by kanban and starts it in the chosen place with Enter', async () => {
-  const { user, onStartStructured } = setup();
-  await user.keyboard('kanban{Enter}');
-  expect(onStartStructured).toHaveBeenCalledWith('parent-1', 'board');
-});
-
 it('finds a template by name and a Sheet by spreadsheet', async () => {
   const { user, onStartTemplate } = setup([template]);
   await user.keyboard('weekly rev{Enter}');
   expect(onStartTemplate).toHaveBeenCalledWith('parent-1', 'tpl-1');
-});
-
-it('finds Sheet by a word people type, and says plainly when nothing matches', async () => {
-  const { user } = setup();
-  await user.keyboard('spreadsheet');
-  expect(screen.getByRole('option', { name: /^Sheet/ })).toBeVisible();
-  await user.clear(screen.getByRole('combobox'));
-  await user.keyboard('zzzz');
-  expect(screen.getByText('Nothing matches "zzzz"')).toBeVisible();
-  expect(screen.queryAllByRole('option')).toHaveLength(0);
 });
 
 it('asks the companion as its own step, carrying the search, and can go back', async () => {

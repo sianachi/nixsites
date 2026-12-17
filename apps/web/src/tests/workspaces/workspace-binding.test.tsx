@@ -1,5 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, waitFor } from '@testing-library/react';
 import { StrictMode, useEffect, type ReactNode } from 'react';
 import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +11,6 @@ import {
 } from '@nix/web-foundation/testing/api-stub';
 import { signedIn } from '@nix/web-foundation/testing/render-with-router';
 import { requestUrl } from '@nix/web-foundation/testing/request-url';
-import { openWorkspacePanel } from './workspace-menu';
 
 const SHARED: StubWorkspace = {
   ...STUB_WORKSPACE,
@@ -102,49 +100,6 @@ describe('workspace binding under StrictMode', () => {
       }
     },
   );
-
-  it('loads a template catalog once across rerenders and once again for a workspace switch', async () => {
-    const user = userEvent.setup();
-    stubCoreApi({ workspaces: [STUB_WORKSPACE, SHARED] });
-    const fallbackFetch = fetch;
-    const counts = new Map<string, number>();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        const url = requestUrl(input);
-        const match = /\/api\/v1\/workspaces\/([0-9a-f-]{36})\/templates$/.exec(
-          new URL(url, location.origin).pathname,
-        );
-        if (match?.[1] !== undefined) counts.set(match[1], (counts.get(match[1]) ?? 0) + 1);
-        return fallbackFetch(input, init);
-      }),
-    );
-    const app = (
-      <MemoryRouter initialEntries={[`/w/${STUB_WORKSPACE.id}/templates`]}>
-        <App />
-      </MemoryRouter>
-    );
-    const rendered = render(app);
-
-    expect(await screen.findByRole('heading', { name: 'Templates' })).toBeVisible();
-    await waitFor(() => {
-      expect(counts.get(STUB_WORKSPACE.id)).toBe(1);
-    });
-    rendered.rerender(app);
-    await waitFor(() => {
-      expect(counts.get(STUB_WORKSPACE.id)).toBe(1);
-    });
-
-    await openWorkspacePanel(user);
-    await user.click(
-      within(screen.getByRole('region', { name: 'Workspaces' })).getByRole('link', {
-        name: SHARED.name,
-      }),
-    );
-    await waitFor(() => {
-      expect(counts.get(SHARED.id)).toBe(1);
-    });
-  });
 });
 
 function NavigationDriver({

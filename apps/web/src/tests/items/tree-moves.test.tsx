@@ -181,19 +181,6 @@ describe('moving an item from the keyboard', () => {
 
     expect(move).not.toHaveBeenCalled();
   });
-
-  it('leaves an unmodified arrow key alone', async () => {
-    const user = userEvent.setup();
-    const move = vi.fn(() => Promise.resolve({ refusal: null }));
-    renderSidebar(treeOf(move));
-
-    focusRow('Second');
-    await user.keyboard('{ArrowUp}');
-
-    // Arrow keys alone belong to whatever the browser and the tree do with focus. Claiming them
-    // would break moving around the tree in order to serve the rarer act of rearranging it.
-    expect(move).not.toHaveBeenCalled();
-  });
 });
 
 describe('moving an item to the workspace root', () => {

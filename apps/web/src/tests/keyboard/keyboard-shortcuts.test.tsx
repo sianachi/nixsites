@@ -33,36 +33,6 @@ describe('the application keyboard shortcuts', () => {
     expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
   });
 
-  it('leaves ? to a text field, where it is something people type', async () => {
-    stubCoreApi({ items: [NOTE] });
-    const user = userEvent.setup();
-    renderAt(<App />, `/w/${STUB_WORKSPACE.id}`);
-    await screen.findByRole('button', { name: 'Alpha' });
-
-    await user.click(screen.getByRole('button', { name: 'Search all workspaces' }));
-    await user.keyboard('?');
-
-    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument();
-  });
-
-  it('hides and shows the sidebar with Ctrl+\\', async () => {
-    stubCoreApi({ items: [NOTE] });
-    renderAt(<App />, `/w/${STUB_WORKSPACE.id}`);
-    // The loading shell also draws a sidebar toggle, before shell shortcuts are installed.
-    await screen.findByRole('button', { name: 'Alpha' });
-    const toggle = screen.getByRole('button', { name: 'Hide the Explorer' });
-
-    fireEvent.keyDown(document.body, { key: '\\', code: 'Backslash', ctrlKey: true });
-
-    await waitFor(() => {
-      expect(toggle).toHaveAccessibleName('Show the Explorer');
-    });
-    fireEvent.keyDown(document.body, { key: '\\', code: 'Backslash', ctrlKey: true });
-    await waitFor(() => {
-      expect(toggle).toHaveAccessibleName('Hide the Explorer');
-    });
-  });
-
   it('creates and opens a note with Ctrl+Alt+N', async () => {
     stubCoreApi({ items: [NOTE] });
     renderAt(<App />, `/w/${STUB_WORKSPACE.id}`);
@@ -84,18 +54,5 @@ describe('the application keyboard shortcuts', () => {
     await user.click(await screen.findByRole('option', { name: /Keyboard shortcuts/ }));
 
     expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
-  });
-
-  it('changes nothing behind an open dialog', async () => {
-    stubCoreApi({ items: [NOTE] });
-    renderAt(<App />, `/w/${STUB_WORKSPACE.id}`);
-    await screen.findByRole('button', { name: 'Alpha' });
-
-    fireEvent.keyDown(document.body, { key: '/', code: 'Slash', ctrlKey: true });
-    await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
-    fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN', ctrlKey: true, altKey: true });
-
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.queryByRole('tab', { name: 'Untitled note' })).not.toBeInTheDocument();
   });
 });

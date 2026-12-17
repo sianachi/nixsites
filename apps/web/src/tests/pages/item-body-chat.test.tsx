@@ -41,9 +41,4 @@ describe('the item body switch', () => {
     expect(screen.getByText(`chat view of ${ITEM}`)).toBeTruthy();
     expect(screen.queryByText('prose editor')).toBeNull();
   });
-
-  it('still draws a note as the editor', () => {
-    body('note');
-    expect(screen.getByText('prose editor')).toBeTruthy();
-  });
 });

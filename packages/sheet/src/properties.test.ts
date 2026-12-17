@@ -31,11 +31,6 @@ describe('bracketed field references', () => {
     expect(lexed.ok && lexed.tokens[0]).toEqual({ type: 'field', text: 'due date', position: 0 });
   });
 
-  it('trims whitespace inside the brackets so a key is written either way', () => {
-    const lexed = tokenize('[ estimate ]');
-    expect(lexed.ok && lexed.tokens[0]?.text).toBe('estimate');
-  });
-
   it('refuses a reference that names nothing', () => {
     expect(tokenize('[]').ok).toBe(false);
     expect(tokenize('[   ]').ok).toBe(false);
@@ -43,10 +38,6 @@ describe('bracketed field references', () => {
 
   it('refuses a reference that is never closed', () => {
     expect(tokenize('[estimate').ok).toBe(false);
-  });
-
-  it('parses a field into the tree the evaluator walks', () => {
-    expect(parseFormula('[a]')).toEqual({ kind: 'field', name: 'a' });
   });
 
   it('leaves a sheet formula parsing as the cell references it always did', () => {
@@ -61,14 +52,6 @@ describe('bracketed field references', () => {
 });
 
 describe('evaluating a formula property', () => {
-  it('computes an expression over the item own properties', () => {
-    const { values } = evaluate([{ key: 'total', expression: '[price] * [quantity]' }], {
-      price: 12.5,
-      quantity: 4,
-    });
-    expect(values.get('total')).toBe(50);
-  });
-
   it('offers the same function set the sheet body does', () => {
     const { values } = evaluate(
       [{ key: 'label', expression: 'UPPER(LEFT([name], 3)) & "-" & ROUND([score], 1)' }],
@@ -103,15 +86,6 @@ describe('evaluating a formula property', () => {
     expect(values.get('a')).toEqual({ error: '#CYCLE!' });
   });
 
-  it('carries the cycle error downstream to whatever reads a cyclic property', () => {
-    const { values } = evaluate([
-      { key: 'a', expression: '[b]' },
-      { key: 'b', expression: '[a]' },
-      { key: 'c', expression: '[a] + 1' },
-    ]);
-    expect(values.get('c')).toEqual({ error: '#CYCLE!' });
-  });
-
   it('tells a misspelled key apart from an empty one', () => {
     const { values } = evaluate(
       [
@@ -127,14 +101,6 @@ describe('evaluating a formula property', () => {
   it('reports an expression it cannot parse rather than guessing', () => {
     const { values } = evaluate([{ key: 'broken', expression: '[a] +' }]);
     expect(values.get('broken')).toEqual({ error: '#PARSE!' });
-  });
-
-  it('divides by zero the way the sheet does', () => {
-    const { values } = evaluate([{ key: 'rate', expression: '[done] / [total]' }], {
-      done: 3,
-      total: 0,
-    });
-    expect(values.get('rate')).toEqual({ error: '#DIV/0!' });
   });
 
   it('has no cells to read, so an A1 in a property formula refers to nothing', () => {

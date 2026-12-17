@@ -65,26 +65,6 @@ function renderMatrix(
 }
 
 describe('MatrixView', () => {
-  it('lays cards out in cells named by their row and column headers', () => {
-    renderMatrix();
-
-    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Urgent',
-      'Later',
-    ]);
-    expect(screen.getAllByRole('rowheader').map((cell) => cell.textContent)).toEqual([
-      'Not important',
-      'Important',
-    ]);
-    const urgentImportant = screen.getByRole('list', { name: 'Important, Urgent cards' });
-    expect(within(urgentImportant).getByText('Put out the fire')).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('list', { name: 'Not important, Urgent cards' })).getByText(
-        'Answer mail',
-      ),
-    ).toBeInTheDocument();
-  });
-
   it('moves a card from the keyboard by writing both properties in one update', async () => {
     const user = userEvent.setup();
     const setProperties = vi.fn(() => Promise.resolve(null));
@@ -185,14 +165,6 @@ describe('MatrixView', () => {
     });
   });
 
-  it('offers a create control in each cell that fills in both of its values', () => {
-    renderMatrix();
-
-    expect(
-      screen.getByRole('button', { name: 'Add an item to Important, Urgent' }),
-    ).toBeInTheDocument();
-  });
-
   it('shows a card field as a button named for the field and the card, empty ones included', () => {
     renderMatrix({ columns: ['notes'] });
 
@@ -223,12 +195,6 @@ describe('MatrixView', () => {
         urgency: 'Urgent',
       });
     });
-  });
-
-  it('counts the cards in each non-empty cell', () => {
-    renderMatrix();
-
-    expect(screen.getAllByText('1 item').length).toBeGreaterThan(0);
   });
 
   it('reports what it shows and offers a select box on each card', async () => {

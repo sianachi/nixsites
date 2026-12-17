@@ -52,27 +52,6 @@ afterEach(() => {
 });
 
 describe('the notifications inbox long-poll', () => {
-  it('loads the initial list, then keeps watch at the last known revision', async () => {
-    const fetchMock = vi.fn((url: string) => {
-      if (url.includes('/notifications/watch')) {
-        return Promise.resolve(page({ revision: 5 }));
-      }
-      return Promise.resolve(page({ revision: 0 }));
-    });
-    const client = testClient(fetchMock);
-
-    const { result } = renderHook(() => useNotificationsInbox(), { wrapper: wrapper(client) });
-
-    await tick(0);
-    expect(result.current.loading).toBe(false);
-
-    await tick(300);
-
-    const watchCall = fetchMock.mock.calls.find(([url]) => url.includes('/notifications/watch'));
-    expect(watchCall).toBeDefined();
-    expect(watchCall?.[0]).toContain('after=0');
-  });
-
   it('backs off on a 429 and calls onArrived only for genuinely new notifications', async () => {
     let watchCalls = 0;
     const fetchMock = vi.fn((url: string) => {

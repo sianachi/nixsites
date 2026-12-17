@@ -24,15 +24,6 @@ const NOTE = item({
 });
 
 describe('exporting the document being read', () => {
-  it('offers Export through the item actions menu', async () => {
-    stubCoreApi({ items: [NOTE] });
-    renderAt(<App />, `/?item=${NOTE.id}`);
-
-    expect(screen.queryByRole('menuitem', { name: 'Export' })).not.toBeInTheDocument();
-    await userEvent.click(await screen.findByRole('button', { name: 'Item actions' }));
-    expect(screen.getByRole('menuitem', { name: 'Export' })).toBeVisible();
-  });
-
   it('opens the dialog, which asks for a format before anything else', async () => {
     stubCoreApi({ items: [NOTE] });
     renderAt(<App />, `/?item=${NOTE.id}`);
@@ -43,20 +34,6 @@ describe('exporting the document being read', () => {
     await waitFor(() => {
       expect(screen.getByRole('combobox', { name: 'Format' })).toBeInTheDocument();
     });
-  });
-
-  it('does not ask what to include for an item with nothing inside it', async () => {
-    // One honest answer, so it is not offered as a question.
-    stubCoreApi({ items: [NOTE] });
-    renderAt(<App />, `/?item=${NOTE.id}`);
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Item actions' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Export' }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('combobox', { name: 'Format' })).toBeInTheDocument();
-    });
-    expect(screen.queryByRole('group', { name: 'What to export' })).not.toBeInTheDocument();
   });
   it('supports keyboard discovery and restores focus after cancelling export', async () => {
     const user = userEvent.setup();

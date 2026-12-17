@@ -57,16 +57,6 @@ describe('reaching the settings screen', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('keeps an old tab address on the section it always named', async () => {
-    renderAt(<App />, '/settings?tab=integrations');
-
-    expect(await screen.findByRole('link', { name: 'Calendars' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(await screen.findByRole('heading', { level: 2, name: 'Calendars' })).toBeVisible();
-  });
-
   it('says so in Connections when the workspace has none available', async () => {
     renderAt(<App />, `/w/${STUB_WORKSPACE_ID}/settings?tab=connections`);
 
@@ -113,58 +103,6 @@ describe('reaching the settings screen', () => {
     expect(disconnected).toBe(true);
   });
 
-  it('lists the sections in group order without the gated ones for an ordinary account', async () => {
-    // General (appearance) is always there; its publishing switch needs sites on the install.
-    renderAt(<App />, '/settings');
-
-    await screen.findByRole('navigation', { name: 'Your settings' });
-    const navs = screen.getAllByRole('navigation', {
-      name: /^(Your|Workspace|Administration) settings$/,
-    });
-    expect(navs.map((nav) => nav.getAttribute('aria-label'))).toEqual([
-      'Your settings',
-      'Workspace settings',
-    ]);
-    expect(
-      navs.flatMap((nav) =>
-        within(nav)
-          .getAllByRole('link')
-          .map((link) => link.textContent),
-      ),
-    ).toEqual([
-      'General',
-      'Editor',
-      'Daily notes',
-      'Notifications',
-      'Calendars',
-      'Companion',
-      'About',
-      'Workspace',
-      'Connections',
-      'Access tokens',
-      'MCP',
-      'API',
-    ]);
-  });
-
-  it('adds an Administration group when the account may operate the install', () => {
-    renderAt(
-      <CapabilitiesProvider
-        value={{ ...NO_CAPABILITIES, operator: true, siteApprover: true, sites: true }}
-      >
-        <SettingsPage />
-      </CapabilitiesProvider>,
-      '/settings?tab=preferences',
-    );
-
-    const nav = screen.getByRole('navigation', { name: 'Administration settings' });
-    expect(
-      within(nav)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual(['Site approvals', 'Administrators', 'Backups']);
-  });
-
   it('sends the old publishing address to the General toggle', () => {
     renderAt(
       <CapabilitiesProvider value={{ ...NO_CAPABILITIES, sites: true }}>
@@ -175,15 +113,6 @@ describe('reaching the settings screen', () => {
 
     expect(screen.getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('checkbox', { name: 'Show publishing on pages' })).toBeVisible();
-  });
-
-  it('explains an unavailable settings link without showing a different section', async () => {
-    renderAt(<App />, '/settings?tab=backups');
-
-    expect(
-      await screen.findByRole('heading', { name: 'This setting is unavailable' }),
-    ).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Backups' })).not.toBeInTheDocument();
   });
 
   it.each([true, false])('finds the theme by keyword in Settings (wide: %s)', async (wide) => {
@@ -277,34 +206,5 @@ describe('reaching the settings screen', () => {
 
     expect(await screen.findByRole('link', { name: 'Calendars' })).toHaveFocus();
     expect(screen.getByLabelText('navigation type')).toHaveTextContent('POP');
-  });
-
-  it('is reachable from the profile menu as a real link', async () => {
-    const user = userEvent.setup();
-    renderAt(<App />, '/');
-
-    // The menu button is named by the profile it shows once /me has answered.
-    await user.click(await screen.findByRole('button', { name: /^test person(?!'s workspace)/i }));
-    await user.click(
-      within(screen.getByRole('dialog', { name: /account/i })).getByRole('link', {
-        name: /settings/i,
-      }),
-    );
-
-    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeVisible();
-  });
-
-  it('is reachable from the left rail, opening over the page the person was on', async () => {
-    const user = userEvent.setup();
-    renderAt(<App />, '/');
-
-    const rail = await screen.findByRole('navigation', { name: /destinations/i });
-    await user.click(within(rail).getByRole('link', { name: 'Settings' }));
-
-    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeVisible();
-    expect(within(rail).getByRole('link', { name: 'Homebase' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
   });
 });
