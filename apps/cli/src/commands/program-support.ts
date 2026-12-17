@@ -127,31 +127,6 @@ export interface ImportCliOptions {
   readonly dryRun?: boolean;
 }
 
-export interface SeedCliOptions {
-  readonly workspace: string;
-  readonly count: number;
-  readonly parent?: string;
-  readonly titlePrefix?: string;
-  readonly type?: string;
-  readonly prop?: readonly string[];
-}
-
-export interface RunCliOptions {
-  readonly scenario: string;
-  readonly iterations?: number;
-  readonly create?: boolean;
-  readonly clients?: number;
-  readonly edits?: number;
-  readonly intervalMs?: number;
-  readonly item?: string;
-  readonly workspace?: string;
-  readonly pageSize?: number;
-  readonly query?: string;
-  readonly limit?: number;
-  readonly view?: string;
-  readonly today?: string;
-}
-
 export interface LoginOptions {
   readonly apiUrl: string;
   readonly token?: string;

@@ -45,7 +45,7 @@ export async function readNote(
 
   // Read the item's kind before its body, so a canvas or a spreadsheet is refused with a pointer
   // rather than read through the prose fragment - which is empty for those - and reported as an
-  // empty note. This is what a stress run walking a mixed workspace needs so it never records a
+  // empty note. A script walking a mixed workspace must never record a
   // drawing as "no content".
   const item = await session.client.query(items.itemById(itemId));
   if (NON_PROSE_BODY_KINDS.has(item.type)) {

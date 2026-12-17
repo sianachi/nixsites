@@ -31,16 +31,12 @@ const { buildProgram } = await import('./index.ts');
 const { buildDevProgram } = await import('./dev.ts');
 
 describe('dev-only commands', () => {
-  const names = (program: Command) => ({
-    top: program.commands.map((c) => c.name()),
-    pet: program.commands.find((c) => c.name() === 'pet')?.commands.map((c) => c.name()),
-  });
+  const petCommands = (program: Command) =>
+    program.commands.find((c) => c.name() === 'pet')?.commands.map((c) => c.name());
 
-  it('keeps stress and pet eval out of nixctl and in the dev entry point', () => {
-    expect(names(buildProgram()).top).not.toContain('stress');
-    expect(names(buildProgram()).pet).not.toContain('eval');
-    expect(names(buildDevProgram()).top).toContain('stress');
-    expect(names(buildDevProgram()).pet).toContain('eval');
+  it('keeps pet eval out of nixctl and in the dev entry point', () => {
+    expect(petCommands(buildProgram())).not.toContain('eval');
+    expect(petCommands(buildDevProgram())).toContain('eval');
   });
 });
 

@@ -16,7 +16,7 @@
  * preview-before-commit 7.5 asks the host to render. Anything short of a complete import leaves
  * with a non-zero exit code, after the report has been printed.
  *
- * **It stops honestly on Core's write rate limit**, the same way `stress seed` does: a large tree
+ * **It stops honestly on Core's write rate limit**: a large tree
  * meets the per-IP write cap, and when it does the import keeps what it made, lists everything it
  * did not attempt, and names the override to raise - never a hang, never a silent partial dressed
  * as a whole. There is no resume: removing the partial import (`nixctl item rm <rootItemId>`) and
