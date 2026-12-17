@@ -52,12 +52,6 @@ internal static class Migrator
             cancellation.Cancel();
         };
 
-        if (args is ["account", "import-zitadel", .. var importArgs])
-        {
-            return await Nix.Migrator.ZitadelImport.ZitadelImportCommand
-                .RunAsync(importArgs, builder.Configuration, Console.Out, cancellation.Token).ConfigureAwait(false);
-        }
-
         try
         {
             if (AccountCommands.Matches(args))

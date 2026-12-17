@@ -184,118 +184,28 @@ script installs a try-out at `http://nix.localhost`, reachable from that machine
 
 ## Moving off Zitadel
 
-Installs made before 0.8 signed people in through Zitadel. Pick the section that matches how yours was made. Installs that sign in through an identity provider you run yourself are not affected.
+Installs made before 0.8 signed people in through a Zitadel bundled with Nix. Release 0.8.1 is the last
+one that can move their accounts, passwords, authenticator apps and passkeys onto Nix's own sign-in.
+If yours still uses Zitadel, upgrade to 0.8.1 first, then to this version:
 
-### Moving an install off the bundled Zitadel
-
-Earlier versions of the installer bundled Zitadel. This version signs people in itself and no longer
-includes, starts or upgrades Zitadel, so an install that still uses it must move before it can
-upgrade: the installer stops without changing anything until you run it with `--migrate-local-auth`.
-Run it with `--dry-run` first, then for real:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/install.sh \
-  | bash -s -- --migrate-local-auth --dry-run https://nix.example.org   # report only
-curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/install.sh \
-  | bash -s -- --migrate-local-auth https://nix.example.org
-```
-
-It supports only the Zitadel version the installer bundled (v4.16.1) and refuses any other. It
-moves accounts and profiles, verified-email state, password hashes, authenticator apps, passkeys and
-second-step security keys onto the existing people, so their items, sessions and access tokens
-survive. It stops and lists the accounts when two share an email address. Not moved: Zitadel's own
-sessions, SMS and email codes, links to outside logins, and machine users (create access tokens
-instead).
-
-Passkeys were registered for the old `auth.<host>` name, so that name stays the passkey hostname.
-The web server keeps answering on it, serving only `/.well-known/webauthn`, so keep its DNS record.
-Browsers that do not support related origins fall back to the password.
-
-The installer starts the old Zitadel database container that is already on the host (it creates and
-pulls nothing), reads from it, then stops the old Zitadel containers. It does not remove them or their
-volumes, and prints their names. When you are satisfied, delete them:
-
-```sh
-docker rm nix-zitadel-1 nix-zitadel-init-1 nix-zitadel-db-1   # the names the installer printed
-docker volume rm nix-zitadel-data nix-zitadel-machinekey
-```
-
-This version cannot run Zitadel, so to roll back copy `~/nix/nix.env.pre-local-auth` back over
-`~/nix/nix.env` and run the installer of the previous release with `--version <previous release>`.
-
-An install that signs in through an identity provider you run yourself (an issuer and client id in
-the env file, no Zitadel master key) is not affected and keeps working.
-
-### Moving a Compose install off a Zitadel you run yourself
-
-This is for an install made with `deploy/compose/release.sh` whose Zitadel runs as its own Compose
-project next to it. Run the steps on the host. Zitadel must be v4.16.1; the import refuses any
-other version.
-
-1. Release a version that has local sign-in, as usual, so Nix's schema is current. Sign-in stays
-   on Zitadel until you change the env file.
-2. Set `NIX_DEPLOY_ENV` (the env file), `NIX_IMAGE_TAG` (the release you just made),
-   `NIX_AUTH_PASSKEY_RP_ID` (the identity provider's public hostname, for example
-   `auth.example.org`), and the Zitadel database password and master key as
-   `NIX_ZITADEL_DB_PASSWORD` and `NIX_ZITADEL_MASTERKEY`, or as files named by `..._FILE`.
-   The script finds the Zitadel database container as `backup.sh` does; set
-   `NIX_ZITADEL_DB_CONTAINER`, `NIX_ZITADEL_DB_NAME` or `NIX_ZITADEL_DB_USER` if yours differ.
-3. See what would move, then move it:
+1. Follow "Moving off Zitadel" in the
+   [0.8.1 install guide](https://github.com/sianachi/nixsites/blob/v0.8.1/docs/install.md#moving-off-zitadel).
+   For the Docker install, use the installer of that release:
 
    ```sh
-   bash deploy/compose/import-zitadel.sh --dry-run
-   bash deploy/compose/import-zitadel.sh
+   curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/v0.8.1/deploy/install.sh \
+     | bash -s -- --version v0.8.1 --migrate-local-auth --dry-run https://nix.example.org   # report only
+   curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/v0.8.1/deploy/install.sh \
+     | bash -s -- --version v0.8.1 --migrate-local-auth https://nix.example.org
    ```
 
-   It stops and lists the accounts when two share an email address. Zitadel is only read.
-4. In the env file, set `NIX_AUTH_MODE=local`, `NIX_AUTH_PASSKEY_RP_ID` to the same hostname,
-   empty `NIX_OIDC_ISSUER` and `NIX_OIDC_CLIENT_ID`, `NIX_COLLAB_OIDC_ISSUERS` to
-   `<NIX_CORE_TOKEN_ISSUER>|http://nix-api:8080/public/v1/auth/jwks`, and
-   `NIX_COLLAB_OIDC_AUDIENCE` to `NIX_CORE_TOKEN_AUDIENCE`. Run the release again.
+   A cluster or `release.sh` install deploys from a checkout of the `v0.8.1` tag.
+2. Check that people can sign in, then upgrade as usual.
 
-Passkeys were registered for the identity provider's hostname, so that name stays the passkey
-hostname. Point exactly `/.well-known/webauthn` on it at Nix's web service (any Host header is
-accepted there). You can retire the rest of that hostname's routes. Browsers that do not support
-related origins fall back to the password.
-
-Not moved: Zitadel's own sessions, SMS and email codes, links to outside logins, and machine users
-(create access tokens instead). Backups keep working with no Zitadel container; `backup.sh` only
-warns unless `NIX_REQUIRE_ZITADEL=1`.
-
-To go back, restore the previous env file and release the previous version again. Zitadel's data is
-untouched, so start it again if you stopped it.
-
-### Moving a cluster install off Zitadel
-
-A cluster made by an earlier version has a `nix-zitadel` Deployment. This version does not deploy or
-manage it, and `deploy.sh` refuses to run while it still has replicas. Switch to Nix's own sign-in
-first; accounts, password hashes, authenticator apps and passkeys come across. Run `deploy/k8s/deploy.sh`
-as usual, with these extra settings:
-
-1. Dry run: add `NIX_IMPORT_ZITADEL=dry-run`. After the migrations it prints what would move, any
-   clashes and anything that blocks the import, then stops. Nothing else changes. Fix what it reports
-   and run it again until it is clean.
-2. Run it: add `NIX_AUTH_MODE=local` and `NIX_IMPORT_ZITADEL=run`. A failed import prints its log
-   and stops before anything is switched. Set `NIX_AUTH_PASSKEY_RP_ID` only if your passkeys were
-   registered for a host other than `auth.<host>`.
-3. The import job runs on the same node as Core, because it reads Core's key ring. Core must be running.
-
-Both steps read the old `nix-zitadel` secret and the `zitadel` database and stop with a message if
-either is gone. Keep the DNS record for `auth.<host>`: browsers check migrated passkeys there, and Core
-answers only `/.well-known/webauthn` on that name.
-
-After a successful run the `nix-zitadel` Deployment is scaled to zero and everything else is left in
-place. `deploy.sh` never deletes it. When you are satisfied, remove the leftovers yourself:
-
-```sh
-kubectl -n nix delete deployment/nix-zitadel service/nix-zitadel configmap/nix-zitadel-env \
-  persistentvolumeclaim/<the Zitadel claim, see kubectl -n nix get pvc> secret/nix-zitadel --ignore-not-found
-kubectl -n nix exec statefulset/postgres -c postgres -- psql -U postgres -d postgres \
-  -c 'DROP DATABASE IF EXISTS zitadel' -c 'DROP ROLE IF EXISTS zitadel'
-```
-
-The nightly backup dumps the `zitadel` database only while it exists. There is no way back to Zitadel
-with this version; to return, restore a backup and deploy the previous release.
+Until then this version's installer and `deploy/k8s/deploy.sh` stop without changing anything. Installs
+that have already moved need nothing. Keep the DNS record for `auth.<host>` and the
+`NIX_AUTH_PASSKEY_RP_ID` setting: browsers check migrated passkeys against that name. An install that
+signs in through an identity provider you run yourself is not affected.
 
 ## Images and tags
 

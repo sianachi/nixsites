@@ -1,4 +1,4 @@
-# Sourced by backup.sh and import-zitadel.sh; the caller defines die().
+# Sourced by backup.sh; the caller defines die().
 # Prints the running Zitadel Postgres container, or nothing when there is none. Zitadel runs as its
 # own Compose project (`zitadel`); NIX_ZITADEL_DB_CONTAINER names the container instead.
 find_zitadel_db() {

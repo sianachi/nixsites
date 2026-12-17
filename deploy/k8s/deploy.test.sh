@@ -16,7 +16,6 @@ export RENDERED_WEB="$test_root/web.yaml"
 export RENDERED_SITES="$test_root/sites.yaml"
 export RENDERED_INGRESS="$test_root/ingress.yaml"
 export RENDERED_ALL="$test_root/all.yaml"
-export RENDERED_IMPORT="$test_root/import.yaml"
 export RENDERED_BACKUP="$test_root/backup.yaml"
 export OFFSITE_ENV_COPY="$test_root/offsite.env"
 export EXEC_STDIN="$test_root/exec-stdin.sql"
@@ -57,15 +56,6 @@ fi
 if [[ " $* " == *" get deployment nix-zitadel "* ]]; then
   printf 'get:%s\n' "$*" >> "$KUBECTL_LOG"
   printf '%s' "${ZITADEL_REPLICAS:-}"
-  exit 0
-fi
-
-if [[ " $* " == *" get secret nix-zitadel "* && "${NO_ZITADEL_SECRET:-}" = 1 ]]; then
-  exit 1
-fi
-
-if [[ " $* " == *" get job/nix-import-zitadel "* ]]; then
-  printf '%s' "${IMPORT_JOB_RESULT:-Complete }"
   exit 0
 fi
 
@@ -114,9 +104,6 @@ if [[ " $* " == *" apply -f - "* ]]; then
   if [[ "$payload" == *"nix-template-presets-"* ]]; then
     printf '%s\n' "$payload" > "$RENDERED_PRESET_JOB"
   fi
-  if [[ "$payload" == *"name: nix-import-zitadel"* ]]; then
-    printf '%s\n' "$payload" > "$RENDERED_IMPORT"
-  fi
   if [[ "$payload" == *"name: nix-api-data-protection"* ]]; then
     printf '%s\n' "$payload" > "$RENDERED_API"
   fi
@@ -144,7 +131,6 @@ fi
 if [[ " $* " == *" exec "* ]]; then
   printf 'exec:%s\n' "$*" >> "$KUBECTL_LOG"
   cat > "$EXEC_STDIN"
-  if [[ " $* " == *"pg_database"* && "${NO_ZITADEL_DB:-}" != 1 ]]; then echo 1; fi
   exit 0
 fi
 
@@ -725,49 +711,15 @@ if NIX_MCP_ENABLED=yes run_deploy 2>/dev/null; then
   echo 'Deployment accepted an invalid NIX_MCP_ENABLED.' >&2
   exit 1
 fi
-# Moving off Zitadel: NIX_IMPORT_ZITADEL=dry-run reports and stops after the migrations, even in oidc mode.
-: > "$KUBECTL_LOG"; rm -f "$RENDERED_API" "$RENDERED_IMPORT"
-NIX_IMPORT_ZITADEL=dry-run run_deploy
-assert_before "wait:-n nix wait --for=condition=complete job/nix-migrate-documents-render-order" "delete:-n nix delete job/nix-import-zitadel --ignore-not-found"
-grep -Fq 'kubectl:-n nix logs job/nix-import-zitadel' "$KUBECTL_LOG"
-grep -Fq 'args: ["account", "import-zitadel", "--dry-run"]' "$RENDERED_IMPORT"
-for import_variable in NIX_MIGRATOR_CONNECTION_STRING NIX_ZITADEL_DATABASE_URL NIX_ZITADEL_MASTERKEY Nix__Bff__DataProtectionKeysPath Nix__Auth__Passkeys__RpId; do
-  grep -Fq "name: $import_variable" "$RENDERED_IMPORT"
-done
-grep -A1 -F 'name: Nix__Auth__Passkeys__RpId' "$RENDERED_IMPORT" | grep -Fq 'value: "auth.nix.example.test"'
-grep -Fq 'claimName: nix-api-data-protection' "$RENDERED_IMPORT"
-if [ -e "$RENDERED_API" ] || grep -Fq 'create-configmap:nix-template-presets' "$KUBECTL_LOG"; then
-  echo 'A Zitadel dry run changed the install after the import.' >&2
-  exit 1
-fi
-# A refused or failed import prints the log and stops too.
-: > "$KUBECTL_LOG"; rm -f "$RENDERED_API"
-if IMPORT_JOB_RESULT='Failed ' NIX_IMPORT_ZITADEL=dry-run run_deploy 2>/dev/null; then
-  echo 'A failed Zitadel import was treated as success.' >&2
-  exit 1
-fi
-grep -Fq 'kubectl:-n nix logs job/nix-import-zitadel' "$KUBECTL_LOG"
-test ! -e "$RENDERED_API"
-# run needs local mode and touches nothing otherwise; unknown values are refused.
-: > "$KUBECTL_LOG"
-if NIX_IMPORT_ZITADEL=run run_deploy 2>/dev/null || NIX_IMPORT_ZITADEL=yes run_deploy 2>/dev/null; then
-  echo 'NIX_IMPORT_ZITADEL was accepted outside local mode or with a bad value.' >&2
-  exit 1
-fi
-test ! -s "$KUBECTL_LOG"
 run_local() {
   PATH="$fake_bin:$PATH" REGISTRY=registry.example.test TAG=render-order DOMAIN=nix.example.test \
     NIX_AUTH_MODE=local NIX_TEMPLATE_BOOT_ENABLED="${NIX_TEMPLATE_BOOT_ENABLED:-false}" NIX_DEPLOY_TARGET=kubernetes \
     bash "$repo_root/deploy/k8s/deploy.sh" >/dev/null
 }
-# run imports before the workloads, hands Core the passkey host, scales Zitadel to zero and routes
-# only the related-origins document on auth.$DOMAIN to Core.
-: > "$KUBECTL_LOG"; rm -f "$RENDERED_API" "$RENDERED_IMPORT" "$RENDERED_INGRESS"
-NIX_IMPORT_ZITADEL=run run_local
-grep -Fq 'args: ["account", "import-zitadel"]' "$RENDERED_IMPORT"
-assert_before "delete:-n nix delete job/nix-import-zitadel --ignore-not-found" "apply-stdin:nix-api-data-protection,nix-api,nix-api"
+# Local mode hands Core the passkey host and routes only the related-origins document on auth.$DOMAIN to Core.
+: > "$KUBECTL_LOG"; rm -f "$RENDERED_API" "$RENDERED_INGRESS"
+NIX_AUTH_PASSKEY_RP_ID=auth.nix.example.test run_local
 grep -A1 -F 'name: Nix__Auth__Passkeys__RpId' "$RENDERED_API" | grep -Fq 'value: "auth.nix.example.test"'
-assert_before "rollout:-n nix rollout status deployment/nix-node --timeout=180s" "kubectl:-n nix scale deployment/nix-zitadel --replicas=0"
 grep -Fq 'path: /.well-known/webauthn' "$RENDERED_INGRESS"
 grep -Fq 'pathType: ImplementationSpecific' "$RENDERED_INGRESS"
 grep -Fq 'service: { name: nix-api, port: { number: 8080 } }' "$RENDERED_INGRESS"
@@ -786,7 +738,7 @@ if grep -Eq '^(apply|rollout|delete|wait|kubectl).*zitadel' "$KUBECTL_LOG" || gr
   echo 'An oidc install touched Zitadel.' >&2
   exit 1
 fi
-# The old Deployment still running refuses a deploy that is not migrating, before anything is applied.
+# The old Deployment still running refuses a deploy, before anything is applied.
 for refused in 'run_deploy' 'run_local'; do
   : > "$KUBECTL_LOG"
   if (export ZITADEL_REPLICAS=1; eval "$refused") 2>"$test_root/err"; then
@@ -799,22 +751,8 @@ for refused in 'run_deploy' 'run_local'; do
     exit 1
   fi
 done
-# Scaled to zero, or migrating in this run (also a dry run), is fine.
+# Scaled to zero is fine.
 ZITADEL_REPLICAS=0 run_local
-ZITADEL_REPLICAS=1 NIX_IMPORT_ZITADEL=run run_local
-ZITADEL_REPLICAS=1 NIX_IMPORT_ZITADEL=dry-run run_deploy
-# The import needs the old secret and database, and says so when they are gone.
-: > "$KUBECTL_LOG"
-if NO_ZITADEL_SECRET=1 NIX_IMPORT_ZITADEL=dry-run run_deploy 2>"$test_root/err"; then
-  echo 'The import ran without the nix-zitadel secret.' >&2
-  exit 1
-fi
-grep -Fq 'old secret nix-zitadel' "$test_root/err"
-if NO_ZITADEL_DB=1 NIX_IMPORT_ZITADEL=run run_local 2>"$test_root/err"; then
-  echo 'The import ran without the zitadel database.' >&2
-  exit 1
-fi
-grep -Fq 'needs the zitadel database' "$test_root/err"
 # The nightly dump takes the zitadel database only when it exists.
 run_deploy
 grep -B1 -F 'pg_dump -Fc -d zitadel' "$RENDERED_BACKUP" | head -n 1 | grep -Fq "datname = 'zitadel'"

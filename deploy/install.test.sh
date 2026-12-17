@@ -190,9 +190,6 @@ printf '%s\n' "\$*" >> "$dlog"
 case "\$*" in
   "info --format"*) echo 17179869184 ;;
   *"SELECT 1 FROM pg_database"*) echo 1 ;;
-  "ps -a"*"service=zitadel-db"*) echo nix-zitadel-db-1 ;;
-  "ps -a"*"service=zitadel-init"*) echo nix-zitadel-init-1 ;;
-  "ps -a"*"service=zitadel"*) echo nix-zitadel-1 ;;
 esac
 exit 0
 STUB
@@ -260,74 +257,12 @@ ENV
 cp "$sdir/nix.env" "$fixture/old.env"
 run_install https://nix.example.org
 assert_fail
-assert_has 'no longer includes Zitadel'
-assert_has '--migrate-local-auth --dry-run'
+assert_has 'which this version no longer includes'
+assert_has 'v0.8.1'
 ! grep -Ev '^(info |compose version)' "$dlog"
 cmp -s "$sdir/nix.env" "$fixture/old.env"
 
-# Migration needs the flag, only for the Docker install, and a dry run changes nothing.
-run_install --dry-run https://nix.example.org
-assert_fail
-assert_has '--dry-run only goes with --migrate-local-auth'
-
-run_install --migrate-local-auth --dry-run https://nix.example.org
-assert_ok
-assert_log_has 'nix-migrate account import-zitadel --dry-run'
-assert_log_has '-e Nix__Auth__Passkeys__RpId=auth.nix.example.org'
-assert_log_has '-e NIX_ZITADEL_DATABASE_URL -e NIX_ZITADEL_MASTERKEY'
-assert_log_lacks NIX_ZITADEL_CONNECTION_STRING
-assert_log_lacks zdb-secret
-assert_log_lacks masterkey-value
-# The existing database container is started (and put back, since it was not running); nothing Zitadel is created or pulled.
-assert_log_has 'start nix-zitadel-db-1'
-assert_log_has 'stop nix-zitadel-db-1'
-assert_log_lacks 'stop nix-zitadel-1'
-assert_log_lacks 'up -d zitadel'
-assert_log_lacks 'pull'
-assert_log_lacks 'ghcr.io/zitadel'
-! grep -Eq '^(rm|container rm|volume) ' "$dlog"
-assert_log_lacks compose.zitadel.yml
-cmp -s "$sdir/nix.env" "$fixture/old.env"
-[ ! -e "$sdir/nix.env.pre-local-auth" ]
-
-# The real run switches to local mode, keeps the old hostname for passkeys, stops the leftovers and keeps them and their data.
-run_install --migrate-local-auth https://nix.example.org
-assert_ok
-assert_log_has 'nix-migrate account import-zitadel'
-assert_log_has '-e Nix__Auth__Passkeys__RpId=auth.nix.example.org'
-assert_log_has '-e NIX_ZITADEL_DATABASE_URL -e NIX_ZITADEL_MASTERKEY'
-assert_log_lacks NIX_ZITADEL_CONNECTION_STRING
-assert_log_lacks zdb-secret
-assert_log_lacks masterkey-value
-assert_log_has 'start nix-zitadel-db-1'
-assert_log_has 'stop nix-zitadel-1 nix-zitadel-init-1 nix-zitadel-db-1'
-assert_log_lacks 'up -d zitadel'
-assert_log_lacks 'pull'
-assert_log_lacks 'ghcr.io/zitadel'
-! grep -Eq '^(rm|container rm|volume) ' "$dlog"
-assert_log_lacks compose.zitadel.yml
-cmp -s "$sdir/nix.env.pre-local-auth" "$fixture/old.env"
-[ "$(env_val NIX_AUTH_MODE)" = local ]
-[ "$(env_val NIX_AUTH_PASSKEY_RP_ID)" = auth.nix.example.org ]
-[ "$(env_val NIX_WEBAUTHN_CADDY)" = "$sdir/webauthn.caddy" ]
-grep -F -q 'https://auth.nix.example.org {' "$sdir/webauthn.caddy"
-grep -F -q '{"origins":["https://nix.example.org"]}' "$sdir/webauthn.caddy"
-! grep -F -q 'down' "$dlog"
-assert_has 'Left behind, stopped and not removed: nix-zitadel-1 nix-zitadel-init-1 nix-zitadel-db-1'
-assert_has 'docker rm nix-zitadel-1 nix-zitadel-init-1 nix-zitadel-db-1'
-assert_has 'docker volume rm nix-zitadel-data nix-zitadel-machinekey'
-assert_has 'cannot run Zitadel'
-assert_has "$sdir/nix.env.pre-local-auth"
-
-# Afterwards it is an ordinary local install; migrating again is refused.
-run_install https://nix.example.org
-assert_ok
-assert_log_lacks compose.zitadel.yml
-run_install --migrate-local-auth https://nix.example.org
-assert_fail
-assert_has 'already signs people in with Nix itself'
-
-# An outside provider the operator runs (an issuer, no master key) keeps working, and has nothing to migrate.
+# An outside provider the operator runs (an issuer, no master key) keeps working.
 sdir=$fixture/own
 mkdir -p "$sdir"
 cat > "$sdir/nix.env" <<ENV
@@ -345,9 +280,6 @@ assert_ok
 assert_has 'Sign in with your identity provider'
 assert_log_lacks 'zitadel'
 assert_log_lacks nix-identity-bootstrap
-run_install --migrate-local-auth https://nix.example.org
-assert_fail
-assert_has 'identity provider you run'
 
 # The compose files parse in both shapes, with the env files install.sh writes.
 if docker compose version >/dev/null 2>&1; then
