@@ -79,7 +79,7 @@ internal sealed partial class PetPlanDispatchService(IPetRunStore runs, IIsolate
         }
         var (run, state, plan, step) = current.Value;
         if (state.PlanRequest?.SourceReadOnly == true
-            && capabilities.Single(value => value.Name == step.Capability).RequiresApproval(step.Effect))
+            && capabilities.SingleOrDefault(value => value.Name == step.Capability)?.RequiresApproval(step.Effect) != false)
         {
             return Refused<PetPlanIssuedRequest>();
         }
