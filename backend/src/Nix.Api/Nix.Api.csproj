@@ -62,6 +62,7 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <!-- Security floor for a transitive dependency; see Directory.Packages.props. -->
     <PackageReference Include="Microsoft.OpenApi" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

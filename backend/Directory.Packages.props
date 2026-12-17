@@ -49,10 +49,13 @@
        configuration manager rather than a fixed authority. -->
   <ItemGroup Label="Authentication">
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
+    <!-- Transitive of JwtBearer and Fido2; 10.0.2 carries GHSA-jhxf-6qff-p2jg (high). Lifted to a direct
+         reference to force the patched version. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Migration runner host">
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
   </ItemGroup>
 
   <!-- Local text embeddings for pet retrieval: bge-small-en-v1.5 run in-process on the CPU. -->
@@ -92,7 +95,7 @@
   <ItemGroup Label="Integration test harness">
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />
     <PackageVersion Include="Respawn" Version="7.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <!-- Transitive of Testcontainers.PostgreSql; 2025.1.0 carries GHSA-q939-rpr3-3284
          (high). Lifted here to force the patched version. -->
     <PackageVersion Include="SSH.NET" Version="2026.0.0" />
