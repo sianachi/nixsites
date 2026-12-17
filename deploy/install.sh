@@ -16,8 +16,8 @@
 # everything lands under --dir (default ~/nix), where nix.env holds every generated secret and is
 # the only file to back up with the Docker volumes. Nix signs people in itself: the first visit
 # is opened from the setup link printed at the end, and the person who uses it becomes the administrator.
-# An install made with the bundled Zitadel must run --migrate-local-auth to upgrade: this version no
-# longer includes, starts or upgrades Zitadel.
+# An install that still uses the bundled Zitadel must move off it with release v0.8.1 first
+# (docs/install.md, "Moving off Zitadel").
 #
 # --kubernetes: installs into the current kubectl context with deploy/k8s, under namespace nix.
 # The ingress controller must listen on the origin's port. Certificates: --tls-cert/--tls-key
@@ -36,10 +36,6 @@
 #   --storage-class <name>   kubernetes: StorageClass (default: the cluster default)
 #   --pod-cidr <cidr>        kubernetes: pod network (default: the first node's podCIDR)
 #   --tls-cert/--tls-key <file>, --cluster-issuer <name>  kubernetes certificates, see above
-#   --migrate-local-auth     Docker: move an install off the bundled Zitadel onto Nix's own sign-in,
-#                            carrying accounts, passwords, authenticator apps and passkeys over; the
-#                            old Zitadel containers and volumes are stopped and kept, not removed
-#   --dry-run                with --migrate-local-auth: report what would move and change nothing
 # NIX_SOURCE_DIR=<checkout> uses that checkout's deploy/ instead of downloading the release.
 set -euo pipefail
 
@@ -50,8 +46,7 @@ dir=$HOME/nix
 target=compose
 origin=
 ingress_class= ingress_service= storage_class= pod_cidr= tls_cert= tls_key= cluster_issuer=
-migrate_auth=false dry_run=false
-usage='usage: install.sh [--version <tag|sha>] [--dir <path>] [--kubernetes ...] [--migrate-local-auth [--dry-run]] [origin]'
+usage='usage: install.sh [--version <tag|sha>] [--dir <path>] [--kubernetes ...] [origin]'
 die() { printf 'install: %s\n' "$*" >&2; exit 2; }
 say() { printf '\ninstall: %s\n' "$*"; }
 warn() { printf 'install: warning: %s\n' "$*" >&2; }
@@ -116,15 +111,11 @@ while [ $# -gt 0 ]; do
     --tls-cert) tls_cert=${2:?}; shift 2 ;;
     --tls-key) tls_key=${2:?}; shift 2 ;;
     --cluster-issuer) cluster_issuer=${2:?}; shift 2 ;;
-    --migrate-local-auth) migrate_auth=true; shift ;;
-    --dry-run) dry_run=true; shift ;;
     -h|--help) echo "$usage"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) [ -z "$origin" ] || die "$usage"; origin=$1; shift ;;
   esac
 done
-[ "$dry_run" = false ] || [ "$migrate_auth" = true ] || die '--dry-run only goes with --migrate-local-auth'
-[ "$migrate_auth" = false ] || [ "$target" = compose ] || die '--migrate-local-auth is for the Docker install'
 require_tools
 origin=${origin:-http://nix.localhost}
 
@@ -136,9 +127,8 @@ if [ "$scheme" = http ] && [[ "$host" != *.localhost && "$host" != localhost ]];
   die "a plain-http origin is only allowed for a .localhost try-out; use https:// for $host"
 fi
 [ "$host" != localhost ] || die "use http://nix.localhost: inside a container, localhost is the container itself"
-# Only an install migrated off the bundled Zitadel has an auth hostname: the passkey hostname.
+# The Ingress also answers on this name, for passkeys moved off the old bundled Zitadel.
 auth_host="auth.$host"
-issuer="$scheme://$auth_host${port:+:$port}"
 if [ "$scheme" = https ]; then
   http_port=80 https_port=${port:-443}
 else
@@ -216,7 +206,7 @@ if [ "$target" = kubernetes ]; then
   fi
   [ "$(env_get NIX_PUBLIC_ORIGIN)" = "$origin" ] || die "$env_file was written for $(env_get NIX_PUBLIC_ORIGIN); pass that origin or use another --dir"
   auth_mode=$(env_get NIX_AUTH_MODE)
-  [ -n "$auth_mode" ] || die "this install was made with the bundled Zitadel, which this version no longer includes. Move it onto Nix's own sign-in with deploy/k8s/deploy.sh first (docs/install.md, \"Moving a cluster install off Zitadel\"), then add NIX_AUTH_MODE=local to $env_file"
+  [ -n "$auth_mode" ] || die "this install was made with the bundled Zitadel, which this version no longer includes. Move it onto Nix's own sign-in with release v0.8.1 first (docs/install.md, \"Moving off Zitadel\"), then add NIX_AUTH_MODE=local to $env_file"
   oidc_issuer=$(env_get NIX_OIDC_ISSUER) oidc_client_id=$(env_get NIX_OIDC_CLIENT_ID)
   [ "$auth_mode" = local ] || { [ -n "$oidc_issuer" ] && [ -n "$oidc_client_id" ]; } || die "NIX_AUTH_MODE=oidc needs NIX_OIDC_ISSUER and NIX_OIDC_CLIENT_ID in $env_file"
   kubectl cluster-info >/dev/null 2>&1 || die 'kubectl has no working context'
@@ -286,7 +276,6 @@ env_file=$dir/nix.env
 key_file=$dir/core-access-token.pem
 new_install=false
 [ -f "$env_file" ] || new_install=true
-[ "$new_install" = false ] || [ "$migrate_auth" = false ] || die "no $env_file to migrate"
 [ -f "$key_file" ] || openssl ecparam -name prime256v1 -genkey -noout -out "$key_file"
 if [ "$new_install" = true ]; then
   say "writing $env_file"
@@ -347,92 +336,13 @@ auth_mode=$(env_get NIX_AUTH_MODE)
 if [ -z "$auth_mode" ]; then
   if [ -n "$(env_get NIX_OIDC_ISSUER)" ]; then auth_mode=oidc; else auth_mode=local; fi
 fi
-bundled=false
-{ [ "$auth_mode" = oidc ] && [ -n "$(env_get NIX_ZITADEL_MASTERKEY)" ]; } && bundled=true
-if [ "$bundled" = true ] && [ "$migrate_auth" = false ]; then
-  die "this install still uses the bundled Zitadel. This version signs people in itself and no longer includes Zitadel. Run this again with --migrate-local-auth --dry-run to see what would move, then with --migrate-local-auth."
-fi
-if [ "$migrate_auth" = true ] && [ "$bundled" = false ]; then
-  [ "$auth_mode" = oidc ] || die "this install already signs people in with Nix itself; nothing to migrate"
-  die "this install uses an identity provider you run, not the bundled Zitadel; nothing to migrate"
+if [ "$auth_mode" = oidc ] && [ -n "$(env_get NIX_ZITADEL_MASTERKEY)" ]; then
+  die "this install still uses the bundled Zitadel, which this version no longer includes. Move it onto Nix's own sign-in with release v0.8.1 first (docs/install.md, \"Moving off Zitadel\"), then run this again."
 fi
 
 export NIX_IMAGE_REGISTRY=$registry NIX_IMAGE_TAG=$version NIX_WEB_IMAGE_TAG=$version
 compose=(docker compose -p nix --env-file "$env_file" -f "$src/compose.prod.yml" -f "$src/compose.quickstart.yml")
 "${compose[@]}" config --quiet
-
-# The bundled Zitadel's containers, as the earlier release created them in this Compose project. No
-# overlay defines them any more, so they are found by label and never created, pulled or upgraded here.
-zitadel_containers() {
-  docker ps -a --filter label=com.docker.compose.project=nix --filter "label=com.docker.compose.service=$1" --format '{{.Names}}'
-}
-
-# Reads the bundled Zitadel's database and moves its accounts onto the existing principals in Core.
-# Core's data protection keys are mounted because authenticator secrets are stored encrypted with them.
-run_account_import() {
-  # Secrets go in by name only, so they never show in the process list. The RP ID is the hostname
-  # Core will use after the switch; without it the import falls back to Zitadel's own domain and
-  # passkeys registered for the other name would be refused.
-  NIX_ZITADEL_DATABASE_URL="Host=zitadel-db;Port=5432;Database=zitadel;Username=postgres;Password=$(env_get NIX_ZITADEL_DB_PASSWORD)" \
-  NIX_ZITADEL_MASTERKEY=$(env_get NIX_ZITADEL_MASTERKEY) \
-  "${compose[@]}" run --rm --no-deps \
-    -v nix-api-data-protection:/var/lib/nix/data-protection \
-    -e Nix__Bff__DataProtectionKeysPath=/var/lib/nix/data-protection \
-    -e "Nix__Auth__Passkeys__RpId=$auth_host" \
-    -e NIX_ZITADEL_DATABASE_URL -e NIX_ZITADEL_MASTERKEY \
-    nix-migrate account import-zitadel "$@"
-}
-
-if [ "$migrate_auth" = true ]; then
-  zdb=$(zitadel_containers zitadel-db)
-  [ -n "$zdb" ] || die "the bundled Zitadel database container no longer exists in the nix Compose project, so there is nothing to import from"
-  zdb_was_running=$(docker inspect --format '{{.State.Running}}' "$zdb" 2>/dev/null || true)
-  say "starting the databases and bringing the schema to $version"
-  "${compose[@]}" up -d --wait --wait-timeout 180 postgres
-  docker start "$zdb" >/dev/null
-  deadline=$((SECONDS + 120))
-  until docker exec "$zdb" pg_isready -U postgres -d postgres >/dev/null 2>&1; do
-    [ "$SECONDS" -lt "$deadline" ] || die "the Zitadel database ($zdb) did not become ready within 120s"
-    sleep 2
-  done
-  "${compose[@]}" run --rm --no-deps nix-api-init >/dev/null
-  "${compose[@]}" run --rm --no-deps nix-migrate
-  if [ "$dry_run" = true ]; then
-    say "dry run: nothing is changed"
-    run_account_import --dry-run
-    [ "$zdb_was_running" = true ] || docker stop "$zdb" >/dev/null
-    exit 0
-  fi
-  run_account_import
-  # Zitadel's data stays where it is; rolling back is restoring this copy of the env file.
-  backup_env=$env_file.pre-local-auth
-  cp -p "$env_file" "$backup_env"
-  # Passkeys were registered for the old auth hostname, so it stays the WebAuthn RP ID and the
-  # listener keeps answering /.well-known/webauthn there; nothing else is served on it.
-  webauthn_file=$dir/webauthn.caddy
-  cat > "$webauthn_file" <<CADDYEOF
-# Related origins for passkeys registered before Nix signed people in itself (written by install.sh).
-$issuer {
-	header Content-Type application/json
-	respond /.well-known/webauthn \`{"origins":["$origin"]}\` 200
-	respond 404
-}
-CADDYEOF
-  set_env NIX_AUTH_MODE local
-  set_env NIX_OIDC_ISSUER ""
-  set_env NIX_OIDC_CLIENT_ID ""
-  set_env NIX_AUTH_PASSKEY_RP_ID "$auth_host"
-  set_env NIX_WEBAUTHN_CADDY "$webauthn_file"
-  set_env NIX_COLLAB_OIDC_ISSUERS "$origin|http://nix-api:8080/public/v1/auth/jwks"
-  set_env NIX_COLLAB_OIDC_AUDIENCE nix
-  # Stopped, not removed: the containers and volumes stay until the operator deletes them.
-  leftover=$(for service in zitadel zitadel-init zitadel-db; do zitadel_containers "$service"; done | tr '\n' ' ')
-  say "stopping the bundled identity provider (its containers and volumes are kept)"
-  # shellcheck disable=SC2086
-  docker stop $leftover >/dev/null
-  auth_mode=local
-  "${compose[@]}" config --quiet
-fi
 
 # Also kept in the env file, so the Logs command printed at the end and later compose calls resolve the images.
 set_env NIX_IMAGE_REGISTRY "$registry"; set_env NIX_IMAGE_TAG "$version"; set_env NIX_WEB_IMAGE_TAG "$version"
@@ -458,11 +368,6 @@ say "starting Nix $version"
 "${compose[@]}" up -d --wait --wait-timeout 300 nix-api nix-node nix-web
 if [ "$auth_mode" = oidc ]; then
   finish oidc
-elif [ "$migrate_auth" = true ]; then
-  finish -
-  printf '\nMigrated. People sign in with the same email and password; passkeys and authenticator apps came across.\n'
-  printf "\nLeft behind, stopped and not removed: %s\nVolumes kept: nix-zitadel-data nix-zitadel-machinekey\nOnce you are satisfied, delete them:\n  docker rm %s\n  docker volume rm nix-zitadel-data nix-zitadel-machinekey\n" "$leftover" "$leftover"
-  printf "\nTo roll back this version cannot run Zitadel, so reinstall the previous release with the saved env file:\n  cp %s %s\n  run this installer with --version <previous release>\n" "$backup_env" "$env_file"
 elif [ "$new_install" = true ]; then
   finish "$(env_get NIX_AUTH_SETUP_CODE)"
 else

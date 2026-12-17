@@ -370,5 +370,4 @@ bash deploy/compose/drift.test.sh
 bash deploy/compose/prune.test.sh
 bash deploy/compose/offsite.test.sh
 bash deploy/compose/nightly.test.sh
-bash deploy/compose/import-zitadel.test.sh
 echo 'Compose configuration, smoke success/failure cleanup, and default target checks passed.'

@@ -145,8 +145,8 @@ The script writes every secret into `~/nix/nix.env` and prints the setup link fo
 which becomes the administrator. Back that file up with the Docker volumes (`nix-*`); it cannot be
 regenerated. Add other people from the People page in the settings: each gets a one-time link, valid
 for an hour, to set a password or a passkey, and the same page issues a new link when someone is
-locked out. An install made with the earlier bundled Zitadel must run
-`install.sh --migrate-local-auth` to upgrade (see [docs/install.md](docs/install.md)).
+locked out. An install that still uses the earlier bundled Zitadel must move
+off it with release 0.8.1 before it upgrades (see [docs/install.md](docs/install.md#moving-off-zitadel)).
 
 Flags, what the installer starts, upgrades, Kubernetes and image tags are in
 [docs/install.md](docs/install.md).

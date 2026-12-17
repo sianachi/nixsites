@@ -34,19 +34,9 @@
 # deploy/seed/bootstrap_identity.sql in the postgres pod against OIDC_ISSUER/OIDC_CLIENT_ID. Idempotent.
 # Local mode never needs it: Core's first-run setup creates the tenant when none exists.
 #
-# Moving a cluster that still holds the old bundled Zitadel onto Core's own sign-in (NIX_AUTH_MODE=local).
-# This version does not deploy Zitadel; a cluster whose nix-zitadel Deployment still has replicas is
-# refused until it is migrated (NIX_IMPORT_ZITADEL=run with NIX_AUTH_MODE=local):
-#   NIX_IMPORT_ZITADEL=dry-run  after the migrations, runs deploy/k8s/job-import-zitadel.yaml with
-#                               --dry-run, prints what would move, clashes and blockers, and stops
-#                               before anything else changes.
-#   NIX_IMPORT_ZITADEL=run      needs NIX_AUTH_MODE=local. Runs the import for real; a failure prints
-#                               the log and stops before the switch. NIX_AUTH_PASSKEY_RP_ID is the host
-#                               the passkeys were registered for (default auth.$DOMAIN).
-# Both read the old nix-zitadel secret and the zitadel database, and fail with a message when they are
-# gone. After a run, the nix-zitadel Deployment is scaled to zero; its objects, database and volume are
-# left for you to delete (docs/install.md). Keep the DNS record for auth.$DOMAIN: browsers check
-# migrated passkeys there.
+# This version does not deploy Zitadel. A cluster whose old nix-zitadel Deployment still has replicas
+# is refused: move it onto Core's own sign-in with release v0.8.1 first (docs/install.md). Passkeys moved
+# that way need NIX_AUTH_PASSKEY_RP_ID, the host they were registered for, and its DNS record.
 # Managed templates in local mode need TEMPLATE_BOOT_TOKEN_SECRET: a secret whose key "token" holds
 # the output of `account service-token --name <name> --scopes read,write`.
 #
@@ -95,19 +85,7 @@ case "$AUTH_MODE" in
   *) echo "NIX_AUTH_MODE must be local or oidc" >&2; exit 1 ;;
 esac
 AUTH_PASSKEY_RP_ID="${NIX_AUTH_PASSKEY_RP_ID:-}"
-NIX_IMPORT_ZITADEL="${NIX_IMPORT_ZITADEL:-}"
-case "$NIX_IMPORT_ZITADEL" in
-  "") ;;
-  dry-run) ZITADEL_IMPORT_ARGS=', "--dry-run"' ;;
-  run)
-    [ "$AUTH_MODE" = local ] || { echo "NIX_IMPORT_ZITADEL=run needs NIX_AUTH_MODE=local" >&2; exit 1; }
-    ZITADEL_IMPORT_ARGS=""
-    AUTH_PASSKEY_RP_ID="${AUTH_PASSKEY_RP_ID:-auth.$DOMAIN}" ;;
-  *) echo "NIX_IMPORT_ZITADEL must be dry-run or run" >&2; exit 1 ;;
-esac
-# Core's passkey host is also what the import records, so a dry run reports the same value a run uses.
-IMPORT_RP_ID="${AUTH_PASSKEY_RP_ID:-auth.$DOMAIN}"
-export AUTH_MODE AUTH_PASSKEY_RP_ID COLLAB_OIDC_ISSUERS COLLAB_OIDC_AUDIENCE ZITADEL_IMPORT_ARGS IMPORT_RP_ID
+export AUTH_MODE AUTH_PASSKEY_RP_ID COLLAB_OIDC_ISSUERS COLLAB_OIDC_AUDIENCE
 NIX_TEMPLATE_BOOT_ENABLED="${NIX_TEMPLATE_BOOT_ENABLED:-true}"
 case "$NIX_TEMPLATE_BOOT_ENABLED" in
   true) require_template_boot_config || exit 1 ;;
@@ -187,16 +165,14 @@ export NIX_RELEASE_VERSION
 SITES_FOREIGN_LABEL_SUFFIX="${SITES_FOREIGN_LABEL_SUFFIX--home}"
 export REGISTRY TAG OIDC_ISSUER OIDC_CLIENT_ID DOMAIN SITES_REQUIRE_OPERATOR_APPROVAL SITES_FOREIGN_LABEL_SUFFIX BACKUP_OFFSITE PUBLIC_LINKS_ENABLED
 
-render() { envsubst '${REGISTRY} ${TAG} ${OIDC_ISSUER} ${OIDC_CLIENT_ID} ${DOMAIN} ${SITES_FOREIGN_LABEL_SUFFIX} ${POD_CIDR} ${SITES_REQUIRE_OPERATOR_APPROVAL} ${PUBLIC_LINKS_ENABLED} ${BACKUP_OFFSITE} ${OBJECT_STORE_SECRET_VERSION} ${SITES_SECRET_VERSION} ${TEMPLATE_BOOT_WORKSPACE_ID} ${TEMPLATE_BOOT_OIDC_AUDIENCE} ${TEMPLATE_BOOT_OIDC_SCOPE} ${TEMPLATE_BOOT_PVC} ${TEMPLATE_BOOT_CREDENTIAL_SECRET} ${TEMPLATE_BOOT_CREDENTIAL_KEY} ${TEMPLATE_BOOT_SERVICE_KEY_FILE} ${TEMPLATE_BOOT_ACCESS_TOKEN_FILE} ${INGRESS_CLASS} ${INGRESS_MIDDLEWARES} ${STORAGE_CLASS} ${STORAGE_CLASS_RETAIN} ${INGRESS_SSL_REDIRECT} ${PUBLIC_ORIGIN} ${MCP_PUBLIC_URL} ${TLS_HOSTS} ${CLIENT_IP_HEADER} ${NIX_WEB_LANDING} ${NIX_WEB_DEMO} ${NIX_RELEASE_VERSION} ${AUTH_MODE} ${AUTH_PASSKEY_RP_ID} ${IMPORT_RP_ID} ${ZITADEL_IMPORT_ARGS} ${COLLAB_OIDC_ISSUERS} ${COLLAB_OIDC_AUDIENCE} ${NIX_PET_RUNS_ENABLED} ${NIX_PET_RUNS_PILOT_WORKSPACE}' < "$1"; }
+render() { envsubst '${REGISTRY} ${TAG} ${OIDC_ISSUER} ${OIDC_CLIENT_ID} ${DOMAIN} ${SITES_FOREIGN_LABEL_SUFFIX} ${POD_CIDR} ${SITES_REQUIRE_OPERATOR_APPROVAL} ${PUBLIC_LINKS_ENABLED} ${BACKUP_OFFSITE} ${OBJECT_STORE_SECRET_VERSION} ${SITES_SECRET_VERSION} ${TEMPLATE_BOOT_WORKSPACE_ID} ${TEMPLATE_BOOT_OIDC_AUDIENCE} ${TEMPLATE_BOOT_OIDC_SCOPE} ${TEMPLATE_BOOT_PVC} ${TEMPLATE_BOOT_CREDENTIAL_SECRET} ${TEMPLATE_BOOT_CREDENTIAL_KEY} ${TEMPLATE_BOOT_SERVICE_KEY_FILE} ${TEMPLATE_BOOT_ACCESS_TOKEN_FILE} ${INGRESS_CLASS} ${INGRESS_MIDDLEWARES} ${STORAGE_CLASS} ${STORAGE_CLASS_RETAIN} ${INGRESS_SSL_REDIRECT} ${PUBLIC_ORIGIN} ${MCP_PUBLIC_URL} ${TLS_HOSTS} ${CLIENT_IP_HEADER} ${NIX_WEB_LANDING} ${NIX_WEB_DEMO} ${NIX_RELEASE_VERSION} ${AUTH_MODE} ${AUTH_PASSKEY_RP_ID} ${COLLAB_OIDC_ISSUERS} ${COLLAB_OIDC_AUDIENCE} ${NIX_PET_RUNS_ENABLED} ${NIX_PET_RUNS_PILOT_WORKSPACE}' < "$1"; }
 
 # The old bundled Zitadel is not managed here. Leaving it running beside a deploy that does not use it
-# would keep the old sign-in reachable, so migrate first (a dry run only reads and is allowed).
-if [ "$NIX_IMPORT_ZITADEL" != dry-run ] && { [ "$NIX_IMPORT_ZITADEL" != run ] || [ "$AUTH_MODE" != local ]; }; then
-  zitadel_replicas="$(kubectl -n nix get deployment nix-zitadel -o jsonpath='{.spec.replicas}' --ignore-not-found 2>/dev/null || true)"
-  if [ -n "$zitadel_replicas" ] && [ "$zitadel_replicas" != 0 ]; then
-    echo "The old nix-zitadel Deployment is still running. This version no longer deploys or manages Zitadel: migrate first with NIX_AUTH_MODE=local and NIX_IMPORT_ZITADEL=run (dry-run reports without changing anything; see docs/install.md)." >&2
-    exit 1
-  fi
+# would keep the old sign-in reachable.
+zitadel_replicas="$(kubectl -n nix get deployment nix-zitadel -o jsonpath='{.spec.replicas}' --ignore-not-found 2>/dev/null || true)"
+if [ -n "$zitadel_replicas" ] && [ "$zitadel_replicas" != 0 ]; then
+  echo "The old nix-zitadel Deployment is still running and this version no longer deploys or manages Zitadel: migrate first with release v0.8.1 (docs/install.md, \"Moving off Zitadel\")." >&2
+  exit 1
 fi
 
 if ! kubectl -n nix get secret nix-db >/dev/null 2>&1; then
@@ -218,10 +194,6 @@ for required_secret in $required_secrets; do
     exit 1
   fi
 done
-if [ -n "$NIX_IMPORT_ZITADEL" ] && ! kubectl -n nix get secret nix-zitadel >/dev/null 2>&1; then
-  echo "NIX_IMPORT_ZITADEL needs the old secret nix-zitadel (masterkey and db-password), which this cluster does not have. There is no bundled Zitadel to import from." >&2
-  exit 1
-fi
 for object_store_key in endpoint public-origin region bucket access-key secret-key; do
   object_store_value="$(kubectl -n nix get secret nix-object-store -o "jsonpath={.data['$object_store_key']}")"
   if [ -z "$object_store_value" ]; then
@@ -317,33 +289,6 @@ render deploy/k8s/job-migrate.yaml | kubectl apply -f -
 kubectl -n nix wait --for=condition=complete "job/nix-migrate-$TAG" --timeout=300s
 kubectl -n nix wait --for=condition=complete "job/nix-migrate-documents-$TAG" --timeout=300s
 
-if [ -n "$NIX_IMPORT_ZITADEL" ]; then
-  echo "== Zitadel import ($NIX_IMPORT_ZITADEL) =="
-  if [ "$(kubectl -n nix exec statefulset/postgres -c postgres -- psql -X -tA -U postgres -d postgres -c "SELECT 1 FROM pg_database WHERE datname = 'zitadel'" </dev/null 2>/dev/null || true)" != 1 ]; then
-    echo "NIX_IMPORT_ZITADEL needs the zitadel database, which this cluster does not have. There is no bundled Zitadel to import from." >&2
-    exit 1
-  fi
-  kubectl -n nix delete job/nix-import-zitadel --ignore-not-found
-  render deploy/k8s/job-import-zitadel.yaml | kubectl apply -f -
-  import_state=
-  for _ in $(seq 100); do
-    import_state="$(kubectl -n nix get job/nix-import-zitadel -o 'jsonpath={range .status.conditions[*]}{.type} {end}')"
-    case "$import_state" in *Complete* | *Failed*) break ;; esac
-    sleep 3
-  done
-  kubectl -n nix logs job/nix-import-zitadel || true
-  case "$import_state" in
-    *Complete*) ;;
-    *) kubectl -n nix describe job/nix-import-zitadel >&2 || true
-       echo "The Zitadel import did not finish; nothing else was changed." >&2
-       exit 1 ;;
-  esac
-  if [ "$NIX_IMPORT_ZITADEL" = dry-run ]; then
-    echo "Dry run only: nothing was written. Deploy with NIX_IMPORT_ZITADEL=run and NIX_AUTH_MODE=local to import."
-    exit 0
-  fi
-fi
-
 if [ "$NIX_BOOTSTRAP_IDENTITY" = true ] && [ "$AUTH_MODE" = oidc ]; then
   echo "== Identity bootstrap =="
   kubectl -n nix exec -i statefulset/postgres -c postgres -- \
@@ -397,11 +342,6 @@ echo "== Ingress =="
 if [ "$NIX_INGRESS_CLOUDFLARE_ONLY" = true ]; then kubectl apply -f deploy/k8s/cloudflare-only.yaml; fi
 render deploy/k8s/ingress.yaml | kubectl apply -f -
 kubectl -n nix rollout status deployment/nix-node --timeout=180s
-# After a migration, do not leave the old sign-in reachable. Its objects and data stay; deleting them
-# is up to the operator (docs/install.md).
-if [ "$AUTH_MODE" = local ] && kubectl -n nix get deployment/nix-zitadel >/dev/null 2>&1; then
-  kubectl -n nix scale deployment/nix-zitadel --replicas=0
-fi
 render deploy/k8s/backup.yaml | kubectl apply -f -
 
 if [ "$NIX_TEMPLATE_BOOT_ENABLED" = true ]; then
