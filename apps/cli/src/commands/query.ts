@@ -3,9 +3,7 @@
  *
  * A view is a way of looking at children - a board's cards, a smart list's matches, what a calendar
  * or timeline places in a window - and this runs the saved query behind one and returns the rows.
- * It is how an agent or a script reads "what is on this board" or "what is due" without a browser,
- * and it is the read a stress run leans on to walk a container of thousands at the scale a person
- * never would.
+ * It is how an agent or a script reads "what is on this board" or "what is due" without a browser.
  *
  * `today` is required and is the caller's own day: a relative rule ("within the next 7 days") means
  * nothing without the day it counts from, and letting the server guess would move the answer for

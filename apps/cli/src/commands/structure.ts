@@ -2,7 +2,7 @@
  * `nixctl schema get|set` and `nixctl props set`: the two things an item declares over its subtree.
  *
  * The *schema* is what an item says its children carry (a board's columns, a calendar's date field);
- * the *properties* are the values on the item itself that those views read. A stress run that wants
+ * the *properties* are the values on the item itself that those views read. A script that wants
  * a board with cards, a calendar with dated entries or a rollup with numbers to sum needs to write
  * both from a script, which is what these three commands are for.
  *

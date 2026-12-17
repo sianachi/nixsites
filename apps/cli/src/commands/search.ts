@@ -3,7 +3,7 @@
  *
  * The result carries `truncated` as its own field, printed as such: a capped result set is an honest
  * partial answer, and a script must be able to see "there are more" rather than treat a limited list
- * as the whole. This is the read a `search-storm` stress scenario drives.
+ * as the whole.
  */
 
 import { search } from '@nix/api-client';
