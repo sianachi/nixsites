@@ -193,6 +193,7 @@ public sealed class LocalTransferTests : IAsyncLifetime
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var body = new PausedUpload(release.Task);
         var pending = StartUpload(upload.Url, body, Checksum);
+        HttpContext completed;
         try
         {
             await body.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
@@ -203,8 +204,8 @@ public sealed class LocalTransferTests : IAsyncLifetime
         finally
         {
             release.SetResult();
+            completed = await pending;
         }
-        var completed = await pending;
         Assert.Equal(StatusCodes.Status403Forbidden, completed.Response.StatusCode);
         Assert.False(File.Exists(Path.Join(Published, "objects", manifest)));
         Assert.Empty(Directory.EnumerateFiles(Path.Join(Published, ".staging")));
