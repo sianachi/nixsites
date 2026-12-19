@@ -134,7 +134,7 @@ internal static class PublicLinkEndpoints
         [FromServices] IConfiguration configuration,
         [FromServices] IPublicLinkStore store,
         [FromServices] PublicLinkTokenService tokens,
-        [FromServices] S3CapabilitySigner signer,
+        [FromServices] ObjectCapabilitySigner signer,
         [FromServices] INixSessionContextAccessor sessions,
         [FromServices] AccessTokenSessionContext tokenScope,
         [FromServices] TimeProvider clock,
@@ -309,7 +309,7 @@ internal static class PublicLinkEndpoints
         HttpContext context,
         [FromServices] IPublicLinkResolver resolver,
         [FromServices] IPublicLinkStore store,
-        [FromServices] S3CapabilitySigner signer,
+        [FromServices] ObjectCapabilitySigner signer,
         [FromServices] IPublicNoteReader? notes)
     {
         context.Response.Headers.CacheControl = "no-store";
@@ -350,7 +350,7 @@ internal static class PublicLinkEndpoints
             "file",
             Url: capability.Url,
             Name: version.FileName,
-            MediaType: S3CapabilitySigner.ServesInlineOnPublicLink(version.MediaType)
+            MediaType: ObjectCapabilitySigner.ServesInlineOnPublicLink(version.MediaType)
                 ? version.MediaType
                 : "application/octet-stream",
             ExpiresAt: capability.ExpiresAt));

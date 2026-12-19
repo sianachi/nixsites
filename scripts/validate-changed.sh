@@ -38,7 +38,8 @@ fi
 while IFS= read -r command; do
   [ -n "$command" ] || continue
   printf '\n[validate-changed] %s\n' "$command"
-  bash -c "$command"
+  # A check that reads stdin must not consume the remaining commands.
+  bash -c "$command" </dev/null
 done < "$commands_file"
 
 echo

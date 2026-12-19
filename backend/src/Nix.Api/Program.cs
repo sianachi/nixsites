@@ -49,6 +49,7 @@ using Nix.Features.Tokens;
 using Nix.Features.Views;
 using Nix.Features.WorkspaceLocks;
 using Nix.Features.Workspaces;
+using Nix.Hosting;
 using Nix.Http;
 using Nix.Persistence;
 using Nix.Persistence.ObjectStorage;
@@ -59,6 +60,7 @@ using Nix.Workers;
 const string nixConnectionStringName = "Nix";
 
 var builder = WebApplication.CreateBuilder(args);
+var web = WebListener.Configure(builder);
 
 // JSON is source-generated, end to end. The reflection-based resolver is removed
 // rather than chained behind ours: a response type missing from
@@ -94,7 +96,6 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.TypeInfoResolverChain.Add(PetPlanSharingJson.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(PetPlanDispatchJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(PetPeerJsonContext.Default);
-    options.SerializerOptions.TypeInfoResolverChain.Add(PetBrowserJson.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.PetWeb.PetWebJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(ConnectorJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Add(ConversationJsonContext.Default);
@@ -237,9 +238,8 @@ builder.Services.Configure<ExceptionHandlerOptions>(static options =>
             ? badRequest.StatusCode
             : StatusCodes.Status500InternalServerError);
 
-// Who the client is, before anything partitions on it. Core is deployed behind a reverse proxy, so
-// without this every request carries the proxy's address and both limiters below become one global
-// bucket. The allowlist is the whole point and is never widened to "any peer" - see TrustedProxies.
+// Ingress deployments need a trusted client address for per-client limits. The standalone
+// listener uses the socket peer and skips forwarded headers entirely.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
     TrustedProxies.Configure(options, builder.Configuration));
 
@@ -326,23 +326,6 @@ builder.Services.AddRateLimiter(options =>
                 Window = writesWindow,
                 QueueLimit = 0,
             }));
-
-    // A picture of a view drives a browser for seconds. The limiter runs before sign-in, so the person is not known here; the
-    // key is the pet turn token itself (one bucket per turn, not forgeable into another person's), else the address. Core also
-    // allows one capture at a time per person (PetLookEndpoints).
-    options.AddPolicy<string>(PetLookEndpoints.RateLimitPolicy, httpContext =>
-    {
-        var bearer = httpContext.Request.Headers.Authorization.ToString();
-        var key = bearer.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            ? "turn:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(bearer)))
-            : "address:" + ClientKey.For(httpContext);
-        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 6,
-            Window = writesWindow,
-            QueueLimit = 0,
-        });
-    });
 
     // The hosted MCP service forwards every pet call, including each idle runner poll.
     options.AddPolicy<string>(PetPeerEndpoints.RateLimitPolicy, httpContext =>
@@ -631,11 +614,16 @@ else
 // authentication throttle all read Connection.RemoteIpAddress, and this is what makes that the
 // client's address rather than the proxy's. Registered before any of them so no refusal is ever
 // decided on the wrong identity.
-app.UseForwardedHeaders();
+if (web is null || web.BehindProxy)
+{
+    app.UseForwardedHeaders();
+}
 
 // Unhandled exceptions and bare status codes both become problem details, so a
 // client only ever has to parse one error shape.
 app.UseExceptionHandler();
+web?.UsePublicListener(app);
+app.UseLocalObjectTransfers();
 app.UseStatusCodePages();
 
 // Routing runs first (WebApplication places it at the front of the pipeline), so both of these see
@@ -765,8 +753,6 @@ app.MapPetEndpoints();
 app.MapPetRunEndpoints();
 app.MapPetPeers();
 app.MapPetConnections();
-app.MapPetBrowserConnections();
-Nix.Features.PetRuns.PetLookEndpoints.MapPetLookEndpoints(app);
 Nix.Features.PetWeb.PetWebEndpoints.MapPetWebEndpoints(app);
 app.MapConversationEndpoints();
 app.MapNotificationEndpoints();

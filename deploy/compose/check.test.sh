@@ -4,24 +4,76 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
-bash -n deploy/compose/*.sh deploy/docker/build-and-push.sh deploy/k8s/deploy.sh deploy/install.sh deploy/install.test.sh
+for script in deploy/compose/*.sh deploy/docker/*.sh deploy/k8s/*.sh deploy/bare/*.sh deploy/install*.sh \
+  scripts/ci/plan-images*.sh scripts/release-artifacts.sh scripts/dev-storage*.sh; do
+  bash -n "$script"
+done
 bash deploy/install.test.sh
 node --check deploy/compose/smoke.mjs
 bash deploy/compose/release.test.sh
 # Validate real Compose interpolation, without printing credentials.
 docker compose --env-file deploy/compose.prod.env.example -f deploy/compose.prod.yml --profile maintenance config --format json > "$fixture/compose.json"
-docker compose --env-file deploy/compose.prod.env.example -f deploy/compose.prod.yml --profile pet-browser config --format json > "$fixture/compose-pet-browser.json"
-python3 - "$fixture/compose.json" "$fixture/compose-pet-browser.json" <<'PY'
+docker compose --env-file deploy/compose.prod.env.example -f deploy/compose.prod.yml config --format json > "$fixture/default.json"
+docker compose --env-file deploy/compose.prod.env.example -f deploy/compose.prod.yml --profile '*' config --format json > "$fixture/all.json"
+# Use the actual configuration for each storage provider in the rollout tests below.
+cp deploy/compose.prod.env.example "$fixture/bundled.env"
+{ grep -vE '^(NIX_OBJECT_STORE_|NIX_STORAGE_PROVIDER=|NIX_BUNDLED_VERSITY=|NIX_VERSITY_UPSTREAM=|COMPOSE_PROFILES=)' deploy/compose.prod.env.example
+  printf '%s\n' NIX_STORAGE_PROVIDER=local NIX_STORAGE_ID=0123456789abcdef0123456789abcdef
+} > "$fixture/deploy.env"
+docker compose --env-file "$fixture/deploy.env" -f deploy/compose.prod.yml --profile maintenance config --format json > "$fixture/filesystem.json"
+docker compose --env-file "$fixture/deploy.env" -f deploy/compose.prod.yml config --services | LC_ALL=C sort > "$fixture/filesystem.services"
+diff -u <(printf '%s\n' nix-api nix-node postgres) "$fixture/filesystem.services"
+python3 - "$fixture/default.json" "$fixture/all.json" <<'PY'
 import json,sys
 basic=json.load(open(sys.argv[1]))['services']
-assert 'nix-pet-browser' not in basic
-assert basic['nix-api']['environment']['Nix__PetRuns__Enabled'] == 'false'
-pilot=json.load(open(sys.argv[2])); browser=pilot['services']['nix-pet-browser']
-assert browser['read_only'] and not browser.get('ports')
-assert set(browser['networks']) == {'pet-browser-control', 'pet-browser-egress'}
-assert pilot['networks']['pet-browser-control']['internal']
-assert '/readyz' in browser['healthcheck']['test'][-1]
-assert any(option.startswith('seccomp') for option in browser['security_opt'])
+assert set(basic)=={'nix-api','nix-node','postgres','nix-versitygw'}
+api=basic['nix-api']
+assert api['environment']['Nix__PetRuns__Enabled']=='false'
+assert api['environment']['NIX_STORAGE_PROVIDER']=='s3'
+assert api['environment']['Nix__Web__Enabled']=='true'
+assert not any(v.get('target')==8080 for v in api.get('ports',[]))
+assert api['environment']['Nix__ObjectStorage__Endpoint']==api['environment']['Nix__Bff__PublicOrigin']
+assert api['environment']['Nix__ObjectStorage__PublicOrigin']==api['environment']['Nix__Bff__PublicOrigin']
+assert api['environment']['Nix__Web__VersityUpstream']=='http://nix-versitygw:7070'
+assert api['environment']['Nix__Workers__SpoolDirectory']=='/var/lib/nix/spool'
+assert {'nix-storage','nix-publication','nix-tls','nix-worker-spool'} <= {v.get('source') for v in api['volumes']}
+full=json.load(open(sys.argv[2]))
+s=full['services']
+assert {'nix-pet-browser','nix-web'}.isdisjoint(s)
+assert {v['image'].split('/')[-1].split(':')[0] for v in s.values() if v['image'].startswith('ghcr.io/sianachi/nix/')}=={'api','collab','release-tools'}
+assert 'http://nix-api:8080/healthz' in s['nix-node']['healthcheck']['test'][-1]
+assert s['nix-migrate']['image']==api['image']
+assert s['nix-migrate']['entrypoint']==['dotnet','/app/migrator/Nix.Migrator.dll']
+assert s['nix-versitygw']['image'].startswith('versity/versitygw:v1.7.0@sha256:')
+assert not s['nix-versitygw'].get('ports')
+assert '--iam-dir' in s['nix-versitygw']['command']
+assert any(v['source']=='nix-versity-iam' and v['target']=='/iam' for v in s['nix-versitygw']['volumes'])
+assert 'put-bucket-policy' in s['nix-storage-init']['command'][0]
+assert full['volumes']['nix-versity-data']['name']=='nix-versity-data'
+sites=s['nix-sites-serve']
+assert sites['image']==s['nix-node']['image']
+assert sites['command'][-1]=='src/serve/index.ts' and sites['working_dir']=='/repo/apps/sites'
+assert sites['read_only'] and set(sites['networks'])=={'publication'}
+assert not any('INTERNAL' in key or 'DATABASE' in key for key in sites['environment'])
+assert 'NIX_SITES_DEFAULT_LABEL_SUFFIX' in sites['environment']
+assert len(sites['volumes'])==1
+v=sites['volumes'][0]
+assert v['source']=='nix-publication' and v['read_only'] and v['volume']['subpath']=='objects'
+PY
+# A private shared-origin certificate must reach both S3 clients without
+# mounting the ingress key or the rest of its state into the Node process.
+NIX_PUBLIC_HOST=nix.localhost NIX_TLS_PATH=/var/lib/nix/tls/origin.pfx docker compose \
+  --env-file deploy/compose.prod.env.example -f deploy/compose.prod.yml -f deploy/compose.quickstart.yml \
+  -f deploy/compose.https.yml config --format json > "$fixture/standalone.json"
+python3 - "$fixture/standalone.json" <<'PY'
+import json,sys
+s=json.load(open(sys.argv[1]))['services']
+assert {p['target'] for p in s['nix-api']['ports']}=={80,443}
+assert '/var/lib/nix/tls/public' in s['nix-api']['environment']['SSL_CERT_DIR'].split(':')
+node=s['nix-node']
+assert node['environment']['NODE_EXTRA_CA_CERTS']=='/run/nix-trust/origin.crt'
+trust,=[v for v in node['volumes'] if v['source']=='nix-tls']
+assert trust['read_only'] and trust['target']=='/run/nix-trust' and trust['volume']['subpath']=='public'
 PY
 # The opt-in identity bootstrap reads its values from the env file (placeholders only).
 { cat deploy/compose.prod.env.example; printf '%s\n' 'NIX_BOOTSTRAP_TENANT_NAME=Example Tenant' NIX_BOOTSTRAP_OIDC_PROJECT_ID=project-id; } > "$fixture/bootstrap.env"
@@ -58,16 +110,12 @@ PY
 python3 - "$fixture/compose.json" <<'PY'
 import json,sys
 c=json.load(open(sys.argv[1])); s=c['services']
-assert s['nix-versitygw']['image'].startswith('versity/versitygw:v1.7.0@sha256:')
 assert 'nix-indexer' not in s and 'nix-opensearch' not in s
 assert 'nix-opensearch-data' not in c['volumes']
 assert not any('OpenSearch' in key for key in s['nix-api']['environment'])
 assert s['nix-api']['image']=='ghcr.io/sianachi/nix/api:replace-with-commit-sha'
 assert s['nix-node']['image']=='ghcr.io/sianachi/nix/collab:replace-with-commit-sha'
 assert {'nix-collab', 'nix-companion', 'nix-sites-worker'}.isdisjoint(s)
-assert c['volumes']['nix-versity-data']['name']=='nix-versity-data'
-assert c['volumes']['nix-caddy-data']['name']=='nix-caddy-data'
-assert s['nix-web']['environment']['NIX_OBJECT_STORE_BUCKET']=='nix-worker-jobs'
 assert 'NIX_COLLAB_MIGRATOR_CONNECTION_STRING' not in s['nix-node']['environment']
 assert s['nix-collab-migrate']['environment']['NIX_COLLAB_MIGRATOR_CONNECTION_STRING']
 assert s['nix-api']['environment']['Nix__Pets__WorkerUrl'] == 'http://nix-node:8302'
@@ -86,34 +134,17 @@ assert s['nix-node']['environment']['NIX_NODE_ROLES'] == 'collab,companion'
 assert 'rabbitmq' not in s
 assert {'nix-import-worker', 'nix-export-worker', 'nix-plugin-worker'}.isdisjoint(s)
 assert not any('codex' in name for name in s)
-assert not s['nix-versitygw'].get('ports')
 retired_observability = {'grafana', 'alloy', 'loki', 'docker-socket-proxy'}
 assert retired_observability.isdisjoint(s)
 assert {'docker-logs', 'observability', 'grafana-access'}.isdisjoint(c['networks'])
 assert {'nix-loki-data', 'nix-alloy-data', 'nix-grafana-data'}.isdisjoint(c['volumes'])
 assert s['nix-api']['environment']['Logging__Console__FormatterName'] == 'json'
 assert s['nix-node']['healthcheck']['test'][:2] == ['CMD', 'node']
-assert s['nix-web']['healthcheck']['test'][0] == 'CMD'
 assert not any(service.get('logging', {}).get('driver') == 'none' for service in s.values())
-from pathlib import Path
-edge=Path('deploy/Caddyfile.prod').read_text()
-exchange=edge.split('handle /public/v1/auth/token {',1)[1].split('\n\thandle ',1)[0]
-assert 'reverse_proxy nix-api:8080' in exchange
-assert 'handle /.well-known/webauthn {\n\t\treverse_proxy nix-api:8080' in edge
-assert '@oauth_discovery path /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server' in edge
-assert 'header_up X-Forwarded-For {$NIX_CLIENT_IP}' in exchange
-assert s['nix-web']['environment']['NIX_CLIENT_IP'] == '{http.request.header.CF-Connecting-IP}'
 # Sites on a shared domain: the label suffix reaches Core, serve and the edge; no wildcard is two levels deep.
 assert s['nix-api']['environment']['Nix__Sites__DefaultHostLabelSuffix'] == ''
 assert s['nix-api']['environment']['Nix__Sites__Cloudflare__DefaultHostnameZoneId'] == ''
 assert s['nix-api']['environment']['Nix__Sites__Cloudflare__TunnelService'] == 'http://nix-sites-serve:8400'
-assert 'NIX_SITES_CLOUDFLARE_API_TOKEN' not in s['nix-web']['environment']
-assert 'NIX_SITES_DEFAULT_LABEL_SUFFIX' in s['nix-web']['environment']
-serve=Path('deploy/compose.prod.yml').read_text().split('\n  nix-sites-serve:\n',1)[1].split('\n  nix-web:\n',1)[0]
-assert 'NIX_SITES_DEFAULT_LABEL_SUFFIX: ${NIX_SITES_DEFAULT_LABEL_SUFFIX:-}' in serve
-sites_block=edge.split('http://*.{$NIX_SITES_DOMAIN}:8090 {',1)[1]
-assert '@site header_regexp Host (?i)^[a-z0-9-]+{$NIX_SITES_DEFAULT_LABEL_SUFFIX}\\.' in sites_block
-assert 'respond 421' in sites_block and '*.*.' not in edge
 PY
 mkdir "$fixture/bin"
 cat > "$fixture/bin/pdftotext" <<'PY'
@@ -129,6 +160,10 @@ command=args[0]
 if command=='auth' and os.environ.get('FAIL_AUTH'):
  sys.stderr.write(os.environ['FAIL_AUTH']+'\n'); sys.exit(4)
 elif command=='auth': print(json.dumps(dict(apiUrl=os.environ.get('TEST_API_URL','https://production.example'))))
+elif command=='health':
+ assert '--check-web' in args and '--check-session' in args
+ if os.environ.get('FAIL_WEB'): sys.exit(1)
+ print('{}')
 elif command=='import':
  print(json.dumps(dict(rootItemId='smoke-root',createdCount=2,atomic=True,omissions=[],loss=[])))
 elif command=='item' and '--parent' in args:
@@ -150,16 +185,12 @@ elif command=='export':
 else: print('{}')
 PY
 chmod +x "$fixture/bin/"*
-# The app index answers with the framing headers the edge sends (TEST_FRAME overrides X-Frame-Options).
-cat > "$fixture/fetch.mjs" <<'JS'
-globalThis.fetch = async () => new Response('', { headers: { 'content-security-policy': "default-src 'self'; frame-ancestors 'none'", 'x-frame-options': process.env.TEST_FRAME ?? 'DENY' } });
-JS
-export PATH="$fixture/bin:$PATH" NIXCTL_BIN="$fixture/bin/nixctl" NIXCTL_PROFILE=test NIX_SMOKE_WORKSPACE=test NIX_SMOKE_ORIGIN=https://production.example TEST_LOG="$fixture/calls" NODE_OPTIONS="--import $fixture/fetch.mjs"
+export PATH="$fixture/bin:$PATH" NIXCTL_BIN="$fixture/bin/nixctl" NIXCTL_PROFILE=test NIX_SMOKE_WORKSPACE=test NIX_SMOKE_ORIGIN=https://production.example TEST_LOG="$fixture/calls"
 node deploy/compose/smoke.mjs > "$fixture/result"
-if TEST_FRAME=SAMEORIGIN node deploy/compose/smoke.mjs > "$fixture/framing" 2>&1; then
-  echo 'smoke accepted an app that may be framed' >&2; exit 1
+if FAIL_WEB=1 node deploy/compose/smoke.mjs > "$fixture/framing" 2>&1; then
+  echo 'smoke accepted an invalid public host' >&2; exit 1
 fi
-rg -q "X-Frame-Options DENY" "$fixture/framing"
+rg -q "nixctl health failed" "$fixture/framing"
 rg -q 'item rm smoke-root --workspace test' "$TEST_LOG"
 rg -q 'Public import and export smoke checks passed' "$fixture/result"
 : > "$TEST_LOG"
@@ -206,9 +237,13 @@ import sys,os,json
 args=sys.argv[1:]
 with open(os.environ['DOCKER_TEST_LOG'],'a') as f: f.write(' '.join(args)+'\n')
 if args[0]=='ps':
- for service in ['nix-speech-worker', 'nix-indexer', 'nix-opensearch', 'grafana', 'alloy', 'loki', 'docker-socket-proxy', 'rabbitmq', 'nix-import-worker', 'nix-export-worker', 'nix-plugin-worker', 'nix-calendar-worker', 'nix-notify-worker', 'nix-collab', 'nix-companion', 'nix-sites-worker']:
+ for service in ['nix-web', 'nix-pet-browser', 'nix-legacy-ingress', 'nix-speech-worker', 'nix-indexer', 'nix-opensearch', 'grafana', 'alloy', 'loki', 'docker-socket-proxy', 'rabbitmq', 'nix-import-worker', 'nix-export-worker', 'nix-plugin-worker', 'nix-calendar-worker', 'nix-notify-worker', 'nix-collab', 'nix-companion', 'nix-sites-worker']:
   if 'label=com.docker.compose.service='+service in args and os.environ.get('RETIRED_CONTAINERS'):
    print('retired-'+service)
+elif 'ps' in args and '--services' in args:
+ print('nix-api\nnix-node\npostgres')
+ if os.environ.get('NIX_BUNDLED_VERSITY')=='true':
+  if not os.environ.get('MISSING_GATEWAY'): print('nix-versitygw')
 elif 'config' in args and '--format' in args:
  c=json.load(open(os.environ['COMPOSE_TEST_CONFIG']))
  c['services']['nix-api']['environment']['Nix__Bff__PublicOrigin']='https://production.example'
@@ -216,7 +251,8 @@ elif 'config' in args and '--format' in args:
  print(json.dumps(c))
 elif args[-2:]==['config','--services']:
  print('nix-api')
- for flag, service in [('SITES_PROFILE', 'nix-sites-serve'), ('MCP_PROFILE', 'nix-mcp'), ('BROWSER_PROFILE', 'nix-pet-browser')]:
+ if os.environ.get('NIX_BUNDLED_VERSITY')=='true': print('nix-versitygw')
+ for flag, service in [('SITES_PROFILE', 'nix-sites-serve'), ('MCP_PROFILE', 'nix-mcp'), ('TUNNEL_PROFILE', 'cloudflared')]:
   if os.environ.get(flag): print(service)
 elif 'config' in args and '--images' in args:
  print('localhost/nix/api:test\nghcr.io/sianachi/nix/collab:test')
@@ -226,10 +262,10 @@ elif args[-2:]==['auth','status'] and os.environ.get('SIGNED_OUT'):
  sys.exit(1)
 PYCODE
 chmod +x "$fixture/bin/docker"
-export DOCKER_TEST_LOG="$fixture/docker-calls" COMPOSE_TEST_CONFIG="$fixture/compose.json"
+export DOCKER_TEST_LOG="$fixture/docker-calls" COMPOSE_TEST_CONFIG="$fixture/filesystem.json"
 bash deploy/compose/backup.test.sh
 bash deploy/compose/backup.test.sh --fixture "$fixture/backup"
-export NIX_DEPLOY_ENV="$root/deploy/compose.prod.env.example" NIX_BACKUP_REFERENCE="$fixture/backup"
+export NIX_DEPLOY_ENV="$fixture/deploy.env"  NIX_BACKUP_REFERENCE="$fixture/backup"
 echo '{}' > "$fixture/nixctl-config.json"
 export NIXCTL_CONFIG="$fixture/nixctl-config.json"
 # An unverified or free-text backup reference stops the rollout before Docker is touched.
@@ -248,7 +284,7 @@ RETIRED_CONTAINERS=1 PATH="$fixture/nodeless:$PATH" bash deploy/compose/deploy.s
 python3 - "$DOCKER_TEST_LOG" <<'PYCODE'
 import sys
 calls=open(sys.argv[1]).read().splitlines()
-stop=next(i for i,s in enumerate(calls) if ' stop nix-web ' in s)
+stop=next(i for i,s in enumerate(calls) if ' stop nix-api nix-node' in s)
 migrate=next(i for i,s in enumerate(calls) if s.endswith('run --rm --no-deps nix-migrate'))
 doc=next(i for i,s in enumerate(calls) if s.endswith('run --rm --no-deps nix-collab-migrate'))
 start=next(i for i,s in enumerate(calls) if ' up ' in s and s.endswith('nix-api nix-node'))
@@ -260,7 +296,7 @@ tools='ghcr.io/sianachi/nix/release-tools:replace-with-commit-sha'
 smokes=[i for i,s in enumerate(calls) if s.startswith('run --rm ') and tools+' smoke' in s]
 assert len(smokes)==2 and calls[smokes[0]].endswith(' smoke --preflight') and calls[smokes[1]].endswith(tools+' smoke')
 assert calls.index('pull --quiet '+tools) < smokes[0] < stop < start < smokes[1]
-infra=next(i for i,s in enumerate(calls) if ' up ' in s and s.endswith('postgres nix-versitygw'))
+infra=next(i for i,s in enumerate(calls) if ' up ' in s and s.endswith(' postgres'))
 assert stop < infra < migrate
 # The BackupRuns migration needs the nix_backup role; it is created idempotently before the migrator runs.
 role=next(i for i,s in enumerate(calls) if 'exec -T postgres psql' in s and 'CREATE ROLE nix_backup NOLOGIN' in s and 'IF NOT EXISTS' in s and 'ALTER ROLE nix_backup NOLOGIN NOINHERIT NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE' in s)
@@ -269,7 +305,10 @@ for service in ['nix-speech-worker', 'nix-indexer', 'nix-opensearch', 'grafana',
  retired=calls.index('stop retired-'+service)
  assert retired < stop
  assert any('label=com.docker.compose.project=nix' in call and 'label=com.docker.compose.service='+service in call for call in calls)
-assert len([call for call in calls if call.startswith('stop retired-')]) == 7
+assert len([call for call in calls if call.startswith('stop retired-')]) == 10
+for service in ['nix-web','nix-pet-browser','nix-legacy-ingress']:
+ assert stop < calls.index('stop retired-'+service) < migrate
+assert not any('nix-storage-init' in call or 'nix-versitygw' in call for call in calls)
 # Containers of the retired broker and workers are removed (never volumes) after the writers stop.
 for service in ['rabbitmq', 'nix-import-worker', 'nix-export-worker', 'nix-plugin-worker', 'nix-calendar-worker', 'nix-notify-worker', 'nix-collab', 'nix-companion', 'nix-sites-worker']:
  assert stop < calls.index('rm -f retired-'+service) < migrate, service
@@ -280,6 +319,32 @@ assert all(':/config/nixctl/config.json:ro' in calls[i] for i in smokes)
 # Sites are not enabled in the example env, so the rollout leaves them alone.
 assert not any(s in call.split() for call in calls for s in ('nix-sites-serve', 'nix-mcp', 'nix-pet-browser'))
 PYCODE
+# A bundled upgrade verifies the existing bucket before starting the API public listener.
+(
+  export NIX_DEPLOY_ENV="$fixture/bundled.env" COMPOSE_TEST_CONFIG="$fixture/compose.json"
+  : > "$DOCKER_TEST_LOG"
+  bash deploy/compose/deploy.sh > "$fixture/deploy-bundled"
+  cmp deploy/compose.prod.env.example "$NIX_DEPLOY_ENV"
+  grep -qx 'COMPOSE_PROFILES=versity' "$NIX_DEPLOY_ENV.runtime"
+  python3 - "$DOCKER_TEST_LOG" <<'PYCODE'
+import sys
+calls=open(sys.argv[1]).read().splitlines()
+def position(suffix):
+ return next(i for i,call in enumerate(calls) if call.endswith(suffix))
+stop=position(' stop nix-api nix-node')
+db=position(' up -d --wait --wait-timeout 180 postgres')
+gateway=position(' up -d --wait --wait-timeout 180 nix-versitygw')
+bucket=position(' -e NIX_INITIALIZE_STORAGE=false nix-storage-init')
+migrate=position(' run --rm --no-deps nix-migrate')
+api=position(' up -d --no-deps --wait --wait-timeout 180 nix-api nix-node')
+assert stop < db < gateway < bucket < migrate < api < position(' ps --status running --services') < position(' smoke')
+assert not any('NIX_INITIALIZE_STORAGE=true' in call for call in calls)
+PYCODE
+  if MISSING_GATEWAY=1 bash deploy/compose/deploy.sh > "$fixture/missing-gateway" 2>&1; then
+    echo 'Release accepted a missing gateway' >&2; exit 1
+  fi
+  grep -q 'Unexpected running services' "$fixture/missing-gateway"
+)
 # A release check that is not signed in gets a browser approval link before preflight, never a token prompt.
 : > "$DOCKER_TEST_LOG"
 SIGNED_OUT=1 bash deploy/compose/deploy.sh > "$fixture/deploy-signed-out" 2>&1
@@ -302,24 +367,24 @@ for enable in SITES_PROFILE=1 SITES_DOMAIN=sites.example.test; do
 import sys
 calls=open(sys.argv[1]).read().splitlines()
 pull=next(s for s in calls if '--images' in s)
-stop=next(s for s in calls if ' stop nix-web ' in s)
-roll=next(s for s in calls if ' up ' in s and s.endswith(' nix-web cloudflared'))
+stop=next(s for s in calls if ' stop nix-api nix-node' in s)
+roll=next(s for s in calls if ' up ' in s and s.endswith(' nix-sites-serve'))
 for service in ['nix-sites-serve']:
  assert service in pull.split() and service in stop.split() and service in roll.split(), service
 assert '--wait' in roll.split()
 PYCODE
 done
 # Profile services are pulled, stopped, and rolled with the same release.
-for profile in MCP_PROFILE BROWSER_PROFILE; do
- case "$profile" in MCP_PROFILE) service=nix-mcp ;; BROWSER_PROFILE) service=nix-pet-browser ;; esac
+for profile in MCP_PROFILE TUNNEL_PROFILE; do
+ case "$profile" in MCP_PROFILE) service=nix-mcp ;; TUNNEL_PROFILE) service=cloudflared ;; esac
 : > "$DOCKER_TEST_LOG"
 env "$profile=1" PATH="$fixture/nodeless:$PATH" bash deploy/compose/deploy.sh > "$fixture/deploy-$profile"
 python3 - "$DOCKER_TEST_LOG" "$service" <<'PYCODE'
 import sys
 calls=open(sys.argv[1]).read().splitlines()
 pull=next(s for s in calls if '--images' in s)
-stop=next(s for s in calls if ' stop nix-web ' in s)
-roll=next(s for s in calls if ' up ' in s and s.endswith(' nix-web cloudflared'))
+stop=next(s for s in calls if ' stop nix-api nix-node' in s)
+roll=next(s for s in calls if ' up ' in s and s.endswith(' '+sys.argv[2]))
 assert all(sys.argv[2] in s.split() for s in (pull, stop, roll))
 assert not any('nix-sites-serve' in call.split() for call in calls)
 PYCODE
@@ -347,7 +412,7 @@ python3 - "$DOCKER_TEST_LOG" <<'PYCODE'
 import sys
 calls=open(sys.argv[1]).read().splitlines()
 check=next(i for i,s in enumerate(calls) if '--profile bootstrap config --format json' in s)
-stop=next(i for i,s in enumerate(calls) if ' stop nix-web ' in s)
+stop=next(i for i,s in enumerate(calls) if ' stop nix-api nix-node' in s)
 migrate=next(i for i,s in enumerate(calls) if s.endswith('run --rm --no-deps nix-migrate'))
 boot=next(i for i,s in enumerate(calls) if s.endswith('--profile bootstrap run --rm --no-deps nix-identity-bootstrap'))
 presets=next(i for i,s in enumerate(calls) if s.endswith('run --rm --no-deps nix-template-presets'))

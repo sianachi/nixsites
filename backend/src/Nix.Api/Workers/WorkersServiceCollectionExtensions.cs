@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Nix.Abstractions.Workers;
+using Nix.Persistence.ObjectStorage;
 using Nix.Workers.Push;
 using Nix.Workers.Queue;
 
@@ -68,11 +69,9 @@ public static class WorkersServiceCollectionExtensions
         // Export: the bundle stream comes from Collab, files and results move through object storage
         // capabilities; both transports refuse redirects and keep an exact origin allowlist.
         services.AddHttpClient(ObjectTransferHttpClientName, static client => client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler
-            {
-                AllowAutoRedirect = false,
-                AutomaticDecompression = System.Net.DecompressionMethods.None,
-            });
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(static provider => ObjectStorageServiceCollectionExtensions.TransferHandler(
+                provider.GetRequiredService<ObjectStorageOptions>()));
         services.AddSingleton<IWorkerJobHandler>(provider =>
         {
             var options = provider.GetRequiredService<IOptions<WorkerOptions>>();
@@ -84,7 +83,7 @@ public static class WorkersServiceCollectionExtensions
                 return client;
             }
             var collabOrigins = new[] { configuration["Nix:Collaboration:BaseUrl"] ?? string.Empty };
-            var objectOrigins = new[] { configuration["Nix:ObjectStorage:Endpoint"] ?? string.Empty, configuration["Nix:ObjectStorage:PublicOrigin"] ?? string.Empty };
+            var objectOrigins = provider.GetRequiredService<ObjectStorageOptions>().TransferOrigins;
             return new ExportJobHandler(
                 provider.GetRequiredService<WorkerLoopbackClient>(),
                 new Nix.Workers.Transfer.ObjectTransfer(Client(), collabOrigins),
@@ -98,16 +97,16 @@ public static class WorkersServiceCollectionExtensions
         // Import family: uploads, imports, template imports and copies move bytes through object
         // storage capabilities; note bodies go to Collab with the execution proof.
         services.AddSingleton<IWorkerJobHandler>(provider => new ObjectCleanupHandler(
-            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider, configuration), provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IWorkerJobHandler>(provider => new TemplateFileCopyHandler(
-            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider, configuration)));
+            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider)));
         services.AddSingleton<IWorkerJobHandler>(provider => new FilePublishHandler(
-            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider, configuration), provider.GetRequiredService<IOptions<WorkerOptions>>(),
+            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider), provider.GetRequiredService<IOptions<WorkerOptions>>(),
             provider.GetRequiredService<TimeProvider>(), provider.GetService<ILogger<FilePublishHandler>>()));
         services.AddSingleton<IWorkerJobHandler>(provider => new DocumentImportHandler(
-            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider, configuration), CollabClient(provider, configuration), provider.GetRequiredService<IOptions<WorkerOptions>>()));
+            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider), CollabClient(provider, configuration), provider.GetRequiredService<IOptions<WorkerOptions>>()));
         services.AddSingleton<IWorkerJobHandler>(provider => new TemplateImportHandler(
-            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider, configuration), CollabClient(provider, configuration), provider.GetRequiredService<IOptions<WorkerOptions>>()));
+            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider), CollabClient(provider, configuration), provider.GetRequiredService<IOptions<WorkerOptions>>()));
         services.AddSingleton<IInterruptedJobCleanup, InterruptedImportCleanup>();
         services.AddSingleton<IHostedService, SpoolSweeper>();
 
@@ -132,11 +131,11 @@ public static class WorkersServiceCollectionExtensions
         return services;
     }
 
-    private static Nix.Workers.Transfer.ObjectTransfer ObjectTransfer(IServiceProvider provider, IConfiguration configuration)
+    private static Nix.Workers.Transfer.ObjectTransfer ObjectTransfer(IServiceProvider provider)
     {
         var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ObjectTransferHttpClientName);
         client.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<WorkerOptions>>().Value.RequestTimeoutSeconds);
-        return new Nix.Workers.Transfer.ObjectTransfer(client, [configuration["Nix:ObjectStorage:Endpoint"] ?? string.Empty, configuration["Nix:ObjectStorage:PublicOrigin"] ?? string.Empty]);
+        return new Nix.Workers.Transfer.ObjectTransfer(client, provider.GetRequiredService<ObjectStorageOptions>().TransferOrigins);
     }
 
     private static CollabImportClient CollabClient(IServiceProvider provider, IConfiguration configuration)

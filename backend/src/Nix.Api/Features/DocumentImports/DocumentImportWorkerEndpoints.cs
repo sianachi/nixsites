@@ -37,7 +37,7 @@ internal static class DocumentImportWorkerEndpoints
         [FromServices] IDocumentImportStore imports,
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var execution = await OwnedExecution(
             importId,
@@ -116,7 +116,7 @@ internal static class DocumentImportWorkerEndpoints
         [FromServices] IDocumentImportStore imports,
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var execution = await OwnedExecution(
             importId,
@@ -209,7 +209,7 @@ internal static class DocumentImportWorkerEndpoints
     private static async Task<IResult> AuthorizeFileVersionsExecution(
         Guid importId, Guid? afterTransferId, int limit, HttpContext context,
         [FromServices] IDocumentImportStore imports, [FromServices] IWorkerJobStore jobs,
-        [FromServices] INixSessionContextAccessor session, [FromServices] S3CapabilitySigner signer)
+        [FromServices] INixSessionContextAccessor session, [FromServices] ObjectCapabilitySigner signer)
     {
         var executionId = context.Request.Headers[WorkerExecutionMiddleware.ExecutionHeaderName].ToString();
         if (!signer.IsConfigured || limit is < 1 or > 100
@@ -263,7 +263,7 @@ internal static class DocumentImportWorkerEndpoints
         [FromServices] IDocumentImportStore imports,
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!signer.IsConfigured
             || await OwnedExecution(
@@ -374,7 +374,7 @@ internal static class DocumentImportWorkerEndpoints
         [FromServices] INixSessionContextAccessor session,
         [FromServices] IWorkerDispatchStore dispatch,
         [FromServices] IWorkerJobStore workerJobs,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var execution = await OwnedExecution(
             importId,
@@ -422,7 +422,7 @@ internal static class DocumentImportWorkerEndpoints
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
         [FromServices] IWorkerDispatchStore dispatch,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!DocumentImportRules.ValidFailureCode(request.Code)
             || await OwnedExecution(

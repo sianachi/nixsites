@@ -92,12 +92,15 @@ export function buildProgram(): Command {
     .description('Check public Core HTTP liveness and service identity without signing in.')
     .requiredOption('--api-url <url>', "Core's origin, e.g. http://localhost:5014")
     .option('--check-session', 'Also check the anonymous browser-session endpoint.', false)
-    .action((options: { apiUrl: string; checkSession: boolean }, command: Command) =>
-      act(command, (_profile, output) =>
-        options.checkSession
-          ? readHealth(options.apiUrl, output, undefined, true)
-          : readHealth(options.apiUrl, output),
-      ),
+    .option('--check-web', 'Verify public web hosting, cache and routing policies.', false)
+    .action(
+      (options: { apiUrl: string; checkSession: boolean; checkWeb: boolean }, command: Command) =>
+        act(command, (_profile, output) =>
+          readHealth(options.apiUrl, output, undefined, {
+            checkSession: options.checkSession,
+            checkWeb: options.checkWeb,
+          }),
+        ),
     );
 
   registerConversationCommands(program, act);

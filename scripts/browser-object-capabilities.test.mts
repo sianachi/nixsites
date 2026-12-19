@@ -67,42 +67,28 @@ test('Vite removes the fail-closed meta fallback and serves the configured CSP a
   assert.equal(webConfig.preview?.headers?.['Content-Security-Policy'], expected);
 });
 
-test('Caddy policies use the exact configured origin placeholder', async () => {
-  for (const path of ['deploy/Caddyfile', 'deploy/Caddyfile.prod', 'deploy/k8s/Caddyfile']) {
-    const caddyfile = await readFile(new URL(path, repo), 'utf8');
-    const policy = /Content-Security-Policy "([^"]+)"/u.exec(caddyfile)?.[1];
-    assert.ok(policy !== undefined, `${path} has no CSP header`);
-    const connectSource = policy
-      .split(';')
-      .map((directive) => directive.trim())
-      .find((directive) => directive.startsWith('connect-src '));
-
+test('the public API policy admits only the configured object origin', async () => {
+  const policy = await readFile(new URL('backend/src/Nix.Api/Hosting/web-csp.txt', repo), 'utf8');
+  for (const name of ['connect-src', 'media-src']) {
     assert.equal(
-      connectSource,
-      "connect-src 'self' blob: {$NIX_OBJECT_STORE_PUBLIC_ORIGIN}",
-      `${path} must allow cached blobs and only the configured object-store origin`,
+      policy
+        .split(';')
+        .map((value) => value.trim())
+        .find((value) => value.startsWith(name)),
+      `${name} 'self' blob: {storage}`,
     );
   }
 });
 
-test('production Compose gives Core, workers, and Caddy one public-origin contract', async () => {
+test('production Compose pins worker capabilities to the selected provider', async () => {
   const compose = await readFile(new URL('deploy/compose.prod.yml', repo), 'utf8');
-
-  assert.match(
-    compose,
-    /Nix__ObjectStorage__PublicOrigin: \$\{NIX_OBJECT_STORE_PUBLIC_ORIGIN:\?set NIX_OBJECT_STORE_PUBLIC_ORIGIN\}/u,
+  assert.ok(
+    compose.includes('Nix__ObjectStorage__PublicOrigin: ${NIX_OBJECT_STORE_PUBLIC_ORIGIN:-}'),
   );
-  assert.match(
-    compose,
-    /NIX_OBJECT_STORE_PUBLIC_ORIGIN: \$\{NIX_OBJECT_STORE_PUBLIC_ORIGIN:\?set NIX_OBJECT_STORE_PUBLIC_ORIGIN\}/u,
+  assert.ok(
+    compose.includes(
+      'NIX_SITES_OBJECT_ORIGINS: ${NIX_OBJECT_STORE_ENDPOINT:-},${NIX_OBJECT_STORE_PUBLIC_ORIGIN:-${NIX_PUBLIC_ORIGIN}}',
+    ),
   );
-  assert.equal(
-    [
-      ...compose.matchAll(
-        /NIX_WORKER_OBJECT_ORIGINS: \$\{NIX_OBJECT_STORE_ENDPOINT:\?set NIX_OBJECT_STORE_ENDPOINT\},\$\{NIX_OBJECT_STORE_PUBLIC_ORIGIN:\?set NIX_OBJECT_STORE_PUBLIC_ORIGIN\}/gu,
-      ),
-    ].length,
-    // Every job runs inside Core now, so no worker container reads the object origins.
-    0,
-  );
+  assert.ok(compose.includes('NIX_STORAGE_PROVIDER: ${NIX_STORAGE_PROVIDER:-s3}'));
 });

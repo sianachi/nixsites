@@ -62,6 +62,13 @@
       "bytes": 15387,
       "itemCount": 2,
       "rootId": "98fbadd6-de04-5cb8-b345-3d2a1df43cbb"
+    },
+    {
+      "path": "docs/nix/nix-three-container-decision.nix",
+      "sha256": "f07c534f3aafd40d668a39fd50754656b36604b04ed9a2dadac66f4a8fe4f5cd",
+      "bytes": 6793,
+      "itemCount": 2,
+      "rootId": "3fa9f036-90f6-45e2-8063-40d849460dd3"
     }
   ],
   "pages": [
@@ -2254,6 +2261,32 @@
         "original_sha256": "87a3e210905868b6adc847474ed8018d5a03f7078cb2141209ff57d3ddd1fd2e",
         "decision_status": "Accepted",
         "recorded_status": "Accepted by explicit owner decision, 2026-11-24. Implementation and verification in progress when recorded offline, 2026-11-25; acceptance is not a deployment claim."
+      }
+    },
+    {
+      "sourcePath": "docs/adr/0070-three-container-host.md",
+      "sourceSha256": "95bb478525e057cdce77ecbfe493d2ded68939e525f5c383c11c8525135c7d81",
+      "sourceBytes": 4113,
+      "title": "ADR-0070. Single-host defaults and the public application listener",
+      "archive": "docs/nix/nix-three-container-decision.nix",
+      "itemId": "3fa9f036-90f6-45e2-8063-40d849460dd3",
+      "sourceItemId": "b6599eff-ac92-4af0-8846-c93ed849cd11",
+      "disposition": "native-record",
+      "conversion": {
+        "unresolvedWikiLinks": 0,
+        "unresolvedObsidianEmbeds": 0,
+        "unresolvedLocalImages": 0,
+        "unsupportedImageAddresses": 0,
+        "inlineImagesFlattened": 0
+      },
+      "properties": {
+        "category": "Architecture decision",
+        "disposition": "Migrated",
+        "source_path": "docs/adr/0070-three-container-host.md",
+        "original_bytes": 4113,
+        "original_sha256": "95bb478525e057cdce77ecbfe493d2ded68939e525f5c383c11c8525135c7d81",
+        "decision_status": "Proposed",
+        "recorded_status": "Proposed for merge. Implemented and tested in isolation on 18 and 19 December 2026. The owner requested the three-container design and suggested pooled memory and spans for local transfers. Formal owner, security and data review remain open. The status of earlier decisions is unchanged."
       }
     }
   ],

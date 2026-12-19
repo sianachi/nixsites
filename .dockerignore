@@ -19,6 +19,7 @@
 .idea
 deploy/.zitadel
 deploy/.dev-data-protection
+deploy/.dev-storage
 deploy/*.env
 deploy/compose.host.yml
 

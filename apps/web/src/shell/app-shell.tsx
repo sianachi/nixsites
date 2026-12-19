@@ -869,27 +869,34 @@ export function AppShell({
                 }}
                 onDeleteItems={requestDeleteMany}
               >
-                {zen ? null : (
-                  <ShellSidebar
-                    key={workspaceId}
-                    narrow={narrow}
-                    sidebar={sidebar}
-                    tree={tree}
-                    selectedId={selectedId}
-                    openItem={{ openPreview, openPinned, openBeside, canOpenBeside, besideRefusal }}
-                    onDeleteItem={(item) => {
-                      void requestDelete(item);
-                    }}
-                    onAdd={() => {
-                      setCaptureOpen(true);
-                    }}
-                    treeRegionRef={treeRegionRef}
-                    sidebarToggleRef={sidebarToggleRef}
-                    searchRef={explorerSearchRef}
-                  />
-                )}
+                <CapabilitiesProvider value={capabilities}>
+                  {zen ? null : (
+                    <ShellSidebar
+                      key={workspaceId}
+                      narrow={narrow}
+                      sidebar={sidebar}
+                      tree={tree}
+                      selectedId={selectedId}
+                      openItem={{
+                        openPreview,
+                        openPinned,
+                        openBeside,
+                        canOpenBeside,
+                        besideRefusal,
+                      }}
+                      onDeleteItem={(item) => {
+                        void requestDelete(item);
+                      }}
+                      onAdd={() => {
+                        setCaptureOpen(true);
+                      }}
+                      treeRegionRef={treeRegionRef}
+                      sidebarToggleRef={sidebarToggleRef}
+                      searchRef={explorerSearchRef}
+                    />
+                  )}
 
-                {/* The shell owns the main landmark so every screen has exactly one, and a screen that
+                  {/* The shell owns the main landmark so every screen has exactly one, and a screen that
                 renders panels side by side does not have to nest them inside another.
 
                 `inert` while the drawer is open: the native (React 19) way of making this region
@@ -910,21 +917,20 @@ export function AppShell({
                 block for `position: fixed`, so a fixed drag overlay still covers the viewport
                 geometrically - this only stops it from painting above chrome that lives outside
                 `<main>`. */}
-                {/* The status bar sits under the content column only, not under the Explorer. */}
-                <div className={`flex min-w-0 flex-1 flex-col ${paneClip}`}>
-                  <main
-                    ref={mainRef}
-                    id="main"
-                    tabIndex={-1}
-                    inert={narrow && sidebar.visible && !zen && !routeDialogOpen}
-                    className={`isolate flex flex-1 ${paneClip}`}
-                  >
-                    {/* Mutable server-owned template state has its own subscribed context. Router
+                  {/* The status bar sits under the content column only, not under the Explorer. */}
+                  <div className={`flex min-w-0 flex-1 flex-col ${paneClip}`}>
+                    <main
+                      ref={mainRef}
+                      id="main"
+                      tabIndex={-1}
+                      inert={narrow && sidebar.visible && !zen && !routeDialogOpen}
+                      className={`isolate flex flex-1 ${paneClip}`}
+                    >
+                      {/* Mutable server-owned template state has its own subscribed context. Router
                   Outlet context is retained for shell-owned navigation state only, so an async
                   catalog response cannot leave a mounted screen holding the initial capability
                   snapshot. */}
-                    <TemplateLibraryProvider library={templateLibrary}>
-                      <CapabilitiesProvider value={capabilities}>
+                      <TemplateLibraryProvider library={templateLibrary}>
                         <ItemDialogProvider tree={tree}>
                           <ZenPresentationContext value={presentation}>
                             <SettingsNavigationContext.Provider
@@ -963,11 +969,11 @@ export function AppShell({
                             </SettingsNavigationContext.Provider>
                           </ZenPresentationContext>
                         </ItemDialogProvider>
-                      </CapabilitiesProvider>
-                    </TemplateLibraryProvider>
-                  </main>
-                  {statusBarShown ? <StatusBar tree={tree} itemId={selectedId} /> : null}
-                </div>
+                      </TemplateLibraryProvider>
+                    </main>
+                    {statusBarShown ? <StatusBar tree={tree} itemId={selectedId} /> : null}
+                  </div>
+                </CapabilitiesProvider>
               </ItemCommandsProvider>
             </div>
           )}

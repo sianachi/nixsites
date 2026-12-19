@@ -1,3 +1,4 @@
+import { objectCapabilityUrl } from '../object-capability.js';
 import type { NixClient } from '../client.js';
 import {
   defineCommand,
@@ -162,7 +163,7 @@ export async function downloadCapability(
     signal,
     forceRefresh: true,
   });
-  validateCapabilityAddress(capability.url);
+  objectCapabilityUrl(capability.url);
   if (Date.parse(capability.expiresAt) <= Date.now()) {
     throw new Error('The export download capability has expired.');
   }
@@ -193,21 +194,6 @@ export async function downloadForCompletedExport(
 
 function isTerminal(state: Export): boolean {
   return state.status === 'completed' || state.status === 'failed' || state.status === 'cancelled';
-}
-
-function validateCapabilityAddress(value: string): void {
-  const url = new URL(value);
-  const loopback =
-    url.hostname === 'localhost' ||
-    url.hostname.endsWith('.localhost') ||
-    url.hostname === '127.0.0.1' ||
-    url.hostname === '[::1]';
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
-    throw new TypeError('Export download capabilities must use HTTPS outside local development.');
-  }
-  if (url.username !== '' || url.password !== '') {
-    throw new TypeError('Export download capabilities cannot contain URL credentials.');
-  }
 }
 
 function delay(milliseconds: number, signal?: AbortSignal): Promise<void> {

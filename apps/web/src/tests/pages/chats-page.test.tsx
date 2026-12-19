@@ -291,7 +291,7 @@ describe('the Conversations tab', () => {
       petId: PET,
       historyId: 'e0000000-0000-4000-8000-000000000001',
     });
-    expect(await screen.findByLabelText('address')).toHaveTextContent(`/w/${WS}/pet`);
+    await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent(`/w/${WS}/pet`));
   });
 
   it('leaves the active pet alone when its own conversation is resumed', async () => {

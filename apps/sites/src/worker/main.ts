@@ -31,7 +31,10 @@ export function startSitesWorker(): { stop: () => Promise<void> } {
       commit: process.env.NIX_RELEASE_COMMIT ?? '',
     },
   });
-  const objects = new ObjectTransfer({ origins: config.objectOrigins });
+  const objects = new ObjectTransfer({
+    origins: config.objectOrigins,
+    ...(process.env.NIX_STORAGE_PROVIDER === 'local' ? { localApi: config.apiUrl } : {}),
+  });
   const collab = new ObjectTransfer({ origins: [config.collabUrl] });
 
   const handlers: Readonly<Record<string, JobHandler>> = {

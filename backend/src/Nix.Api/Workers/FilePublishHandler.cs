@@ -1,4 +1,5 @@
 #pragma warning disable CA2000 // Justification: the request body handed to the loopback client is owned and disposed by the request it is attached to.
+using System.Buffers;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -89,17 +90,18 @@ public sealed class FilePublishHandler(WorkerLoopbackClient core, ObjectTransfer
                 var file = new FileStream(spool, FileMode.Open, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);
                 await using (file.ConfigureAwait(false))
                 {
-                    var buffer = new byte[32 * 1024]; // byte[]: the copy buffer between the capability download and the spool
+                    using var owner = MemoryPool<byte>.Shared.Rent(32 * 1024);
+                    var buffer = owner.Memory[..(32 * 1024)];
                     try
                     {
                         int read;
                         while ((read = await download.Body.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
                         {
-                            await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                            await file.WriteAsync(buffer[..read], cancellationToken).ConfigureAwait(false);
                             if (headerLength < header.Length)
                             {
                                 var copy = Math.Min(read, header.Length - headerLength);
-                                buffer.AsSpan(0, copy).CopyTo(header.AsSpan(headerLength));
+                                buffer.Span[..copy].CopyTo(header.AsSpan(headerLength));
                                 headerLength += copy;
                             }
                         }
@@ -111,6 +113,10 @@ public sealed class FilePublishHandler(WorkerLoopbackClient core, ObjectTransfer
                     catch (Exception exception) when (exception is ObjectTransferException or HttpRequestException or IOException)
                     {
                         throw WorkerJobException.Retry("files.object_unavailable", exception.Message);
+                    }
+                    finally
+                    {
+                        buffer.Span.Clear();
                     }
                     total = file.Length;
                 }

@@ -93,7 +93,7 @@ internal static class ExportEndpoints
         [FromServices] IItemLocks locks,
         [FromServices] IWorkspaceLocks workspaceLocks,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer,
+        [FromServices] ObjectCapabilitySigner signer,
         [FromServices] SelfIssuedTokenService tokens,
         [FromServices] IConfiguration configuration,
         [FromServices] TimeProvider clock,
@@ -392,7 +392,7 @@ internal static class ExportEndpoints
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
         [FromServices] IPermissionResolver permissions,
-        [FromServices] S3CapabilitySigner signer,
+        [FromServices] ObjectCapabilitySigner signer,
         [FromServices] TimeProvider clock)
     {
         if (!signer.IsConfigured)
@@ -491,7 +491,7 @@ internal static class ExportEndpoints
         [FromServices] IWorkerDispatchStore dispatch,
         [FromServices] IFileStore files,
         [FromServices] IItemTree tree,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var execution = await ExactExecution(jobId, context, dispatch).ConfigureAwait(false);
         var scoped = session.Current
@@ -532,7 +532,7 @@ internal static class ExportEndpoints
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
         [FromServices] IWorkerDispatchStore dispatch,
-        [FromServices] S3CapabilitySigner signer,
+        [FromServices] ObjectCapabilitySigner signer,
         [FromServices] TimeProvider clock,
         [FromServices] IFileStore files)
     {

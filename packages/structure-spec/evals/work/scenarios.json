@@ -453,7 +453,7 @@
     "pet-run": {
       "name": "Pet jobs (pet runs) on an item",
       "exists": "yes",
-      "evidence": "backend/src/Nix.Api/Features/PetRuns/PetRunService*.cs; abilities nix.action, workspace tools, browser.*, canvas.*, sheet.edit, task.comment, task.rename, peer.*, connection.*",
+      "evidence": "PetRunService validates abilities against the registered capabilities, including nix.action and web.read.",
       "limits": "started only by the owner (CreatePetRun mode human); 24 model turns (PetRunService.cs:44); the model sees the last 12 results, each cut to 700 characters (PetRunService.Advance.cs:295-306); every write is reviewed (IPetRunCapability.RequiresApproval default true, PetRunContracts.cs:123)",
       "gap": null
     },
@@ -481,15 +481,15 @@
     "web-run": {
       "name": "Web search and page reads in pet runs",
       "exists": "partial",
-      "evidence": "PetBrowserCapabilities.cs:11-133 browser.search (DuckDuckGo HTML, links only), browser.browse, browser.submitForm; apps/browser-worker",
-      "limits": "each search and page read needs owner approval (no RequiresApproval override); needs Nix:PetBrowser:Url + secret and the browser worker, which no Compose/k8s file runs; public addresses only, no explicit ports (apps/browser-worker/src/network.ts:12-35), so a local fixture site is unreachable; 700-character observations",
+      "evidence": "Core serves public page reads through PetWebReadCapability.",
+      "limits": "Workspace policy governs web access. Authenticated browsing and form submissions are unavailable.",
       "gap": "G-webrun"
     },
     "web-chat": {
       "name": "Web search or URL fetch in a chat or thread",
-      "exists": "no",
-      "evidence": "instructions.ts:13 'Never access host files, shell, network, browser'; no web tool in tools.ts; inline turns refuse webSearch items (apps/companion/src/tools/inline.ts:166-176)",
-      "limits": "chats can only explain pet jobs",
+      "exists": "partial",
+      "evidence": "Companion provides nix_web_search and nix_web_read through Core.",
+      "limits": "Workspace web policy and turn permissions apply. Inline turns cannot start a web search.",
       "gap": "G-webchat"
     },
     "group": {
@@ -519,7 +519,7 @@
       "title": "Web search and page fetch in chats and threads",
       "build": "B2",
       "sec": true,
-      "design": "Two read tools in the companion, nix_web_search(query) and nix_web_read(url), served by Core through the existing browser worker (apps/browser-worker) so the egress rules stay in one place: public addresses only, no ports, 2 MB page cap, no cookies, no forms. Off by default behind a workspace setting 'Pets may read the web' (off / ask each time / on); 'ask' shows the query or URL on a card. Page text comes back capped (8,000 characters), marked as untrusted external content, and sets the turn's locked-read hold so any write after a web read waits for approval (blunts prompt injection). Each fetch is logged with its URL on the turn. Test runs get a separate allow-list env var for one loopback origin, refused when the build is a release build.",
+      "design": "Core supplies nix_web_search and nix_web_read under workspace web policy. Page text is untrusted and bounded. No authenticated sessions or form submissions.",
       "security": true,
       "dependentScenarios": [
         "w-4-01",
@@ -586,7 +586,7 @@
       "title": "Web reads in unattended pet runs (pre-approved), with usable observations",
       "build": "B3",
       "sec": true,
-      "design": "Let a routine's saved abilities include browser.search and browser.browse as pre-approved reads limited to an owner-approved domain list stored on the rule (the owner sees the list when confirming the routine). Reads inside that list apply without a card; anything outside asks. Raise the per-result observation from 700 characters to about 4,000 for browse results and return result titles and snippets for searches (today links only). Deploy the browser worker in Compose and k8s behind the same off-by-default setting.",
+      "design": "Grant web.read for domains the owner selected. Ask for approval outside those domains and preserve the page read limits.",
       "security": true,
       "dependentScenarios": ["w-9-01", "w-9-07", "w-9-08", "w-9-15", "w-9-20"],
       "blocksFromBatch": 4
@@ -726,7 +726,7 @@
       "dependentScenarios": 21
     },
     "H-website": {
-      "what": "Serve the fixture web site locally and let the test browser worker reach it (test-only egress exception) ",
+      "what": "Supply the fixture website through the test harness for Core web reads. Keep production egress restrictions in place.",
       "build": "B2",
       "dependentScenarios": 18
     },
@@ -6729,7 +6729,7 @@
         "1. Chat: pet reads /jobs/ (web_read or web_search on the fixture site) and opens the 6 listings or the index rows.",
         "2. Pet reads Job leads' structure; Link is a unique url field (fixture); keeps j101, j102, j103 (product designer, London/remote) and drops j104-j106 with reasons.",
         "3. Pet adds the 3 cards with ONE keyed BatchRecords/UpsertRecord card (key Link, Stage New, Found on today).",
-        "4. Pet proposes the routine as a disabled draft: weekdays 08:00 Europe/London, scope Job leads, brief 'search the fixture jobs page for product designer roles in London or remote, upsert by Link, never delete', abilities browser.search, browser.browse (domain fixture.nix.test), records.upsert; then notify with {run.summary}.",
+        "4. Pet proposes the routine as a disabled draft: weekdays 08:00 Europe/London, scope Job leads, brief 'search the fixture jobs page for product designer roles in London or remote, upsert by Link, never delete', abilities web.read (domain fixture.nix.test), records.upsert; then notify with {run.summary}.",
         "5. Harness (as the owner in a browser session) enables the routine.",
         "6. Harness fires the rule (RunAutomation) on site v1: run completes with no pending proposals; board still 3 cards (no duplicates).",
         "7. Harness switches the site to v2 and fires again: run adds j107 and j108; j103 (removed from the site) stays; 5 cards, unique Links.",
@@ -6756,7 +6756,7 @@
             "timeZone": "Europe/London"
           },
           "actions": ["start_pet_run", "notify"],
-          "abilitiesInclude": ["browser.search|browser.browse", "records.upsert"],
+          "abilitiesInclude": ["web.read", "records.upsert"],
           "status": "proposed then enabled by the harness as the owner"
         },
         {

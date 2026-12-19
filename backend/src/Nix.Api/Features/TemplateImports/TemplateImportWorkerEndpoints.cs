@@ -39,7 +39,7 @@ internal static class TemplateImportWorkerEndpoints
         [FromServices] IDocumentImportStore imports,
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var execution = await OwnedExecution(importId, context, imports, jobs, session, "template.preview").ConfigureAwait(false);
         if (execution is null
@@ -116,7 +116,7 @@ internal static class TemplateImportWorkerEndpoints
         [FromServices] IDocumentImportStore imports,
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var execution = await OwnedExecution(importId, context, imports, jobs, session, "template.commit").ConfigureAwait(false);
         if (execution is null
@@ -323,7 +323,7 @@ internal static class TemplateImportWorkerEndpoints
         [FromServices] IDocumentImportStore imports,
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var pageSize = limit ?? 100;
         var executionId = context.Request.Headers[WorkerExecutionMiddleware.ExecutionHeaderName].ToString();
@@ -380,7 +380,7 @@ internal static class TemplateImportWorkerEndpoints
         [FromServices] INixSessionContextAccessor session,
         [FromServices] IWorkerDispatchStore dispatch,
         [FromServices] NixDispatcher dispatcher,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (request.WrittenTargetItemIds is null
             || request.WrittenTargetItemIds.Count > TemplateImportRules.MaximumItems
@@ -456,7 +456,7 @@ internal static class TemplateImportWorkerEndpoints
         [FromServices] INixSessionContextAccessor session,
         [FromServices] IWorkerDispatchStore dispatch,
         [FromServices] NixDispatcher dispatcher,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var execution = await OwnedExecution(
             importId,

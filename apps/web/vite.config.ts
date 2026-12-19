@@ -302,6 +302,8 @@ export default defineConfig({
         target: apiOrigin,
         changeOrigin: true,
       },
+      '^/storage/transfer(?:\\?|$)': { target: apiOrigin, changeOrigin: true },
+      '^/public/v1/(?:links|calendar|forms)(?:/|$)': { target: apiOrigin, changeOrigin: true },
       '/auth': {
         target: apiOrigin,
         changeOrigin: true,

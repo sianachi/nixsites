@@ -1,22 +1,22 @@
 # Nix development stack.
 #
-# Usage (from the repository root):
-#   cp .env.example .env                                  # optional; every variable has a safe dev default
-#   docker compose -f deploy/compose.dev.yml --profile core up -d
-#   deploy/seed/seed.sh                                   # idempotent DB seed (roles, database, pgvector)
+# Run pnpm dev from the repository root. To prepare the database and storage
+# without starting the application, run bash scripts/dev-stack-up.sh.
+# The script selects the profiles, prepares both S3 buckets and seeds the database.
+# On a fresh stack, set NIX_STORAGE_PROVIDER=local to skip the gateway.
 #
 # Profiles:
-#   core   - the default developer set: app Postgres (pgvector), Versity S3
-#            gateway. Sign-in is Core's own (local mode); no identity provider.
+#   core   - app Postgres (pgvector). Core signs users in.
+#   s3     - Versity, enabled by pnpm dev unless using local storage or external S3.
 #   media  - clamd virus scanner (heavy: ~1-2 GB RAM for the signature DB).
 #
 # Combine profiles as needed:
-#   docker compose -f deploy/compose.dev.yml --profile core --profile media up -d
+#   docker compose -f deploy/compose.dev.yml --profile core --profile s3 --profile media up -d
 #
 # Note on .env resolution: docker compose resolves `.env` relative to the
 # project directory, which defaults to this file's directory (deploy/). To use
 # the repo-root .env, pass it explicitly:
-#   docker compose --env-file .env -f deploy/compose.dev.yml --profile core up -d
+#   docker compose --env-file .env -f deploy/compose.dev.yml --profile core --profile s3 up -d
 # All defaults below are safe for local development, so no .env is required.
 #
 # Host ports (chosen to dodge common local conflicts; override in .env):
@@ -70,7 +70,7 @@ services:
 
   versitygw:
     image: versity/versitygw:v1.7.0
-    profiles: ["core"]
+    profiles: ["s3"]
     command: ["--health", "/health", "posix", "/data"]
     environment:
       ROOT_ACCESS_KEY: ${VERSITY_ROOT_ACCESS_KEY:-nix-dev-access}

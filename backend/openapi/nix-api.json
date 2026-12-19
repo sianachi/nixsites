@@ -408,101 +408,6 @@
         }
       }
     },
-    "/api/v1/workspaces/{workspaceId}/pet-connections/browser-site": {
-      "post": {
-        "tags": [
-          "Pet Connections"
-        ],
-        "summary": "Connect a site-scoped browser session",
-        "operationId": "SavePetBrowserSite",
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SavePetBrowserSiteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectorConnection"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/items/{itemId}/look": {
-      "get": {
-        "tags": [
-          "Pets"
-        ],
-        "summary": "A picture of one view, for a pet",
-        "description": "Returns a PNG of one saved view as the app draws it. Only a pet's turn token may call it, and only when the install has view pictures switched on and the browser service configured.",
-        "operationId": "PetLookAtView",
-        "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "viewId",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/workspaces/{workspaceId}/conversations": {
       "post": {
         "tags": [
@@ -18409,25 +18314,6 @@
           }
         }
       },
-      "BrowserSiteCookie": {
-        "required": [
-          "name",
-          "value",
-          "path"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "value": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          }
-        }
-      },
       "CalendarConnectionResponse": {
         "required": [
           "id",
@@ -27669,34 +27555,6 @@
           }
         }
       },
-      "SavePetBrowserSiteRequest": {
-        "required": [
-          "origin",
-          "cookies",
-          "allowSubmissions"
-        ],
-        "type": "object",
-        "properties": {
-          "origin": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "cookies": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/BrowserSiteCookie"
-            }
-          },
-          "allowSubmissions": {
-            "type": "boolean"
-          }
-        }
-      },
       "SavePetProviderKeyRequest": {
         "required": [
           "key"
@@ -32526,9 +32384,6 @@
       "name": "Pet Runs"
     },
     {
-      "name": "Pet Connections"
-    },
-    {
       "name": "Conversations"
     },
     {
@@ -32590,6 +32445,9 @@
     },
     {
       "name": "Pet peers"
+    },
+    {
+      "name": "Pet Connections"
     },
     {
       "name": "Notifications"

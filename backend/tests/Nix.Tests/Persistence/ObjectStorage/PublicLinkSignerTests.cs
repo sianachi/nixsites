@@ -54,10 +54,10 @@ public sealed class PublicLinkSignerTests
 
         Assert.StartsWith(inline ? "inline;" : "attachment;", query["response-content-disposition"], StringComparison.Ordinal);
         Assert.Equal(inline ? mediaType : "application/octet-stream", query["response-content-type"]);
-        Assert.Equal(inline, S3CapabilitySigner.ServesInlineOnPublicLink(mediaType));
+        Assert.Equal(inline, ObjectCapabilitySigner.ServesInlineOnPublicLink(mediaType));
     }
 
-    private static S3CapabilitySigner Signer(int capabilitySeconds) =>
+    private static ObjectCapabilitySigner Signer(int capabilitySeconds) =>
         new(
             new ObjectStorageOptions
             {

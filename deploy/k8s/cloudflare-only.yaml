@@ -1,5 +1,5 @@
 # Origin lock: the nix Ingress (deploy/k8s/ingress.yaml) admits only Cloudflare's edge, so nobody
-# can reach the origin directly and set CF-Connecting-IP themselves (deploy/k8s/Caddyfile trusts
+# can reach the origin directly and set CF-Connecting-IP themselves (the public API listener trusts
 # that header). Applied verbatim by deploy/k8s/deploy.sh before the Ingress.
 #
 # The ranges are Cloudflare's published list. Refresh this file when Cloudflare changes them and

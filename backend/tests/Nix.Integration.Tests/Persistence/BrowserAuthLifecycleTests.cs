@@ -96,6 +96,43 @@ public sealed class BrowserAuthLifecycleTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_old_passkey_host_only_serves_the_related_origins_document()
+    {
+        var webRoot = Directory.CreateTempSubdirectory("nix-passkeys-");
+        try
+        {
+            await File.WriteAllTextAsync(Path.Join(webRoot.FullName, "index.html"), "web shell", Cancellation);
+            var previous = new Uri("https://old.browser.test");
+            await using var app = _factory.WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("Nix:Web:Enabled", "true");
+                builder.UseSetting("Nix:Web:Root", webRoot.FullName);
+                builder.UseSetting("Nix:Web:BehindProxy", "true");
+                builder.UseSetting("Nix:Auth:Mode", "local");
+                builder.UseSetting("Nix:Auth:Passkeys:RpId", previous.Host);
+            });
+            using var client = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = previous, AllowAutoRedirect = false });
+            using var response = await client.GetAsync(new Uri("/.well-known/webauthn", UriKind.Relative), Cancellation);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+            var origin = Assert.Single(document.RootElement.GetProperty("origins").EnumerateArray());
+            Assert.Equal(PublicOrigin, origin.GetString());
+
+            client.DefaultRequestHeaders.Add("X-Forwarded-Host", new Uri(PublicOrigin).Host);
+            client.DefaultRequestHeaders.Add("X-Forwarded-For", "127.0.0.1");
+            foreach (var path in new[] { "/", "/api/v1/health/status", "/auth/session", "/internal/health", "/storage/transfer" })
+            {
+                using var denied = await client.GetAsync(new Uri(path, UriKind.Relative), Cancellation);
+                Assert.Equal(HttpStatusCode.MisdirectedRequest, denied.StatusCode);
+            }
+        }
+        finally
+        {
+            webRoot.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task A_token_without_azp_creates_one_personal_workspace_and_a_revocable_browser_session()
     {
         var login = await _client.GetAsync(new Uri("/auth/login?returnTo=%2F", UriKind.Relative), Cancellation);

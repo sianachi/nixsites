@@ -12,7 +12,6 @@ export RENDERED_PRESET_JOB="$test_root/template-presets.yaml"
 export RENDERED_API="$test_root/api.yaml"
 export RENDERED_TEMPLATE_SYNC="$test_root/template-sync.yaml"
 export RENDERED_WORKERS="$test_root/workers.yaml"
-export RENDERED_WEB="$test_root/web.yaml"
 export RENDERED_SITES="$test_root/sites.yaml"
 export RENDERED_INGRESS="$test_root/ingress.yaml"
 export RENDERED_ALL="$test_root/all.yaml"
@@ -33,6 +32,62 @@ cat > "$fake_bin/kubectl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ ${COLD_TEST:-} = true ]]; then
+  printf '%s\n' "$*" >> "$KUBECTL_LOG"
+  case "$*" in
+    *data.provider*) echo local ;;
+    *spec.suspend*) echo "${SUSPENDED:-false}" ;;
+    *status.active*)
+      if [[ ${ACTIVE:-} = error ]]; then exit 1; fi
+      echo "${ACTIVE:-}" ;;
+    *spec.replicas*) echo 1 ;;
+    *'wait --for=condition=complete'*) exit "${BACKUP_RESULT:-0}" ;;
+    *'scale deployment/nix-api --replicas=1'*) exit "${RESTART_RESULT:-0}" ;;
+  esac
+  exit 0
+fi
+if [[ ${CREATE_TEST:-} = true ]]; then
+  # Record only nonsecret settings. Empty lookups simulate a fresh namespace.
+  case "$*" in
+    *"create configmap nix-storage "*) printf '%s\n' "$*" >> "$KUBECTL_LOG" ;;
+    *"create secret generic nix-object-store "*)
+      [[ "$*" == *"--from-literal=endpoint=http://nix-versitygw:7070 "* ]]
+      [[ "$*" == *"--from-literal=public-origin=https://nix.example.test "* ]]
+      echo managed-bucket >> "$KUBECTL_LOG" ;;
+    *"create secret generic nix-sites "*) echo publication-bucket >> "$KUBECTL_LOG" ;;
+  esac
+  exit 0
+fi
+if [[ " $* " == *" get secret nix-object-store "* && " $* " == *" --ignore-not-found "* ]]; then
+  case ${BUCKET_LOOKUP:-absent} in
+    error) exit 1 ;;
+    present) echo secret/nix-object-store ;;
+  esac
+  exit 0
+fi
+if [[ " $* " == *" get secret nix-db "* && ${DB_LOOKUP:-} = error ]]; then
+  echo 'database secret lookup failed' >&2
+  exit 1
+fi
+if [[ " $* " == *" get configmap nix-storage "* ]]; then
+  case "$*" in
+    *data.provider*) printf '%s' "${STORAGE:-s3}" ;;
+    *data.id*) printf '%s' '0123456789abcdef0123456789abcdef' ;;
+    *data.pending*) printf '%s' "${PENDING:-false}" ;;
+  esac
+  exit 0
+fi
+if [[ " $* " == *" get pvc "* ]]; then
+  if [[ ${FRESH:-0} = 1 && ${ORPHANED_VOLUME:-} != true ]]; then exit 0; fi
+  if [[ ${MISSING_VOLUME:-0} != 1 ]]; then echo pvc; fi
+  exit 0
+fi
+if [[ " $* " == *" get deployment "* && " $* " != *" nix-zitadel "* && " $* " == *" --ignore-not-found "* ]]; then
+  if [[ ${FRESH:-0} != 1 ]]; then
+    if [[ "$*" = *spec.replicas* ]]; then echo "${REPLICAS:-1}"; else echo deployed; fi
+  fi
+  exit 0
+fi
 if [[ " $* " == *" get statefulset nix-opensearch "* ]]; then
   printf 'get:%s\n' "$*" >> "$KUBECTL_LOG"
   if [ "${FAIL_RETIRED_SEARCH_LOOKUP:-}" = 1 ]; then exit 1; fi
@@ -71,7 +126,11 @@ fi
 
 if [[ " $* " == *" get secret nix-sites "* && " $* " == *" jsonpath="* ]]; then
   if [ "${MISSING_SITES_KEY:-}" = 1 ] && [[ " $* " == *"read-access-key"* ]]; then exit 0; fi
-  printf 'dGVzdA=='
+  case "$*" in
+    *read-access-key*|*read-secret-key*)
+      if [[ ${REUSED_SITES_KEY:-} = 1 ]]; then printf 'dGVzdA=='; else printf 'reader-key' |base64; fi ;;
+    *) printf 'dGVzdA==' ;;
+  esac
   exit 0
 fi
 
@@ -90,7 +149,12 @@ if [[ " $* " == *" create secret generic nix-backup-offsite "* ]]; then
 fi
 
 if [[ " $* " == *" get secret nix-object-store "* && " $* " == *" jsonpath="* ]]; then
-  printf 'dGVzdA=='
+  case "$*" in
+    *endpoint*) printf '%s' "${ENDPOINT:-http://nix-versitygw:7070}" | base64 ;;
+    *public-origin*) printf '%s' 'https://nix.example.test' | base64 ;;
+    *bucket*) printf '%s' 'nix-worker-jobs' | base64 ;;
+    *) printf 'dGVzdA==' ;;
+  esac
   exit 0
 fi
 
@@ -122,12 +186,14 @@ if [[ " $* " == *" apply -f - "* ]]; then
   if [[ "$payload" == *"kind: Ingress"* ]]; then
     printf '%s\n' "$payload" > "$RENDERED_INGRESS"
   fi
-  if [[ "$payload" == *"name: nix-web"* && "$payload" == *"containerPort: 8090"* ]]; then
-    printf '%s\n' "$payload" > "$RENDERED_WEB"
-  fi
   exit 0
 fi
 
+if [[ " $* " == *" exec "* && " $* " != *"tenant_name="* ]]; then
+  cat >/dev/null
+  printf 'retirement-count\n' >> "$KUBECTL_LOG"
+  exit 0
+fi
 if [[ " $* " == *" exec "* ]]; then
   printf 'exec:%s\n' "$*" >> "$KUBECTL_LOG"
   cat > "$EXEC_STDIN"
@@ -167,7 +233,7 @@ REGISTRY=registry.example.test \
 TAG=render-order \
 OIDC_ISSUER="${OIDC_ISSUER-https://identity.example.test}" \
 OIDC_CLIENT_ID=web-client \
-DOMAIN=nix.example.test \
+DOMAIN=nix.example.test NIX_AUTH_PASSKEY_RP_ID=auth.nix.example.test \
 TEMPLATE_BOOT_WORKSPACE_ID=11111111-1111-4111-8111-111111111111 \
 TEMPLATE_BOOT_OIDC_AUDIENCE=project-id \
 TEMPLATE_BOOT_PVC=template-files \
@@ -182,7 +248,7 @@ REGISTRY=registry.example.test \
 TAG=render-order \
 OIDC_ISSUER=https://identity.example.test \
 OIDC_CLIENT_ID=web-client \
-DOMAIN=nix.example.test \
+DOMAIN=nix.example.test NIX_AUTH_PASSKEY_RP_ID=auth.nix.example.test \
 NIX_TEMPLATE_BOOT_ENABLED=false \
 NIX_DEPLOY_TARGET=kubernetes bash "$repo_root/deploy/k8s/deploy.sh" >/dev/null
 }
@@ -208,6 +274,7 @@ assert_before() {
   fi
 }
 
+assert_before "wait:-n nix wait --for=condition=complete job/nix-migrate-render-order" "apply-stdin:nix-migrate-documents-render-order"
 assert_before \
   "wait:-n nix wait --for=condition=complete job/nix-migrate-documents-render-order" \
   "create-configmap:nix-template-presets"
@@ -262,12 +329,12 @@ if grep -Eq 'rollout:.*nix-(import|export|plugin|calendar|notify)-worker' "$KUBE
   echo 'Deployment still waits for retired per-role workers.' >&2
   exit 1
 fi
-grep -Fq 'name: NIX_OBJECT_STORE_PUBLIC_ORIGIN' "$RENDERED_WEB"
-grep -Fq 'key: public-origin' "$RENDERED_WEB"
-test "$(grep -Fc 'nix.io/object-store-secret-version: "67890"' "$RENDERED_WEB")" -eq 1
 
-# Sites (ADR-0063): own image, broker identity, read-only bucket key, host-routed ingress.
-grep -Fq 'image: registry.example.test/sites:render-order' "$RENDERED_SITES"
+# Anonymous Sites uses a separate process in the collab image with a read-only key.
+grep -Fq 'workingDir: /repo/apps/sites' "$RENDERED_SITES"
+grep -Fq 'command: ["dotnet", "/app/migrator/Nix.Migrator.dll"]' "$RENDERED_ALL"
+grep -Fq 'name: Nix__Web__Enabled, value: "true"' "$RENDERED_API"
+grep -Fq 'image: registry.example.test/collab:render-order' "$RENDERED_SITES"
 if grep -Fq 'NIX_SITES_RABBITMQ_URL' "$RENDERED_SITES"; then
   echo 'The sites worker still reads a broker URL.' >&2
   exit 1
@@ -300,8 +367,8 @@ if grep -Eq '^ *- host:|hosts:' <<<"$custom_ingress"; then
   exit 1
 fi
 assert_before "apply-stdin:nix-sites-serve,nix-sites-serve,sites-serve-egress" "rollout:-n nix rollout status deployment/nix-sites-serve"
-# Every first-party image the manifests pull is one CI publishes (ci-images.yml plan lines).
-published="$(sed -nE 's/^ *plan ([a-z-]+) deploy\/docker\/.*/\1/p' "$repo_root/.github/workflows/ci-images.yml" | sort -u)"
+# Every first-party image the manifests pull is one CI publishes (the image plan).
+published="$(sed -nE 's/^ *plan ([a-z-]+) deploy\/docker\/.*/\1/p' "$repo_root/scripts/ci/plan-images.sh" | sort -u)"
 pulled="$(sed -nE 's/^ *image: registry\.example\.test\/([^:]+):render-order$/\1/p' "$RENDERED_ALL" | sort -u)"
 test -n "$published" && test -n "$pulled"
 unpublished="$(comm -23 <(printf '%s\n' "$pulled") <(printf '%s\n' "$published"))"
@@ -313,20 +380,16 @@ if grep -E '^ *image: registry\.example\.test/' "$RENDERED_ALL" | grep -vqE ':re
   echo 'A first-party image is not tagged with the release TAG.' >&2
   exit 1
 fi
-# Client address: Caddy trusts the pod network for CF-Connecting-IP; the ingress admits Cloudflare only.
-grep -Fq 'name: NIX_TRUSTED_PROXY_CIDR' "$RENDERED_WEB"
-grep -Fq 'value: "10.42.0.0/16"' "$RENDERED_WEB"
+# The configured ingress hop supplies the trusted visitor address.
+grep -Fq 'value: "10.42.0.0/16"' "$RENDERED_API"
+grep -Fq 'name: Nix__Web__Cloudflare, value: "true"' "$RENDERED_API"
 grep -Fq 'router.middlewares: "nix-cloudflare-only@kubernetescrd"' "$RENDERED_INGRESS"
 test "$(grep -A1 -xF 'apply-file:deploy/k8s/cloudflare-only.yaml' "$KUBECTL_LOG" | tail -n 1)" = 'apply-stdin:nix,nix-sites,nix-sites-custom-hosts'
-grep -Fq 'client_ip_headers {$NIX_CLIENT_IP_HEADER}' "$repo_root/deploy/k8s/Caddyfile"
 # In-cluster object store: buckets and the sites read account exist before anything uses them.
 assert_before "apply-stdin:nix-versitygw,nix-versitygw,versitygw-ingress" "wait:-n nix wait --for=condition=complete job/nix-storage-init-render-order"
 assert_before "wait:-n nix wait --for=condition=complete job/nix-storage-init-render-order" "apply-stdin:nix-api-data-protection,nix-api,nix-api"
-grep -Fq 'handle /{$NIX_OBJECT_STORE_BUCKET}/*' "$repo_root/deploy/k8s/Caddyfile"
-grep -Fq 'name: NIX_OBJECT_STORE_BUCKET' "$RENDERED_WEB"
-# Site builds upload through the app origin, so the sites bucket needs the same route.
-grep -Fq 'handle /{$NIX_SITES_BUCKET}/*' "$repo_root/deploy/k8s/Caddyfile"
-grep -A1 -F 'name: NIX_SITES_BUCKET' "$RENDERED_WEB" | grep -Fq 'name: nix-sites, key: bucket'
+grep -Fq 'path: /nix-worker-jobs' "$RENDERED_INGRESS"
+test "$(grep -Fc 'service: { name: nix-versitygw, port: { number: 7070 } }' "$RENDERED_INGRESS")" = 2
 # Nothing deploys or waits for Zitadel; auth.$DOMAIN only sends the passkey document to Core.
 if grep -Eq '^(apply|rollout|delete|wait|kubectl).*zitadel' "$KUBECTL_LOG"; then
   echo 'A deploy touched Zitadel.' >&2
@@ -334,7 +397,7 @@ if grep -Eq '^(apply|rollout|delete|wait|kubectl).*zitadel' "$KUBECTL_LOG"; then
 fi
 grep -Fq 'host: "auth.nix.example.test"' "$RENDERED_INGRESS"
 grep -Fq 'path: /.well-known/webauthn' "$RENDERED_INGRESS"
-grep -Fq 'service: { name: nix-api, port: { number: 8080 } }' "$RENDERED_INGRESS"
+grep -Fq 'service: { name: nix-api, port: { number: 8090 } }' "$RENDERED_INGRESS"
 if grep -Fq 'nix-zitadel' "$RENDERED_INGRESS"; then
   echo 'The Ingress points at the removed Zitadel Service.' >&2
   exit 1
@@ -348,6 +411,10 @@ fi
 : > "$KUBECTL_LOG"
 if MISSING_SITES_KEY=1 run_deploy 2>/dev/null; then
   echo 'Deployment accepted a sites secret without the read key.' >&2
+  exit 1
+fi
+if REUSED_SITES_KEY=1 run_deploy 2>/dev/null; then
+  echo 'Deployment passed the storage writer credential to Sites.' >&2
   exit 1
 fi
 if grep -Fq 'apply-stdin:' "$KUBECTL_LOG"; then
@@ -482,8 +549,6 @@ assert_before "rollout:-n nix rollout status deployment/nix-node" "apply-stdin:n
 # auth.$DOMAIN must not fall to the sites wildcard: it sits in its own lowest-priority Ingress.
 awk 'BEGIN { RS = "\n---\n" } /name: nix-sites\n/ && /host: "\*\.nix\.example\.test"/ && /router.priority: "1"/ && !/host: "auth\./ { found = 1 } END { exit !found }' "$RENDERED_INGRESS"
 awk 'BEGIN { RS = "\n---\n" } /name: nix\n/ && /host: "auth\.nix\.example\.test"/ && !/host: "\*\./ { found = 1 } END { exit !found }' "$RENDERED_INGRESS"
-# nixctl exchanges its PAT at Core's public route; without it the SPA fallback answers 405.
-grep -Fq 'handle /public/v1/auth/token {' "$repo_root/deploy/k8s/Caddyfile"
 # Off-node backup: optional by default, required by NIX_BACKUP_OFFSITE=true, never on argv.
 : > "$KUBECTL_LOG"
 run_deploy
@@ -519,14 +584,23 @@ grep -Fq 'name: OFFSITE_REQUIRED, value: "true"' "$RENDERED_BACKUP"
 # /status and /tmp moved under a temporary root. They always exit 0 after leaving their outcome in
 # /status, except record, which fails the Job when a step failed.
 bk="$test_root/backup-scripts"
-mkdir -p "$bk/bin" "$bk/backup" "$bk/objects" "$bk/status" "$bk/tmp"
+mkdir -p "$bk/bin" "$bk/backup" "$bk/objects" "$bk/keys" "$bk/companion" "$bk/status" "$bk/tmp"
 extract_backup_script() {
   awk -v name="$1" '$0 ~ "- name: " name "$" { inside = 1 } inside && /^ *- \|$/ { script = 1; next }
     script && !/^ {18}/ { exit } script { sub(/^ {18}/, ""); print }' "$RENDERED_BACKUP" \
-    | ROOT="$bk" perl -pe 's{(?<![\w.-])/(backup|objects|status|tmp)\b}{$ENV{ROOT}/$1}g' > "$bk/$1.sh"
+    | ROOT="$bk" perl -pe 's{(?<![\w.-])/(backup|objects|status|tmp|\$data)\b}{$ENV{ROOT}/$1}g' > "$bk/$1.sh"
   test -s "$bk/$1.sh"
 }
 for script in dump offsite record; do extract_backup_script "$script"; done
+# The production image uses GNU mv. Exercise the same rename with BSD mv on macOS.
+if [ "$(uname -s)" = Darwin ]; then
+  printf '%s\n' '#!/bin/sh' '[ "$1" != -T ] || shift' 'exec /bin/mv "$@"' > "$bk/bin/mv"
+fi
+# Give retries distinct UTC backup names even when all tests run in a single second.
+cat > "$bk/bin/date" <<'EOF'
+#!/bin/sh
+if [ "$*" = '-u +%F-%H%M%S' ]; then echo "${DUMP_NAME:-2026-01-04-021000}"; else exec /bin/date "$@"; fi
+EOF
 grep -Fq 'restic backup --json --host nix-k8s --tag kind=nightly' "$bk/offsite.sh"
 printf '%s\n' '#!/bin/sh' 'echo roles' > "$bk/bin/pg_dumpall"
 printf '%s\n' '#!/bin/sh' '[ -z "${FAIL_PGDUMP:-}" ] || exit 3' 'echo dump' > "$bk/bin/pg_dump"
@@ -558,9 +632,10 @@ run_script /bin/bash dump
 grep -qx 'status=succeeded' "$bk/status/local"
 grep -Eqx 'bytes=[0-9]+' "$bk/status/local"
 grep -Eqx 'started_at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z' "$bk/status/local"
-test "$(cat "$bk/backup/LATEST")" = "$(date +%F)"
+test "$(cat "$bk/backup/LATEST")" = 2026-01-04-021000
+(cd "$bk/backup/2026-01-04-021000" && sha256sum -c SHA256SUMS >/dev/null && test -f keys.tar.gz && test -f companion.tar.gz)
 cp "$bk/backup/LATEST" "$bk/latest.before"
-run_script /bin/bash dump FAIL_PGDUMP=1
+run_script /bin/bash dump DUMP_NAME=2026-01-04-021100 FAIL_PGDUMP=1
 grep -qx 'status=failed' "$bk/status/local"
 grep -qx 'error=local dump failed (exit 3)' "$bk/status/local"
 cmp -s "$bk/backup/LATEST" "$bk/latest.before"
@@ -634,6 +709,7 @@ run_script /bin/sh record FAIL_PSQL=1
 grep -Fq 'record: backup status not recorded: local succeeded' "$bk/out"
 
 # create-secrets.sh --backup-offsite-only reads values from the environment and never prints them.
+unset RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION
 : > "$KUBECTL_LOG"
 offsite_output="$(PATH="$fake_bin:$PATH" RESTIC_REPOSITORY=s3:https://r2.example.test/repo-value \
   RESTIC_PASSWORD=password-value AWS_ACCESS_KEY_ID=key-id-value AWS_SECRET_ACCESS_KEY=secret-value \
@@ -685,19 +761,18 @@ grep -Fq 'ssl-redirect: "true"' "$RENDERED_INGRESS"
 grep -Fq 'value: "https://nix.example.test"' "$RENDERED_API"
 grep -Fq 'https://nix.example.test|http://nix-api:8080/public/v1/auth/jwks' "$RENDERED_ALL"
 grep -Fq 'router.middlewares: ""' "$RENDERED_INGRESS"
-grep -Fq 'value: "X-Forwarded-For"' "$RENDERED_WEB"
-assert_before "delete:-n nix delete statefulset/nix-rabbitmq service/nix-rabbitmq networkpolicy/rabbitmq-ingress configmap/nix-rabbitmq-config secret/nix-rabbitmq --ignore-not-found" "kubectl:-n nix rollout restart deployment/nix-node"
+grep -Fq 'name: Nix__Web__Cloudflare, value: "false"' "$RENDERED_API"
+assert_before "delete:-n nix delete statefulset/nix-rabbitmq service/nix-rabbitmq networkpolicy/rabbitmq-ingress configmap/nix-rabbitmq-config secret/nix-rabbitmq --ignore-not-found" "rollout:-n nix rollout status deployment/nix-node"
 if grep -Fq 'cloudflare-only.yaml' "$KUBECTL_LOG"; then
   echo 'Deployment applied the Cloudflare origin lock on a generic cluster.' >&2
   exit 1
 fi
-# Remote MCP is on by default: its own Ingress routes /mcp and Core advertises the endpoint.
+# An existing remote MCP deployment stays enabled. The public API listener routes it.
 : > "$KUBECTL_LOG"; : > "$RENDERED_ALL"
 run_deploy
-grep -Fq 'apply-stdin:nix-mcp,nix-mcp,nix-mcp' "$KUBECTL_LOG"
+grep -Fq 'apply-stdin:nix-mcp,nix-mcp' "$KUBECTL_LOG"
 grep -A1 -F 'name: Nix__Mcp__PublicUrl' "$RENDERED_API" | grep -Fq 'value: "https://nix.example.test/mcp"'
 grep -A1 -F 'name: NIX_MCP_PUBLIC_URL' "$RENDERED_ALL" | grep -Fq 'value: "https://nix.example.test/mcp"'
-grep -Fq '@oauth_discovery path /.well-known/oauth-protected-resource*' deploy/k8s/Caddyfile
 # NIX_MCP_ENABLED=false removes it and Core advertises nothing.
 : > "$KUBECTL_LOG"; : > "$RENDERED_ALL"
 NIX_MCP_ENABLED=false run_deploy
@@ -722,7 +797,7 @@ NIX_AUTH_PASSKEY_RP_ID=auth.nix.example.test run_local
 grep -A1 -F 'name: Nix__Auth__Passkeys__RpId' "$RENDERED_API" | grep -Fq 'value: "auth.nix.example.test"'
 grep -Fq 'path: /.well-known/webauthn' "$RENDERED_INGRESS"
 grep -Fq 'pathType: ImplementationSpecific' "$RENDERED_INGRESS"
-grep -Fq 'service: { name: nix-api, port: { number: 8080 } }' "$RENDERED_INGRESS"
+grep -Fq 'service: { name: nix-api, port: { number: 8090 } }' "$RENDERED_INGRESS"
 if grep -Fq 'nix-zitadel' "$RENDERED_INGRESS"; then
   echo 'The local-mode Ingress still points at the Zitadel Service.' >&2
   exit 1
@@ -737,6 +812,70 @@ run_deploy
 if grep -Eq '^(apply|rollout|delete|wait|kubectl).*zitadel' "$KUBECTL_LOG" || grep -Fq 'nix-zitadel' "$RENDERED_INGRESS"; then
   echo 'An oidc install touched Zitadel.' >&2
   exit 1
+fi
+# A failed lookup is not proof of an empty installation. Never initialize over a previous claim.
+for failure in BUCKET_LOOKUP=error BUCKET_LOOKUP=present ORPHANED_VOLUME=true; do
+  : > "$KUBECTL_LOG"
+  if (export STORAGE=local PENDING=true FRESH=1 "$failure"; run_local 2>/dev/null); then
+    echo "Storage initialized with ambiguous cluster state: $failure" >&2; exit 1
+  fi
+  if grep -Eq '^(apply|delete|create-configmap|rollout)' "$KUBECTL_LOG"; then
+    echo 'Storage lookup failure did not stop before a cluster change.' >&2; exit 1
+  fi
+done
+: > "$KUBECTL_LOG"
+if PATH="$fake_bin:$PATH" DB_LOOKUP=error bash "$repo_root/deploy/k8s/create-secrets.sh" >/dev/null 2>&1; then
+  echo 'Failed database lookup allowed fresh secret creation.' >&2; exit 1
+fi
+if grep -Eq '^(create-configmap|kubectl:.*create secret)' "$KUBECTL_LOG"; then
+  echo 'Failed database lookup wrote fresh settings.' >&2; exit 1
+fi
+# First-time Secret generation and the resulting deployment agree on the default provider.
+(
+  export PATH="$fake_bin:$PATH" CREATE_TEST=true DOMAIN=nix.example.test
+  export NIX_ORIGIN_TLS_CERT_FILE=/dev/null NIX_ORIGIN_TLS_KEY_FILE=/dev/null
+  unset NIX_STORAGE_PROVIDER NIX_OBJECT_STORE_ENDPOINT NIX_OBJECT_STORE_PUBLIC_ORIGIN NIX_SITES_ENABLED
+  : > "$KUBECTL_LOG"
+  bash "$repo_root/deploy/k8s/create-secrets.sh" >/dev/null
+  grep -Fq 'create configmap nix-storage --from-literal=provider=s3 --from-literal=pending=true' "$KUBECTL_LOG"
+  grep -qx managed-bucket "$KUBECTL_LOG"
+  if grep -qx publication-bucket "$KUBECTL_LOG"; then exit 1; fi
+  : > "$KUBECTL_LOG"
+  NIX_STORAGE_PROVIDER=local bash "$repo_root/deploy/k8s/create-secrets.sh" >/dev/null
+  grep -Fq 'create configmap nix-storage --from-literal=provider=local --from-literal=id=' "$KUBECTL_LOG"
+  if grep -q 'bucket' "$KUBECTL_LOG"; then exit 1; fi
+)
+: > "$KUBECTL_LOG"; : > "$RENDERED_ALL"
+FRESH=1 PENDING=true run_local
+grep -Fq 'name: NIX_STORAGE_PROVIDER, value: "s3"' "$RENDERED_API"
+grep -Fq 's3 create-bucket' "$RENDERED_ALL"
+grep -Fq 'patch configmap nix-storage' "$KUBECTL_LOG"
+assert_before 'wait:-n nix wait --for=condition=complete job/nix-storage-init-render-order' 'apply-stdin:nix-api-data-protection'
+# Fresh local mode has no bucket, legacy ingress, remote MCP or anonymous publication services.
+: > "$KUBECTL_LOG"; : > "$RENDERED_ALL"
+FRESH=1 PENDING=true STORAGE=local run_local
+grep -Fq 'name: NIX_INITIALIZE_STORAGE, value: "true"' "$RENDERED_ALL"
+grep -Fq 'name: NIX_NODE_ROLES, value: "collab,companion"' "$RENDERED_WORKERS"
+grep -Fq 'name: NIX_STORAGE_PROVIDER, value: "local"' "$RENDERED_API"
+grep -Fq 'strategy: { type: Recreate }' "$RENDERED_API"
+grep -Fq 'name: storage, persistentVolumeClaim: { claimName: nix-storage }' "$RENDERED_API"
+grep -Fq 'claimName: nix-publication, readOnly: true' "$RENDERED_BACKUP"
+if grep -Eq 'nix-object-store|nix-versitygw|nix-web|nix-mcp|nix-pet-browser|nix-sites-serve|number: 8080' "$RENDERED_ALL"; then
+  echo 'The fresh deployment depends on optional services or exposes private port 8080.' >&2; exit 1
+fi
+assert_before 'wait:-n nix wait --for=condition=complete job/nix-volumes-render-order' 'apply-stdin:nix-api-data-protection'
+STORAGE=local run_local
+grep -Fq 'mountPath: /published, subPath: objects, readOnly: true' "$RENDERED_SITES"
+if grep -Eq 'nix-object-store|nix-storage|nix-internal|nix-connections' "$RENDERED_SITES"; then
+  echo 'Local Sites has access to non-public data.' >&2; exit 1
+fi
+for failure in REPLICAS=2 MISSING_VOLUME=1 PENDING=true NIX_STORAGE_PROVIDER=s3; do
+  if (export STORAGE=local "$failure"; run_local 2>/dev/null); then echo "Unsafe local deployment accepted: $failure" >&2; exit 1; fi
+done
+: > "$RENDERED_ALL"
+ENDPOINT=https://store.example.test NIX_SITES_ENABLED=false run_local
+if grep -Eq 'nix-versitygw|nix-storage-init|name: nix-sites,' "$RENDERED_ALL"; then
+  echo 'External storage created a local gateway or required a Sites secret.' >&2; exit 1
 fi
 # The old Deployment still running refuses a deploy, before anything is applied.
 for refused in 'run_deploy' 'run_local'; do
@@ -769,4 +908,27 @@ NIX_TEMPLATE_BOOT_ENABLED=true TEMPLATE_BOOT_TOKEN_SECRET=template-token run_loc
 grep -A1 -F 'name: NIX_TEMPLATE_BOOT_ACCESS_TOKEN_FILE' "$RENDERED_TEMPLATE_SYNC" | grep -Fq '/var/run/secrets/nix/credential'
 grep -Fq 'secretName: "template-token"' "$RENDERED_TEMPLATE_SYNC"
 grep -Fq 'key: "token"' "$RENDERED_TEMPLATE_SYNC"
+run_cold_backup() {
+  : > "$KUBECTL_LOG"
+  PATH="$fake_bin:$PATH" NIX_DEPLOY_TARGET=kubernetes COLD_TEST=true \
+    bash "$repo_root/deploy/k8s/backup-local.sh" >/dev/null
+}
+run_cold_backup
+assert_before '"suspend":true' 'status.active'
+assert_before 'scale deployment/nix-node --replicas=0' 'scale deployment/nix-api --replicas=0'
+assert_before 'scale deployment/nix-api --replicas=0' 'create job nix-backup-cold-'
+assert_before 'wait --for=condition=complete' 'scale deployment/nix-api --replicas=1'
+assert_before 'scale deployment/nix-api --replicas=1' 'scale deployment/nix-node --replicas=1'
+grep -Fq '"suspend":false' "$KUBECTL_LOG"
+for active in job-in-progress error; do
+  if ACTIVE="$active" run_cold_backup 2>/dev/null; then echo 'Unsafe scheduled backup check' >&2; exit 1; fi
+  if grep -Fq 'scale deployment/' "$KUBECTL_LOG"; then echo 'Stopped a writer before checking the schedule' >&2; exit 1; fi
+  grep -Fq '"suspend":false' "$KUBECTL_LOG"
+done
+if SUSPENDED=true BACKUP_RESULT=1 run_cold_backup; then echo 'Ignored a failed backup' >&2; exit 1; fi
+if grep -Fq '"suspend":false' "$KUBECTL_LOG"; then echo 'Re-enabled a suspended schedule' >&2; exit 1; fi
+grep -Fq 'rollout status deployment/nix-node' "$KUBECTL_LOG"
+if RESTART_RESULT=1 run_cold_backup 2>/dev/null; then echo 'Ignored a failed writer restart' >&2; exit 1; fi
+grep -Fq 'scale deployment/nix-node --replicas=1' "$KUBECTL_LOG"
+grep -Fq '"suspend":false' "$KUBECTL_LOG"
 echo "deployment render-order self-test passed"

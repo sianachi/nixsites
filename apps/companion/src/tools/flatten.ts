@@ -37,7 +37,7 @@ const TOOL_ARG_SPECS: Readonly<Record<string, Readonly<Record<string, ArgMapping
   remember: { fact: s('markdown') },
   read_structure: { itemId: s('itemId') },
   read_view: { itemId: s('itemId'), query: o('query') },
-  look: { itemId: s('itemId'), viewId: s('query') },
+  look: { itemId: s('itemId') },
   read_canvas: { itemId: s('itemId'), query: o('query') },
   edit_canvas: { itemId: s('itemId'), plan: o('specJson') },
   create_note: { title: s('title'), markdown: s('markdown'), parentId: s('parentId') },

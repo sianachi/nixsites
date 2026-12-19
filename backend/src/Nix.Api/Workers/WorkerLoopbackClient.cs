@@ -192,6 +192,11 @@ public sealed class WorkerLoopbackClient(
             {
                 return _baseAddress = new Uri(configured, UriKind.Absolute);
             }
+            if (configuration.GetValue("Nix:Web:Enabled", false))
+            {
+                var privatePort = configuration.GetValue("Nix:Web:PrivatePort", 8080);
+                return _baseAddress = new Uri($"http://127.0.0.1:{privatePort}", UriKind.Absolute);
+            }
             var listening = server.Features.Get<IServerAddressesFeature>()?.Addresses
                 .Select(address => new Uri(address.Replace("://*", "://127.0.0.1", StringComparison.Ordinal)
                     .Replace("://+", "://127.0.0.1", StringComparison.Ordinal)

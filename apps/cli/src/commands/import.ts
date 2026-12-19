@@ -34,7 +34,14 @@
 import { createReadStream } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { imports, isNixApiError, items, operations, structure } from '@nix/api-client';
+import {
+  imports,
+  isNixApiError,
+  items,
+  objectCapabilityUrl,
+  operations,
+  structure,
+} from '@nix/api-client';
 // The subpaths, not the package root: the root re-exports the whole Markdown mapping, and a static
 // import of it here would load ProseMirror into every command - the cold start §2.4 protects.
 import { noteFromMarkdown } from '@nix/markdown/front-matter';
@@ -486,18 +493,7 @@ async function runWorkerDocumentImport(
     if (initiated.uploadUrl === null) {
       throw new Error('The import upload capability is no longer available.');
     }
-    const uploadUrl = new URL(initiated.uploadUrl);
-    if (
-      uploadUrl.protocol !== 'https:' &&
-      uploadUrl.hostname !== 'localhost' &&
-      !uploadUrl.hostname.endsWith('.localhost') &&
-      uploadUrl.hostname !== '127.0.0.1'
-    ) {
-      throw new Error('Object capabilities must use HTTPS outside local development.');
-    }
-    if (uploadUrl.username !== '' || uploadUrl.password !== '') {
-      throw new Error('Object capabilities cannot contain URL credentials.');
-    }
+    const uploadUrl = objectCapabilityUrl(initiated.uploadUrl);
     const uploaded = await (deps.fetchImpl ?? globalThis.fetch)(uploadUrl.toString(), {
       method: 'PUT',
       body: wrapped ?? createReadStream(options.path),

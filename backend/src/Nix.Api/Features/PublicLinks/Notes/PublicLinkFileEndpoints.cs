@@ -38,7 +38,7 @@ internal static class PublicLinkFileEndpoints
         [FromServices] IPublicLinkResolver resolver,
         [FromServices] IPublicNoteReader reader,
         [FromServices] IIsolatedUnitOfWork units,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
@@ -82,7 +82,7 @@ internal static class PublicLinkFileEndpoints
         return TypedResults.Redirect(SignShortLived(signer, choice));
     }
 
-    private static string SignShortLived(S3CapabilitySigner signer, PublicFileChoice choice) =>
+    private static string SignShortLived(ObjectCapabilitySigner signer, PublicFileChoice choice) =>
         signer.GetForPublicLink(choice.ObjectKey, choice.FileName, choice.MediaType).Url.ToString();
 
     // The same 404 every other dead public link gives, with no reason.

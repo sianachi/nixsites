@@ -76,7 +76,7 @@ internal static class TemplateImportEndpoints
         [FromServices] IFileStore files,
         [FromServices] IDocumentImportStore imports,
         [FromServices] NixDispatcher dispatcher,
-        [FromServices] S3CapabilitySigner signer) =>
+        [FromServices] ObjectCapabilitySigner signer) =>
         Begin(
             request.WorkspaceId,
             request.FileName,
@@ -98,7 +98,7 @@ internal static class TemplateImportEndpoints
         [FromServices] IFileStore files,
         [FromServices] IDocumentImportStore imports,
         [FromServices] NixDispatcher dispatcher,
-        [FromServices] S3CapabilitySigner signer) =>
+        [FromServices] ObjectCapabilitySigner signer) =>
         Begin(
             workspaceId,
             request.FileName,
@@ -125,7 +125,7 @@ internal static class TemplateImportEndpoints
         IFileStore files,
         IDocumentImportStore imports,
         NixDispatcher dispatcher,
-        S3CapabilitySigner signer)
+        ObjectCapabilitySigner signer)
     {
         if (!TemplateImportRules.ValidName(fileName)
             || !TemplateImportRules.ValidMediaType(mediaType)
@@ -321,7 +321,7 @@ internal static class TemplateImportEndpoints
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
         [FromServices] NixDispatcher dispatcher,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var operation = await TemplateImport(importId, context, imports).ConfigureAwait(false);
         if (operation is null)

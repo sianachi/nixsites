@@ -46,18 +46,13 @@ public sealed class WorkspaceMembershipResolver(
     NixSqlExecutor sql,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
-    TimeProvider clock,
-    AccessTokenSessionContext? lookScope = null)
+    TimeProvider clock)
     : IPermissionResolver, IWorkspaceMembershipIgnoringLock
 {
     private readonly INixSessionContextAccessor _session = session;
     private readonly CredentialSessionContext _credential = credential;
     private readonly TimeProvider _clock = clock;
 
-    // A look token (the browser worker's 60-second credential for a picture of a view) is bound to one workspace:
-    // every other workspace reads as "no access" here, so no handler that asks "what may this person read" can
-    // widen it, whatever route the token reached.
-    private Guid? LookWorkspace => lookScope?.LookWorkspaceId;
     private readonly Dictionary<WorkspaceId, WorkspaceRole?> _roles = [];
     private readonly Dictionary<WorkspaceId, WorkspaceRole?> _rolesIgnoringLock = [];
     private readonly Dictionary<WorkspaceId, WorkspaceRole?> _rolesAnyLifecycle = [];
@@ -113,7 +108,7 @@ public sealed class WorkspaceMembershipResolver(
     {
         if (_readableWorkspaces is { } cached)
         {
-            return LookWorkspace is { } bound ? [.. cached.Where(id => id.Value == bound)] : cached;
+            return cached;
         }
 
         var context = Session;
@@ -151,7 +146,7 @@ public sealed class WorkspaceMembershipResolver(
         // workspace that came back would turn a reader into a writer the next time anything asked
         // `CanWriteWorkspaceAsync`. One saved round trip is not worth a cache that can promote.
         _readableWorkspaces = workspaces;
-        return LookWorkspace is { } only ? [.. workspaces.Where(id => id.Value == only)] : workspaces;
+        return workspaces;
     }
 
     /// <inheritdoc />
@@ -204,11 +199,6 @@ public sealed class WorkspaceMembershipResolver(
         if (cache.TryGetValue(workspaceId, out var cached))
         {
             return cached;
-        }
-
-        if (LookWorkspace is { } bound && bound != workspaceId.Value)
-        {
-            return null;
         }
 
         var context = Session;

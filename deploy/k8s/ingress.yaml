@@ -1,28 +1,17 @@
 # Rendered with envsubst by deploy/k8s/deploy.sh - needs $DOMAIN, $INGRESS_CLASS, $INGRESS_MIDDLEWARES,
 # $TLS_HOSTS (deploy.sh defaults: Traefik, the Cloudflare origin lock, apex plus wildcard).
 #
-# Three hosts. The apex is the app: all of its path routing happens inside Caddy
-# (deploy/k8s/Caddyfile), which keeps the browser's view identical to development. Traefik
-# proxies WebSocket upgrades without extra configuration, so the editor socket at
-# /collab/documents/:id/ws works through this as written - verify with deploy/k8s/verify.sh
-# rather than trusting this comment.
-#
-# Every other single-label subdomain goes to the anonymous sites server, which never reaches Core
-# or the app's cookies. That wildcard is a second Ingress at the lowest router priority, so a name
-# that must hit something else gets its own rule in the first: auth.$DOMAIN, the passkey hostname
-# (infrastructure slugs such as auth and www are never claimable as sites).
-#
-# TLS terminates at Cloudflare (proxied DNS for $DOMAIN and *.$DOMAIN, SSL mode Full (strict)).
-# The origin certificate in secret nix-tls is a Cloudflare Origin CA certificate covering both
-# names, loaded by deploy/k8s/create-secrets.sh --tls-only. Let's Encrypt HTTP-01 cannot issue
-# the wildcard, so cert-manager is deliberately not used here.
+# Only the public API socket handles app traffic. A bundled bucket goes directly
+# to the gateway so the original signed Host, path and query survive.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: nix
   namespace: nix
   annotations:
-    # Only Cloudflare's edge may reach the origin (deploy/k8s/cloudflare-only.yaml).
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
     traefik.ingress.kubernetes.io/router.middlewares: "${INGRESS_MIDDLEWARES}"
     # ingress-nginx only (Traefik ignores it): false keeps a plain-http .localhost try-out on http.
     nginx.ingress.kubernetes.io/ssl-redirect: "${INGRESS_SSL_REDIRECT}"
@@ -35,22 +24,37 @@ spec:
     - host: "${DOMAIN}"
       http:
         paths:
+# if versity
+          - path: /${OBJECT_BUCKET}
+            pathType: Prefix
+            backend:
+              service: { name: nix-versitygw, port: { number: 7070 } }
+# end
+# if versity-sites
+          - path: /${SITES_BUCKET}
+            pathType: Prefix
+            backend:
+              service: { name: nix-versitygw, port: { number: 7070 } }
+# end
           - path: /
             pathType: Prefix
             backend:
-              service: { name: nix-web, port: { number: 8090 } }
+              service: { name: nix-api, port: { number: 8090 } }
+# if passkeys
     # auth.$DOMAIN, matched before the lowest-priority sites Ingress below ("auth" is a reserved site
     # slug): only /.well-known/webauthn, from Core, which lists the app origin for passkeys registered
     # to this host (404 unless Nix__Auth__Passkeys__RpId is set); every other path here is the sites
     # server's 404.
-    - host: "auth.${DOMAIN}"
+    - host: "${AUTH_PASSKEY_RP_ID}"
       http:
         paths:
           # ImplementationSpecific (a prefix on Traefik and ingress-nginx): ingress-nginx refuses a dot in an Exact path.
           - path: /.well-known/webauthn
             pathType: ImplementationSpecific
             backend:
-              service: { name: nix-api, port: { number: 8080 } }
+              service: { name: nix-api, port: { number: 8090 } }
+# end
+# if sites
 ---
 # The sites wildcard is its own Ingress at the lowest router priority. Traefik ranks routers by rule
 # length, and the regexp it builds for *.$DOMAIN is longer than Host(`auth.$DOMAIN`), so in one
@@ -106,3 +110,4 @@ spec:
             pathType: Prefix
             backend:
               service: { name: nix-sites-serve, port: { number: 8400 } }
+# end

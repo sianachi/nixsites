@@ -1,0 +1,1 @@
+default-src 'self'; script-src 'self' 'sha256-x6R7oXXV7iZmzJKQHUidIlBlydeS0qsIuGzmbKhi2jE='; style-src 'self' 'unsafe-inline'; img-src 'self' http: https: data: blob:; font-src 'self'; connect-src 'self' blob: {storage}; media-src 'self' blob: {storage}; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

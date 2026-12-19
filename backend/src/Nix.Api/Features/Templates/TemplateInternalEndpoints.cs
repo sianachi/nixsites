@@ -426,7 +426,7 @@ internal static class TemplateInternalEndpoints
         Guid templateId,
         HttpContext context,
         [FromServices] NixDispatcher dispatcher,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var result = await dispatcher.QueryAsync<ExportTemplate, Result<TemplateExportSnapshot>>(
             new ExportTemplate(TemplateId.From(templateId)),
@@ -491,7 +491,7 @@ internal static class TemplateInternalEndpoints
         int revision,
         HttpContext context,
         [FromServices] NixDispatcher dispatcher,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!signer.IsConfigured)
         {

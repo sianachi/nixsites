@@ -1,7 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation, useNavigationType } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { STUB_WORKSPACE_ID, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
@@ -12,8 +12,6 @@ import {
   NO_CAPABILITIES,
 } from '@nix/web-platform/session/capabilities-context';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
-import { json } from '@nix/web-foundation/testing/json-response';
-import { requestUrl } from '@nix/web-foundation/testing/request-url';
 
 /**
  * How the settings screen is reached: by address, from the persistent rail, and through the
@@ -55,52 +53,6 @@ describe('reaching the settings screen', () => {
     expect(
       screen.queryByRole('heading', { level: 2, name: 'Access tokens' }),
     ).not.toBeInTheDocument();
-  });
-
-  it('says so in Connections when the workspace has none available', async () => {
-    renderAt(<App />, `/w/${STUB_WORKSPACE_ID}/settings?tab=connections`);
-
-    const connections = within(await screen.findByRole('region', { name: 'Connections' }));
-    expect(
-      await connections.findByText('Connections are not available in this workspace.'),
-    ).toBeVisible();
-  });
-
-  it('lets the owner disconnect an existing resource while pet connections are paused', async () => {
-    const route = `/api/v1/workspaces/${STUB_WORKSPACE_ID}/pet-connections`;
-    const connection = {
-      id: '6a16da3f-d587-47c0-be4d-a125ca5a3961',
-      revision: 'c6fb32a2-d9bc-41df-aeb9-8403e24b2b58',
-      provider: 'browser-site',
-      resourceKind: 'origin',
-      resourceId: 'https://site.test',
-      actions: ['browser.browse'],
-    };
-    const inner = globalThis.fetch;
-    let disconnected = false;
-    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-      const path = new URL(requestUrl(input), globalThis.location.origin).pathname;
-      if (path === route) {
-        return Promise.resolve(
-          json({ enabled: false, connections: disconnected ? [] : [connection] }),
-        );
-      }
-      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
-      if (path === `${route}/${connection.id}` && method === 'DELETE') {
-        disconnected = true;
-        return Promise.resolve(new Response(null, { status: 204 }));
-      }
-      return inner(input, init);
-    });
-    renderAt(<App />, `/w/${STUB_WORKSPACE_ID}/settings?tab=connections`);
-
-    const area = within(await screen.findByRole('region', { name: 'Pet connections' }));
-    expect(area.getByText(/site\.test/)).toBeVisible();
-    await userEvent.setup().click(area.getByRole('button', { name: 'Disconnect' }));
-    await waitFor(() => {
-      expect(screen.queryByText(/site\.test/)).not.toBeInTheDocument();
-    });
-    expect(disconnected).toBe(true);
   });
 
   it('sends the old publishing address to the General toggle', () => {

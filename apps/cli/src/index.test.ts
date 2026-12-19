@@ -53,6 +53,8 @@ describe('public health command', () => {
       expect(spy).toHaveBeenCalledWith(
         'http://localhost:5014',
         expect.objectContaining({ json: true }),
+        undefined,
+        { checkSession: false, checkWeb: false },
       );
     } finally {
       spy.mockRestore();
@@ -73,7 +75,7 @@ describe('public health command', () => {
         'http://localhost:5014',
         expect.objectContaining({ json: true }),
         undefined,
-        true,
+        { checkSession: true, checkWeb: false },
       );
     } finally {
       spy.mockRestore();

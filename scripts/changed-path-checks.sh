@@ -101,7 +101,6 @@ for path in "${paths[@]}"; do
     apps/collab/*) has_frontend=true; has_frontend_sources=true; add_frontend_package '@nix/collab' ;;
     apps/cli/*) has_frontend=true; has_frontend_sources=true; add_frontend_package '@nix/cli' ;;
     apps/sites/*) has_frontend=true; has_frontend_sources=true; add_frontend_package '@nix/sites' ;;
-    apps/browser-worker/*) has_frontend=true; has_frontend_sources=true; add_frontend_package '@nix/browser-worker' ;;
     apps/companion/*) has_frontend=true; has_frontend_sources=true; add_frontend_package '@nix/companion-service' ;;
     apps/node-host/*) has_frontend=true; has_frontend_sources=true; add_frontend_package '@nix/node-host' ;;
     packages/*/*)
@@ -118,7 +117,11 @@ for path in "${paths[@]}"; do
     *.ts|*.tsx|*.mts|*.cts) if [ -f "$path" ]; then prettier_paths+=("$path"); fi ;;
   esac
   case "$path" in
-    deploy/compose/*|deploy/compose.prod*|deploy/Caddyfile.prod|deploy/docker/*|deploy/k8s/deploy*|.github/workflows/ci-deploy.yml) has_compose=true ;;
+    deploy/compose/*|deploy/compose.*|deploy/install*|deploy/docker/*|deploy/k8s/*|deploy/bare/*|deploy/seed/*|deploy/storage/*|deploy/backup/*|\
+    scripts/dev-storage*|scripts/backup-r2*|scripts/ci/plan-images*|scripts/release-artifacts.sh|\
+    .github/workflows/ci-deploy.yml|.github/workflows/ci-images.yml|.github/workflows/release-images.yml|.github/workflows/release-artifacts.yml)
+      has_compose=true
+      ;;
     backend/openapi/*)
       has_openapi=true; has_backend=true; has_frontend=true; has_frontend_sources=true; has_api_docs=true
       add_frontend_package '@nix/api-client'
@@ -222,8 +225,12 @@ if [ "$has_sensitive_backend" = true ]; then
 fi
 
 if [ "$has_compose" = true ]; then
+  emit 'bash scripts/ci/plan-images.test.sh'
   emit 'bash deploy/compose/check.test.sh'
   emit 'bash deploy/k8s/deploy.test.sh'
+  emit 'bash deploy/bare/install.test.sh'
+  emit 'bash scripts/dev-storage.test.sh'
+  emit 'python3 -B deploy/storage/test_migrate.py && python3 -B scripts/backup-r2.test.py'
 fi
 
 

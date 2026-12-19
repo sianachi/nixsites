@@ -8,10 +8,7 @@
 # SITE_HOST is optional: a published site's hostname under $DOMAIN, checked for the site CSP and
 # for the absence of Set-Cookie.
 #
-# What this script cannot check, because they need a browser: sign-in end to end, two
-# browsers editing the same note (exercises the collab WebSocket upgrade through Traefik and
-# Caddy - the one thing in this deployment most likely to be wrong), exporting a note as PDF,
-# and reloading on a deep route (a 404 there means Caddy's try_files fallback is not in effect).
+# Complete browser sign-in, offline and concurrent edit checks after the automated probes.
 set -euo pipefail
 : "${DOMAIN:?set DOMAIN, e.g. nix.example.com}"
 ORIGIN="${PUBLIC_ORIGIN:-https://$DOMAIN}"
@@ -19,70 +16,28 @@ ORIGIN="${PUBLIC_ORIGIN:-https://$DOMAIN}"
 echo "== Pods =="
 kubectl -n nix get pods
 
-echo "== Core =="
-kubectl -n nix run verify-curl-core --rm -i --image=curlimages/curl --restart=Never -- \
-  curl -fsS http://nix-api:8080/healthz
-kubectl -n nix run verify-curl-core2 --rm -i --image=curlimages/curl --restart=Never -- \
-  curl -fsS http://nix-api:8080/api/v1/health/status
-
-echo "== Core has persistence configured (expect no matches below) =="
-kubectl -n nix logs deploy/nix-api | grep -i "persistence" || true
-kubectl -n nix logs deploy/nix-api | grep -i "internal surface" || true
-
-echo "== Node host (collab 8100, sites worker 8301, companion 8302) =="
-for port in 8100 8301 8302; do
-  kubectl -n nix run "verify-curl-node-$port" --rm -i --image=curlimages/curl --restart=Never -- \
-    curl -fsS "http://nix-node:$port/healthz"
+echo "== Private workloads =="
+for deployment in nix-api nix-node nix-mcp nix-sites-serve; do
+  installed=$(kubectl -n nix get deployment "$deployment" --ignore-not-found -o name)
+  if [[ -n $installed ]]; then
+    kubectl -n nix rollout status "$installed" --timeout=180s
+  elif [[ $deployment = nix-api || $deployment = nix-node ]]; then
+    echo "Missing $deployment" >&2; exit 1
+  fi
 done
+provider=$(kubectl -n nix get configmap nix-storage -o jsonpath='{.data.provider}')
+case $provider in
+  local) kubectl -n nix get pvc nix-storage nix-publication nix-api-data-protection nix-companion-data ;;
+  s3)
+    endpoint=$(kubectl -n nix get secret nix-object-store -o jsonpath='{.data.endpoint}' | base64 -d)
+    if [[ ${endpoint%/} = http://nix-versitygw:7070 ]]; then
+      kubectl -n nix rollout status statefulset/nix-versitygw --timeout=180s
+    fi ;;
+  *) echo 'Unknown storage provider' >&2; exit 1 ;;
+esac
+echo "== Public web, API and browser session =="
+"${NIXCTL_BIN:-nixctl}" --json health --api-url "$ORIGIN" --check-web --check-session
 
-echo "== Object store =="
-# The versitygw ingress policy admits a new pod's address a few seconds after it starts.
-kubectl -n nix run verify-curl-versitygw --rm -i --image=curlimages/curl --restart=Never \
-  --labels=app=nix-storage-init -- \
-  curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://nix-versitygw:7070/health
-object_bucket="$(kubectl -n nix get secret nix-object-store -o jsonpath='{.data.bucket}' | base64 -d)"
-# An unsigned request reaches versitygw through Caddy and is refused (403), not the app shell (200).
-bucket_status="$(curl -s -o /dev/null -w '%{http_code}' "$ORIGIN/$object_bucket/verify-unsigned")"
-echo "$bucket_status unsigned object request (want 403)"
-if [ "$bucket_status" != 403 ]; then
-  echo "The capability route $ORIGIN/$object_bucket/ does not reach the object store." >&2
-  exit 1
-fi
-
-# The install's own answer decides which sign-in to check: Core itself, or the identity provider.
-if curl -fsS "$ORIGIN/auth/session" | grep -q '"mode":"local"'; then
-  echo "== Sign-in (Nix Core, local mode) =="
-else
-  echo "== Sign-in (an identity provider you run; not checked here) =="
-fi
-
-echo "== Sites serve (health answers only a loopback Host) =="
-
-kubectl -n nix run verify-curl-sites-serve --rm -i --image=curlimages/curl --restart=Never -- \
-  curl -fsS -H 'Host: localhost' http://nix-sites-serve:8400/healthz
-
-echo "== Single origin ($ORIGIN) =="
-curl -fsS "$ORIGIN/" -o /dev/null -w '%{http_code} app\n'
-curl -fsS "$ORIGIN/api/v1/health/status" -w ' core\n'
-curl -fsS "$ORIGIN/auth/session" -w ' browser auth\n'
-curl -fsS "$ORIGIN/collab/healthz" -w ' collab\n'
-
-echo "== /internal must be unreachable (expect 404) =="
-curl -s -o /dev/null -w '%{http_code} internal (want 404)\n' "$ORIGIN/internal/authorize"
-
-echo "== Security headers keep provider communication server-side =="
-curl -sI "$ORIGIN/" | grep -i content-security-policy
-if ! curl -sI "$ORIGIN/" | grep -qi "^content-security-policy:.*frame-ancestors 'none'" || ! curl -sI "$ORIGIN/" | grep -qi '^x-frame-options: DENY'; then
-  echo "The app must send frame-ancestors 'none' and X-Frame-Options DENY." >&2
-  exit 1
-fi
-
-echo "== Sites: the apex stays the app, a site host is anonymous =="
-apex_headers="$(curl -sSI "$ORIGIN/")"
-if printf '%s\n' "$apex_headers" | grep -qi "^content-security-policy: default-src 'none'"; then
-  echo "The apex is answered by the sites server instead of the app." >&2
-  exit 1
-fi
 if [ -n "${SITE_HOST:-}" ]; then
   case "$SITE_HOST" in
     *".$DOMAIN") ;;

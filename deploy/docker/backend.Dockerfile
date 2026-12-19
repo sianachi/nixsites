@@ -1,6 +1,21 @@
 # syntax=docker/dockerfile:1
-# Two images, one build: Core and the migration job share the same compilation.
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:de4fe90a98845d75910b9769662465c84de1a934665c431279d1382b2bddc02b AS build
+# The web bundle is architecture-independent. Run both compilers natively, even
+# when the requested runtime image targets a different Linux architecture.
+FROM --platform=$BUILDPLATFORM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS web-build
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
+RUN corepack enable
+WORKDIR /repo
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/ packages/
+COPY apps/web/package.json apps/web/
+COPY apps/collab/package.json apps/collab/
+RUN pnpm install --frozen-lockfile
+
+COPY apps/web/ apps/web/
+RUN pnpm --filter @nix/web build
+
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:de4fe90a98845d75910b9769662465c84de1a934665c431279d1382b2bddc02b AS build
 WORKDIR /src
 
 # Restore against the manifests first so a source-only change does not re-resolve NuGet.
@@ -24,12 +39,19 @@ RUN sh scripts/fetch-pdf-fonts.sh backend/fonts
 
 COPY backend/ backend/
 COPY packages/api-client/src/pet-capabilities.json packages/api-client/src/pet-capabilities.json
-# The build regenerates backend/openapi/nix-api.json as a side effect (see Nix.Api.csproj).
-# That is harmless here; the committed contract is what CI verifies, not this copy.
 RUN dotnet publish backend/src/Nix.Api/Nix.Api.csproj \
       -c Release --no-restore -a "$TARGETARCH" -o /out/api \
  && dotnet publish backend/src/Nix.Migrator/Nix.Migrator.csproj \
       -c Release --no-restore -a "$TARGETARCH" -o /out/migrator
+
+# Keep each entry point's own dependency manifest. Relative links for byte-identical
+# files survive the final COPY even when the builder expands hard links.
+RUN mv /out/migrator /out/api/migrator && cd /out/api/migrator \
+ && find . -type f -exec sh -ec '\
+    for file do \
+      if cmp -s "$file" "../$file"; then ln -srf "../$file" "$file"; fi; \
+    done' sh {} + \
+ && test -L Nix.Api.dll && test -f Nix.Migrator.dll
 
 # InvariantGlobalization is false in backend/Directory.Build.props, so the runtime needs ICU.
 # The "-extra" chiseled variant carries it; plain "-chiseled" does not and the process will
@@ -37,18 +59,10 @@ RUN dotnet publish backend/src/Nix.Api/Nix.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:a9298ccc39c6258ae71228479e2f3f8d2ceb6639a9927262a4b0ff7d319a0e7e AS api
 WORKDIR /app
 COPY --from=build /out/api ./
-COPY THIRD-PARTY-NOTICES.txt ./
+COPY --from=web-build /repo/apps/web/dist ./wwwroot/
+COPY THIRD-PARTY-NOTICES.txt ./wwwroot/
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_gcServer=0
-EXPOSE 8080
+EXPOSE 8080 8090 8443
 USER $APP_UID
 ENTRYPOINT ["dotnet", "Nix.Api.dll"]
-
-# The migrator references the API persistence assembly, which carries the ASP.NET shared
-# framework; use the same runtime family as Core so the migration job can start on ARM hosts.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:a9298ccc39c6258ae71228479e2f3f8d2ceb6639a9927262a4b0ff7d319a0e7e AS migrator
-WORKDIR /app
-COPY --from=build /out/migrator ./
-COPY THIRD-PARTY-NOTICES.txt ./
-USER $APP_UID
-ENTRYPOINT ["dotnet", "Nix.Migrator.dll"]

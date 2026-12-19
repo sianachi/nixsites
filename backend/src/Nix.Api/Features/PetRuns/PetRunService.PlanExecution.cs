@@ -507,7 +507,7 @@ internal sealed partial class PetRunService
         var step = state.Plan?.Steps.SingleOrDefault(candidate => candidate.Id == command.StepId);
         if (run.Revision != command.Request.ExpectedRunRevision || command.Request.RequestId == Guid.Empty
             || state.Plan?.Id != command.PlanId || step is not { Status: "applied", Receipt: not null }
-            || !_capabilities[step.Capability].Reversible || run.Status is "queued" or "running")
+            || !_capabilities.TryGetValue(step.Capability, out var capability) || !capability.Reversible || run.Status is "queued" or "running")
         {
             return PlanConflict();
         }

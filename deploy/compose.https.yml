@@ -1,0 +1,4 @@
+services:
+  nix-api:
+    ports:
+      - "${NIX_BIND_ADDRESS:-0.0.0.0}:${NIX_HTTPS_PORT:-443}:${NIX_HTTPS_PORT:-443}"

@@ -191,6 +191,8 @@ public sealed class AttachmentListFilterScaleTests : IAsyncLifetime
                             ELSE jsonb_build_object('title', 'File ' || n) END,
                        'active', NULL, {{principal}}, {{principal}}, now(), now()
                 FROM generate_series(1, {{Files}}) n;
+                -- Use the loaded parent counts for foreign-key lookups, even after a small fixture.
+                ANALYZE item;
 
                 INSERT INTO item_closure (descendant_id, ancestor_id, tenant_id, workspace_id, depth)
                 SELECT id, id, tenant_id, workspace_id, 0 FROM item WHERE seq > 100000;
@@ -213,6 +215,7 @@ public sealed class AttachmentListFilterScaleTests : IAsyncLifetime
                 FROM item i CROSS JOIN LATERAL generate_series(1, CASE WHEN i.seq % 10 = 0 THEN 2 ELSE 1 END) v
                 WHERE i.seq > 100000;
 
+                ANALYZE file_version;
                 INSERT INTO file_body (item_id, tenant_id, workspace_id, current_version_id)
                 SELECT i.id, {{tenant}}, {{workspace}},
                        md5('attach-plan-version-' || i.id || '-' || CASE WHEN i.seq % 10 = 0 THEN 2 ELSE 1 END)::uuid
@@ -223,9 +226,7 @@ public sealed class AttachmentListFilterScaleTests : IAsyncLifetime
                 ALTER TABLE file_version ENABLE TRIGGER USER;
                 ALTER TABLE file_body ENABLE TRIGGER USER;
 
-                ANALYZE item;
                 ANALYZE item_closure;
-                ANALYZE file_version;
                 ANALYZE file_body;
                 """, commandTimeoutSeconds: 600);
 

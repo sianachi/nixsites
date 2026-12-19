@@ -359,6 +359,7 @@ export {
   operationRisk,
 } from './operations.js';
 export type { OperationCall, OperationEntry, OperationRisk } from './operations.js';
+export { objectCapabilityUrl } from './object-capability.js';
 export { petCapability, petCapabilityIds, type PetCapability } from './pet-capabilities.js';
 
 export * as petPeers from './resources/pet-peers.js';

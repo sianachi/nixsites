@@ -81,7 +81,7 @@ public static class PublicFileAccess
 
         // A revoked version is never served, not even inline.
         return asImage && current.ObjectReady && current.State != FileVersionStates.Revoked
-            && S3CapabilitySigner.IsPublicInlineImage(current.MediaType)
+            && ObjectCapabilitySigner.IsPublicInlineImage(current.MediaType)
             ? Serve(current)
             : new(PublicFileDisposition.Withheld, current.FileName, null, null);
     }

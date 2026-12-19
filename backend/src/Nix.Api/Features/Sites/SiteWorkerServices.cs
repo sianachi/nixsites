@@ -31,7 +31,7 @@ public sealed class SiteWorkerServices(
     SelfIssuedTokenService tokens,
     IConfiguration configuration,
     SiteCapabilitySigner signer,
-    S3CapabilitySigner storage,
+    ObjectCapabilitySigner storage,
     SiteOptions options,
     TimeProvider clock)
 {
@@ -51,7 +51,7 @@ public sealed class SiteWorkerServices(
 
     internal SiteCapabilitySigner Signer => signer;
 
-    internal S3CapabilitySigner Storage => storage;
+    internal ObjectCapabilitySigner Storage => storage;
 
     internal SiteOptions Options => options;
 

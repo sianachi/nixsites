@@ -1,0 +1,49 @@
+# The Job may initialize only a fresh pair of retained volumes. Core also checks identity on startup.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: nix-storage, namespace: nix }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: "${STORAGE_CLASS_RETAIN}"
+  resources: { requests: { storage: 40Gi } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: nix-publication, namespace: nix }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: "${STORAGE_CLASS_RETAIN}"
+  resources: { requests: { storage: 10Gi } }
+---
+apiVersion: batch/v1
+kind: Job
+metadata: { name: nix-volumes-${TAG}, namespace: nix }
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: volumes
+          image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          command: ["sh", "/bootstrap/init.sh"]
+          env:
+            - { name: NIX_STORAGE_PROVIDER, value: local }
+            - { name: NIX_VOLUMES_ONLY, value: "true" }
+            - { name: NIX_INITIALIZE_STORAGE, value: "${INITIALIZE_STORAGE}" }
+            - name: NIX_STORAGE_ID
+              valueFrom: { configMapKeyRef: { name: nix-storage, key: id } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"], add: ["CHOWN", "FOWNER", "DAC_OVERRIDE"] }
+          volumeMounts:
+            - { name: init, mountPath: /bootstrap, readOnly: true }
+            - { name: storage, mountPath: /var/lib/nix/storage }
+            - { name: publication, mountPath: /var/lib/nix/publication }
+      volumes:
+        - { name: init, configMap: { name: nix-volume-init } }
+        - { name: storage, persistentVolumeClaim: { claimName: nix-storage } }
+        - { name: publication, persistentVolumeClaim: { claimName: nix-publication } }

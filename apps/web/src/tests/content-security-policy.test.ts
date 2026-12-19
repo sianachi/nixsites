@@ -6,25 +6,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// The application's baseline content security policy is written twice - as a meta tag in
-// index.html, so it holds on the Vite dev server and any static preview, and as a header in
-// deploy/Caddyfile, so it holds in front of the built bundle. Production Compose and Kubernetes
-// carry deliberate connection/frame differences, but every deployed variant still has to admit
-// the image sources the browser uses. CSP drift is silent until somebody hits the feature it broke:
-// a blocked inline style attribute is an invisible layout collapse, a blocked authorized blob is a
-// file preview that never appears.
-//
-// So this pins both. Every relaxation asserted below is one a reviewer found the strict policy had
-// broken, and each is named so removing it fails here with the feature it would break, rather than
-// in a browser weeks later.
-
+// Keep the Vite fallback and the public API listener in sync. Only the listener
+// can restrict framing and add the configured storage origin at runtime.
 const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const repoRoot = join(appDir, '..', '..');
 
 const indexHtml = readFileSync(join(appDir, 'index.html'), 'utf8');
-const caddyfile = readFileSync(join(repoRoot, 'deploy', 'Caddyfile'), 'utf8');
-const productionCaddyfile = readFileSync(join(repoRoot, 'deploy', 'Caddyfile.prod'), 'utf8');
-const kubernetesCaddyfile = readFileSync(join(repoRoot, 'deploy', 'k8s', 'Caddyfile'), 'utf8');
+const header = directives(
+  readFileSync(join(repoRoot, 'backend/src/Nix.Api/Hosting/web-csp.txt'), 'utf8'),
+);
 
 /** The first capture of a match, or a failure naming what was being looked for. */
 function captured(pattern: RegExp, text: string, what: string): string {
@@ -46,15 +36,6 @@ function metaPolicy(html: string): string {
   );
 }
 
-/** The policy string of the Caddy header. */
-function caddyPolicy(text: string): string {
-  return captured(
-    /^\s*Content-Security-Policy "([^"]+)"/m,
-    text,
-    'Content-Security-Policy header in deploy/Caddyfile',
-  );
-}
-
 /** A policy as directive name to source expressions, so assertions name one directive at a time. */
 function directives(policy: string): ReadonlyMap<string, readonly string[]> {
   return new Map(
@@ -71,10 +52,6 @@ function directives(policy: string): ReadonlyMap<string, readonly string[]> {
 }
 
 const meta = directives(metaPolicy(indexHtml));
-const caddy = directives(caddyPolicy(caddyfile));
-const productionCaddy = directives(caddyPolicy(productionCaddyfile));
-const kubernetesCaddy = directives(caddyPolicy(kubernetesCaddyfile));
-
 describe('the content security policy', () => {
   it('allows inline styles, because runtime geometry travels in style attributes', () => {
     // The calendar's hour rows and timed-item offsets, the sheet grid's row positions, pane shares
@@ -82,14 +59,14 @@ describe('the content security policy', () => {
     // attribute, which style-src governs. Vite's dev server also injects styles as inline <style>
     // elements, so without this the dev server serves the app unstyled.
     expect(meta.get('style-src')).toContain("'unsafe-inline'");
-    expect(caddy.get('style-src')).toContain("'unsafe-inline'");
+    expect(header.get('style-src')).toContain("'unsafe-inline'");
   });
 
   it('allows remote and authorized blob images', () => {
     // The server's PropertyValidator accepts both HTTP schemes, and the file viewer creates a blob
     // URL after it fetches an authorized preview. Blocking any of these makes the corresponding
     // UI path report a correct image address or preview as broken.
-    for (const policy of [meta, caddy, productionCaddy, kubernetesCaddy]) {
+    for (const policy of [meta, header]) {
       for (const scheme of ['http:', 'https:', 'blob:']) {
         expect(policy.get('img-src')).toContain(scheme);
       }
@@ -101,17 +78,11 @@ describe('the content security policy', () => {
     // so a compromised provider page cannot become an admitted script connection or frame.
     expect(meta.get('connect-src')).toEqual(["'self'", 'blob:']);
     expect(meta.get('frame-src')).toEqual(["'self'", 'blob:']);
-    expect(caddy.get('frame-src')).toEqual(["'self'", 'blob:']);
+    expect(header.get('frame-src')).toEqual(["'self'", 'blob:']);
   });
 
   it('allows cached files to be fetched via blob URLs and remote files from the configured store', () => {
-    for (const policy of [caddy, productionCaddy, kubernetesCaddy]) {
-      expect(policy.get('connect-src')).toEqual([
-        "'self'",
-        'blob:',
-        '{$NIX_OBJECT_STORE_PUBLIC_ORIGIN}',
-      ]);
-    }
+    expect(header.get('connect-src')).toEqual(["'self'", 'blob:', '{storage}']);
   });
 
   it('limits media to the app, blob URLs and the same object-store origin connect-src names', () => {
@@ -119,13 +90,13 @@ describe('the content security policy', () => {
     // default-src 'self' and a signed object-store URL on an audio element is blocked. The owner's
     // rule is media from their own file storage only, so a widening to https: or a wildcard fails
     // here. The document policy has no object-store origin in connect-src, so none in media-src.
-    for (const policy of [meta, caddy, productionCaddy, kubernetesCaddy]) {
+    for (const policy of [meta, header]) {
       expect(policy.get('media-src')).toEqual(policy.get('connect-src'));
     }
   });
 
   it('keeps everything else closed', () => {
-    for (const policy of [meta, caddy]) {
+    for (const policy of [meta, header]) {
       expect(policy.get('default-src')).toEqual(["'self'"]);
       expect(policy.get('object-src')).toEqual(["'none'"]);
       expect(policy.get('base-uri')).toEqual(["'self'"]);
@@ -135,7 +106,7 @@ describe('the content security policy', () => {
     }
 
     // Only a header can carry frame-ancestors, which is the one directive the two do not share.
-    expect(caddy.get('frame-ancestors')).toEqual(["'none'"]);
+    expect(header.get('frame-ancestors')).toEqual(["'none'"]);
     expect(meta.has('frame-ancestors')).toBe(false);
   });
 
@@ -147,7 +118,7 @@ describe('the content security policy', () => {
         ([name]) => name !== 'frame-ancestors' && name !== 'connect-src' && name !== 'media-src',
       );
 
-    expect(shared(caddy)).toEqual(shared(meta));
+    expect(shared(header)).toEqual(shared(meta));
   });
 
   it('hashes the inline theme script it allows', () => {
@@ -167,6 +138,6 @@ describe('the content security policy', () => {
       .digest('base64')}'`;
 
     expect(meta.get('script-src')).toContain(expected);
-    expect(caddy.get('script-src')).toContain(expected);
+    expect(header.get('script-src')).toContain(expected);
   });
 });

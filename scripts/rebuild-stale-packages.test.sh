@@ -12,6 +12,8 @@ chmod +x "$work/bin/pnpm"
 export PATH="$work/bin:$PATH"
 
 cd "$work/repo"
+# Keep the scratch repository independent of the caller's checkout and index.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 git init -q
 git -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
 echo 1 > README.md && git add . && git -c user.name=t -c user.email=t@t commit -q -m docs

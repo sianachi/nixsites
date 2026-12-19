@@ -43,17 +43,15 @@ head=$(git -C "$root" rev-parse HEAD)
 git -C "$root" diff --quiet HEAD -- || die 'the release checkout has modified tracked files'
 
 export NIX_DEPLOY_ENV NIXCTL_PROFILE NIX_SMOKE_WORKSPACE NIX_BACKUP_ROOT NIX_IMAGE_REGISTRY
-export NIX_IMAGE_TAG="$sha" NIX_WEB_IMAGE_TAG="$sha"
-compose=(docker compose -p nix --env-file "$NIX_DEPLOY_ENV" -f "$root/deploy/compose.prod.yml")
+export NIX_IMAGE_TAG="$sha" NIX_S3_BACKUP_REFERENCE
+# shellcheck source=deploy/compose/state.sh
+source "$here/state.sh"
+nix_deployment_state "$NIX_DEPLOY_ENV" production
+compose=(docker compose -p "$NIX_COMPOSE_PROJECT" --env-file "$NIX_DEPLOY_ENV" -f "$root/deploy/compose.prod.yml")
 
 # Resolve the release image matrix exactly as deploy.sh will and confirm it exists before anything else.
-images=()
-while IFS= read -r image; do
-  if [[ "$image" == "$NIX_IMAGE_REGISTRY/"* ]]; then images+=("$image"); fi
-done < <("${compose[@]}" --profile maintenance config --images | sort -u)
-[[ ${#images[@]} -gt 0 ]] || die "no release images resolved for registry $NIX_IMAGE_REGISTRY"
-# Not a Compose service: deploy.sh runs the smoke checks from it at the release tag.
-images+=("$NIX_IMAGE_REGISTRY/release-tools:$sha")
+"${compose[@]}" --profile maintenance config --quiet
+images=("$NIX_IMAGE_REGISTRY/api:$sha" "$NIX_IMAGE_REGISTRY/collab:$sha" "$NIX_IMAGE_REGISTRY/release-tools:$sha")
 for image in "${images[@]}"; do
   if [[ "$NIX_IMAGE_REGISTRY" == localhost/nix ]]; then
     docker image inspect "$image" >/dev/null 2>&1 || die "local image missing: $image (run deploy/compose/build.sh $sha)"
@@ -74,12 +72,12 @@ else
   backup_plan="create with backup.sh $sha under $NIX_BACKUP_ROOT"
 fi
 
-echo "Release $sha to Compose project nix"
+echo "Release $sha to Compose project $NIX_COMPOSE_PROJECT"
 echo "  secrets file  $NIX_DEPLOY_ENV (read only)"
 echo "  nixctl        profile $NIXCTL_PROFILE, smoke workspace $NIX_SMOKE_WORKSPACE"
 echo "  backup        $backup_plan"
 if [[ "$offsite_required" == 1 ]]; then
-  echo "  offsite       offsite.sh push (kind=release, sha); a failure aborts before writers stop"
+  echo "  offsite       offsite.sh push (kind=release, sha); a failure aborts before deployment"
 else
   echo "  offsite       offsite.sh push (kind=release, sha); a failure only warns (NIX_OFFSITE_REQUIRED=0)"
 fi
@@ -100,7 +98,7 @@ else
 fi
 echo "  images"
 printf '    %s\n' "${images[@]}"
-echo "deploy.sh then stops application writers while migrations run (maintenance window)."
+echo "Local backups stop writers during capture. Deployment stops writers during migrations."
 if [[ $assume_yes -ne 1 ]]; then
   [[ -t 0 ]] || die 'refusing to stop writers without --yes on a non-interactive run'
   read -r -p 'Type yes to proceed: ' answer
@@ -123,7 +121,7 @@ if [[ -z "$backup_dir" ]]; then
 fi
 export NIX_BACKUP_REFERENCE="$backup_dir"
 
-# The off-host copy is taken before deploy.sh, so a required push that fails stops nothing.
+# The off-host copy is taken before deploy.sh, after local backups have resumed their writers.
 result=failed:offsite
 if ! bash "$here/offsite.sh" push "$backup_dir" --tag kind=release --tag "sha=$sha"; then
   if [[ "$offsite_required" == 1 ]]; then
@@ -145,7 +143,7 @@ echo "Release $sha succeeded; recorded in $NIX_RELEASE_LEDGER."
 tools=${NIX_BACKUP_TOOLS_DIR:-$HOME/nix-production/backup-tools}
 if [[ -d "$tools" ]]; then
   refreshed=1
-  for script in backup.sh offsite.sh nightly.sh; do
+  for script in state.sh zitadel-db.sh backup.sh offsite.sh nightly.sh; do
     if ! { install -m 700 "$here/$script" "$tools/.$script.new" && mv -f "$tools/.$script.new" "$tools/$script"; }; then
       refreshed=0
     fi

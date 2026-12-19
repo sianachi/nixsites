@@ -1,3 +1,4 @@
+import { capabilityFetch } from '../object-capability.js';
 import type { z } from 'zod';
 
 import type { NixClient } from '../client.js';
@@ -192,23 +193,4 @@ async function putCapability(url: string, source: Blob, signal?: AbortSignal): P
     headers: { 'content-type': 'application/octet-stream' },
   });
   if (!response.ok) throw new Error(`The document upload failed (${String(response.status)}).`);
-}
-
-async function capabilityFetch(url: string, init: RequestInit): Promise<Response> {
-  const parsed = new URL(url);
-  if (
-    parsed.protocol !== 'https:' &&
-    parsed.hostname !== 'localhost' &&
-    !parsed.hostname.endsWith('.localhost') &&
-    parsed.hostname !== '127.0.0.1'
-  ) {
-    throw new TypeError('Object capabilities must use HTTPS outside local development.');
-  }
-  if (parsed.username !== '' || parsed.password !== '') {
-    throw new TypeError('Object capabilities cannot contain URL credentials.');
-  }
-  const response = await fetch(parsed, { ...init, credentials: 'omit', redirect: 'error' });
-  if (!response.ok)
-    throw new Error(`The object capability was refused (${String(response.status)}).`);
-  return response;
 }

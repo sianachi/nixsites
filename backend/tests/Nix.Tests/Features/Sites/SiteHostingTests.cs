@@ -248,7 +248,7 @@ public sealed class SiteHostingTests
         Assert.Equal([DefaultZone], cloudflare.WrittenZones.Distinct().ToArray());
         var rule = (JsonObject)((JsonArray)cloudflare.Tunnel["ingress"]!)[0]!;
         Assert.Equal("demo-home.nixsites.com", rule["hostname"]!.GetValue<string>());
-        Assert.Equal("http://nix-web:8090", rule["service"]!.GetValue<string>());
+        Assert.Equal("http://nix-sites-serve:8400", rule["service"]!.GetValue<string>());
         var owned = SiteHostnameProvisioner.Read(host.ManagedRecords)!;
         Assert.Equal(DefaultZone, owned.ZoneId);
         Assert.Equal([cname.Id], owned.Records);
@@ -372,7 +372,7 @@ public sealed class SiteHostingTests
         options.Cloudflare.ApiToken = "token";
         options.Cloudflare.AccountId = "account-1";
         options.Cloudflare.TunnelId = "tunnel-1";
-        options.Cloudflare.TunnelService = "http://nix-web:8090";
+        options.Cloudflare.TunnelService = "http://nix-sites-serve:8400";
         options.Cloudflare.DefaultHostnameZoneId = DefaultZone;
         return options;
     }

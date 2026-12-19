@@ -12,7 +12,8 @@ const expectedOrigin = process.env.NIX_SMOKE_ORIGIN;
 const cli = process.env.NIXCTL_BIN ?? join(dirname(fileURLToPath(import.meta.url)), 'nixctl.sh');
 if (!profile || !workspace || !expectedOrigin) throw new Error('Set NIXCTL_PROFILE, NIX_SMOKE_WORKSPACE and NIX_SMOKE_ORIGIN.');
 const expectedURL = new URL(expectedOrigin);
-if (expectedURL.protocol !== 'https:' || expectedURL.href !== `${expectedURL.origin}/`) throw new Error('NIX_SMOKE_ORIGIN must be an HTTPS origin.');
+const loopback = expectedURL.protocol === 'http:' && (expectedURL.hostname.endsWith('.localhost') || ['localhost', '127.0.0.1', '[::1]'].includes(expectedURL.hostname));
+if ((!loopback && expectedURL.protocol !== 'https:') || expectedURL.href !== `${expectedURL.origin}/`) throw new Error('NIX_SMOKE_ORIGIN must be an HTTPS origin or loopback.');
 
 function run(args) {
   return new Promise((resolve, reject) => {
@@ -77,9 +78,8 @@ if (process.argv.includes('--preflight')) {
   console.log('nixctl authentication and smoke workspace are available.');
   process.exit(0);
 }
-// Checked after preflight, which runs against the stack being replaced. The app frames nothing over the network (previews use blob:/srcdoc frames).
-const appIndex = await fetch(expectedURL, { redirect: 'manual' });
-if (!/(^|;)\s*frame-ancestors 'none'\s*($|;)/.test(appIndex.headers.get('content-security-policy') ?? '') || appIndex.headers.get('x-frame-options') !== 'DENY') throw new Error("The app index must send frame-ancestors 'none' and X-Frame-Options DENY.");
+// Preflight must also work with the previous release.
+await run(['health', '--api-url', expectedURL.origin, '--check-web', '--check-session']);
 const directory = await mkdtemp(join(tmpdir(), 'nix-release-smoke-'));
 let root;
 let failure;

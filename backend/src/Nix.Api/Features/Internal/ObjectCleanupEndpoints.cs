@@ -19,7 +19,7 @@ internal static class ObjectCleanupEndpoints
         HttpContext context,
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!signer.IsConfigured
             || offset < 0

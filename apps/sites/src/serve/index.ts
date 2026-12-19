@@ -1,10 +1,14 @@
 import { readServeConfig } from './config.ts';
 import { createSiteServer } from './server.ts';
+import { createLocalReader } from './local-reader.ts';
 import { createS3Reader } from './store.ts';
 
 const config = readServeConfig(process.env);
 const server = createSiteServer({
-  reader: createS3Reader(config.s3),
+  reader:
+    config.storage.provider === 'local'
+      ? createLocalReader(config.storage.path)
+      : createS3Reader(config.storage.s3),
   allowedSuffix: config.allowedSuffix,
   defaultLabelSuffix: config.defaultLabelSuffix,
 });

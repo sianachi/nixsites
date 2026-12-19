@@ -7,21 +7,29 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Added
 
+- Filesystem storage is available with `NIX_STORAGE_PROVIDER=local` on first install. S3 remains the default. The offline storage copier verifies every object, including prior file versions, and can resume after an interruption.
+- Compose backups now include local files, published output, signing keys, Companion data and TLS state. The local restore command targets a new installation.
 - The demo has a group chat: a "Hosting decision" thread addressed to three pets (Pip, Fox and Octo) who answer each other. A message you send there gets a scripted reply from each of them.
 - A first visit to the demo opens on "Make Nix yours", where you pick a layout, a theme and what the sidebar shows. The browser remembers it was shown, so later visits open on the board.
 
 ### Changed
 
+- **Breaking:** The .NET 10 API serves the web app. Compose runs four containers by default, including the Versity S3 gateway. External S3 and filesystem installs each run three. Before upgrading, back up the installation and retain its settings and volumes. Remove old `compose.legacy.yml` overrides and route custom app ingress to the .NET public listener. Route published site hostnames to the isolated Sites reader. Keep port 8080 private. Clients using a private Caddy CA need to trust the replacement certificate or use an operator-supplied chain. See [the deployment guide](deploy/README.md).
+- **Breaking:** Sites on S3 require a separate publication bucket and read-only credentials. Quickstart provisions the reader for bundled Versity. Before a production Compose upgrade, set `NIX_SITES_READ_ACCESS_KEY` and `NIX_SITES_READ_SECRET_KEY` separately from the writer and review the gateway restart.
+- **Breaking:** Releases now publish `api`, `collab` and `release-tools`. Custom deployments must use the API image for migration and account commands and the collaboration image for the separate Sites process. Remote MCP and Sites are opt-in on fresh installations.
 - The homepage shows five recordings (writing, pet chat, an artifact, the graph and a chart) in place of Brief, Board and Calendar, and they loop faster. Every recording and every view still has a dark version that follows the theme, and the theme switch shows a sun and a moon side by side.
 
 ### Fixed
 
+- Compose upgrades keep the saved S3 bucket, endpoint and credentials when the shell has different storage settings.
+- The Explorer now shows sharing and publishing actions when the server enables them and the item supports them.
 - The demo's Graph page showed "The graph could not be loaded".
 - The demo's pet panel showed "Could not refresh" under the conversation.
 
 ### Removed
 
-- **Breaking:** Pets no longer connect to outside services over MCP. You can no longer register a remote MCP tool in Settings > Connections, and pet jobs no longer offer the connection catalog or connected-service actions. Saved remote MCP connections and their credentials are deleted when you upgrade. Saved website sessions, Nix's own MCP server and signing in from AI apps are unchanged. Core and the companion must be deployed together.
+- **Breaking:** Companion browser sessions, browser tasks and view screenshots are retired. Remove calls to `SavePetBrowserSite` and `PetLookAtView`. Review interrupted submissions manually before repeating them. The upgrade retires browser grants and pending jobs, and keeps prior receipts. Public web search, text reads, structural view inspection and canvas images remain available.
+- **Breaking:** Pets no longer connect to outside services over MCP. You can no longer register a remote MCP tool in Settings > Connections, and pet jobs no longer offer the connection catalog or connected-service actions. Saved remote MCP connections and their credentials are deleted when you upgrade. Nix’s own MCP server and sign-in from AI apps remain available. Core and the companion must be deployed together.
 - **Breaking:** The iOS, Android and desktop apps are removed, with the offline copy and sync they carried. Use the web app in a browser; it still installs as a PWA on a phone or a desktop and keeps its own offline behaviour (the installable shell, saved note drafts and cached note bodies). Edits made in a phone or desktop app that have not reached the server yet are lost once the server upgrades, so open each app and let it sync before you upgrade. What goes with them: the `/api/v1/workspaces/{workspaceId}/sync` routes (snapshot, changes, reconcile and replay), the one-time sign-in handoff (`/auth/native/redeem` and the `native` sign-in parameter), the collaboration service's `POST /documents/sync`, the `Nix:Sync:DeviceItemIds` setting, the `@nix/sync-core` package in the release files, and the "Switch server" and "Share" entries that only the apps showed. The error code `auth.handoff_busy` is now `auth.sign_in_busy`. A migration (`RemoveNativeSync`) drops the change feed and handoff tables and the app challenge column of the sign-in steps; the per-item revision that pet task renames and record idempotency use stays.
 - **Breaking:** The Zitadel account import is removed: `install.sh --migrate-local-auth`, `NIX_IMPORT_ZITADEL`, `deploy/compose/import-zitadel.sh` and the migrator's `account import-zitadel`. An install that still signs people in through the old bundled Zitadel must move with release 0.8.1 before it upgrades; the installer and `deploy/k8s/deploy.sh` stop without changing anything until it has. Installs that have already moved, and their migrated passwords and passkeys, are unaffected.
 - **Breaking:** `nixctl pet eval` is no longer part of `nixctl`. It is a tool for working on Nix itself and now runs from a checkout, with the same options: `node --experimental-strip-types apps/cli/src/dev.ts pet eval ...`. `nixctl stress` and the load-test scripts are removed.

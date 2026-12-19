@@ -39,6 +39,26 @@ describe('ObjectTransfer', () => {
     await expect(pinned.download('https://other.example.test/x', 10)).rejects.toThrow(/origin/);
   });
 
+  it('sends only allowlisted local capabilities to the service listener', async () => {
+    const seen: string[] = [];
+    const localApi = await listen((request, response) => {
+      seen.push(request.url ?? '');
+      response.end('body');
+    });
+    const reader = new ObjectTransfer({ origins: ['https://nix.test'], localApi });
+    await expect(
+      reader.download('https://untrusted.test/storage/transfer?cap=x', 4),
+    ).rejects.toThrow(/origin/);
+    await expect(reader.download('https://nix.test/internal/a?cap=x', 4)).rejects.toThrow(
+      /capability/,
+    );
+    await expect(reader.download('https://nix.test/storage/transfer', 4)).rejects.toThrow(
+      /capability/,
+    );
+    await reader.download('https://nix.test/storage/transfer?cap=once', 4);
+    expect(seen).toEqual(['/storage/transfer?cap=once']);
+  });
+
   it('stops a download at its byte bound', async () => {
     const base = await listen((_request, response) => response.end('0123456789'));
     const transfer = new ObjectTransfer({ origins: [] });

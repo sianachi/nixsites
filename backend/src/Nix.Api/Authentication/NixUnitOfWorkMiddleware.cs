@@ -351,10 +351,6 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
         if (validated is ValidatedPetTurnToken petCeiling)
         {
             scopeContext.SetPetTurn(mayWrite: petCeiling.MayWrite, mayAdminister: petCeiling.MayAdminister);
-            if (petCeiling.LookWorkspace is { } lookWorkspace)
-            {
-                scopeContext.SetLookWorkspace(lookWorkspace);
-            }
         }
 
         var scopedPrincipalId = principal?.Id
@@ -539,8 +535,8 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
                 return;
             }
 
-            if (validated is ValidatedPetTurnToken lookItemCheck
-                && await PetTurnMayNotReachRouteItemAsync(context, lookItemCheck).ConfigureAwait(false))
+            if (validated is ValidatedPetTurnToken
+                && await PetTurnMayNotReachRouteItemAsync(context).ConfigureAwait(false))
             {
                 await transaction.RollbackAsync(context.RequestAborted).ConfigureAwait(false);
                 await WriteProblemAsync(
@@ -822,7 +818,7 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
 
     // Every item a pet turn's route names, whatever the parameter is called: one withheld from
     // pets, or under one that is, answers as not found before the handler runs.
-    private static async ValueTask<bool> PetTurnMayNotReachRouteItemAsync(HttpContext context, ValidatedPetTurnToken token)
+    private static async ValueTask<bool> PetTurnMayNotReachRouteItemAsync(HttpContext context)
     {
         if (!context.Request.Path.StartsWithSegments("/api/v1", StringComparison.OrdinalIgnoreCase))
         {
@@ -835,9 +831,7 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
             if (IsItemRouteValue(name)
                 && Guid.TryParse(raw?.ToString(), out var id)
                 && await tree.FindStoredAsync(ItemId.From(id), context.RequestAborted).ConfigureAwait(false) is { } target
-                // A look token reads one workspace: an item anywhere else answers as not found.
-                && (token.LookWorkspace is { } lookOnly && target.WorkspaceId.Value != lookOnly
-                    || await tree.IsWithheldFromPetsAsync(target.Id, context.RequestAborted).ConfigureAwait(false)))
+                && await tree.IsWithheldFromPetsAsync(target.Id, context.RequestAborted).ConfigureAwait(false))
             {
                 return true;
             }

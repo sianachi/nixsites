@@ -4,7 +4,6 @@
   "docker": "/opt/homebrew/bin/docker",
   "host": "nix-local",
   "postgres_container": "nix-dev-postgres-1",
-  "zitadel_container": "nix-dev-zitadel-db-1",
   "objects_volume": "nix-dev_versity-data",
   "credentials_file": "/absolute/private/path/r2.env",
   "password_file": "/absolute/private/path/restic-password",

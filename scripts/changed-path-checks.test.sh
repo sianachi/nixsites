@@ -66,9 +66,17 @@ assert_contains "$catalog_output" 'pnpm --filter @nix/structure-spec catalog && 
 
 compose_output=$("$planner" deploy/compose.prod.yml)
 assert_contains "$compose_output" 'bash deploy/compose/check.test.sh'
+assert_contains "$("$planner" deploy/bare/prepare.sh)" 'bash deploy/bare/install.test.sh'
+assert_contains "$("$planner" deploy/storage/migrate.py)" 'python3 -B deploy/storage/test_migrate.py'
+assert_contains "$("$planner" scripts/dev-storage.sh)" 'bash scripts/dev-storage.test.sh'
+assert_contains "$("$planner" .github/workflows/release-artifacts.yml)" 'bash deploy/compose/check.test.sh'
+assert_contains "$("$planner" scripts/release-artifacts.sh)" 'bash deploy/bare/install.test.sh'
+assert_contains "$("$planner" deploy/backup/config.example.json)" 'python3 -B scripts/backup-r2.test.py'
 
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
+# Keep the scratch repository independent of the caller's checkout and index.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 git -C "$fixture" init -q
 git -C "$fixture" -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet --allow-empty -m fixture
 empty_output=$(cd "$fixture" && "$planner" --working-tree)

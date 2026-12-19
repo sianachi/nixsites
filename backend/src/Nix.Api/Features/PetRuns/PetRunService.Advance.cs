@@ -698,9 +698,7 @@ internal sealed partial class PetRunService
         }
         var receipt = result is { IsSuccess: true } ? result.Value.Value : null;
         var unknown = external && result is { IsFailure: true } failure
-            && failure.Error.Code is not ("browser.form_changed" or "browser.attachments_changed" or "browser.connection_changed"
-                or "browser.invalid"
-                or "pet_runs.canvas_refused" or "pet_runs.canvas_stale" or "pet_runs.sheet_refused"
+            && failure.Error.Code is not ("pet_runs.canvas_refused" or "pet_runs.canvas_stale" or "pet_runs.sheet_refused"
                 or "pet_runs.stale_review" or "items.body_conflict");
         if (receipt is not null && (Encoding.UTF8.GetByteCount(receipt) > MaxReceiptBytes
             || !await AvailableAsync(current, cancellationToken).ConfigureAwait(false)))

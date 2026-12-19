@@ -36,10 +36,6 @@
     "path": "/api/v1/workspaces/33333333-3333-4333-8333-333333333333/pet-connections"
   },
   {
-    "method": "POST",
-    "path": "/api/v1/workspaces/33333333-3333-4333-8333-333333333333/pet-connections/browser-site"
-  },
-  {
     "method": "GET",
     "path": "/api/v1/items/22222222-2222-4222-8222-222222222222/pet-runs"
   },

@@ -1,7 +1,7 @@
 # Multi-architecture release images, published to GitHub Container Registry.
 #
-# Builds the six images of deploy/docker/build-and-push.sh (api, migrator,
-# collab, web, sites, release-tools) for linux/amd64 and linux/arm64. Each
+# Builds api, collab and release-tools from deploy/docker/build-and-push.sh
+# for linux/amd64 and linux/arm64. Each
 # architecture builds on its own native runner rather than under QEMU emulation, which is several
 # times slower for the .NET and Go compiles. The per-architecture digests are
 # then stitched into one multi-arch manifest per image, so a plain `docker pull`
@@ -70,83 +70,7 @@ jobs:
         id: plan
         env:
           BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nix"
-          changed="$RUNNER_TEMP/changed"
-          all=false
-          if [ -z "${BEFORE:-}" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
-            all=true
-          elif ! git fetch --no-tags --depth=1 origin "$BEFORE"; then
-            all=true
-          else
-            git diff --name-only "$BEFORE" "$GITHUB_SHA" > "$changed"
-            # The build context and this workflow affect every image.
-            if grep -qxE '\.dockerignore|\.github/workflows/ci-images\.yml' "$changed"; then all=true; fi
-          fi
-          echo "Rebuild everything: $all"
-
-          # A path ending in / matches everything under it; any other path matches itself.
-          touches() {
-            [ "$all" = true ] && return 0
-            local f p
-            while IFS= read -r f; do
-              for p in "$@"; do
-                if [ "$f" = "$p" ] || { [[ "$p" == */ ]] && [[ "$f" == "$p"* ]]; }; then return 0; fi
-              done
-            done < "$changed"
-            return 1
-          }
-
-          decide() {
-            local name="$1"; shift
-            if touches "$@"; then echo build; return; fi
-            if ! docker buildx imagetools inspect "$registry/$name:$BEFORE" >/dev/null 2>&1; then
-              echo "::notice::$name:$BEFORE is not published; rebuilding $name" >&2
-              echo build; return
-            fi
-            echo retag
-          }
-
-          build='[]'; publish='[]'; retag='[]'
-          plan() {
-            local name="$1" dockerfile="$2" target="$3"; shift 3
-            if [ "$(decide "$name" "$dockerfile" "$@")" = build ]; then
-              for arch in amd64 arm64; do
-                runner=ubuntu-24.04; [ "$arch" = arm64 ] && runner=ubuntu-24.04-arm
-                build=$(jq -c --arg n "$name" --arg d "$dockerfile" --arg t "$target" --arg a "$arch" --arg r "$runner" \
-                  '. + [{name: $n, dockerfile: $d, target: $t, arch: $a, runner: $r}]' <<< "$build")
-              done
-              publish=$(jq -c --arg n "$name" '. + [$n]' <<< "$publish")
-            else
-              retag=$(jq -c --arg n "$name" '. + [$n]' <<< "$retag")
-            fi
-          }
-
-          node_root="package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json packages/"
-          # shellcheck disable=SC2086
-          {
-            plan api deploy/docker/backend.Dockerfile api Nix.slnx backend/ packages/api-client/src/pet-capabilities.json
-            plan migrator deploy/docker/backend.Dockerfile migrator Nix.slnx backend/ packages/api-client/src/pet-capabilities.json
-            plan collab deploy/docker/node.Dockerfile collab $node_root deploy/template-sync/ apps/collab/ apps/companion/ apps/sites/ apps/node-host/ apps/web/package.json
-            plan web deploy/docker/web.Dockerfile web $node_root apps/web/ apps/collab/package.json
-            plan sites deploy/docker/sites.Dockerfile sites $node_root apps/sites/
-            plan browser deploy/docker/browser.Dockerfile browser package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json apps/browser-worker/
-            plan release-tools deploy/docker/release-tools.Dockerfile release-tools $node_root deploy/template-sync/ \
-              apps/cli/ apps/web/package.json apps/collab/package.json deploy/compose/smoke.mjs deploy/compose/nixctl.sh \
-              deploy/compose/verify-artifact.py deploy/docker/release-tools-entrypoint.sh
-          }
-
-          {
-            echo "build=$build"
-            echo "publish=$publish"
-            echo "retag=$retag"
-          } >> "$GITHUB_OUTPUT"
-          {
-            echo "### Image plan"
-            echo "- Rebuild: $(jq -r 'join(", ")' <<< "$publish")"
-            echo "- Carried forward from \`${BEFORE:-none}\`: $(jq -r 'join(", ")' <<< "$retag")"
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/ci/plan-images.sh
 
   build:
     name: Build ${{ matrix.name }} (${{ matrix.arch }})
@@ -248,8 +172,15 @@ jobs:
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
             $(printf "$IMAGE@sha256:%s " *)
 
-      - name: Inspect
-        run: docker buildx imagetools inspect "$IMAGE:${{ github.sha }}"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/docker
+
+      - name: Check both published platforms
+        run: |
+          set -euo pipefail
+          docker buildx imagetools inspect --raw "$IMAGE:$GITHUB_SHA" | jq -ef deploy/docker/release-platforms.jq
 
   # Unchanged images: the previous commit's manifest, tagged with this commit's SHA. The
   # plan job confirmed each source tag exists before choosing this over a rebuild.
@@ -271,6 +202,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/docker
+
       - name: Tag the previous commit's images with this commit
         env:
           RETAG: ${{ needs.plan.outputs.retag }}
@@ -281,5 +217,5 @@ jobs:
           for name in $(jq -r '.[]' <<< "$RETAG"); do
             echo "$name: $BEFORE -> $GITHUB_SHA"
             docker buildx imagetools create -t "$registry/$name:$GITHUB_SHA" "$registry/$name:$BEFORE"
-            docker buildx imagetools inspect "$registry/$name:$GITHUB_SHA" >/dev/null
+            docker buildx imagetools inspect --raw "$registry/$name:$GITHUB_SHA" | jq -ef deploy/docker/release-platforms.jq
           done

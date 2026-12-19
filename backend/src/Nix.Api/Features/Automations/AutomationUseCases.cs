@@ -86,6 +86,12 @@ public sealed class AutomationRuleSupport(
             return AutomationErrors.NotFound;
         }
 
+        if (definition.Enabled && definition.Actions.OfType<StartPetRunAction>().Any(action =>
+            action.Abilities.Any(ability => ability is "browser.browse" or "browser.search" or "browser.submitForm")))
+        {
+            return AutomationErrors.ActionUnavailable("Remove retired browser actions before enabling this routine.");
+        }
+
         var named = AutomationRuleValidator.NamedItems(definition).ToList();
         if (definition.ScopeItemId is { } scope)
         {

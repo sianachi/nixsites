@@ -48,34 +48,3 @@ spec:
           volumeMounts: [{ name: tmp, mountPath: /tmp }]
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
       volumes: [{ name: tmp, emptyDir: { sizeLimit: 16Mi } }]
----
-# Its own Ingress so turning MCP off removes the route; an exact path wins over the app's prefix
-# in ingress.yaml.
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: nix-mcp
-  namespace: nix
-  annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: "${INGRESS_MIDDLEWARES}"
-    # Traefik ranks routers by rule length, and Path(/mcp) is shorter than the web ingress's
-    # PathPrefix(/), so without this the web app answers /mcp (405 on POST).
-    traefik.ingress.kubernetes.io/router.priority: "1000"
-    nginx.ingress.kubernetes.io/ssl-redirect: "${INGRESS_SSL_REDIRECT}"
-spec:
-  ingressClassName: ${INGRESS_CLASS}
-  tls:
-    - hosts: ${TLS_HOSTS}
-      secretName: nix-tls
-  rules:
-    - host: "${DOMAIN}"
-      http:
-        paths:
-          - path: /mcp/pets
-            pathType: Prefix
-            backend:
-              service: { name: nix-mcp, port: { number: 8500 } }
-          - path: /mcp
-            pathType: Exact
-            backend:
-              service: { name: nix-mcp, port: { number: 8500 } }

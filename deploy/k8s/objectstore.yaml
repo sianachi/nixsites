@@ -4,8 +4,7 @@
 # The root account is the nix-object-store access/secret key: Core signs every capability URL with
 # it. Internal IAM (--iam-dir) adds one more account, the sites server's read key, which can only
 # read the sites bucket through a bucket policy (job-storage-init.yaml). Browsers reach the Nix
-# bucket only through Caddy's /{bucket}/* route on the app origin (deploy/k8s/Caddyfile); the sites
-# bucket is never routed.
+# bucket through a direct ingress path. Sites workers use their own signed bucket path.
 #
 # Objects and the IAM file share one retained volume. versitygw keeps object metadata in extended
 # attributes, so backups must preserve xattrs (deploy/k8s/backup.yaml uses tar --xattrs).
@@ -52,7 +51,7 @@ spec:
         storageClassName: ${STORAGE_CLASS_RETAIN}
         resources: { requests: { storage: 20Gi } }
 ---
-# Callers: Core and the workers (capability URLs and internal reads), Caddy (browser capability
+# Callers: Core and the workers (capability URLs and internal reads), ingress (browser capability
 # route), the sites server (read key) and the storage-init Job. Backups read the volume directly.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -62,7 +61,9 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: "${INGRESS_NAMESPACE}" }
         - podSelector:
             matchExpressions:
-              - { key: app, operator: In, values: [nix-api, nix-node, nix-web, nix-sites-serve, nix-storage-init] }
+              - { key: app, operator: In, values: [nix-api, nix-node, nix-sites-serve, nix-storage-init] }
       ports: [{ protocol: TCP, port: 7070 }]

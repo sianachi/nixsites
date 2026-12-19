@@ -37,10 +37,11 @@ export NIX_COMPANION_DATA_DIR="${NIX_COMPANION_DATA_DIR:-$repo_root/.local/compa
 export NIX_COMPANION_TRACE="${NIX_COMPANION_TRACE:-true}"
 
 # Sites build worker: leases site.build, site.activate and site.purge jobs from Core.
+# shellcheck source=scripts/dev-storage.sh
+source "$repo_root/scripts/dev-storage.sh"
 export NIX_SITES_API_URL="${NIX_SITES_API_URL:-$NIX_API_ORIGIN}"
 export NIX_SITES_INTERNAL_SECRET="${NIX_SITES_INTERNAL_SECRET:-$internal_secret}"
 export NIX_SITES_COLLAB_URL="${NIX_SITES_COLLAB_URL:-$NIX_COLLAB_ORIGIN}"
-export NIX_SITES_OBJECT_ORIGINS="${NIX_SITES_OBJECT_ORIGINS:-http://localhost:${VERSITY_PORT:-7070}}"
 export NIX_SITES_WORKER_ADDRESS="${NIX_SITES_WORKER_ADDRESS:-:8301}"
 
 exec pnpm --filter @nix/node-host dev

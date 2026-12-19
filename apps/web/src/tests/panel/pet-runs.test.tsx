@@ -586,49 +586,6 @@ it('updates the open task title after approving and undoing a pet rename', async
   });
 }, 30_000);
 
-it('shows the reviewed web address and whether the pet will use a connected session', async () => {
-  const publicUrl = 'https://forms.example/status?view=full&reference=a%2Fb';
-  const connectedUrl = 'https://forms.example/account';
-  const calls = showTask({
-    ...firstRun,
-    status: 'waiting_for_approval',
-    question: null,
-    proposals: [
-      {
-        id: proposalId,
-        capability: 'browser.browse',
-        description: `Open the web page at ${publicUrl}`,
-        preview: { url: publicUrl },
-        status: 'pending',
-      },
-      {
-        id: 'aaf1d113-ce45-47d4-bd7c-51a4dd47e4ab',
-        capability: 'browser.browse',
-        description: `Open the web page at ${connectedUrl}`,
-        preview: { url: connectedUrl, connectionId: task.id, connectionRevision: source.id },
-        status: 'pending',
-      },
-    ],
-  });
-  const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
-  const dialog = within(await screen.findByRole('dialog'));
-  const publicVisit = within(
-    await dialog.findByRole('group', { name: `Open the web page at ${publicUrl}` }),
-  );
-  const connectedVisit = within(
-    dialog.getByRole('group', { name: `Open the web page at ${connectedUrl}` }),
-  );
-  expect(publicVisit.getByText('Public browsing')).toBeVisible();
-  expect(connectedVisit.getByText('Uses the connected site session')).toBeVisible();
-  expect(connectedVisit.queryByText(/connectionId|connectionRevision/u)).not.toBeInTheDocument();
-  expect(calls).toEqual([]);
-  await user.click(publicVisit.getByRole('button', { name: 'Open web page' }));
-  expect(calls).toEqual([
-    { path: `${route}/${runId}/proposals/${proposalId}/decision`, body: { approve: true } },
-  ]);
-});
-
 it.each([
   {
     stage: 'planning',
