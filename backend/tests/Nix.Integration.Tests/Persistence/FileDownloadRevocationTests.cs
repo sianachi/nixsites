@@ -106,6 +106,8 @@ public sealed class FileDownloadRevocationTests(NixPostgresFixture fixture) : IA
 
         using var live = await _host.SendAsync(HttpMethod.Get, $"/api/v1/items/{file.ItemId:D}/file/thumbnail?versionId={file.Versions[1]:D}", _viewer);
         Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+        using var thumbnail = await SiteHttpHost.JsonAsync(live);
+        AssertBrowserCapability(live, thumbnail, "image/jpeg", "inline");
     }
 
     [Fact]
@@ -251,6 +253,7 @@ public sealed class FileDownloadRevocationTests(NixPostgresFixture fixture) : IA
         using (var download = await DownloadAsync(file, _viewer))
         {
             using var body = await SiteHttpHost.JsonAsync(download);
+            AssertBrowserCapability(download, body, "application/octet-stream", "attachment");
             Assert.Equal("application/octet-stream", body.RootElement.GetProperty("mediaType").GetString());
             Assert.Equal("application/pdf", body.RootElement.GetProperty("storedMediaType").GetString());
             Assert.True(body.RootElement.GetProperty("unscanned").GetBoolean());
@@ -259,8 +262,18 @@ public sealed class FileDownloadRevocationTests(NixPostgresFixture fixture) : IA
 
         using var preview = await _host.SendAsync(HttpMethod.Get, $"/api/v1/items/{file.ItemId:D}/file/download?preview=true", _viewer);
         using var previewBody = await SiteHttpHost.JsonAsync(preview);
+        AssertBrowserCapability(preview, previewBody, "application/pdf", "inline");
         Assert.Equal("application/pdf", previewBody.RootElement.GetProperty("mediaType").GetString());
         Assert.Equal("application/pdf", previewBody.RootElement.GetProperty("storedMediaType").GetString());
+    }
+
+    private static void AssertBrowserCapability(HttpResponseMessage response, JsonDocument body, string type, string disposition)
+    {
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        var query = QueryHelpers.ParseQuery(new Uri(body.RootElement.GetProperty("url").GetString()!).Query);
+        Assert.Equal(type, query["response-content-type"].ToString());
+        Assert.StartsWith(disposition + ";", query["response-content-disposition"].ToString(), StringComparison.Ordinal);
+        Assert.Equal("private, max-age=300", query["response-cache-control"].ToString());
     }
 
     private static string Sha(int index) => new((char)('a' + index), 64);

@@ -4,6 +4,17 @@ using Nix.Errors;
 
 namespace Nix.Features.TemplateImports;
 
+internal static class TemplateImportErrors
+{
+    internal static NixError NotFound { get; } = new("templates.import_not_found", "No such template import is visible.");
+    internal static NixError PreviewUnavailable { get; } = new(
+        "templates.preview_not_available", "This template import cannot start another preview.");
+    internal static NixError PreviewRequired { get; } = new(
+        "templates.commit_not_available", "A matching successful preview is required before commit.");
+    internal static NixError CommitUnavailable { get; } = new(
+        "templates.commit_not_available", "This template import cannot start another commit.");
+}
+
 /// <summary>The problem details every template import route answers with.</summary>
 internal static class TemplateImportProblems
 {
@@ -25,7 +36,7 @@ internal static class TemplateImportProblems
     }
 
     internal static Microsoft.AspNetCore.Mvc.ProblemDetails NotFound(HttpContext context) =>
-        ApiProblem.Create(context, 404, "templates.import_not_found", "Template import not found", "No such template import is visible.");
+        ApiProblem.Create(context, 404, TemplateImportErrors.NotFound.Code, "Template import not found", TemplateImportErrors.NotFound.Message);
 
     internal static Microsoft.AspNetCore.Mvc.ProblemDetails Invalid(HttpContext context, string code, string detail) =>
         ApiProblem.Create(context, 400, code, "Template import refused", detail);

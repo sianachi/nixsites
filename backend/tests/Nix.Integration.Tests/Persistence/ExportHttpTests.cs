@@ -312,6 +312,31 @@ public sealed class ExportHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_unreadable_job_payload_keeps_the_distinct_status_cancel_and_download_responses()
+    {
+        var token = await AccessTokenAsync();
+        var actor = TestTenants.AlphaContext;
+        WorkerJobRecord job;
+        await using (var work = await _fixture.Application.BeginUnitOfWorkAsync(actor, Cancellation))
+        {
+            job = await work.Resolve<IWorkerJobStore>().CreateAsync(
+                actor.TenantId, actor.PrincipalId, actor.WorkspaceId, "export.pdf", "malformed-export", "{}", Cancellation);
+            await work.CommitAsync(Cancellation);
+        }
+
+        var path = $"/api/v1/exports/{job.Id:D}";
+        using var status = await SendAsync(HttpMethod.Get, path, token);
+        Assert.Equal(HttpStatusCode.InternalServerError, status.StatusCode);
+        Assert.Equal("exports.state_invalid", await HttpProblem.CodeAsync(status));
+        using var cancel = await SendAsync(HttpMethod.Post, $"{path}/cancel", token);
+        Assert.Equal(HttpStatusCode.NotFound, cancel.StatusCode);
+        Assert.Equal("exports.not_found", await HttpProblem.CodeAsync(cancel));
+        using var download = await SendAsync(HttpMethod.Get, $"{path}/download", token);
+        Assert.Equal(HttpStatusCode.NotFound, download.StatusCode);
+        Assert.Equal("exports.not_found", await HttpProblem.CodeAsync(download));
+    }
+
+    [Fact]
     public async Task Export_idempotency_replays_the_original_durable_contract()
     {
         var itemId = await CreateItemAsync("Replay original", M0SchemaSeed.Alpha.ItemId);

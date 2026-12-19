@@ -5,7 +5,6 @@ using Nix.Abstractions;
 using Nix.Abstractions.Workers;
 using Nix.Authentication;
 using Nix.Domain.Templates;
-using Nix.Features.Exports;
 using Nix.Persistence.ObjectStorage;
 
 namespace Nix.Features.Internal;
@@ -32,7 +31,7 @@ internal static class TemplateFileTransferEndpoints
         [FromServices] ObjectCapabilitySigner signer,
         [FromServices] TimeProvider clock)
     {
-        var executionId = await ExportEndpoints.ExactExecution(jobId, context, dispatch).ConfigureAwait(false);
+        var executionId = await WorkerExecutionMiddleware.AuthorizeRouteJobAsync(jobId, context, dispatch).ConfigureAwait(false);
         var scoped = session.Current
             ?? throw new InvalidOperationException("No worker session context was established.");
         var job = await jobs.GetAsync(scoped.TenantId, scoped.PrincipalId, jobId, context.RequestAborted)
@@ -114,7 +113,7 @@ internal static class TemplateFileTransferEndpoints
         [FromServices] INixSessionContextAccessor session,
         [FromServices] Nix.Abstractions.Templates.ITemplateFileTransferStore transfers)
     {
-        var executionId = await ExportEndpoints.ExactExecution(jobId, context, dispatch).ConfigureAwait(false);
+        var executionId = await WorkerExecutionMiddleware.AuthorizeRouteJobAsync(jobId, context, dispatch).ConfigureAwait(false);
         var scoped = session.Current
             ?? throw new InvalidOperationException("No worker session context was established.");
         var job = await jobs.GetAsync(scoped.TenantId, scoped.PrincipalId, jobId, context.RequestAborted)

@@ -1,5 +1,3 @@
-using System.Text.Json;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Nix.Abstractions;
 using Nix.Abstractions.Files;
@@ -8,10 +6,11 @@ using Nix.Abstractions.Workers;
 using Nix.Domain.Files;
 using Nix.Domain.Importing;
 using Nix.Domain.Items;
+using Nix.Domain.Primitives;
 using Nix.Domain.Tenancy;
-using Nix.Domain.Workers;
 using Nix.Features.Operations;
 using Nix.Http;
+using Nix.Messaging;
 using Nix.Persistence.ObjectStorage;
 
 namespace Nix.Features.DocumentImports;
@@ -150,48 +149,12 @@ internal static class DocumentImportEndpoints
     private static async Task<IResult> QueuePreview(
         Guid importId,
         HttpContext context,
-        [FromServices] IDocumentImportStore imports,
-        [FromServices] IWorkerJobStore jobs,
-        [FromServices] INixSessionContextAccessor session)
+        [FromServices] NixDispatcher dispatcher)
     {
-        var operation = await imports.GetAsync(
-            DocumentImportId.From(importId),
+        var result = await dispatcher.SendAsync<QueueDocumentImportPreview, WorkerJobRecord>(
+            new QueueDocumentImportPreview(DocumentImportId.From(importId)),
             context.RequestAborted).ConfigureAwait(false);
-        if (operation is null)
-        {
-            return TypedResults.Problem(DocumentImportProblems.NotFound(context));
-        }
-        if (operation.PreviewJobId is { } existingId)
-        {
-            return await ExistingOperation(existingId, context, jobs, session).ConfigureAwait(false);
-        }
-        if (operation.Status != DocumentImportStatuses.PendingUpload)
-        {
-            return TypedResults.Problem(DocumentImportProblems.Conflict(context, "imports.preview_not_available", "This import cannot start another preview."));
-        }
-        var scoped = session.Current
-            ?? throw new InvalidOperationException("No session context; the pipeline must establish one.");
-        var payload = JsonSerializer.Serialize(
-            new DocumentImportJobPayload(importId),
-            DocumentImportsJsonContext.Default.DocumentImportJobPayload);
-        var job = await jobs.CreateAsync(
-            scoped.TenantId,
-            scoped.PrincipalId,
-            WorkspaceId.From(operation.WorkspaceId),
-            $"import.preview.{operation.Format}",
-            $"import.preview:{importId:D}",
-            payload,
-            context.RequestAborted).ConfigureAwait(false);
-        if (await imports.AttachPreviewJobAsync(
-            DocumentImportId.From(importId),
-            WorkerJobId.From(job.Id),
-            context.RequestAborted).ConfigureAwait(false) is null)
-        {
-            return TypedResults.Problem(DocumentImportProblems.Conflict(context, "imports.preview_not_available", "This import cannot start another preview."));
-        }
-        return TypedResults.Accepted(
-            $"/api/v1/operations/{job.Id:D}",
-            OperationMapping.ToResponse(job));
+        return QueueResult(context, result);
     }
 
     private static async Task<IResult> AuthorizePreview(
@@ -225,48 +188,24 @@ internal static class DocumentImportEndpoints
     private static async Task<IResult> QueueCommit(
         Guid importId,
         HttpContext context,
-        [FromServices] IDocumentImportStore imports,
-        [FromServices] IWorkerJobStore jobs,
-        [FromServices] INixSessionContextAccessor session)
+        [FromServices] NixDispatcher dispatcher)
     {
-        var operation = await imports.GetAsync(
-            DocumentImportId.From(importId),
+        var result = await dispatcher.SendAsync<QueueDocumentImportCommit, WorkerJobRecord>(
+            new QueueDocumentImportCommit(DocumentImportId.From(importId)),
             context.RequestAborted).ConfigureAwait(false);
-        if (operation is null)
+        return QueueResult(context, result);
+    }
+
+    private static IResult QueueResult(HttpContext context, Result<WorkerJobRecord> result)
+    {
+        if (result.IsFailure)
         {
-            return TypedResults.Problem(DocumentImportProblems.NotFound(context));
+            return TypedResults.Problem(result.Error.Code == DocumentImportErrors.NotFound.Code
+                ? DocumentImportProblems.NotFound(context)
+                : DocumentImportProblems.Conflict(context, result.Error.Code, result.Error.Message));
         }
-        if (operation.CommitJobId is { } existingId)
-        {
-            return await ExistingOperation(existingId, context, jobs, session).ConfigureAwait(false);
-        }
-        if (operation.Status != DocumentImportStatuses.PreviewReady)
-        {
-            return TypedResults.Problem(DocumentImportProblems.Conflict(context, "imports.commit_not_available", "A successful preview is required before commit."));
-        }
-        var scoped = session.Current
-            ?? throw new InvalidOperationException("No session context; the pipeline must establish one.");
-        var payload = JsonSerializer.Serialize(
-            new DocumentImportJobPayload(importId),
-            DocumentImportsJsonContext.Default.DocumentImportJobPayload);
-        var job = await jobs.CreateAsync(
-            scoped.TenantId,
-            scoped.PrincipalId,
-            WorkspaceId.From(operation.WorkspaceId),
-            "import.commit",
-            $"import.commit:{importId:D}",
-            payload,
-            context.RequestAborted).ConfigureAwait(false);
-        if (await imports.AttachCommitJobAsync(
-            DocumentImportId.From(importId),
-            WorkerJobId.From(job.Id),
-            context.RequestAborted).ConfigureAwait(false) is null)
-        {
-            return TypedResults.Problem(DocumentImportProblems.Conflict(context, "imports.commit_not_available", "This import cannot start another commit."));
-        }
-        return TypedResults.Accepted(
-            $"/api/v1/operations/{job.Id:D}",
-            OperationMapping.ToResponse(job));
+
+        return OperationMapping.Accepted(result.Value);
     }
 
     private static async Task<IResult> Cancel(
@@ -315,26 +254,6 @@ internal static class DocumentImportEndpoints
             cleanup.ObjectKeys,
             context.RequestAborted).ConfigureAwait(false);
         return TypedResults.NoContent();
-    }
-
-    private static async Task<IResult> ExistingOperation(
-        Guid jobId,
-        HttpContext context,
-        IWorkerJobStore jobs,
-        INixSessionContextAccessor session)
-    {
-        var scoped = session.Current
-            ?? throw new InvalidOperationException("No session context; the pipeline must establish one.");
-        var job = await jobs.GetAsync(
-            scoped.TenantId,
-            scoped.PrincipalId,
-            jobId,
-            context.RequestAborted).ConfigureAwait(false);
-        return job is null
-            ? TypedResults.Problem(DocumentImportProblems.NotFound(context))
-            : TypedResults.Accepted(
-                $"/api/v1/operations/{job.Id:D}",
-                OperationMapping.ToResponse(job));
     }
 
     private static async Task<bool> ValidParent(

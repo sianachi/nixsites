@@ -116,7 +116,10 @@ public sealed class ExportToFileTests : IAsyncLifetime
 
         var uploadId = await UploadAndPublishAsync(exportId, execution);
 
-        // file.publish is queued exactly once, for this upload.
+        // A retry must enqueue the same inspection for the same upload.
+        using var retry = await InternalAsync(
+            HttpMethod.Post, $"/internal/worker-executions/exports/{exportId:D}/publish?byteLength=12&sha256={Sha}", exportId, execution);
+        Assert.Equal(HttpStatusCode.NoContent, retry.StatusCode);
         Assert.Equal(1, await CountAsync($"SELECT count(*) FROM worker_job WHERE kind = 'file.publish' AND idempotency_key = 'file.publish:{uploadId:D}'"));
         Assert.Equal(note.ToString("D"), await TextAsync($"SELECT source_item_id::text FROM file_upload WHERE upload_id = '{uploadId}'"));
         Assert.Equal("5", await TextAsync($"SELECT source_seq::text FROM file_upload WHERE upload_id = '{uploadId}'"));
@@ -235,6 +238,28 @@ public sealed class ExportToFileTests : IAsyncLifetime
 
         var foreign = await RefusedAsync(token, new { itemId = note, format = "pdf", scope = "item", idempotencyKey = "export-file-foreign", toFile = true, targetItemId = M0SchemaSeed.Beta.ItemId });
         Assert.Equal((HttpStatusCode.BadRequest, "exports.target_invalid"), foreign);
+    }
+
+    [Fact]
+    public async Task A_live_lease_for_another_export_cannot_open_or_publish_a_file()
+    {
+        var note = await CreateNoteAsync("Two exports", headSeq: 1);
+        var token = await AccessTokenAsync();
+        var first = await BeginAsync(token, note, "export-file-first");
+        var second = await BeginAsync(token, note, "export-file-second");
+        const string execution = "export-file-worker:019946d1-fbc1-7d99-9ce7-1c721b406ff3";
+        await ClaimAsync(first, execution);
+        await ClaimAsync(second, "export-file-worker:019946d1-fbc1-7d99-9ce7-1c721b406ff4");
+
+        var path = $"/internal/worker-executions/exports/{second:D}";
+        using var destination = await InternalAsync(HttpMethod.Get, $"{path}/destination?byteLength=12&sha256={Sha}", first, execution);
+        Assert.Equal(HttpStatusCode.Conflict, destination.StatusCode);
+        Assert.Equal("exports.execution_refused", await HttpProblem.CodeAsync(destination));
+        using var publish = await InternalAsync(HttpMethod.Post, $"{path}/publish?byteLength=12&sha256={Sha}", first, execution);
+        Assert.Equal(HttpStatusCode.Conflict, publish.StatusCode);
+        Assert.Equal("exports.execution_refused", await HttpProblem.CodeAsync(publish));
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM file_upload WHERE source_item_id = '{note:D}'"));
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM worker_job WHERE kind = 'file.publish'"));
     }
 
     [Fact]
