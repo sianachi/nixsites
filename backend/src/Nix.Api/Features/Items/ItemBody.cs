@@ -10,7 +10,7 @@ using Nix.Abstractions;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Errors;
-using Nix.Features.Exports;
+using Nix.Http;
 using Nix.Messaging;
 
 namespace Nix.Features.Items;
@@ -212,7 +212,7 @@ public sealed class ItemBodyClient(HttpClient http, IConfiguration configuration
         CancellationToken cancellationToken,
         bool includeRevision = false, ItemBodyPlanPermit? planPermit = null)
     {
-        if (!ExportEndpoints.TryCollaborationBaseUri(_configuration, out var origin))
+        if (!CollaborationEndpoint.TryGetBaseUri(_configuration, out var origin))
         {
             return Result.Failure<T>(ItemErrors.BodyUnavailable("The note body service is not configured."));
         }

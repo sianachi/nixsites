@@ -6,7 +6,6 @@ using Nix.Abstractions.Workers;
 using Nix.Authentication;
 using Nix.Domain.Sites;
 using Nix.Errors;
-using Nix.Features.Exports;
 using Nix.Persistence.ObjectStorage;
 
 namespace Nix.Features.Sites;
@@ -96,7 +95,7 @@ public sealed class SiteWorkerServices(
     /// <summary>Resolves a running job of <paramref name="kind"/> that the exact execution owns.</summary>
     internal async ValueTask<WorkerScope> JobAsync(Guid jobId, HttpContext context, string kind)
     {
-        var execution = await ExportEndpoints.ExactExecution(jobId, context, dispatch).ConfigureAwait(false);
+        var execution = await WorkerExecutionMiddleware.AuthorizeRouteJobAsync(jobId, context, dispatch).ConfigureAwait(false);
         var current = session.Current
             ?? throw new InvalidOperationException("No session context; the pipeline must establish one.");
         if (execution is null)

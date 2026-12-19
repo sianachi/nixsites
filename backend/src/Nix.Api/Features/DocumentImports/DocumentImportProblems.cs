@@ -1,14 +1,25 @@
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Mvc;
+using Nix.Domain.Primitives;
 using Nix.Errors;
 
 namespace Nix.Features.DocumentImports;
+
+internal static class DocumentImportErrors
+{
+    internal static NixError NotFound { get; } = new("imports.not_found", "No such import is visible.");
+    internal static NixError PreviewUnavailable { get; } = new(
+        "imports.preview_not_available", "This import cannot start another preview.");
+    internal static NixError PreviewRequired { get; } = new(
+        "imports.commit_not_available", "A successful preview is required before commit.");
+    internal static NixError CommitUnavailable { get; } = new(
+        "imports.commit_not_available", "This import cannot start another commit.");
+}
 
 /// <summary>The problem details every document import route answers with.</summary>
 internal static class DocumentImportProblems
 {
     internal static Microsoft.AspNetCore.Mvc.ProblemDetails NotFound(HttpContext context) =>
-        ApiProblem.Create(context, 404, "imports.not_found", "Import not found", "No such import is visible.");
+        ApiProblem.Create(context, 404, DocumentImportErrors.NotFound.Code, "Import not found", DocumentImportErrors.NotFound.Message);
 
     internal static Microsoft.AspNetCore.Mvc.ProblemDetails Invalid(HttpContext context, string code, string detail) =>
         ApiProblem.Create(context, 400, code, "Import refused", detail);

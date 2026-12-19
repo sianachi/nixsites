@@ -79,7 +79,7 @@ public static partial class Thumbnails
     /// </summary>
     public const int MaxConcurrentThumbnails = 2;
 
-    /// <summary>The ceiling Core accepts for a thumbnail object (FileEndpoints.MaximumThumbnailBytes must agree).</summary>
+    /// <summary>The ceiling Core accepts for a thumbnail object (FileInspectionRules.MaximumThumbnailBytes must agree).</summary>
     public const int MaxThumbnailBytes = 2 << 20;
 
     /// <summary>Bounds one thumbnail from extraction to upload.</summary>

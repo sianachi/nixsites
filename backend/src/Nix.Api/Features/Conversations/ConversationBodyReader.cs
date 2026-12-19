@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Nix.Abstractions;
 using Nix.Domain.Primitives;
-using Nix.Features.Exports;
+using Nix.Http;
 
 namespace Nix.Features.Conversations;
 
@@ -21,7 +21,7 @@ public sealed class ConversationBodyReader(HttpClient http, IConfiguration confi
         var context = session.Current ?? throw new InvalidOperationException("A session is required.");
         var secret = configuration["Nix:InternalSecret"];
         if (string.IsNullOrWhiteSpace(secret)
-            || !ExportEndpoints.TryCollaborationBaseUri(configuration, out var origin))
+            || !CollaborationEndpoint.TryGetBaseUri(configuration, out var origin))
         {
             return Failure("conversations.body_unavailable", "The note body service is not configured.");
         }

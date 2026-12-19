@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Nix.Http;
 
 namespace Nix.Features.Exports;
 
@@ -29,7 +30,7 @@ public sealed class ExportRevisionNamer(HttpClient http, IConfiguration configur
 
     public async ValueTask<bool> EnsureNamedAsync(Guid itemId, long seq, string name, string bearer, CancellationToken cancellationToken)
     {
-        if (!ExportEndpoints.TryCollaborationBaseUri(configuration, out var origin))
+        if (!CollaborationEndpoint.TryGetBaseUri(configuration, out var origin))
         {
             return false;
         }

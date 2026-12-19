@@ -17,7 +17,7 @@ function capture(text, pattern) {
 }
 
 test('the rate-limit guide quotes the server defaults', () => {
-  const program = source('backend/src/Nix.Api/Program.cs');
+  const limits = source('backend/src/Nix.Api/Hosting/ApiRateLimits.cs');
   const throttle = source('backend/src/Nix.Api/Authentication/FailedAuthenticationThrottle.cs');
   const guide = source('docs/site/nix-docs/markdown/api/rate-limits.md');
   const opening = source('docs/site/nix-docs/markdown/api/index.md');
@@ -31,7 +31,7 @@ test('the rate-limit guide quotes the server defaults', () => {
     'QueriesPerMinute',
   ];
   for (const key of keys) {
-    const value = capture(program, new RegExp(`Nix:RateLimits:${key}",\\s*(\\d+)`));
+    const value = capture(limits, new RegExp(`Nix:RateLimits:${key}",\\s*(\\d+)`));
     const phrase = `Nix:RateLimits:${key}\`, default ${value}`;
     assert.ok(guide.includes(phrase), `rate-limits.md missing ${phrase}`);
     assert.ok(opening.includes(phrase), `index.md missing ${phrase}`);
@@ -41,7 +41,7 @@ test('the rate-limit guide quotes the server defaults', () => {
   assert.ok(guide.includes(`${failures} failed`));
   const window = capture(throttle, /DefaultWindow = TimeSpan\.FromMinutes\((\d+)\)/);
   assert.ok(guide.includes(`${window} minutes`));
-  assert.match(program, /PermitLimit = 6/);
+  assert.match(limits, /PermitLimit = 6/);
   assert.ok(guide.includes('6 per minute'));
 });
 

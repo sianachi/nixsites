@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Nix.Abstractions.Workers;
 using Nix.Domain.Items;
 using Nix.Domain.Sites;
 using Nix.Integration.Tests.Harness;
@@ -196,16 +197,28 @@ public sealed class SiteWorkerEndpointTests(NixPostgresFixture fixture) : IAsync
             (HttpMethod.Get, $"/builds/{jobId}", null),
             (HttpMethod.Get, $"/builds/{jobId}/pages", null),
             (HttpMethod.Get, $"/builds/{jobId}/bodies/{Root.Value}", null),
+            (HttpMethod.Get, $"/builds/{jobId}/files/{_guide.Value}?source={Root.Value}", null),
             (HttpMethod.Post, $"/builds/{jobId}/uploads", new { entries = new[] { Entry("index.html", "build", 1, Sha('1'), "text/html") } }),
             (HttpMethod.Post, $"/builds/{jobId}/seal", new { fileCount = 1, totalBytes = 1, buildIndexSha256 = Sha('1'), loss = Array.Empty<string>() }),
             (HttpMethod.Post, $"/builds/{jobId}/activated", null),
+            (HttpMethod.Get, $"/activations/{jobId}", null),
+            (HttpMethod.Post, $"/activations/{jobId}/applied", null),
+            (HttpMethod.Get, $"/purges/{jobId}/objects", null),
+            (HttpMethod.Post, $"/purges/{jobId}/objects/deleted", new { keys = new[] { "sites/example" } }),
         })
         {
             using var stale = await _host.InternalAsync(method, "/internal/worker-executions/sites" + path, jobId, "stale-execution", body);
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+            Assert.Equal("worker.execution_refused", await SiteHttpHost.ProblemCodeAsync(stale));
 
             using var wrongJob = await _host.InternalAsync(method, "/internal/worker-executions/sites" + path, other, Execution, body);
             Assert.Equal(HttpStatusCode.Conflict, wrongJob.StatusCode);
+
+            // This lease passes the middleware. The callback must also bind it to the job in the path.
+            var otherPath = path.Replace(jobId.ToString("D"), other.ToString("D"), StringComparison.Ordinal);
+            using var mismatch = await Internal(method, otherPath, jobId, body);
+            Assert.Equal(HttpStatusCode.Conflict, mismatch.StatusCode);
+            Assert.Equal("sites.execution_refused", await SiteHttpHost.ProblemCodeAsync(mismatch));
         }
 
         // A lease on a build job proves nothing about the activation or purge routes.
@@ -299,6 +312,50 @@ public sealed class SiteWorkerEndpointTests(NixPostgresFixture fixture) : IAsync
         }
 
         Assert.Equal(["1"], await QueryAsync($"SELECT count(*)::text FROM site_build_object WHERE build_id = (SELECT id FROM site_build WHERE job_id = '{jobId}')"));
+    }
+
+    [Fact]
+    public async Task Losing_the_lease_at_commit_discards_the_upload_grant_and_the_recorded_object()
+    {
+        var (buildId, jobId) = await PublishAsync("lost-fence");
+        await ClaimAsync(jobId);
+        var batch = new { entries = new[] { Entry("index.html", "build", 5, Sha('1'), "text/html") } };
+        await using var losingHost = SiteHttpHost.Create(fixture, services: services =>
+            services.AddScoped<IWorkerExecutionFence>(_ => new LostExecutionFence()));
+
+        using var response = await losingHost.InternalAsync(
+            HttpMethod.Post, $"/internal/worker-executions/sites/builds/{jobId}/uploads", jobId, Execution, batch);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using var problem = await SiteHttpHost.JsonAsync(response);
+        Assert.Equal("worker.execution_refused", problem.RootElement.GetProperty("code").GetString());
+        Assert.False(problem.RootElement.TryGetProperty("targets", out _));
+        Assert.Empty(await QueryAsync($"SELECT key FROM site_build_object WHERE build_id = '{buildId}'"));
+
+        using var retry = await Internal(HttpMethod.Post, $"/builds/{jobId}/uploads", jobId, batch);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(["1"], await QueryAsync($"SELECT count(*)::text FROM site_build_object WHERE build_id = '{buildId}'"));
+    }
+
+    [Fact]
+    public async Task A_conflict_within_an_upload_batch_leaves_no_partial_manifest()
+    {
+        var (buildId, jobId) = await PublishAsync("conflicting-batch");
+        await ClaimAsync(jobId);
+        var batch = new
+        {
+            entries = new[]
+            {
+                Entry("index.html", "build", 5, Sha('1'), "text/html"),
+                Entry("index.html", "build", 5, Sha('2'), "text/html"),
+            },
+        };
+
+        using var response = await Internal(HttpMethod.Post, $"/builds/{jobId}/uploads", jobId, batch);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("sites.object_conflict", await SiteHttpHost.ProblemCodeAsync(response));
+        Assert.Empty(await QueryAsync($"SELECT key FROM site_build_object WHERE build_id = '{buildId}'"));
     }
 
     [Fact]

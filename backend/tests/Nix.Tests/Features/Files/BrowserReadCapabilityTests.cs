@@ -10,15 +10,12 @@ public sealed class BrowserReadCapabilityTests
     [Fact]
     public void Browser_facing_file_reads_only_issue_GetForBrowser_capabilities()
     {
-        var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "backend/src/Nix.Api/Features/Files/FileEndpoints.cs"));
-        var start = source.IndexOf("Task<IResult> AuthorizePublicDownload(", StringComparison.Ordinal);
-        var end = source.IndexOf("Task<IResult> AuthorizeThumbnailUpload(", StringComparison.Ordinal);
-        Assert.InRange(start, 0, end);
+        var reads = Path.Combine(RepositoryRoot(), "backend/src/Nix.Api/Features/Files/Reads");
+        var sources = Directory.EnumerateFiles(reads, "*.cs", SearchOption.AllDirectories)
+            .Select(File.ReadAllText).ToArray();
 
-        var browserReads = source[start..end];
-
-        Assert.Contains("signer.GetForBrowser(", browserReads, StringComparison.Ordinal);
-        Assert.DoesNotContain("signer.Get(", browserReads, StringComparison.Ordinal);
+        Assert.Contains(sources, source => source.Contains("signer.GetForBrowser(", StringComparison.Ordinal));
+        Assert.All(sources, source => Assert.DoesNotContain("signer.Get(", source, StringComparison.Ordinal));
     }
 
     private static string RepositoryRoot()

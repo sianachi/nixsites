@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Nix.Abstractions;
 using Nix.Abstractions.Files;
@@ -10,7 +9,6 @@ using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
-using Nix.Domain.Workers;
 using Nix.Features.Operations;
 using Nix.Features.Templates;
 using Nix.Http;
@@ -214,104 +212,36 @@ internal static class TemplateImportEndpoints
     private static async Task<IResult> QueuePreview(
         Guid importId,
         HttpContext context,
-        [FromServices] IDocumentImportStore imports,
-        [FromServices] IWorkerJobStore jobs,
-        [FromServices] INixSessionContextAccessor session)
+        [FromServices] NixDispatcher dispatcher)
     {
-        var operation = await TemplateImport(importId, context, imports).ConfigureAwait(false);
-        if (operation is null)
-        {
-            return TypedResults.Problem(TemplateImportProblems.NotFound(context));
-        }
-        if (operation.PreviewJobId is { } existingId)
-        {
-            return await ExistingOperation(existingId, context, jobs, session).ConfigureAwait(false);
-        }
-        if (operation.Status != DocumentImportStatuses.PendingUpload)
-        {
-            return TypedResults.Problem(TemplateImportProblems.Conflict(
-                context,
-                "templates.preview_not_available",
-                "This template import cannot start another preview."));
-        }
-        var scoped = Session(session);
-        var payload = JsonSerializer.Serialize(
-            new TemplateImportJobPayload(importId),
-            TemplateImportsJsonContext.Default.TemplateImportJobPayload);
-        var job = await jobs.CreateAsync(
-            scoped.TenantId,
-            scoped.PrincipalId,
-            WorkspaceId.From(operation.WorkspaceId),
-            "template.preview",
-            $"template.preview:{importId:D}",
-            payload,
+        var result = await dispatcher.SendAsync<QueueTemplateImportPreview, WorkerJobRecord>(
+            new QueueTemplateImportPreview(DocumentImportId.From(importId)),
             context.RequestAborted).ConfigureAwait(false);
-        if (await imports.AttachPreviewJobAsync(
-            DocumentImportId.From(importId),
-            WorkerJobId.From(job.Id),
-            context.RequestAborted).ConfigureAwait(false) is null)
-        {
-            return TypedResults.Problem(TemplateImportProblems.Conflict(
-                context,
-                "templates.preview_not_available",
-                "This template import cannot start another preview."));
-        }
-        return TypedResults.Accepted(
-            $"/api/v1/operations/{job.Id:D}",
-            OperationMapping.ToResponse(job));
+        return QueueResult(context, result);
     }
 
     private static async Task<IResult> QueueCommit(
         Guid importId,
         CommitTemplateImportRequest request,
         HttpContext context,
-        [FromServices] IDocumentImportStore imports,
-        [FromServices] IWorkerJobStore jobs,
-        [FromServices] INixSessionContextAccessor session)
+        [FromServices] NixDispatcher dispatcher)
     {
-        var operation = await TemplateImport(importId, context, imports).ConfigureAwait(false);
-        if (operation is null)
-        {
-            return TypedResults.Problem(TemplateImportProblems.NotFound(context));
-        }
-        if (operation.CommitJobId is { } existingId)
-        {
-            return await ExistingOperation(existingId, context, jobs, session).ConfigureAwait(false);
-        }
-        if (operation.Status != DocumentImportStatuses.PreviewReady
-            || operation.SourceSha256 is null
-            || !TemplateImportRules.DigestEquals(operation.SourceSha256, request.ExpectedDigest))
-        {
-            return TypedResults.Problem(TemplateImportProblems.Conflict(
-                context,
-                "templates.commit_not_available",
-                "A matching successful preview is required before commit."));
-        }
-        var scoped = Session(session);
-        var payload = JsonSerializer.Serialize(
-            new TemplateImportJobPayload(importId),
-            TemplateImportsJsonContext.Default.TemplateImportJobPayload);
-        var job = await jobs.CreateAsync(
-            scoped.TenantId,
-            scoped.PrincipalId,
-            WorkspaceId.From(operation.WorkspaceId),
-            "template.commit",
-            $"template.commit:{importId:D}",
-            payload,
+        var result = await dispatcher.SendAsync<QueueTemplateImportCommit, WorkerJobRecord>(
+            new QueueTemplateImportCommit(DocumentImportId.From(importId), request.ExpectedDigest),
             context.RequestAborted).ConfigureAwait(false);
-        if (await imports.AttachCommitJobAsync(
-            DocumentImportId.From(importId),
-            WorkerJobId.From(job.Id),
-            context.RequestAborted).ConfigureAwait(false) is null)
+        return QueueResult(context, result);
+    }
+
+    private static IResult QueueResult(HttpContext context, Result<WorkerJobRecord> result)
+    {
+        if (result.IsFailure)
         {
-            return TypedResults.Problem(TemplateImportProblems.Conflict(
-                context,
-                "templates.commit_not_available",
-                "This template import cannot start another commit."));
+            return TypedResults.Problem(result.Error.Code == TemplateImportErrors.NotFound.Code
+                ? TemplateImportProblems.NotFound(context)
+                : TemplateImportProblems.Conflict(context, result.Error.Code, result.Error.Message));
         }
-        return TypedResults.Accepted(
-            $"/api/v1/operations/{job.Id:D}",
-            OperationMapping.ToResponse(job));
+
+        return OperationMapping.Accepted(result.Value);
     }
 
     private static async Task<IResult> Cancel(
@@ -477,22 +407,4 @@ internal static class TemplateImportEndpoints
 
     private static NixSessionContext Session(INixSessionContextAccessor session) =>
         session.Current ?? throw new InvalidOperationException("No session context; the pipeline must establish one.");
-
-    private static async Task<IResult> ExistingOperation(
-        Guid jobId,
-        HttpContext context,
-        IWorkerJobStore jobs,
-        INixSessionContextAccessor session)
-    {
-        var scoped = Session(session);
-        var job = await jobs.GetAsync(
-            scoped.TenantId,
-            scoped.PrincipalId,
-            jobId,
-            context.RequestAborted).ConfigureAwait(false);
-        return job is null
-            ? TypedResults.Problem(TemplateImportProblems.NotFound(context))
-            : TypedResults.Accepted($"/api/v1/operations/{job.Id:D}", OperationMapping.ToResponse(job));
-    }
-
 }
