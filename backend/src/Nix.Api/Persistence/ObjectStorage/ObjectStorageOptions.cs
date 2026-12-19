@@ -1,10 +1,14 @@
 namespace Nix.Persistence.ObjectStorage;
 
-/// <summary>Private S3-compatible storage used through short-lived object capabilities.</summary>
+/// <summary>Private filesystem or S3-compatible storage used through short-lived object capabilities.</summary>
 public sealed class ObjectStorageOptions
 {
     /// <summary>Configuration section.</summary>
     public const string SectionName = "Nix:ObjectStorage";
+
+    internal LocalObjectStore? Local { get; set; }
+    internal bool Publication { get; set; }
+    internal string[] TransferOrigins => [Endpoint?.ToString() ?? string.Empty, PublicOrigin?.ToString() ?? string.Empty];
 
     /// <summary>Gets or sets the path-style S3 endpoint.</summary>
     public Uri? Endpoint { get; set; }

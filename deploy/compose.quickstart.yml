@@ -1,50 +1,35 @@
-# One-machine install (deploy/install.sh): layered over compose.prod.yml. Adds the public
-# Caddy listener a fresh host lacks and parks cloudflared behind a profile. Core signs people
-# in itself (NIX_AUTH_MODE=local), so nothing else is needed. Values come from the env file
-# install.sh writes.
-#
-#   docker compose -p nix --env-file <env> -f compose.prod.yml -f compose.quickstart.yml ...
-
+# Single host with Kestrel as the public listener. The private listener is never published.
 services:
   postgres:
-    # Role and database seed for the first start, applied by install.sh (deploy/seed/seed.sh
-    # does the same for development). Read-only: the files carry no secrets.
     volumes:
       - ./seed:/nix-seed:ro
-
-  # Remote MCP is always on here, with OAuth sign-in for hosted connectors: Core answers the
-  # OAuth routes only when both its public origin and the MCP URL are set.
   nix-api:
-    environment:
-      Nix__Mcp__PublicUrl: ${NIX_PUBLIC_ORIGIN:?set NIX_PUBLIC_ORIGIN}/mcp
-
-  nix-mcp:
-    profiles: !reset []
-    environment:
-      NIX_MCP_PUBLIC_URL: ${NIX_PUBLIC_ORIGIN:?set NIX_PUBLIC_ORIGIN}/mcp
-
-  nix-web:
+    # The standalone listener uses the same port inside Docker for signed URLs followed by workers.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
     ports:
-      - "${NIX_HTTP_PORT:-80}:${NIX_HTTP_PORT:-80}"
-      - "${NIX_HTTPS_PORT:-443}:${NIX_HTTPS_PORT:-443}"
+      - "${NIX_BIND_ADDRESS:-0.0.0.0}:${NIX_HTTP_PORT:-80}:${NIX_HTTP_PORT:-80}"
     environment:
-      NIX_PUBLIC_ORIGIN: ${NIX_PUBLIC_ORIGIN:?set NIX_PUBLIC_ORIGIN}
-      NIX_CLIENT_IP: "{http.request.remote.host}"
-      NIX_MCP_UPSTREAM: nix-mcp:8500
-    volumes:
-      - ./Caddyfile.quickstart:/etc/caddy/Caddyfile:ro
-      - ./Caddyfile.prod:/etc/caddy/Caddyfile.prod:ro
-      # Extra site blocks: the legacy auth host after a migration off the old bundled Zitadel (see install.sh).
-      - ${NIX_WEBAUTHN_CADDY:-./Caddyfile.none}:/etc/caddy/auth.d/webauthn.caddy:ro
+      Nix__Web__BehindProxy: "false"
+      Nix__Web__HttpPort: ${NIX_HTTP_PORT:-80}
+      Nix__Web__HttpsPort: ${NIX_HTTPS_PORT:-443}
+      SSL_CERT_DIR: /etc/ssl/certs:/var/lib/nix/tls/public
     networks:
       default:
         aliases:
-          # Core, the workers and the browser all use the public names; inside the network
-          # they resolve straight to this listener, so no traffic has to leave the host.
           - ${NIX_PUBLIC_HOST:?set NIX_PUBLIC_HOST}
-          - ${NIX_AUTH_HOST:-auth.invalid}
-
-  # Parked: Caddy is the public listener. COMPOSE_PROFILES=cloudflare and a real token in the
-  # env file bring it back.
-  cloudflared:
-    profiles: [cloudflare]
+  nix-node:
+    environment:
+      NODE_EXTRA_CA_CERTS: ${NIX_TLS_PATH:+/run/nix-trust/origin.crt}
+    volumes:
+      - type: volume
+        source: nix-tls
+        target: /run/nix-trust
+        read_only: true
+        volume:
+          subpath: public
+  # Only opt-in installations start this process. External ingress may forward
+  # site hostnames to this loopback port, preserving Host.
+  nix-sites-serve:
+    ports:
+      - "127.0.0.1:${NIX_SITES_LOCAL_PORT:-8400}:8400"

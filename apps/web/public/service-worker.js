@@ -1,4 +1,4 @@
-/* global self, caches, fetch, URL, Response, atob */
+/* global self, caches, fetch, URL, Request, Response, atob */
 const VERSION = 'nix-pwa-dev';
 // VERSION, ASSETS, SHELL_ASSETS and SHELL_ENTRY are replaced at build time
 // with this build's own values, so one worker version always serves one coherent application: its
@@ -23,7 +23,15 @@ function isAppNavigation(url) {
 
 async function precacheShell() {
   const cache = await caches.open(VERSION);
-  await cache.addAll(SHELL_ASSETS);
+  // A previous server may have left a fresh HTTP-cache entry for index.html.
+  // Read the current document during install, then check it against the hashed scripts.
+  await cache.addAll(
+    SHELL_ASSETS.map((path) =>
+      path === SHELL_DOCUMENT
+        ? new Request(new URL(path, self.location.origin), { cache: 'reload' })
+        : path,
+    ),
+  );
   if (SHELL_ENTRY === null) return;
   // Refuse to install a shell whose document belongs to a different build - a deploy landing
   // between this worker's download and its install - rather than pairing it with these scripts.

@@ -2,14 +2,17 @@ name: nix
 
 services:
   nix-versitygw:
+    profiles: [versity]
     image: versity/versitygw:v1.7.0@sha256:c4cbd9d9cb8dedbb055ac788dbd02635651b9b1cebac95b095b3217231aa87ad
     restart: unless-stopped
-    command: ["--health", "/health", "posix", "/data"]
+    command: ["--iam-dir", "/iam", "--health", "/health", "posix", "/data"]
     environment:
-      ROOT_ACCESS_KEY: ${NIX_OBJECT_STORE_ACCESS_KEY:?set NIX_OBJECT_STORE_ACCESS_KEY}
-      ROOT_SECRET_KEY: ${NIX_OBJECT_STORE_SECRET_KEY:?set NIX_OBJECT_STORE_SECRET_KEY}
+      ROOT_ACCESS_KEY: ${NIX_OBJECT_STORE_ACCESS_KEY:-}
+      ROOT_SECRET_KEY: ${NIX_OBJECT_STORE_SECRET_KEY:-}
     volumes:
       - nix-versity-data:/data
+      - nix-versity-iam:/iam
+    networks: [default, publication]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
       interval: 5s
@@ -21,18 +24,32 @@ services:
 
   nix-storage-init:
     image: amazon/aws-cli:2.36.31@sha256:f0dcd994da5c36ab09becf4259bba4c45ed4ecfd03d51c701912f4d8425b2d49
-    profiles: [maintenance]
+    profiles: [bucket-setup]
     restart: "no"
     environment:
-      AWS_ACCESS_KEY_ID: ${NIX_OBJECT_STORE_ACCESS_KEY:?set NIX_OBJECT_STORE_ACCESS_KEY}
-      AWS_SECRET_ACCESS_KEY: ${NIX_OBJECT_STORE_SECRET_KEY:?set NIX_OBJECT_STORE_SECRET_KEY}
+      AWS_ACCESS_KEY_ID: ${NIX_OBJECT_STORE_ACCESS_KEY:-}
+      AWS_SECRET_ACCESS_KEY: ${NIX_OBJECT_STORE_SECRET_KEY:-}
       AWS_DEFAULT_REGION: ${NIX_OBJECT_STORE_REGION:-us-east-1}
-      NIX_BUCKET: ${NIX_OBJECT_STORE_BUCKET:?set NIX_OBJECT_STORE_BUCKET}
-      # The sites bucket is created only when sites are enabled.
+      NIX_BUCKET: ${NIX_OBJECT_STORE_BUCKET:-}
+      # Sites uses a dedicated read-only account. The gateway manages the account.
+      READ_ACCESS_KEY: ${NIX_SITES_READ_ACCESS_KEY:-}
       NIX_SITES_BUCKET: ${NIX_SITES_DOMAIN:+${NIX_SITES_BUCKET:-nix-sites}}
     entrypoint: ["/bin/sh", "-ec"]
     command:
-      - 'for bucket in "$$NIX_BUCKET" $$NIX_SITES_BUCKET; do aws --endpoint-url http://nix-versitygw:7070 s3api head-bucket --bucket "$$bucket" >/dev/null 2>&1 || aws --endpoint-url http://nix-versitygw:7070 s3api create-bucket --bucket "$$bucket"; done'
+      - |
+        s3() { aws --endpoint-url http://nix-versitygw:7070 s3api "$$@"; }
+        for bucket in "$$NIX_BUCKET" $$NIX_SITES_BUCKET; do
+          if ! s3 head-bucket --bucket "$$bucket" >/dev/null 2>&1; then
+            [ "$${NIX_INITIALIZE_STORAGE:-}" = true ] || { echo "Restore the missing bucket before upgrading" >&2; exit 1; }
+            s3 create-bucket --bucket "$$bucket"
+          fi
+        done
+        if [ -n "$$NIX_SITES_BUCKET" ]; then
+          [ -n "$$READ_ACCESS_KEY" ] && [ "$$READ_ACCESS_KEY" != "$$AWS_ACCESS_KEY_ID" ] && [ "$$NIX_BUCKET" != "$$NIX_SITES_BUCKET" ] || exit 1
+          printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":["%s"],"Action":["s3:GetObject","s3:ListBucket"],"Resource":["arn:aws:s3:::%s","arn:aws:s3:::%s/*"]}]}' \
+            "$$READ_ACCESS_KEY" "$$NIX_SITES_BUCKET" "$$NIX_SITES_BUCKET" > /tmp/sites-read.json
+          s3 put-bucket-policy --bucket "$$NIX_SITES_BUCKET" --policy file:///tmp/sites-read.json
+        fi
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -63,19 +80,31 @@ services:
   nix-api-init:
     image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
     restart: "no"
-    command: ["sh", "-c", "chown -R 1654:1654 /var/lib/nix/data-protection"]
-    networks: [default, pet-browser-control]
+    profiles: [maintenance]
+    network_mode: none
+    environment:
+      NIX_STORAGE_PROVIDER: ${NIX_STORAGE_PROVIDER:-s3}
+      NIX_STORAGE_ID: ${NIX_STORAGE_ID:-}
+      NIX_SITES_DOMAIN: ${NIX_SITES_DOMAIN:-}
+    command: ["sh", "/init.sh"]
     volumes:
+      - ./compose/init.sh:/init.sh:ro
+      - ${NIX_CORE_TOKEN_SIGNING_KEY_FILE:?set NIX_CORE_TOKEN_SIGNING_KEY_FILE}:/bootstrap/core-access-token.pem:ro
       - nix-api-data-protection:/var/lib/nix/data-protection
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
+      - nix-companion-data:/var/lib/nix-companion
+      - nix-storage:/var/lib/nix/storage
+      - nix-worker-spool:/var/lib/nix/spool
+      - nix-publication:/var/lib/nix/publication
+      - nix-tls:/var/lib/nix/tls
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE]
     security_opt:
       - no-new-privileges:true
 
   nix-migrate:
-    image: ${NIX_IMAGE_REGISTRY:-ghcr.io/sianachi/nix}/migrator:${NIX_IMAGE_TAG:?set NIX_IMAGE_TAG}
+    profiles: [maintenance]
+    entrypoint: ["dotnet", "/app/migrator/Nix.Migrator.dll"]
+    image: ${NIX_IMAGE_REGISTRY:-ghcr.io/sianachi/nix}/api:${NIX_IMAGE_TAG:?set NIX_IMAGE_TAG}
     restart: "no"
     depends_on:
       postgres:
@@ -92,6 +121,7 @@ services:
       - no-new-privileges:true
 
   nix-template-presets:
+    profiles: [maintenance]
     image: pgvector/pgvector:pg16@sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a
     restart: "no"
     depends_on:
@@ -154,11 +184,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      nix-api-init:
-        condition: service_completed_successfully
-      nix-template-presets:
-        condition: service_completed_successfully
     environment:
+      # Let .NET cache intermediate certificates on the writable tmpfs. Keys and ACME state have dedicated volumes.
+      HOME: /tmp
       # The release this container runs, shown in Settings > About.
       NIX_RELEASE_VERSION: ${NIX_RELEASE_VERSION:-}
       NIX_RELEASE_COMMIT: ${NIX_IMAGE_TAG}
@@ -172,23 +200,37 @@ services:
       Nix__Pets__ServerTools: ${NIX_PETS_SERVER_TOOLS:-off}
       Nix__PetRuns__Enabled: ${NIX_PET_RUNS_ENABLED:-false}
       Nix__PetRuns__AllowedWorkspaces__0: ${NIX_PET_RUNS_PILOT_WORKSPACE:-}
-      # Pictures of views for pets (off by default). Needs server tools above, the browser service, and the
-      # browser service's NIX_PET_BROWSER_APP_ORIGIN; the browser then opens the app with a one-minute read-only token.
-      Nix__Pets__LookViews: ${NIX_PETS_LOOK_VIEWS:-false}
-      Nix__PetBrowser__Url: ${NIX_PET_BROWSER_URL:-}
-      Nix__PetBrowser__InternalSecret: ${NIX_PET_BROWSER_INTERNAL_SECRET:-}
+      NIX_WEB_LANDING: ${NIX_WEB_LANDING:-false}
+      NIX_WEB_DEMO: ${NIX_WEB_DEMO:-false}
+      Nix__Web__Enabled: "true"
+      Nix__Web__BehindProxy: ${NIX_BEHIND_PROXY:-true}
+      Nix__Web__Cloudflare: ${NIX_CLOUDFLARE:-false}
+      Nix__Web__PrivatePort: ${NIX_PRIVATE_API_PORT:-8080}
+      Nix__Web__HttpPort: "8090"
+      Nix__Web__HttpsPort: "8443"
+      Nix__Web__CertificateDirectory: /var/lib/nix/tls
+      Nix__Web__CertificatePassword: ${NIX_TLS_PASSWORD:-}
+      Nix__Web__CertificateEmail: ${NIX_TLS_EMAIL:-}
+      Nix__Web__CertificatePath: ${NIX_TLS_PATH:-}
+      Nix__Web__StagingCertificates: ${NIX_TLS_STAGING:-false}
+      Nix__Web__VersityUpstream: ${NIX_VERSITY_UPSTREAM:-}
+      Nix__Web__McpUpstream: ${NIX_MCP_PUBLIC_URL:+http://nix-mcp:8500}
+      NIX_STORAGE_PROVIDER: ${NIX_STORAGE_PROVIDER:-s3}
+      NIX_STORAGE_ID: ${NIX_STORAGE_ID:-}
+      NIX_STORAGE_PATH: /var/lib/nix/storage
+      NIX_PUBLICATION_PATH: ${NIX_SITES_DOMAIN:+/var/lib/nix/publication}
       Nix__Collaboration__BaseUrl: http://nix-node:8100
-      Nix__ObjectStorage__Endpoint: ${NIX_OBJECT_STORE_ENDPOINT:?set NIX_OBJECT_STORE_ENDPOINT}
-      Nix__ObjectStorage__PublicOrigin: ${NIX_OBJECT_STORE_PUBLIC_ORIGIN:?set NIX_OBJECT_STORE_PUBLIC_ORIGIN}
+      Nix__ObjectStorage__Endpoint: ${NIX_VERSITY_SIGNING_ORIGIN:-${NIX_OBJECT_STORE_ENDPOINT:-}}
+      Nix__ObjectStorage__PublicOrigin: ${NIX_OBJECT_STORE_PUBLIC_ORIGIN:-}
       Nix__ObjectStorage__Region: ${NIX_OBJECT_STORE_REGION:-us-east-1}
-      Nix__ObjectStorage__Bucket: ${NIX_OBJECT_STORE_BUCKET:?set NIX_OBJECT_STORE_BUCKET}
-      Nix__ObjectStorage__AccessKey: ${NIX_OBJECT_STORE_ACCESS_KEY:?set NIX_OBJECT_STORE_ACCESS_KEY}
-      Nix__ObjectStorage__SecretKey: ${NIX_OBJECT_STORE_SECRET_KEY:?set NIX_OBJECT_STORE_SECRET_KEY}
+      Nix__ObjectStorage__Bucket: ${NIX_OBJECT_STORE_BUCKET:-}
+      Nix__ObjectStorage__AccessKey: ${NIX_OBJECT_STORE_ACCESS_KEY:-}
+      Nix__ObjectStorage__SecretKey: ${NIX_OBJECT_STORE_SECRET_KEY:-}
       Nix__PublicForms__SigningKey: ${NIX_PUBLIC_FORMS_SIGNING_KEY:?set NIX_PUBLIC_FORMS_SIGNING_KEY}
       # Public links for notes and files, signed with the key above. Off unless set to true.
       Nix__PublicLinks__Enabled: ${NIX_PUBLIC_LINKS_ENABLED:-false}
-      Nix__ForwardedHeaders__KnownNetworks: 172.30.0.0/24
-      Nix__ForwardedHeaders__ForwardLimit: "2"
+      Nix__ForwardedHeaders__KnownNetworks: ${NIX_TRUSTED_INGRESS:-${NIX_COMPOSE_NETWORK_CIDR:-172.30.0.0/24}}
+      Nix__ForwardedHeaders__ForwardLimit: "1"
       Nix__RateLimits__WritesPerMinute: "120"
       Nix__RateLimits__PublicFormSubmissionsPerMinute: "20"
       Nix__RateLimits__SuggestionsPerMinute: "60"
@@ -198,6 +240,8 @@ services:
       Nix__Push__VapidSubject: ${NIX_PUSH_VAPID_SUBJECT:-}
       # Stable across container recreation, so a restart recognises the jobs it interrupted.
       Nix__Workers__InstanceId: nix-api
+      # A single 100 MiB file can exceed /tmp. Isolate inspection and export work from API responses.
+      Nix__Workers__SpoolDirectory: /var/lib/nix/spool
       Nix__GoWorkers__ExportEnabled: "true"
       Nix__GoWorkers__ImportEnabled: "true"
       # Sign-in mode: local (Core signs people in) or oidc (an outside identity provider). Unset
@@ -228,7 +272,8 @@ services:
       Nix__Mcp__PublicUrl: ${NIX_MCP_PUBLIC_URL:-}
       Nix__Sites__Domain: ${NIX_SITES_DOMAIN:-}
       Nix__Sites__Bucket: ${NIX_SITES_BUCKET:-nix-sites}
-      Nix__Sites__PublicScheme: https
+      Nix__Sites__PublicScheme: ${NIX_SITES_PUBLIC_SCHEME:-https}
+      Nix__Sites__PublicPort: ${NIX_SITES_PUBLIC_PORT:-}
       # A second deployment sharing the sites domain: default hostnames <slug><suffix>.<domain>, one
       # proxied record each in the sites zone (no wildcard), routed through the tunnel.
       Nix__Sites__DefaultHostLabelSuffix: ${NIX_SITES_DEFAULT_LABEL_SUFFIX:-}
@@ -240,11 +285,14 @@ services:
       Nix__AccessTokens__Issuer: ${NIX_CORE_TOKEN_ISSUER:?set NIX_CORE_TOKEN_ISSUER}
       Nix__AccessTokens__Audience: ${NIX_CORE_TOKEN_AUDIENCE:?set NIX_CORE_TOKEN_AUDIENCE}
       Nix__AccessTokens__KeyId: ${NIX_CORE_TOKEN_KEY_ID:?set NIX_CORE_TOKEN_KEY_ID}
-      Nix__AccessTokens__SigningKeyPemFile: /run/secrets/core-access-token.pem
+      Nix__AccessTokens__SigningKeyPemFile: /var/lib/nix/data-protection/core-access-token.pem
       Nix__AccessTokens__LifetimeMinutes: "10"
     volumes:
       - nix-api-data-protection:/var/lib/nix/data-protection
-      - ${NIX_CORE_TOKEN_SIGNING_KEY_FILE:?set NIX_CORE_TOKEN_SIGNING_KEY_FILE}:/run/secrets/core-access-token.pem:ro
+      - nix-storage:/var/lib/nix/storage
+      - nix-worker-spool:/var/lib/nix/spool
+      - nix-publication:/var/lib/nix/publication
+      - nix-tls:/var/lib/nix/tls
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777
@@ -257,6 +305,10 @@ services:
       default:
         aliases:
           - nix-api
+          # Existing tunnel targets remain valid on the public listener.
+          - nix-web.nix.svc.cluster.local
+          - nix-web
+          - nix-legacy-ingress
 
   nix-collab-migrate:
     image: ${NIX_IMAGE_REGISTRY:-ghcr.io/sianachi/nix}/collab:${NIX_IMAGE_TAG:?set NIX_IMAGE_TAG}
@@ -264,40 +316,11 @@ services:
     restart: "no"
     environment:
       NIX_COLLAB_MIGRATOR_CONNECTION_STRING: ${NIX_COLLAB_MIGRATOR_CONNECTION_STRING:-}
-    command: ["pnpm", "--filter", "@nix/collab", "migrate-documents"]
+    command: ["node", "--experimental-strip-types", "apps/collab/src/migrate-documents.ts"]
     mem_limit: 768m
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-
-  nix-pet-browser:
-    image: ${NIX_IMAGE_REGISTRY:-ghcr.io/sianachi/nix}/browser:${NIX_IMAGE_TAG:?set NIX_IMAGE_TAG}
-    profiles: [pet-browser]
-    restart: unless-stopped
-    init: true
-    environment:
-      NIX_BROWSER_INTERNAL_SECRET: ${NIX_PET_BROWSER_INTERNAL_SECRET:-}
-      # The address this service uses to reach the Nix app, for pictures of views. Unset: no pictures. The
-      # service's networks must be able to reach it; nothing else is opened.
-      NIX_BROWSER_APP_ORIGIN: ${NIX_PET_BROWSER_APP_ORIGIN:-}
-      NIX_BROWSER_ATTACHMENT_ORIGIN: ${NIX_OBJECT_STORE_PUBLIC_ORIGIN:?set NIX_OBJECT_STORE_PUBLIC_ORIGIN}
-    expose: ["8313"]
-    networks: [pet-browser-control, pet-browser-egress]
-    read_only: true
-    tmpfs:
-      - /tmp:size=512m,mode=1777
-    shm_size: 256m
-    mem_limit: 1g
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-      - seccomp:${NIX_PET_BROWSER_SECCOMP_PROFILE:-./pet-browser-seccomp.json}
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8313/readyz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-      start_period: 20s
-      interval: 15s
-      timeout: 5s
-      retries: 3
 
   # One Node process runs collaboration (8100), the pet companion (8302) and, when sites are
   # enabled, the sites worker (8301). Each role keeps its own port and environment.
@@ -319,11 +342,11 @@ services:
       NIX_NODE_ROLES: collab,companion${NIX_SITES_DOMAIN:+,sites-worker}
       TMPDIR: /tmp
       NIX_COLLAB_DATABASE_URL: ${NIX_COLLAB_DATABASE_URL:?set NIX_COLLAB_DATABASE_URL}
-      NIX_COLLAB_CORE_BASE_URL: http://nix-api:8080
+      NIX_COLLAB_CORE_BASE_URL: http://nix-api:${NIX_PRIVATE_API_PORT:-8080}
       NIX_COLLAB_INTERNAL_SECRET: ${NIX_INTERNAL_SECRET:?set NIX_INTERNAL_SECRET}
       # Local mode sets both to Core's own issuer and audience only; otherwise the identity provider
       # is trusted too (the nested defaults need NIX_OIDC_ISSUER and NIX_OIDC_CLIENT_ID in that case).
-      NIX_COLLAB_OIDC_ISSUERS: ${NIX_COLLAB_OIDC_ISSUERS:-${NIX_OIDC_ISSUER?set NIX_OIDC_ISSUER (empty for a local-mode install)},${NIX_CORE_TOKEN_ISSUER:?set NIX_CORE_TOKEN_ISSUER}|http://nix-api:8080/public/v1/auth/jwks}
+      NIX_COLLAB_OIDC_ISSUERS: ${NIX_COLLAB_OIDC_ISSUERS:-${NIX_OIDC_ISSUER?set NIX_OIDC_ISSUER (empty for a local-mode install)},${NIX_CORE_TOKEN_ISSUER:?set NIX_CORE_TOKEN_ISSUER}|http://nix-api:${NIX_PRIVATE_API_PORT:-8080}/public/v1/auth/jwks}
       NIX_COLLAB_OIDC_AUDIENCE: ${NIX_COLLAB_OIDC_AUDIENCE:-${NIX_OIDC_CLIENT_ID?set NIX_OIDC_CLIENT_ID (empty for a local-mode install)},${NIX_CORE_TOKEN_AUDIENCE:?set NIX_CORE_TOKEN_AUDIENCE}}
       NIX_COLLAB_REAUTH_SECONDS: "60"
       NIX_COLLAB_MAX_RESIDENT_MB: "256"
@@ -332,15 +355,16 @@ services:
       # The companion holds no database or storage credential.
       NIX_COMPANION_DATA_DIR: /var/lib/nix-companion
       NIX_COMPANION_INTERNAL_SECRET: ${NIX_INTERNAL_SECRET:?set NIX_INTERNAL_SECRET}
-      NIX_COMPANION_API_URL: http://nix-api:8080
+      NIX_COMPANION_API_URL: http://nix-api:${NIX_PRIVATE_API_PORT:-8080}
       NIX_COMPANION_ADDRESS: ":8302"
       NIX_COMPANION_SERVER_TOOLS: ${NIX_COMPANION_SERVER_TOOLS:-off}
       NIX_COMPANION_COLLAB_URL: http://nix-node:8100
       # Sites worker (only started when NIX_SITES_DOMAIN is set).
-      NIX_SITES_API_URL: http://nix-api:8080
+      NIX_SITES_API_URL: http://nix-api:${NIX_PRIVATE_API_PORT:-8080}
       NIX_SITES_COLLAB_URL: http://nix-node:8100
       NIX_SITES_INTERNAL_SECRET: ${NIX_INTERNAL_SECRET:?set NIX_INTERNAL_SECRET}
-      NIX_SITES_OBJECT_ORIGINS: ${NIX_OBJECT_STORE_ENDPOINT:?set NIX_OBJECT_STORE_ENDPOINT},${NIX_OBJECT_STORE_PUBLIC_ORIGIN:?set NIX_OBJECT_STORE_PUBLIC_ORIGIN}
+      NIX_STORAGE_PROVIDER: ${NIX_STORAGE_PROVIDER:-s3}
+      NIX_SITES_OBJECT_ORIGINS: ${NIX_OBJECT_STORE_ENDPOINT:-},${NIX_OBJECT_STORE_PUBLIC_ORIGIN:-${NIX_PUBLIC_ORIGIN}}
       NIX_SITES_WORKER_ADDRESS: ":8301"
       NIX_SITES_CONCURRENCY: "1"
     volumes:
@@ -351,7 +375,8 @@ services:
           "CMD",
           "node",
           "-e",
-          "Promise.all(['8100','8302'${NIX_SITES_DOMAIN:+,'8301'}].map(p=>fetch('http://127.0.0.1:'+p+(p==='8301'?'/readyz':'/healthz')).then(r=>{if(!r.ok)throw 0}))).then(()=>process.exit(0),()=>process.exit(1))",
+          # The chiseled API has no shell or HTTP client. Wait for its private socket too.
+          "Promise.all(['http://nix-api:${NIX_PRIVATE_API_PORT:-8080}/healthz','http://127.0.0.1:8100/healthz','http://127.0.0.1:8302/healthz'${NIX_SITES_DOMAIN:+,'http://127.0.0.1:8301/readyz'}].map(url=>fetch(url,{redirect:'error'}).then(r=>{if(!r.ok)throw 0}))).then(()=>process.exit(0),()=>process.exit(1))",
         ]
       interval: 10s
       timeout: 3s
@@ -370,23 +395,31 @@ services:
         aliases:
           - nix-node
 
-  # Anonymous: no Core secret, no database, no broker. Reached only through nix-web's sites host.
+  # The anonymous service has no route to the application network or private storage.
   nix-sites-serve:
-    image: ${NIX_IMAGE_REGISTRY:-ghcr.io/sianachi/nix}/sites:${NIX_IMAGE_TAG:?set NIX_IMAGE_TAG}
+    image: ${NIX_IMAGE_REGISTRY:-ghcr.io/sianachi/nix}/collab:${NIX_IMAGE_TAG:?set NIX_IMAGE_TAG}
+    working_dir: /repo/apps/sites
+    user: "1654:1654"
     profiles: [sites]
     restart: unless-stopped
     command: ["node", "--experimental-strip-types", "src/serve/index.ts"]
-    depends_on:
-      nix-versitygw:
-        condition: service_healthy
+    volumes:
+      - type: volume
+        source: nix-publication
+        target: /published
+        read_only: true
+        volume:
+          subpath: objects
     environment:
+      NIX_STORAGE_PROVIDER: ${NIX_STORAGE_PROVIDER:-s3}
+      NIX_SITES_OBJECT_PATH: /published
       # The release this container runs, shown in Settings > About.
       NIX_RELEASE_VERSION: ${NIX_RELEASE_VERSION:-}
       NIX_RELEASE_COMMIT: ${NIX_IMAGE_TAG}
       NIX_SITES_SERVE_ADDRESS: ":8400"
       NIX_SITES_ALLOWED_SUFFIX: ${NIX_SITES_DOMAIN:-}
       NIX_SITES_DEFAULT_LABEL_SUFFIX: ${NIX_SITES_DEFAULT_LABEL_SUFFIX:-}
-      NIX_SITES_S3_ENDPOINT: http://nix-versitygw:7070
+      NIX_SITES_S3_ENDPOINT: ${NIX_SITES_S3_ENDPOINT:-${NIX_OBJECT_STORE_ENDPOINT:-}}
       NIX_SITES_S3_REGION: ${NIX_OBJECT_STORE_REGION:-us-east-1}
       NIX_SITES_S3_BUCKET: ${NIX_SITES_BUCKET:-nix-sites}
       NIX_SITES_S3_ACCESS_KEY: ${NIX_SITES_READ_ACCESS_KEY:-}
@@ -405,10 +438,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    networks:
-      default:
-        aliases:
-          - nix-sites-serve
+    networks: [publication]
 
   # Remote MCP (requirement 9): the nixctl tool contract over Streamable HTTP at /mcp. Off unless
   # COMPOSE_PROFILES includes mcp. Every request carries its own personal access token; the process
@@ -425,7 +455,7 @@ services:
       # The release this container runs, shown in Settings > About.
       NIX_RELEASE_VERSION: ${NIX_RELEASE_VERSION:-}
       NIX_RELEASE_COMMIT: ${NIX_IMAGE_TAG}
-      NIX_API_URL: http://nix-api:8080
+      NIX_API_URL: http://nix-api:${NIX_PRIVATE_API_PORT:-8080}
       NIX_COLLAB_URL: http://nix-node:8100
       # The public address, so a 401 can point hosted clients at Core's OAuth discovery.
       NIX_MCP_PUBLIC_URL: ${NIX_MCP_PUBLIC_URL:-}
@@ -444,54 +474,16 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  nix-web:
-    image: ${NIX_IMAGE_REGISTRY:-ghcr.io/sianachi/nix}/web:${NIX_WEB_IMAGE_TAG:?set NIX_WEB_IMAGE_TAG}
-    restart: unless-stopped
-    depends_on:
-      nix-api:
-        condition: service_started
-      nix-node:
-        condition: service_healthy
-    environment:
-      # The release this container runs, shown in Settings > About.
-      NIX_RELEASE_VERSION: ${NIX_RELEASE_VERSION:-}
-      NIX_RELEASE_COMMIT: ${NIX_WEB_IMAGE_TAG}
-      NIX_OBJECT_STORE_PUBLIC_ORIGIN: ${NIX_OBJECT_STORE_PUBLIC_ORIGIN:?set NIX_OBJECT_STORE_PUBLIC_ORIGIN}
-      NIX_OBJECT_STORE_BUCKET: ${NIX_OBJECT_STORE_BUCKET:?set NIX_OBJECT_STORE_BUCKET}
-      # Unset keeps the sites host block on a name that never resolves.
-      NIX_SITES_DOMAIN: ${NIX_SITES_DOMAIN:-sites.invalid}
-      # Where /mcp is proxied; unset points at a name that never resolves so the route fails closed.
-      NIX_MCP_UPSTREAM: ${NIX_MCP_UPSTREAM:-mcp.invalid:8500}
-      NIX_SITES_DEFAULT_LABEL_SUFFIX: ${NIX_SITES_DEFAULT_LABEL_SUFFIX:-}
-      # The placeholder Caddy forwards as the client address (Caddyfile.prod).
-      NIX_CLIENT_IP: "{http.request.header.CF-Connecting-IP}"
-    volumes:
-      - ./Caddyfile.prod:/etc/caddy/Caddyfile:ro
-      - nix-caddy-data:/data
-      - nix-caddy-config:/config
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/"]
-      interval: 10s
-      timeout: 3s
-      retries: 12
-      start_period: 10s
-    mem_limit: 256m
-    security_opt:
-      - no-new-privileges:true
-    networks:
-      default:
-        aliases:
-          # Keeps the existing remotely-managed Cloudflare route valid.
-          - nix-web.nix.svc.cluster.local
-
   cloudflared:
+    profiles: [cloudflare]
+    networks: [default, publication]
     image: cloudflare/cloudflared:latest@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
     depends_on:
-      nix-web:
+      nix-node:
         condition: service_healthy
     mem_limit: 256m
     cap_drop:
@@ -500,25 +492,29 @@ services:
       - no-new-privileges:true
 
 networks:
-  pet-browser-control:
-    internal: true
-  pet-browser-egress: {}
+  publication: {}
   default:
-    name: nix
+    name: ${NIX_COMPOSE_PROJECT:-nix}
     ipam:
       config:
-        - subnet: 172.30.0.0/24
+        - subnet: ${NIX_COMPOSE_NETWORK_CIDR:-172.30.0.0/24}
 
 volumes:
   nix-companion-data:
-    name: nix-companion-data
+    name: ${NIX_COMPOSE_PROJECT:-nix}-companion-data
   nix-postgres-data:
-    name: nix-postgres-data
+    name: ${NIX_COMPOSE_PROJECT:-nix}-postgres-data
   nix-versity-data:
-    name: nix-versity-data
-  nix-caddy-data:
-    name: nix-caddy-data
-  nix-caddy-config:
-    name: nix-caddy-config
+    name: ${NIX_COMPOSE_PROJECT:-nix}-versity-data
+  nix-versity-iam:
+    name: ${NIX_COMPOSE_PROJECT:-nix}-versity-iam
+  nix-worker-spool:
+    name: ${NIX_COMPOSE_PROJECT:-nix}-worker-spool
+  nix-storage:
+    name: ${NIX_COMPOSE_PROJECT:-nix}-storage
+  nix-publication:
+    name: ${NIX_COMPOSE_PROJECT:-nix}-publication
+  nix-tls:
+    name: ${NIX_COMPOSE_PROJECT:-nix}-tls
   nix-api-data-protection:
-    name: nix-api-data-protection
+    name: ${NIX_COMPOSE_PROJECT:-nix}-api-data-protection

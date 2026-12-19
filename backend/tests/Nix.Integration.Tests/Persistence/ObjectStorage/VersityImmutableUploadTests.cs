@@ -16,7 +16,7 @@ public sealed class VersityImmutableUploadTests
             throw SkipException.ForSkip("Set NIX_TEST_VERSITY_UPLOAD_PROOFS=1 to run against local Versity.");
         }
 
-        var signer = new S3CapabilitySigner(new ObjectStorageOptions
+        var signer = new ObjectCapabilitySigner(new ObjectStorageOptions
         {
             Endpoint = new Uri(Environment.GetEnvironmentVariable("NIX_VERSITY_ENDPOINT") ?? "http://localhost:7070"),
             Region = Environment.GetEnvironmentVariable("NIX_VERSITY_REGION") ?? "us-east-1",
@@ -58,7 +58,7 @@ public sealed class VersityImmutableUploadTests
             throw SkipException.ForSkip("Set NIX_TEST_VERSITY_UPLOAD_PROOFS=1 to run against local Versity.");
         }
 
-        var signer = new S3CapabilitySigner(new ObjectStorageOptions
+        var signer = new ObjectCapabilitySigner(new ObjectStorageOptions
         {
             Endpoint = new Uri(Environment.GetEnvironmentVariable("NIX_VERSITY_ENDPOINT") ?? "http://localhost:7070"),
             Region = Environment.GetEnvironmentVariable("NIX_VERSITY_REGION") ?? "us-east-1",
@@ -92,7 +92,7 @@ public sealed class VersityImmutableUploadTests
     }
 
     private static async Task<HttpResponseMessage> ReplacingPutAsync(
-        S3CapabilitySigner signer,
+        ObjectCapabilitySigner signer,
         HttpClient client,
         string key,
         byte[] body,
@@ -111,7 +111,7 @@ public sealed class VersityImmutableUploadTests
     }
 
     private static async Task<HttpResponseMessage> PutAsync(
-        S3CapabilitySigner signer,
+        ObjectCapabilitySigner signer,
         HttpClient client,
         string key,
         byte[] body,
@@ -134,7 +134,7 @@ public sealed class VersityImmutableUploadTests
     }
 
     private static async Task DeleteAsync(
-        S3CapabilitySigner signer,
+        ObjectCapabilitySigner signer,
         HttpClient client,
         string key,
         CancellationToken cancellationToken)

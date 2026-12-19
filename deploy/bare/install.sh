@@ -1,19 +1,16 @@
 #!/usr/bin/env bash
-# Installs or upgrades Nix on one Linux machine without Docker: Postgres, the object store, Caddy
-# and Nix itself run as systemd services. For Ubuntu 24.04 or a Debian-family system with systemd
-# and a Postgres that has a pgvector package. Run as root; read it first.
+# Install or upgrade on a single Debian-family Linux machine with systemd and pgvector.
+# The API serves the web application. By default, Versity uses /var/lib/nix/objects.
+# Set NIX_STORAGE_PROVIDER=local on first install to use /var/lib/nix/storage directly.
 #
 #   curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/bare/install.sh \
 #     | sudo bash -s -- https://nix.example.org
 #
-# The argument is the public origin. DNS for it must point at the machine and its port (80 and 443
-# by default) must be free: Caddy fetches the certificate. An origin that is an IP address or has no
-# public DNS gets a certificate from Caddy's own authority, which browsers warn about. With no
-# argument it is a try-out at http://nix.localhost on this machine.
-#
-# It installs packages (postgresql, pgvector, caddy), replaces /etc/caddy/Caddyfile (the old one is
-# kept beside it), and puts everything else under three folders:
-#   /opt/nix       the release files, Node and the object store binary
+# The default origin is http://nix.localhost. Public HTTPS needs DNS and ports 80 and
+# 443 for certificate provisioning, or --tls-cert <chain.pem> --tls-key <key.pem>.
+# A private hostname gets a self-signed certificate unless you supply one.
+# The installer uses PostgreSQL with pgvector and these directories.
+#   /opt/nix       the release files and Node
 #   /etc/nix       settings and every generated secret: back this up
 #   /var/lib/nix   uploaded files, sign-in keys and companion data: back this up with the database
 #
@@ -27,14 +24,17 @@ set -euo pipefail
 
 repo=${NIX_REPO:-sianachi/nixsites}
 versitygw_version=1.7.0
-version= origin=
+version= origin= tls_cert= tls_key=
 die() { printf 'install: %s\n' "$*" >&2; exit 2; }
+warn() { printf 'install: %s\n' "$*" >&2; }
 say() { printf '\ninstall: %s\n' "$*"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --tls-cert) tls_cert=${2:?}; shift 2 ;;
+    --tls-key) tls_key=${2:?}; shift 2 ;;
     --version) version=${2:?}; shift 2 ;;
-    -h|--help) echo 'usage: install.sh [--version <tag>] [origin]'; exit 0 ;;
+    -h|--help) echo 'usage: install.sh [--version <tag>] [--tls-cert <chain.pem> --tls-key <key.pem>] [origin]'; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) [ -z "$origin" ] || die 'one origin only'; origin=$1; shift ;;
   esac
@@ -61,7 +61,7 @@ fi
 say 'installing packages'
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends ca-certificates curl openssl jq tar xz-utils postgresql caddy >/dev/null
+apt-get install -y -qq --no-install-recommends ca-certificates curl openssl jq tar xz-utils postgresql >/dev/null
 pg_major=$(pg_lsclusters -h | awk 'NR==1 { print $1 }')
 [ -n "$pg_major" ] || die 'no Postgres cluster found after installing postgresql'
 # Core is built with globalization on, so it needs ICU; the package name carries the version.
@@ -75,7 +75,10 @@ if [ -z "$version" ]; then
   version=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" | jq -r '.tag_name // empty')
   [ -n "$version" ] || die "no release found for $repo; pass --version"
 fi
+[[ $version =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || die 'invalid release tag'
 umask 077
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 release=/opt/nix/releases/$version
 mkdir -p /opt/nix/bin /opt/nix/releases /etc/nix
 chmod 755 /opt/nix /opt/nix/bin /opt/nix/releases
@@ -85,58 +88,57 @@ artifact() {
     [ -f "$NIX_ARTIFACT_DIR/$1" ] || die "NIX_ARTIFACT_DIR has no $1"
     echo "$NIX_ARTIFACT_DIR/$1"
   else
-    curl -fsSL -o "/tmp/$1" "https://github.com/$repo/releases/download/$version/$1" \
+    curl -fsSL -o "$work/$1" "https://github.com/$repo/releases/download/$version/$1" \
       || die "release $version has no $1 (releases before the first one with plain files cannot be installed this way)"
-    echo "/tmp/$1"
+    echo "$work/$1"
   fi
 }
-if [ ! -x "$release/core/Nix.Api" ]; then
+if [ ! -f "$release/.ready" ]; then
   say "fetching release $version"
+  if [ -d "$release" ] && [ "$(readlink /opt/nix/current || true)" = "$release" ]; then
+    die 'use the installer that matches the release, or upgrade to a new version'
+  fi
   rm -rf "$release"
   mkdir -p "$release/core" "$release/node" "$release/web" "$release/deploy"
   tar -xzf "$(artifact "nix-core-$version-$rid.tar.gz")" -C "$release/core"
   tar -xzf "$(artifact "nix-node-$version.tar.gz")" -C "$release/node"
   tar -xzf "$(artifact "nix-web-$version.tar.gz")" -C "$release/web"
   if [ -n "${NIX_SOURCE_DIR:-}" ]; then
-    cp -R "$NIX_SOURCE_DIR/deploy/seed" "$NIX_SOURCE_DIR/deploy/Caddyfile.prod" "$release/deploy/"
+    cp -R "$NIX_SOURCE_DIR/deploy/seed" "$NIX_SOURCE_DIR/deploy/compose" "$NIX_SOURCE_DIR/deploy/bare" "$release/deploy/"
   else
     curl -fsSL "https://github.com/$repo/archive/$version.tar.gz" \
-      | tar -xz -C "$release/deploy" --strip-components=2 --wildcards '*/deploy/seed' '*/deploy/Caddyfile.prod'
+      | tar -xz -C "$release/deploy" --strip-components=2 --wildcards '*/deploy/seed' '*/deploy/compose' '*/deploy/bare'
   fi
+  [ -f "$release/deploy/bare/prepare.sh" ] || die 'use the installer from the requested release'
   chmod -R a+rX "$release"
+  touch "$release/.ready"
 fi
 if [ ! -x /opt/nix/node/bin/node ]; then
   say 'fetching Node 22'
   sums=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt)
   node_file=$(awk -v suffix="-linux-$node_arch.tar.xz" 'index($2, suffix) { print $2 }' <<<"$sums")
-  curl -fsSL -o "/tmp/$node_file" "https://nodejs.org/dist/latest-v22.x/$node_file"
-  (cd /tmp && grep " $node_file\$" <<<"$sums" | sha256sum -c --quiet -) || die "checksum mismatch for $node_file"
+  curl -fsSL -o "$work/$node_file" "https://nodejs.org/dist/latest-v22.x/$node_file"
+  (cd "$work" && grep " $node_file\$" <<<"$sums" | sha256sum -c --quiet -) || die "checksum mismatch for $node_file"
   mkdir -p /opt/nix/node
-  tar -xJf "/tmp/$node_file" -C /opt/nix/node --strip-components=1
+  tar -xJf "$work/$node_file" -C /opt/nix/node --strip-components=1
   chmod -R a+rX /opt/nix/node
-fi
-if [ ! -x /opt/nix/bin/versitygw ]; then
-  say 'fetching the object store'
-  gw_file=versitygw_v${versitygw_version}_Linux_$gw_arch.tar.gz
-  gw_url=https://github.com/versity/versitygw/releases/download/v$versitygw_version
-  curl -fsSL -o "/tmp/$gw_file" "$gw_url/$gw_file"
-  (cd /tmp && curl -fsSL "$gw_url/checksums.txt" | grep " $gw_file\$" | sha256sum -c --quiet -) || die "checksum mismatch for $gw_file"
-  tar -xzf "/tmp/$gw_file" -C /opt/nix/bin --strip-components=1 --wildcards '*/versitygw'
-  chmod 755 /opt/nix/bin/versitygw
 fi
 
 # ── State ──────────────────────────────────────────────────────────────────────
 id nix >/dev/null 2>&1 || useradd --system --home-dir /var/lib/nix --shell /usr/sbin/nologin nix
-bucket=nix-worker-jobs
-# The posix object store keeps each bucket as a folder.
-install -d -o nix -g nix -m 700 /var/lib/nix /var/lib/nix/data-protection /var/lib/nix/companion \
-  /var/lib/nix/objects "/var/lib/nix/objects/$bucket"
+as_postgres() { runuser -u postgres -- env PGOPTIONS=--client-min-messages=warning psql -X -q -v ON_ERROR_STOP=1 "$@"; }
+database=$(as_postgres -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'nix'")
 chgrp nix /etc/nix && chmod 750 /etc/nix
 secrets=/etc/nix/secrets.env
 secret() { openssl rand -hex "$1"; }
+# shellcheck source=deploy/compose/state.sh
+source "$release/deploy/compose/state.sh"
 new_install=false
 if [ ! -f "$secrets" ]; then
+  [[ -z $database && ! -e /etc/nix/core.env && ! -e /etc/nix/storage.env && ! -d /var/lib/nix/objects &&
+    ! -e /var/lib/nix/storage/.nix-store && ! -e /opt/nix/current ]] || die 'existing installation without secrets, restore /etc/nix first'
   new_install=true
+  nix_new_storage "$origin"
   say "writing $secrets"
   # SEC1 DER for P-256: the private scalar is at offset 7, the public point the last 65 bytes.
   vapid_der=$(mktemp)
@@ -153,8 +155,8 @@ internal_secret=$(secret 32)
 forms_key=$(secret 32)
 vapid_private=$(dd if="$vapid_der" bs=1 skip=7 count=32 2>/dev/null | openssl base64 -A | tr '+/' '-_' | tr -d '=')
 vapid_public=$(tail -c 65 "$vapid_der" | openssl base64 -A | tr '+/' '-_' | tr -d '=')
-object_access_key=nix-root-$(secret 8)
-object_secret_key=$(secret 32)
+initial_storage=$NIX_STORAGE_PROVIDER
+initial_bundled=$NIX_BUNDLED_VERSITY
 token_key_id=nix-core-$(date +%Y-%m)
 EOF
   rm -f "$vapid_der"
@@ -165,9 +167,15 @@ installed_origin=$origin
 . "$secrets"
 [ "$origin" = "$installed_origin" ] || die "$secrets was written for $origin; pass that origin"
 key_file=/etc/nix/core-access-token.pem
+if [[ $new_install = false && -e /opt/nix/current ]]; then
+  [[ $database = 1 && -f $key_file && -d /var/lib/nix/data-protection ]] || die 'restore the matching database and signing keys first'
+fi
 [ -f "$key_file" ] || openssl ecparam -name prime256v1 -genkey -noout -out "$key_file"
 chgrp nix "$key_file" && chmod 640 "$key_file"
 
+install -d -o nix -g nix -m 700 /var/lib/nix /var/lib/nix/data-protection /var/lib/nix/companion /var/lib/nix/tls
+# shellcheck source=deploy/bare/prepare.sh
+source "$release/deploy/bare/prepare.sh"
 core=http://127.0.0.1:8080 collab=http://127.0.0.1:8100
 cat > /etc/nix/core.env <<EOF
 NIX_RELEASE_VERSION=$version
@@ -178,12 +186,19 @@ ConnectionStrings__Nix=Host=127.0.0.1;Port=5432;Database=nix;Username=nix_app;Pa
 Nix__InternalSecret=$internal_secret
 Nix__Pets__WorkerUrl=http://127.0.0.1:8302
 Nix__Collaboration__BaseUrl=$collab
-Nix__ObjectStorage__Endpoint=http://127.0.0.1:7070
-Nix__ObjectStorage__PublicOrigin=$origin
-Nix__ObjectStorage__Region=us-east-1
-Nix__ObjectStorage__Bucket=$bucket
-Nix__ObjectStorage__AccessKey=$object_access_key
-Nix__ObjectStorage__SecretKey=$object_secret_key
+NIX_STORAGE_PROVIDER=$NIX_STORAGE_PROVIDER
+NIX_STORAGE_ID=$NIX_STORAGE_ID
+NIX_STORAGE_PATH=/var/lib/nix/storage
+Nix__Web__Enabled=true
+Nix__Web__PrivateLoopback=true
+Nix__Web__PublicLoopback=$loopback
+Nix__Web__Root=/opt/nix/current/web
+Nix__Web__BehindProxy=false
+Nix__Web__CertificateDirectory=/var/lib/nix/tls
+Nix__Web__CertificatePassword=$NIX_TLS_PASSWORD
+Nix__Web__CertificatePath=$certificate
+Nix__Web__CertificateEmail=${NIX_TLS_EMAIL:-admin@$host}
+NIX_RELEASE_COMMIT=$version
 Nix__PublicForms__SigningKey=$forms_key
 Nix__ForwardedHeaders__KnownNetworks=127.0.0.0/8
 Nix__ForwardedHeaders__ForwardLimit=1
@@ -206,6 +221,22 @@ Nix__AccessTokens__KeyId=$token_key_id
 Nix__AccessTokens__SigningKeyPemFile=$key_file
 Nix__AccessTokens__LifetimeMinutes=10
 EOF
+if [[ $NIX_STORAGE_PROVIDER = s3 ]]; then
+  if [[ $NIX_BUNDLED_VERSITY = true ]]; then
+    echo 'Nix__Web__VersityUpstream=http://127.0.0.1:7070' >> /etc/nix/core.env
+    if [[ -n $certificate ]]; then
+      echo 'SSL_CERT_FILE=/etc/nix/origin.crt' >> /etc/nix/core.env
+    fi
+  fi
+  cat >> /etc/nix/core.env <<EOF
+Nix__ObjectStorage__Endpoint=$(nix_read_setting "$storage" NIX_OBJECT_STORE_ENDPOINT)
+Nix__ObjectStorage__PublicOrigin=$(nix_read_setting "$storage" NIX_OBJECT_STORE_PUBLIC_ORIGIN)
+Nix__ObjectStorage__Region=$(nix_read_setting "$storage" NIX_OBJECT_STORE_REGION)
+Nix__ObjectStorage__Bucket=$(nix_read_setting "$storage" NIX_OBJECT_STORE_BUCKET)
+Nix__ObjectStorage__AccessKey=$(nix_read_setting "$storage" NIX_OBJECT_STORE_ACCESS_KEY)
+Nix__ObjectStorage__SecretKey=$(nix_read_setting "$storage" NIX_OBJECT_STORE_SECRET_KEY)
+EOF
+fi
 cat > /etc/nix/node.env <<EOF
 NIX_RELEASE_VERSION=$version
 NODE_ENV=production
@@ -227,32 +258,30 @@ NIX_COMPANION_ADDRESS=127.0.0.1:8302
 NIX_COMPANION_SERVER_TOOLS=off
 NIX_COMPANION_COLLAB_URL=$collab
 EOF
-cat > /etc/nix/objects.env <<EOF
-ROOT_ACCESS_KEY=$object_access_key
-ROOT_SECRET_KEY=$object_secret_key
-EOF
-cat > /etc/nix/web.env <<EOF
-NIX_PUBLIC_ORIGIN=$origin
-NIX_OBJECT_STORE_PUBLIC_ORIGIN=$origin
-NIX_OBJECT_STORE_BUCKET=$bucket
-NIX_CLIENT_IP={http.request.remote.host}
-NIX_MCP_UPSTREAM=mcp.invalid:8500
-NIX_RELEASE_VERSION=$version
-NIX_RELEASE_COMMIT=$version
-EOF
 chmod 600 /etc/nix/*.env
 
 # ── Database ───────────────────────────────────────────────────────────────────
 say 'preparing the database'
 seed=$release/deploy/seed
-# The seed files narrate every step as a NOTICE; errors still show.
-as_postgres() { runuser -u postgres -- env PGOPTIONS=--client-min-messages=warning psql -X -q -v ON_ERROR_STOP=1 "$@"; }
+for service in nix-api nix-node; do
+  if [ -e "/etc/systemd/system/$service.service" ]; then systemctl stop "$service"; fi
+done
+if [ -f /etc/caddy/Caddyfile ] && grep -q 'Written by deploy/bare/install.sh' /etc/caddy/Caddyfile; then
+  systemctl disable --now caddy
+fi
+if [[ $NIX_BUNDLED_VERSITY = false && -f /etc/systemd/system/nix-objects.service ]]; then
+  systemctl disable --now nix-objects
+fi
+if [[ -f /etc/systemd/system/nix-ingress.service ]]; then
+  systemctl disable --now nix-ingress
+fi
 as_postgres -d postgres -v app_password="$pg_app" -v migrator_password="$pg_migrator" \
   -v collab_password="$pg_collab" -v db_name=nix -f "$seed/seed.sql" >/dev/null
 [ "$(as_postgres -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'nix'")" = 1 ] \
   || as_postgres -d postgres -c 'CREATE DATABASE nix OWNER nix_migrator' >/dev/null
 as_postgres -d nix -v db_name=nix -f "$seed/seed_database.sql" >/dev/null
 
+as_postgres -d nix -f "$seed/retired_browser_jobs.sql"
 say 'running migrations'
 migrator_url=postgresql://nix_migrator:$pg_migrator@127.0.0.1:5432/nix
 runuser -u nix -- env "NIX_MIGRATOR_CONNECTION_STRING=Host=127.0.0.1;Port=5432;Database=nix;Username=nix_migrator;Password=$pg_migrator" \
@@ -274,6 +303,7 @@ Wants=network-online.target
 [Service]
 User=nix
 Group=nix
+AmbientCapabilities=${6:-}
 EnvironmentFile=/etc/nix/$3
 WorkingDirectory=$4
 ExecStart=$5
@@ -290,73 +320,40 @@ ReadWritePaths=/var/lib/nix
 WantedBy=multi-user.target
 EOF
 }
-unit nix-objects 'Nix object store' objects.env /var/lib/nix '/opt/nix/bin/versitygw --port 127.0.0.1:7070 posix /var/lib/nix/objects'
-unit nix-api 'Nix Core' core.env /opt/nix/current/core /opt/nix/current/core/Nix.Api
+services=(nix-api nix-node)
+api_cap=CAP_NET_BIND_SERVICE
+if [[ $NIX_BUNDLED_VERSITY = true ]]; then
+  services+=(nix-objects)
+  unit nix-objects 'Nix object store' objects.env /var/lib/nix '/opt/nix/bin/versitygw --port 127.0.0.1:7070 posix /var/lib/nix/objects'
+fi
+unit nix-api 'Nix Core and web' core.env /opt/nix/current/core /opt/nix/current/core/Nix.Api "$api_cap"
 unit nix-node 'Nix collaboration and companion' node.env /opt/nix/current/node \
   '/opt/nix/node/bin/node --experimental-strip-types apps/node-host/src/index.ts'
 
-# The app routes are the production snippet, pointed at this machine's own ports. Its private
-# listener and the sites block after it are for the container installs.
-grep -q '^(nix_app) {' "$release/deploy/Caddyfile.prod" && grep -q '^:8090 {' "$release/deploy/Caddyfile.prod" \
-  || die 'this release lays out deploy/Caddyfile.prod differently; use the installer that shipped with it'
-sed -e '/^:8090 {/,$d' -e 's|root \* /srv/nix/web|root * /opt/nix/current/web|' \
-  -e 's|nix-api:8080|127.0.0.1:8080|g' -e 's|nix-node:8100|127.0.0.1:8100|g' \
-  -e 's|nix-versitygw:7070|127.0.0.1:7070|g' "$release/deploy/Caddyfile.prod" > /etc/nix/Caddyfile.app
-chmod 644 /etc/nix/Caddyfile.app
-caddyfile=/etc/caddy/Caddyfile
-if [ -f "$caddyfile" ] && ! grep -q 'deploy/bare/install.sh' "$caddyfile"; then
-  cp -p "$caddyfile" "$caddyfile.before-nix"
-fi
-cat > "$caddyfile" <<EOF
-# Written by deploy/bare/install.sh; the earlier file, if any, is Caddyfile.before-nix.
-{
-	# A browser that connects by IP address sends no server name.
-	default_sni $host
-}
-import /etc/nix/Caddyfile.app
-
-{\$NIX_PUBLIC_ORIGIN} {
-	import nix_app
-}
-EOF
-mkdir -p /etc/systemd/system/caddy.service.d
-chmod 755 /etc/systemd/system/caddy.service.d
-printf '[Service]\nEnvironmentFile=/etc/nix/web.env\n' > /etc/systemd/system/caddy.service.d/nix.conf
-chmod 644 /etc/systemd/system/nix-*.service /etc/systemd/system/caddy.service.d/nix.conf
-# Caddy runs as its own user and only reads these two.
-chgrp caddy /etc/nix/web.env && chmod 640 /etc/nix/web.env
-chmod o+x /etc/nix
+chmod 644 /etc/systemd/system/nix-*.service
 
 say "starting Nix $version"
-# Nothing but systemd-resolved answers for .localhost names, and Core fetches files by the origin.
+# Ensure the host can resolve its own local public origin.
 if [[ "$host" == *.localhost ]] && ! getent hosts "$host" >/dev/null; then
   echo "127.0.0.1 $host" >> /etc/hosts
 fi
 systemctl daemon-reload
-systemctl enable --quiet nix-objects nix-api nix-node caddy
-systemctl restart nix-objects caddy
+systemctl enable --quiet "${services[@]}"
+systemctl restart "${services[@]}"
 # $1: name, $2: URL, $3: extra curl option. Waits two minutes for it to answer.
 wait_for() {
   local deadline=$((SECONDS + 120))
-  until curl -fsS ${3:-} -o /dev/null "$2" 2>/dev/null; do
+  local -a options=()
+  if [[ -n ${3:-} ]]; then options=(--cacert "$3"); fi
+  until curl -fsS "${options[@]}" -o /dev/null "$2" 2>/dev/null; do
     [ "$SECONDS" -lt "$deadline" ] || die "$1 did not start; see: journalctl -u $1 -n 50"
     sleep 2
   done
 }
-wait_for caddy "$origin/web-config.json" -k
-# Core fetches uploaded files through the origin and checks its certificate. One from Caddy's own
-# authority (an IP address, a name without public DNS) is unknown to the machine until its root is added.
-caddy_root=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
-if [ "$scheme" = https ] && [ -f "$caddy_root" ] && ! curl -fsS -o /dev/null "$origin/web-config.json" 2>/dev/null; then
-  install -m 644 "$caddy_root" /usr/local/share/ca-certificates/nix-caddy-local.crt
-  update-ca-certificates >/dev/null 2>&1
-  echo "install: $origin uses a certificate from Caddy's own authority. Browsers will warn about it;"
-  echo "install: to stop that, add $caddy_root to each device's trusted roots."
-fi
-systemctl restart nix-api nix-node
 wait_for nix-api "$core/healthz"
 wait_for nix-node "$collab/healthz"
 wait_for nix-node http://127.0.0.1:8302/healthz
+wait_for nix-api "$origin/web-config.json" "$tls_check"
 
 printf '\nNix is running at %s\n\n' "$origin"
 if [ "$new_install" = true ]; then
@@ -367,4 +364,4 @@ fi
 echo '  Add people from People in the settings; they get a one-time link to set a password.'
 printf '\nSettings: /etc/nix   Data: /var/lib/nix and the Postgres database "nix"\n'
 echo 'Upgrade:  run this installer again with --version <newer release>'
-echo 'Logs:     journalctl -u nix-api -u nix-node -u nix-objects -u caddy -f'
+echo 'Logs:     journalctl -u nix-api -u nix-node -f'

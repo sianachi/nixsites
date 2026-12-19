@@ -6,9 +6,9 @@ Start here rather than treating a green container health check as a successful d
 
 ## One-line install
 
-A new machine (or cluster) needs none of the hand steps below: `deploy/install.sh` generates every
-secret, bundles Zitadel behind Caddy with automatic HTTPS (`compose.quickstart.yml` over
-`compose.prod.yml`), registers the web application, migrates and starts. Re-running upgrades.
+The installer creates settings and keys, provisions persistent storage, runs migrations and starts
+the application. The .NET 10 API serves the web app. The bundled S3 gateway handles file
+transfers. Use the same installer with the original state directory for upgrades.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/install.sh | bash   # try-out at http://nix.localhost
@@ -23,24 +23,65 @@ for operating an install by hand, and still applies afterwards: backups, drift, 
 
 ## Production baseline
 
-As verified on 2026-09-05, production is `operator@release-host` (Linux ARM64), Compose project
-`nix`, public origin `https://nix.example.org`. Cloudflare Tunnel reaches Caddy on port 8090;
-Caddy routes Core, collaboration and `/nix-worker-jobs/*`. The storage route preserves the
-bucket path and signed Host header and reaches `nix-versitygw:7070`. Core and workers sign/use
-HTTPS capabilities through the public origin. Never send bearer tokens to object storage.
+A new Compose installation runs four containers once the one-shot jobs exit. The API serves
+the web app and runs background jobs. The Node host runs Yjs collaboration and Companion.
+PostgreSQL with pgvector holds the database. The Versity gateway stores files on the host
+using S3. The .NET public listener streams requests for the configured buckets to Versity.
+The release still publishes three Nix images. PostgreSQL and Versity use upstream images.
 
-Versity v1.7.0 owns `nix-versity-data`. MinIO and the old Node Media service are retired.
-Do not delete their retained rollback volumes or restart them as part of a normal release.
-Postgres, data-protection keys, companion state and Caddy also use named persistent volumes.
-Never use `docker compose down -v`, `volume prune`, or `--remove-orphans` during deployment.
+| Configuration | Running containers, including PostgreSQL |
+| --- | ---: |
+| Default bundled Versity | 4 |
+| Remote MCP added to the default | 5 |
+| Sites added to the default | 5 |
+| Sites and MCP added to the default | 6 |
+| Managed tunnel added to the default | 5 |
+| External S3 | 3 |
+| Local filesystem with HTTP or standalone HTTPS | 3 |
 
-The last verified deployment uses `/home/nix/nix-release-14e0a39d/deploy/compose.host.yml`
-and its private `.env`. API/collab/web are `14e0a39d`; all four Go roles are `77ef824a`.
-These are historical recovery references, not tags to copy into a new release.
-The checked-in manifest now contains Versity, the storage route and the explicit Caddy volume
-name previously supplied by that host override. Before the first rollout of this manifest,
-compare the effective services, image IDs, volume names and routes against the current host.
-Do not apply the old override blindly: it pins old worker images. Keep a private backup of it.
+To verify the default, run the Compose command printed by the installer with
+`ps --status running --services | LC_ALL=C sort`. Expect `nix-api`, `nix-node`, `nix-versitygw` and `postgres` once each.
+External S3 and filesystem installs omit `nix-versitygw`. Repeat after restart and upgrade. Never remove volumes or orphaned state during a release.
+
+### Public listener and HTTPS
+
+Keep the private service listener off the public network. In production Compose, point the app's trusted TLS ingress at
+`http://nix-api:8090`. For a standalone installer, use the configured HTTP or HTTPS port.
+Enable WebSocket upgrades and preserve Host, request bodies, query
+strings and streaming responses. The public listener strips the `/collab` prefix and forwards only
+supported collaboration paths. It forwards `/mcp` and pet MCP requests only when configured.
+Send published site hostnames directly to `http://nix-sites-serve:8400`. Do not send them to the app.
+For a managed tunnel, add `cloudflare` to `COMPOSE_PROFILES`, supply the token and restrict direct
+access to the trusted hop. Check the app hostname, legacy passkey host and every publication
+hostname before cutover. Old service aliases are retained for tunnel compatibility.
+
+The standalone installer binds HTTP and HTTPS on Kestrel. The private listener normally uses
+port 8080 and moves to 8079 if the public port is 8080. Automatic HTTPS uses HTTP-01 on port 80
+for public names. Keep certificate state and its password across restarts. To rehearse Kestrel HTTP-01, set `NIX_TLS_STAGING=true` in an
+isolated installation with its own certificate volume.
+Staging certificates are untrusted. Keep that volume separate from production.
+
+For private hosts, trust the generated certificate or pass `--tls-cert` with a PEM chain and
+`--tls-key` with its matching private key. Put the host certificate first, followed by the
+intermediates in order. Rerun with a replacement pair before a manually managed certificate
+expires. The installer checks that the certificate and key match before replacing the stored
+pair. When Quickstart runs a same-host gateway, its workers trust the extracted public chain.
+The Node worker can read only that chain. If the previous installation used a private Caddy
+CA, trust the new certificate on each client or provide a chain those clients trust.
+Keep `NIX_AUTH_PASSKEY_RP_ID` and the original
+DNS record when moving between supported passkey hosts. Test both hostnames and the original
+passkeys. The old host exposes only `/.well-known/webauthn`.
+
+The public listener preserves the signed host, path and query when forwarding to Versity.
+Versity still authenticates the request. The forwarding path sits outside Core's authentication,
+transactions and response buffering.
+
+For an upgrade, back up the installation and retain existing object, PostgreSQL and TLS volumes.
+Remove any references to the old `compose.legacy.yml` override and `legacy-ingress` profile from
+custom launch commands. The installers stop the retired router. Retarget custom app ingress or
+tunnel routes to the public listener. Point published site hostnames at the dedicated reader
+on port 8400, using the existing tunnel or host ingress. The standalone installer publishes this
+reader on a loopback port. Update these routes before switching production traffic.
 
 ## Prerequisites and configuration
 
@@ -56,12 +97,51 @@ and replace every placeholder. Never commit it or print `docker compose config` 
 secrets. Use `config --quiet` for validation. Preserve existing passwords, signing keys,
 OIDC identity, storage credentials and data-protection keys on upgrades.
 
-For bundled Versity, set both object-store endpoint and public origin to the application's
-HTTPS origin and bucket to `nix-worker-jobs`. The release creates a missing bucket using the
-configured keys; it does not migrate objects from another provider. A provider migration requires
-separate inventory, copy, size/hash verification, a final write freeze and a retained rollback.
-The storage initializer uses AWS CLI on the private network; application transfers still use
-public HTTPS so the smoke check exercises the actual edge path.
+The default is `NIX_STORAGE_PROVIDER=s3` with `NIX_BUNDLED_VERSITY=true`. On a fresh install,
+Quickstart generates a credential pair, creates the bucket and enables the `versity` profile. No external account is needed. Back up the `nix-versity-data`
+volume with its extended attributes. For a manually provisioned installation, supply unique
+credentials and keep the public S3 origin equal to the app origin. A release checks for the
+existing bucket and stops if it is missing.
+
+For filesystem storage, set `NIX_STORAGE_PROVIDER=local` on first install. The installer writes
+a stable 32-character lowercase hexadecimal `NIX_STORAGE_ID` into its settings and the private and
+publication volume markers. For a manually provisioned new installation, generate the ID once
+with `openssl rand -hex 16` and run the Compose `maintenance` profile's `nix-api-init` job with
+`-e NIX_INITIALIZE_STORAGE=true` on the empty volumes. Never repeat this option during upgrades.
+The API runs as UID 1654. Its private files live at `/var/lib/nix/storage` outside the web root.
+Published content lives on a separate volume. Only its `objects` subtree is mounted read-only in
+the anonymous server. Temporary worker inspection data uses its own disk volume and is disposable.
+
+Local storage accepts up to 32 simultaneous transfers. A busy host returns HTTP 429 with
+`Retry-After`. A private upload that starts before its capability expires can finish within
+30 minutes. Cleanup waits for that deadline, the grant lifetime and one minute of grace.
+Publication writes must still have a valid grant when the transfer finishes.
+
+For external S3 set `NIX_STORAGE_PROVIDER=s3`, `NIX_BUNDLED_VERSITY=false` and the endpoint, public
+origin, region, bucket and credentials from `compose.prod.env.example`. Remove the `versity` profile and `NIX_VERSITY_UPSTREAM`. Provision the bucket separately. Use path-style access,
+a browser- and worker-reachable origin and CORS for the application's origin, GET, PUT, range and
+the signed upload headers. Verify conditional writes and checksums on the intended store. Browser
+and worker S3 requests go straight to storage without application bearer tokens. Sites need a
+dedicated publication bucket and separate read-only credentials. Keep those credentials out of
+the main app's public bundle.
+
+For Sites on bundled Versity, Quickstart creates a dedicated reader on first install or when
+the old settings use the gateway's root account. For a production release, provide a distinct
+`NIX_SITES_READ_ACCESS_KEY` and `NIX_SITES_READ_SECRET_KEY` in the private env file before
+upgrading. Generate them once, for example with `openssl rand -hex 12` and
+`openssl rand -hex 32`. Keep `NIX_SITES_BUCKET` separate from `NIX_OBJECT_STORE_BUCKET`.
+The release provisions the reader and applies a policy granting only list and read access
+on that publication bucket. The first upgrade adds the gateway IAM volume. Review the
+infrastructure drift report and the retained data volume before approving a gateway restart.
+Keep the original writer credentials private. Rotate them if they were ever exposed.
+
+Quickstart and the release scripts use the saved S3 endpoint, bucket and credentials even if
+the shell contains different values. Production release commands resolve old settings
+and write the non-secret decisions to `$NIX_DEPLOY_ENV.runtime`. For manual Compose invocations
+clear any exported `NIX_OBJECT_STORE_*` and `NIX_SITES_BUCKET` overrides first, then supply
+`--env-file "$NIX_DEPLOY_ENV" --env-file "$NIX_DEPLOY_ENV.runtime"` if that file exists.
+Check that the resolved registry, tags and optional profiles match the running installation.
+When upgrading a managed bucket, restore any missing volume or bucket before retrying.
 
 `NIX_CORE_TOKEN_SIGNING_KEY_FILE` must be an absolute host path. Supply the separate privileged
 `NIX_COLLAB_MIGRATOR_CONNECTION_STRING` only for the one-shot document migration service.
@@ -70,23 +150,8 @@ separate from the runtime. The Compose manifest assumes the database and restric
 exist. For a new host, provision those roles, ownership, credentials and OIDC outside this upgrade
 procedure; never run development/demo seed scripts against production.
 
-Password changes, passkeys and second factors live at the identity provider, not in Nix. The
-profile menu links to `Nix__Bff__AccountPage`, which defaults to the Zitadel console's own-account
-page (`$NIX_OIDC_ISSUER/ui/console/users/me?id=security`); set `NIX_OIDC_ACCOUNT_URL` for another provider.
-"Reset Password" on the Zitadel login only works with an active SMTP provider. Converge that and
-the passkey-allowing login policy with `deploy/seed/zitadel-self-service.sh`, the one seed-directory
-script meant for production: it changes only the instance SMTP provider and login policy, and is
-safe to re-run. Give it an IAM_OWNER token and the SMTP password as mode-0600 files, never as
-arguments:
-
-```sh
-ZITADEL_URL="$NIX_OIDC_ISSUER" ZITADEL_PAT_FILE=~/zitadel-owner.pat \
-NIX_SMTP_HOST=smtp.example.org:587 NIX_SMTP_SENDER=no-reply@example.org \
-NIX_SMTP_USER=<user> NIX_SMTP_PASSWORD_FILE=~/smtp.password \
-  deploy/seed/zitadel-self-service.sh
-```
-
-Prove it by choosing "Reset Password" for a test account and following the emailed link.
+Local sign-in uses Nix accounts and the setup code. Installations using an existing OIDC provider
+must retain the issuer, client ID and provider settings.
 
 When the profile cannot sign in, `deploy.sh` prints a link before preflight: open it, sign in and
 approve, and the release continues with a revocable CLI session in the profile (no token is typed
@@ -130,17 +195,98 @@ It preserves their volumes. Do not restart them or remove their retained data du
 release. Current diagnostics use application/Docker logs, CLI operation state and Collab metrics;
 there is no central Grafana/Loki/Alloy stack or replacement alert backend in this manifest.
 
+## Moving between local storage and S3
+
+Changing a setting does not move files. Use a maintenance window and keep the source intact.
+Nix versions use separate immutable keys. The copy includes every current key, including older
+Nix file versions. Bucket version IDs and delete markers are recorded in the report and stay
+on the source. Keep the bucket backup if you need that history.
+
+1. Take a [verified backup](backup/production.md) with the matching database, keys, settings,
+   PostgreSQL roles and both file stores. Record the release SHA. Check free space, including
+   temporary space for the largest object. Use Python 3 and an AWS CLI with conditional
+   `put-object`. Give the migration account list, version-list and read access to the bucket,
+   plus put access only when copying to S3. Keep credentials in a private AWS profile.
+2. Block public traffic and any separate clients that can write to the bucket. Stop the Node
+   host and API, pause other writers, cleanup jobs and scheduled backups. A normal backup
+   restarts the writers, so stop them again. Record `stopped_at=$(date +%s)` once they stop.
+   Drain outstanding grants and active uploads for **45 minutes**. Check for changes since
+   the backup and refresh the offline recovery point if needed.
+3. Mount the actual volume at an absolute path on a maintenance host. Use the API owner
+   (UID 1654 in containers, `nix` on bare Linux). For a new local destination, create empty
+   private and publication volumes and save one `store_id=$(openssl rand -hex 16)` for both.
+   For an existing store use its recorded ID. Keep reports outside the volume. Run once per
+   scope with the corresponding bucket.
+
+   Compose may already have created the private volume and an empty `objects` directory on
+   the publication volume while using S3. Confirm both volumes are unused and contain no
+   data or markers. From the release checkout, prepare only these destination volumes with
+   the installer job. Use the existing project name and private env file. Save `store_id`
+   for both copy commands and the cutover.
+
+   ```sh
+   store_id=$(openssl rand -hex 16)
+   docker compose -p "$project" --env-file "$env_file" -f deploy/compose.prod.yml \
+     --profile maintenance run --rm --no-deps -e NIX_VOLUMES_ONLY=true \
+     -e NIX_STORAGE_PROVIDER=local -e NIX_STORAGE_ID="$store_id" \
+     -e NIX_INITIALIZE_STORAGE=true nix-api-init
+   ```
+
+   This sets the owner and creates both identity markers. Omit `--initialize` from the copy
+   commands after this step. For a completely empty, unmarked private volume owned by the
+   API user, run
+
+   ```sh
+   umask 077
+   python3 deploy/storage/migrate.py to-local --scope private --volume /mnt/private \
+     --store-id "$store_id" --bucket "$private_bucket" --endpoint-url "$endpoint" \
+     --stopped-at "$stopped_at" --backup-manifest /recovery/SHA256SUMS \
+     --report /recovery/private.json --initialize
+   ```
+
+   Repeat with `--scope published`, the publication volume, the Sites bucket and a different
+   report. If Sites have never been used and there is no Sites bucket, initialize an empty
+   publication volume with the same ID and a `.nix-store` containing `<id>:published`.
+   Use `--allow-empty` only after confirming a source bucket or volume really is empty.
+   For the reverse direction use `to-s3` and dedicated empty buckets. Omit `--initialize`
+   for existing volumes. A retry needs a new report name and rechecks all existing bytes.
+   Extra keys, length or digest mismatches stop the copy. Resolve those differences offline.
+4. Compare both reports with the expected keys, counts, lengths and SHA-256 digests.
+   Save the old configuration separately. For Compose local mode set `NIX_STORAGE_PROVIDER=local`,
+   `NIX_STORAGE_ID`, `NIX_STORAGE_PENDING=false` and `NIX_BUNDLED_VERSITY=false`. Remove
+   the `versity` profile, `NIX_VERSITY_UPSTREAM`, `NIX_VERSITY_SIGNING_ORIGIN`,
+   `NIX_OBJECT_STORE_*` and Sites S3 credentials.
+   Preserve other opt-ins. Stop the old ingress and gateway before rebinding ports. Keep
+   their volumes. Bare installations store the provider in `/etc/nix/storage.env`. For S3,
+   set the provider and all endpoint, public origin, region, bucket and credential settings,
+   including a read-only Sites key when enabled. Ensure the bucket origin permits the web app.
+   For Kubernetes restore the prepared `nix-storage` and `nix-publication` claims on the same
+   node and set the `nix-storage` ConfigMap to `provider=local`, `id=<id>` and `pending=false`.
+   For S3 set `provider=s3`, `pending=false` and populate `nix-object-store` and any Sites Secret.
+   Scale down unused Versity after verification. Retain the original PVC and credentials privately.
+5. Start the matching release with public traffic still blocked. Use `nixctl` to read current
+   and old versions, check expired or revoked access, inspect published content and compare
+   checksums. If no writes have occurred, roll back by stopping the writers and restoring the
+   original configuration and routes. After **any** write, including background jobs, reconcile
+   changes offline or restore the database and files from one recovery point before switching
+   back. Run the import and export smoke checks, reopen traffic and resume backups.
+
 ## Build and release
 
-Release images are built by CI, not on the host. On every push to `main` (and on manual
-dispatch) the CI images workflow (`.github/workflows/ci-images.yml`) publishes seven images:
-`api`, `migrator`, `collab`, `sites`, `web`, `browser` and `release-tools`, for linux/amd64 and linux/arm64,
-to `ghcr.io/sianachi/nix/<image>:<full commit SHA>`. Speech variants are no longer built.
-Every `main` SHA ends up with every image, but not every image is rebuilt: a `plan` job diffs
-the push range against each image's source paths and retags the previous SHA's manifest for
-images whose inputs did not change. Everything is rebuilt on manual dispatch, on a first or
-force push, when `.dockerignore` or the workflow itself changes, or when the previous image is
-missing. The packages are public, so the host needs no registry login. Wait for that workflow
+The CI images workflow (`.github/workflows/ci-images.yml`) publishes exactly `api`, `collab` and
+`release-tools` for Linux AMD64 and ARM64 at `ghcr.io/sianachi/nix/<image>:<full commit SHA>`.
+Run the database migrator in a one-off job with `--entrypoint dotnet` on the API image and
+`/app/migrator/Nix.Migrator.dll` as its first argument. Account administration uses the same
+entry point followed by `account` and its arguments. Keep elevated credentials in that job.
+After success run the document migration with the collaboration image. The optional anonymous
+Sites server uses the same image with `/repo/apps/sites` as its working directory and
+`node --experimental-strip-types src/serve/index.ts` as its command. It has no database credentials,
+private storage or Core secret. CLI and smoke checks run from `release-tools`.
+
+The image planner compares each push to `main` with the previous SHA. It rebuilds images
+whose inputs changed and retags unchanged images only if the previous manifest covers both
+architectures. It rebuilds all three when the base revision is unavailable, on a manual run,
+and when the workflow, planner or `.dockerignore` changes. The packages are public, so the host needs no registry login. Wait for that workflow
 to succeed for the commit before deploying it. `release.sh` resolves every application image
 the current Compose manifest needs and refuses the release up front if any is unpublished.
 The host needs the matching checkout for its manifest/scripts but no `pnpm install`; smoke
@@ -148,17 +294,17 @@ tools come from the `release-tools` image.
 
 ### Backend integration tests in CI
 
-`ci-backend.yml` runs the Postgres integration suite (`backend/tests/Nix.Integration.Tests`) in two jobs:
-
-- **backend integration** (every PR and push): everything except `Category=PlanEvidence`, about 8 minutes locally.
-- **backend plan evidence** (pushes to `main` only): the `*PlanEvidenceTests` classes, which assert `EXPLAIN (ANALYZE, BUFFERS)` plans over large seeded corpora. They measure index use, not behaviour, so a plan regression is caught after merge, not on the PR. Treat a red run as a blocker for the next release, and run it before tagging.
-
-How the suite stays fast, which a new test must respect:
+`ci-backend.yml` splits the PostgreSQL suite into seven shards. The shard guard verifies that
+every selected test runs exactly once. Pull requests skip `Category=PlanEvidence`. Pushes to
+`main` and manual runs include these query-plan checks over large seeded databases.
+Resolve failures before tagging a release. When changing tests, follow these conventions.
 
 - Test classes sit in one of two serial collections, `postgres` and `postgres-secondary`. Each has its own Testcontainers Postgres and the two run in parallel. Balance by measured time when adding a class; never split a class across them.
 - Most classes reset the database before every test (Respawn). A class that only reads what its seed built may use `SeedOnce` (`Harness/SeedOnce.cs`) to reset and seed once. A test there that writes rows another test reads needs the per-test reset back.
 - `StructureRuleParityHttpTests` must keep a web host per test: the API rate-limits token exchange per host, so a shared host returns 429.
 - New plan-evidence classes need `[Trait("Category", "PlanEvidence")]`.
+
+### Compose release
 
 A release is one command, `deploy/compose/release.sh <full-40-char-sha>`, run on the host from a
 checkout of that SHA. Secrets and release details stay apart: the secrets file is never edited
@@ -204,30 +350,10 @@ and set `NIX_IMAGE_REGISTRY=localhost/nix` in `release.conf`; the release then c
 images exist rather than querying a registry. The build uses `git archive`, so uncommitted
 secrets never enter a context.
 
-Before rollout, take and verify a backup with `deploy/compose/backup.sh`, run on the host from
-the release checkout while the current release is still serving. It writes
-`~/nix-backups/pre-<sha>` (base directory `NIX_BACKUP_ROOT`), refuses an existing directory and
-never deletes anything. The directory (mode 700, files mode 600) holds a custom-format `nix.dump`,
-`roles.sql`, tar archives of `nix-versity-data` (taken with Versity paused, always unpaused
-afterwards), `nix-api-data-protection` and `nix-companion-data`, copies of the private env file,
-the core access-token key (found from the `nix-api` mount, or `NIX_CORE_ACCESS_TOKEN_PEM`), the
-running compose file and Caddyfile, `containers.private.json` and `SHA256SUMS`. When the Zitadel
-Postgres container runs (Compose project `zitadel`, found by service name, or named by
-`NIX_ZITADEL_DB_CONTAINER`) it also holds `zitadel.dump` and `zitadel-roles.sql`; without it the
-backup warns, or fails when `NIX_REQUIRE_ZITADEL=1`. It then restores
-roles and the dump into an isolated `--network none` pgvector container, and the Zitadel roles and
-dump into a second one built from the Zitadel database's own image, comparing its table count. The dump runs on a
-snapshot exported from a held `REPEATABLE READ` transaction that also records the table count and
-the largest tables' row counts, so the restored counts must match exactly even with writers live.
-It compares each archive's file count with its volume (drift in the companion volume is only a
-warning) and records the outcome in `verified.txt`. These files contain secrets; the script never
-prints them. After a failure, rerun under a new `NIX_BACKUP_ROOT` rather than editing the
-directory. Check schema
-rollback compatibility separately. `deploy.sh` requires `NIX_BACKUP_REFERENCE` to be that
-absolute directory and runs `backup.sh --check` on it before anything else; the check fails
-unless every file is present, `SHA256SUMS` verifies and `verified.txt` records a passed restore.
-Backups made before Zitadel capture lack the two Zitadel files; `--check` still accepts them and
-prints a note (it rejects them only under `NIX_REQUIRE_ZITADEL=1`).
+Before rollout, take and verify a matched backup. The [offline recovery guide](backup/production.md)
+covers the exact contents, verification, restore and rollback. `deploy.sh` requires
+`NIX_BACKUP_REFERENCE` to name a verified absolute backup directory. Local backup stops writers
+briefly. For external S3 set `NIX_S3_BACKUP_REFERENCE` to the matching store snapshot reference.
 
 ### Remote MCP (optional)
 
@@ -237,29 +363,18 @@ no credential: every request carries its own personal access token (`Authorizati
 nixpat_...`), which the service exchanges with Core exactly as the CLI does, so a call runs as that
 principal within that token's scopes and revoking the token stops the client on its next request. A
 request without a bearer is refused before any tool server is built. To enable, add `mcp` to
-`COMPOSE_PROFILES`, set `NIX_MCP_UPSTREAM=nix-mcp:8500` so Caddy proxies `/mcp`, and set
-`NIX_MCP_PUBLIC_URL` to the public address, which Core advertises to Settings > MCP. Hosted
-claude.ai connectors need OAuth discovery, which this endpoint does not offer yet; Claude Code,
-Cursor and Claude Desktop (through `mcp-remote`) send the header. People make and revoke MCP
-tokens under Settings > MCP; the stdio server (`nixctl mcp`) keeps working without the profile.
+`COMPOSE_PROFILES` and set `NIX_MCP_PUBLIC_URL` to the public address. Keep local stdio MCP
+available with `nixctl mcp`. Check discovery and a token-authenticated request. A missing token
+must return 401. With the remote service disabled the path must be unavailable.
 
-### Pet jobs pilot
+### Companion jobs and browser retirement
 
-Set `NIX_PET_RUNS_ENABLED=true` and `NIX_PET_RUNS_PILOT_WORKSPACE` to the selected workspace ID
-after completing the pilot checks. Add `pet-browser` to `COMPOSE_PROFILES` on Compose and point
-`NIX_PET_BROWSER_URL` at `http://nix-pet-browser:8313`. Use a dedicated shared secret for Core and
-the browser worker. On Kubernetes, install `nix-pet-browser` with key `secret` before enabling the
-pilot. Keep the browser worker on its private network with the configured object storage origin.
-
-Chromium runs as an unprivileged user with its sandbox enabled. Install a compatible seccomp
-profile that permits Chromium's user namespaces. Set `NIX_PET_BROWSER_SECCOMP_PROFILE` to the
-profile's absolute host path on Compose. On Kubernetes, install it as `nix/pet-browser.json`
-under the kubelet seccomp root on the nodes where the worker can run. The worker's `/readyz` only
-passes after a sandboxed browser starts. [Playwright sandbox setup](https://playwright.dev/docs/docker#crawling-and-scraping)
-
-On a confirmed disclosure, set `NIX_PET_RUNS_ENABLED=false`, keep the pilot workspace ID configured,
-and roll out the config to Core. This pauses durable jobs in the pilot. Revoke affected
-connections and peer grants from workspace and task settings.
+`NIX_PET_RUNS_ENABLED` and `NIX_PET_RUNS_PILOT_WORKSPACE` still control durable jobs. The upgrade
+stops the old worker before migration and reports affected jobs. It removes browser-site grants
+and sessions, cancels pending browser jobs and flags interrupted actions for manual review.
+Check receipts before any manual resubmission. Do not reactivate credentials or replay submissions
+during recovery. Remove browser-only secrets from operator-managed settings after backup. Public
+web searches and reads, structural view reads and canvas images remain available.
 
 ### Off-host backups
 
@@ -302,7 +417,7 @@ successful `release.sh` refreshes that copy, so it follows the deployed release:
 
 ```sh
 install -d -m 700 ~/nix-production/backup-tools ~/.config/systemd/user
-install -m 700 deploy/compose/backup.sh deploy/compose/offsite.sh deploy/compose/nightly.sh ~/nix-production/backup-tools/
+install -m 700 deploy/compose/{state,zitadel-db,backup,offsite,nightly}.sh ~/nix-production/backup-tools/
 install -m 644 deploy/compose/systemd/nix-backup-nightly.service deploy/compose/systemd/nix-backup-nightly.timer ~/.config/systemd/user/
 sudo loginctl enable-linger "$USER"   # run user timers without a login session
 systemctl --user daemon-reload
@@ -383,13 +498,12 @@ It does not prune containers or volumes.
 
 The script validates configuration, pulls or checks the release images, checks verification
 credentials and confirms the profile URL matches the deployed public origin, previews drift, stops
-application writers, brings up infrastructure and the bucket, runs Core/template/document
-migrations, then starts compatible services before the frontend. The broker was removed (jobs are
+application writers, checks storage, runs Core, template and document migrations, then starts
+the API with its bundled web app and the Node host. The broker was removed (jobs are
 `worker_job` rows); the script removes its old container and the retired worker containers once.
-The drift preview refuses only a recreate of Postgres or Versity. Before current writer stop,
-it stops retained containers for retired services without deleting their volumes. Expect a
-maintenance window. It deliberately
-does not seed users, delete volumes, force an automatic schema rollback or restart unrelated stacks.
+The preview blocks recreation of PostgreSQL or Versity. The installer stops retired web and
+browser services and keeps their volumes. Allow a maintenance window. The script leaves
+user data and unrelated stacks alone. Schema rollback is a separate operator decision.
 Any failure exits nonzero. Migration failures leave writers stopped for inspection. Once startup
 has begun, a later failure may leave some services running; inspect state before resuming.
 
@@ -435,18 +549,18 @@ Always use the same project name, env file and release manifest. Example:
 
 ```sh
 docker compose -p nix --env-file "$NIX_DEPLOY_ENV" -f deploy/compose.prod.yml ps
-docker compose -p nix --env-file "$NIX_DEPLOY_ENV" -f deploy/compose.prod.yml logs --since 10m nix-api nix-import-worker nix-export-worker
+docker compose -p nix --env-file "$NIX_DEPLOY_ENV" -f deploy/compose.prod.yml logs --since 10m nix-api nix-node
 ```
 
-Treat logs as private: redact credentials, capability queries and document data before sharing.
-Use `nixctl` or MCP for product state. A healthy worker only proves process/dependency checks;
-a durable job can still retry without a visible UI error. Inspect failure codes and operation IDs.
+The API process runs import and export jobs. Redact credentials, capability queries and
+document data before sharing logs. Use `nixctl` or MCP for product state. A durable job can
+still retry while the service is healthy. Inspect failure codes and operation IDs.
 
 The 2026-09-05 incident was `export_upload_failed` with a malformed HTTP/1 response containing
 HTTP/2 frame bytes. The Go transfer transport inherited `h2` ALPN while disabling its HTTP/2
 handler. Commit `77ef824a` aligns ALPN with HTTP/1.1; a TLS-server regression covers both upload
 and download. Do not work around transfer failures by disabling TLS verification or widening
-capability origins. A generic curl/Python S3 check does not exercise the actual worker transport.
+capability origins. Run the release smoke checks to exercise the current worker transport.
 
 For an application rollback with compatible schemas, select the prior committed checkout and
 restore its recorded image matrix/configuration, then use the same release checks. Never rerun an
@@ -480,4 +594,4 @@ time, so review the dry run first.
 
 `nix-api` has no Compose health check: the chiseled image contains only `dotnet`, with no shell,
 `wget` or `curl`. Its liveness route is `/healthz` on port 8080, reachable only on the private
-network. Public `/health` is served by the web fallback, so a 200 there does not prove Core is up.
+network. Use `nixctl health --api-url <origin> --check-web --check-session` on the public origin.

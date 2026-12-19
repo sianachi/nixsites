@@ -9,6 +9,7 @@ import argparse
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -47,20 +48,41 @@ def restic(config, args, mounts=()):
     run(command)
 
 
+def object_mount(config):
+    directory = config.get('objects_directory')
+    volume = config.get('objects_volume')
+    if bool(directory) == bool(volume):
+        raise ValueError('Configure exactly one of objects_directory or objects_volume')
+    if volume:
+        # Docker otherwise silently creates an empty volume on a typo.
+        run([config.get('docker', 'docker'), 'volume', 'inspect', volume], stdout=subprocess.DEVNULL)
+        return f'type=volume,src={volume},dst=/objects,readonly'
+    root = Path(directory).expanduser().resolve(strict=True)
+    if (root / 'provider').read_text().strip() != 'local':
+        raise ValueError('Expected the local development storage directory')
+    identity = (root / 'id').read_text().strip()
+    if not re.fullmatch('[a-f0-9]{32}', identity):
+        raise ValueError('Invalid development storage identity')
+    for scope in ('private', 'published'):
+        marker = root / scope / '.nix-store'
+        if marker.parent.is_symlink() or marker.is_symlink() or marker.read_text().strip() != f'{identity}:{scope}':
+            raise ValueError(f'Unexpected {scope} store')
+    return f'type=bind,src={root},dst=/objects,readonly'
+
+
 def backup(config, state):
     docker = config.get('docker', 'docker')
-    # Inspect first: Docker must never silently create an empty source volume.
-    run([docker, 'volume', 'inspect', config['objects_volume']], stdout=subprocess.DEVNULL)
+    objects = object_mount(config)
+    databases = {'nix': config['postgres_container']}
+    if config.get('zitadel_container'):
+        databases['zitadel'] = config['zitadel_container']
     with tempfile.TemporaryDirectory(prefix='staging-', dir=state) as staging:
         stage = Path(staging)
-        for name, container, database in (
-            ('nix', config['postgres_container'], 'nix'),
-            ('zitadel', config['zitadel_container'], 'zitadel'),
-        ):
+        for name, container in databases.items():
             # Compression is handled by restic; uncompressed dumps deduplicate better.
             with (stage / f'{name}.dump').open('wb') as output:
                 run([docker, 'exec', container, 'pg_dump', '-U', 'postgres',
-                     '-Fc', '-Z0', '-d', database], stdout=output)
+                     '-Fc', '-Z0', '-d', name], stdout=output)
             with (stage / f'{name}.dump').open('rb') as source:
                 run([docker, 'exec', '-i', container, 'pg_restore', '--list'],
                     stdin=source, stdout=subprocess.DEVNULL)
@@ -77,8 +99,9 @@ def backup(config, state):
             else:
                 shutil.copy2(source, destination)
         (stage / 'manifest.json').write_text(json.dumps({
-            'format': 1, 'databases': ['nix', 'zitadel'],
-            'objects_volume': config['objects_volume'],
+            'format': 2, 'databases': list(databases),
+            'objects_volume': config.get('objects_volume'),
+            'objects_directory': config.get('objects_directory'),
             'recovery_paths': config.get('recovery_paths', []),
             'note': 'Database dumps precede live immutable object capture; this is not an atomic cross-service snapshot.',
         }, indent=2) + '\n')
@@ -97,7 +120,7 @@ def backup(config, state):
                                 '--tag', token,
                                 '/backup', '/objects'], [
                     f'type=volume,src={volume},dst=/backup,readonly',
-                    f"type=volume,src={config['objects_volume']},dst=/objects,readonly",
+                    objects,
                 ])
             finally:
                 run([docker, 'rm', helper], stdout=subprocess.DEVNULL)

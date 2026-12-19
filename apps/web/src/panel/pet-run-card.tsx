@@ -30,7 +30,6 @@ import { ValueFields } from '@nix/web-pets/pets/approval/value-fields';
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
-import { BrowserContinuation, useBrowserContinuations } from './pet-browser-continuation';
 import { PetCanvasDecision, usePetCanvasReview } from './pet-canvas-review';
 import { parseCanvasReview } from './pet-canvas-review-scene';
 
@@ -67,16 +66,6 @@ const sheetChanges = z.array(sheetChange).min(1).max(MAX_SHEET_EDITS);
 const renameSchema = z.object({ from: z.string(), to: z.string() });
 const commentSchema = z.object({ title: z.string(), audience: z.string(), body: z.string() });
 const legacyCommentSchema = z.object({ text: z.string() });
-const browserVisitSchema = z
-  .strictObject({
-    url: z.url({ protocol: /^https?$/u }),
-    connectionId: z.uuid().nullish(),
-    connectionRevision: z.uuid().nullish(),
-  })
-  .refine(
-    ({ connectionId, connectionRevision }) =>
-      (connectionId == null) === (connectionRevision == null),
-  );
 function appendNoteOf({ capability, preview }: PetRunProposal) {
   return capability === 'nix.action' ? appendNoteSchema.safeParse(preview).data : undefined;
 }
@@ -185,7 +174,6 @@ export function PetRunCard({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [canvasApprovalId, setCanvasApprovalId] = useState<string | null>(null);
-  const continuations = useBrowserContinuations(client, run);
   const canUndo =
     run.status === 'completed' || run.status === 'cancelled' || run.status === 'failed';
   const canCancel = !canUndo && run.status !== 'review_required';
@@ -407,9 +395,6 @@ export function PetRunCard({
                 {proposal.status === 'unknown' ? preview : null}
               </>
             )}
-            <BrowserContinuation
-              step={continuations.find((step) => step.proposalId === proposal.id)}
-            />
           </section>
         );
       })}
@@ -646,10 +631,6 @@ function approvalLabel(capability: string): string {
       return 'Post comment';
     case 'sheet.edit':
       return 'Apply sheet changes';
-    case 'browser.browse':
-      return 'Open web page';
-    case 'browser.submitForm':
-      return 'Submit form';
     default:
       return 'Approve request';
   }
@@ -750,16 +731,6 @@ export function PetRunProposalPreview({
   readonly proposal: PetRunProposal;
 }): ReactElement {
   const { capability, preview } = proposal;
-  if (capability === 'browser.browse') {
-    const visit = browserVisitSchema.safeParse(preview);
-    if (visit.success) {
-      return (
-        <Text variant="note" tone="muted">
-          {visit.data.connectionId == null ? 'Public browsing' : 'Uses the connected site session'}
-        </Text>
-      );
-    }
-  }
   if (capability === 'task.rename') {
     const rename = renameSchema.safeParse(preview);
     if (rename.success) {

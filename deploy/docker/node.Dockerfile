@@ -30,7 +30,8 @@ ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH NODE_ENV=production
 RUN corepack enable
 WORKDIR /repo
 COPY --from=deps /repo /repo
-EXPOSE 8100 8301 8302
+# The anonymous Sites deployment overrides the command and working directory.
+RUN test -r /repo/apps/sites/src/serve/index.ts
+EXPOSE 8100 8301 8302 8400
 USER node
-# One migration command still runs from this image: pnpm --filter @nix/collab migrate-documents.
 CMD ["node", "--experimental-strip-types", "apps/node-host/src/index.ts"]

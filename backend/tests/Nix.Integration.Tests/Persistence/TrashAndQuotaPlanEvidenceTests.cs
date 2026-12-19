@@ -182,6 +182,8 @@ public sealed class TrashAndQuotaPlanEvidenceTests : IAsyncLifetime
                        NULL, {{principal}}, {{principal}}, now(),
                        now() - (n || ' seconds')::interval
                 FROM generate_series(1, {{ActiveItems + DeletedItems}}) n;
+                -- Refresh the parent count before checking each version's item foreign key.
+                ANALYZE item;
 
                 INSERT INTO file_version
                     (file_version_id, tenant_id, workspace_id, item_id, version, object_key, file_name,
@@ -192,7 +194,6 @@ public sealed class TrashAndQuotaPlanEvidenceTests : IAsyncLifetime
                 FROM item i
                 WHERE i.seq >= 100000 AND i.seq < 100000 + {{FileVersions}};
 
-                ANALYZE item;
                 ANALYZE file_version;
                 """, commandTimeoutSeconds: 300);
 

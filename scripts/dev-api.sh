@@ -17,11 +17,15 @@ export ConnectionStrings__Nix="${ConnectionStrings__Nix:-Host=localhost;Port=543
 export Nix__InternalSecret="${Nix__InternalSecret:-nix-dev-internal}"
 export Nix__Pets__WorkerUrl="${Nix__Pets__WorkerUrl:-http://localhost:8302}"
 export Nix__Pets__ServerTools="${Nix__Pets__ServerTools:-${NIX_COMPANION_SERVER_TOOLS:-off}}"
-export Nix__ObjectStorage__Endpoint="${Nix__ObjectStorage__Endpoint:-http://localhost:${VERSITY_PORT:-7070}}"
-export Nix__ObjectStorage__Region="${Nix__ObjectStorage__Region:-us-east-1}"
-export Nix__ObjectStorage__Bucket="${Nix__ObjectStorage__Bucket:-nix-worker-jobs}"
-export Nix__ObjectStorage__AccessKey="${Nix__ObjectStorage__AccessKey:-${VERSITY_ROOT_ACCESS_KEY:-nix-dev-access}}"
-export Nix__ObjectStorage__SecretKey="${Nix__ObjectStorage__SecretKey:-${VERSITY_ROOT_SECRET_KEY:-nix-dev-secret-key}}"
+# shellcheck source=scripts/dev-storage.sh
+source "$repo_root/scripts/dev-storage.sh"
+if [[ $NIX_STORAGE_PROVIDER = s3 ]]; then
+  export Nix__ObjectStorage__Endpoint="${Nix__ObjectStorage__Endpoint:-$NIX_OBJECT_STORE_ENDPOINT}"
+  export Nix__ObjectStorage__Region="${Nix__ObjectStorage__Region:-$NIX_OBJECT_STORE_REGION}"
+  export Nix__ObjectStorage__Bucket="${Nix__ObjectStorage__Bucket:-$NIX_OBJECT_STORE_BUCKET}"
+  export Nix__ObjectStorage__AccessKey="${Nix__ObjectStorage__AccessKey:-$NIX_OBJECT_STORE_ACCESS_KEY}"
+  export Nix__ObjectStorage__SecretKey="${Nix__ObjectStorage__SecretKey:-$NIX_OBJECT_STORE_SECRET_KEY}"
+fi
 # Sites stay off locally unless you opt in: Nix__Sites__Enabled=true pnpm dev
 export Nix__Sites__Enabled="${Nix__Sites__Enabled:-false}"
 export Nix__Sites__Domain="${Nix__Sites__Domain:-sites.localhost}"
@@ -29,6 +33,7 @@ export Nix__Sites__Bucket="${Nix__Sites__Bucket:-nix-sites}"
 export Nix__Sites__PublicScheme="${Nix__Sites__PublicScheme:-http}"
 export Nix__Sites__PublicPort="${Nix__Sites__PublicPort:-8400}"
 export NIX_API_PORT="${NIX_API_PORT:-5014}"
+export Nix__Web__PrivatePort="$NIX_API_PORT"
 export NIX_API_ORIGIN="${NIX_API_ORIGIN:-http://localhost:${NIX_API_PORT}}"
 export NIX_WEB_PORT="${NIX_WEB_PORT:-5173}"
 export NIX_WEB_ORIGIN="${NIX_WEB_ORIGIN:-http://localhost:${NIX_WEB_PORT}}"

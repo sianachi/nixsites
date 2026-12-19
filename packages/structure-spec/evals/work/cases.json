@@ -5814,7 +5814,7 @@
           "timeZone": "Europe/London"
         },
         "actions": ["start_pet_run", "notify"],
-        "abilitiesInclude": ["browser.search|browser.browse", "records.upsert"],
+        "abilitiesInclude": ["web.read", "records.upsert"],
         "status": "proposed then enabled by the harness as the owner"
       },
       {

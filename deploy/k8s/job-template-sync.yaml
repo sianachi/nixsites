@@ -38,6 +38,11 @@ spec:
             - { name: NIX_TEMPLATE_BOOT_SERVICE_KEY_FILE, value: "${TEMPLATE_BOOT_SERVICE_KEY_FILE}" }
             - { name: NIX_TEMPLATE_BOOT_ACCESS_TOKEN_FILE, value: "${TEMPLATE_BOOT_ACCESS_TOKEN_FILE}" }
             - { name: NIX_TEMPLATE_BOOT_REVISION, value: "${TAG}" }
+            - { name: NIX_STORAGE_PROVIDER, value: "${NIX_STORAGE_PROVIDER}" }
+# if local
+            - { name: NIX_TEMPLATE_BOOT_OBJECT_ORIGINS, value: "${PUBLIC_ORIGIN}" }
+# end
+# if s3
             # Core signs template uploads for the object store; the script PUTs only to these origins.
             - name: NIX_OBJECT_STORE_ENDPOINT
               valueFrom: { secretKeyRef: { name: nix-object-store, key: endpoint } }
@@ -45,6 +50,7 @@ spec:
               valueFrom: { secretKeyRef: { name: nix-object-store, key: public-origin } }
             - name: NIX_TEMPLATE_BOOT_OBJECT_ORIGINS
               value: "$(NIX_OBJECT_STORE_ENDPOINT),$(NIX_OBJECT_STORE_PUBLIC_ORIGIN)"
+# end
             - name: NIX_TEMPLATE_BOOT_HEALTH_URLS
               value: http://nix-api:8080/healthz,http://nix-node:8100/healthz
             - { name: NIX_TEMPLATE_BOOT_HEALTH_TIMEOUT_MS, value: "180000" }

@@ -54,11 +54,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Hosting/web-csp.txt" LogicalName="Nix.WebCsp" />
     <EmbeddedResource Include="../../../packages/api-client/src/pet-capabilities.json" LogicalName="Nix.PetCapabilities.json" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="LettuceEncrypt" />
+    <PackageReference Include="Yarp.ReverseProxy" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <!-- Security floor for a transitive dependency; see Directory.Packages.props. -->
     <PackageReference Include="Microsoft.OpenApi" />

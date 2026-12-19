@@ -65,6 +65,21 @@ describe('public Core health', () => {
     expect(requested.sort()).toEqual(['/api/v1/health/status', '/healthz']);
   });
 
+  it('requires Core identity when liveness is private', async () => {
+    healthy();
+    server.use(http.get(`${API}/healthz`, () => new HttpResponse(null, { status: 404 })));
+    const lines = capture();
+    await readHealth(API, outputOptions(true));
+    expect(JSON.parse(lines.join(''))).toMatchObject({ liveness: 'private', service: 'nix-api' });
+  });
+
+  it('rejects a web host leaking its private probe', async () => {
+    healthy();
+    await expect(
+      readHealth(API, outputOptions(true), undefined, { checkWeb: true }),
+    ).rejects.toThrow('publicly accessible');
+  });
+
   it('surfaces an HTTP refusal and prints no success result', async () => {
     healthy();
     server.use(
@@ -117,9 +132,9 @@ describe('public Core health', () => {
       ),
     );
     const lines = capture();
-    await expect(readHealth(API, outputOptions(true), undefined, true)).rejects.toThrow(
-      'The browser-session endpoint returned HTTP 500.',
-    );
+    await expect(
+      readHealth(API, outputOptions(true), undefined, { checkSession: true }),
+    ).rejects.toThrow('The browser-session endpoint returned HTTP 500.');
     expect(lines).toEqual([]);
   });
 
@@ -139,7 +154,7 @@ describe('public Core health', () => {
       }),
     );
     const lines = capture();
-    await readHealth(API, outputOptions(true), undefined, true);
+    await readHealth(API, outputOptions(true), undefined, { checkSession: true });
     expect(JSON.parse(lines.join(''))).toEqual({
       apiUrl: API,
       liveness: 'healthy',
@@ -163,9 +178,9 @@ describe('public Core health', () => {
     healthy();
     server.use(http.get(`${API}/auth/session`, () => response));
     const lines = capture();
-    await expect(readHealth(API, outputOptions(true), undefined, true)).rejects.toThrow(
-      'The browser-session endpoint returned an unexpected response.',
-    );
+    await expect(
+      readHealth(API, outputOptions(true), undefined, { checkSession: true }),
+    ).rejects.toThrow('The browser-session endpoint returned an unexpected response.');
     expect(lines).toEqual([]);
   });
 
@@ -182,9 +197,9 @@ describe('public Core health', () => {
         }),
       );
       const lines = capture();
-      await expect(readHealth(API, outputOptions(true), undefined, true)).rejects.toThrow(
-        'The browser-session endpoint could not be reached.',
-      );
+      await expect(
+        readHealth(API, outputOptions(true), undefined, { checkSession: true }),
+      ).rejects.toThrow('The browser-session endpoint could not be reached.');
       expect(redirected).not.toHaveBeenCalled();
       expect(lines).toEqual([]);
     },
@@ -194,9 +209,9 @@ describe('public Core health', () => {
     healthy();
     server.use(http.get(`${API}/auth/session`, () => HttpResponse.error()));
     const lines = capture();
-    await expect(readHealth(API, outputOptions(true), undefined, true)).rejects.toThrow(
-      'The browser-session endpoint could not be reached.',
-    );
+    await expect(
+      readHealth(API, outputOptions(true), undefined, { checkSession: true }),
+    ).rejects.toThrow('The browser-session endpoint could not be reached.');
     expect(lines).toEqual([]);
   });
 
@@ -223,7 +238,7 @@ describe('public Core health', () => {
     );
     const lines = capture();
     const abort = new AbortController();
-    const result = readHealth(API, outputOptions(true), abort.signal, true);
+    const result = readHealth(API, outputOptions(true), abort.signal, { checkSession: true });
     const rejected = expect(result).rejects.toThrow(
       'The browser-session endpoint could not be reached.',
     );

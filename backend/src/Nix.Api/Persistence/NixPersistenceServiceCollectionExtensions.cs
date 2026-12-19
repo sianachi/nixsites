@@ -203,10 +203,9 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddSingleton<Nix.Persistence.Embeddings.FileObjectCopy>(provider =>
         {
             var options = provider.GetRequiredService<Nix.Persistence.ObjectStorage.ObjectStorageOptions>();
-            var signer = provider.GetRequiredService<Nix.Persistence.ObjectStorage.S3CapabilitySigner>();
+            var signer = provider.GetRequiredService<Nix.Persistence.ObjectStorage.ObjectCapabilitySigner>();
             var transfer = new Nix.Workers.Transfer.ObjectTransfer(
-                new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true }) { Timeout = TimeSpan.FromMinutes(2) },
-                [options.Endpoint?.ToString() ?? string.Empty, options.PublicOrigin?.ToString() ?? string.Empty]);
+                new HttpClient(ObjectStorageServiceCollectionExtensions.TransferHandler(options)) { Timeout = TimeSpan.FromMinutes(2) }, options.TransferOrigins);
             return async (key, maxBytes, path, cancellationToken) =>
             {
                 var download = await transfer.DownloadAsync(signer.Get(key).Url, maxBytes, cancellationToken).ConfigureAwait(false);
@@ -224,7 +223,7 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddSingleton<Nix.Persistence.Embeddings.FileChunker>(provider =>
             new Nix.Persistence.Embeddings.FileChunker(
                 provider.GetRequiredService<Npgsql.NpgsqlDataSource>(),
-                !provider.GetRequiredService<Nix.Persistence.ObjectStorage.S3CapabilitySigner>().IsConfigured
+                !provider.GetRequiredService<Nix.Persistence.ObjectStorage.ObjectCapabilitySigner>().IsConfigured
                     ? null
                     : provider.GetRequiredService<Nix.Persistence.Embeddings.FileObjectCopy>(),
                 provider.GetRequiredService<TimeProvider>(),

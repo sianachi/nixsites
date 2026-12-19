@@ -30,7 +30,7 @@ public sealed partial class TemplateStore(
     TemplateDefinitionValidator validator,
     TemplateMergePlanner mergePlanner,
     IWorkerJobStore jobs,
-    Nix.Persistence.ObjectStorage.S3CapabilitySigner signer,
+    Nix.Persistence.ObjectStorage.ObjectCapabilitySigner signer,
     IItemLocks locks,
     IItemTree tree,
     AccessTokenSessionContext scope)
@@ -60,7 +60,7 @@ public sealed partial class TemplateStore(
     private readonly TemplateDefinitionValidator _validator = validator;
     private readonly TemplateMergePlanner _mergePlanner = mergePlanner;
     private readonly IWorkerJobStore _jobs = jobs;
-    private readonly Nix.Persistence.ObjectStorage.S3CapabilitySigner _signer = signer;
+    private readonly Nix.Persistence.ObjectStorage.ObjectCapabilitySigner _signer = signer;
     private readonly IItemLocks _locks = locks;
 
     private NixSessionContext Context => _session.Current

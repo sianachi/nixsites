@@ -25,7 +25,7 @@ internal static class ExportFileEndpoints
         [FromServices] IWorkerDispatchStore dispatch,
         [FromServices] IItemTree tree,
         [FromServices] IFileStore files,
-        [FromServices] S3CapabilitySigner signer,
+        [FromServices] ObjectCapabilitySigner signer,
         [FromServices] TimeProvider clock)
     {
         var execution = await ExportEndpoints.ExactExecution(jobId, context, dispatch).ConfigureAwait(false);

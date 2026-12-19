@@ -14,6 +14,7 @@ docs
 !/docs/nix/nix-reference.nix
 !/docs/nix/nix-pets.nix
 !/docs/nix/nix-live-chat-decision.nix
+!/docs/nix/nix-three-container-decision.nix
 !/docs/nix/catalog.json
 # Site content snapshots from scripts/export-site-content.sh, Markdown included.
 !/docs/site/
@@ -86,6 +87,7 @@ deploy/.dev-access-token-key.pem
 
 # Local ASP.NET Core data-protection key ring must never be committed.
 /deploy/.dev-data-protection/
+/deploy/.dev-storage/
 
 /.local/companion/
 /.local/logs/

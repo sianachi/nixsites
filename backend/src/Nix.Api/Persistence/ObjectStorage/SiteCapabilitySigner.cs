@@ -1,7 +1,7 @@
 namespace Nix.Persistence.ObjectStorage;
 
 /// <summary>
-/// Issues object capabilities on the sites bucket: the same signing as <see cref="S3CapabilitySigner"/>
+/// Issues object capabilities on the sites bucket: the same signing as <see cref="ObjectCapabilitySigner"/>
 /// with the bucket overridden.
 /// </summary>
 /// <remarks>
@@ -11,14 +11,14 @@ namespace Nix.Persistence.ObjectStorage;
 /// through it, except a host manifest a worker reads before deleting it.
 /// </remarks>
 public sealed class SiteCapabilitySigner(
-    S3CapabilitySigner signer,
-    S3CapabilitySigner? hostSigner = null)
+    ObjectCapabilitySigner signer,
+    ObjectCapabilitySigner? hostSigner = null)
 {
     /// <summary>The longest a host-manifest capability lives, whatever the store's default.</summary>
     public const int HostManifestCapabilitySeconds = 300;
 
-    private readonly S3CapabilitySigner _signer = signer;
-    private readonly S3CapabilitySigner _hostSigner = hostSigner ?? signer;
+    private readonly ObjectCapabilitySigner _signer = signer;
+    private readonly ObjectCapabilitySigner _hostSigner = hostSigner ?? signer;
 
     /// <summary>Whether the object store and the sites bucket are both configured.</summary>
     public bool IsConfigured => _signer.IsConfigured;
@@ -36,8 +36,8 @@ public sealed class SiteCapabilitySigner(
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(clock);
         return new SiteCapabilitySigner(
-            new S3CapabilitySigner(Options(storage, bucket, storage.CapabilitySeconds), clock),
-            new S3CapabilitySigner(Options(storage, bucket, Math.Min(storage.CapabilitySeconds, HostManifestCapabilitySeconds)), clock));
+            new ObjectCapabilitySigner(Options(storage, bucket, storage.CapabilitySeconds), clock),
+            new ObjectCapabilitySigner(Options(storage, bucket, Math.Min(storage.CapabilitySeconds, HostManifestCapabilitySeconds)), clock));
     }
 
     /// <summary>
@@ -59,10 +59,12 @@ public sealed class SiteCapabilitySigner(
     public ObjectCapability DeleteHostManifest(string key) => _hostSigner.Delete(key);
 
     private static ObjectStorageOptions Options(ObjectStorageOptions storage, string bucket, int capabilitySeconds) =>
-        storage.Endpoint is null || string.IsNullOrWhiteSpace(bucket)
+        (storage.Local is null ? storage.Endpoint is null || string.IsNullOrWhiteSpace(bucket) : storage.Local.Published is null)
             ? new ObjectStorageOptions()
             : new ObjectStorageOptions
             {
+                Local = storage.Local,
+                Publication = true,
                 Endpoint = storage.Endpoint,
                 PublicOrigin = storage.PublicOrigin,
                 Region = storage.Region,

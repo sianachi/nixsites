@@ -99,6 +99,7 @@ function worker({
     },
     fetch,
     URL,
+    Request,
     Response,
     atob: (value: string) => Buffer.from(value, 'base64').toString('binary'),
   });
@@ -138,6 +139,7 @@ describe('PWA caching boundaries', () => {
       '/forms/private-link',
       // The object store serves capability URLs from this origin under a deployment-chosen path.
       '/nix-files/5b8f0c9e-object',
+      '/storage/transfer?cap=opaque',
       '/offline/signed-file',
     ]) {
       expect(navigate(runtime, path)).toBeUndefined();
@@ -174,7 +176,11 @@ describe('PWA caching boundaries', () => {
       },
     });
     await expect(installing).resolves.toBeUndefined();
-    expect(matching.cache.addAll).toHaveBeenCalledWith(['/offline.html', '/index.html', entry]);
+    expect(matching.cache.addAll).toHaveBeenCalledWith([
+      '/offline.html',
+      expect.objectContaining({ url: 'https://nix.test/index.html', cache: 'reload' }),
+      entry,
+    ]);
 
     const mismatched = worker({
       script: built(entry),

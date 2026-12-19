@@ -113,7 +113,7 @@ internal static class FileEndpoints
         [FromServices] IItemTree tree,
         [FromServices] IPermissionResolver permissions,
         [FromServices] IItemLocks locks,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!signer.IsConfigured)
         {
@@ -287,7 +287,7 @@ internal static class FileEndpoints
         Guid itemId,
         HttpContext context,
         [FromServices] FileTextReader reader,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!signer.IsConfigured)
         {
@@ -314,7 +314,7 @@ internal static class FileEndpoints
         [FromServices] IFileStore files,
         [FromServices] IPermissionResolver permissions,
         [FromServices] AccessTokenSessionContext credential,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!signer.IsConfigured)
         {
@@ -391,7 +391,7 @@ internal static class FileEndpoints
         Guid? versionId,
         HttpContext context,
         [FromServices] IFileStore files,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!signer.IsConfigured)
         {
@@ -447,7 +447,7 @@ internal static class FileEndpoints
         [FromServices] IFileStore files,
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!signer.IsConfigured
             || request.ByteLength is < 1 or > MaximumThumbnailBytes
@@ -476,7 +476,7 @@ internal static class FileEndpoints
         [FromServices] IFileStore files,
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!signer.IsConfigured || !await ExecutionOwnsUpload(context, jobs, session, uploadId).ConfigureAwait(false))
         {
@@ -531,7 +531,7 @@ internal static class FileEndpoints
         [FromServices] IWorkerJobStore jobs,
         [FromServices] IWorkerDispatchStore dispatch,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!ValidCompletion(request)
             || !await ExecutionOwnsUpload(context, jobs, session, uploadId).ConfigureAwait(false))
@@ -570,7 +570,7 @@ internal static class FileEndpoints
         [FromServices] IWorkerJobStore jobs,
         [FromServices] IWorkerDispatchStore dispatch,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!ValidFailureCode(request.Code)
             || !await ExecutionOwnsUpload(context, jobs, session, uploadId).ConfigureAwait(false))
@@ -652,7 +652,7 @@ internal static class FileEndpoints
         [FromServices] IFileStore files,
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var id = FileUploadId.From(uploadId);
         var upload = await files.GetUploadAsync(id, context.RequestAborted).ConfigureAwait(false);

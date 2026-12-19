@@ -533,35 +533,14 @@ public sealed class NixTokenValidatorTests
         }).Build(), clock);
 
     [Fact]
-    public async Task It_is_a_read_pet_token_bound_to_one_workspace_that_expires_after_a_minute()
-    {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var service = LookService(key, new Support.FixedTimeProvider(DateTimeOffset.UtcNow));
-        var token = service.MintPetLook(LookPrincipal, LookTenant, WorkspaceId.From(LookWorkspaceGuid));
-        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(token);
-        Assert.Equal(TimeSpan.FromSeconds(60), jwt.ValidTo - jwt.ValidFrom);
-
-        var validator = new NixTokenValidator(new RegistrationDirectory(new Dictionary<string, IdentityProviderRegistration>()), service);
-        var pet = Assert.IsType<ValidatedPetTurnToken>(await validator.ValidateAsync(token, TestContext.Current.CancellationToken));
-        Assert.Equal(LookWorkspaceGuid, pet.LookWorkspace);
-        Assert.Equal(PetTurnMode.Read, pet.Mode);
-        Assert.False(pet.MayWrite);
-        Assert.False(pet.MayAdminister);
-
-        // Minted five minutes ago, the same token is past its minute and the validator refuses it.
-        using var past = LookService(key, new Support.FixedTimeProvider(DateTimeOffset.UtcNow.AddMinutes(-5)));
-        var stale = past.MintPetLook(LookPrincipal, LookTenant, WorkspaceId.From(LookWorkspaceGuid));
-        Assert.Null(await validator.ValidateAsync(stale, TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task A_look_claim_beside_a_write_mode_or_another_pet_claim_is_refused_whole()
+    public async Task Retired_look_credentials_are_always_refused()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var service = LookService(key, TimeProvider.System);
         var validator = new NixTokenValidator(new RegistrationDirectory(new Dictionary<string, IdentityProviderRegistration>()), service);
         foreach (var (mode, extra) in new[]
         {
+            ("read", new Claim("nix_unused", "x")),
             ("write", new Claim("nix_unused", "x")),
             ("admin", new Claim("nix_unused", "x")),
             ("read", new Claim("nix_pet_plan_read", Guid.NewGuid().ToString("N"))),
@@ -575,7 +554,7 @@ public sealed class NixTokenValidatorTests
                     new Claim(SelfIssuedTokenService.TenantClaim, LookTenant.Value.ToString("D")),
                     new Claim(SelfIssuedTokenService.PetTurnClaim, Guid.NewGuid().ToString("D")),
                     new Claim(SelfIssuedTokenService.PetModeClaim, mode),
-                    new Claim(SelfIssuedTokenService.PetLookClaim, LookWorkspaceGuid.ToString("D")),
+                    new Claim("nix_pet_look", LookWorkspaceGuid.ToString("D")),
                     extra,
                 ],
                 expires: DateTime.UtcNow.AddMinutes(1),

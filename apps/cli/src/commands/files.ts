@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { files as fileResources } from '@nix/api-client';
+import { files as fileResources, objectCapabilityUrl } from '@nix/api-client';
 
 import { printResult, type OutputOptions } from '../output.ts';
 import { resolveSession, type SessionDeps } from './shared.ts';
@@ -40,7 +40,7 @@ export async function uploadFileValue(
     throw new Error('The upload capability is no longer available.');
   }
   try {
-    const uploadUrl = capabilityUrl(upload.uploadUrl);
+    const uploadUrl = objectCapabilityUrl(upload.uploadUrl);
     const uploaded = await (deps.fetchImpl ?? globalThis.fetch)(uploadUrl.toString(), {
       method: 'PUT',
       body: createReadStream(input.path),
@@ -107,7 +107,7 @@ export async function downloadFileValue(
   const capability = await session.client.query(fileResources.downloadFile(itemId, versionId), {
     forceRefresh: true,
   });
-  const url = capabilityUrl(capability.url);
+  const url = objectCapabilityUrl(capability.url);
   const response = await (deps.fetchImpl ?? globalThis.fetch)(url.toString(), {
     redirect: 'error',
     credentials: 'omit',
@@ -120,22 +120,6 @@ export async function downloadFileValue(
     throw new Error('The downloaded file size did not match its capability.');
   }
   return { itemId, versionId: versionId ?? null, file: out, bytes: written.size };
-}
-
-function capabilityUrl(value: string): URL {
-  const url = new URL(value);
-  if (
-    url.protocol !== 'https:' &&
-    url.hostname !== 'localhost' &&
-    !url.hostname.endsWith('.localhost') &&
-    url.hostname !== '127.0.0.1'
-  ) {
-    throw new Error('Object capabilities must use HTTPS outside local development.');
-  }
-  if (url.username !== '' || url.password !== '') {
-    throw new Error('Object capabilities cannot contain URL credentials.');
-  }
-  return url;
 }
 
 /** Checks actual object-store delivery without exposing the short-lived capability. */
@@ -152,7 +136,7 @@ export async function probeFileValue(
         forceRefresh: true,
       });
   const response = await (deps.fetchImpl ?? globalThis.fetch)(
-    capabilityUrl(capability.url).toString(),
+    objectCapabilityUrl(capability.url).toString(),
     {
       headers: { Range: 'bytes=0-63' },
       redirect: 'error',

@@ -22,6 +22,8 @@ export type PutOutcome = 'created' | 'exists';
 export interface ObjectTransferOptions {
   /** Origins (`scheme://host[:port]`) capabilities may point at. Empty admits loopback only. */
   readonly origins: readonly string[];
+  /** Only local storage may use the private service address for the exact capability route. */
+  readonly localApi?: string;
   readonly timeoutMs?: number;
   readonly fetch?: typeof globalThis.fetch;
 }
@@ -46,12 +48,14 @@ function isLoopback(hostname: string): boolean {
 export class ObjectTransfer {
   private readonly allowed: ReadonlySet<string>;
   private readonly timeoutMs: number;
+  private readonly localApi: string | undefined;
   private readonly doFetch: typeof globalThis.fetch;
 
   constructor(options: ObjectTransferOptions) {
     this.allowed = new Set(
       options.origins.map((origin) => originOf(origin)).filter((o): o is string => o !== null),
     );
+    this.localApi = options.localApi;
     this.timeoutMs = options.timeoutMs ?? 30_000;
     this.doFetch = options.fetch ?? globalThis.fetch;
   }
@@ -203,7 +207,19 @@ export class ObjectTransfer {
     }
     const timeout = AbortSignal.timeout(this.timeoutMs);
     try {
-      const response = await this.doFetch(rawUrl, {
+      let destination = rawUrl;
+      if (this.localApi !== undefined) {
+        const url = new URL(rawUrl);
+        if (
+          url.pathname !== '/storage/transfer' ||
+          !url.searchParams.has('cap') ||
+          url.hash !== ''
+        ) {
+          throw new TransferError('Invalid local object capability.');
+        }
+        destination = new URL('/storage/transfer' + url.search, this.localApi).href;
+      }
+      const response = await this.doFetch(destination, {
         method: init.method,
         ...(init.headers === undefined ? {} : { headers: { ...init.headers } }),
         ...(init.body === undefined ? {} : { body: init.body as NonNullable<RequestInit['body']> }),

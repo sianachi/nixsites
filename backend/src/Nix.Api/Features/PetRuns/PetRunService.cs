@@ -141,6 +141,10 @@ internal sealed partial class PetRunService(
         }
         var names = (request.Abilities ?? (request.IncludeTargetText.HasValue ? DefaultAbilities(item) : []))
             .Distinct(StringComparer.Ordinal).ToArray();
+        if (names.Any(name => name is "browser.search" or "browser.browse" or "browser.submitForm"))
+        {
+            return Invalid("Browser actions have been retired. Remove them before starting a new job.");
+        }
         if (names.Any(name => string.IsNullOrEmpty(name) || !_capabilities.ContainsKey(name))
             || request.IncludeTargetText == true && item.Type != "note")
         {

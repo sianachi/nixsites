@@ -9,9 +9,13 @@ A Compose install uses `deploy/compose/backup.sh`, `offsite.sh` and `nightly.sh`
 `backup-r2.py` is the dev-stack tool.
 
 `scripts/backup-r2.py` backs up the local Docker deployment using restic. It includes
-Nix and Zitadel logical database dumps, database roles, the Versity attachment
-volume and configured recovery files. It does not back up live PostgreSQL data
-files. Dumps are uncompressed so restic can deduplicate and compress them.
+a Nix database dump, roles, files and configured recovery paths. The default development
+gateway uses `"objects_volume": "nix-dev_versity-data"`. Adjust the volume name for a custom
+Compose project. With filesystem storage, replace `objects_volume` with `objects_directory`
+and point it to the entire `deploy/.dev-storage` directory, including the ID, provider,
+private files and publications. The helper checks both volume identities. Specify exactly
+one source. Add `zitadel_container` only if you use Zitadel.
+Stop development writers during capture for a matched recovery point.
 
 Copy `config.example.json` to a private directory outside the repository and set
 absolute paths. Restrict configuration and credentials to mode 600. The R2
@@ -52,10 +56,11 @@ after waking. A powered-off or logged-out Mac cannot provide an always-on backup
 schedule. Validate an actual R2 backup before enabling the job.
 
 Restoring extracts files without touching the running application. `backup/`
-contains dumps, roles and recovery files; `objects/` contains the Versity volume
-contents. Rebuild the matching PostgreSQL 16/pgvector and Zitadel deployment in
+contains dumps, roles and recovery files. `objects/` contains the development storage tree
+or the old Versity volume. Rebuild the matching PostgreSQL and optional Zitadel deployment in
 isolation, restore each cluster's roles and database with `psql`/`pg_restore`, then
-restore the object volume and original configuration/keys before starting Nix.
+restore `objects/` in an empty `.dev-storage` directory or the matching Versity volume.
+Restore the original configuration and keys before starting Nix.
 Archive readability and restic file verification do not substitute for an
 application-level disaster-recovery rehearsal.
 

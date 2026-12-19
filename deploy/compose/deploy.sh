@@ -9,10 +9,14 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 case "$NIX_BACKUP_REFERENCE" in /*) ;; *) echo 'NIX_BACKUP_REFERENCE must be an absolute backup directory path' >&2; exit 2;; esac
 bash "$root/deploy/compose/backup.sh" --check "$NIX_BACKUP_REFERENCE"
 case "$NIX_DEPLOY_ENV" in /*) ;; *) echo 'NIX_DEPLOY_ENV must be absolute' >&2; exit 2;; esac
+die() { echo "deploy: $*" >&2; exit 2; }
+# shellcheck source=deploy/compose/state.sh
+source "$root/deploy/compose/state.sh"
+nix_deployment_state "$NIX_DEPLOY_ENV" production
 # The release every container reports in Settings > About; the commit is each service's image tag.
 NIX_RELEASE_VERSION=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$root/package.json")
 export NIX_RELEASE_VERSION
-compose=(docker compose -p nix --env-file "$NIX_DEPLOY_ENV" -f "$root/deploy/compose.prod.yml")
+compose=(docker compose -p "$NIX_COMPOSE_PROJECT" --env-file "$NIX_DEPLOY_ENV" -f "$root/deploy/compose.prod.yml")
 # Validate without printing interpolated credentials.
 "${compose[@]}" config --quiet
 release_config=$("${compose[@]}" --profile maintenance config --format json | python3 -c '
@@ -49,12 +53,9 @@ active_services=$("${compose[@]}" config --services)
 if [ -n "$sites_domain" ] || grep -qx nix-sites-serve <<< "$active_services"; then
   optional_services=(nix-sites-serve)
 fi
-if grep -qx nix-mcp <<< "$active_services"; then
-  optional_services+=(nix-mcp)
-fi
-if grep -qx nix-pet-browser <<< "$active_services"; then
-  optional_services+=(nix-pet-browser)
-fi
+for service in nix-mcp cloudflared; do
+  if grep -qx "$service" <<< "$active_services"; then optional_services+=("$service"); fi
+done
 export NIX_SMOKE_ORIGIN
 # Smoke checks run from the release-tools image at the release tag; the host needs no Node.
 nixctl_config=${NIXCTL_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/nixctl/config.json}
@@ -82,7 +83,7 @@ fi
 smoke --preflight
 # Fetch release images before writers stop, so the maintenance window excludes the download.
 # Host-built images (NIX_IMAGE_REGISTRY=localhost/nix) must already exist locally.
-release_services=(nix-migrate nix-api nix-collab-migrate nix-node nix-web ${optional_services[@]+"${optional_services[@]}"})
+release_services=(nix-migrate nix-api nix-collab-migrate nix-node ${optional_services[@]+"${optional_services[@]}"})
 while IFS= read -r image; do
   case "$image" in
     localhost/*) docker image inspect "$image" >/dev/null ;;
@@ -91,17 +92,27 @@ while IFS= read -r image; do
 done < <("${compose[@]}" --profile maintenance config --images "${release_services[@]}" | sort -u)
 # Preview drift before anything is recreated; refuses recreating stateful infrastructure.
 bash "$root/deploy/compose/drift.sh" "${compose[@]}"
+# Keep the resolved legacy provider and optional service settings alongside the private
+# configuration for operator Compose commands. Never rewrite the operator's secrets file.
+(umask 077; nix_write_state > "$NIX_DEPLOY_ENV.runtime.next")
+mv "$NIX_DEPLOY_ENV.runtime.next" "$NIX_DEPLOY_ENV.runtime"
+"${compose[@]}" --profile maintenance run --rm --no-deps nix-api-init
 # Stop retired services from an older manifest without removing their volumes.
 for service in nix-speech-worker nix-indexer nix-opensearch grafana alloy loki docker-socket-proxy; do
-  retired=$(docker ps -q --filter label=com.docker.compose.project=nix --filter "label=com.docker.compose.service=$service")
+  retired=$(docker ps -q --filter "label=com.docker.compose.project=$NIX_COMPOSE_PROJECT" --filter "label=com.docker.compose.service=$service")
   if [ -n "$retired" ]; then
     while IFS= read -r container; do docker stop "$container"; done <<< "$retired"
   fi
 done
 # Stop writers before the infrastructure `up`, and keep them stopped while document/schema
 # migrations run. Failure leaves writers stopped for inspection.
-"${compose[@]}" stop nix-web ${optional_services[@]+"${optional_services[@]}"} nix-node nix-api
-"${compose[@]}" up -d --wait --wait-timeout 180 postgres nix-versitygw
+"${compose[@]}" stop nix-api nix-node ${optional_services[@]+"${optional_services[@]}"}
+nix_stop_retired
+"${compose[@]}" up -d --wait --wait-timeout 180 postgres
+if [[ $NIX_BUNDLED_VERSITY = true ]]; then
+  nix_start_versity false "${compose[@]}"
+fi
+nix_report_retired_work "${compose[@]}"
 # One-time cleanup of services an earlier release ran: the RabbitMQ broker and the five worker
 # processes that now run inside Core. Containers only; volumes stay (the old nix-rabbitmq-data
 # volume can be removed by hand with `docker volume rm nix-rabbitmq-data` once nothing needs a rollback).
@@ -110,23 +121,24 @@ done
 # Containers are removed by label because these services are no longer in the manifest, which
 # `docker compose rm` rejects as an unknown service.
 for service in rabbitmq nix-import-worker nix-export-worker nix-plugin-worker nix-calendar-worker nix-notify-worker nix-collab nix-companion nix-sites-worker; do
-  old=$(docker ps -aq --filter label=com.docker.compose.project=nix --filter "label=com.docker.compose.service=$service")
+  old=$(docker ps -aq --filter "label=com.docker.compose.project=$NIX_COMPOSE_PROJECT" --filter "label=com.docker.compose.service=$service")
   if [ -n "$old" ]; then
     while IFS= read -r container; do docker rm -f "$container"; done <<< "$old"
   fi
 done
-"${compose[@]}" --profile maintenance run --rm --no-deps nix-storage-init
 # The BackupRuns migration grants to the nix_backup role, which migrations cannot create. Create
 # it here, idempotently, with the attributes seed.sql gives it; never run deploy/seed/seed.sql on production (it resets role passwords).
 "${compose[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c "DO \$\$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='nix_backup') THEN CREATE ROLE nix_backup NOLOGIN NOINHERIT; END IF; ALTER ROLE nix_backup NOLOGIN NOINHERIT NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE; END\$\$"
-"${compose[@]}" run --rm --no-deps nix-migrate
+"${compose[@]}" --profile maintenance run --rm --no-deps nix-migrate
 if [ "$bootstrap_identity" = true ]; then
   "${compose[@]}" --profile bootstrap run --rm --no-deps nix-identity-bootstrap
 fi
-"${compose[@]}" run --rm --no-deps nix-template-presets
-"${compose[@]}" run --rm --no-deps nix-api-init
+"${compose[@]}" --profile maintenance run --rm --no-deps nix-template-presets
 "${compose[@]}" --profile maintenance run --rm --no-deps nix-collab-migrate
 "${compose[@]}" up -d --no-deps --wait --wait-timeout 180 nix-api nix-node
-"${compose[@]}" up -d --no-deps --wait --wait-timeout 180 ${optional_services[@]+"${optional_services[@]}"} nix-web cloudflared
+if (( ${#optional_services[@]} )); then
+  "${compose[@]}" up -d --no-deps --wait --wait-timeout 180 "${optional_services[@]}"
+fi
+nix_verify_baseline "${compose[@]}"
 smoke
 echo 'Compose release passed import/export verification. Complete browser checks in the runbook.'

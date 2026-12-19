@@ -68,7 +68,7 @@ public sealed class InterruptedImportCleanup(IIsolatedUnitOfWork isolated) : IIn
                 WorkspaceId.From(cleanup.WorkspaceId),
                 ownerKind,
                 importId,
-                services.GetRequiredService<S3CapabilitySigner>().GetCleanupNotBefore(),
+                services.GetRequiredService<ObjectCapabilitySigner>().GetCleanupNotBefore(),
                 cleanup.ObjectKeys,
                 token).ConfigureAwait(false);
             return new IsolatedOutcome<bool>(true, Commit: true);

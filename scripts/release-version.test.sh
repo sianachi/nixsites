@@ -7,6 +7,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 cd "$work"
+# Keep the scratch repository independent of the caller's checkout and index.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 git init -q
 mkdir -p packages/a apps/cli/src
 printf "new McpServer({ name: 'nixctl', version: '0.1.0' });\n" > apps/cli/src/mcp.ts

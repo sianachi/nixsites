@@ -1,5 +1,5 @@
 import { signRequest } from '../shared/sigv4.ts';
-import type { ServeConfig } from './config.ts';
+import type { S3Config } from './config.ts';
 
 /** One object read from the bucket, or why there is none. */
 export interface StoredObject {
@@ -20,10 +20,7 @@ export interface ObjectReader {
 }
 
 /** A path-style S3 reader that signs each GET and HEAD with the process's read credential. */
-export function createS3Reader(
-  config: ServeConfig['s3'],
-  fetchImpl: typeof fetch = fetch,
-): ObjectReader {
+export function createS3Reader(config: S3Config, fetchImpl: typeof fetch = fetch): ObjectReader {
   return {
     async open(key, method, range) {
       const url = new URL(

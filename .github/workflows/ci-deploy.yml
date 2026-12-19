@@ -5,6 +5,13 @@ on:
     paths:
       [
         'deploy/**',
+        'scripts/ci/plan-images*',
+        '.github/workflows/ci-images.yml',
+        '.github/workflows/release-images.yml',
+        '.github/workflows/release-artifacts.yml',
+        'scripts/release-artifacts.sh',
+        'scripts/dev-storage*',
+        'scripts/backup-r2*',
         'scripts/changed-path-checks*',
         'scripts/release-version*',
         '.github/workflows/ci-deploy.yml',
@@ -13,6 +20,13 @@ on:
     paths:
       [
         'deploy/**',
+        'scripts/ci/plan-images*',
+        '.github/workflows/ci-images.yml',
+        '.github/workflows/release-images.yml',
+        '.github/workflows/release-artifacts.yml',
+        'scripts/release-artifacts.sh',
+        'scripts/dev-storage*',
+        'scripts/backup-r2*',
         'scripts/changed-path-checks*',
         'scripts/release-version*',
         '.github/workflows/ci-deploy.yml',
@@ -32,6 +46,10 @@ jobs:
           # installs pnpm or dependencies, so there is nothing to cache and no pnpm to ask.
           package-manager-cache: false
       - run: sudo apt-get update && sudo apt-get install -y ripgrep
+      - run: bash scripts/ci/plan-images.test.sh
       - run: bash deploy/compose/check.test.sh
       - run: bash deploy/k8s/deploy.test.sh
+      - run: bash deploy/bare/install.test.sh
+      - run: bash scripts/dev-storage.test.sh
+      - run: python3 -B deploy/storage/test_migrate.py && python3 -B scripts/backup-r2.test.py
       - run: bash scripts/changed-path-checks.test.sh && bash scripts/validate-changed.test.sh && bash scripts/release-version.test.sh

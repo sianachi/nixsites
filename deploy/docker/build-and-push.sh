@@ -22,26 +22,13 @@ cd "$(git rev-parse --show-toplevel)"
 PLATFORM="${PLATFORM:-linux/arm64}"
 TAG="${TAG:-$(git rev-parse HEAD)}"  # full SHA, the tag CI publishes
 
-echo "Building $REGISTRY/{api,migrator,collab,web,sites,release-tools}:$TAG for $PLATFORM"
+echo "Building $REGISTRY/{api,collab,release-tools}:$TAG for $PLATFORM"
 
 docker buildx build --platform "$PLATFORM" --target api \
   -f deploy/docker/backend.Dockerfile -t "$REGISTRY/api:$TAG" --push .
 
-docker buildx build --platform "$PLATFORM" --target migrator \
-  -f deploy/docker/backend.Dockerfile -t "$REGISTRY/migrator:$TAG" --push .
-
 docker buildx build --platform "$PLATFORM" --target collab \
   -f deploy/docker/node.Dockerfile -t "$REGISTRY/collab:$TAG" --push .
-
-docker buildx build --platform "$PLATFORM" --target web \
-  -f deploy/docker/web.Dockerfile \
-  -t "$REGISTRY/web:$TAG" --push .
-
-docker buildx build --platform "$PLATFORM" --target sites \
-  -f deploy/docker/sites.Dockerfile -t "$REGISTRY/sites:$TAG" --push .
-
-docker buildx build --platform "$PLATFORM" --target browser \
-  -f deploy/docker/browser.Dockerfile -t "$REGISTRY/browser:$TAG" --push .
 
 docker buildx build --platform "$PLATFORM" --target release-tools \
   -f deploy/docker/release-tools.Dockerfile -t "$REGISTRY/release-tools:$TAG" --push .

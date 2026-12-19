@@ -24,7 +24,7 @@ export function requestToken(request: FastifyRequest, reply: FastifyReply): stri
 /**
  * Whether this request came from a service holding the internal secret.
  *
- * Caddy deliberately proxies the whole `/collab/*` prefix, including these internal routes, so
+ * The public listener refuses internal routes. For service traffic on the private network,
  * routing is not an authorization boundary. Compare fixed-size digests to avoid both a secret
  * length branch and an unequal-buffer timing path. Callers return the same 404 for a missing
  * or incorrect secret before they perform endpoint work.

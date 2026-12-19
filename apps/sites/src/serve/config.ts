@@ -3,19 +3,19 @@ import { optional, parseAddress, required } from '../worker/config.ts';
 /**
  * What the serving process reads from its environment, checked once at startup.
  *
- * It holds no database credential and no Core secret: only a read credential for the sites
- * bucket (production: a read-only key scoped to that bucket) and the suffix it may answer for.
+ * The server gets only published objects, from a read-only mount or a scoped bucket credential.
  */
+export interface S3Config {
+  readonly endpoint: string;
+  readonly region: string;
+  readonly bucket: string;
+  readonly accessKey: string;
+  readonly secretKey: string;
+}
 
 export interface ServeConfig {
   readonly address: { readonly host: string; readonly port: number };
-  readonly s3: {
-    readonly endpoint: string;
-    readonly region: string;
-    readonly bucket: string;
-    readonly accessKey: string;
-    readonly secretKey: string;
-  };
+  readonly storage: { provider: 'local'; path: string } | { provider: 's3'; s3: S3Config };
   /** Lowercase, no leading dot. Its subdomains are looked up, its apex is refused; other hosts need a host manifest. */
   readonly allowedSuffix: string;
   /**
@@ -41,6 +41,13 @@ export function readServeConfig(env: NodeJS.ProcessEnv): ServeConfig {
       'NIX_SITES_DEFAULT_LABEL_SUFFIX must be a hyphen and a short lowercase label such as -home.',
     );
   }
+  const address = parseAddress(env.NIX_SITES_SERVE_ADDRESS ?? ':8400');
+  const common = { address, allowedSuffix: suffix, defaultLabelSuffix: labelSuffix };
+  const provider = optional(env, 'NIX_STORAGE_PROVIDER', 's3');
+  if (provider === 'local') {
+    return { ...common, storage: { provider, path: required(env, 'NIX_SITES_OBJECT_PATH') } };
+  }
+  if (provider !== 's3') throw new Error('Unknown NIX_STORAGE_PROVIDER.');
   const endpoint = required(env, 'NIX_SITES_S3_ENDPOINT');
   try {
     new URL(endpoint);
@@ -48,15 +55,16 @@ export function readServeConfig(env: NodeJS.ProcessEnv): ServeConfig {
     throw new Error('NIX_SITES_S3_ENDPOINT must be an absolute URL.');
   }
   return {
-    address: parseAddress(env.NIX_SITES_SERVE_ADDRESS ?? ':8400'),
-    s3: {
-      endpoint: endpoint.replace(/\/+$/, ''),
-      region: optional(env, 'NIX_SITES_S3_REGION', 'us-east-1'),
-      bucket: required(env, 'NIX_SITES_S3_BUCKET'),
-      accessKey: required(env, 'NIX_SITES_S3_ACCESS_KEY'),
-      secretKey: required(env, 'NIX_SITES_S3_SECRET_KEY'),
+    ...common,
+    storage: {
+      provider,
+      s3: {
+        endpoint: endpoint.replace(/\/+$/, ''),
+        region: optional(env, 'NIX_SITES_S3_REGION', 'us-east-1'),
+        bucket: required(env, 'NIX_SITES_S3_BUCKET'),
+        accessKey: required(env, 'NIX_SITES_S3_ACCESS_KEY'),
+        secretKey: required(env, 'NIX_SITES_S3_SECRET_KEY'),
+      },
     },
-    allowedSuffix: suffix,
-    defaultLabelSuffix: labelSuffix,
   };
 }

@@ -42,7 +42,7 @@
     <!--
       This same-origin policy is the fail-closed fallback for an unprocessed index file. Vite strips
       the marked tag below and supplies a response header containing the exact configured public
-      object-store origin; production Caddy does the same at runtime. A header is required because
+      object-store origin; the public API listener does the same at runtime. A header is required because
       a deployment-specific origin cannot safely be represented by a portable static meta tag.
 
       The script-src hash covers the inline theme script below - its exact content between the

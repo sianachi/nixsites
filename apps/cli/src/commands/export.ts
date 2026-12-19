@@ -14,6 +14,7 @@ import { Readable, Transform, Writable, type TransformCallback } from 'node:stre
 import { pipeline } from 'node:stream/promises';
 import {
   httpStatusCode,
+  objectCapabilityUrl,
   isNixApiError,
   NixApiError,
   NixErrorKind,
@@ -391,7 +392,7 @@ async function streamDownload(
   stdout: Writable,
   makeId: () => string,
 ): Promise<{ readonly byteLength: number; readonly sha256: string }> {
-  const url = capabilityUrl(capability.url);
+  const url = objectCapabilityUrl(capability.url);
   const response = await fetchImpl(url.toString(), {
     method: 'GET',
     redirect: 'error',
@@ -547,22 +548,6 @@ function asScope(value: string): ExportScope {
     throw new Error(`Unknown scope '${value}'. Use 'item' or 'subtree'.`);
   }
   return normalised as ExportScope;
-}
-
-function capabilityUrl(value: string): URL {
-  const url = new URL(value);
-  const loopback =
-    url.hostname === 'localhost' ||
-    url.hostname.endsWith('.localhost') ||
-    url.hostname === '127.0.0.1' ||
-    url.hostname === '[::1]';
-  if (url.protocol !== 'https:' && !loopback) {
-    throw new Error('Export download capabilities must use HTTPS outside local development.');
-  }
-  if (url.username !== '' || url.password !== '') {
-    throw new Error('Export download capabilities cannot contain URL credentials.');
-  }
-  return url;
 }
 
 async function coreRefusal(response: Response): Promise<NixApiError> {
