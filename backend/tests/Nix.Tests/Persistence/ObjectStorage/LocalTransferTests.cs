@@ -192,23 +192,34 @@ public sealed class LocalTransferTests : IAsyncLifetime
         var upload = sites.PutHostManifest(manifest, Body.Length, Checksum);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var body = new PausedUpload(release.Task);
-        var pending = StartUpload(upload.Url, body, Checksum);
+        var withdrawal = WithdrawWhilePausedAsync(body.Started.Task);
         HttpContext completed;
         try
         {
-            await body.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
-            _clock.Now = upload.ExpiresAt;
-            using var withdrawn = await _client.DeleteAsync(sites.DeleteHostManifest(manifest).Url, Cancellation);
-            Assert.Equal(HttpStatusCode.NoContent, withdrawn.StatusCode);
+            completed = await StartUpload(upload.Url, body, Checksum);
         }
         finally
         {
-            release.SetResult();
-            completed = await pending;
+            await withdrawal;
         }
         Assert.Equal(StatusCodes.Status403Forbidden, completed.Response.StatusCode);
         Assert.False(File.Exists(Path.Join(Published, "objects", manifest)));
         Assert.Empty(Directory.EnumerateFiles(Path.Join(Published, ".staging")));
+
+        async Task WithdrawWhilePausedAsync(Task started)
+        {
+            try
+            {
+                await started.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
+                _clock.Now = upload.ExpiresAt;
+                using var withdrawn = await _client.DeleteAsync(sites.DeleteHostManifest(manifest).Url, Cancellation);
+                Assert.Equal(HttpStatusCode.NoContent, withdrawn.StatusCode);
+            }
+            finally
+            {
+                release.SetResult();
+            }
+        }
     }
 
     private sealed class TransferClock : TimeProvider
