@@ -92,15 +92,17 @@ internal sealed class SiteHttpHost : IAsyncDisposable
     /// need the admin scope, so the default token holds it; pass <paramref name="admin"/> false for
     /// the ordinary read and write ceiling.
     /// </summary>
-    public async Task<string> TokenAsync(NixSessionContext who, bool admin = true)
+    public Task<string> TokenAsync(NixSessionContext who, bool admin = true) =>
+        TokenAsync(who, admin
+            ? [AccessTokenScopes.Read, AccessTokenScopes.Write, AccessTokenScopes.Admin]
+            : [AccessTokenScopes.Read, AccessTokenScopes.Write]);
+
+    public async Task<string> TokenAsync(NixSessionContext who, IReadOnlyList<string> scopes)
     {
         _tokens++;
         await using var work = await _fixture.Application.BeginUnitOfWorkAsync(who, Cancellation);
         var issued = await work.Resolve<NixDispatcher>().SendAsync<CreateAccessToken, IssuedAccessToken>(
-            new CreateAccessToken(
-                "sites-http-" + _tokens,
-                admin ? [AccessTokenScopes.Read, AccessTokenScopes.Write, AccessTokenScopes.Admin] : [AccessTokenScopes.Read, AccessTokenScopes.Write],
-                1),
+            new CreateAccessToken("sites-http-" + _tokens, scopes, 1),
             Cancellation);
         Assert.True(issued.IsSuccess, issued.IsFailure ? issued.Error.Message : string.Empty);
         await work.CommitAsync(Cancellation);

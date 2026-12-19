@@ -3,7 +3,7 @@ using Nix.Domain.Primitives;
 using Nix.Errors;
 using Nix.Features.DocumentImports;
 using Nix.Features.Exports;
-using Nix.Features.Files;
+using Nix.Features.Files.Publication;
 using Nix.Features.Sites;
 using Nix.Features.TemplateImports;
 using Nix.Http;
@@ -15,7 +15,7 @@ namespace Nix.Features.Internal;
 /// </summary>
 /// <remarks>
 /// <para>
-/// These routes exist for trusted Nix services, including Collaboration and the Go workers. They
+/// These routes exist for trusted Nix services, including collaboration and the job workers. They
 /// sit behind <see cref="Nix.Authentication.InternalBoundaryMiddleware"/>: a shared secret proves
 /// the caller is a trusted service, and routes acting directly for a user also require the user's
 /// forwarded token. Lease-bound worker routes establish their tenant and principal only from the
@@ -41,11 +41,11 @@ internal static class InternalEndpoints
         group.MapGet("/authz/items/{itemId:guid}", GetItemAuthorizationEndpoint.Handle);
         group.MapPost("/items/{itemId:guid}/touched", TouchItemEndpoint.Handle);
         WorkerDispatchEndpoints.Map(group);
-        FileEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
+        FilePublicationEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
         DocumentImportWorkerEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
         TemplateImportWorkerEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
         TemplateFileTransferEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
-        ExportEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
+        ExportWorkerEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
         ObjectCleanupEndpoints.Map(group.MapGroup("/worker-executions"));
         WorkspacePurgeEndpoints.Map(group.MapGroup("/worker-executions"));
         NotificationDeliveryEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));

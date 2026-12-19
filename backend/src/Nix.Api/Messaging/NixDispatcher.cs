@@ -14,7 +14,7 @@ namespace Nix.Messaging;
 /// shape that would infer - <c>SendAsync&lt;TResult&gt;(ICommand&lt;TResult&gt; command)</c> -
 /// only knows the command's static type, so it would have to find the handler from
 /// <c>command.GetType()</c> through <c>MakeGenericMethod</c>. That is reflection on a request
-/// path, which this codebase already refuses for JSON (see <c>Program.cs</c>), and it trips
+/// path, which this codebase already refuses for JSON (see <c>Hosting/ApiJson.cs</c>), and it trips
 /// IL2060/IL3050 under warnings-as-errors. Naming the second type argument is what buys a graph
 /// the compiler checks end to end.
 /// </para>

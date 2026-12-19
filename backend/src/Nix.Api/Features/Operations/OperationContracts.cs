@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Nix.Abstractions.Workers;
 
 namespace Nix.Features.Operations;
@@ -18,6 +19,9 @@ public sealed record OperationResponse(
 
 internal static class OperationMapping
 {
+    internal static Accepted<OperationResponse> Accepted(WorkerJobRecord job) =>
+        TypedResults.Accepted($"/api/v1/operations/{job.Id:D}", ToResponse(job));
+
     internal static OperationResponse ToResponse(WorkerJobRecord job)
     {
         JsonElement? result = null;

@@ -26,7 +26,9 @@ using Nix.Features.Comments;
 using Nix.Features.Connections;
 using Nix.Features.Conversations;
 using Nix.Features.CurrentUser;
+using Nix.Features.DocumentImports;
 using Nix.Features.Exports;
+using Nix.Features.Files;
 using Nix.Features.Graph;
 using Nix.Features.Habits;
 using Nix.Features.Identity;
@@ -41,6 +43,7 @@ using Nix.Features.Query;
 using Nix.Features.Recurrence;
 using Nix.Features.Search;
 using Nix.Features.Sites;
+using Nix.Features.TemplateImports;
 using Nix.Features.Templates;
 using Nix.Features.Tokens;
 using Nix.Features.Views;
@@ -219,7 +222,6 @@ public static class NixPersistenceServiceCollectionExtensions
                 }
             };
         });
-        services.AddScoped<Nix.Features.Files.FileTextReader>();
         services.AddSingleton<Nix.Persistence.Embeddings.FileChunker>(provider =>
             new Nix.Persistence.Embeddings.FileChunker(
                 provider.GetRequiredService<Npgsql.NpgsqlDataSource>(),
@@ -518,6 +520,11 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<IQueryHandler<ListTrash, Result<IReadOnlyList<Item>>>, ListTrashHandler>();
         services.AddScoped<ICommandHandler<PurgeItem, ItemId>, PurgeItemHandler>();
         services.AddScoped<IQueryHandler<ItemsWithChildren, IReadOnlySet<ItemId>>, ItemsWithChildrenHandler>();
+
+        services.AddFileHandlers();
+        services.AddDocumentImportHandlers();
+        services.AddTemplateImportHandlers();
+        services.AddExportHandlers();
 
         services.AddScoped<IQueryHandler<GetEffectiveSchema, Result<EffectiveSchema>>, GetEffectiveSchemaHandler>();
         services.AddScoped<ICommandHandler<SetItemSchema, PropertySchema>, SetItemSchemaHandler>();

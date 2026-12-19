@@ -1,7 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Nix.Abstractions;
-using Nix.Features.Exports;
+using Nix.Http;
 
 namespace Nix.Features.PublicLinks.Notes;
 
@@ -18,7 +18,7 @@ public sealed class PublicNoteReader(HttpClient http, IConfiguration configurati
     {
         ArgumentNullException.ThrowIfNull(link);
         var secret = configuration["Nix:InternalSecret"];
-        if (string.IsNullOrWhiteSpace(secret) || !ExportEndpoints.TryCollaborationBaseUri(configuration, out var origin))
+        if (string.IsNullOrWhiteSpace(secret) || !CollaborationEndpoint.TryGetBaseUri(configuration, out var origin))
         {
             return null;
         }

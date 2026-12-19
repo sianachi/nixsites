@@ -25,6 +25,28 @@ public sealed class WorkerExecutionMiddleware(RequestDelegate next)
 
     private const string RefusalCode = "worker.execution_refused";
 
+    /// <summary>Checks that the route names the same job as the live execution in the request headers.</summary>
+    internal static async ValueTask<string?> AuthorizeRouteJobAsync(
+        Guid routeJobId,
+        HttpContext context,
+        IWorkerDispatchStore dispatch)
+    {
+        var execution = context.Request.Headers[ExecutionHeaderName].ToString();
+        if (!Guid.TryParse(
+                context.Request.Headers[JobHeaderName].ToString(),
+                out var headerJobId)
+            || routeJobId != headerJobId
+            || string.IsNullOrWhiteSpace(execution)
+            || execution.Length > 128)
+        {
+            return null;
+        }
+        return await dispatch.AuthorizeExecutionAsync(routeJobId, execution, context.RequestAborted)
+            .ConfigureAwait(false) is null
+                ? null
+                : execution;
+    }
+
     /// <summary>Whether the worker execution named by the request headers still holds its job.</summary>
     internal static async Task<bool> ExecutionStillLive(HttpContext context, IWorkerDispatchStore dispatch)
     {
