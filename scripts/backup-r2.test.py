@@ -33,6 +33,27 @@ class BackupTests(unittest.TestCase):
                     self.assertFalse(any(call.args[1][0] == 'forget' for call in restic.call_args_list))
                     self.assertFalse((Path(state) / 'last-success.txt').exists())
 
+    def test_development_files_and_optional_identity_provider(self):
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as state:
+            path = Path(root)
+            identity = 'a' * 32
+            config = dict(objects_directory=root, postgres_container='pg', host='test', image='restic')
+            (path / 'provider').write_text('local')
+            (path / 'id').write_text(identity)
+            for scope in ('private', 'published'):
+                (path / scope).mkdir()
+                (path / scope / '.nix-store').write_text(f'{identity}:{scope}')
+            with patch.object(module, 'run') as command, patch.object(module, 'restic') as restic:
+                module.backup(config, Path(state))
+                self.assertEqual(sum('pg_dump' in c.args[0] for c in command.call_args_list), 1)
+                self.assertIn(f'type=bind,src={path.resolve()},dst=/objects,readonly', restic.call_args_list[0].args[2])
+                self.assertTrue((Path(state) / 'last-success.txt').exists())
+                with self.assertRaises(ValueError):
+                    module.object_mount(dict(config, objects_volume='other'))
+                (path / 'published' / '.nix-store').write_text('another-store:published')
+                with self.assertRaises(ValueError):
+                    module.object_mount(config)
+
     def test_credentials_must_be_private(self):
         with tempfile.TemporaryDirectory() as state:
             path = Path(state) / 'credentials'

@@ -352,12 +352,9 @@ describe('toolIdentity', () => {
     }
   });
 
-  it('flattens a look to an item and an optional view id carried in query', () => {
+  it('flattens a canvas look to an item', () => {
     const id = '0192f0e0-0000-7000-8000-000000000002';
     expect(flattenToolCall('nix_look', { itemId: id }).flat).toContain(`"itemId":"${id}"`);
-    expect(flattenToolCall('nix_look', { itemId: id, viewId: 'list-1' }).flat).toContain(
-      '"query":"list-1"',
-    );
   });
 
   it('flattens a canvas read and a canvas plan, and refuses a plan that is not an object', () => {

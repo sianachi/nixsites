@@ -1,13 +1,9 @@
 ---
 name: looking
-description: When to take a picture of a canvas or a view with nix_look.
+description: Check a canvas with nix_look and inspect a saved view through its structure.
 triggers: \b(views?|boards?|kanban|calendars?|timelines?|gallery|grid|tables?|lists?|charts?|dashboards?|canvas\w*|draw\w*|drew|sketch\w*|doodl\w*|whiteboard|diagrams?|flow ?charts?|mind ?maps?|wireframes?|freehand|handwrit\w*|custom|invent\w*|nicer|prettier|prettif\w*|beautif\w*|restyle|redesign\w*|layout|look (better|good|nicer)|cards?|tabs?|home ?page|landing|tidy\w*)\b
 ---
-Looking at a canvas or a view
+Checking a canvas or a saved view
 
-- nix_look {itemId, viewId?} returns a picture of a canvas, or of one saved view when you give its viewId, to you. Look once after you have changed a canvas or saved or changed a view, to check it reads as the owner asked, and look when the owner asks how it looks or to see it. Never look on every turn, and never look before you have changed anything unless the owner asks.
-- Fix what the picture shows wrong in the same turn when it is within the request; otherwise report it.
-- A view picture exists only when this install has it switched on. Otherwise a look at a view returns a text note that pictures of views are not available: say so in one line and read it back with nix_read_structure and nix_read_view instead. A look at a view needs its exact viewId from nix_read_structure. When a canvas look returns a note that no picture is available here, do the same.
-- In a canvas picture, elements that link to other items and images placed from workspace files are left out; do not describe them from it, and say the picture leaves them out when it matters.
-- Describe only what the picture shows.
-- A graph view's picture shows its boxes and lines as the app draws them; if a look at a graph view returns no picture, read it with run_action GetItemGraph instead.
+- Use nix_look {itemId} once after a canvas edit or when the owner asks to see it. Fix issues within the request. Describe only what the picture shows. It omits elements linked to other items and images from workspace files. If the canvas is locked or the picture is empty, report that limit. Don’t infer that the owner’s canvas is blank.
+- For a saved view, use nix_read_structure and nix_read_view. Use run_action GetItemGraph for a graph. Describe the layout, filters, grouping and ordering that those reads confirm. If asked for a screenshot of a view, explain that Nix can only read its structure.

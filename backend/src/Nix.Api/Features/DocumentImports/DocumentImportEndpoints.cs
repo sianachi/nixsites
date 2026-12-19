@@ -66,7 +66,7 @@ internal static class DocumentImportEndpoints
         [FromServices] IDocumentImportStore imports,
         [FromServices] IItemTree tree,
         [FromServices] IPermissionResolver permissions,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!signer.IsConfigured)
         {
@@ -198,7 +198,7 @@ internal static class DocumentImportEndpoints
         Guid importId,
         HttpContext context,
         [FromServices] IDocumentImportStore imports,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         if (!signer.IsConfigured)
         {
@@ -275,7 +275,7 @@ internal static class DocumentImportEndpoints
         [FromServices] IDocumentImportStore imports,
         [FromServices] IWorkerJobStore jobs,
         [FromServices] INixSessionContextAccessor session,
-        [FromServices] S3CapabilitySigner signer)
+        [FromServices] ObjectCapabilitySigner signer)
     {
         var operation = await imports.GetAsync(
             DocumentImportId.From(importId),

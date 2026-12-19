@@ -1,7 +1,6 @@
-# Nightly on-node backup, applied by deploy/k8s/deploy.sh. Postgres holds everything durable for
-# Nix, plus the old Zitadel database while a cluster still has one; derived data (closure,
-# snapshots, search, links, embeddings) is rebuildable by design, so logical dumps are sufficient. The object store volume is archived with its extended
-# attributes (versitygw keeps object metadata there) and its IAM file.
+# Nightly backup. Local volumes include the publication tree and keys.
+# Use backup-local.sh to quiesce the writers for an exact restore point before a migration.
+# External S3 needs a matching provider snapshot as well.
 #
 # This lands on a second volume of the same node: it covers mistakes and bad migrations, not the
 # loss of the node. For that, the offsite container pushes the verified day directory to an
@@ -57,7 +56,7 @@ spec:
               args:
                 - |
                   started="$(date -u +%FT%TZ)"
-                  day="$(date +%F)"
+                  day="$(date -u +%F-%H%M%S)"
                   out="/backup/$day"
                   # Always exit 0 so the later steps run; the outcome is left in /status/local.
                   write_status() {
@@ -69,7 +68,9 @@ spec:
                     fi > /status/local
                   }
                   trap 'write_status "$?"; exit 0' EXIT
-                  mkdir -p "$out.partial"
+                  umask 077
+                  [ ! -e "$out" ] || { echo "Backup already exists" >&2; exit 1; }
+                  mkdir "$out.partial"
                   pg_dumpall --roles-only > "$out.partial/roles.sql"
                   pg_dump -Fc -d nix > "$out.partial/nix.dump"
                   if [ "$(psql -X -tA -d postgres -c "SELECT 1 FROM pg_database WHERE datname = 'zitadel'")" = 1 ]; then
@@ -77,16 +78,28 @@ spec:
                   else
                     echo 'backup: no zitadel database, skipped'
                   fi
-                  tar --xattrs --xattrs-include='*' -C /objects -czf "$out.partial/objects.tar.gz" .
+                  printf '%s\n' '${NIX_STORAGE_PROVIDER}' > "$out.partial/provider"
+                  for data in objects publication keys companion; do
+                    if [ -d "/$data" ]; then
+                      tar --xattrs --xattrs-include='*' -C "/$data" -czf "$out.partial/$data.tar.gz" .
+                    fi
+                  done
                   (cd "$out.partial" && sha256sum ./* > SHA256SUMS)
-                  rm -rf "$out" && mv "$out.partial" "$out"
+                  mv -T "$out.partial" "$out"
                   find /backup -mindepth 1 -maxdepth 1 -type d -mtime +"$KEEP_DAYS" -exec rm -rf {} +
                   ls -l "$out"
                   printf '%s\n' "$day" > /backup/LATEST
               resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
               volumeMounts:
                 - { name: backup, mountPath: /backup }
+                - { name: keys, mountPath: /keys, readOnly: true }
+                - { name: companion, mountPath: /companion, readOnly: true }
+# if managed
                 - { name: objects, mountPath: /objects, readOnly: true }
+# end
+# if local
+                - { name: publication, mountPath: /publication, readOnly: true }
+# end
                 - { name: status, mountPath: /status }
             - name: offsite
               image: restic/restic:0.19.1@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510
@@ -197,6 +210,12 @@ spec:
               emptyDir: { sizeLimit: 512Mi }
             - name: backup
               persistentVolumeClaim: { claimName: nix-backup }
-            # The versitygw StatefulSet's volume (objects/ and iam/); same node, so RWO allows it.
-            - name: objects
-              persistentVolumeClaim: { claimName: data-nix-versitygw-0, readOnly: true }
+            - { name: keys, persistentVolumeClaim: { claimName: nix-api-data-protection, readOnly: true } }
+            - { name: companion, persistentVolumeClaim: { claimName: nix-companion-data, readOnly: true } }
+# if local
+            - { name: objects, persistentVolumeClaim: { claimName: nix-storage, readOnly: true } }
+            - { name: publication, persistentVolumeClaim: { claimName: nix-publication, readOnly: true } }
+# end
+# if versity
+            - { name: objects, persistentVolumeClaim: { claimName: data-nix-versitygw-0, readOnly: true } }
+# end

@@ -35,7 +35,7 @@ public sealed class S3CapabilitySignerTests
     {
         var options = Options();
         options.Endpoint = new Uri("https://objects.test/storage/team%20one");
-        var signer = new S3CapabilitySigner(options, new FixedTimeProvider(Instant));
+        var signer = new ObjectCapabilitySigner(options, new FixedTimeProvider(Instant));
 
         var capability = signer.Get("files/object").Url;
 
@@ -50,7 +50,7 @@ public sealed class S3CapabilitySignerTests
         var options = Options();
         options.Endpoint = new Uri("https://objects.internal.test/storage/team%20one");
         options.PublicOrigin = new Uri("https://objects.example.test:9443");
-        var signer = new S3CapabilitySigner(options, new FixedTimeProvider(Instant));
+        var signer = new ObjectCapabilitySigner(options, new FixedTimeProvider(Instant));
 
         var capability = signer.Get("files/object").Url;
 
@@ -60,7 +60,7 @@ public sealed class S3CapabilitySignerTests
         Assert.Equal("/storage/team%20one/nix-objects/files/object", capability.AbsolutePath);
 
         options.PublicOrigin = new Uri("https://objects-alternate.example.test:9443");
-        var alternate = new S3CapabilitySigner(options, new FixedTimeProvider(Instant))
+        var alternate = new ObjectCapabilitySigner(options, new FixedTimeProvider(Instant))
             .Get("files/object")
             .Url;
         Assert.NotEqual(capability.Query, alternate.Query);
@@ -72,7 +72,7 @@ public sealed class S3CapabilitySignerTests
         var options = Options();
         options.PublicOrigin = new Uri("http://127.0.0.1:7070");
 
-        var capability = new S3CapabilitySigner(options, new FixedTimeProvider(Instant))
+        var capability = new ObjectCapabilitySigner(options, new FixedTimeProvider(Instant))
             .Put("files/object");
 
         Assert.Equal("http://127.0.0.1:7070", capability.Url.GetLeftPart(UriPartial.Authority));
@@ -97,7 +97,7 @@ public sealed class S3CapabilitySignerTests
         options.PublicOrigin = publicOrigin;
 
         Assert.Throws<InvalidOperationException>(() =>
-            new S3CapabilitySigner(options, new FixedTimeProvider(Instant)));
+            new ObjectCapabilitySigner(options, new FixedTimeProvider(Instant)));
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public sealed class S3CapabilitySignerTests
         };
 
         Assert.Throws<InvalidOperationException>(() =>
-            new S3CapabilitySigner(options, new FixedTimeProvider(Instant)));
+            new ObjectCapabilitySigner(options, new FixedTimeProvider(Instant)));
     }
 
     [Fact]
@@ -168,19 +168,19 @@ public sealed class S3CapabilitySignerTests
         options.Endpoint = new Uri("http://objects.internal:9000");
 
         Assert.Throws<InvalidOperationException>(() =>
-            new S3CapabilitySigner(options, new FixedTimeProvider(Instant)));
+            new ObjectCapabilitySigner(options, new FixedTimeProvider(Instant)));
     }
 
     [Fact]
     public void A_completely_absent_configuration_is_disabled_without_breaking_the_host()
     {
-        var signer = new S3CapabilitySigner(new ObjectStorageOptions(), new FixedTimeProvider(Instant));
+        var signer = new ObjectCapabilitySigner(new ObjectStorageOptions(), new FixedTimeProvider(Instant));
 
         Assert.False(signer.IsConfigured);
         Assert.Throws<InvalidOperationException>(() => signer.Get("files/object"));
     }
 
-    private static S3CapabilitySigner Signer() =>
+    private static ObjectCapabilitySigner Signer() =>
         new(Options(), new FixedTimeProvider(Instant));
 
     private static ObjectStorageOptions Options() => new()

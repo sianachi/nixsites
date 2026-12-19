@@ -2,8 +2,8 @@ import { createContext, use } from 'react';
 import { z } from 'zod';
 
 /**
- * Per-install switches for the public front door, served by the web container's Caddy as
- * `/web-config.json` (deploy/k8s/Caddyfile). Both are off unless the install turns them on.
+ * Per-install switches for the public front door, served by the API's public listener as
+ * `/web-config.json`. Both are off unless the install turns them on.
  */
 export interface WebConfig {
   /** Anonymous visitors to `/` see the landing page instead of the sign-in card. */

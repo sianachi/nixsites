@@ -95,49 +95,12 @@ export function tokenUsable(token: string, now = Date.now(), runMs = SERVER_READ
   }
 }
 
-/** The flat arguments of a `look` call: an item and optionally a view of it (carried in `query`). */
-function lookArgs(args: string): { itemId: string; viewId: string } | undefined {
+function lookArgs(args: string): string | undefined {
   try {
     const parsed: unknown = JSON.parse(args);
     if (typeof parsed !== 'object' || parsed === null) return undefined;
-    const { operation, itemId, query } = parsed as Record<string, unknown>;
-    return operation === 'look' && typeof itemId === 'string'
-      ? { itemId, viewId: typeof query === 'string' ? query : '' }
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Asks Core for a PNG of one view with the pet's turn token. Core decides whether this install shows pictures at all,
- * checks the pet may read the item, and draws the view with its own short-lived token; any refusal reads as "no picture".
- */
-export async function fetchViewPicture(
-  apiUrl: string,
-  token: string,
-  itemId: string,
-  viewId: string,
-  signal: AbortSignal,
-  fetchImpl: typeof fetch = fetch,
-): Promise<Uint8Array | undefined> {
-  const url = new URL(
-    `api/v1/items/${encodeURIComponent(itemId)}/look`,
-    apiUrl.replace(/\/?$/u, '/'),
-  );
-  url.searchParams.set('viewId', viewId);
-  try {
-    const response = await fetchImpl(url, {
-      headers: { authorization: `Bearer ${token}` },
-      redirect: 'error',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
-    });
-    if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png') {
-      await response.body?.cancel();
-      return undefined;
-    }
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    return bytes.byteLength > 2 * 1024 * 1024 ? undefined : bytes;
+    const { operation, itemId } = parsed as Record<string, unknown>;
+    return operation === 'look' && typeof itemId === 'string' ? itemId : undefined;
   } catch {
     return undefined;
   }
@@ -184,14 +147,11 @@ export function createServerTools(config: CompanionConfig): ServerTools | undefi
             collabUrl: config.collabUrl,
             token: input.token,
             workspaceId: input.workspaceId,
-            itemId: look.itemId,
-            ...(look.viewId === '' ? {} : { viewId: look.viewId }),
+            itemId: look,
             signal,
             render: (elements) => renderCanvasPng(elements),
-            viewPicture: (itemId, viewId, stop) =>
-              fetchViewPicture(config.apiUrl, input.token, itemId, viewId, stop),
           });
-          return { kind: 'result', ...seen, unbounded: seen.unbounded === true };
+          return { kind: 'result', ...seen, unbounded: false };
         }
         const out = await runWorkspaceTool(ports, input.workspaceId, input.args, signal, {
           toolId: input.toolId,

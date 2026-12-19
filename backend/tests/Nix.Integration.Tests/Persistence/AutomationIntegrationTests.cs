@@ -1698,9 +1698,11 @@ public sealed class AutomationIntegrationTests(NixPostgresFixture fixture) : IAs
         var connection = await fixture.OpenMigratorConnectionAsync();
         await using (connection.ConfigureAwait(false))
         {
+            // Core timestamps executed runs and PostgreSQL timestamps suppressed ones.
+            // Chain depth preserves the causal order even when those clocks differ.
             return await RawSql.TextListAsync(connection, $"""
                 SELECT status || '|' || origin || '|' || depth FROM automation_run
-                 WHERE rule_id = '{ruleId}' ORDER BY created_at, depth
+                 WHERE rule_id = '{ruleId}' ORDER BY depth, created_at, id
                 """);
         }
     }

@@ -31,11 +31,18 @@ spec:
         nix.io/object-store-secret-version: "${OBJECT_STORE_SECRET_VERSION}"
     spec:
       automountServiceAccountToken: false
+      # The backup Job mounts the Companion and API volumes together on this node.
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector: { matchLabels: { app: nix-api } }
+              topologyKey: kubernetes.io/hostname
       securityContext:
         runAsNonRoot: true
         # The node image names its user (node, uid 1000); the kubelet only accepts a numeric id.
         runAsUser: 1000
         runAsGroup: 1000
+        fsGroup: 1000
         seccompProfile: { type: RuntimeDefault }
       # Service links would set NIX_COLLAB_PORT=tcp://... from a Service, which collab
       # reads as its listen port (NaN) and exits.
@@ -51,6 +58,8 @@ spec:
               value: "${NIX_RELEASE_VERSION}"
             - name: NIX_RELEASE_COMMIT
               value: "${TAG}"
+            - { name: NIX_NODE_ROLES, value: "${NODE_ROLES}" }
+            - { name: NIX_STORAGE_PROVIDER, value: "${NIX_STORAGE_PROVIDER}" }
             - name: NIX_COLLAB_DATABASE_URL
               valueFrom: { secretKeyRef: { name: nix-connections, key: collab } }
             - name: NIX_COLLAB_CORE_BASE_URL
@@ -80,24 +89,33 @@ spec:
               value: "off"
             - name: NIX_COMPANION_COLLAB_URL
               value: http://nix-node:8100
+# if sites
             - name: NIX_SITES_API_URL
               value: http://nix-api:8080
             - name: NIX_SITES_COLLAB_URL
               value: http://nix-node:8100
             - name: NIX_SITES_INTERNAL_SECRET
               valueFrom: { secretKeyRef: { name: nix-internal, key: secret } }
+# end
+# if local
+            - { name: NIX_SITES_OBJECT_ORIGINS, value: "${PUBLIC_ORIGIN}" }
+# end
+# if s3
             - name: NIX_OBJECT_STORE_ENDPOINT
               valueFrom: { secretKeyRef: { name: nix-object-store, key: endpoint } }
             - name: NIX_OBJECT_STORE_PUBLIC_ORIGIN
               valueFrom: { secretKeyRef: { name: nix-object-store, key: public-origin } }
             - name: NIX_SITES_OBJECT_ORIGINS
               value: $(NIX_OBJECT_STORE_ENDPOINT),$(NIX_OBJECT_STORE_PUBLIC_ORIGIN)
+# end
+# if sites
             - name: NIX_SITES_WORKER_ADDRESS
               value: ":8301"
             - name: NIX_SITES_WORKER_ID
               valueFrom: { fieldRef: { fieldPath: metadata.name } }
             - name: NIX_SITES_CONCURRENCY
               value: "1"
+# end
           livenessProbe:
             httpGet: { path: /healthz, port: 8100 }
             periodSeconds: 10
@@ -118,7 +136,7 @@ spec:
             capabilities: { drop: ["ALL"] }
       volumes:
         - { name: tmp, emptyDir: { sizeLimit: 64Mi } }
-        - { name: companion, emptyDir: { sizeLimit: 256Mi } }
+        - { name: companion, persistentVolumeClaim: { claimName: nix-companion-data } }
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -131,7 +149,9 @@ spec:
       ports: [{ protocol: TCP, port: 8080 }]
     - to: [{ podSelector: { matchLabels: { app: postgres } } }]
       ports: [{ protocol: TCP, port: 5432 }]
+# if versity
     - to: [{ podSelector: { matchLabels: { app: nix-versitygw } } }]
       ports: [{ protocol: TCP, port: 7070 }]
+# end
     - ports: [{ protocol: TCP, port: 443 }, { protocol: TCP, port: 80 }]
     - ports: [{ protocol: UDP, port: 53 }]

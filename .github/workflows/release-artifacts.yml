@@ -1,7 +1,7 @@
 # Release artifacts: the same build as the images, as plain files on the GitHub release, for
 # projects that run Nix without containers (a packaged install).
 #
-#   nix-web-<tag>.tar.gz          the built web app (static files; serve with an SPA fallback)
+#   nix-web-<tag>.tar.gz          static bundle mounted as the .NET public listener’s web root
 #   nix-core-<tag>-<rid>.tar.gz   Core (Nix.Api) and the migrator (Nix.Migrator), self-contained: no .NET install
 #   nix-node-<tag>.tar.gz         collaboration, companion and sites worker with production dependencies
 #   nix-api-client-<version>.tgz  npm tarball, installable by URL
@@ -51,6 +51,13 @@ jobs:
       - name: Build
         run: scripts/release-artifacts.sh node "$TAG" "$RUNNER_TEMP/artifacts"
 
+      - name: Verify the public web bundle and Node entry points
+        run: |
+          tar -tzf "$RUNNER_TEMP/artifacts/nix-web-$TAG.tar.gz" \
+            ./index.html ./service-worker.js ./THIRD-PARTY-NOTICES.txt
+          tar -tzf "$RUNNER_TEMP/artifacts/nix-node-$TAG.tar.gz" \
+            apps/node-host/src/index.ts apps/sites/src/serve/index.ts
+
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,6 +84,12 @@ jobs:
 
       - name: Build
         run: scripts/release-artifacts.sh core "$TAG" "$RUNNER_TEMP/artifacts" "${{ matrix.rid }}"
+
+      - name: Verify separate API and migration commands
+        run: |
+          tar -tzf "$RUNNER_TEMP/artifacts/nix-core-$TAG-${{ matrix.rid }}.tar.gz" \
+            ./Nix.Api.dll ./Nix.Api.runtimeconfig.json \
+            ./Nix.Migrator.dll ./Nix.Migrator.runtimeconfig.json
 
       - name: Attach to the release
         env:

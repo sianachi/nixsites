@@ -245,7 +245,6 @@ jobs:
         run: |
           node scripts/ci/package-shard.mjs --check 7
           node scripts/ci/package-shard.mjs ${{ matrix.shard }} 7 | tee "$RUNNER_TEMP/filters"
-          echo "browser_worker=$(grep -c browser-worker "$RUNNER_TEMP/filters" || true)" >> "$GITHUB_OUTPUT"
 
       - name: Lint (ESLint)
         run: |
@@ -256,22 +255,6 @@ jobs:
         run: |
           mapfile -t filters < "$RUNNER_TEMP/filters"
           pnpm -r --if-present "${filters[@]}" typecheck
-
-      - name: Install sandboxed Chromium for browser-worker tests
-        if: steps.shard.outputs.browser_worker != '0'
-        run: |
-          pnpm --filter @nix/browser-worker exec playwright install --with-deps --no-shell chromium
-          if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || true)" = 1 ]; then
-            chromium=$(pnpm --filter @nix/browser-worker exec node --input-type=module -e 'import { chromium } from "playwright"; process.stdout.write(chromium.executablePath())')
-            test -x "$chromium"
-            sudo apparmor_parser -r <<EOF
-          abi <abi/4.0>,
-          include <tunables/global>
-          profile nix-ci-chromium "$chromium" flags=(unconfined) {
-            userns,
-          }
-          EOF
-          fi
 
       - name: Unit tests
         # The collaboration service's database suite needs a real Postgres with the

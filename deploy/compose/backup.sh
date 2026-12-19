@@ -6,7 +6,8 @@
 #   backup.sh --check <dir>  exit 0 only for a complete backup whose restore verification passed
 #
 # Creation needs NIX_DEPLOY_ENV (absolute path to the private env file). Optional overrides:
-# NIX_CORE_ACCESS_TOKEN_PEM, NIX_BACKUP_COMPOSE_FILE, NIX_BACKUP_CADDYFILE. Never deletes anything
+# NIX_CORE_ACCESS_TOKEN_PEM, NIX_BACKUP_COMPOSE_FILE. External S3 requires a matching snapshot
+# reference in NIX_S3_BACKUP_REFERENCE. Local backups briefly stop the writers. Never deletes data
 # and never prints secrets: dumps, env and key copies go only to mode-600 files in a mode-700 dir.
 #
 # The Zitadel identity database (Compose project `zitadel`) is dumped too when its Postgres
@@ -17,11 +18,9 @@
 # accepts them (and notes it) unless NIX_REQUIRE_ZITADEL=1.
 set -euo pipefail
 
-project=nix
-pg_image=pgvector/pgvector:pg16
-volumes=(nix-versity-data nix-api-data-protection nix-companion-data)
-data_files=(nix.dump roles.sql nix-versity-data.tar nix-api-data-protection.tar nix-companion-data.tar
-  env.private core-access-token.pem compose.prod.yml Caddyfile.prod containers.private.json)
+volumes=(nix-api-data-protection nix-companion-data)
+data_files=(nix.dump roles.sql nix-api-data-protection.tar nix-companion-data.tar
+  env.private core-access-token.pem compose.prod.yml containers.private.json)
 zitadel_files=(zitadel.dump zitadel-roles.sql)
 row_count_tables=10
 
@@ -33,6 +32,18 @@ check_backup() {
   [[ $dir == /* ]] || die "backup directory must be an absolute path: $dir"
   [[ -d $dir ]] || die "backup directory does not exist: $dir"
   covered=("${data_files[@]}")
+  if [[ -f $dir/storage.kind ]]; then
+    covered+=(storage.kind deployment.tar nix-tls.tar)
+    case "$(cat "$dir/storage.kind")" in
+      local) covered+=(nix-storage.tar nix-publication.tar) ;;
+      versity) covered+=(nix-versity-data.tar) ;;
+      external) covered+=(s3-snapshot.private) ;;
+      *) die "unrecognized backup storage in $dir" ;;
+    esac
+  else
+    # Validate the original seven-image backup format for upgrades and rollback.
+    covered+=(nix-versity-data.tar Caddyfile.prod)
+  fi
   for name in "${zitadel_files[@]}"; do
     if [[ -e $dir/$name ]]; then present=$((present + 1)); fi
   done
@@ -97,7 +108,12 @@ command -v docker >/dev/null || die 'docker is required'
 command -v sha256sum >/dev/null || die 'sha256sum is required'
 command -v python3 >/dev/null || die 'python3 is required'
 
-root=$(cd "$(dirname "$0")/../.." && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+# shellcheck source=deploy/compose/state.sh
+source "$here/state.sh"
+nix_select_project "$NIX_DEPLOY_ENV"
+project=$NIX_COMPOSE_PROJECT
 backup_root=${NIX_BACKUP_ROOT:-$HOME/nix-backups}
 [[ $backup_root == /* ]] || die 'NIX_BACKUP_ROOT must be absolute'
 dir=$backup_root/$name
@@ -116,24 +132,51 @@ mount_source() {
 
 postgres=$(service_container postgres)
 api=$(service_container nix-api)
-versity=$(service_container nix-versitygw)
+pg_image=$(docker inspect --format '{{.Config.Image}}' "$postgres")
+[[ -n $pg_image ]] || die 'cannot identify the Postgres image'
+# Inspect the running service. During a release the checkout may already describe its successor.
+storage=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$api" | sed -n 's/^NIX_STORAGE_PROVIDER=//p')
+versity='' writers=()
+case "$storage" in
+  local)
+    writers=("$(service_container nix-node)" "$api")
+    volumes+=(nix-storage nix-publication)
+    data_files+=(nix-storage.tar nix-publication.tar) ;;
+  s3|'')
+    if [[ -z $storage || $(nix_read_setting "$NIX_DEPLOY_ENV" NIX_BUNDLED_VERSITY) = true ||
+          $(nix_read_setting "$NIX_DEPLOY_ENV" NIX_OBJECT_STORE_PUBLIC_ORIGIN) = "$(nix_read_setting "$NIX_DEPLOY_ENV" NIX_PUBLIC_ORIGIN)" ]]; then
+      versity=$(service_container nix-versitygw)
+      volumes+=(nix-versity-data)
+      data_files+=(nix-versity-data.tar)
+      [[ -z $storage ]] || storage=versity
+    else
+      [[ -n ${NIX_S3_BACKUP_REFERENCE:-} ]] || die 'provide NIX_S3_BACKUP_REFERENCE for the matched external bucket snapshot'
+      storage=external
+      data_files+=(s3-snapshot.private)
+    fi ;;
+  *) die 'unknown storage provider in running application' ;;
+esac
+if [[ -n $storage ]]; then
+  volumes+=(nix-tls)
+  data_files+=(storage.kind deployment.tar nix-tls.tar)
+fi
+volume_name() { printf '%s-%s\n' "$project" "${1#nix-}"; }
 for vol in "${volumes[@]}"; do
-  docker volume inspect "$vol" >/dev/null 2>&1 || die "volume $vol does not exist"
+  docker volume inspect "$(volume_name "$vol")" >/dev/null 2>&1 || die "volume $vol does not exist"
 done
-pem=${NIX_CORE_ACCESS_TOKEN_PEM:-$(mount_source "$api" /run/secrets/core-access-token.pem)}
+pem=${NIX_CORE_ACCESS_TOKEN_PEM:-$(nix_read_setting "$NIX_DEPLOY_ENV" NIX_CORE_TOKEN_SIGNING_KEY_FILE)}
+[[ -n $pem ]] || pem=$(mount_source "$api" /run/secrets/core-access-token.pem)
 [[ -n $pem && -f $pem ]] || die 'core access token pem not found; set NIX_CORE_ACCESS_TOKEN_PEM'
 # Prefer the files the running stack was started from over this checkout's copies.
 compose_file=${NIX_BACKUP_COMPOSE_FILE:-$(docker inspect --format \
   '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$api" | cut -d, -f1)}
 [[ -f $compose_file ]] || compose_file=$root/deploy/compose.prod.yml
-caddyfile=${NIX_BACKUP_CADDYFILE:-}
-if [[ -z $caddyfile ]]; then
-  caddy=$(docker ps -q --filter "label=com.docker.compose.project=$project" \
-    --filter "label=com.docker.compose.service=caddy" | head -n1)
-  [[ -n $caddy ]] && caddyfile=$(mount_source "$caddy" /etc/caddy/Caddyfile)
-  [[ -f $caddyfile ]] || caddyfile=$(dirname "$compose_file")/Caddyfile.prod
+[[ -f $compose_file ]] || die 'compose file not found; set NIX_BACKUP_COMPOSE_FILE'
+if [[ -z $storage ]]; then
+  caddyfile=${NIX_BACKUP_CADDYFILE:-$(dirname "$compose_file")/Caddyfile.prod}
+  [[ -f $caddyfile ]] || die 'set NIX_BACKUP_CADDYFILE to the previous release file for this legacy backup'
+  data_files+=(Caddyfile.prod)
 fi
-[[ -f $compose_file && -f $caddyfile ]] || die 'compose or Caddy file not found; set NIX_BACKUP_COMPOSE_FILE/NIX_BACKUP_CADDYFILE'
 
 # Zitadel runs as its own Compose project; its Postgres service is found by service name.
 zitadel_db=${NIX_ZITADEL_DB_NAME:-zitadel}
@@ -141,8 +184,9 @@ zitadel_user=${NIX_ZITADEL_DB_USER:-postgres}
 [[ $zitadel_db =~ ^[a-z_][a-z0-9_]*$ && $zitadel_user =~ ^[a-z_][a-z0-9_]*$ ]] \
   || die 'NIX_ZITADEL_DB_NAME and NIX_ZITADEL_DB_USER must be plain lowercase identifiers'
 # shellcheck source=deploy/compose/zitadel-db.sh
-source "$root/deploy/compose/zitadel-db.sh"
-zitadel=$(find_zitadel_db)
+source "$here/zitadel-db.sh"
+zitadel=''
+if [[ $project = nix || -n ${NIX_ZITADEL_DB_CONTAINER:-} ]]; then zitadel=$(find_zitadel_db); fi
 if [[ -n $zitadel ]]; then
   zitadel_image=${NIX_ZITADEL_VERIFY_IMAGE:-$(docker inspect --format '{{.Config.Image}}' "$zitadel")}
   [[ -n $zitadel_image ]] || die "could not read the image of zitadel database container $zitadel"
@@ -156,7 +200,7 @@ fi
 mkdir -p "$backup_root"
 mkdir -m 700 "$dir"
 
-paused='' verify_containers=() snapshot_pid='' snapshot_open='' snapshot_reply=''
+paused='' stopped=() live_counts=() verify_containers=() snapshot_pid='' snapshot_open='' snapshot_reply=''
 # One psql session holds a REPEATABLE READ transaction whose exported snapshot pg_dump shares, so
 # the row counts recorded in it describe exactly the dumped data even while writers stay live.
 # The session is a background psql fed through FIFOs: fd 7 writes SQL, fd 8 reads results.
@@ -189,9 +233,16 @@ snapshot_stop() {
   if [[ -n $snapshot_open ]]; then exec 8<&-; snapshot_open=''; fi
   return "$status"
 }
+resume_writers() {
+  if (( ${#stopped[@]} )); then
+    docker start "${stopped[@]}" >/dev/null || return 1
+    stopped=()
+  fi
+}
 cleanup() {
   snapshot_stop || true
   if [[ -n $paused ]]; then docker unpause "$paused" >/dev/null || echo "backup: UNPAUSE $paused MANUALLY" >&2; fi
+  resume_writers || echo "backup: RESTART ${stopped[*]} MANUALLY" >&2
   for container in ${verify_containers[@]+"${verify_containers[@]}"}; do
     docker rm -f "$container" >/dev/null 2>&1 || true
   done
@@ -202,6 +253,10 @@ trap 'exit 130' INT TERM
 trap 'exit 141' PIPE
 
 echo "backup: writing $dir"
+for writer in ${writers[@]+"${writers[@]}"}; do
+  stopped=("$writer" ${stopped[@]+"${stopped[@]}"})
+  docker stop --time 60 "$writer" >/dev/null
+done
 snapshot_start
 snapshot_send 'BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;'
 snapshot_query 'SELECT pg_export_snapshot();'
@@ -231,21 +286,33 @@ if [[ -n $zitadel ]]; then
   docker exec "$zitadel" pg_dumpall -U "$zitadel_user" --roles-only > "$dir/zitadel-roles.sql"
   files+=("${zitadel_files[@]}")
 fi
-archive_volume() {
-  docker run --rm --network none -v "$1:/data:ro" "$pg_image" tar -C /data -cf - . > "$dir/$1.tar"
-}
-archive_volume nix-api-data-protection
-archive_volume nix-companion-data
-# Versity must not change while archived; the EXIT trap unpauses it on any failure.
-docker pause "$versity" >/dev/null
-paused=$versity
-archive_volume nix-versity-data
-docker unpause "$versity" >/dev/null
-paused=''
+if [[ -n $versity ]]; then
+  paused=$versity
+  docker pause "$versity" >/dev/null
+fi
+for vol in "${volumes[@]}"; do
+  mount="$(volume_name "$vol"):/data:ro"
+  # Versity stores object metadata and bucket policies in extended attributes.
+  archive_options=()
+  if [[ $vol = nix-versity-data ]]; then archive_options=(--xattrs '--xattrs-include=*'); fi
+  docker run --rm --network none -v "$mount" "$pg_image" tar ${archive_options[@]+"${archive_options[@]}"} -C /data -cf - . > "$dir/$vol.tar"
+  live_counts+=("$(docker run --rm --network none -v "$mount" "$pg_image" sh -c 'find /data -mindepth 1 | wc -l' | tr -d ' ')")
+done
+if [[ -n $paused ]]; then docker unpause "$paused" >/dev/null; paused=''; fi
+resume_writers || die 'could not restart writers'
+if [[ -n $storage ]]; then
+  printf '%s\n' "$storage" > "$dir/storage.kind"
+  if [[ $storage = external ]]; then printf '%s\n' "$NIX_S3_BACKUP_REFERENCE" > "$dir/s3-snapshot.private"; fi
+  # Keep the actual definitions and scripts, never host state or unrelated files in the checkout.
+  COPYFILE_DISABLE=1 tar -C "$(dirname "$compose_file")" -cf "$dir/deployment.tar" \
+    compose.prod.yml compose.quickstart.yml compose.https.yml \
+    compose/init.sh compose/state.sh compose/certificate.sh install.sh seed
+else
+  cp "$caddyfile" "$dir/Caddyfile.prod"
+fi
 cp "$NIX_DEPLOY_ENV" "$dir/env.private"
 cp "$pem" "$dir/core-access-token.pem"
 cp "$compose_file" "$dir/compose.prod.yml"
-cp "$caddyfile" "$dir/Caddyfile.prod"
 # shellcheck disable=SC2046 # one argument per container id
 docker inspect $(docker ps -aq --filter "label=com.docker.compose.project=$project") > "$dir/containers.private.json"
 chmod 600 "$dir"/*
@@ -292,14 +359,14 @@ with tarfile.open(sys.argv[1]) as t:
     print(sum(1 for m in t if m.name.rstrip('/') not in ('', '.')))
 PY
 }
-for vol in "${volumes[@]}"; do
-  live=$(docker run --rm --network none -v "$vol:/data:ro" "$pg_image" sh -c 'find /data -mindepth 1 | wc -l' | tr -d ' ')
+for i in "${!volumes[@]}"; do
+  vol=${volumes[$i]} live=${live_counts[$i]}
   archived=$(archive_entries "$dir/$vol.tar")
   report+=("files $vol live=$live archived=$archived")
   [[ $live == "$archived" ]] && continue
   diff=$(( live > archived ? live - archived : archived - live ))
   # Companion data changes constantly; tolerate small drift there only.
-  if [[ $vol == nix-companion-data ]] && (( diff <= 10 || diff * 20 <= live )); then
+  if [[ $storage != local && $vol == nix-companion-data ]] && (( diff <= 10 || diff * 20 <= live )); then
     warnings+=("files $vol live=$live archived=$archived")
   else
     failures+=("files $vol live=$live archived=$archived")

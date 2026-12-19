@@ -288,7 +288,11 @@ async function putCapability(address, bytes) {
   if (url.username !== '' || url.password !== '' || !['http:', 'https:'].includes(url.protocol)) {
     throw new Error('Core returned an invalid object upload capability.');
   }
-  const response = await fetch(url, {
+  const local = process.env.NIX_STORAGE_PROVIDER === 'local';
+  if (local && (url.pathname !== '/storage/transfer' || url.hash || !url.searchParams.has('cap'))) {
+    throw new Error('Core returned an invalid local upload capability.');
+  }
+  const response = await fetch(local ? new URL(url.pathname + url.search, coreBaseUrl) : url, {
     method: 'PUT',
     headers: { 'content-type': 'application/octet-stream' },
     body: bytes,

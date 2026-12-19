@@ -14,7 +14,6 @@ import {
   PawPrint,
   PenLine,
   Plug,
-  PlugZap,
   ShieldCheck,
   SlidersHorizontal,
   Users,
@@ -54,7 +53,6 @@ import {
   useSettingsTab,
   type SettingsTab,
 } from './settings-tab';
-import { ConnectionsSection } from './pet-connections-section';
 import { useInRouteDialog } from '@nix/web-foundation/layout/route-dialog-context';
 import { EmptyPanel } from '@nix/web-foundation/components/states/status-panels';
 import { SettingsNavigationContext } from './settings-navigation-context';
@@ -103,12 +101,6 @@ const settingsSections: readonly {
   },
   { id: 'about', label: 'About', group: 'You' },
   { id: 'workspace', label: 'Workspace', group: 'Workspace' },
-  {
-    id: 'connections',
-    label: 'Connections',
-    group: 'Workspace',
-    keywords: 'integrations mcp tools websites',
-  },
   { id: 'access-tokens', label: 'Access tokens', group: 'Workspace' },
   { id: 'mcp', label: 'MCP', group: 'Workspace' },
   { id: 'api', label: 'API', group: 'Workspace' },
@@ -145,7 +137,6 @@ const sectionIcons: Record<SettingsTab, LucideIcon> = {
   pets: PawPrint,
   about: Info,
   workspace: Building2,
-  connections: PlugZap,
   'access-tokens': KeyRound,
   mcp: Plug,
   api: Code,
@@ -183,8 +174,6 @@ function SectionBody(props: { readonly id: SettingsTab }): ReactElement | null {
       );
     case 'integrations':
       return <CalendarsSection />;
-    case 'connections':
-      return <ConnectionsSection />;
     case 'access-tokens':
       return <AccessTokensSection />;
     case 'mcp':

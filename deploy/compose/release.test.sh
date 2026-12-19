@@ -12,6 +12,7 @@ other=fedcba9876543210fedcba9876543210fedcba98
 # A throwaway release tree: the real release.sh beside stub backup.sh, offsite.sh and deploy.sh.
 tree="$fixture/tree"
 mkdir -p "$tree/deploy/compose" "$fixture/bin" "$fixture/home/nix-production"
+cp "$here/state.sh" "$here/zitadel-db.sh" "$tree/deploy/compose/"
 cp "$here/release.sh" "$tree/deploy/compose/release.sh"
 : > "$tree/deploy/compose.prod.yml"
 cat > "$tree/deploy/compose/backup.sh" <<'SH'
@@ -27,7 +28,7 @@ SH
 printf '#!/usr/bin/env bash\n# stub nightly\n' > "$tree/deploy/compose/nightly.sh"
 cat > "$tree/deploy/compose/deploy.sh" <<'SH'
 #!/usr/bin/env bash
-echo "deploy tag=$NIX_IMAGE_TAG web=$NIX_WEB_IMAGE_TAG backup=$NIX_BACKUP_REFERENCE" >> "$TEST_LOG"
+echo "deploy tag=$NIX_IMAGE_TAG backup=$NIX_BACKUP_REFERENCE" >> "$TEST_LOG"
 [[ -z "${FAIL_DEPLOY:-}" ]]
 SH
 cat > "$fixture/bin/git" <<'SH'
@@ -43,9 +44,7 @@ cat > "$fixture/bin/docker" <<'SH'
 #!/usr/bin/env bash
 echo "docker $*" >> "$TEST_LOG"
 case "$*" in
-  *'config --images')
-    for name in api migrator collab; do echo "$NIX_IMAGE_REGISTRY/$name:$NIX_IMAGE_TAG"; done
-    echo "$NIX_IMAGE_REGISTRY/web:$NIX_WEB_IMAGE_TAG" ;;
+  *'config --quiet') : ;;
   'manifest inspect '*) [[ "$3" != "${MISSING_IMAGE:-none}" ]] ;;
   *) exit 1 ;;
 esac
@@ -57,7 +56,7 @@ chmod +x "$fixture/bin/"* "$tree/deploy/compose/"*.sh
 
 conf="$fixture/home/nix-production/release.conf"
 ledger="$fixture/home/nix-production/releases.tsv"
-: > "$fixture/production.env"
+printf '%s\n' NIX_PUBLIC_ORIGIN=https://nix.test NIX_STORAGE_PROVIDER=local NIX_STORAGE_ID=0123456789abcdef0123456789abcdef > "$fixture/production.env"
 cat > "$conf" <<CONF
 NIX_DEPLOY_ENV=$fixture/production.env
 NIXCTL_PROFILE=production
@@ -69,7 +68,7 @@ NIX_IMAGE_REGISTRY=ghcr.io/sianachi/nix
 CONF
 
 export PATH="$fixture/bin:$PATH" HOME="$fixture/home" TEST_LOG="$fixture/calls" TEST_HEAD="$sha" USER=tester
-unset NIX_RELEASE_CONF NIX_BACKUP_REFERENCE NIX_IMAGE_TAG NIX_WEB_IMAGE_TAG MISSING_IMAGE FAIL_DEPLOY \
+unset NIX_RELEASE_CONF NIX_BACKUP_REFERENCE NIX_IMAGE_TAG MISSING_IMAGE FAIL_DEPLOY \
   FAIL_OFFSITE NIX_OFFSITE_REQUIRED
 release() { bash "$tree/deploy/compose/release.sh" "$@" > "$fixture/out" 2>&1 < /dev/null; }
 refuses() { # expected-message args...
@@ -98,10 +97,10 @@ release --yes "$sha" || { cat "$fixture/out" >&2; exit 1; }
 grep -qx "backup $sha" "$TEST_LOG"
 grep -qx "backup --check $fixture/backups/pre-$sha" "$TEST_LOG"
 grep -qx "offsite push $fixture/backups/pre-$sha --tag kind=release --tag sha=$sha" "$TEST_LOG"
-grep -qx "deploy tag=$sha web=$sha backup=$fixture/backups/pre-$sha" "$TEST_LOG"
+grep -qx "deploy tag=$sha backup=$fixture/backups/pre-$sha" "$TEST_LOG"
 # The off-host push follows the local check and precedes deploy.sh; the plan shows it.
 grep -E '^(backup --check|offsite|deploy)' "$TEST_LOG" | cut -d' ' -f1 | tr '\n' ' ' | grep -qx 'backup offsite deploy '
-grep -q '^  offsite       offsite.sh push (kind=release, sha); a failure aborts before writers stop' "$fixture/out"
+grep -q '^  offsite       offsite.sh push (kind=release, sha); a failure aborts before deployment' "$fixture/out"
 [[ $(wc -l < "$ledger") -eq 1 ]]
 IFS=$'\t' read -r when got_sha got_backup got_result got_operator < "$ledger"
 [[ "$when" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]
@@ -140,7 +139,7 @@ tail -n 1 "$ledger" | grep -q $'\tsucceeded\toperator=tester$'
 mkdir -p "$HOME/nix-production/backup-tools"
 echo stale > "$HOME/nix-production/backup-tools/nightly.sh"
 release --yes "$sha" || { cat "$fixture/out" >&2; exit 1; }
-for script in backup.sh offsite.sh nightly.sh; do
+for script in state.sh zitadel-db.sh backup.sh offsite.sh nightly.sh; do
   cmp -s "$tree/deploy/compose/$script" "$HOME/nix-production/backup-tools/$script" || { echo "nightly copy of $script not refreshed" >&2; exit 1; }
 done
 grep -q 'refreshed the nightly backup scripts' "$fixture/out"

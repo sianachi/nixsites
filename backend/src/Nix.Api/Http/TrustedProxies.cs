@@ -13,7 +13,7 @@ namespace Nix.Http;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Core runs behind a reverse proxy in every deployed environment, so without
+/// Standalone listeners use the socket peer. Behind an ingress, without
 /// <c>UseForwardedHeaders</c> every request arrives from the proxy's own address and both baseline
 /// limiters collapse into one global bucket: the writes limit becomes a deployment-wide budget, and
 /// the failed-authentication throttle - which is checked before validation - turns ten bad tokens
@@ -29,8 +29,7 @@ namespace Nix.Http;
 /// a client-appended entry behind one trusted proxy is not mistaken for a proxy's own record.
 /// </para>
 /// <para>
-/// The default is loopback, which is exactly the development and single-host deployment shape
-/// (a proxy terminating TLS in front of Core on the same machine). A deployment that fronts Core
+/// The default is loopback for a development proxy on the same machine. An installation that fronts Core
 /// from another host must list that host, or the limiters go back to keying on the proxy.
 /// </para>
 /// </remarks>

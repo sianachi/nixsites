@@ -12,7 +12,9 @@ kind: Service
 metadata: { name: nix-api, namespace: nix }
 spec:
   selector: { app: nix-api }
-  ports: [{ port: 8080, targetPort: 8080 }]
+  ports:
+    - { name: internal, port: 8080, targetPort: 8080 }
+    - { name: public, port: 8090, targetPort: 8090 }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -21,6 +23,7 @@ spec:
   # The Data Protection key ring is a ReadWriteOnce volume. Scale only after moving that ring to a
   # shared provider; callbacks must be decryptable by whichever Core instance receives them.
   replicas: 1
+  strategy: { type: Recreate }
   selector: { matchLabels: { app: nix-api } }
   template:
     metadata:
@@ -53,7 +56,7 @@ spec:
       containers:
         - name: api
           image: ${REGISTRY}/api:${TAG}
-          ports: [{ containerPort: 8080 }]
+          ports: [{ containerPort: 8080 }, { containerPort: 8090 }]
           env:
             # The release this pod runs, shown in Settings > About (deploy/k8s/deploy.sh sets both).
             - name: NIX_RELEASE_VERSION
@@ -72,14 +75,22 @@ spec:
               value: "${NIX_PET_RUNS_ENABLED}"
             - name: Nix__PetRuns__AllowedWorkspaces__0
               value: "${NIX_PET_RUNS_PILOT_WORKSPACE}"
-            - name: Nix__Pets__LookViews
-              value: "false"
-            - name: Nix__PetBrowser__Url
-              value: http://nix-pet-browser:8313
-            - name: Nix__PetBrowser__InternalSecret
-              valueFrom: { secretKeyRef: { name: nix-pet-browser, key: secret, optional: true } }
+            - { name: Nix__Web__Enabled, value: "true" }
+            - { name: Nix__Web__BehindProxy, value: "true" }
+            - { name: Nix__Web__Cloudflare, value: "${NIX_INGRESS_CLOUDFLARE_ONLY}" }
+            - { name: Nix__Web__McpUpstream, value: "${MCP_UPSTREAM}" }
+            - { name: NIX_WEB_LANDING, value: "${NIX_WEB_LANDING}" }
+            - { name: NIX_WEB_DEMO, value: "${NIX_WEB_DEMO}" }
+            - { name: NIX_STORAGE_PROVIDER, value: "${NIX_STORAGE_PROVIDER}" }
+# if local
+            - name: NIX_STORAGE_ID
+              valueFrom: { configMapKeyRef: { name: nix-storage, key: id } }
+            - { name: NIX_STORAGE_PATH, value: /var/lib/nix/storage }
+            - { name: NIX_PUBLICATION_PATH, value: /var/lib/nix/publication }
+# end
             - name: Nix__Collaboration__BaseUrl
               value: http://nix-node:8100
+# if s3
             # Core only signs: a URL takes its host from the public origin and its path from this
             # endpoint, and Core refuses a plain-HTTP endpoint off loopback. The in-cluster endpoint
             # stays for the workers and sites serve, which open the store themselves.
@@ -95,6 +106,7 @@ spec:
               valueFrom: { secretKeyRef: { name: nix-object-store, key: access-key } }
             - name: Nix__ObjectStorage__SecretKey
               valueFrom: { secretKeyRef: { name: nix-object-store, key: secret-key } }
+# end
             - name: Nix__GoWorkers__ExportEnabled
               value: "true"
             - name: Nix__GoWorkers__ImportEnabled
@@ -104,16 +116,11 @@ spec:
             # Public links for notes and files; they sign with the public forms key above.
             - name: Nix__PublicLinks__Enabled
               value: "${PUBLIC_LINKS_ENABLED}"
-            # Core sits behind Caddy and Traefik. Without this every request appears
-            # to come from the proxy and both rate limiters collapse into one global
-            # bucket: ten bad tokens from anyone would 429 everyone. Caddy (a pod-network
-            # peer) replaces X-Forwarded-For with the Cloudflare visitor address, so one
-            # hop is read. Confirm $POD_CIDR with:
-            #   kubectl -n kube-system get configmap -o yaml | grep -i cluster-cidr
+            # Only trust the configured ingress hop for the visitor address.
             - name: Nix__ForwardedHeaders__KnownNetworks
               value: "${POD_CIDR}"
             - name: Nix__ForwardedHeaders__ForwardLimit
-              value: "1"          # Caddy's single, rewritten hop
+              value: "1"
             - name: Nix__RateLimits__WritesPerMinute
               value: "120"
             - name: Nix__RateLimits__PublicFormSubmissionsPerMinute
@@ -158,7 +165,8 @@ spec:
               value: "${MCP_PUBLIC_URL}"
             # The explicit switch: only this designated production deployment turns sites on.
             - name: Nix__Sites__Enabled
-              value: "true"
+              value: "${NIX_SITES_ENABLED}"
+# if sites
             - name: Nix__Sites__Domain
               value: "${DOMAIN}"
             - name: Nix__Sites__SharedAppDomain
@@ -170,7 +178,7 @@ spec:
             - name: Nix__Sites__ForeignLabelSuffixes__0
               value: "${SITES_FOREIGN_LABEL_SUFFIX}"
             - name: Nix__Sites__Bucket
-              valueFrom: { secretKeyRef: { name: nix-sites, key: bucket } }
+              value: "${SITES_BUCKET}"
             # The deployment owner's reserved slugs: each maps to the one workspace that may claim it.
             - name: Nix__Sites__ReservedSlugOwners__nix
               valueFrom: { secretKeyRef: { name: nix-sites, key: reserved-owner-nix, optional: true } }
@@ -194,6 +202,7 @@ spec:
               valueFrom: { secretKeyRef: { name: nix-sites-cloudflare, key: managed-zone, optional: true } }
             - name: Nix__Sites__Cloudflare__ManagedZones__0__WorkspaceId
               valueFrom: { secretKeyRef: { name: nix-sites-cloudflare, key: managed-zone-workspace-id, optional: true } }
+# end
             # Web Push: Core serves the public half and, since the notify worker moved in
             # process, signs with the private half too.
             - name: Nix__Push__VapidPublicKey
@@ -235,6 +244,10 @@ spec:
             # readOnlyRootFilesystem needs somewhere writable: the runtime uses /tmp.
             - { name: tmp, mountPath: /tmp }
             - { name: data-protection, mountPath: /var/lib/nix/data-protection }
+# if local
+            - { name: storage, mountPath: /var/lib/nix/storage }
+            - { name: publication, mountPath: /var/lib/nix/publication }
+# end
             - { name: auth-key, mountPath: /run/secrets, readOnly: true }
           securityContext:
             allowPrivilegeEscalation: false
@@ -244,5 +257,9 @@ spec:
         - { name: tmp, emptyDir: {} }
         - name: data-protection
           persistentVolumeClaim: { claimName: nix-api-data-protection }
+# if local
+        - { name: storage, persistentVolumeClaim: { claimName: nix-storage } }
+        - { name: publication, persistentVolumeClaim: { claimName: nix-publication } }
+# end
         - name: auth-key
           secret: { secretName: nix-auth, defaultMode: 0440 }

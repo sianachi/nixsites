@@ -1319,11 +1319,6 @@
     "method": "POST",
     "path": "/api/v1/me/pets/runtime"
   },
-  "PetLookAtView": {
-    "mode": "human",
-    "method": "GET",
-    "path": "/api/v1/items/{itemId}/look"
-  },
   "PetWebRead": {
     "mode": "human",
     "method": "POST",
@@ -1624,11 +1619,6 @@
     "mode": "review",
     "method": "PUT",
     "path": "/api/v1/workspaces/{workspaceId}/daily-notes/settings"
-  },
-  "SavePetBrowserSite": {
-    "mode": "human",
-    "method": "POST",
-    "path": "/api/v1/workspaces/{workspaceId}/pet-connections/browser-site"
   },
   "SavePetProviderKey": {
     "mode": "human",

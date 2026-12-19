@@ -1,3 +1,4 @@
+import { objectCapabilityUrl } from '../object-capability.js';
 import {
   defineCommand,
   defineQuery,
@@ -114,18 +115,7 @@ export async function putUploadCapability(
   signal?: AbortSignal,
 ): Promise<void> {
   if (uploadUrl === null) throw new Error('The upload capability is no longer available.');
-  const url = new URL(uploadUrl);
-  if (
-    url.protocol !== 'https:' &&
-    url.hostname !== 'localhost' &&
-    !url.hostname.endsWith('.localhost') &&
-    url.hostname !== '127.0.0.1'
-  ) {
-    throw new TypeError('Upload capabilities must use HTTPS outside local development.');
-  }
-  if (url.username !== '' || url.password !== '') {
-    throw new TypeError('Upload capabilities cannot contain URL credentials.');
-  }
+  const url = objectCapabilityUrl(uploadUrl);
   const response = await fetch(url, {
     method: 'PUT',
     body: file,
@@ -186,18 +176,7 @@ export async function fetchFileContent(
     signal,
     forceRefresh: true,
   });
-  const url = new URL(capability.url);
-  if (
-    url.protocol !== 'https:' &&
-    url.hostname !== 'localhost' &&
-    !url.hostname.endsWith('.localhost') &&
-    url.hostname !== '127.0.0.1'
-  ) {
-    throw new TypeError('Download capabilities must use HTTPS outside local development.');
-  }
-  if (url.username !== '' || url.password !== '') {
-    throw new TypeError('Download capabilities cannot contain URL credentials.');
-  }
+  const url = objectCapabilityUrl(capability.url);
   const response = await fetch(url, {
     method: 'GET',
     ...(signal === undefined ? {} : { signal }),

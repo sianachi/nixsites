@@ -140,11 +140,13 @@ if args[0] == 'ps':
 elif args[0] == 'volume': pass
 elif args[0] == 'inspect':
     if '{{.Config.Image}}' in line: out('postgres:17-alpine\n')
+    elif '.Config.Env' in line: out('NIX_STORAGE_PROVIDER='+os.environ.get('STUB_PROVIDER','')+'\n')
     else: out('[]\n')
-elif args[0] in ('pause', 'unpause', 'rm'): pass
+elif args[0] in ('pause', 'unpause', 'rm', 'stop', 'start'): pass
 elif args[0] == 'run':
     if '-d' in args: out('container-id\n')
     elif 'tar' in args:
+        if os.environ.get('FAIL_ARCHIVE') and 'nix-storage:' in line: sys.exit(2)
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode='w') as t:
             for name in ('a', 'b'):
@@ -186,7 +188,7 @@ for name in env pem compose caddy; do printf 'fixture %s\n' "$name" > "$work/run
 run_backup() {
   PATH="$work/bin:$PATH" BACKUP_DOCKER_LOG="$work/docker.log" NIX_BACKUP_ROOT="$work/run/backups" \
     NIX_DEPLOY_ENV="$work/run/env" NIX_CORE_ACCESS_TOKEN_PEM="$work/run/pem" \
-    NIX_BACKUP_COMPOSE_FILE="$work/run/compose" NIX_BACKUP_CADDYFILE="$work/run/caddy" \
+    NIX_BACKUP_COMPOSE_FILE="${STUB_COMPOSE:-$work/run/compose}" NIX_BACKUP_CADDYFILE="$work/run/caddy" \
     bash "$backup" "$@"
 }
 
@@ -194,6 +196,7 @@ run_backup() {
 : > "$work/docker.log"
 STUB_ZITADEL=1 run_backup 1234567 > "$work/out" 2>&1 || { cat "$work/out" >&2; exit 1; }
 dir=$work/run/backups/pre-1234567
+grep -F 'nix-versity-data:/data:ro' "$work/docker.log" | grep -Fq 'tar --xattrs --xattrs-include=*'
 for name in zitadel.dump zitadel-roles.sql; do
   grep -q " $name\$" "$dir/SHA256SUMS" || { echo "SHA256SUMS lacks $name" >&2; exit 1; }
 done
@@ -225,4 +228,33 @@ if STUB_ZITADEL=1 STUB_ZITADEL_RESTORED=4 run_backup 7654322 > "$work/out" 2>&1;
   echo 'backup.sh accepted a zitadel restore with missing tables' >&2; exit 1
 fi
 grep -qx 'failure zitadel tables live=5 restored=4' "$work/run/backups/pre-7654322/verified.txt"
+# Files, published content and Postgres must come from one writer-free interval.
+: > "$work/docker.log"
+export STUB_COMPOSE="$root/deploy/compose.prod.yml"
+STUB_PROVIDER=local run_backup local > "$work/out" 2>&1 || { cat "$work/out" >&2; exit 1; }
+local_dir=$work/run/backups/pre-local
+for file in nix-storage.tar nix-publication.tar nix-tls.tar deployment.tar storage.kind; do
+  grep -q " $file\$" "$local_dir/SHA256SUMS"
+done
+if grep -q 'versity' "$work/docker.log"; then echo 'local backup depended on Versity' >&2; exit 1; fi
+python3 - "$work/docker.log" <<'PY'
+import sys
+calls=open(sys.argv[1]).read().splitlines()
+def at(part):
+    return next(i for i,line in enumerate(calls) if part in line)
+assert at("stop --time 60 c-nix-node") < at("stop --time 60 c-nix-api") < at("pg_dump -U")
+assert at("pg_dump -U") < at("nix-storage:/data:ro") < at("start c-nix-api c-nix-node") < at("pg_restore")
+PY
+mv "$local_dir/nix-storage.tar" "$work/missing.tar"
+if bash "$backup" --check "$local_dir" > "$work/out" 2>&1; then echo 'accepted missing private objects' >&2; exit 1; fi
+: > "$work/docker.log"
+if FAIL_ARCHIVE=1 STUB_PROVIDER=local run_backup fail-local > "$work/out" 2>&1; then echo 'accepted a failed archive' >&2; exit 1; fi
+grep -qx 'start c-nix-api c-nix-node' "$work/docker.log"
+printf 'NIX_OBJECT_STORE_PUBLIC_ORIGIN=https://store.example.org\n' > "$work/run/env"
+if STUB_PROVIDER=s3 run_backup missing-snapshot > "$work/out" 2>&1; then echo 'accepted missing snapshot' >&2; exit 1; fi
+STUB_PROVIDER=s3 NIX_S3_BACKUP_REFERENCE=test-snapshot run_backup external > "$work/out" 2>&1 || { cat "$work/out" >&2; exit 1; }
+grep -qx 'test-snapshot' "$work/run/backups/pre-external/s3-snapshot.private"
+printf 'NIX_BUNDLED_VERSITY=true\n' >> "$work/run/env"
+STUB_PROVIDER=s3 run_backup versity > "$work/out" 2>&1 || { cat "$work/out" >&2; exit 1; }
+grep -qx 'versity' "$work/run/backups/pre-versity/storage.kind"
 echo 'Backup check passed for valid fixtures (with and without zitadel) and rejected damaged ones.'

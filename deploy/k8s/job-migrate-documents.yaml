@@ -1,0 +1,22 @@
+# Run only after the schema migration has completed. The document migration
+# reads across tenants and refuses connections from the runtime role.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nix-migrate-documents-${TAG}
+  namespace: nix
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate-documents
+          image: ${REGISTRY}/collab:${TAG}
+          command: ["node", "--experimental-strip-types", "apps/collab/src/migrate-documents.ts"]
+          env:
+            - name: NIX_COLLAB_MIGRATOR_CONNECTION_STRING
+              valueFrom: { secretKeyRef: { name: nix-connections, key: collab-migrator } }
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 1Gi }

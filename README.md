@@ -116,21 +116,20 @@ publishing above.
 The short path is [Install](#install). This section is what the script runs, a public hostname,
 and what to back up.
 
-The stack runs Postgres, an object store and four Nix services: the API (Core), the web server, one
-Node service for collaboration, the companion and the sites worker, and the remote MCP server at
-`<origin>/mcp`. It idles at about 300 MB and was measured at about 600 MB with one person using it.
-The script stops if a tool is missing, and warns when Docker has less than about 1 GB.
+A fresh Compose install runs four containers after setup. PostgreSQL holds the database, the
+.NET 10 API serves the web app and runs background jobs, and the Node host runs collaboration
+and Companion. The bundled Versity gateway stores files in a persistent Docker volume and speaks
+S3. The .NET public listener streams signed S3 requests to Versity on the app hostname.
+No cloud account is required.
 
-Give it more as more people use it at once. These are a guide, not measurements:
+For three running containers, configure external S3 or set `NIX_STORAGE_PROVIDER=local` on
+first install to use filesystem volumes. Upgrades retain the saved provider. Remote MCP, the
+anonymous Sites server and a managed tunnel each add one container when enabled. The local CLI
+and stdio MCP work without a remote MCP service. See the
+[deployment guide](deploy/README.md) for upgrades, service counts and storage migration.
 
-| Active people | Memory for Docker |
-| --- | --- |
-| 1 to 5 | 1 GB |
-| up to 25 | 2 GB |
-| more, or large imports and exports | 4 GB |
-
-4 GB is also recommended for heavy AI use at any size: companions that browse the web or look at
-views and canvases start a headless browser, which needs several hundred MB while it works.
+Allow at least 1 GB of Docker memory to start. Give larger installations more room for concurrent
+users, imports, exports and embedding work.
 
 The same line with a public origin is a real install, using the images at `ghcr.io/sianachi/nix`:
 
@@ -141,9 +140,9 @@ curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/insta
 Point `nix.example.org` at the machine and leave ports 80 and 443 free. One hostname is enough:
 Nix signs people in itself.
 
-The script writes every secret into `~/nix/nix.env` and prints the setup link for the first account,
-which becomes the administrator. Back that file up with the Docker volumes (`nix-*`); it cannot be
-regenerated. Add other people from the People page in the settings: each gets a one-time link, valid
+Keep `~/nix/nix.env`, `core-access-token.pem`, certificate files, the database and all Nix volumes
+together. See the [offline recovery guide](deploy/backup/production.md) before your first upgrade.
+The installer prints a setup link for the first administrator. Add other people from the People page in the settings: each gets a one-time link, valid
 for an hour, to set a password or a passkey, and the same page issues a new link when someone is
 locked out. An install that still uses the earlier bundled Zitadel must move
 off it with release 0.8.1 before it upgrades (see [docs/install.md](docs/install.md#moving-off-zitadel)).
@@ -154,15 +153,15 @@ Flags, what the installer starts, upgrades, Kubernetes and image tags are in
 ### Without Docker
 
 On one Ubuntu 24.04 machine, [deploy/bare/install.sh](deploy/bare/install.sh) installs Nix as
-systemd services: Postgres and Caddy from `apt`, and Nix from the plain files on a release. Read it
-first; it runs as root and replaces `/etc/caddy/Caddyfile`.
+systemd services. PostgreSQL and pgvector come from `apt`. The API serves the web bundle from the
+release and listens on the public origin. Read the script first because it runs as root.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/bare/install.sh \
   | sudo bash -s -- https://nix.example.org
 ```
 
-It idles at about 300 MB. The remote MCP server and sites are not part of this install. What lands
+The remote MCP server and sites are not part of this install. What lands
 where, backup and upgrades are in
 [Without Docker](docs/install.md#without-docker).
 
@@ -183,6 +182,14 @@ the dev stack seeds (`deploy/seed/seed.sh`). These are local development credent
 `pnpm dev` is safe to re-run. Use `bash scripts/dev.sh --help` to start only some services, or
 `--skip-stack` when the Docker infrastructure is already up. If a port is taken, see `.env.example`.
 
+Development uses the bundled Versity gateway by default. Keep its `nix-dev_versity-data`
+volume with the development database. For filesystem storage on a fresh stack, run
+`NIX_STORAGE_PROVIDER=local pnpm dev`. The scripts remember the choice in `deploy/.dev-storage`,
+which also holds the files for the filesystem option. Keep `NIX_DEV_STATE_DIR` paired with
+the right Compose project and database. If you created an empty Postgres volume by hand,
+select `NIX_STORAGE_PROVIDER=s3` or `local` explicitly on first start. For an existing
+database, restore the matching file store first.
+
 Working in JetBrains Rider? `node --experimental-strip-types scripts/rider-run-configs.mts` writes
 Run/Debug configurations for each service.
 
@@ -192,7 +199,6 @@ ASP.NET Core 10 and Postgres 16 (row-level security, pgvector) · React 19, Type
 Node 22 services (collaboration over WebSocket, companion, sites) · background jobs inside Core · sign-in built in (or OIDC).
 
 ```
-apps/browser-worker  Headless browser for companions that read the web or look at views
 apps/cli             nixctl and the MCP server
 apps/collab          Collaboration service
 apps/companion       Companion (Claude and OpenRouter)

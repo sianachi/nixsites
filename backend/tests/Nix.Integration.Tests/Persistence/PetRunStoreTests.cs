@@ -393,30 +393,16 @@ public sealed partial class PetRunStoreTests(NixPostgresFixture fixture) : IAsyn
     }
 
     [Fact]
-    public async Task A_browse_job_gives_the_planner_a_bounded_page_title_and_body_excerpt()
+    public async Task A_retired_browser_ability_is_refused_before_planning()
     {
-        var (note, petId) = await CreateNoteWithPetAsync();
-        using var worker = new BrowseWorkers();
-        await using var host = CreatePetHost(worker, worker);
+        var (note, _) = await CreateNoteWithPetAsync();
+        await using var host = CreatePetHost();
         var browser = await SignInAsync(host);
         var itemPath = $"/api/v1/items/{note.Value:D}";
         using var started = await host.SendAsync(HttpMethod.Post, itemPath + "/pet-runs", browser,
             new { brief = "Read the fixture page and describe its title and heading.", abilities = BrowseAbilities, includeTargetText = false });
-        started.EnsureSuccessStatusCode();
-        using var initial = await SiteHttpHost.JsonAsync(started);
-        var route = itemPath + $"/pet-runs/{initial.RootElement.GetProperty("id").GetGuid():D}";
-
-        var visit = Assert.Single((await WaitForRunAsync(host, browser, route, "waiting_for_approval"))
-            .GetProperty("proposals").EnumerateArray());
-        Assert.Equal("browser.browse", visit.GetProperty("capability").GetString());
-        var proposal = visit.GetProperty("id").GetGuid();
-        using var approved = await host.SendAsync(HttpMethod.Post, route + $"/proposals/{proposal:D}/decision", browser, new { approve = true });
-        approved.EnsureSuccessStatusCode();
-        await WaitForRunAsync(host, browser, route, "completed");
-
-        Assert.EndsWith(
-            $"https://fixture.test/form\nPage title: {BrowseWorkers.Title[..100]}\nForm 0 fields summary\nBody excerpt: {BrowseWorkers.Body[..180]}",
-            worker.Observation, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, started.StatusCode);
+        Assert.Contains("retired", await started.Content.ReadAsStringAsync(Cancellation), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -557,15 +543,13 @@ public sealed partial class PetRunStoreTests(NixPostgresFixture fixture) : IAsyn
         });
     }
 
-    private SiteHttpHost CreatePetHost(HttpMessageHandler? planner = null, HttpMessageHandler? browser = null, HttpMessageHandler? noteBody = null, bool scheduling = false) =>
+    private SiteHttpHost CreatePetHost(HttpMessageHandler? planner = null, HttpMessageHandler? noteBody = null, bool scheduling = false) =>
         SiteHttpHost.Create(fixture, new Dictionary<string, string?>
         {
             ["Nix:Bff:PublicOrigin"] = PetOrigin,
             ["Nix:PetRuns:Enabled"] = "true",
             ["Nix:PetRuns:AllowedWorkspaces:0"] = AlphaWorkspace.Value.ToString("D"),
             ["Nix:Pets:WorkerUrl"] = "https://companion.test/",
-            ["Nix:PetBrowser:Url"] = "https://browser-worker.test/",
-            ["Nix:PetBrowser:InternalSecret"] = SiteHttpHost.InternalSecret,
             ["Nix:Workers:Families:0"] = planner is null ? "notify" : "pet",
             ["Nix:Scheduling:Enabled"] = scheduling ? "true" : "false",
         }, services =>
@@ -574,10 +558,6 @@ public sealed partial class PetRunStoreTests(NixPostgresFixture fixture) : IAsyn
             if (planner is not null)
             {
                 services.AddHttpClient<PetWorkerClient>().ConfigurePrimaryHttpMessageHandler(() => planner);
-            }
-            if (browser is not null)
-            {
-                services.AddHttpClient("PetBrowserClient").ConfigurePrimaryHttpMessageHandler(() => browser);
             }
             if (noteBody is not null)
             {
@@ -778,42 +758,6 @@ public sealed partial class PetRunStoreTests(NixPostgresFixture fixture) : IAsyn
             Task.FromResult(PlanningResult(invalidPreview
                 ? JsonSerializer.Serialize(new { kind = "action", capability = "nix.action", arguments = new { operationId = "AppendItemBody", path = new { itemId = noteId }, body = new { text = "invalid property" } } })
                 : PrivateProviderText));
-    }
-
-    private sealed class BrowseWorkers : HttpMessageHandler
-    {
-        internal static readonly string Title = "Pet workspace fixture form " + new string('t', 110);
-        internal static readonly string Body = "Release fixture form\n\n" + new string('b', 190);
-        private int _turns;
-
-        internal string? Observation { get; private set; }
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (request.RequestUri?.Host == "browser-worker.test")
-            {
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = JsonContent.Create(new
-                    {
-                        citation = "https://fixture.test/form",
-                        title = Title,
-                        text = Body,
-                        forms = new[] { new { index = 0, supported = true, fields = new[] { new { name = "summary" } } } },
-                    }),
-                };
-            }
-            if (Interlocked.Increment(ref _turns) == 1)
-            {
-                return PlanningResult("""{"kind":"action","capability":"browser.browse","arguments":{"url":"https://fixture.test/form"}}""");
-            }
-
-            using var input = await request.Content!.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken);
-            using var context = JsonDocument.Parse(input!.RootElement.GetProperty("contextText").GetString()!);
-            Observation = context.RootElement.GetProperty("observations").EnumerateArray().Select(item => item.GetString())
-                .SingleOrDefault(item => item?.StartsWith("Untrusted result for ", StringComparison.Ordinal) is true);
-            return PlanningResult("""{"kind":"complete","text":"Read the fixture page."}""");
-        }
     }
 
     private sealed class RenameAndCommentPlanner : HttpMessageHandler

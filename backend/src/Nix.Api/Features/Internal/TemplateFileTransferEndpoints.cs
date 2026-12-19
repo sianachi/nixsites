@@ -29,7 +29,7 @@ internal static class TemplateFileTransferEndpoints
         [FromServices] IWorkerDispatchStore dispatch,
         [FromServices] INixSessionContextAccessor session,
         [FromServices] Nix.Abstractions.Templates.ITemplateFileTransferStore transfers,
-        [FromServices] S3CapabilitySigner signer,
+        [FromServices] ObjectCapabilitySigner signer,
         [FromServices] TimeProvider clock)
     {
         var executionId = await ExportEndpoints.ExactExecution(jobId, context, dispatch).ConfigureAwait(false);

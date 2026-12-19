@@ -23,10 +23,18 @@ spec:
         nix.io/object-store-secret-version: "${OBJECT_STORE_SECRET_VERSION}"
     spec:
       automountServiceAccountToken: false
-      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+      securityContext: { runAsNonRoot: true, runAsUser: 1654, runAsGroup: 1654, seccompProfile: { type: RuntimeDefault } }
+# if local
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector: { matchLabels: { app: nix-api } }
+              topologyKey: kubernetes.io/hostname
+# end
       containers:
         - name: sites-serve
-          image: ${REGISTRY}/sites:${TAG}
+          image: ${REGISTRY}/collab:${TAG}
+          workingDir: /repo/apps/sites
           command: ["node", "--experimental-strip-types", "src/serve/index.ts"]
           ports: [{ containerPort: 8400 }]
           env:
@@ -35,11 +43,16 @@ spec:
               value: "${NIX_RELEASE_VERSION}"
             - name: NIX_RELEASE_COMMIT
               value: "${TAG}"
+            - { name: NIX_STORAGE_PROVIDER, value: "${NIX_STORAGE_PROVIDER}" }
+# if local
+            - { name: NIX_SITES_OBJECT_PATH, value: /published }
+# end
             - name: NIX_SITES_SERVE_ADDRESS
               value: ":8400"
             # The apex is the app's and is refused (421); only <slug>.$DOMAIN is answered.
             - name: NIX_SITES_ALLOWED_SUFFIX
               value: "${DOMAIN}"
+# if s3
             - name: NIX_SITES_S3_ENDPOINT
               valueFrom: { secretKeyRef: { name: nix-object-store, key: endpoint } }
             - name: NIX_SITES_S3_REGION
@@ -51,6 +64,7 @@ spec:
               valueFrom: { secretKeyRef: { name: nix-sites, key: read-access-key } }
             - name: NIX_SITES_S3_SECRET_KEY
               valueFrom: { secretKeyRef: { name: nix-sites, key: read-secret-key } }
+# end
           # Health answers only for a loopback Host, so a site hostname can never reach it.
           livenessProbe:
             httpGet: { path: /healthz, port: 8400, httpHeaders: [{ name: Host, value: localhost }] }
@@ -59,9 +73,17 @@ spec:
             httpGet: { path: /healthz, port: 8400, httpHeaders: [{ name: Host, value: localhost }] }
             periodSeconds: 5
           resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: "1", memory: 256Mi } }
-          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+# if local
+            - { name: publication, mountPath: /published, subPath: objects, readOnly: true }
+# end
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
-      volumes: [{ name: tmp, emptyDir: { sizeLimit: 16Mi } }]
+      volumes:
+        - { name: tmp, emptyDir: { sizeLimit: 16Mi } }
+# if local
+        - { name: publication, persistentVolumeClaim: { claimName: nix-publication, readOnly: true } }
+# end
 ---
 # Anonymous content process: the object store and DNS, nothing else inside the namespace.
 apiVersion: networking.k8s.io/v1
@@ -70,8 +92,10 @@ metadata: { name: sites-serve-egress, namespace: nix }
 spec:
   podSelector: { matchLabels: { app: nix-sites-serve } }
   policyTypes: [Egress]
+# if s3
   egress:
     - to: [{ podSelector: { matchLabels: { app: nix-versitygw } } }]
       ports: [{ protocol: TCP, port: 7070 }]
     - ports: [{ protocol: TCP, port: 443 }]
     - ports: [{ protocol: UDP, port: 53 }]
+# end

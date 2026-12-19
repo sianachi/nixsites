@@ -8,7 +8,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 tools=$work/tools
 mkdir -p "$tools" "$work/bin" "$work/backups"
-cp "$here/nightly.sh" "$tools/nightly.sh"
+cp "$here/nightly.sh" "$here/state.sh" "$tools/"
 cat > "$tools/backup.sh" <<'SH'
 #!/usr/bin/env bash
 echo "backup $*" >> "$TEST_LOG"
@@ -65,8 +65,8 @@ b=$work/backups
 old=$b/nightly-$(stamp 8) recent=$b/nightly-$(stamp 6) ancient=$b/nightly-$(stamp 400)
 mkdir "$old" "$recent" "$ancient" "$b/pre-1234567" "$b/nightly-manual" "$work/elsewhere"
 touch -t 202001010000 "$b/pre-1234567"
-ln -s "$work/elsewhere" "$b/nightly-$(stamp 30)"
 link=$b/nightly-$(stamp 30)
+ln -s "$work/elsewhere" "$link"
 
 # No Docker access: a plain explanation, no backup attempted, no marker.
 : > "$TEST_LOG"; : > "$DOCKER_LOG"

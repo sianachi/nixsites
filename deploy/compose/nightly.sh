@@ -32,7 +32,8 @@ offsite_started=$local_started
 # psql gets every value through -v and quotes it with :'name'; nothing is spliced into the SQL.
 record() {
   local pg
-  pg=$(docker ps -q --filter label=com.docker.compose.project=nix \
+  [[ -n ${project:-} ]] || return 0
+  pg=$(docker ps -q --filter "label=com.docker.compose.project=$project" \
     --filter label=com.docker.compose.service=postgres 2>/dev/null) || pg=
   if [[ -z $pg || $pg == *$'\n'* ]]; then log 'backup status not recorded: no single postgres container'; return 0; fi
   printf '%s\n' "SET ROLE nix_backup; SELECT nix_record_backup_run(:'b_started', :'b_finished', :'b_step', :'b_status', :'b_snapshot', NULLIF(:'b_bytes', '')::bigint, :'b_error');" \
@@ -61,7 +62,11 @@ for key in NIX_DEPLOY_ENV NIX_BACKUP_ROOT; do
   [[ -n ${!key:-} ]] || die "$key is not set in $conf"
 done
 [[ $NIX_BACKUP_ROOT == /* ]] || die 'NIX_BACKUP_ROOT must be an absolute path'
-export NIX_DEPLOY_ENV NIX_BACKUP_ROOT
+export NIX_DEPLOY_ENV NIX_BACKUP_ROOT NIX_S3_BACKUP_REFERENCE
+# shellcheck source=deploy/compose/state.sh
+source "$here/state.sh"
+nix_select_project "$NIX_DEPLOY_ENV"
+project=$NIX_COMPOSE_PROJECT
 lock=${NIX_RELEASE_LOCK:-$HOME/nix-release.lock}
 marker=${NIX_NIGHTLY_MARKER:-$HOME/nix-production/last-nightly-success}
 

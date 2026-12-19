@@ -29,7 +29,6 @@ internal static class PetRunEndpoints
         NixActionPetCapability.Register(services);
         services.AddScoped<IPetRunCapability, SheetPetCapability>();
         PetCanvasCapability.Register(services);
-        services.AddPetBrowser();
         services.AddPetRoutines();
         services.AddPetPlans();
     }

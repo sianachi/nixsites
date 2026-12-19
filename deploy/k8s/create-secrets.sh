@@ -24,13 +24,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-kubectl get namespace nix >/dev/null 2>&1 || kubectl apply -f deploy/k8s/namespace.yaml
+namespace=$(kubectl get namespace nix --ignore-not-found -o name)
+if [[ -z $namespace ]]; then kubectl apply -f deploy/k8s/namespace.yaml; fi
 
 create_object_store_secret() {
   local update_existing="$1"
 
   # Defaults describe the in-cluster versitygw (deploy/k8s/objectstore.yaml): browsers reach it on
-  # the app origin through Caddy, and the generated pair becomes its root account. Set every value
+  # the app origin through a dedicated ingress path, and the generated pair becomes its root account. Set every value
   # to point at an external S3 store instead. Re-running rotates the generated pair.
   if [ -z "${NIX_OBJECT_STORE_PUBLIC_ORIGIN:-}" ]; then
     : "${DOMAIN:?set DOMAIN (the app origin serves capability URLs) or NIX_OBJECT_STORE_PUBLIC_ORIGIN}"
@@ -257,13 +258,40 @@ case "${1:-}" in
     ;;
 esac
 
-if kubectl -n nix get secret nix-db >/dev/null 2>&1; then
-  echo "secret nix-db already exists in namespace nix - refusing to overwrite. Delete it" >&2
-  echo "explicitly first if you really mean to start over." >&2
-  exit 1
-fi
+# Only a successful lookup with no object indicates a fresh installation.
+for resource in secret/nix-db deployment/nix-api pvc/data-postgres-0 pvc/data-nix-versitygw-0 \
+    configmap/nix-storage secret/nix-object-store pvc/nix-storage pvc/nix-publication; do
+  existing=$(kubectl -n nix get "${resource%/*}" "${resource#*/}" --ignore-not-found -o name)
+  if [[ -n $existing ]]; then
+    echo "Existing $resource in namespace nix. Restore the original settings and Secrets before upgrading." >&2
+    exit 1
+  fi
+done
 
-# Hex, not base64: these passwords also get embedded in postgresql:// URLs below (the
+provider=${NIX_STORAGE_PROVIDER:-s3}
+case $provider in
+  local)
+    [[ -z ${NIX_OBJECT_STORE_ENDPOINT:-} && -z ${NIX_OBJECT_STORE_ACCESS_KEY:-} && -z ${NIX_OBJECT_STORE_SECRET_KEY:-} ]] || {
+      echo 'Remove S3 settings before selecting local storage.' >&2; exit 1;
+    }
+    kubectl -n nix create configmap nix-storage --from-literal=provider=local \
+      --from-literal=id="$(openssl rand -hex 16)" --from-literal=pending=true ;;
+  s3)
+    if [[ ${NIX_OBJECT_STORE_ENDPOINT:-http://nix-versitygw:7070} != http://nix-versitygw:7070 ]]; then
+      : "${NIX_OBJECT_STORE_PUBLIC_ORIGIN:?external S3 needs its public origin}"
+      : "${NIX_OBJECT_STORE_BUCKET:?external S3 needs a bucket}"
+      : "${NIX_OBJECT_STORE_ACCESS_KEY:?external S3 needs credentials}"
+      : "${NIX_OBJECT_STORE_SECRET_KEY:?external S3 needs credentials}"
+      if [[ ${NIX_SITES_ENABLED:-false} = true ]]; then
+        : "${NIX_SITES_READ_ACCESS_KEY:?external Sites needs a read-only account}"
+        : "${NIX_SITES_READ_SECRET_KEY:?external Sites needs a read-only account}"
+      fi
+    fi
+    kubectl -n nix create configmap nix-storage --from-literal=provider=s3 --from-literal=pending=true ;;
+  *) echo 'NIX_STORAGE_PROVIDER must be local or s3' >&2; exit 1 ;;
+esac
+
+# These passwords use hex because they also get embedded in postgresql:// URLs below (the
 # collab service parses its connection string with new URL() and refuses to start on a
 # parse failure), and base64's +, / and = characters break that parse silently otherwise.
 kubectl -n nix create secret generic nix-db \
@@ -278,10 +306,12 @@ kubectl -n nix create secret generic nix-internal \
   --from-literal=secret="$(openssl rand -hex 32)" \
   --from-literal=public-forms-signing-key="$(openssl rand -hex 32)"
 
-create_object_store_secret false
+if [[ $provider = s3 ]]; then
+  create_object_store_secret false
+  if [[ ${NIX_SITES_ENABLED:-false} = true ]]; then create_sites_secret false; fi
+fi
 create_calendar_secret false
-create_sites_secret false
-create_sites_cloudflare_secret false
+if [[ ${NIX_SITES_ENABLED:-false} = true ]]; then create_sites_cloudflare_secret false; fi
 create_push_secret
 create_tls_secret
 
