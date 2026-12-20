@@ -2,7 +2,7 @@ import { screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../../app';
-import { item, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
+import { item, stubCoreApi, STUB_AI_ON } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { aView } from '@nix/web-collections/testing/view-fixture';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
@@ -148,7 +148,7 @@ it('keeps Hide behind item actions and provides an explicit close control', asyn
 });
 
 it('opens the structured picker from mobile capture', async () => {
-  stubCoreApi({ items: [root] });
+  stubCoreApi({ items: [root], petSettings: STUB_AI_ON });
   const user = userEvent.setup();
   renderAt(<App />, `/?item=${root.id}`);
   await screen.findByRole('textbox', { name: 'Note title' });
@@ -156,7 +156,7 @@ it('opens the structured picker from mobile capture', async () => {
   await user.click(screen.getByRole('button', { name: 'List, board or tracker' }));
   const picker = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
   expect(within(picker).getByRole('combobox', { name: 'Search what to create' })).toBeVisible();
-  expect(within(picker).getByRole('button', { name: 'Ask companion' })).toBeVisible();
+  expect(within(picker).getByRole('button', { name: 'Ask AI' })).toBeVisible();
   expect(within(picker).getByRole('option', { name: /^Chat/ })).toBeVisible();
 });
 

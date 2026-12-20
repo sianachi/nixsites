@@ -25,7 +25,7 @@ import {
 } from './built-in-catalog';
 import { BuiltInTemplateCard } from './built-in-template-card';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
-import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
+import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import {
   EmptyPanel,
   ErrorPanel,
@@ -47,7 +47,7 @@ export function TemplateLibraryPage(): ReactNode {
   const client = useApiClient();
   const navigate = useNavigate();
   const { workspaceId } = useWorkspace();
-  const { saved: petSettings } = usePetSettings();
+  const aiConfigured = useAiConfigured();
   const [searchParams, setSearchParams] = useSearchParams();
   const [deleting, setDeleting] = useState<TemplateSummary | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -327,7 +327,7 @@ export function TemplateLibraryPage(): ReactNode {
             </Text>
           </div>
           <div className="flex flex-wrap gap-2">
-            {petSettings?.settings.enabled ? (
+            {aiConfigured ? (
               <Button
                 variant="secondary"
                 onClick={() => {

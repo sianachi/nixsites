@@ -155,7 +155,7 @@ public sealed class ConversationRunner(IIsolatedUnitOfWork units, IHostApplicati
                     if (status == "completed" && string.IsNullOrWhiteSpace(text))
                     {
                         status = "failed";
-                        error = "The companion finished without a reply. Try sending the request again.";
+                        error = "AI finished without a reply. Try sending the request again.";
                     }
                     await service.UpdateTurn(id, request.RequestId, status, text, error, token).ConfigureAwait(false);
                     return new IsolatedOutcome<bool>(running, true);

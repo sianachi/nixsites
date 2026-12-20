@@ -26,7 +26,7 @@ public sealed partial class PetWorkerClient
             || origin.Scheme is not ("http" or "https") || origin.UserInfo.Length != 0 || origin.Query.Length != 0
             || origin.Fragment.Length != 0 || origin.AbsolutePath != "/")
         {
-            return Result.Failure<JsonElement>(new("pet_plans.unavailable", "The trusted companion adapter is unavailable."));
+            return Result.Failure<JsonElement>(new("pet_plans.unavailable", "The trusted AI adapter is unavailable."));
         }
         using var outgoing = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, path));
         outgoing.Headers.Add("X-Nix-Internal-Secret", secret);
@@ -36,7 +36,7 @@ public sealed partial class PetWorkerClient
             using var response = await http.SendAsync(outgoing, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType != "application/json")
             {
-                return Result.Failure<JsonElement>(new("pet_plans.adapter_refused", "The trusted companion adapter refused this request."));
+                return Result.Failure<JsonElement>(new("pet_plans.adapter_refused", "The trusted AI adapter refused this request."));
             }
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             var bounded = new CappedStream(stream, 1_100_000);
@@ -45,7 +45,7 @@ public sealed partial class PetWorkerClient
                 new JsonDocumentOptions { MaxDepth = 64, AllowDuplicateProperties = false }, cancellationToken).ConfigureAwait(false);
             if (json.RootElement.ValueKind != JsonValueKind.Object)
             {
-                return Result.Failure<JsonElement>(new("pet_plans.adapter_invalid", "The companion returned an invalid plan result."));
+                return Result.Failure<JsonElement>(new("pet_plans.adapter_invalid", "AI returned an invalid plan result."));
             }
             return Result.Success(json.RootElement.Clone());
         }

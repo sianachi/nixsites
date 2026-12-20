@@ -28,7 +28,7 @@ export interface ChatRow {
 }
 
 export const kindLabels: Record<ChatKind, string> = {
-  companion: 'Companion conversation',
+  companion: 'AI conversation',
   chat_note: 'Chat note',
   group_chat: 'Group chat',
   thread: 'Message thread',
@@ -188,7 +188,7 @@ export function useConversationRows(
   );
 
   const failed = [
-    ...(failedOf(history.state) ? ['companion conversations'] : []),
+    ...(failedOf(history.state) ? ['AI conversations'] : []),
     ...histories.flatMap(({ pet: owner, entries }) =>
       entries === null ? [`conversations with ${owner.name}`] : [],
     ),

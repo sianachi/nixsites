@@ -212,7 +212,7 @@ describe('pet configuration', () => {
     const user = userEvent.setup();
     render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={save} />);
     await addPet(user, 'Fox');
-    const group = within(screen.getByRole('radiogroup', { name: 'Companions' }));
+    const group = within(screen.getByRole('radiogroup', { name: 'Pets' }));
     expect(group.getAllByRole('radio')).toHaveLength(2);
     // The new pet is being edited; the first stays the active one the floating pet uses.
     await user.click(screen.getByRole('button', { name: 'Rename Fox' }));
@@ -243,12 +243,12 @@ describe('pet configuration', () => {
     render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={vi.fn()} />);
     await addPet(user, 'Fox');
     await user.click(
-      within(screen.getByRole('radiogroup', { name: 'Companions' })).getByRole('radio', {
+      within(screen.getByRole('radiogroup', { name: 'Pets' })).getByRole('radio', {
         name: /Pip/,
       }),
     );
     await user.click(screen.getByRole('button', { name: 'Remove pet' }));
-    const group = within(screen.getByRole('radiogroup', { name: 'Companions' }));
+    const group = within(screen.getByRole('radiogroup', { name: 'Pets' }));
     expect(group.getAllByRole('radio')).toHaveLength(1);
     expect(group.getByRole('radio', { name: /Fox.*active/ })).toBeChecked();
     expect(screen.queryByRole('button', { name: 'Use this pet' })).not.toBeInTheDocument();
@@ -571,13 +571,13 @@ describe('pet configuration', () => {
     expect(localStorage.getItem('nix.pet.inlineContext')).toBe('true');
 
     await user.click(screen.getByRole('checkbox', { name: 'Use AI while writing notes' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Show companion in my workspaces' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Show pet in my workspaces' }));
     expect(screen.queryByRole('combobox', { name: 'Chat opens' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('checkbox', { name: 'Send note context with inline AI' }),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Show companion in my workspaces' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Show pet in my workspaces' }));
     expect(screen.getByRole('combobox', { name: 'Chat opens' })).toBeVisible();
     expect(
       screen.getByRole('checkbox', { name: 'Send note context with inline AI' }),
@@ -600,9 +600,9 @@ describe('pet configuration', () => {
     expect(screen.queryByRole('combobox', { name: 'Position' })).not.toBeInTheDocument();
     expect(localStorage.getItem('nix.pet.placement')).toBe('left');
 
-    await user.click(screen.getByRole('checkbox', { name: 'Show companion in my workspaces' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Show pet in my workspaces' }));
     expect(screen.queryByRole('combobox', { name: 'Chat opens' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'Show companion in my workspaces' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Show pet in my workspaces' }));
     expect(screen.getByRole('combobox', { name: 'Chat opens' })).toHaveValue('page');
     expect(screen.queryByRole('combobox', { name: 'Position' })).not.toBeInTheDocument();
 

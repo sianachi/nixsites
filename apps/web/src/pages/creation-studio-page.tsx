@@ -1,3 +1,4 @@
+import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { Button, Text, useUndo } from '@nix/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -46,6 +47,7 @@ function CreationStudio(): ReactNode {
   const draftScope = viewId === undefined ? (itemId ?? parentId) : `${itemId ?? 'item'}:${viewId}`;
   const { tree } = useOutletContext<ShellContext>();
   const { workspaceId } = useWorkspace();
+  const aiConfigured = useAiConfigured();
   const targetContainer = useContainer(itemId ?? null);
   const storedView = targetContainer.views?.views.find((view) => view.id === viewId);
   const navigate = useNavigate();
@@ -174,7 +176,9 @@ function CreationStudio(): ReactNode {
             : targetContainer.status === 'error'
               ? 'This view setup could not be loaded.'
               : storedView?.kind === 'custom'
-                ? 'Ask your companion to change this view.'
+                ? aiConfigured
+                  ? 'Ask AI to change this view.'
+                  : 'This view cannot be changed here.'
                 : 'This view is no longer available.'}
         </Text>
         {targetContainer.status === 'loading' ? null : (

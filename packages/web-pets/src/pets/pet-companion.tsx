@@ -445,7 +445,7 @@ function Companion({
       onPointerCancel={() => {
         drag.current = null;
       }}
-      title={movable ? 'Drag to move companion' : `Talk with ${pet.name}`}
+      title={movable ? 'Drag to move pet' : `Talk with ${pet.name}`}
     >
       <span className={`flex items-center justify-center ${docked ? '' : 'p-1'}`}>
         <PetAvatar
@@ -479,7 +479,7 @@ function Companion({
   return (
     <aside
       ref={aside}
-      aria-label={`${pet.name} companion`}
+      aria-label={`${pet.name} pet`}
       className={`fixed z-40 max-w-full flex-col gap-2 p-2 ${floats && (!docked || open) ? 'flex' : 'hidden'} ${floatingPosition ? '' : `${narrowOffset} ${wideOffset} ${!drawer && placement === 'left' ? 'left-0 items-start sm:left-4' : 'right-0 items-end sm:right-4'}`}`}
       style={
         floatingPosition

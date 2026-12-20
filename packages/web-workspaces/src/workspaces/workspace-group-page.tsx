@@ -1,5 +1,6 @@
 import { readLastWorkspaceId } from './last-workspace';
 import { conversations, type Conversation } from '@nix/api-client';
+import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { Button, Text, StatusLine, focusRing } from '@nix/ui';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
@@ -44,6 +45,7 @@ export function WorkspaceGroupPage({
   }>;
 }): ReactNode {
   const { groupId = '' } = useParams();
+  const aiConfigured = useAiConfigured();
   const { workspaces, status } = useAccessibleWorkspaces();
   const { arrangement, loading, error } = useWorkspaceArrangement();
   const [tab, setTab] = useState<'Overview' | 'Chats' | 'Manage'>('Overview');
@@ -86,14 +88,16 @@ export function WorkspaceGroupPage({
             <WorkspaceGroupsSection key={groupId} groupId={groupId} />
           ) : (
             <>
-              <Button
-                disabled={!members.length || status === 'loading'}
-                onClick={() => {
-                  setPrompt('');
-                }}
-              >
-                New chat
-              </Button>
+              {aiConfigured ? (
+                <Button
+                  disabled={!members.length || status === 'loading'}
+                  onClick={() => {
+                    setPrompt('');
+                  }}
+                >
+                  New chat
+                </Button>
+              ) : null}
               {tab === 'Overview' ? (
                 <>
                   <Text as="h2" variant="h4">
@@ -116,20 +120,22 @@ export function WorkspaceGroupPage({
                       ))}
                     </ul>
                   )}
-                  <div className="flex flex-wrap gap-2">
-                    {['Compare priorities', 'Summarize recent work'].map((text) => (
-                      <Button
-                        variant="secondary"
-                        disabled={!members.length}
-                        key={text}
-                        onClick={() => {
-                          setPrompt(text);
-                        }}
-                      >
-                        {text}
-                      </Button>
-                    ))}
-                  </div>
+                  {aiConfigured ? (
+                    <div className="flex flex-wrap gap-2">
+                      {['Compare priorities', 'Summarize recent work'].map((text) => (
+                        <Button
+                          variant="secondary"
+                          disabled={!members.length}
+                          key={text}
+                          onClick={() => {
+                            setPrompt(text);
+                          }}
+                        >
+                          {text}
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
                 </>
               ) : null}
               <Text as="h2" variant="h4">
@@ -138,7 +144,7 @@ export function WorkspaceGroupPage({
               <GroupSavedChats itemIds={group.conversationItemIds ?? []} />
             </>
           )}
-          {prompt !== null ? (
+          {prompt !== null && aiConfigured ? (
             <NewChatNote
               groupId={groupId}
               sourceWorkspaceIds={members.map((entry) => entry.id)}

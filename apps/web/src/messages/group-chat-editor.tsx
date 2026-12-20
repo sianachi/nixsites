@@ -106,12 +106,10 @@ export function GroupChatEditor({
           <fieldset className="flex flex-col gap-2">
             <legend>
               <Text as="span" variant="kicker">
-                Companions
+                Pets
               </Text>
             </legend>
-            <Text variant="caption">
-              Only the person who made this chat can change its companions.
-            </Text>
+            <Text variant="caption">Only the person who made this chat can change its pets.</Text>
             <ul className="m-0 grid list-none gap-1 p-0">
               {pets.map((pet) => (
                 <li key={pet.id}>

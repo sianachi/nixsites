@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { aView } from '@nix/web-collections/testing/view-fixture';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
-import { item, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
+import { item, stubCoreApi, STUB_AI_ON } from '@nix/web-foundation/testing/api-stub';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 import { App } from '../../app';
 
@@ -28,8 +28,9 @@ const status = {
 const list = aView({ id: 'list', name: 'List' });
 const board = aView({ id: 'board', name: 'Board', kind: 'board', groupBy: status.key });
 
-function setup(views = [list, board]) {
+function setup(views = [list, board], aiOn = true) {
   return stubCoreApi({
+    ...(aiOn ? { petSettings: STUB_AI_ON } : {}),
     items: [parent, child],
     views: { [parent.id]: { views, default: views.length > 0 ? 'list' : 'document' } },
     schemas: { [parent.id]: { properties: [status], declared: [status], inherit: true } },
@@ -121,7 +122,7 @@ it('requests suggestions with field definitions and saves only a suggestion the 
   });
   const user = userEvent.setup();
   renderAt(<App />, `/?item=${parent.id}`);
-  await user.click(await screen.findByRole('button', { name: 'Ask companion' }));
+  await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
   const suggestions = within(await screen.findByRole('dialog', { name: 'Suggested views' }));
   await user.click(await suggestions.findByRole('button', { name: /In progress/ }));
   const preview = within(await screen.findByRole('region', { name: 'Suggested view preview' }));
@@ -137,4 +138,11 @@ it('requests suggestions with field definitions and saves only a suggestion the 
   expect(writes[0]).toHaveProperty('default', 'list');
   expect(writes[0]).toHaveProperty('views.2.name', 'In progress');
   expect(writes[0]).toHaveProperty('views.2.kind', 'list');
+});
+
+it('offers no Ask AI suggestions while AI is not configured, and keeps Add view', async () => {
+  setup([list, board], false);
+  renderAt(<App />, `/?item=${parent.id}`);
+  expect(await screen.findByRole('button', { name: /Add view/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Ask AI' })).not.toBeInTheDocument();
 });

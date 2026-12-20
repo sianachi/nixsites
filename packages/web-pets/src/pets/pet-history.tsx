@@ -19,7 +19,7 @@ export function exportPetMessages(messages: readonly PetMessage[], name: string)
   const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'nix-companion-conversation.md';
+  link.download = 'nix-ai-conversation.md';
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -217,7 +217,7 @@ export function PetHistory({
     <section
       ref={panel}
       tabIndex={-1}
-      aria-label="Companion history"
+      aria-label="AI history"
       className={`flex min-w-0 flex-col gap-2 ${focusRing}`}
     >
       {!loaded && !error ? <Text role="status">Loading conversations…</Text> : null}

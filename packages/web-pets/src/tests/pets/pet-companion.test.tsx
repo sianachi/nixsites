@@ -143,7 +143,7 @@ describe('companion workflow', () => {
 
     await userEvent.click(launcher);
 
-    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
     // jsdom lays the panel out at 0x0, so the panel's bottom aligns with the launcher's bottom
     // (760) and the viewport clamp keeps it 8px inside the window's bottom edge.
     expect(companion).toHaveStyle({
@@ -446,7 +446,7 @@ describe('companion workflow', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(
         `Add a ${label} API key in Pet settings.`,
       );
-      expect(screen.getByRole('link', { name: 'Open Companion settings' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: 'Open AI settings' })).toHaveAttribute(
         'href',
         '/w/33333333-3333-4333-8333-333333333333/settings?tab=pets',
       );
@@ -482,7 +482,7 @@ describe('companion workflow', () => {
     expect(await screen.findByText('OpenRouter conversation')).toBeVisible();
     await openSettings(user);
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveValue('router-model');
-    expect(screen.getByRole('link', { name: 'Companion settings' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'AI settings' })).toHaveAttribute(
       'href',
       '/w/33333333-3333-4333-8333-333333333333/settings?tab=pets',
     );
@@ -571,7 +571,7 @@ describe('companion workflow', () => {
     );
     expect(screen.queryByText('Claude conversation')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Message Cat' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open Companion settings' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open AI settings' })).toHaveAttribute(
       'href',
       '/w/33333333-3333-4333-8333-333333333333/settings?tab=pets',
     );
@@ -1059,7 +1059,7 @@ describe('companion workflow', () => {
     );
     // jsdom applies no stylesheet, so `hidden` is asserted as the class the other launcher tests
     // assert; in a browser it takes both out of the layout and the accessibility tree.
-    expect(screen.getByRole('complementary', { name: 'Cat companion' })).toHaveClass('hidden');
+    expect(screen.getByRole('complementary', { name: 'Cat pet' })).toHaveClass('hidden');
     expect(screen.getByRole('button', { name: 'Open Cat' })).toHaveClass('hidden');
   });
   it('starts a conversation with the switch on when the pet is saved that way', async () => {

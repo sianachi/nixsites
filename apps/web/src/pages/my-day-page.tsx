@@ -1,3 +1,4 @@
+import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { useWorkspaceDay, DayReadsContext } from '../productivity/day-reads';
 import { Button, Icon, Menu, Text, focusRing, useUndo } from '@nix/ui';
 import { Plus } from 'lucide-react';
@@ -91,8 +92,15 @@ export function MyDayPage(): ReactNode {
   );
 }
 
+const AI_WIDGETS: readonly DayWidget[] = ['pet-approvals', 'pet-activity', 'ask-pet', 'pet-spend'];
+
 function DayDashboard({ day }: { readonly day: string }): ReactNode {
-  const layout = useMyDayWidgets();
+  const saved = useMyDayWidgets();
+  // Saved AI widgets stay in the person's layout; they are only skipped while AI is not configured.
+  const aiConfigured = useAiConfigured();
+  const offered = (id: DayWidget): boolean => aiConfigured || !AI_WIDGETS.includes(id);
+  const layout = { ...saved, widgets: saved.widgets.filter(offered) };
+  const catalog = WIDGET_CATALOG.filter(offered);
   const undo = useUndo();
   const [dragging, setDragging] = useState<DayWidget | null>(null);
   const [target, setTarget] = useState<WidgetDrop | null>(null);
@@ -177,19 +185,21 @@ function DayDashboard({ day }: { readonly day: string }): ReactNode {
         <div ref={addControl}>
           <Menu
             label="Add a widget"
-            items={WIDGET_CATALOG.filter((id) => !layout.widgets.includes(id)).map((id) => ({
-              kind: 'action',
-              label: WIDGET_NAMES[id],
-              onSelect: () => {
-                void change(id, 'add');
-              },
-            }))}
+            items={catalog
+              .filter((id) => !layout.widgets.includes(id))
+              .map((id) => ({
+                kind: 'action',
+                label: WIDGET_NAMES[id],
+                onSelect: () => {
+                  void change(id, 'add');
+                },
+              }))}
           >
             {(trigger) => (
               <Button
                 {...trigger}
                 variant="secondary"
-                disabled={layout.saving || layout.widgets.length === WIDGET_CATALOG.length}
+                disabled={layout.saving || layout.widgets.length === catalog.length}
               >
                 <Icon icon={Plus} size="sm" />
                 Add widget

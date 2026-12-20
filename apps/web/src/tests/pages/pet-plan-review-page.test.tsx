@@ -136,7 +136,7 @@ it('holds an outdated client request before any decision is posted', async () =>
   expect(writes).not.toHaveBeenCalled();
 });
 
-it('declines a client handoff without cancelling the companion plan', async () => {
+it('declines a client handoff without cancelling the AI plan', async () => {
   const { writes, user } = setup();
   await user.click(await screen.findByRole('button', { name: 'Decline client request' }));
   expect(writes).toHaveBeenCalledTimes(1);

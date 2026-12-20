@@ -74,7 +74,7 @@ export function failureMessage(failure: InlineFailure, kept: boolean): string {
     case 'unavailable':
       return 'No model is connected for the assistant to use.';
     case 'no_provider_key':
-      return 'Add a Claude or OpenRouter key in Settings > Pets to use the assistant.';
+      return 'Add a Claude or OpenRouter key in Settings > AI to use the assistant.';
     case 'busy':
       return 'Too many writing requests are running at once. Try again in a moment.';
     case 'timeout':

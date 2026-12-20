@@ -170,15 +170,15 @@ export function PetConversationPane({
   if (!inDialog && rootItemId !== null && activeItemDialog?.itemId === rootItemId) return null;
   if (!saved) {
     return error ? (
-      <ErrorPanel title="The companion could not be loaded" detail={error} />
+      <ErrorPanel title="AI could not be loaded" detail={error} />
     ) : (
-      <LoadingPanel label={loading ? 'the companion' : 'the companion settings'} />
+      <LoadingPanel label={loading ? 'AI' : 'AI settings'} />
     );
   }
   if (!saved.settings.enabled || !pet) {
     return (
       <EmptyPanel
-        title="The companion is switched off"
+        title="AI is switched off"
         detail="Turn it on in Settings to chat with it here."
         action={
           <Link to={`/w/${workspaceId}/settings?tab=pets`} className={`underline ${focusRing}`}>

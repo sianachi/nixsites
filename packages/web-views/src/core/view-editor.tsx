@@ -145,7 +145,7 @@ export function ViewEditor({
 
               {view.kind === 'custom' ? (
                 <Text variant="caption" tone="muted">
-                  Managed by your companion
+                  Managed by AI
                 </Text>
               ) : (
                 <>

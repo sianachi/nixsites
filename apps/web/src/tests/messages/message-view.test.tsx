@@ -30,6 +30,14 @@ vi.mock('@nix/web-platform/api/api-client-provider', () => ({
   useApiClient: () => client,
 }));
 
+const ai = vi.hoisted(() => ({ configured: true }));
+vi.mock('@nix/web-platform/api/use-ai-configured', () => ({
+  useAiConfigured: () => ai.configured,
+}));
+beforeEach(() => {
+  ai.configured = true;
+});
+
 const message = {
   id: ITEM,
   workspaceId: '22222222-2222-4222-8222-222222222222',
@@ -440,6 +448,18 @@ describe('the chat', () => {
       const composer = await screen.findByRole('textbox', { name: 'Message' });
       expect(composer).toHaveFocus();
       expect(await screen.findByRole('button', { name: "Don't send to Pip" })).toBeTruthy();
+    });
+
+    it('links to a new group chat only while AI is configured', async () => {
+      open([], [], chat, onChat);
+      expect(await screen.findByRole('link', { name: /New group chat/ })).toBeVisible();
+    });
+
+    it('leaves the new group chat link out while AI is not configured', async () => {
+      ai.configured = false;
+      open([], [], chat, onChat);
+      await screen.findByRole('textbox', { name: 'Message' });
+      expect(screen.queryByRole('link', { name: /New group chat/ })).toBeNull();
     });
 
     it('says a chat that could not be read failed, with a retry, and does not call it empty', async () => {

@@ -12,7 +12,7 @@ export default function CustomView({ container, view }: ViewRendererProps): Reac
   return (
     <div className="flex min-w-0 flex-col gap-2 p-4">
       {program.trim() === '' ? (
-        <Text variant="note">This view has no program yet. Ask your companion to add one.</Text>
+        <Text variant="note">This view has no program yet. Ask AI to add one.</Text>
       ) : (
         <OpenUiBlock
           key={`${view.id}:${program}`}
@@ -21,7 +21,7 @@ export default function CustomView({ container, view }: ViewRendererProps): Reac
           stateKey={`view:${container.itemId ?? 'root'}:${view.id}`}
           fallback={
             <Text variant="note" role="alert">
-              This view could not render. Ask your companion to fix it.
+              This view could not render. Ask AI to fix it.
             </Text>
           }
         />

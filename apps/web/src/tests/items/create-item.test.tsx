@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../../app';
-import { item, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
+import { item, stubCoreApi, STUB_AI_ON } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 
 /**
@@ -150,7 +150,7 @@ describe('creating an item', () => {
 
 describe('the new-item menu', () => {
   it('offers note naming and the structured picker from the same Add button', async () => {
-    stubCoreApi({ items: [PARENT] });
+    stubCoreApi({ items: [PARENT], petSettings: STUB_AI_ON });
     renderAt(<App />, `/?item=${PARENT.id}`);
 
     await screen.findByRole('button', { name: 'Engineering' });

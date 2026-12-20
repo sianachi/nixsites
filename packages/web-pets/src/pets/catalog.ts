@@ -19,7 +19,7 @@ export const petCatalog = [
   {
     appearance: 'fox',
     name: 'Fox',
-    description: 'A bright, inventive companion.',
+    description: 'A bright, inventive pet.',
   },
   {
     appearance: 'octopus',
@@ -89,7 +89,7 @@ export const petCatalog = [
   {
     appearance: 'crystal-golem',
     name: 'Crystal Golem',
-    description: 'A patient stone companion with glowing lavender crystals.',
+    description: 'A patient stone pet with glowing lavender crystals.',
   },
   {
     appearance: 'fruit-bat',

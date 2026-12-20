@@ -525,7 +525,7 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
             .Invoke(null, ["planning", new NixError("pets.budget_exhausted", "ignored")])!;
 
         Assert.Equal("pets.budget_exhausted", failure.GetType().GetProperty("Code")!.GetValue(failure));
-        Assert.Equal("This month's pet budget is used up. Raise it in Settings > Pets.", failure.GetType().GetProperty("Message")!.GetValue(failure));
+        Assert.Equal("This month's pet budget is used up. Raise it in Settings > AI.", failure.GetType().GetProperty("Message")!.GetValue(failure));
     }
 
     [Fact]

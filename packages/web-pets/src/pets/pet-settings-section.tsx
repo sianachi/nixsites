@@ -46,8 +46,8 @@ export function PetSettingsSection(): ReactElement {
   const state = usePetSettings();
   const inDialog = useInRouteDialog();
   return (
-    <SettingsSection title="Your companions" summary="Set up your companions across workspaces">
-      {state.loading ? <Text role="status">Loading your companions…</Text> : null}
+    <SettingsSection title="Your pets" summary="Set up your pets across workspaces">
+      {state.loading ? <Text role="status">Loading your pets…</Text> : null}
       {state.error ? (
         <div className="flex flex-col gap-2">
           <Text role="alert">{state.error}</Text>
@@ -258,10 +258,10 @@ export function PetSettingsEditor({ initial, saving, onSave }: EditorProps): Rea
       }}
     >
       <fieldset disabled={saving} className="flex min-w-0 flex-col gap-4">
-        <legend className="sr-only">Companion settings</legend>
+        <legend className="sr-only">AI settings</legend>
         <div
           role="radiogroup"
-          aria-label="Companions"
+          aria-label="Pets"
           className="flex min-w-0 flex-wrap items-center gap-2"
         >
           {draft.profiles.map((profile) => (
@@ -334,7 +334,7 @@ export function PetSettingsEditor({ initial, saving, onSave }: EditorProps): Rea
                   type="button"
                   variant="subtle"
                   aria-label={`Rename ${pet.name || 'unnamed pet'}`}
-                  title="Rename companion"
+                  title="Rename pet"
                   className="group min-w-0 justify-start"
                   onClick={() => {
                     setNameBeforeEdit(pet.name);
@@ -461,7 +461,7 @@ export function PetSettingsEditor({ initial, saving, onSave }: EditorProps): Rea
             />
           )}
           <Checkbox
-            label="Show companion in my workspaces"
+            label="Show pet in my workspaces"
             checked={draft.enabled}
             disabled={pet === null}
             onChange={(event) => {
@@ -668,7 +668,7 @@ function PetInstructions({
   return (
     <Field
       label="Instructions (optional)"
-      hint="Tell your companion how you like to work. Instructions never grant extra access."
+      hint="Tell AI how you like to work. Instructions never grant extra access."
     >
       {(control) => (
         <Textarea

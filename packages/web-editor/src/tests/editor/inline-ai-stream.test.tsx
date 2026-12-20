@@ -17,7 +17,14 @@ let client: NixClient;
 vi.mock('@nix/web-platform/api/api-client-provider', () => ({ useApiClient: () => client }));
 vi.mock('@nix/web-platform/api/use-pet-settings', () => ({
   usePetSettings: () => ({
-    saved: { settings: { enabled: true, inlineWriting: true, activePetId: petId } },
+    saved: {
+      settings: {
+        enabled: true,
+        inlineWriting: true,
+        activePetId: petId,
+        profiles: [{ id: petId }],
+      },
+    },
   }),
 }));
 vi.mock('../../editor/inline-ai/inline-ai-material', async (original) => ({

@@ -125,7 +125,7 @@ function PetActivity({ workspaceId }: { readonly workspaceId: string }): ReactEl
       <ActivityFrame>
         <EmptyPanel
           title="Pet jobs are unavailable"
-          detail="Check the companion settings for this workspace."
+          detail="Check the AI settings for this workspace."
         />
       </ActivityFrame>
     );

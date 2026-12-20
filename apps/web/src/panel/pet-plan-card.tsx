@@ -282,7 +282,7 @@ function PlanReview({
     <section
       ref={region}
       tabIndex={-1}
-      aria-label="Companion plan"
+      aria-label="AI plan"
       className="flex min-w-0 flex-col gap-3 rounded-card border border-divider p-3 outline-none motion-safe:animate-in motion-safe:fade-in"
     >
       {!hideBrief ? (

@@ -198,7 +198,7 @@ export default function ArtifactView({ itemId }: { readonly itemId: string }): R
   return (
     <div className="flex min-w-0 flex-col gap-2 p-4">
       {loaded.program === null ? (
-        <Text variant="note">This artifact has no program yet. Ask your companion to add one.</Text>
+        <Text variant="note">This artifact has no program yet. Ask AI to add one.</Text>
       ) : (
         <OpenUiBlock
           key={loaded.item.id}
@@ -206,7 +206,7 @@ export default function ArtifactView({ itemId }: { readonly itemId: string }): R
           workspaceIds={[loaded.item.workspaceId]}
           fallback={
             <Text variant="note" role="alert">
-              This artifact could not render. Ask your companion to fix it.
+              This artifact could not render. Ask AI to fix it.
             </Text>
           }
           initialState={loaded.saved?.values}

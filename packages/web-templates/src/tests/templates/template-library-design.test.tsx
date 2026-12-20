@@ -6,7 +6,11 @@ import { TemplateLibraryPage } from '../../templates/library/template-library-pa
 
 const settings = vi.hoisted(() => ({ enabled: true }));
 vi.mock('@nix/web-platform/api/use-pet-settings', () => ({
-  usePetSettings: () => ({ saved: { settings: { enabled: settings.enabled } } }),
+  usePetSettings: () => ({
+    saved: {
+      settings: { enabled: settings.enabled, activePetId: 'pet-1', profiles: [{ id: 'pet-1' }] },
+    },
+  }),
 }));
 const library = vi.hoisted(() => ({
   canManage: false,

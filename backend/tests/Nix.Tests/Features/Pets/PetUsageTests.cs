@@ -81,7 +81,7 @@ public sealed class PetUsageTests
         if (!allowed)
         {
             Assert.Equal("pets.budget_exhausted", result.Error.Code);
-            Assert.Equal("This month's pet budget is used up. Raise it in Settings > Pets.", result.Error.Message);
+            Assert.Equal("This month's pet budget is used up. Raise it in Settings > AI.", result.Error.Message);
         }
     }
 

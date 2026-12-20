@@ -260,9 +260,9 @@ export function NewChatNote({
             </Field>
           ) : null}
           {profiles === undefined ? null : profiles.length === 0 ? (
-            <Text variant="note">Add a companion in Pet settings to start a chat.</Text>
+            <Text variant="note">Add a pet in AI settings to start a chat.</Text>
           ) : profiles.length === 1 ? (
-            <Text variant="note">Companion: {profiles[0]?.name}</Text>
+            <Text variant="note">Pet: {profiles[0]?.name}</Text>
           ) : (
             <Field label="Pet">
               {(control) => (

@@ -25,6 +25,7 @@ import {
   Upload,
   type LucideIcon,
 } from 'lucide-react';
+import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 
 import { findViewKind } from '@nix/web-views/core/view-kinds';
@@ -416,6 +417,7 @@ function StructuredPicker(
 ): ReactNode {
   const { parentId, placeControl, setMode, done, onClose, templates, templateStatus } = props;
   const [query, setQuery] = useState('');
+  const aiConfigured = useAiConfigured();
   const [asking, setAsking] = useState(false);
   const [prompt, setPrompt] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -504,22 +506,26 @@ function StructuredPicker(
         setMode({ kind: 'link' });
       },
     ),
-    kind(
-      'chat',
-      'Chat',
-      'Start a saved companion conversation.',
-      MessageSquare,
-      ['conversation', 'companion', 'ai'],
-      () => {
-        done(() => {
-          props.onChat(parentId);
-        });
-      },
-    ),
+    ...(aiConfigured
+      ? [
+          kind(
+            'chat',
+            'Chat',
+            'Start a saved AI conversation.',
+            MessageSquare,
+            ['conversation', 'companion', 'ai'],
+            () => {
+              done(() => {
+                props.onChat(parentId);
+              });
+            },
+          ),
+        ]
+      : []),
     kind(
       'group-chat',
       'Group chat',
-      'Message several people and companions together.',
+      'Message several people and pets together.',
       MessagesSquare,
       ['conversation', 'people', 'team'],
       () => {
@@ -568,7 +574,7 @@ function StructuredPicker(
     shown.find((entry) => entry.id === option.id)?.run();
   });
 
-  if (asking) {
+  if (asking && aiConfigured) {
     return (
       <Dialog
         open
@@ -587,7 +593,7 @@ function StructuredPicker(
             </Button>
             <Button type="submit" form="ask-companion-form" disabled={!prompt.trim()}>
               <Icon icon={Sparkles} size="sm" />
-              Ask companion
+              Ask AI
             </Button>
           </>
         }
@@ -604,7 +610,7 @@ function StructuredPicker(
               });
           }}
         >
-          <Field label="Create with your companion">
+          <Field label="Create with AI">
             {(control) => (
               <Textarea
                 {...control}
@@ -633,16 +639,18 @@ function StructuredPicker(
       initialFocus={searchRef}
       actions={
         <>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setPrompt(query.trim());
-              setAsking(true);
-            }}
-          >
-            <Icon icon={Sparkles} size="sm" />
-            Ask companion
-          </Button>
+          {aiConfigured ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setPrompt(query.trim());
+                setAsking(true);
+              }}
+            >
+              <Icon icon={Sparkles} size="sm" />
+              Ask AI
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             onClick={() => {

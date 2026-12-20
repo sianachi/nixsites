@@ -157,7 +157,7 @@ export const Diagnostics = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole('button', { name: 'Review diagnostics' }));
     await within(canvasElement.ownerDocument.body).findByRole('dialog', {
-      name: 'Share companion diagnostics',
+      name: 'Share AI diagnostics',
     });
   },
 };

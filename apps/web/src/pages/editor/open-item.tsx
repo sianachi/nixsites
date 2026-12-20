@@ -1,4 +1,5 @@
 import { useVisibleBacklinks } from '../../links/use-backlinks';
+import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { createItemOpening, ItemOpeningContext } from '@nix/web-platform/api/item-opening';
 import { Button, Dialog, Icon, Menu, Text, type MenuAction, type MenuEntry } from '@nix/ui';
@@ -226,6 +227,7 @@ function OpenItemContents({
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [noteChatOpen, setNoteChatOpen] = useState(false);
+  const aiConfigured = useAiConfigured();
   const paneIndex = usePaneIndex();
   const [search, setSearch] = useSearchParams();
   const petJob =
@@ -407,7 +409,7 @@ function OpenItemContents({
   const sectionRowShown = narrow && !viewsHostControls && !noteDocked && !editorHostsControls;
 
   const askPet =
-    lock.open && workspace !== null && !zen ? (
+    aiConfigured && lock.open && workspace !== null && !zen ? (
       <Button
         variant="ghost"
         className="shrink-0"
@@ -601,18 +603,20 @@ function OpenItemContents({
           void navigate(`/items/${itemId}/views/new/${recipe.id}`);
         }}
       />
-      <Button
-        variant="ghost"
-        className="shrink-0 whitespace-nowrap"
-        aria-haspopup="dialog"
-        aria-expanded={suggestionsOpen}
-        onClick={() => {
-          setSuggestionsOpen(true);
-        }}
-      >
-        <Icon icon={Sparkles} size="sm" />
-        <span className="max-sm:sr-only">Ask companion</span>
-      </Button>
+      {aiConfigured ? (
+        <Button
+          variant="ghost"
+          className="shrink-0 whitespace-nowrap"
+          aria-haspopup="dialog"
+          aria-expanded={suggestionsOpen}
+          onClick={() => {
+            setSuggestionsOpen(true);
+          }}
+        >
+          <Icon icon={Sparkles} size="sm" />
+          <span className="max-sm:sr-only">Ask AI</span>
+        </Button>
+      ) : null}
     </>
   ) : undefined;
 

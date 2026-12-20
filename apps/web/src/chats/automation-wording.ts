@@ -159,7 +159,7 @@ const reasons: Record<string, string> = {
   'pet_run.target_not_note': 'A pet can only work on a note.',
   'pet_run.target_withheld': 'The item is withheld from pets.',
   'pet_runs.routine_unavailable': 'This pet routine is no longer available.',
-  'pet_runs.disabled': 'The companion is off in this workspace.',
+  'pet_runs.disabled': 'AI is off in this workspace.',
   'automation.action_unavailable': 'An action of this rule is not available.',
 };
 
