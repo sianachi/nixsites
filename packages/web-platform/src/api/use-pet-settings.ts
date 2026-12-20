@@ -9,6 +9,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApiClient } from './api-client-provider';
 import { isAborted } from '@nix/web-foundation/lib/guards';
+import { readAccountSetting } from './account-settings';
 
 interface PetSettingsState {
   readonly saved: PetSettingsResponse | null;
@@ -32,11 +33,11 @@ export function usePetSettings(): PetSettingsState {
   const lifetime = useRef<AbortController | null>(null);
 
   const load = useCallback(
-    async (signal: AbortSignal) => {
+    async (signal: AbortSignal, reuse = false) => {
       setLoading(true);
       setError(null);
       try {
-        const settings = await client.query(pets.settings(), { signal, forceRefresh: true });
+        const settings = await readAccountSetting(client, pets.settings(), signal, reuse);
         if (signal.aborted) return;
         setSaved((current) =>
           current === null || settings.revision >= current.revision ? settings : current,
@@ -59,14 +60,20 @@ export function usePetSettings(): PetSettingsState {
       if (!controller.signal.aborted) void load(controller.signal);
     };
     window.addEventListener('nix-pet-settings-changed', changed);
+    window.addEventListener('focus', changed);
+    const unsubscribe = client.cache.subscribeInvalidation((prefix) => {
+      if (prefix[0] === 'me' && prefix[1] === 'pets' && prefix[2] === 'settings') changed();
+    });
     queueMicrotask(() => {
-      if (!controller.signal.aborted) void load(controller.signal);
+      if (!controller.signal.aborted) void load(controller.signal, true);
     });
     return () => {
       controller.abort();
+      unsubscribe();
+      window.removeEventListener('focus', changed);
       window.removeEventListener('nix-pet-settings-changed', changed);
     };
-  }, [load]);
+  }, [load, client]);
 
   async function save(settings: PetSettings): Promise<boolean> {
     const controller = lifetime.current;
@@ -80,7 +87,9 @@ export function usePetSettings(): PetSettingsState {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return false;
-      setSaved(response);
+      setSaved((current) =>
+        current === null || response.revision >= current.revision ? response : current,
+      );
       window.dispatchEvent(new Event('nix-pet-settings-changed'));
       return true;
     } catch (cause) {

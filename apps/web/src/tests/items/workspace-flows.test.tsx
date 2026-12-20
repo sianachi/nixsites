@@ -103,7 +103,7 @@ describe('naming a new item', () => {
   });
 
   it('leaves a named item alone', async () => {
-    stubCoreApi({ items: [CHILD] });
+    stubCoreApi({ items: [PARENT, CHILD] });
     renderAt(<App />, `/?item=${CHILD.id}`);
 
     const title = await screen.findByRole('textbox', { name: /note title/i });

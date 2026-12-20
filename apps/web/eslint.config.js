@@ -25,6 +25,15 @@ import rootConfig from '../../eslint.config.js';
 export default tseslint.config(
   ...rootConfig,
   {
+    // The local nixctl benchmark runs in Node and installs probes into a real browser.
+    files: ['scripts/navigation/*.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: {
+      '@typescript-eslint/explicit-module-boundary-types': 'off',
+      'no-console': ['error', { allow: ['log', 'warn', 'error'] }],
+    },
+  },
+  {
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
       globals: globals.browser,

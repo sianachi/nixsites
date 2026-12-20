@@ -37,7 +37,11 @@ namespace Nix.Features.Properties;
 public sealed record ItemRollups(
     WorkspaceId WorkspaceId,
     IReadOnlyList<ItemId> Items,
-    ItemId? SchemaSource) : IQuery<IReadOnlyDictionary<ItemId, JsonObject>>;
+    ItemId? SchemaSource) : IQuery<IReadOnlyDictionary<ItemId, JsonObject>>
+{
+    // An item-open read just resolved this schema for the same item and its children.
+    internal PropertySchema? ResolvedSchema { get; init; }
+}
 
 /// <summary>Handles <see cref="ItemRollups"/>.</summary>
 public sealed class ItemRollupsHandler(
@@ -77,7 +81,7 @@ public sealed class ItemRollupsHandler(
             return Nothing;
         }
 
-        var schema = await schemas.ResolveForItemAsync(source, cancellationToken).ConfigureAwait(false);
+        var schema = query.ResolvedSchema ?? await schemas.ResolveForItemAsync(source, cancellationToken).ConfigureAwait(false);
 
         var rollups = new List<PropertyDefinition>();
         foreach (var property in schema.Properties)

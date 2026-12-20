@@ -69,7 +69,11 @@ function requestReason(reason: unknown, fallback: string): string {
   return isNixApiError(reason) ? (reason.detail ?? fallback) : fallback;
 }
 
-export function useWorkspaceCalendar(from: string, to: string): WorkspaceCalendarState {
+export function useWorkspaceCalendar(
+  from: string,
+  to: string,
+  readDay?: (signal: AbortSignal) => Promise<WorkspaceCalendar>,
+): WorkspaceCalendarState {
   const client = useApiClient();
   const { workspaceId } = useWorkspace();
   const activeLoad = useRef<AbortController | null>(null);
@@ -90,10 +94,12 @@ export function useWorkspaceCalendar(from: string, to: string): WorkspaceCalenda
     setError(null);
 
     try {
-      const next = await client.query(
-        coreWorkspaceCalendar.workspaceCalendar(workspaceId, from, to),
-        { signal: controller.signal, forceRefresh: true },
-      );
+      const next = readDay
+        ? await readDay(controller.signal)
+        : await client.query(coreWorkspaceCalendar.workspaceCalendar(workspaceId, from, to), {
+            signal: controller.signal,
+            forceRefresh: true,
+          });
       if (controller.signal.aborted || activeLoad.current !== controller) return;
       setCalendar(next);
       setKnown((current) => {
@@ -116,7 +122,7 @@ export function useWorkspaceCalendar(from: string, to: string): WorkspaceCalenda
     } finally {
       if (activeLoad.current === controller) activeLoad.current = null;
     }
-  }, [client, from, to, workspaceId]);
+  }, [client, from, to, workspaceId, readDay]);
 
   const write = useCallback(
     async (itemId: string, values: Record<string, string | null>): Promise<boolean> => {

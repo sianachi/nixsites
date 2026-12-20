@@ -47,13 +47,18 @@ public sealed class GetEffectiveSchemaHandler(
 
         var effective = await schemas.ResolveForItemAsync(itemId, cancellationToken).ConfigureAwait(false);
 
+        return Result.Success(Project(item, effective));
+    }
+
+    internal static EffectiveSchema Project(Item item, PropertySchema effective)
+    {
         // The item's own declaration is returned alongside the merged result, because an editor
         // needs to know which properties this container declares and which it merely inherits -
         // without that, saving the panel back would copy every inherited property onto the item
         // and quietly break the inheritance it was showing.
         var declared = PropertySchemaJson.Read(item.Schema);
 
-        return Result.Success(new EffectiveSchema(effective, declared, item.Schema is not null));
+        return new EffectiveSchema(effective, declared, item.Schema is not null);
     }
 }
 

@@ -1,23 +1,14 @@
+import { followChanges } from '@nix/web-platform/api/change-feed';
+import { AppLaunchContext } from '@nix/web-platform/api/app-launch';
 import {
   isCanceledError,
   notifications,
   type NotificationDto,
   type NotificationsPageResponse,
 } from '@nix/api-client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { isAborted } from '@nix/web-foundation/lib/guards';
-
-/** Never poll more often than this, even when the server answers `watch` instantly. */
-const MIN_POLL_GAP_MS = 250;
-/** Backoff ladder for a failed or throttled (429) watch, per ADR-0051 section 5. */
-const BACKOFF_STEPS_MS = [1000, 2000, 4000, 10_000];
-
-// Cancellation and disposal can change while a request is awaiting I/O; reading them through a
-// function keeps TypeScript from narrowing the flag to a stale literal across the `await`.
-function isDisposed(lifecycle: { disposed: boolean }): boolean {
-  return lifecycle.disposed;
-}
 
 export interface NotificationsInboxState {
   readonly items: readonly NotificationDto[];
@@ -39,15 +30,11 @@ export interface NotificationsInboxState {
   readonly onArrived: (listener: (arrived: readonly NotificationDto[]) => void) => () => void;
 }
 
-/**
- * Backs both the bell's unread badge and the inbox panel: one initial list read, then a
- * `notifications.watch` long-poll kept alive at `after = ` the last known revision, paced at least
- * `MIN_POLL_GAP_MS` apart, backed off on any error or a 429, and paused while the tab is hidden -
- * a background tab holding one of the two concurrent watch slots a principal is allowed is a watch
- * some other, visible tab needs.
- */
+/** The bell and inbox share the first page and the tab's live change feed. */
 export function useNotificationsInbox(): NotificationsInboxState {
   const client = useApiClient();
+  const launch = use(AppLaunchContext);
+  const unreadRef = useRef(0);
   const [items, setItems] = useState<readonly NotificationDto[]>([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -59,7 +46,9 @@ export function useNotificationsInbox(): NotificationsInboxState {
   const listeners = useRef(new Set<(arrived: readonly NotificationDto[]) => void>());
 
   const mergeArrivals = useCallback((page: NotificationsPageResponse): void => {
+    if (page.revision < revisionRef.current) return;
     revisionRef.current = page.revision;
+    unreadRef.current = page.unread;
     setUnread(page.unread);
     if (page.items.length === 0) return;
     setItems((current) => {
@@ -74,92 +63,76 @@ export function useNotificationsInbox(): NotificationsInboxState {
   }, []);
 
   const load = useCallback(
-    async (signal: AbortSignal) => {
+    async (signal: AbortSignal, initial = false, propagate = false) => {
       setLoading(true);
       setError(null);
       try {
-        const page = await client.query(notifications.list(), { signal, forceRefresh: true });
-        if (isAborted(signal)) return;
+        const page =
+          (initial ? launch?.takeInbox() : null) ??
+          (await client.query(
+            { ...notifications.list(), retain: false },
+            { signal, forceRefresh: true },
+          ));
+        if (isAborted(signal) || page.revision < revisionRef.current) return;
         setItems(page.items);
         setUnread(page.unread);
         setNextCursor(page.nextCursor);
         revisionRef.current = page.revision;
+        unreadRef.current = page.unread;
       } catch (cause) {
         if (isAborted(signal) || isCanceledError(cause)) return;
         setError('The inbox could not be loaded. Check your connection and try again.');
+        if (propagate) throw cause;
       } finally {
         if (!isAborted(signal)) setLoading(false);
       }
     },
-    [client],
+    [client, launch],
   );
 
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
+    let stop: (() => void) | undefined;
     queueMicrotask(() => {
-      if (!isAborted(controller.signal)) void load(controller.signal);
+      if (isAborted(controller.signal)) return;
+      let ready = false;
+      const handle = followChanges(client, {
+        itemId: null,
+        applied: () =>
+          ready ? { revision: revisionRef.current, unread: unreadRef.current } : null,
+        read: async (signal) => {
+          if (!ready) {
+            await load(signal, true, true);
+            ready = true;
+            return;
+          }
+          const page = await client.query(
+            { ...notifications.list(), retain: false },
+            { signal, forceRefresh: true },
+          );
+          if (!isAborted(signal)) mergeArrivals(page);
+        },
+        denied: () => {
+          controller.abort();
+          ready = false;
+          unreadRef.current = 0;
+          revisionRef.current = 0;
+          client.cache.evict(['me', 'notifications', '', 'false']);
+          setItems([]);
+          setUnread(0);
+          setNextCursor(null);
+          setLoading(false);
+          setError('The inbox is no longer available.');
+        },
+      });
+      stop = handle.stop;
     });
     return () => {
       controller.abort();
+      stop?.();
     };
-  }, [load]);
-
-  useEffect(() => {
-    const lifecycle = { disposed: false };
-    let inFlight: AbortController | null = null;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let backoffIndex = -1;
-
-    const scheduleNext = (delayMs: number): void => {
-      if (timer !== null) clearTimeout(timer);
-      timer = setTimeout(() => {
-        void tick();
-      }, delayMs);
-    };
-
-    const tick = async (): Promise<void> => {
-      if (lifecycle.disposed) return;
-      if (document.visibilityState === 'hidden') {
-        scheduleNext(1000);
-        return;
-      }
-      const controller = new AbortController();
-      inFlight = controller;
-      const started = Date.now();
-      try {
-        const page = await client.query(notifications.watch({ after: revisionRef.current }), {
-          signal: controller.signal,
-          forceRefresh: true,
-        });
-        if (isDisposed(lifecycle)) return;
-        backoffIndex = -1;
-        mergeArrivals(page);
-        scheduleNext(Math.max(MIN_POLL_GAP_MS - (Date.now() - started), MIN_POLL_GAP_MS));
-      } catch (cause) {
-        if (isDisposed(lifecycle) || isCanceledError(cause)) return;
-        backoffIndex = Math.min(backoffIndex + 1, BACKOFF_STEPS_MS.length - 1);
-        scheduleNext(BACKOFF_STEPS_MS[backoffIndex] ?? 10_000);
-      } finally {
-        inFlight = null;
-      }
-    };
-
-    const onVisibilityChange = (): void => {
-      if (document.visibilityState === 'visible' && timer === null && inFlight === null) {
-        void tick();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    scheduleNext(MIN_POLL_GAP_MS);
-
-    return () => {
-      lifecycle.disposed = true;
-      if (timer !== null) clearTimeout(timer);
-      inFlight?.abort();
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [client, mergeArrivals]);
+  }, [client, load, mergeArrivals]);
 
   function markRead(id: string): void {
     const wasUnread = items.some((entry) => entry.id === id && entry.readAt === null);
@@ -181,7 +154,7 @@ export function useNotificationsInbox(): NotificationsInboxState {
       })
       .catch((cause: unknown) => {
         if (isCanceledError(cause)) return;
-        // Put the row back as it was; the next watch tick reconciles anything else.
+        // Restore this row until the next inbox update.
         if (wasUnread) {
           setItems((current) =>
             current.map((entry) => (entry.id === id ? { ...entry, readAt: null } : entry)),
@@ -250,14 +223,21 @@ export function useNotificationsInbox(): NotificationsInboxState {
     if (nextCursor === null || loadingMore || !controller || controller.signal.aborted) return;
     setLoadingMore(true);
     client
-      .query(notifications.list({ cursor: nextCursor }), {
-        signal: controller.signal,
-        forceRefresh: true,
-      })
+      .query(
+        { ...notifications.list({ cursor: nextCursor }), retain: false },
+        {
+          signal: controller.signal,
+          forceRefresh: true,
+        },
+      )
       .then((page) => {
-        setItems((current) => [...current, ...page.items]);
+        if (controller.signal.aborted) return;
+        setItems((current) => {
+          const known = new Set(current.map((entry) => entry.id));
+          return [...current, ...page.items.filter((entry) => !known.has(entry.id))];
+        });
         setNextCursor(page.nextCursor);
-        setUnread(page.unread);
+        if (page.revision >= revisionRef.current) setUnread(page.unread);
       })
       .catch((cause: unknown) => {
         if (isCanceledError(cause)) return;

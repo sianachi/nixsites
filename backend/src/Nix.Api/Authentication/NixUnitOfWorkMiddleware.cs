@@ -788,7 +788,7 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
             Math.Max(1L, (long)Math.Ceiling(window.TotalSeconds)));
     }
 
-    private static string? ReadBearerToken(HttpRequest request)
+    internal static string? ReadBearerToken(HttpRequest request)
     {
         const string prefix = "Bearer ";
         var header = request.Headers.Authorization.ToString();

@@ -16,6 +16,7 @@ namespace Nix.Serialization;
 /// </remarks>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(WorkspaceResponse))]
+[JsonSerializable(typeof(WorkspaceOpenResponse))]
 [JsonSerializable(typeof(WorkspaceArrangementResponse))]
 [JsonSerializable(typeof(WorkspaceArrangementInput))]
 [JsonSerializable(typeof(SaveWorkspaceArrangementRequest))]

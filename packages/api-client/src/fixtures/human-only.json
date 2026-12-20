@@ -1,5 +1,41 @@
 [
   {
+    "method": "GET",
+    "path": "/api/v1/workspaces/22222222-2222-4222-8222-222222222222/my-day"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/changes/stream"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workspaces/22222222-2222-4222-8222-222222222222/hidden-item-titles"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workspaces/22222222-2222-4222-8222-222222222222/habits"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/items/22222222-2222-4222-8222-222222222222/path"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/items/22222222-2222-4222-8222-222222222222/thread"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/me/bootstrap"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/workspaces/22222222-2222-4222-8222-222222222222/open"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/items/22222222-2222-4222-8222-222222222222/open"
+  },
+  {
     "method": "PUT",
     "path": "/api/v1/items/22222222-2222-4222-8222-222222222222/pet-protection"
   },

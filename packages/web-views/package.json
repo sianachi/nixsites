@@ -325,6 +325,10 @@
       "types": "./src/habit-tracker/habit-tracker-view.tsx",
       "default": "./src/habit-tracker/habit-tracker-view.tsx"
     },
+    "./habit-tracker/read-tracker-pages": {
+      "types": "./src/habit-tracker/read-tracker-pages.ts",
+      "default": "./src/habit-tracker/read-tracker-pages.ts"
+    },
     "./list/list-cell": {
       "types": "./src/list/list-cell.tsx",
       "default": "./src/list/list-cell.tsx"

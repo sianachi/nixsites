@@ -3,8 +3,11 @@ import type { HabitTracker } from '@nix/api-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useHabits } from '../../../habit-tracker/use-habits';
 
-const query = vi.fn<() => Promise<HabitTracker>>();
-const client = { query };
+const query = vi.fn<() => Promise<unknown>>();
+const client = { query, cache: { subscribeInvalidation: () => () => undefined } };
+vi.mock('@nix/web-workspaces/workspaces/workspace-context', () => ({
+  useWorkspace: () => ({ workspaceId: 'w' }),
+}));
 vi.mock('@nix/web-platform/api/api-client-provider', () => ({ useApiClient: () => client }));
 const tracker: HabitTracker = {
   habitId: 'read',
@@ -27,7 +30,7 @@ const ids = ['read'];
 describe('habit refresh feedback', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    query.mockResolvedValue(tracker);
+    query.mockResolvedValue({ entries: [{ habitId: 'read', tracker, error: null }] });
   });
   it('marks retained totals as partial when a saved habit cannot be refreshed', async () => {
     const { result } = renderHook(() => useHabits(ids, '2026-03-16', '2026-03-22'));

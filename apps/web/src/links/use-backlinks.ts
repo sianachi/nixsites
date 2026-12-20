@@ -1,5 +1,12 @@
-import { isCanceledError, references, type Backlink } from '@nix/api-client';
-import { useCallback, useEffect, useState } from 'react';
+import { useItemOpening } from '@nix/web-platform/api/item-opening';
+import {
+  isCanceledError,
+  isNixApiError,
+  references,
+  type Backlink,
+  type NixClient,
+} from '@nix/api-client';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 
@@ -88,6 +95,7 @@ export function useBacklinks(itemId: string | null): Backlinks {
           return;
         }
 
+        publish(client, itemId, parsed.backlinks.length);
         lastRead.set(itemId, { backlinks: parsed.backlinks, truncated: parsed.truncated });
         setAnswer({
           request,
@@ -102,6 +110,10 @@ export function useBacklinks(itemId: string | null): Backlinks {
         }
 
         console.warn('The backlinks read failed.', cause);
+        if (isNixApiError(cause) && [401, 403, 404, 423].includes(cause.status ?? 0)) {
+          lastRead.delete(itemId);
+          publish(client, itemId, 0);
+        }
         const last = lastRead.get(itemId);
         setAnswer({
           request,
@@ -126,4 +138,88 @@ export function useBacklinks(itemId: string | null): Backlinks {
     stale: current?.stale ?? false,
     retry,
   };
+}
+
+// The status bar is outside the pane. Keep just the count while the pane
+// is open, even if focus moves between two panes showing the same item.
+interface VisibleCounts {
+  readonly counts: Map<string, { count: number; owners: number }>;
+  readonly listeners: Set<() => void>;
+}
+
+const active = new WeakMap<NixClient, VisibleCounts>();
+function publish(client: NixClient, id: string, count: number): void {
+  const current = active.get(client);
+  const entry = current?.counts.get(id);
+  if (!current || !entry || entry.count === count) return;
+  entry.count = count;
+  current.listeners.forEach((listener) => {
+    listener();
+  });
+}
+
+function countsFor(client: NixClient): VisibleCounts {
+  const current = active.get(client) ?? {
+    counts: new Map<string, { count: number; owners: number }>(),
+    listeners: new Set<() => void>(),
+  };
+  active.set(client, current);
+  return current;
+}
+
+export function useVisibleBacklinks(itemId: string, state: 'loading' | 'open' | 'closed'): void {
+  const client = useApiClient();
+  const opening = useItemOpening(itemId);
+  useEffect(() => {
+    if (!opening || state === 'loading') return;
+    if (state === 'closed') {
+      opening.discard();
+      return;
+    }
+    const { counts, listeners } = countsFor(client);
+    const entry = counts.get(itemId) ?? { count: 0, owners: 0 };
+    entry.owners++;
+    counts.set(itemId, entry);
+    const initial = opening.takeBacklinks();
+    const controller = new AbortController();
+    if (initial !== null) publish(client, itemId, initial);
+    else {
+      // A successful unlock can make a previously withheld count available.
+      void client
+        .query(references.listBacklinks(itemId), { signal: controller.signal, forceRefresh: true })
+        .then((result) => {
+          if (!controller.signal.aborted) publish(client, itemId, result.backlinks.length);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      controller.abort();
+      if (--entry.owners === 0) {
+        counts.delete(itemId);
+        listeners.forEach((listener) => {
+          listener();
+        });
+      }
+    };
+  }, [client, itemId, opening, state]);
+}
+
+export function useBacklinkCount(itemId: string | null, visible: boolean): number {
+  const client = useApiClient();
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const { listeners } = countsFor(client);
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    [client],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      if (!visible || itemId === null) return 0;
+      return active.get(client)?.counts.get(itemId)?.count ?? 0;
+    },
+    () => 0,
+  );
 }

@@ -1834,6 +1834,31 @@ Request body: `HabitStatusRequest`.
 
 Responses: `200`, `404`, `422`.
 
+### GET /api/v1/workspaces/{workspaceId}/habits
+
+<a id="gethabittrackers"></a>
+
+Read habit trackers together
+
+Operation id: `GetHabitTrackers`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Supply up to 50 comma-separated item ids and an inclusive date range of up to 366 days and 3,660 total tracker days. Results follow request order.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+- `ids` in query (optional, string)
+- `from` in query (optional, string (date))
+- `to` in query (optional, string (date))
+
+Responses: `200`, `404`, `422`.
+
 ## Health
 
 <a id="health"></a>
@@ -2332,6 +2357,51 @@ Parameters:
 
 Responses: `200`, `404`, `422`.
 
+### GET /api/v1/items/{itemId}/open
+
+<a id="getitemopen"></a>
+
+Open an item
+
+Operation id: `GetItemOpen`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Returns an authorized item, lock, first child page, schema, views, backlink count and bounded note comments for an interactive session. The document uses collaboration separately. A closed item lock withholds protected sections. An ancestor lock returns items.locked.
+
+Parameters:
+
+- `itemId` in path (required, string (uuid))
+
+Responses: `200`, `404`, `423`.
+
+### GET /api/v1/items/{itemId}/path
+
+<a id="getitempath"></a>
+
+Reveal an item in the workspace tree
+
+Operation id: `GetItemPath`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Returns up to 32 connected tree rows and a page of siblings across those levels. Pass nextCursor to continue.
+
+Parameters:
+
+- `itemId` in path (required, string (uuid))
+- `cursor` in query (optional, string)
+
+Responses: `200`, `404`, `409`, `423`.
+
 ### PUT /api/v1/items/{itemId}/pet-protection
 
 <a id="setitempetprotection"></a>
@@ -2445,6 +2515,29 @@ Parameters:
 Request body: `SetItemSettingsRequest`.
 
 Responses: `200`, `404`.
+
+### GET /api/v1/workspaces/{workspaceId}/hidden-item-titles
+
+<a id="gethiddenitemtitles"></a>
+
+Look up titles for the hidden items panel
+
+Operation id: `GetHiddenItemTitles`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Returns only the title or an unavailable or retryable state for each of up to 50 supplied ids. Core does not keep a list of hidden items.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+- `ids` in query (optional, string)
+
+Responses: `200`, `404`, `422`.
 
 ### GET /api/v1/workspaces/{workspaceId}/items
 
@@ -2818,6 +2911,28 @@ Returns the caller's identity and whether tenant-wide administrative surfaces ap
 
 Responses: `200`, `401`, `404`.
 
+### GET /api/v1/me/bootstrap
+
+<a id="getappbootstrap"></a>
+
+Start an authenticated app session
+
+Operation id: `GetAppBootstrap`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+After sign-in, read the principal, preferences, first workspace and inbox pages and up to 128 bookmarks. A null shelf requires GetBookmarks. The optional workspace is included only if listed, active and unlocked. Interactive sessions only.
+
+Parameters:
+
+- `workspaceId` in query (optional, string (uuid))
+
+Responses: `200`, `400`, `403`, `404`.
+
 ### GET /api/v1/me/ui-settings
 
 <a id="getuisettings"></a>
@@ -2963,6 +3078,28 @@ Parameters:
 
 Responses: `200`, `403`, `404`.
 
+### GET /api/v1/items/{itemId}/thread
+
+<a id="getmessagethread"></a>
+
+Read a message thread
+
+Operation id: `GetMessageThread`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states.
+
+Parameters:
+
+- `itemId` in path (required, string (uuid))
+
+Responses: `200`, `404`, `423`.
+
 ### GET /api/v1/me/message-inbox
 
 <a id="getmessageinbox"></a>
@@ -3007,6 +3144,26 @@ Responses: `200`, `403`, `422`.
 ## Notifications
 
 <a id="notifications"></a>
+
+### POST /api/v1/me/changes/stream
+
+<a id="streammychanges"></a>
+
+Follow revisions for this browser's inbox and up to four open notes
+
+Operation id: `StreamMyChanges`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Each data frame includes state (ok, renew or ended), inbox (revision or null), comments (itemId and revision) and denied (requested IDs that must be dropped). Reload changed snapshots through the original reads.
+
+Request body: `BrowserChangeRequest`.
+
+Responses: `200`, `400`, `403`, `429`, `501`.
 
 ### GET /api/v1/me/notifications
 
@@ -4547,6 +4704,31 @@ Parameters:
 - `today` in query (optional, string)
 
 Responses: `200`, `503`.
+
+### GET /api/v1/workspaces/{workspaceId}/my-day
+
+<a id="getmyday"></a>
+
+Load selected My Day sections
+
+Operation id: `GetMyDay`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Supply date as yyyy-MM-dd, timeZone as an IANA name and widgets as distinct comma-separated tasks, habits, upcoming or schedule. Unavailable sections can be retried independently.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+- `date` in query (optional, string)
+- `timeZone` in query (optional, string)
+- `widgets` in query (optional, string)
+
+Responses: `200`, `400`, `404`, `429`.
 
 ### POST /api/v1/workspaces/{workspaceId}/query
 
@@ -6872,6 +7054,28 @@ Parameters:
 - `principalId` in path (required, string (uuid))
 
 Responses: `204`, `404`, `409`.
+
+### GET /api/v1/workspaces/{workspaceId}/open
+
+<a id="getworkspaceopen"></a>
+
+Enter an unlocked workspace
+
+Operation id: `GetWorkspaceOpen`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Returns the visible workspace, up to 200 roots with the usual continuation, and up to 128 template summaries. A deferred catalog uses ListTemplates. A null catalog without deferral is unavailable. Unless petRunsDisabled is true, use the existing workspace run feed. Interactive sessions only.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Responses: `200`, `403`, `404`.
 
 ### GET /api/v1/workspaces/{workspaceId}/principals
 

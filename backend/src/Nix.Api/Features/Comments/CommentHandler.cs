@@ -337,6 +337,28 @@ public sealed class CommentHandler(
         CreatedAt = clock.GetUtcNow(),
     };
 
+    // Each stream check runs in a fresh scope. A lock or membership change while
+    // reading the revision must mask the entire result, including the revision.
+    internal async ValueTask<long?> VisibleRevisionAsync(
+        ItemId itemId, IWorkspaceReadValidation validation, CancellationToken cancellationToken)
+    {
+        var gate = await GateAsync(itemId, write: false, cancellationToken).ConfigureAwait(false);
+        if (gate.IsFailure)
+        {
+            return null;
+        }
+
+        var revision = await store.RevisionAsync(itemId, cancellationToken).ConfigureAwait(false);
+        var workspace = gate.Value.WorkspaceId;
+        if (!await validation.RecheckAsync(workspace, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var final = await GateAsync(itemId, write: false, cancellationToken).ConfigureAwait(false);
+        return !final.IsFailure && final.Value.WorkspaceId == workspace ? revision : null;
+    }
+
     private async ValueTask<Result<Item>> GateAsync(ItemId itemId, bool write, CancellationToken cancellationToken)
     {
         // FindAsync hides a trashed note and anything under a trashed ancestor; the stored row is read
@@ -381,7 +403,8 @@ public sealed class CommentHandler(
     private static Result<T> CommentsOff<T>() =>
         Result.Failure<T>(new NixError("comments.disabled", "Comments are switched off for this note. Turn them on in its settings."));
 
-    private async ValueTask<CommentsResponse> ReadForCallerAsync(Item item, CancellationToken cancellationToken) =>
+    // The item-open handler has already checked note type, visibility and body access.
+    internal async ValueTask<CommentsResponse> ReadForCallerAsync(Item item, CancellationToken cancellationToken) =>
         (await ReadAsync(item.Id, cancellationToken).ConfigureAwait(false)) with
         {
             CanComment = !Disabled(item)

@@ -172,6 +172,11 @@ public sealed class EndpointHardeningTests(ContractHostFactory factory)
         // window a person's saves draw on.
         "/api/v1/search/mentions" => RateLimitRefusal.SuggestionsPolicyName,
 
+        // A read-only subscription. NotificationWatchGate bounds streams and GET inbox
+        // watches together. ActiveStreamsAreBoundedAndHoldNoTenantTransactionWhileIdle
+        // verifies the enforced slots and Retry-After on the persistence host.
+        "/api/v1/me/changes/stream" => null,
+
         // Like the GET watch routes, these reads are capped by the companion's watcher slots.
         "/api/v1/me/pets/runtime/stream" or "/api/v1/me/pets/runtime/note/stream" => null,
 

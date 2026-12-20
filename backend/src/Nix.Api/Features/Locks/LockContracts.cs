@@ -1,3 +1,5 @@
+using Nix.Abstractions;
+
 namespace Nix.Features.Locks;
 
 /// <summary>An item's lock as the calling credential sees it.</summary>
@@ -33,3 +35,9 @@ internal sealed record ItemLockPasswordRequest(string Password);
 /// <summary>The result of an unlock.</summary>
 /// <param name="UnlockedUntil">When the unlock ends.</param>
 internal sealed record UnlockItemResponse(DateTimeOffset UnlockedUntil);
+
+internal static class LockMapping
+{
+    internal static ItemLockResponse ToResponse(ItemLockState state) =>
+        new(state.Locked, state.UnlockedUntil, state.LockItemId?.Value, state.SelfLocked);
+}

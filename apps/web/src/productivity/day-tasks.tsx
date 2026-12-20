@@ -1,3 +1,4 @@
+import { useDayReads } from './day-reads';
 import { structure, type WorkspaceQueryResults } from '@nix/api-client';
 import { Button, Checkbox, Text, useUndo } from '@nix/ui';
 import { useState, type ReactNode } from 'react';
@@ -15,6 +16,7 @@ type Task = WorkspaceQueryResults['results'][number];
 
 export function DayTasks({ upcoming = false }: { readonly upcoming?: boolean }): ReactNode {
   const client = useApiClient();
+  const shared = useDayReads();
   const state = useProductivityItems(upcoming ? 'upcoming' : 'tasks');
   const { openPreview } = useOpenItem();
   const { hiddenSet } = useHiddenItems();
@@ -34,14 +36,14 @@ export function DayTasks({ upcoming = false }: { readonly upcoming?: boolean }):
               completion: task.properties.completion ?? null,
             }),
           );
-          await state.reload();
+          await shared.tasksChanged(task.id, upcoming ? 'upcoming' : 'tasks');
         } catch (reason) {
           setWriteError(
             reason instanceof Error ? reason.message : 'Completion could not be undone.',
           );
         }
       });
-      await state.reload();
+      await shared.tasksChanged(task.id, upcoming ? 'upcoming' : 'tasks');
     } catch (reason) {
       setWriteError(reason instanceof Error ? reason.message : 'This task could not be completed.');
     } finally {

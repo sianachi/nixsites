@@ -339,13 +339,16 @@ describe('the profile menu', () => {
     expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument();
   });
 
-  it('says so when the profile could not be loaded instead of pretending it has one', async () => {
+  it('keeps a failed profile out of the shell and retries the entire bootstrap', async () => {
     const user = userEvent.setup();
     stubCoreApi({ profileFails: true });
     renderAt(<App />);
-
-    await user.click(await screen.findByRole('button', { name: /loading|profile/i }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/profile could not be loaded/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /your workspaces could not be loaded/i,
+    );
+    expect(screen.queryByRole('button', { name: 'Test Person' })).not.toBeInTheDocument();
+    stubCoreApi({ displayName: 'Ada Lovelace' });
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Ada Lovelace' })).toBeVisible();
   });
 });

@@ -28,18 +28,36 @@ const eventName = 'nix:item-children-changed';
 const detailSchema = z.object({
   workspaceId: z.string(),
   parentId: z.string().nullable(),
+  refreshId: z.number().int().optional(),
   removedItemIds: z.array(z.string()).default([]),
   restoredItemIds: z.array(z.string()).default([]),
 });
+let lastRefresh = 0;
 const pending = new Map<
   string,
   {
     parentId: string | null;
+    refreshId: number;
+    previousId: number | undefined;
+    invalidatedItemId: string | undefined;
     quiet: ReturnType<typeof setTimeout>;
     deadline: ReturnType<typeof setTimeout>;
   }
 >();
 let subscribers = 0;
+
+/** An immediate read can cover a queued item edit. Never skip a batch that also
+ * contains an edit this caller did not handle. Other consumers still get the event. */
+export function handledItemRefresh(
+  workspaceId: string,
+  itemId: string,
+  covered: number | undefined,
+): number | undefined {
+  const entry = pending.get(workspaceId);
+  if (entry?.invalidatedItemId !== itemId) return undefined;
+  if (entry.previousId !== undefined && entry.previousId !== covered) return undefined;
+  return entry.refreshId;
+}
 
 export function cancelItemChildrenRefresh(workspaceId: string): void {
   const entry = pending.get(workspaceId);
@@ -53,6 +71,7 @@ export function notifyItemChildrenChanged(
   workspaceId: string,
   parentId: string | null,
   change: {
+    readonly invalidatedItemId?: string | undefined;
     readonly removedItemIds?: readonly string[];
     readonly restoredItemIds?: readonly string[];
   } = {},
@@ -68,12 +87,21 @@ export function notifyItemChildrenChanged(
       clearTimeout(entry.deadline);
       pending.delete(workspaceId);
       window.dispatchEvent(
-        new CustomEvent(eventName, { detail: { workspaceId, parentId: entry.parentId } }),
+        new CustomEvent(eventName, {
+          detail: {
+            workspaceId,
+            parentId: entry.parentId,
+            ...(entry.invalidatedItemId ? { refreshId: entry.refreshId } : {}),
+          },
+        }),
       );
     };
     if (previous !== undefined) clearTimeout(previous.quiet);
     pending.set(workspaceId, {
       parentId: nextParent,
+      refreshId: ++lastRefresh,
+      previousId: previous?.refreshId,
+      invalidatedItemId: change.invalidatedItemId,
       quiet: setTimeout(flush, 150),
       deadline: previous?.deadline ?? setTimeout(flush, 1_000),
     });

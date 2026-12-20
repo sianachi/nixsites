@@ -26,6 +26,11 @@ internal static class MessageEndpoints
                 + "all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.")
             .Produces<PostedMessageResponse>(StatusCodes.Status201Created).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422).ProducesProblem(429)
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
+        group.MapGet("/thread", GetMessageThreadEndpoint.Handle).WithName("GetMessageThread")
+            .WithSummary("Read a message thread")
+            .WithDescription("Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states.")
+            .Produces<MessageThreadResponse>().ProducesProblem(404).ProducesProblem(423);
+
         group.MapGet("/pet-turns", PetTurns).WithName("GetMessagePetTurns")
             .WithSummary("Where each pet a message addressed stands")
             .Produces<MessagePetStatesResponse>().ProducesProblem(404);

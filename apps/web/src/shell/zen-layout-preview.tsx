@@ -13,6 +13,7 @@ import { browserStorage } from '@nix/web-foundation/lib/browser-storage';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { writeStored } from '@nix/web-foundation/lib/stored-setting';
 import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
+import { readAccountSetting } from '@nix/web-platform/api/account-settings';
 import { Button, Checkbox, Icon, Popover, Segmented, Select, Text, useUndo } from '@nix/ui';
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { sidebarChoices } from './nav-rail';
@@ -195,9 +196,9 @@ export function useZenLayoutPreview(
     const controller = new AbortController();
     const { signal } = controller;
     connection.current = { signal, pending: false };
-    const refresh = (): void => {
+    const refresh = (event?: Event): void => {
       if (client === null || key === null) return;
-      void client.query(uiSettings.settings(), { signal, forceRefresh: true }).then(
+      void readAccountSetting(client, uiSettings.settings(), signal, event === undefined).then(
         ({ settings: saved, revision }) => {
           if (signal.aborted) return;
           const layout = saved['shell.layout'] ?? null;

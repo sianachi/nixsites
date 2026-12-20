@@ -31,17 +31,23 @@ public sealed class NoteCommentStore(NixDbContext db, INixSessionContextAccessor
     public async Task AddAsync(NoteComment comment, CancellationToken cancellationToken)
     {
         db.Set<NoteComment>().Add(comment);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await SaveAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public async Task SaveAsync(CancellationToken cancellationToken) =>
+    public async Task SaveAsync(CancellationToken cancellationToken)
+    {
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        db.MarkBrowserChange();
+    }
 
     /// <inheritdoc />
-    public async Task DeleteAsync(ItemId itemId, Guid commentId, CancellationToken cancellationToken) =>
+    public async Task DeleteAsync(ItemId itemId, Guid commentId, CancellationToken cancellationToken)
+    {
         await db.Set<NoteComment>().Where(comment => comment.ItemId == itemId && comment.Id == commentId)
             .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        db.MarkBrowserChange();
+    }
 
     /// <inheritdoc />
     public async Task<long> RevisionAsync(ItemId itemId, CancellationToken cancellationToken) =>

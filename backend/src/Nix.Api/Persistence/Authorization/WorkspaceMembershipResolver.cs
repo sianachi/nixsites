@@ -47,7 +47,7 @@ public sealed class WorkspaceMembershipResolver(
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
     TimeProvider clock)
-    : IPermissionResolver, IWorkspaceMembershipIgnoringLock
+    : IPermissionResolver, IWorkspaceMembershipIgnoringLock, IWorkspaceReadValidation
 {
     private readonly INixSessionContextAccessor _session = session;
     private readonly CredentialSessionContext _credential = credential;
@@ -178,6 +178,31 @@ public sealed class WorkspaceMembershipResolver(
     /// Being a tenant administrator adds nothing here: administrators manage the tenant, and read or
     /// change a workspace only as a member of it.
     /// </remarks>
+    // A combined response can span multiple read-committed snapshots. Revisit
+    // the same policy in the same tenant transaction before handing it out.
+    // An unchanged role also keeps comment and management affordances honest.
+    async ValueTask<bool> IWorkspaceReadValidation.RecheckAsync(WorkspaceId? workspace, CancellationToken cancellationToken)
+    {
+        if (workspace is { } id)
+        {
+            var previous = await RoleInAsync(id, cancellationToken).ConfigureAwait(false);
+            _roles.Remove(id);
+            if (previous is null || previous != await RoleInAsync(id, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        if (_readableWorkspaces is { Count: > 0 } original)
+        {
+            _readableWorkspaces = null;
+            var current = await ReadableWorkspacesAsync(cancellationToken).ConfigureAwait(false);
+            return current.ToHashSet().IsSupersetOf(original);
+        }
+
+        return true;
+    }
+
     private ValueTask<WorkspaceRole?> RoleInAsync(WorkspaceId workspaceId, CancellationToken cancellationToken) =>
         ResolveRoleAsync(workspaceId, _roles, AuthorizationSql.WorkspaceRolesForPrincipal, withCredential: true, cancellationToken);
 

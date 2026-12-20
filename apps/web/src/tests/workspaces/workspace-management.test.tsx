@@ -426,7 +426,7 @@ describe('workspace management', () => {
         const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
         if (method === 'GET' && new URL(url, location.origin).pathname === '/api/v1/workspaces') {
           listRequests += 1;
-          if (listRequests === 2) {
+          if (listRequests === 1) {
             return new Promise<Response>((resolve) => {
               refresh.finish = resolve;
             });
@@ -472,7 +472,7 @@ describe('workspace management', () => {
         const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
         if (method === 'GET' && new URL(url, location.origin).pathname === '/api/v1/workspaces') {
           listRequests += 1;
-          if (listRequests === 2 || listRequests === 3) {
+          if (listRequests === 1 || listRequests === 2) {
             return new Promise<Response>((resolve) => {
               deferred.set(listRequests, resolve);
             });
@@ -485,9 +485,9 @@ describe('workspace management', () => {
 
     await renameTo(user, 'Locally renamed');
     await waitFor(() => {
-      expect(deferred.has(2)).toBe(true);
+      expect(deferred.has(1)).toBe(true);
     });
-    deferred.get(2)?.(
+    deferred.get(1)?.(
       new Response(JSON.stringify({ items: [STUB_WORKSPACE, SHARED], nextCursor: null }), {
         headers: { 'content-type': 'application/json' },
       }),
@@ -505,9 +505,9 @@ describe('workspace management', () => {
       }),
     );
     await waitFor(() => {
-      expect(deferred.has(3)).toBe(true);
+      expect(deferred.has(2)).toBe(true);
     });
-    deferred.get(3)?.(
+    deferred.get(2)?.(
       new Response(
         JSON.stringify({
           items: [

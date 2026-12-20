@@ -63,6 +63,11 @@ namespace Nix.Persistence;
 /// </remarks>
 public sealed class NixDbContext : DbContext
 {
+    // Only the matching committed transaction may wake a subscription.
+    internal Guid? BrowserChangeTransaction { get; private set; }
+
+    internal void MarkBrowserChange() => BrowserChangeTransaction = Database.CurrentTransaction?.TransactionId;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="NixDbContext"/> class.
     /// </summary>

@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { useMyDayWidgets } from '../../productivity/use-my-day-widgets';
 
 const client = {
+  cache: { peek: () => undefined },
   query: vi.fn(() => Promise.resolve({ settings: { 'myDay.widgets': ['tasks'] }, revision: 1 })),
   execute: vi.fn<() => Promise<void>>(),
 };

@@ -394,8 +394,11 @@ internal static class GetWorkspaceCalendarEndpoint
             return TypedResults.Problem(CalendarEndpoints.Problem(httpContext, result.Error));
         }
 
-        var found = result.Value;
-        return TypedResults.Ok(new WorkspaceCalendarResponse(
+        return TypedResults.Ok(Map(workspaceId, from, to, result.Value));
+    }
+
+    internal static WorkspaceCalendarResponse Map(Guid workspaceId, string from, string to, WorkspaceCalendarResults found) =>
+        new(
             workspaceId,
             from,
             to,
@@ -403,6 +406,5 @@ internal static class GetWorkspaceCalendarEndpoint
             CalendarMapping.ToUnplaceableResponses(found.UnplaceableContainers, found.UnplaceableCandidates),
             found.EntryLimit,
             found.EntriesTruncated,
-            found.SeriesTruncated));
-    }
+            found.SeriesTruncated);
 }

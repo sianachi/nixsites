@@ -332,9 +332,33 @@ public sealed class MessageHandler(
             return [];
         }
 
-        var profiles = (await dispatcher.QueryAsync<GetPetSettings, PetSettingsResponse>(new(), cancellationToken).ConfigureAwait(false)).Settings.Profiles;
-        return [.. rows.Select(row => new MessagePetState(row.PetId, profiles.FirstOrDefault(pet => pet.Id == row.PetId)?.Name ?? "A pet that was removed", row.Status, row.Reason, row.ExpiresAt, row.Memory, row.Code))];
+        var settings = await dispatcher.QueryAsync<GetPetSettings, PetSettingsResponse>(new(), cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(row => ToState(row, settings))];
     }
+
+    internal async Task<IReadOnlyList<ThreadPetStates>> ThreadStatesAsync(
+        IEnumerable<Item> items, CancellationToken cancellationToken)
+    {
+        var ids = items.Where(item => item.Type == MessageItem.Type && MessagePetRunner.Parse(item) is { AddressedPets: > 0 })
+            .Select(item => item.Id.Value).ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        var byMessage = await turns.ForThreadAsync(ids, cancellationToken).ConfigureAwait(false);
+        if (byMessage.Count == 0)
+        {
+            return [];
+        }
+
+        var settings = await dispatcher.QueryAsync<GetPetSettings, PetSettingsResponse>(new(), cancellationToken).ConfigureAwait(false);
+        return [.. byMessage.Select(group => new ThreadPetStates(group.Key, [.. group.Select(row => ToState(row, settings))]))];
+    }
+
+    private static MessagePetState ToState(MessagePetTurnRow row, PetSettingsResponse settings) =>
+        new(row.PetId, settings.Settings.Profiles.FirstOrDefault(pet => pet.Id == row.PetId)?.Name ?? "A pet that was removed",
+            row.Status, row.Reason, row.ExpiresAt, row.Memory, row.Code);
 
     // The turn runs later as the poster with no workspace unlock, so refuse here, where the person is looking.
     private async Task<NixError?> PetRefusal(Item parent, CancellationToken cancellationToken)

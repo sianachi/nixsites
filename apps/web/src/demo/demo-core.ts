@@ -1,6 +1,7 @@
 import { computeView, type ViewSource } from '@nix/view-compute';
 import type { Comment, CommentThread } from '@nix/api-client';
 
+import { demoChanges, demoDay, demoPath, type DemoItem } from './demo-navigation';
 import { createDemoAi } from './demo-ai';
 import { createDemoMessages, seedThread } from './demo-messages';
 import { seededUpdate } from './demo-collab';
@@ -17,17 +18,6 @@ const CREATED = '2026-10-01T09:00:00+00:00';
 const DEMO_PRINCIPAL = '0199a000-0000-7000-8000-0000000000aa';
 
 type Json = Record<string, unknown>;
-
-interface DemoItem {
-  readonly id: string;
-  parentId: string | null;
-  readonly type: string;
-  title: string;
-  seq: number;
-  properties: Json;
-  updatedAt: string;
-  createdAt?: string;
-}
 
 /** A date `offset` days from today, as the YYYY-MM-DD a date property stores. */
 function day(offset: number): string {
@@ -362,6 +352,7 @@ interface DemoRequest {
   readonly path: string;
   readonly query: URLSearchParams;
   readonly body: unknown;
+  readonly signal: AbortSignal | null | undefined;
 }
 
 type Handler = (
@@ -648,41 +639,196 @@ export function createDemoFetch(): typeof fetch {
       .flatMap((entry) => subtree(entry.id)),
   ];
 
+  const principal = {
+    id: DEMO_PRINCIPAL,
+    tenantId: '0199a000-0000-7000-8000-0000000000bb',
+    displayName: DEMO_PROFILE.name,
+    email: DEMO_PROFILE.email,
+    isTenantAdministrator: false,
+    features: { sites: false, mcpUrl: null, operator: false, siteApprover: false },
+  };
+  const shelf = (): Json => {
+    const kept = [...bookmarks].reverse().flatMap(([id, keptAt]) => {
+      const item = itemAt(id);
+      return item === undefined || trashed.has(id)
+        ? []
+        : [
+            {
+              itemId: id,
+              title: item.title,
+              type: item.type,
+              workspaceId: DEMO_WORKSPACE,
+              keptAt,
+            },
+          ];
+    });
+    return { items: kept, hidden: bookmarks.size - kept.length };
+  };
+  const schemaOf = (id: string | undefined): Json => {
+    const { properties: declared } = structureOf(id);
+    const effective = new Map<string, Json>();
+    const visited = new Set<string>();
+    for (
+      let current = id;
+      current !== undefined && !visited.has(current);
+      current = itemAt(current)?.parentId ?? undefined
+    ) {
+      visited.add(current);
+      for (const property of structureOf(current).properties) {
+        if (typeof property.key === 'string' && !effective.has(property.key))
+          effective.set(property.key, property);
+      }
+    }
+    return { properties: [...effective.values()], declared, inherit: true };
+  };
+  const commentsOf = (id: string | undefined): Json => ({
+    revision: commentRevision,
+    threads: id === undefined ? [] : (commentThreads.get(id) ?? []),
+    canComment:
+      id !== undefined &&
+      itemAt(id)?.type === 'note' &&
+      !trashed.has(id) &&
+      settingsOf(id).comments === true,
+    enabled: id !== undefined && settingsOf(id).comments === true,
+  });
+  const calendar = (from: string, to: string): Json => ({
+    workspaceId: DEMO_WORKSPACE,
+    from,
+    to,
+    entries: live()
+      .filter(
+        ({ properties: { due_date: due } }) =>
+          typeof due === 'string' && due.slice(0, 10) >= from && due.slice(0, 10) <= to,
+      )
+      .map((entry) => ({
+        itemId: entry.id,
+        title: entry.title,
+        containerId: entry.parentId,
+        containerTitle: itemAt(entry.parentId ?? undefined)?.title ?? null,
+        dateProperty: 'due_date',
+        value: entry.properties.due_date,
+        kind: String(entry.properties.due_date).includes('T') ? 'timestamp' : 'date',
+        endProperty: 'calendar_end',
+        endValue: entry.properties.calendar_end ?? null,
+        generated: false,
+        completed: entry.properties.done === true,
+      })),
+    unplaceable: [],
+    entryLimit: 1000,
+    entriesTruncated: false,
+    seriesTruncated: false,
+  });
+  const ai = createDemoAi({
+    workspaceId: DEMO_WORKSPACE,
+    ids: {
+      chat: CHAT,
+      brief: LAUNCH_BRIEF,
+      landing: LANDING_PAGE,
+      outreach: BETA_OUTREACH,
+    },
+    json,
+  });
+  const templates = { templates: [], capabilities: { canManage: false } };
+  const inbox = { items: [], nextCursor: null, unread: 0, revision: 0 };
+  const arrangement = { revision: 0, groups: [], pinnedWorkspaceIds: [] };
+  const lock = { locked: false, unlockedUntil: null, lockItemId: null, selfLocked: false };
+  const openWorkspace = () => ({
+    workspace: WORKSPACE,
+    roots: page(siblingsOf(null).map(toItem)),
+    templates,
+    templatesDeferred: false,
+    petRunsDisabled: true,
+  });
+
   const routes: [string, RegExp, Handler][] = [
     [
       'GET',
-      /^\/api\/v1\/me$/,
-      () =>
+      /^\/api\/v1\/me\/bootstrap$/,
+      ({ query }) =>
         json({
-          id: DEMO_PRINCIPAL,
-          tenantId: '0199a000-0000-7000-8000-0000000000bb',
-          displayName: DEMO_PROFILE.name,
-          email: DEMO_PROFILE.email,
-          isTenantAdministrator: false,
-          features: { sites: false, mcpUrl: null, operator: false, siteApprover: false },
+          principal,
+          workspaces: page([WORKSPACE]),
+          uiSettings: { settings: uiSettings, revision: uiSettingsRevision },
+          petSettings: ai.readSettings(),
+          arrangement,
+          bookmarks: shelf(),
+          inbox,
+          initialWorkspace: query.get('workspaceId') === DEMO_WORKSPACE ? openWorkspace() : null,
+        }),
+    ],
+    [
+      'POST',
+      /^\/api\/v1\/me\/changes\/stream$/,
+      ({ body, signal }) => demoChanges(body, signal, () => commentRevision),
+    ],
+    ['GET', /^\/api\/v1\/workspaces\/[^/]+\/open$/, () => json(openWorkspace())],
+    [
+      'GET',
+      /^\/api\/v1\/workspaces\/[^/]+\/my-day$/,
+      ({ query }) =>
+        json(
+          demoDay(
+            DEMO_WORKSPACE,
+            live(),
+            HABIT_LIST.map((h) => h.id),
+            query,
+            calendar,
+          ),
+        ),
+    ],
+    [
+      'GET',
+      /^\/api\/v1\/workspaces\/[^/]+\/hidden-item-titles$/,
+      ({ query }) =>
+        json({
+          entries: query
+            .get('ids')
+            ?.split(',')
+            .map((id) => ({
+              id,
+              title: trashed.has(id) ? null : (itemAt(id)?.title ?? null),
+              retryable: false,
+            })),
         }),
     ],
     [
       'GET',
-      /^\/api\/v1\/me\/bookmarks$/,
-      () => {
-        const kept = [...bookmarks].reverse().flatMap(([id, keptAt]) => {
-          const item = itemAt(id);
-          return item === undefined || trashed.has(id)
-            ? []
-            : [
-                {
-                  itemId: id,
-                  title: item.title,
-                  type: item.type,
-                  workspaceId: DEMO_WORKSPACE,
-                  keptAt,
-                },
-              ];
-        });
-        return json({ items: kept, hidden: bookmarks.size - kept.length });
+      /^\/api\/v1\/items\/([^/]+)\/path$/,
+      ({ query }, [, id]) => {
+        const path = demoPath(
+          DEMO_WORKSPACE,
+          live(),
+          id ?? '',
+          (row) => ({
+            ...toItem(row),
+            hideChildren: itemSettings.get(row.id)?.hideChildren ?? null,
+          }),
+          query.get('cursor'),
+        );
+        return path ? json(path) : problem(404, 'items.not_found', 'This item is unavailable.');
       },
     ],
+    [
+      'GET',
+      /^\/api\/v1\/items\/([^/]+)\/open$/,
+      (_, [, id]) => {
+        const item = itemAt(id);
+        if (!item || trashed.has(item.id))
+          return problem(404, 'items.not_found', 'This item is unavailable.');
+        return json({
+          item: toItem(item),
+          lock,
+          children: page(siblingsOf(item.id).map(toItem)),
+          schema: schemaOf(id),
+          views: viewsOf(id),
+          backlinks: { count: 0, truncated: false },
+          comments: item.type === 'note' ? commentsOf(id) : null,
+          commentsDeferred: false,
+        });
+      },
+    ],
+    ['GET', /^\/api\/v1\/me$/, () => json(principal)],
+    ['GET', /^\/api\/v1\/me\/bookmarks$/, () => json(shelf())],
     [
       'PUT',
       /^\/api\/v1\/items\/([^/]+)\/bookmark$/,
@@ -746,22 +892,11 @@ export function createDemoFetch(): typeof fetch {
         return json({ settings: uiSettings, revision: ++uiSettingsRevision });
       },
     ],
-    [
-      'GET',
-      /^\/api\/v1\/me\/notifications(\/watch)?$/,
-      () => json({ items: [], nextCursor: null, unread: 0, revision: 0 }),
-    ],
-    ...createDemoAi({
-      workspaceId: DEMO_WORKSPACE,
-      ids: {
-        chat: CHAT,
-        brief: LAUNCH_BRIEF,
-        landing: LANDING_PAGE,
-        outreach: BETA_OUTREACH,
-      },
-      json,
-    }),
+    ['GET', /^\/api\/v1\/me\/notifications$/, () => json(inbox)],
+    ...ai.routes,
     ...createDemoMessages({
+      items: live,
+      toItem,
       principal: { id: DEMO_PRINCIPAL, name: DEMO_PROFILE.name },
       json,
       add: (parentId, properties) => {
@@ -822,11 +957,7 @@ export function createDemoFetch(): typeof fetch {
         });
       },
     ],
-    [
-      'GET',
-      /^\/api\/v1\/me\/workspace-arrangement$/,
-      () => json({ revision: 0, groups: [], pinnedWorkspaceIds: [] }),
-    ],
+    ['GET', /^\/api\/v1\/me\/workspace-arrangement$/, () => json(arrangement)],
     ['GET', /^\/api\/v1\/workspaces$/, () => json(page([WORKSPACE]))],
     ['GET', /^\/api\/v1\/workspaces\/[^/]+$/, () => json(WORKSPACE)],
     [
@@ -860,11 +991,7 @@ export function createDemoFetch(): typeof fetch {
           ]),
         ),
     ],
-    [
-      'GET',
-      /^\/api\/v1\/workspaces\/[^/]+\/templates$/,
-      () => json({ templates: [], capabilities: { canManage: false } }),
-    ],
+    ['GET', /^\/api\/v1\/workspaces\/[^/]+\/templates$/, () => json(templates)],
     ['GET', /^\/api\/v1\/workspaces\/[^/]+\/automations$/, () => json({ items: [] })],
     [
       'GET',
@@ -903,31 +1030,7 @@ export function createDemoFetch(): typeof fetch {
     [
       'GET',
       /^\/api\/v1\/workspaces\/[^/]+\/calendar$/,
-      ({ query }) =>
-        json({
-          workspaceId: DEMO_WORKSPACE,
-          from: query.get('from') ?? '',
-          to: query.get('to') ?? '',
-          entries: live()
-            .filter((entry) => typeof entry.properties.due_date === 'string')
-            .map((entry) => ({
-              itemId: entry.id,
-              title: entry.title,
-              containerId: entry.parentId,
-              containerTitle: itemAt(entry.parentId ?? undefined)?.title ?? null,
-              dateProperty: 'due_date',
-              value: entry.properties.due_date,
-              kind: String(entry.properties.due_date).includes('T') ? 'timestamp' : 'date',
-              endProperty: 'calendar_end',
-              endValue: entry.properties.calendar_end ?? null,
-              generated: false,
-              completed: entry.properties.done === true,
-            })),
-          unplaceable: [],
-          entryLimit: 1000,
-          entriesTruncated: false,
-          seriesTruncated: false,
-        }),
+      ({ query }) => json(calendar(query.get('from') ?? '', query.get('to') ?? '')),
     ],
     [
       'GET',
@@ -1195,32 +1298,8 @@ export function createDemoFetch(): typeof fetch {
       /^\/api\/v1\/me\/canvas-library$/,
       ({ body }) => json({ items: field(body, 'items') ?? [] }),
     ],
-    [
-      'GET',
-      /^\/api\/v1\/items\/[^/]+\/lock$/,
-      () => json({ locked: false, unlockedUntil: null, lockItemId: null, selfLocked: false }),
-    ],
-    [
-      'GET',
-      /^\/api\/v1\/items\/([^/]+)\/schema$/,
-      (_, [, id]) => {
-        const { properties: declared } = structureOf(id);
-        const effective = new Map<string, Json>();
-        const visited = new Set<string>();
-        for (
-          let current = id;
-          current !== undefined && !visited.has(current);
-          current = itemAt(current)?.parentId ?? undefined
-        ) {
-          visited.add(current);
-          for (const property of structureOf(current).properties) {
-            if (typeof property.key === 'string' && !effective.has(property.key))
-              effective.set(property.key, property);
-          }
-        }
-        return json({ properties: [...effective.values()], declared, inherit: true });
-      },
-    ],
+    ['GET', /^\/api\/v1\/items\/[^/]+\/lock$/, () => json(lock)],
+    ['GET', /^\/api\/v1\/items\/([^/]+)\/schema$/, (_, [, id]) => json(schemaOf(id))],
     [
       'PUT',
       /^\/api\/v1\/items\/([^/]+)\/schema$/,
@@ -1232,21 +1311,7 @@ export function createDemoFetch(): typeof fetch {
         return json({ properties, declared: properties, inherit: true });
       },
     ],
-    [
-      'GET',
-      /^\/api\/v1\/items\/([^/]+)\/comments(?:\/watch)?$/,
-      (_, [, id]) =>
-        json({
-          revision: commentRevision,
-          threads: id === undefined ? [] : (commentThreads.get(id) ?? []),
-          canComment:
-            id !== undefined &&
-            itemAt(id)?.type === 'note' &&
-            !trashed.has(id) &&
-            settingsOf(id).comments === true,
-          enabled: id !== undefined && settingsOf(id).comments === true,
-        }),
-    ],
+    ['GET', /^\/api\/v1\/items\/([^/]+)\/comments$/, (_, [, id]) => json(commentsOf(id))],
     [
       'PUT',
       /^\/api\/v1\/items\/([^/]+)\/settings$/,
@@ -1326,7 +1391,13 @@ export function createDemoFetch(): typeof fetch {
     const method = (init?.method ?? 'GET').toUpperCase();
     const body: unknown =
       typeof init?.body === 'string' && init.body.length > 0 ? JSON.parse(init.body) : null;
-    const request: DemoRequest = { method, path: url.pathname, query: url.searchParams, body };
+    const request: DemoRequest = {
+      method,
+      path: url.pathname,
+      query: url.searchParams,
+      body,
+      signal: init?.signal ?? (input instanceof Request ? input.signal : null),
+    };
     for (const [routeMethod, pattern, handler] of routes) {
       if (routeMethod !== method) continue;
       const match = url.pathname.match(pattern);

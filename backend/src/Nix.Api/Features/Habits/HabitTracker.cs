@@ -36,7 +36,7 @@ public sealed class HabitTrackerHandler(
     ICommandHandler<UndoHabitCheckIn, ItemId>,
     ICommandHandler<SetHabitStatus, HabitStatusResponse>
 {
-    private const int MaximumChildren = 2000;
+    internal const int MaximumChildren = 2000;
     private const string DateKey = "$habit_check_in_date";
     private const string CompletedKey = "$habit_check_in_completed";
     private const string QuantityKey = "$habit_check_in_quantity";
@@ -169,21 +169,28 @@ public sealed class HabitTrackerHandler(
         {
             return Result.Failure<HabitTrackerResponse>(children.Error);
         }
+        return Project(parent, settings, start, end, settings.Today(clock.GetUtcNow()),
+            children.Value.Where(IsCheckIn).Select(child => (child.Id, child.Properties)));
+    }
+
+    internal static Result<HabitTrackerResponse> Project(
+        Item parent, HabitSettings settings, DateOnly start, DateOnly end, DateOnly today,
+        IEnumerable<(ItemId Id, string? Properties)> checkIns)
+    {
         var history = HabitHistory.Read(parent.Properties);
         if (history is null)
         {
             return Failure<HabitTrackerResponse>("invalid_history", "The saved habit history is malformed.");
         }
-        var today = settings.Today(clock.GetUtcNow());
         if (today.DayNumber - history.Start.DayNumber > 36_600)
         {
             return Failure<HabitTrackerResponse>("history_limit", "Habit statistics support a history of at most 100 years.");
         }
         var allRows = new List<HabitCheckInResponse>();
         var seen = new HashSet<DateOnly>();
-        foreach (var child in children.Value.Where(IsCheckIn))
+        foreach (var child in checkIns)
         {
-            var row = ReadCheckIn(child);
+            var row = ReadCheckIn(child.Id, child.Properties);
             if (row is null || !seen.Add(row.OccurredOn))
             {
                 return Failure<HabitTrackerResponse>("invalid_history", "A check-in is malformed or duplicated. Review the habit's child items before using its totals.");
@@ -331,7 +338,7 @@ public sealed class HabitTrackerHandler(
 
     private static bool IsCheckIn(Item item) => HasProperty(item, DateKey);
 
-    private static bool HasProperty(Item item, string key)
+    internal static bool HasProperty(Item item, string key)
     {
         try
         {
@@ -344,11 +351,13 @@ public sealed class HabitTrackerHandler(
         }
     }
 
-    private static HabitCheckInResponse? ReadCheckIn(Item item)
+    private static HabitCheckInResponse? ReadCheckIn(Item item) => ReadCheckIn(item.Id, item.Properties);
+
+    private static HabitCheckInResponse? ReadCheckIn(ItemId child, string? properties)
     {
         try
         {
-            var bag = JsonNode.Parse(item.Properties ?? "{}") as JsonObject;
+            var bag = JsonNode.Parse(properties ?? "{}") as JsonObject;
             if (bag?[DateKey]?.GetValue<string>() is not { } date
                 || !DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
                 || bag[CompletedKey]?.GetValue<bool>() is not { } completed)
@@ -356,7 +365,7 @@ public sealed class HabitTrackerHandler(
                 return null;
             }
             var quantity = bag[QuantityKey]?.GetValue<decimal>();
-            return quantity is < 0 or > HabitSettings.MaximumQuantity ? null : new(item.Id.Value, day, completed, quantity);
+            return quantity is < 0 or > HabitSettings.MaximumQuantity ? null : new(child.Value, day, completed, quantity);
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException or OverflowException)
         {

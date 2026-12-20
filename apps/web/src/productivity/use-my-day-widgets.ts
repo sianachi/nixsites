@@ -1,3 +1,4 @@
+import { readAccountSetting } from '@nix/web-platform/api/account-settings';
 import { uiSettings, type UiSettings } from '@nix/api-client';
 import { useEffect, useRef, useState } from 'react';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
@@ -97,8 +98,7 @@ export function useMyDayWidgets(): {
   useEffect(() => {
     mounted.current = true;
     const controller = new AbortController();
-    void client
-      .query(uiSettings.settings(), { signal: controller.signal, forceRefresh: true })
+    void readAccountSetting(client, uiSettings.settings(), controller.signal, generation === 0)
       .then((result) => {
         if (controller.signal.aborted) return;
         const next = result.settings['myDay.widgets'] ?? DEFAULT_WIDGETS;

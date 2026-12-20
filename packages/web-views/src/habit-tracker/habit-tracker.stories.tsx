@@ -51,6 +51,9 @@ const base: HabitTracker = {
     quantity: 0,
   },
 };
+function checkInId(habitId: string, date: string): string {
+  return habitId.slice(0, -8) + date.replaceAll('-', '');
+}
 function storyTracker(
   id: string,
   from = shiftHabitDay(today, -150),
@@ -71,7 +74,7 @@ function storyTracker(
           ? []
           : [
               {
-                id: `${id}-${date}`,
+                id: checkInId(id, date),
                 occurredOn: date,
                 completed: index % 5 !== 0,
                 quantity: id === WATER ? (index % 5 === 0 ? 5 : 8 + (index % 3)) : null,
@@ -82,7 +85,7 @@ function storyTracker(
     const key = `${id}:${date}`;
     if (editedCheckIns.has(key)) {
       const edited = editedCheckIns.get(key);
-      return edited == null ? [] : [{ id: key, occurredOn: date, ...edited }];
+      return edited == null ? [] : [{ id: checkInId(id, date), occurredOn: date, ...edited }];
     }
     const entry = seeded.find((candidate) => candidate.occurredOn === date);
     return entry === undefined ? [] : [entry];
@@ -94,55 +97,70 @@ function storyTracker(
     progress: empty ? null : tracker.progress,
   };
 }
-const client: NixClient = {
-  ...createNixClient({
-    baseUrl: 'http://nix.invalid',
-    tokens: {
-      getAccessToken: () => Promise.resolve(null),
-      refreshAccessToken: () => Promise.resolve(null),
+type YearState = 'loading' | 'error';
+function storyClient(empty: boolean, year?: YearState): NixClient {
+  return {
+    ...createNixClient({
+      baseUrl: 'http://nix.invalid',
+      tokens: {
+        getAccessToken: () => Promise.resolve(null),
+        refreshAccessToken: () => Promise.resolve(null),
+      },
+    }),
+    query<T>(endpoint: QueryEndpoint<T>): Promise<T> {
+      const from = typeof endpoint.query?.from === 'string' ? endpoint.query.from : today;
+      const to = typeof endpoint.query?.to === 'string' ? endpoint.query.to : today;
+      if (year !== undefined && from === shiftHabitDay(today, -365)) {
+        return year === 'loading'
+          ? new Promise<T>(() => undefined)
+          : Promise.reject(new Error('The year could not be read.'));
+      }
+      if (
+        endpoint.operation === 'navigation.habitTrackers' &&
+        typeof endpoint.query?.ids === 'string'
+      ) {
+        const entries = endpoint.query.ids.split(',').map((habitId) => ({
+          habitId,
+          tracker: storyTracker(habitId, from, to, empty),
+          error: null,
+        }));
+        return Promise.resolve(endpoint.schema.parse({ entries }));
+      }
+      if (endpoint.operation === 'habits.read') {
+        const id = endpoint.path.split('/')[4] ?? HABIT;
+        return Promise.resolve(endpoint.schema.parse(storyTracker(id, from, to, empty)));
+      }
+      throw new Error(`No habit story response for ${endpoint.operation}.`);
     },
-  }),
-  query<T>(endpoint: QueryEndpoint<T>): Promise<T> {
-    if (endpoint.operation === 'habits.read') {
-      const id = endpoint.path.split('/')[4] ?? HABIT;
-      return Promise.resolve(
-        storyTracker(
-          id,
-          typeof endpoint.query?.from === 'string' ? endpoint.query.from : today,
-          typeof endpoint.query?.to === 'string' ? endpoint.query.to : today,
-        ) as T,
-      );
-    }
-    throw new Error(`No habit story response for ${endpoint.operation}.`);
-  },
-  execute<T>(endpoint: CommandEndpoint<T>): Promise<T> {
-    const parts = endpoint.path.split('/');
-    const id = parts[4] ?? HABIT;
-    const day = parts[7] ?? today;
-    if (endpoint.operation === 'habits.checkIn') {
-      const value = endpoint.body as { completed: boolean; quantity: number | null };
-      const completed =
-        value.quantity === null ? value.completed : value.quantity >= (id === WATER ? 8 : 1);
-      editedCheckIns.set(`${id}:${day}`, { completed, quantity: value.quantity });
-      return Promise.resolve({
-        id: `${id}:${day}`,
-        occurredOn: day,
-        completed,
-        quantity: value.quantity,
-      } as T);
-    }
-    if (endpoint.operation === 'habits.undoCheckIn') {
-      editedCheckIns.set(`${id}:${day}`, null);
-      return Promise.resolve(null as T);
-    }
-    if (endpoint.operation === 'habits.status') {
-      const body = endpoint.body as { status: 'active' | 'paused' | 'archived' };
-      statuses.set(id, body.status);
-      return Promise.resolve({ habitId: id, status: body.status } as T);
-    }
-    return Promise.reject(new Error('This action is unavailable in the preview.'));
-  },
-};
+    execute<T>(endpoint: CommandEndpoint<T>): Promise<T> {
+      const parts = endpoint.path.split('/');
+      const id = parts[4] ?? HABIT;
+      const day = parts[7] ?? today;
+      if (endpoint.operation === 'habits.checkIn') {
+        const value = endpoint.body as { completed: boolean; quantity: number | null };
+        const completed =
+          value.quantity === null ? value.completed : value.quantity >= (id === WATER ? 8 : 1);
+        editedCheckIns.set(`${id}:${day}`, { completed, quantity: value.quantity });
+        return Promise.resolve({
+          id: checkInId(id, day),
+          occurredOn: day,
+          completed,
+          quantity: value.quantity,
+        } as T);
+      }
+      if (endpoint.operation === 'habits.undoCheckIn') {
+        editedCheckIns.set(`${id}:${day}`, null);
+        return Promise.resolve(null as T);
+      }
+      if (endpoint.operation === 'habits.status') {
+        const body = endpoint.body as { status: 'active' | 'paused' | 'archived' };
+        statuses.set(id, body.status);
+        return Promise.resolve({ habitId: id, status: body.status } as T);
+      }
+      return Promise.reject(new Error('This action is unavailable in the preview.'));
+    },
+  };
+}
 const workspace: Workspace = {
   id: WORKSPACE,
   name: 'Personal',
@@ -220,12 +238,17 @@ const container: ContainerData = {
   setDocumentHidden: saved,
   reload: () => Promise.resolve(),
 };
-function Stage({ children: content }: { readonly children: ReactElement }): ReactElement {
-  return <div className="@container mx-auto w-full max-w-4xl p-6">{content}</div>;
-}
-export default { title: 'Nix/Habits', parameters: { layout: 'padded' } };
-export const Today = {
-  render: (): ReactElement => (
+function Stage({
+  children: content,
+  empty = false,
+  year,
+}: {
+  readonly children: ReactElement;
+  readonly empty?: boolean;
+  readonly year?: YearState | undefined;
+}): ReactElement {
+  const [client] = useState(() => storyClient(empty, year));
+  return (
     <ApiClientOverrideProvider client={client}>
       <MemoryRouter initialEntries={[`/w/${WORKSPACE}`]}>
         <Routes>
@@ -243,15 +266,21 @@ export const Today = {
                   workspaceRemoved: noop,
                 }}
               >
-                <Stage>
-                  <ContainerView container={container} view={view} onOpen={noop} />
-                </Stage>
+                <div className="@container mx-auto w-full max-w-4xl p-6">{content}</div>
               </WorkspaceProvider>
             }
           />
         </Routes>
       </MemoryRouter>
     </ApiClientOverrideProvider>
+  );
+}
+export default { title: 'Nix/Habits', parameters: { layout: 'padded' } };
+export const Today = {
+  render: (): ReactElement => (
+    <Stage>
+      <ContainerView container={container} view={view} onOpen={noop} />
+    </Stage>
   ),
 };
 /** Exercises the shared selection tray so the browser story's axe pass includes its controls. */
@@ -259,8 +288,10 @@ export const Selection = {
   ...Today,
   play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole('checkbox', { name: 'Select Walk outside' }));
-    canvas.getByRole('toolbar', { name: 'Selected items' });
+    await userEvent.click(
+      await canvas.findByRole('checkbox', { name: 'Select Walk outside' }, { timeout: 5_000 }),
+    );
+    await canvas.findByRole('toolbar', { name: 'Selected items' });
   },
 };
 /** The week grid on a phone: one-tap day cells. */
@@ -277,63 +308,36 @@ function InsightsStory({
 }: {
   readonly empty?: boolean;
   /** Holds back or refuses only the year grid's own read, so its loading and error states show. */
-  readonly year?: 'loading' | 'error';
+  readonly year?: YearState;
 }): ReactElement {
   const habits = [
     { id: WATER, title: 'Drink water', tracker: storyTracker(WATER, undefined, undefined, empty) },
   ];
   const [selected, setSelected] = useState<string | null>(null);
   return (
-    <ApiClientOverrideProvider
-      client={
-        year !== undefined
-          ? {
-              ...client,
-              query<T>(endpoint: QueryEndpoint<T>): Promise<T> {
-                if (endpoint.query?.from === shiftHabitDay(today, -365)) {
-                  return year === 'loading'
-                    ? new Promise<T>(() => undefined)
-                    : Promise.reject(new Error('The year could not be read.'));
-                }
-                return client.query(endpoint);
-              },
-            }
-          : empty
-            ? {
-                ...client,
-                query<T>(endpoint: QueryEndpoint<T>): Promise<T> {
-                  return Promise.resolve(
-                    storyTracker(
-                      WATER,
-                      typeof endpoint.query?.from === 'string' ? endpoint.query.from : today,
-                      typeof endpoint.query?.to === 'string' ? endpoint.query.to : today,
-                      true,
-                    ) as T,
-                  );
-                },
-              }
-            : client
-      }
-    >
-      <Stage>
-        <HabitInsights
-          habits={habits}
-          renderDay={(_habit, day) => (
-            <button
-              type="button"
-              onClick={() => {
-                setSelected(day);
-              }}
-            >
-              Example correction for {selected ?? day}
-            </button>
-          )}
-        />
-      </Stage>
-    </ApiClientOverrideProvider>
+    <Stage empty={empty} year={year}>
+      <HabitInsights
+        habits={habits}
+        renderDay={(_habit, day) => (
+          <button
+            type="button"
+            onClick={() => {
+              setSelected(day);
+            }}
+          >
+            Example correction for {selected ?? day}
+          </button>
+        )}
+      />
+    </Stage>
   );
 }
-export const Insights = { render: (): ReactElement => <InsightsStory /> };
+export const Insights = {
+  render: (): ReactElement => <InsightsStory />,
+  play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
+    await within(canvasElement).findByText('Year at a glance', {}, { timeout: 5_000 });
+  },
+};
 export const TodayPhone = { ...Today, parameters: { viewport: { defaultViewport: 'mobile1' } } };
 export const InsightsPhone = {
   ...Insights,

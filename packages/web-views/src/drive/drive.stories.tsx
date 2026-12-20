@@ -83,15 +83,22 @@ export const Selection = {
   ...Files,
   play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole('checkbox', { name: 'Select Reading list.txt' }));
-    canvas.getByRole('toolbar', { name: 'Selected items' });
+    await userEvent.click(
+      await canvas.findByRole('checkbox', { name: 'Select Reading list.txt' }, { timeout: 5_000 }),
+    );
+    await canvas.findByRole('toolbar', { name: 'Selected items' });
     canvas.getByRole('button', { name: 'Download' });
   },
 };
 export const RowActions = {
   ...Grid,
   play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
-    within(canvasElement).getByRole('button', { name: 'Reading list.txt' }).focus();
+    const file = await within(canvasElement).findByRole(
+      'button',
+      { name: 'Reading list.txt' },
+      { timeout: 5_000 },
+    );
+    file.focus();
     await userEvent.keyboard('{Shift>}{F10}{/Shift}');
   },
 };

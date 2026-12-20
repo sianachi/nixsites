@@ -1,42 +1,46 @@
-import { attachments, automations, habits, items } from '@nix/api-client';
+import { readTrackerPages } from '@nix/web-views/habit-tracker/read-tracker-pages';
+import { attachments, automations, items } from '@nix/api-client';
 import { Button, Field, Input, Select, Text, useUndo } from '@nix/ui';
 import { useState, type ReactNode } from 'react';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { dateText, shiftedDay } from '@nix/web-views/habit-tracker/habit-days';
 import { useKnownSmartLists } from '@nix/web-views/query/known-smart-lists';
-import { DayData, DayRows, queryRows, type DayRow } from './day-widget-parts';
+import { useDayReads } from './day-reads';
+import { DayData, DayRows, type DayRow } from './day-widget-parts';
 import type { DayWidgetConfig } from './use-my-day-widgets';
 
 export function DayHabitStreaks(): ReactNode {
   const { workspaceId } = useWorkspace();
+  const shared = useDayReads();
   return (
     <DayData
       label="Habit streaks"
       load={async (client, signal): Promise<DayRow[]> => {
-        const today = dateText(new Date());
-        const found = await queryRows(
+        const today = shared.day;
+        const found = await shared.list('habits', signal);
+        const selected = found.results.slice(0, 6);
+        const batch = await readTrackerPages(
           client,
           workspaceId,
-          {
-            today,
-            limit: 50,
-            filters: [{ property: '$habit', operator: 'equals', value: 'true' }],
-          },
+          selected.map((h) => h.id),
+          shiftedDay(today, -60),
+          today,
           signal,
         );
-        const read = await Promise.all(
-          found.slice(0, 6).map(async (habit) => ({
-            habit,
-            tracker: await client.query(habits.readHabit(habit.id, shiftedDay(today, -60), today), {
-              signal,
-            }),
-          })),
-        );
+        const read = selected.map((habit, index) => {
+          const result = batch[index];
+          if (!result) throw new Error('Habit data could not be loaded.');
+          if (result.status === 'rejected')
+            throw result.reason instanceof Error
+              ? result.reason
+              : new Error('Habit data could not be loaded.');
+          return { habit, tracker: result.value };
+        });
         return read
           .map(({ habit, tracker }) => ({
             id: habit.id,
             itemId: habit.id,
-            title: habit.title,
+            title: habit.title ?? 'Untitled',
             streak: tracker.progress?.currentStreak ?? 0,
             best: tracker.progress?.bestStreak ?? 0,
           }))

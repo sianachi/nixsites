@@ -1,3 +1,4 @@
+import { useWorkspaceOpening } from '@nix/web-platform/api/workspace-opening';
 import {
   isNixApiError,
   petRuns,
@@ -39,6 +40,7 @@ export function usePetRunFeed(
   onItemChanged?: (itemId: string) => void,
 ): PetRunFeed {
   const client = useOptionalApiClient();
+  const opening = useWorkspaceOpening(scope === 'workspace' ? id : null);
   const [snapshot, setSnapshot] = useState<{
     readonly client: NixClient;
     readonly key: string;
@@ -100,17 +102,21 @@ export function usePetRunFeed(
       if (!controller.signal.aborted) timer = setTimeout(() => void load(), delay);
     }
 
-    async function load(): Promise<void> {
+    async function load(initial = false): Promise<void> {
       if (client === null) return;
       if (document.hidden) {
         schedule(pollMs);
         return;
       }
       try {
-        let data = await client.query(endpoint, {
-          signal: controller.signal,
-          forceRefresh: true,
-        });
+        const disabled =
+          initial && opening && (await opening.read(controller.signal)).petRunsDisabled;
+        let data: PetRunList = disabled
+          ? { enabled: false, abilities: [], runs: [] }
+          : await client.query(endpoint, {
+              signal: controller.signal,
+              forceRefresh: true,
+            });
         let activeRunUnavailable = false;
         if (
           scope === 'item' &&
@@ -163,12 +169,12 @@ export function usePetRunFeed(
       }
     }
 
-    void load();
+    void load(reload === 0);
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [client, scope, id, key, reload, activeRunId]);
+  }, [client, scope, id, key, reload, activeRunId, opening]);
 
   function update(run: PetRunResponse): void {
     setSnapshot((previous) => {

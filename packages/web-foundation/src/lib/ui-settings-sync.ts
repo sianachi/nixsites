@@ -78,11 +78,17 @@ export function settingChanged(key: Key, value: Value): void {
 }
 
 /** Reads the server's values once and reconciles each registered store with them. */
-export async function hydrateUiSettings(next: NixClient, principalId: string): Promise<void> {
+export async function hydrateUiSettings(
+  next: NixClient,
+  principalId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (client !== null && client !== next) resetUiSettingsSync();
   client = next;
   changedSinceHydrate.clear();
   try {
-    const { settings } = await next.query(uiSettings.settings());
+    const { settings } = await next.query(uiSettings.settings(), { signal });
+    if (client !== next || signal?.aborted) return;
     const upload: Record<string, Value> = {};
     const owner = readOwner();
     const mayUpload = owner === null || owner === principalId;
@@ -102,11 +108,12 @@ export async function hydrateUiSettings(next: NixClient, principalId: string): P
     }
     if (Object.keys(upload).length > 0) send(upload);
   } catch (error: unknown) {
+    if (client !== next || signal?.aborted) return;
     console.warn('Could not load your synced settings; this device keeps its own.', error);
   }
 }
 
-/** Test seam: forgets timers and the client so one test cannot leak into the next. */
+/** Drop queued writes and prevent late reads from applying to the next session. */
 export function resetUiSettingsSync(): void {
   timers.forEach(clearTimeout);
   timers.clear();

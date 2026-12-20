@@ -12,6 +12,12 @@ internal static class HabitTrackerEndpoints
 {
     internal static IEndpointRouteBuilder MapHabitTrackerEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet("/api/v1/workspaces/{workspaceId:guid}/habits", GetHabitTrackersEndpoint.Handle)
+            .WithTags("Habits").WithName("GetHabitTrackers")
+            .WithSummary("Read habit trackers together")
+            .WithDescription("Supply up to 50 comma-separated item ids and an inclusive date range of up to 366 days and 3,660 total tracker days. Results follow request order.")
+            .Produces<HabitTrackersResponse>().ProducesProblem(404).ProducesProblem(422);
+
         var group = endpoints.MapGroup("/api/v1/items/{itemId:guid}/habit").WithTags("Habits");
         group.MapGet("", Read)
             .WithName("GetHabitTracker")
@@ -69,7 +75,7 @@ internal static class HabitTrackerEndpoints
         return result.Match<Results<NoContent, ProblemHttpResult>>(_ => TypedResults.NoContent(), error => Problem(context, error));
     }
 
-    private static ProblemHttpResult Problem(HttpContext context, NixError error)
+    internal static ProblemHttpResult Problem(HttpContext context, NixError error)
     {
         var status = error.Code.EndsWith("not_found", StringComparison.Ordinal) ? 404
             : error.Code is "items.locked" ? 423

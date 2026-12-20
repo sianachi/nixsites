@@ -1,3 +1,4 @@
+import { useDayReads } from './day-reads';
 import { defineQuery, items, workspaceCalendar } from '@nix/api-client';
 import { Text } from '@nix/ui';
 import type { ReactNode } from 'react';
@@ -18,16 +19,12 @@ import {
 } from './day-widget-parts';
 
 export function DayNextMeeting(): ReactNode {
-  const { workspaceId } = useWorkspace();
+  const shared = useDayReads();
   return (
     <DayData
       label="Next meeting"
       load={async (client, signal): Promise<DayRow[]> => {
-        const today = dateText(new Date());
-        const calendar = await client.query(
-          workspaceCalendar.workspaceCalendar(workspaceId, today, today),
-          { signal },
-        );
+        const calendar = await shared.calendar(signal);
         const now = Date.now();
         const next = calendar.entries
           .flatMap((entry) => {
@@ -105,6 +102,7 @@ export function DayWeek(): ReactNode {
   const { workspaceId } = useWorkspace();
   return (
     <DayData
+      followsTasks
       label="Week at a glance"
       load={async (client, signal): Promise<DayRow[]> => {
         const today = dateText(new Date());

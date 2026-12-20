@@ -1,12 +1,12 @@
+import { useWorkspaceDay, DayReadsContext } from '../productivity/day-reads';
 import { Button, Icon, Menu, Text, focusRing, useUndo } from '@nix/ui';
 import { Plus } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { paneScroller } from '@nix/web-foundation/layout/regions';
 import { useDocumentTitle } from '@nix/web-foundation/lib/use-document-title';
 import { LoadingPanel, ErrorPanel } from '@nix/web-foundation/components/states/status-panels';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
-import { dateText } from '@nix/web-views/habit-tracker/habit-days';
 import { WorkspaceHabits } from '../productivity/workspace-habits';
 import { DayTasks } from '../productivity/day-tasks';
 import { DaySchedule } from '../productivity/day-schedule';
@@ -61,15 +61,7 @@ function place(
 export function MyDayPage(): ReactNode {
   const { workspaceId, workspace } = useWorkspace();
   useDocumentTitle('My Day', workspace.name);
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(new Date());
-    }, 60_000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, []);
+  const { now, reads } = useWorkspaceDay(workspaceId);
   return (
     <div className={`${paneScroller} flex min-w-0 flex-col gap-6 p-3 sm:p-6`}>
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -92,7 +84,9 @@ export function MyDayPage(): ReactNode {
       <Text as="h2" variant="h6" className="sr-only">
         Widgets
       </Text>
-      <DayDashboard key={workspaceId} day={dateText(now)} />
+      <DayReadsContext value={reads}>
+        <DayDashboard key={workspaceId} day={reads.day} />
+      </DayReadsContext>
     </div>
   );
 }

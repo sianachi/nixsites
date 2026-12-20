@@ -91,6 +91,20 @@ public static class AccessTokenScopePolicy
         // otherwise "/move/" or "/api/v1/me/preferences/" would slip past the rule meant for it.
         var value = (path.Value ?? string.Empty).TrimEnd('/');
 
+        // These composite reads are reserved for the interactive web app.
+        if (MatchesNavigationRead(value, "/api/v1/workspaces/", "/my-day")
+            || value.Equals("/api/v1/me/changes/stream", StringComparison.OrdinalIgnoreCase)
+            || MatchesNavigationRead(value, "/api/v1/workspaces/", "/hidden-item-titles")
+            || MatchesNavigationRead(value, "/api/v1/workspaces/", "/habits")
+            || MatchesNavigationRead(value, "/api/v1/items/", "/path")
+            || MatchesNavigationRead(value, "/api/v1/items/", "/thread")
+            || value.Equals("/api/v1/me/bootstrap", StringComparison.OrdinalIgnoreCase)
+            || MatchesNavigationRead(value, "/api/v1/workspaces/", "/open")
+            || MatchesNavigationRead(value, "/api/v1/items/", "/open"))
+        {
+            return Requirement.InteractiveOnly;
+        }
+
         if (value.StartsWith("/api/v1/workspaces/", StringComparison.OrdinalIgnoreCase)
             && (value.EndsWith("/pet-connections", StringComparison.OrdinalIgnoreCase)
                 || value.Contains("/pet-connections/", StringComparison.OrdinalIgnoreCase)))
@@ -386,4 +400,16 @@ public static class AccessTokenScopePolicy
 
     private static bool IsRead(string method) =>
         HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
+
+    private static bool MatchesNavigationRead(string path, string prefix, string suffix)
+    {
+        if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var rest = path.AsSpan(prefix.Length);
+        var slash = rest.IndexOf('/');
+        return slash > 0 && rest[slash..].Equals(suffix, StringComparison.OrdinalIgnoreCase);
+    }
 }

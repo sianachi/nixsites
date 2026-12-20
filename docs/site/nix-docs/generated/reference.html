@@ -1058,6 +1058,18 @@
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>HabitStatusRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>404</code>, <code>422</code>.</p>
+</article>
+<article id="gethabittrackers" data-search="get /api/v1/workspaces/{workspaceid}/habits gethabittrackers read habit trackers together supply up to 50 comma-separated item ids and an inclusive date range of up to 366 days and 3,660 total tracker days. results follow request order. habits">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/habits</code></h3>
+<p>Read habit trackers together</p>
+<p class="id">Operation id: <code>GetHabitTrackers</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>Supply up to 50 comma-separated item ids and an inclusive date range of up to 366 days and 3,660 total tracker days. Results follow request order.</p>
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>ids</code> in query (optional, string)</li><li><code>from</code> in query (optional, string (date))</li><li><code>to</code> in query (optional, string (date))</li></ul>
+
+<p>Responses: <code>200</code>, <code>404</code>, <code>422</code>.</p>
 </article></section>
 <section id="health"><h2>Health</h2><article id="gethealthcheck" data-search="get /api/v1/health/checks/{name} gethealthcheck result of one named health check returns the named check's result, or an rfc 9457 problem with code 'health.check_not_found'. health">
 <h3><span class="verb">GET</span> <code>/api/v1/health/checks/{name}</code></h3>
@@ -1335,6 +1347,30 @@
 
 <p>Responses: <code>200</code>, <code>404</code>, <code>422</code>.</p>
 </article>
+<article id="getitemopen" data-search="get /api/v1/items/{itemid}/open getitemopen open an item returns an authorized item, lock, first child page, schema, views, backlink count and bounded note comments for an interactive session. the document uses collaboration separately. a closed item lock withholds protected sections. an ancestor lock returns items.locked. items">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/open</code></h3>
+<p>Open an item</p>
+<p class="id">Operation id: <code>GetItemOpen</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>Returns an authorized item, lock, first child page, schema, views, backlink count and bounded note comments for an interactive session. The document uses collaboration separately. A closed item lock withholds protected sections. An ancestor lock returns items.locked.</p>
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>, <code>404</code>, <code>423</code>.</p>
+</article>
+<article id="getitempath" data-search="get /api/v1/items/{itemid}/path getitempath reveal an item in the workspace tree returns up to 32 connected tree rows and a page of siblings across those levels. pass nextcursor to continue. items">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/path</code></h3>
+<p>Reveal an item in the workspace tree</p>
+<p class="id">Operation id: <code>GetItemPath</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>Returns up to 32 connected tree rows and a page of siblings across those levels. Pass nextCursor to continue.</p>
+<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>cursor</code> in query (optional, string)</li></ul>
+
+<p>Responses: <code>200</code>, <code>404</code>, <code>409</code>, <code>423</code>.</p>
+</article>
 <article id="setitempetprotection" data-search="put /api/v1/items/{itemid}/pet-protection setitempetprotection control whether pets can use an item a workspace owner may withhold this item from pets in a signed-in browser session. items">
 <h3><span class="verb">PUT</span> <code>/api/v1/items/{itemId}/pet-protection</code></h3>
 <p>Control whether pets can use an item</p>
@@ -1394,6 +1430,18 @@
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>SetItemSettingsRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>404</code>.</p>
+</article>
+<article id="gethiddenitemtitles" data-search="get /api/v1/workspaces/{workspaceid}/hidden-item-titles gethiddenitemtitles look up titles for the hidden items panel returns only the title or an unavailable or retryable state for each of up to 50 supplied ids. core does not keep a list of hidden items. items">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/hidden-item-titles</code></h3>
+<p>Look up titles for the hidden items panel</p>
+<p class="id">Operation id: <code>GetHiddenItemTitles</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>Returns only the title or an unavailable or retryable state for each of up to 50 supplied ids. Core does not keep a list of hidden items.</p>
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>ids</code> in query (optional, string)</li></ul>
+
+<p>Responses: <code>200</code>, <code>404</code>, <code>422</code>.</p>
 </article>
 <article id="listitems" data-search="get /api/v1/workspaces/{workspaceid}/items listitems children of an item, or the workspace root returns the items directly under 'parentid', or the workspace's roots when it is omitted, in sibling order. items the caller cannot read are omitted entirely - a query result is how you enumerate what exists, so redacted placeholders would disclose their existence. soft-deleted items are excluded unless 'includedeleted' is set. fails with 'items.locked' (423) when a lock the caller has not opened covers 'parentid' - a locked item's children are withheld until it is unlocked. items">
 <h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/items</code></h3>
@@ -1611,6 +1659,18 @@
 
 <p>Responses: <code>200</code>, <code>401</code>, <code>404</code>.</p>
 </article>
+<article id="getappbootstrap" data-search="get /api/v1/me/bootstrap getappbootstrap start an authenticated app session after sign-in, read the principal, preferences, first workspace and inbox pages and up to 128 bookmarks. a null shelf requires getbookmarks. the optional workspace is included only if listed, active and unlocked. interactive sessions only. me">
+<h3><span class="verb">GET</span> <code>/api/v1/me/bootstrap</code></h3>
+<p>Start an authenticated app session</p>
+<p class="id">Operation id: <code>GetAppBootstrap</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>After sign-in, read the principal, preferences, first workspace and inbox pages and up to 128 bookmarks. A null shelf requires GetBookmarks. The optional workspace is included only if listed, active and unlocked. Interactive sessions only.</p>
+<ul><li><code>workspaceId</code> in query (optional, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>, <code>400</code>, <code>403</code>, <code>404</code>.</p>
+</article>
 <article id="getuisettings" data-search="get /api/v1/me/ui-settings getuisettings the caller's own synced interface settings  me">
 <h3><span class="verb">GET</span> <code>/api/v1/me/ui-settings</code></h3>
 <p>The caller's own synced interface settings</p>
@@ -1695,6 +1755,18 @@
 
 <p>Responses: <code>200</code>, <code>403</code>, <code>404</code>.</p>
 </article>
+<article id="getmessagethread" data-search="get /api/v1/items/{itemid}/thread getmessagethread read a message thread returns the chat holder or first message, the newest 300 replies and the caller's initial pet states. messages">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/thread</code></h3>
+<p>Read a message thread</p>
+<p class="id">Operation id: <code>GetMessageThread</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states.</p>
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>, <code>404</code>, <code>423</code>.</p>
+</article>
 <article id="getmessageinbox" data-search="get /api/v1/me/message-inbox getmessageinbox the calling agent token's unread messages unread messages addressed to the token that makes the call, newest first, each with its thread's first message, the item the thread sits under, its author and text. only a token with the agents scope has an inbox (403 'messages.agents_only'); nobody else reads it. 'after' is the 'next' of the previous page. messages">
 <h3><span class="verb">GET</span> <code>/api/v1/me/message-inbox</code></h3>
 <p>The calling agent token's unread messages</p>
@@ -1719,7 +1791,19 @@
 <p>Request body: <code>MarkMessagesReadRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>403</code>, <code>422</code>.</p>
 </article></section>
-<section id="notifications"><h2>Notifications</h2><article id="listnotifications" data-search="get /api/v1/me/notifications listnotifications   notifications">
+<section id="notifications"><h2>Notifications</h2><article id="streammychanges" data-search="post /api/v1/me/changes/stream streammychanges follow revisions for this browser's inbox and up to four open notes each data frame includes state (ok, renew or ended), inbox (revision or null), comments (itemid and revision) and denied (requested ids that must be dropped). reload changed snapshots through the original reads. notifications">
+<h3><span class="verb">POST</span> <code>/api/v1/me/changes/stream</code></h3>
+<p>Follow revisions for this browser's inbox and up to four open notes</p>
+<p class="id">Operation id: <code>StreamMyChanges</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+<p>Each data frame includes state (ok, renew or ended), inbox (revision or null), comments (itemId and revision) and denied (requested IDs that must be dropped). Reload changed snapshots through the original reads.</p>
+
+<p>Request body: <code>BrowserChangeRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>400</code>, <code>403</code>, <code>429</code>, <code>501</code>.</p>
+</article>
+<article id="listnotifications" data-search="get /api/v1/me/notifications listnotifications   notifications">
 <h3><span class="verb">GET</span> <code>/api/v1/me/notifications</code></h3>
 <p></p>
 <p class="id">Operation id: <code>ListNotifications</code></p>
@@ -2618,6 +2702,18 @@
 <ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>view</code> in query (optional, string)</li><li><code>today</code> in query (optional, string)</li></ul>
 
 <p>Responses: <code>200</code>, <code>503</code>.</p>
+</article>
+<article id="getmyday" data-search="get /api/v1/workspaces/{workspaceid}/my-day getmyday load selected my day sections supply date as yyyy-mm-dd, timezone as an iana name and widgets as distinct comma-separated tasks, habits, upcoming or schedule. unavailable sections can be retried independently. query">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/my-day</code></h3>
+<p>Load selected My Day sections</p>
+<p class="id">Operation id: <code>GetMyDay</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>Supply date as yyyy-MM-dd, timeZone as an IANA name and widgets as distinct comma-separated tasks, habits, upcoming or schedule. Unavailable sections can be retried independently.</p>
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>date</code> in query (optional, string)</li><li><code>timeZone</code> in query (optional, string)</li><li><code>widgets</code> in query (optional, string)</li></ul>
+
+<p>Responses: <code>200</code>, <code>400</code>, <code>404</code>, <code>429</code>.</p>
 </article>
 <article id="runworkspacequery" data-search="post /api/v1/workspaces/{workspaceid}/query runworkspacequery run an ad-hoc query over one workspace runs the rule shape a query view stores, without a saved view, over one workspace the caller may read: every active item that satisfies 'filters' (anded, with one level of 'any' groups, at most eight with the preset's), optionally beneath 'scope.parentid' (its whole subtree unless 'descendants' is false). rules may test properties or the structural fields $type, $inside, $created, $modified and $done, $habit. rows the caller may not read are excluded while the query runs, so the limit (100 by default, at most 500) is spent only on rows that are returned; 'truncated' says when more matched. with 'groupby', rows arrive group by group - in 'groupby.order', then by text, with 'no value' last - and 'groups' lists each group with its full count, so a cut list has whole groups first. rows are otherwise ordered by 'sort', else by the first date rule's property soonest first, else most recently modified first, always tie-broken by id. 'today' (yyyy-mm-dd, the caller's own day) is required when a rule uses a day token or a window. a workspace the caller cannot read answers 'workspaces.not_found'; a scope container it cannot read answers 'items.not_found', as the item read does, and a locked one 'items.locked'. a read sent as a post because rules do not fit a url: it changes nothing, a read-scoped token may call it, and it has its own per-address rate limit ('queries'), separate from writes, plus at most four in flight per person ('query.too_many_in_flight', 429). a statement past its time limit answers 'query.timed_out' (503). numbers are stored json numbers only; a string that looks like one is not compared. '$created' and '$modified' days are the caller's, in the zone their preferences name (utc when none). a list-valued property grouped on falls into the 'no value' group. query">
 <h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/query</code></h3>
@@ -3926,6 +4022,18 @@
 <ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>principalId</code> in path (required, string (uuid))</li></ul>
 
 <p>Responses: <code>204</code>, <code>404</code>, <code>409</code>.</p>
+</article>
+<article id="getworkspaceopen" data-search="get /api/v1/workspaces/{workspaceid}/open getworkspaceopen enter an unlocked workspace returns the visible workspace, up to 200 roots with the usual continuation, and up to 128 template summaries. a deferred catalog uses listtemplates. a null catalog without deferral is unavailable. unless petrunsdisabled is true, use the existing workspace run feed. interactive sessions only. workspaces">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/open</code></h3>
+<p>Enter an unlocked workspace</p>
+<p class="id">Operation id: <code>GetWorkspaceOpen</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>Returns the visible workspace, up to 200 roots with the usual continuation, and up to 128 template summaries. A deferred catalog uses ListTemplates. A null catalog without deferral is unavailable. Unless petRunsDisabled is true, use the existing workspace run feed. Interactive sessions only.</p>
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>, <code>403</code>, <code>404</code>.</p>
 </article>
 <article id="listworkspaceassignableprincipals" data-search="get /api/v1/workspaces/{workspaceid}/principals listworkspaceassignableprincipals active principals who can be assigned in a workspace  workspaces">
 <h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/principals</code></h3>

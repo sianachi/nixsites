@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Nix.Abstractions;
@@ -6,7 +5,6 @@ using Nix.Contracts;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Domain.Tenancy;
-using Nix.Features.Properties;
 using Nix.Messaging;
 
 namespace Nix.Features.Items;
@@ -151,36 +149,9 @@ internal static class ListItemsEndpoint
             return TypedResults.Problem(ItemEndpoints.Problem(httpContext, result.Error));
         }
 
-        var page = result.Value;
-
-        // One question for the whole page. Asked per row it would be a query per item in the tree,
-        // which is the shape this exists to avoid - see TreeShapeSql for the measurement.
-        var withChildren = await dispatcher
-            .QueryAsync<ItemsWithChildren, IReadOnlySet<ItemId>>(
-                new ItemsWithChildren(WorkspaceId.From(workspaceId), [.. page.Select(item => item.Id)]),
-                httpContext.RequestAborted)
-            .ConfigureAwait(false);
-
-        // The same shape again, and the same reason: one fold for the whole page, not one per row.
-        // The declarations come from the container being listed, whose own schema is exactly what
-        // its children carry; the workspace roots have no container and so no rollups.
-        var rollups = await dispatcher
-            .QueryAsync<ItemRollups, IReadOnlyDictionary<ItemId, JsonObject>>(
-                new ItemRollups(
-                    WorkspaceId.From(workspaceId),
-                    [.. page.Select(item => item.Id)],
-                    parentId is { } container ? ItemId.From(container) : null),
-                httpContext.RequestAborted)
-            .ConfigureAwait(false);
-
-        return TypedResults.Ok(
-            new CursorPage<ItemResponse>(
-                [
-                    .. page.Select(item => ItemMapping.ToResponse(
-                        item,
-                        withChildren.Contains(item.Id),
-                        rollups.TryGetValue(item.Id, out var computed) ? computed : new JsonObject())),
-                ],
-                ItemCursor.NextFrom(page, limit)));
+        var response = await ItemProjection.PageAsync(
+            WorkspaceId.From(workspaceId), parentId is { } container ? ItemId.From(container) : null,
+            result.Value, limit, dispatcher, httpContext.RequestAborted).ConfigureAwait(false);
+        return TypedResults.Ok(response);
     }
 }

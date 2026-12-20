@@ -17,6 +17,7 @@ namespace Nix.Persistence.Locks;
 /// </remarks>
 public sealed class ItemLockStore(
     NixSqlExecutor sql,
+    NixDbContext db,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
     AccessTokenSessionContext scope,
@@ -149,6 +150,11 @@ public sealed class ItemLockStore(
             ],
             cancellationToken).ConfigureAwait(false);
 
+        if (written > 0)
+        {
+            db.MarkBrowserChange();
+        }
+
         return written > 0;
     }
 
@@ -183,7 +189,7 @@ public sealed class ItemLockStore(
             ItemLockSql.RevokeAll,
             [TenantParameter(), ItemParameter(itemId)],
             cancellationToken).ConfigureAwait(false);
-
+        db.MarkBrowserChange();
         return true;
     }
 
@@ -247,10 +253,14 @@ public sealed class ItemLockStore(
             return;
         }
 
-        await sql.ExecuteAsync(
+        var removed = await sql.ExecuteAsync(
             ItemLockSql.Revoke,
             [TenantParameter(), ItemParameter(itemId), CredentialParameter()],
             cancellationToken).ConfigureAwait(false);
+        if (removed > 0)
+        {
+            db.MarkBrowserChange();
+        }
     }
 
     private NpgsqlParameter TenantParameter() =>

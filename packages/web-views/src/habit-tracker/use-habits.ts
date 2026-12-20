@@ -1,3 +1,5 @@
+import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
+import { readTrackerPages } from './read-tracker-pages';
 import { habits, isNixApiError, type HabitTracker, type SetHabitInput } from '@nix/api-client';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -41,6 +43,9 @@ function messageFor(error: unknown): string {
 
 export function useHabits(habitIds: readonly string[], from: string, to: string): HabitsState {
   const client = useApiClient();
+  const { workspaceId } = useWorkspace();
+  const refreshes = useRef(new Map<string, number>());
+  const activeRange = useRef<AbortController | null>(null);
   const writes = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -61,36 +66,15 @@ export function useHabits(habitIds: readonly string[], from: string, to: string)
 
   useEffect(() => {
     const controller = new AbortController();
+    activeRange.current = controller;
+    const started = new Map(refreshes.current);
     queueMicrotask(() => {
       if (controller.signal.aborted) return;
       setLoadStatus('loading');
+      setRefreshingIds(new Set());
       setError(null);
     });
-    const readAll = async (): Promise<PromiseSettledResult<HabitTracker>[]> => {
-      const results: PromiseSettledResult<HabitTracker>[] = [];
-      let cursor = 0;
-      const worker = async (): Promise<void> => {
-        for (;;) {
-          const index = cursor++;
-          const id = ids[index];
-          if (id === undefined || controller.signal.aborted) return;
-          try {
-            results[index] = {
-              status: 'fulfilled',
-              value: await client.query(habits.readHabit(id, from, to), {
-                signal: controller.signal,
-                forceRefresh: true,
-              }),
-            };
-          } catch (reason) {
-            results[index] = { status: 'rejected', reason };
-          }
-        }
-      };
-      await Promise.all(Array.from({ length: Math.min(6, ids.length) }, worker));
-      return results;
-    };
-    void readAll().then((results) => {
+    void readTrackerPages(client, workspaceId, ids, from, to, controller.signal).then((results) => {
       if (controller.signal.aborted) return;
       const next = new Map<string, HabitTracker>();
       const failures: unknown[] = [];
@@ -101,24 +85,31 @@ export function useHabits(habitIds: readonly string[], from: string, to: string)
         else if (!(isNixApiError(result.reason) && result.reason.code === 'habits.not_configured'))
           failures.push(result.reason);
       });
-      setTrackers(next);
+      // An individual check-in can finish while a full range read is in flight.
+      // Keep that more recent result (including a removal) for the changed id.
+      const changed = ids.filter((id) => started.get(id) !== refreshes.current.get(id));
+      setTrackers((current) => {
+        const merged = new Map(next);
+        for (const id of changed) {
+          const latest = current.get(id);
+          if (latest) merged.set(id, latest);
+          else merged.delete(id);
+        }
+        return merged;
+      });
       setLoadStatus(failures.length === 0 ? 'ready' : next.size > 0 ? 'partial' : 'error');
       setError(failures.length === 0 ? null : messageFor(failures[0]));
     });
     return () => {
       controller.abort();
     };
-  }, [client, from, generation, ids, to]);
+  }, [client, from, generation, ids, to, workspaceId]);
 
-  // A check-in changes exactly one habit, so it does not bump `generation`: the caller refreshes
-  // that one habit with `refetchHabit` instead of paying for a reload of every habit in range twice
-  // over (once for this hook's window, once for whichever other window a sibling `useHabits` call
-  // covers). Writes that change the list itself (`reload`) do bump it.
+  // The item's cache invalidation refreshes that tracker in each active range.
   const write = useCallback(
-    async (request: Parameters<typeof client.execute>[0], reload: boolean) => {
+    async (request: Parameters<typeof client.execute>[0]) => {
       try {
         await client.execute(request, { signal: writes.current?.signal });
-        if (reload) setGeneration((value) => value + 1);
         return null;
       } catch (reason) {
         return messageFor(reason);
@@ -129,31 +120,37 @@ export function useHabits(habitIds: readonly string[], from: string, to: string)
 
   const saveCheckIn = useCallback(
     (habitId: string, day: string, completed: boolean, quantity: number | null) =>
-      write(habits.checkIn(habitId, day, { completed, quantity }), false),
+      write(habits.checkIn(habitId, day, { completed, quantity })),
     [write],
   );
 
   const saveHabit = useCallback(
-    (habitId: string, input: SetHabitInput) => write(habits.setHabit(habitId, input), true),
+    (habitId: string, input: SetHabitInput) => write(habits.setHabit(habitId, input)),
     [write],
   );
 
   const undoCheckIn = useCallback(
-    (habitId: string, day: string) => write(habits.undoCheckIn(habitId, day), false),
+    (habitId: string, day: string) => write(habits.undoCheckIn(habitId, day)),
     [write],
   );
 
   const refetchHabit = useCallback(
     async (habitId: string): Promise<string | null> => {
+      const index = (refreshes.current.get(habitId) ?? 0) + 1;
+      refreshes.current.set(habitId, index);
+      const signal = activeRange.current?.signal;
+      const stale = () => signal?.aborted === true || refreshes.current.get(habitId) !== index;
       setRefreshingIds((current) => new Set(current).add(habitId));
       try {
         const tracker = await client.query(habits.readHabit(habitId, from, to), {
-          signal: writes.current?.signal,
+          signal,
           forceRefresh: true,
         });
+        if (stale()) return null;
         setTrackers((current) => new Map(current).set(habitId, tracker));
         return null;
       } catch (reason) {
+        if (stale()) return null;
         if (isNixApiError(reason) && reason.code === 'habits.not_configured') {
           setTrackers((current) => {
             const next = new Map(current);
@@ -162,24 +159,45 @@ export function useHabits(habitIds: readonly string[], from: string, to: string)
           });
           return null;
         }
+        if (isNixApiError(reason) && [401, 403, 404, 423].includes(reason.status ?? 0)) {
+          setTrackers((current) => {
+            const next = new Map(current);
+            next.delete(habitId);
+            return next;
+          });
+        }
         const detail = `Updated habit data could not be loaded: ${messageFor(reason)} Reload to verify the latest totals.`;
         setError(detail);
         setLoadStatus('partial');
         return detail;
       } finally {
-        setRefreshingIds((current) => {
-          const next = new Set(current);
-          next.delete(habitId);
-          return next;
-        });
+        if (!stale())
+          setRefreshingIds((current) => {
+            const next = new Set(current);
+            next.delete(habitId);
+            return next;
+          });
       }
     },
     [client, from, to],
   );
 
+  useEffect(() => {
+    return client.cache.subscribeInvalidation((prefix) => {
+      const id = prefix[1];
+      if (
+        prefix[0] === 'items' &&
+        prefix.length === 2 &&
+        typeof id === 'string' &&
+        ids.includes(id)
+      )
+        void refetchHabit(id);
+    });
+  }, [client, ids, refetchHabit]);
+
   const setStatus = useCallback(
     (habitId: string, status: 'active' | 'paused' | 'archived') =>
-      write(habits.setStatus(habitId, { status }), true),
+      write(habits.setStatus(habitId, { status })),
     [write],
   );
 

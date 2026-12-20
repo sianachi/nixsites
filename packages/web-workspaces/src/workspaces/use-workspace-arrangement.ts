@@ -8,6 +8,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
+import { readAccountSetting } from '@nix/web-platform/api/account-settings';
 import { isAborted } from '@nix/web-foundation/lib/guards';
 import { EMPTY_ARRANGEMENT } from './arrangement';
 
@@ -35,13 +36,18 @@ export function useWorkspaceArrangement(): WorkspaceArrangementState {
   const lifetime = useRef<AbortController | null>(null);
 
   const load = useCallback(
-    async (signal: AbortSignal) => {
+    async (signal: AbortSignal, reuse = false) => {
       try {
-        const response = await client.query(arrangementResource.arrangement(), {
+        const response = await readAccountSetting(
+          client,
+          arrangementResource.arrangement(),
           signal,
-          forceRefresh: true,
-        });
-        if (!isAborted(signal)) setSaved(response);
+          reuse,
+        );
+        if (!isAborted(signal))
+          setSaved((current) =>
+            current === null || response.revision >= current.revision ? response : current,
+          );
       } catch (cause) {
         if (isAborted(signal) || isCanceledError(cause)) return;
         setError('Your workspace groups could not be loaded.');
@@ -56,12 +62,17 @@ export function useWorkspaceArrangement(): WorkspaceArrangementState {
     const controller = new AbortController();
     lifetime.current = controller;
     queueMicrotask(() => {
-      if (!isAborted(controller.signal)) void load(controller.signal);
+      if (!isAborted(controller.signal)) void load(controller.signal, true);
     });
     const unsubscribe = client.cache.subscribeInvalidation((prefix) => {
       if (prefix[0] === 'me' && prefix[1] === 'workspace-arrangement') void load(controller.signal);
     });
+    const resume = () => {
+      void load(controller.signal);
+    };
+    window.addEventListener('focus', resume);
     return () => {
+      window.removeEventListener('focus', resume);
       unsubscribe();
       controller.abort();
     };
@@ -91,7 +102,10 @@ export function useWorkspaceArrangement(): WorkspaceArrangementState {
             signal: controller.signal,
             forceRefresh: true,
           });
-          if (!isAborted(controller.signal)) setSaved(fresh);
+          if (!isAborted(controller.signal))
+            setSaved((current) =>
+              current === null || fresh.revision >= current.revision ? fresh : current,
+            );
         } catch {
           // The conflict message stays if even the reload fails.
         }

@@ -14,6 +14,8 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- The web app loads a note in one foreground request and starts opening spreadsheets and workspaces as soon as you select them. It also groups reads for conversations, deep links, habits, hidden titles and My Day.
+- Each signed-in tab shares a live connection for notifications and comments. The API releases the database transaction while it waits for changes.
 - **Breaking:** The .NET 10 API serves the web app. Compose runs four containers by default, including the Versity S3 gateway. External S3 and filesystem installs each run three. Before upgrading, back up the installation and retain its settings and volumes. Remove old `compose.legacy.yml` overrides and route custom app ingress to the .NET public listener. Route published site hostnames to the isolated Sites reader. Keep port 8080 private. Clients using a private Caddy CA need to trust the replacement certificate or use an operator-supplied chain. See [the deployment guide](deploy/README.md).
 - **Breaking:** Sites on S3 require a separate publication bucket and read-only credentials. Quickstart provisions the reader for bundled Versity. Before a production Compose upgrade, set `NIX_SITES_READ_ACCESS_KEY` and `NIX_SITES_READ_SECRET_KEY` separately from the writer and review the gateway restart.
 - **Breaking:** Releases now publish `api`, `collab` and `release-tools`. Custom deployments must use the API image for migration and account commands and the collaboration image for the separate Sites process. Remote MCP and Sites are opt-in on fresh installations.

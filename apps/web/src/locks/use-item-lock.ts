@@ -1,3 +1,4 @@
+import { useItemOpening } from '@nix/web-platform/api/item-opening';
 import { isCanceledError, isNixApiError, locks, type ItemLock } from '@nix/api-client';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -129,6 +130,7 @@ const MIN_TIMER_MS = 5 * 1000;
 
 export function useItemLock(itemId: string): ItemLockView {
   const client = useApiClient();
+  const opening = useItemOpening(itemId);
   const [answer, setAnswer] = useState<LockAnswer | null>(null);
   const [reload, setReload] = useState<Reload>({ attempt: 0, hard: true, reason: null });
   const [closingSoonFor, setClosingSoonFor] = useState<number | null>(null);
@@ -136,6 +138,15 @@ export function useItemLock(itemId: string): ItemLockView {
   const refresh = useCallback((hard: boolean, reason: LockClosedReason | null = null) => {
     setReload((previous) => ({ attempt: previous.attempt + 1, hard, reason }));
   }, []);
+
+  useEffect(() => {
+    return client.cache.subscribeInvalidation((key) => {
+      if (key.length === 3 && key[0] === 'items' && key[1] === itemId && key[2] === 'open') {
+        opening?.discard();
+        refresh(true);
+      }
+    });
+  }, [client, itemId, opening, refresh]);
 
   const retry = useCallback(() => {
     refresh(true);
@@ -157,11 +168,23 @@ export function useItemLock(itemId: string): ItemLockView {
 
     void (async () => {
       try {
-        const parsed = await client.query(locks.getItemLock(itemId), {
-          signal: controller.signal,
-          // Always from Core: a cached "open" would draw an editor for a grant that has ended.
-          forceRefresh: true,
-        });
+        const readLock = () =>
+          client.query(locks.getItemLock(itemId), {
+            signal: controller.signal,
+            forceRefresh: true,
+          });
+        let parsed: ItemLock;
+        if (opening && reload.attempt === 0) {
+          try {
+            parsed = (await opening.read(controller.signal)).lock;
+          } catch (cause) {
+            // Only the lock prompt is permitted after an inherited lock refusal.
+            // No protected read is retried until the reader supplies the password.
+            if (!isNixApiError(cause) || cause.status !== 423 || cause.code !== 'items.locked')
+              throw cause;
+            parsed = await readLock();
+          }
+        } else parsed = await readLock();
         if (!live.current) return;
         setAnswer(answerFrom(itemId, request, parsed));
       } catch (cause) {
@@ -183,7 +206,7 @@ export function useItemLock(itemId: string): ItemLockView {
       live.current = false;
       controller.abort();
     };
-  }, [client, itemId, request]);
+  }, [client, itemId, request, opening, reload.attempt]);
 
   // Warn a minute before the grant runs out, then close the body when it does.
   const expiry = current?.unlockedUntil?.getTime() ?? null;

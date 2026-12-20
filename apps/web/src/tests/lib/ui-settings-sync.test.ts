@@ -36,6 +36,21 @@ afterEach(() => {
 });
 
 describe('synced UI settings', () => {
+  it('discards old account reads and deferred writes on a change of client', async () => {
+    const before = fakeClient({ 'editor.keyboardMode': 'vim' });
+    const after = fakeClient({ 'editor.keyboardMode': 'standard', 'editor.textWidth': 'reading' });
+    const pending = hydrateUiSettings(before.client, ME);
+    useTextWidthPreference.getState().setWidth('full');
+    await hydrateUiSettings(after.client, SOMEONE_ELSE);
+    await pending;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(useKeyboardModeStore.getState().mode).toBe('standard');
+    expect(useTextWidthPreference.getState().width).toBe('reading');
+    expect(before.execute).not.toHaveBeenCalled();
+    expect(after.execute).not.toHaveBeenCalled();
+    expect(localStorage.getItem(OWNER_KEY)).toBe(SOMEONE_ELSE);
+  });
+
   it('applies the server value over the local one without sending it back', async () => {
     const { client, execute } = fakeClient({ 'editor.keyboardMode': 'vim' });
 

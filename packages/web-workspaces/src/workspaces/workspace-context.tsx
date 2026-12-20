@@ -1,5 +1,9 @@
+import { AppLaunchContext, createLaunch, type AppLaunch } from '@nix/web-platform/api/app-launch';
+import { ErrorPanel, LoadingPanel } from '@nix/web-foundation/components/states/status-panels';
+import { Button } from '@nix/ui';
+import { useLocation } from 'react-router';
 import { isCanceledError, workspaces as coreWorkspaces, type Workspace } from '@nix/api-client';
-import { createContext, use, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Outlet, useParams } from 'react-router';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
@@ -69,7 +73,7 @@ interface OptimisticWorkspace {
   readonly reconcileAtGeneration: number;
 }
 
-function useAccessibleWorkspaceLoader(): AccessibleWorkspaceState {
+function useAccessibleWorkspaceLoader(launch: AppLaunch): AccessibleWorkspaceState {
   const client = useApiClient();
   const [reloadKey, setReloadKey] = useState(0);
   const [state, setState] = useState<WorkspaceLoadState>({
@@ -80,6 +84,7 @@ function useAccessibleWorkspaceLoader(): AccessibleWorkspaceState {
   const localWorkspaces = useRef(new Map<string, OptimisticWorkspace>());
   const removedWorkspaces = useRef(new Map<string, number>());
   const activeLoadGeneration = useRef(0);
+  const started = useRef<AppLaunch | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -96,10 +101,26 @@ function useAccessibleWorkspaceLoader(): AccessibleWorkspaceState {
 
     void (async () => {
       try {
-        for await (const workspace of client.paginate(coreWorkspaces.listWorkspaces(), {
-          signal: controller.signal,
-        })) {
-          collected.push(workspace);
+        const { signal } = controller;
+        const readPage = (cursor?: string) =>
+          client.query(coreWorkspaces.listWorkspacesPage({ cursor }), {
+            signal,
+            forceRefresh: true,
+          });
+        // The bootstrap already contains the first page. Refreshes only need the workspace list.
+        const first = started.current === launch ? await readPage() : await launch.load(signal);
+        signal.throwIfAborted();
+        started.current = launch;
+        collected.push(...first.items);
+        let cursor = first.nextCursor;
+        const seen = new Set<string>();
+        while (cursor !== null) {
+          if (!cursor || seen.has(cursor)) throw new Error('Invalid workspace cursor.');
+          seen.add(cursor);
+          const page = await readPage(cursor);
+          signal.throwIfAborted();
+          collected.push(...page.items);
+          cursor = page.nextCursor;
         }
         const optimistic = localWorkspaces.current;
         const merged = collected.flatMap((workspace) => {
@@ -161,7 +182,7 @@ function useAccessibleWorkspaceLoader(): AccessibleWorkspaceState {
     return () => {
       controller.abort();
     };
-  }, [client, reloadKey]);
+  }, [client, launch, reloadKey]);
 
   return {
     ...state,
@@ -207,7 +228,21 @@ function useAccessibleWorkspaceLoader(): AccessibleWorkspaceState {
 }
 
 export function AccessibleWorkspacesProvider(): ReactNode {
-  const state = useAccessibleWorkspaceLoader();
+  const client = useApiClient();
+  const { pathname } = useLocation();
+  const [initial] = useState(() =>
+    /^\/w\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\/|$)/iu
+      .exec(pathname)?.[1]
+      ?.toLowerCase(),
+  );
+  const launch = useMemo(() => createLaunch(client, initial), [client, initial]);
+  useEffect(
+    () => () => {
+      launch.clear();
+    },
+    [launch],
+  );
+  const state = useAccessibleWorkspaceLoader(launch);
   const subject = useSessionStore((session) => session.profile?.subject);
   // Once the complete list is known, local copies of bodies in any other workspace are copies of
   // something this person can no longer reach. A partial list proves nothing, so it prunes nothing.
@@ -226,10 +261,25 @@ export function AccessibleWorkspacesProvider(): ReactNode {
       () => undefined,
     );
   }, [reachable, subject]);
+  if (state.status === 'loading') return <LoadingPanel label="your workspaces" />;
+  if (state.status === 'error')
+    return (
+      <ErrorPanel
+        title="Your workspaces could not be loaded"
+        detail={state.error ?? 'Try again.'}
+        action={
+          <Button variant="secondary" onClick={state.reload}>
+            Try again
+          </Button>
+        }
+      />
+    );
   return (
-    <AccessibleWorkspacesContext value={state}>
-      <Outlet />
-    </AccessibleWorkspacesContext>
+    <AppLaunchContext value={launch}>
+      <AccessibleWorkspacesContext value={state}>
+        <Outlet />
+      </AccessibleWorkspacesContext>
+    </AppLaunchContext>
   );
 }
 
@@ -271,7 +321,9 @@ export function WorkspaceProvider({
   useEffect(() => {
     const unsubscribe = client.cache.subscribeInvalidation((prefix) => {
       if (prefix[0] === 'items' || cacheKeysOverlap(prefix, ['workspaces', workspace.id, 'items']))
-        notifyItemChildrenChanged(workspace.id, null);
+        notifyItemChildrenChanged(workspace.id, null, {
+          invalidatedItemId: prefix[0] === 'items' && prefix.length === 2 ? prefix[1] : undefined,
+        });
     });
     return () => {
       unsubscribe();

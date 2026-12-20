@@ -6,6 +6,8 @@ namespace Nix.Features.Notifications;
 [JsonSerializable(typeof(PrincipalPreferencesResponse))]
 [JsonSerializable(typeof(PreferencesInput))]
 [JsonSerializable(typeof(SavePreferencesRequest))]
+[JsonSerializable(typeof(BrowserChangeRequest))]
+[JsonSerializable(typeof(ChangeFrame))]
 [JsonSerializable(typeof(NotificationDto))]
 [JsonSerializable(typeof(NotificationsPageResponse))]
 [JsonSerializable(typeof(NotificationReadResponse))]

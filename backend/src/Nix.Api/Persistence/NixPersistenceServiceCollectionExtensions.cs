@@ -167,6 +167,11 @@ public static class NixPersistenceServiceCollectionExtensions
         var commandTimeoutSeconds = (int)options.CommandTimeout.TotalSeconds;
         services.AddDbContext<NixDbContext>((provider, builder) =>
         {
+            if (provider.GetService<BrowserChangeCommit>() is { } pending)
+            {
+                builder.AddInterceptors(pending);
+            }
+
             builder
                 .UseNpgsql(
                     provider.GetRequiredService<NpgsqlDataSource>(),
@@ -240,6 +245,8 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<AdvisoryLocks>();
         services.AddScoped<IHabitLock>(provider => provider.GetRequiredService<AdvisoryLocks>());
         services.AddScoped<ICommandHandler<SetHabitSettings, HabitTrackerResponse>, HabitTrackerHandler>();
+        services.AddScoped<Nix.Persistence.Items.HabitReadStore>();
+        services.AddScoped<IQueryHandler<GetHabitTrackers, Result<HabitTrackersResponse>>, GetHabitTrackersHandler>();
         services.AddScoped<IQueryHandler<ReadHabitTracker, Result<HabitTrackerResponse>>, HabitTrackerHandler>();
         services.AddScoped<ICommandHandler<SetHabitCheckIn, HabitCheckInResponse>, HabitTrackerHandler>();
         services.AddScoped<ICommandHandler<UndoHabitCheckIn, ItemId>, HabitTrackerHandler>();
@@ -272,6 +279,8 @@ public static class NixPersistenceServiceCollectionExtensions
         // memoises answers for the lifetime of the unit of work, and a unit of work is one request
         // acting as one principal in one tenant.
         services.AddScoped<IPermissionResolver, WorkspaceMembershipResolver>();
+        services.AddScoped<IWorkspaceReadValidation>(
+            static provider => (WorkspaceMembershipResolver)provider.GetRequiredService<IPermissionResolver>());
 
         // The same instance, for the few callers that must work while a workspace is closed to
         // the caller by its password: lock management and the workspace list.
@@ -328,6 +337,7 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<INotificationWriter>(provider => provider.GetRequiredService<NotificationStore>());
         services.AddScoped<IQueryHandler<GetNotifications, NotificationsPageResponse>, GetNotificationsHandler>();
         services.AddScoped<IQueryHandler<WatchNotifications, NotificationsPageResponse>, WatchNotificationsHandler>();
+        services.AddScoped<IQueryHandler<ReadChangeRevisions, ChangeRevisions>, ReadChangeRevisionsHandler>();
         services.AddScoped<ICommandHandler<MarkNotificationRead, NotificationReadResponse>, MarkNotificationReadHandler>();
         services.AddScoped<ICommandHandler<SnoozeNotification, NotificationReadResponse>, SnoozeNotificationHandler>();
         services.AddScoped<ICommandHandler<MarkAllNotificationsRead, NotificationReadResponse>, MarkAllNotificationsReadHandler>();
@@ -445,9 +455,13 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<ICommandHandler<Nix.Features.GroupChats.CreateGroupChat, Item>>(sp => sp.GetRequiredService<Nix.Features.GroupChats.GroupChatHandler>());
         services.AddScoped<ICommandHandler<Nix.Features.GroupChats.UpdateGroupChat, Item>>(sp => sp.GetRequiredService<Nix.Features.GroupChats.GroupChatHandler>());
         services.AddScoped<IQueryHandler<Nix.Features.Links.ResolveLink, Result<Nix.Features.Links.LinkResolution>>>(sp => sp.GetRequiredService<Nix.Features.Links.LinkHandler>());
+        services.AddScoped<Nix.Persistence.Items.NavigationTree>();
+        services.AddScoped<IQueryHandler<Nix.Features.Messages.GetMessageThread, Result<Nix.Features.Messages.MessageThreadResponse>>,
+            Nix.Features.Messages.GetMessageThreadHandler>();
         services.AddScoped<Nix.Features.Messages.MessageHandler>();
         services.AddScoped<ICommandHandler<Nix.Features.Messages.PostMessage, Nix.Features.Messages.PostedMessage>>(sp => sp.GetRequiredService<Nix.Features.Messages.MessageHandler>());
         services.AddScoped<IQueryHandler<Nix.Features.Messages.GetMessageDirectory, Result<Nix.Features.Messages.MessageDirectoryResponse>>>(sp => sp.GetRequiredService<Nix.Features.Messages.MessageHandler>());
+        services.AddScoped<CommentHandler>();
         services.AddScoped<ICommandHandler<AddComment, CommentThreadDto>, CommentHandler>();
         services.AddScoped<ICommandHandler<ReplyComment, CommentThreadDto>, CommentHandler>();
         services.AddScoped<ICommandHandler<EditComment, CommentThreadDto>, CommentHandler>();
@@ -500,6 +514,10 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<IQueryHandler<ListItemMoveWorkspaces, Result<ItemMoveWorkspacePage>>, ListItemMoveWorkspacesHandler>();
         services.AddScoped<ICommandHandler<RestoreItem, Item>, RestoreItemHandler>();
         services.AddScoped<IQueryHandler<GetItem, Result<Item>>, GetItemHandler>();
+        services.AddScoped<Nix.Persistence.Items.HiddenTitleStore>();
+        services.AddScoped<IQueryHandler<GetHiddenItemTitles, Result<HiddenItemTitlesResponse>>, GetHiddenItemTitlesHandler>();
+        services.AddScoped<IQueryHandler<GetItemPath, Result<ItemPathResponse>>, GetItemPathHandler>();
+        services.AddScoped<IQueryHandler<GetItemOpen, Result<ItemOpenResponse>>, GetItemOpenHandler>();
         services.AddHttpClient<ItemBodyClient>(static client =>
         {
             client.Timeout = TimeSpan.FromSeconds(30);
@@ -536,6 +554,8 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<ICommandHandler<SetContainerViews, ImmutableArray<ViewDefinition>>, SetContainerViewsHandler>();
 
         services.AddScoped<IQueryHandler<GetCurrentPrincipal, Result<CurrentPrincipal>>, GetCurrentPrincipalHandler>();
+        services.AddScoped<CurrentPrincipalProjection>();
+        services.AddScoped<IQueryHandler<GetAppBootstrap, Result<AppBootstrapResponse>>, GetAppBootstrapHandler>();
 
         services.AddScoped<IQueryHandler<GetItemAuthorization, Result<ItemAuthorization>>, GetItemAuthorizationHandler>();
         services.AddScoped<ICommandHandler<TouchItem, ItemId>, TouchItemHandler>();
@@ -563,6 +583,7 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<IQueryHandler<RunItemQuery, Result<ItemQueryResults>>, RunItemQueryHandler>();
         services.TryAddSingleton<QueryConcurrencyLimiter>();
         services.AddScoped<IQueryHandler<RunWorkspaceQuery, Result<WorkspaceQueryResults>>, WorkspaceQueryHandler>();
+        services.AddScoped<IQueryHandler<GetMyDay, Result<MyDayResponse>>, GetMyDayHandler>();
         services.AddScoped<IQueryHandler<AggregateWorkspaceQuery, Result<WorkspaceAggregateResults>>, WorkspaceQueryHandler>();
         services.AddScoped<IQueryHandler<GetShelf, Result<ShelfResults>>, GetShelfHandler>();
         services.AddScoped<ICommandHandler<KeepItem, bool>, KeepItemHandler>();
@@ -586,6 +607,7 @@ public static class NixPersistenceServiceCollectionExtensions
 
         services.AddScoped<IQueryHandler<ListWorkspaces, IReadOnlyList<WorkspaceSnapshot>>, ListWorkspacesHandler>();
         services.AddScoped<IQueryHandler<GetWorkspace, WorkspaceSnapshot?>, GetWorkspaceHandler>();
+        services.AddScoped<IQueryHandler<GetWorkspaceOpen, Result<WorkspaceOpenResponse>>, GetWorkspaceOpenHandler>();
         services.AddScoped<ICommandHandler<CreateWorkspace, WorkspaceSnapshot>, CreateWorkspaceHandler>();
         services.AddScoped<ICommandHandler<RenameWorkspace, WorkspaceSnapshot>, RenameWorkspaceHandler>();
         services.AddScoped<ICommandHandler<SetWorkspaceSharing, WorkspaceSnapshot>, SetWorkspaceSharingHandler>();

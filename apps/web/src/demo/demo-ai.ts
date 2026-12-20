@@ -124,7 +124,7 @@ const tool = (id: string, args: Json, result: string): Json => ({
   claimId: '',
 });
 
-export function createDemoAi(env: DemoAiEnv): Route[] {
+export function createDemoAi(env: DemoAiEnv): { routes: Route[]; readSettings: () => Json } {
   const turns = transcript(env);
   let settings = demoPetSettings();
   let settingsRevision = 1;
@@ -249,13 +249,10 @@ export function createDemoAi(env: DemoAiEnv): Route[] {
     return env.json(connection());
   };
   const watch = (): Response => env.json(connection());
+  const readSettings = () => ({ revision: settingsRevision, settings });
 
-  return [
-    [
-      'GET',
-      /^\/api\/v1\/me\/pets\/settings$/,
-      () => env.json({ revision: settingsRevision, settings }),
-    ],
+  const routes: Route[] = [
+    ['GET', /^\/api\/v1\/me\/pets\/settings$/, () => env.json(readSettings())],
     [
       'PUT',
       /^\/api\/v1\/me\/pets\/settings$/,
@@ -265,7 +262,7 @@ export function createDemoAi(env: DemoAiEnv): Route[] {
           return env.json({ detail: 'Check your companion settings before saving.' }, 422);
         settings = { ...settings, ...next.data };
         settingsRevision += 1;
-        return env.json({ revision: settingsRevision, settings });
+        return env.json(readSettings());
       },
     ],
     [
@@ -335,4 +332,5 @@ export function createDemoAi(env: DemoAiEnv): Route[] {
       (_, [, id]) => (id === env.ids.chat ? env.json(conversation()) : null),
     ],
   ];
+  return { routes, readSettings };
 }

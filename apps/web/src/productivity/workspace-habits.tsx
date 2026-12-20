@@ -1,5 +1,5 @@
 import { Button, Field, Input, Select, Text } from '@nix/ui';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { HabitTrackerView } from '@nix/web-views/habit-tracker/habit-tracker-view';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import { ErrorPanel, LoadingPanel } from '@nix/web-foundation/components/states/status-panels';
@@ -12,21 +12,30 @@ export function WorkspaceHabits({ today = false }: { readonly today?: boolean })
   const { hiddenSet } = useHiddenItems();
   const [search, setSearch] = useState('');
   const [source, setSource] = useState('all');
-  const available = (state.results?.results ?? []).filter((row) => !hiddenSet.has(row.id));
+  const available = useMemo(
+    () => (state.results?.results ?? []).filter((row) => !hiddenSet.has(row.id)),
+    [state.results, hiddenSet],
+  );
   const sources = new Map(
     available.map((row) => [row.containerId ?? 'root', row.containerTitle ?? 'Workspace root']),
   );
-  const children = available
-    .filter(
-      (row) =>
-        (source === 'all' || (row.containerId ?? 'root') === source) &&
-        (row.title ?? '').toLocaleLowerCase().includes(search.toLocaleLowerCase()),
-    )
-    .map((row) => ({
-      id: row.id,
-      title: row.title ?? '',
-      sourceTitle: row.containerTitle ?? 'Workspace root',
-    }));
+  // The tracker loads a new range when its input changes. A sibling task edit
+  // must not recreate this list and reload the same habits.
+  const children = useMemo(
+    () =>
+      available
+        .filter(
+          (row) =>
+            (source === 'all' || (row.containerId ?? 'root') === source) &&
+            (row.title ?? '').toLocaleLowerCase().includes(search.toLocaleLowerCase()),
+        )
+        .map((row) => ({
+          id: row.id,
+          title: row.title ?? '',
+          sourceTitle: row.containerTitle ?? 'Workspace root',
+        })),
+    [available, search, source],
+  );
 
   if (state.results === null) {
     return state.error === null ? (

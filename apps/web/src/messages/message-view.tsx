@@ -1,7 +1,8 @@
 import {
   isNixApiError,
-  items,
   messages,
+  navigation,
+  type MessageThread,
   notifications,
   pets as petsResource,
   principal as principalResource,
@@ -49,9 +50,6 @@ const POLL_FOR_MS = 3 * 60_000;
 /** Messages further apart than this start a new group, even from the same author. */
 const GROUP_MS = 5 * 60_000;
 const MAX_MESSAGES = 300;
-/** Safety bound on one walk of the thread; the newest MAX_MESSAGES of what it finds are shown. */
-const MAX_WALK = 3000;
-const MAX_DEPTH = 50;
 
 const replyFooters = new Set<HTMLElement>();
 
@@ -71,57 +69,75 @@ function publishReplyClearance(): void {
   window.dispatchEvent(new Event('nix-message-composer-resized'));
 }
 
-/** Every message under `rootId` (the root first), oldest first. Re-read while `shouldPoll` says so. */
-function useThread(
-  workspaceId: string,
-  rootId: string,
-  version: number,
-  shouldPoll: () => boolean,
-) {
+type MessageRow = Pick<Item, 'id' | 'type' | 'createdAt' | 'workspaceId' | 'properties'>;
+interface ThreadState {
+  readonly rows: readonly MessageRow[];
+  readonly failed: boolean;
+  readonly older: boolean;
+  readonly denied: boolean;
+  readonly turns: ReadonlyMap<string, readonly MessagePetState[]>;
+}
+const deniedThread: ThreadState = {
+  rows: [],
+  failed: false,
+  older: false,
+  denied: true,
+  turns: new Map(),
+};
+
+function threadState(data: MessageThread): ThreadState {
+  return {
+    failed: false,
+    denied: false,
+    older: data.older,
+    turns: new Map(data.turns.map((row) => [row.messageId, row.pets])),
+    rows: data.replies.map(({ id, createdAt, message }) => ({
+      id,
+      createdAt,
+      type: 'message',
+      workspaceId: data.root.workspaceId,
+      properties: message ? { $message: message } : {},
+    })),
+  };
+}
+
+/** Core returns the ordered replies and pet states together. Refresh that snapshot after
+ * a send, an approval or a retry, and while the thread is awaiting a pet reply. */
+function useThread(seed: MessageThread, version: number, shouldPoll: () => boolean) {
   const client = useApiClient();
-  // `rows` is null until the first read; `failed` is a first read that did not work, which is not an empty thread.
-  const [thread, setThread] = useState<{
-    readonly rows: readonly Item[] | null;
-    readonly failed: boolean;
-    readonly older: boolean;
-  }>({ rows: null, failed: false, older: false });
+  const [thread, setThread] = useState(() => threadState(seed));
+  const { denied } = thread;
   useEffect(() => {
+    if (denied) return;
     const controller = new AbortController();
-    const children = async (parentId: string): Promise<Item[]> => {
-      const found: Item[] = [];
-      for await (const row of client.paginate(
-        items.listItems(workspaceId, { parentId, pageSize: 100 }),
-        { signal: controller.signal, forceRefresh: true },
-      )) {
-        if (row.type === 'message') found.push(row);
-      }
-      return found;
-    };
+    let busy = false;
     const load = async (): Promise<void> => {
+      if (busy) return;
+      busy = true;
       try {
-        const all: Item[] = [];
-        const seen = new Set([rootId]);
-        let level = await children(rootId);
-        while (level.length > 0 && all.length < MAX_WALK) {
-          level = level.filter((row) => !seen.has(row.id));
-          for (const row of level) seen.add(row.id);
-          all.push(...level);
-          level = (await Promise.all(level.map((row) => children(row.id)))).flat();
+        const value = await client.query(navigation.messageThread(seed.selectedId), {
+          signal: controller.signal,
+          forceRefresh: true,
+        });
+        if (!controller.signal.aborted) {
+          setThread(
+            value.root.id === seed.root.id && value.root.workspaceId === seed.root.workspaceId
+              ? threadState(value)
+              : deniedThread,
+          );
         }
-        all.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-        if (!controller.signal.aborted)
-          setThread({
-            rows: all.slice(-MAX_MESSAGES),
-            failed: false,
-            older: all.length > MAX_MESSAGES,
-          });
-      } catch {
-        // A failed re-read keeps what is shown.
-        if (!controller.signal.aborted)
-          setThread((current) => (current.rows === null ? { ...current, failed: true } : current));
+      } catch (reason) {
+        if (controller.signal.aborted) return;
+        if (isNixApiError(reason) && [401, 403, 404, 423].includes(reason.status ?? 0)) {
+          setThread(deniedThread);
+          return;
+        }
+        setThread((current) => ({ ...current, failed: true }));
+      } finally {
+        busy = false;
       }
     };
-    void load();
+    if (version > 0) void load();
     const timer = setInterval(() => {
       if (shouldPoll()) void load();
     }, POLL_MS);
@@ -129,7 +145,7 @@ function useThread(
       controller.abort();
       clearInterval(timer);
     };
-  }, [client, workspaceId, rootId, version, shouldPoll]);
+  }, [client, denied, version, shouldPoll, seed]);
   return thread;
 }
 
@@ -196,27 +212,21 @@ function ChatAvatar({
 
 /** Where each pet this message addressed stands. Only the pets' owner gets rows, so others see nothing. */
 function PetTurns({
+  rows,
+  refresh,
   item,
-  pollUntil,
   pets,
   onStarted,
   onWorking,
 }: {
-  readonly item: Item;
-  readonly pollUntil: number;
+  readonly item: MessageRow;
+  readonly rows: readonly MessagePetState[];
+  readonly refresh: () => void;
   readonly pets: readonly PetProfile[];
   readonly onStarted: () => void;
   readonly onWorking: (itemId: string, working: boolean) => void;
 }): ReactNode {
   const client = useApiClient();
-  const [rows, setRows] = useState<readonly MessagePetState[]>([]);
-  const [statusUnavailable, setStatusUnavailable] = useState(false);
-  const [tick, setTick] = useState(0);
-  // Only a turn still running (or a pending one right after a post) is re-read; settled turns are read once.
-  const latest = useRef<readonly MessagePetState[]>([]);
-  useEffect(() => {
-    latest.current = rows;
-  }, [rows]);
   const working = rows.some((row) => row.status === 'working');
   useEffect(() => {
     onWorking(item.id, working);
@@ -227,36 +237,6 @@ function PetTurns({
     },
     [item.id, onWorking],
   );
-  useEffect(() => {
-    const controller = new AbortController();
-    const load = (): void => {
-      client
-        .query(messages.petTurns(item.id), { signal: controller.signal, forceRefresh: true })
-        .then((loaded) => {
-          if (!controller.signal.aborted) {
-            setRows(loaded.pets);
-            setStatusUnavailable(false);
-          }
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) setStatusUnavailable(true);
-        });
-    };
-    load();
-    const timer = setInterval(() => {
-      const now = latest.current;
-      if (
-        now.some((row) => row.status === 'working') ||
-        (Date.now() < pollUntil && now.some((row) => row.status === 'pending'))
-      )
-        load();
-    }, POLL_MS);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [client, item.id, pollUntil, tick]);
-
   /** Resolves to why it did not work, or null. */
   async function decide(petId: string, approve: boolean): Promise<string | null> {
     let problem: string | null = null;
@@ -270,27 +250,12 @@ function PetTurns({
         isNixApiError(failure) && failure.detail ? failure.detail : 'That did not work. Try again.';
     }
     // The row refresh shows what is true now (it may have expired).
-    setTick((current) => current + 1);
+    if (!approve || problem) refresh();
     return problem;
   }
 
   return (
     <>
-      {statusUnavailable ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Text variant="note" role="status">
-            Pet replies could not be checked.
-          </Text>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setTick((current) => current + 1);
-            }}
-          >
-            Try again
-          </Button>
-        </div>
-      ) : null}
       {rows.map((row) => (
         <PetTurn
           key={row.petId}
@@ -312,7 +277,7 @@ function PetTurnTools({
   item,
   row,
 }: {
-  readonly item: Item;
+  readonly item: MessageRow;
   readonly row: MessagePetState;
 }): ReactNode {
   const client = useApiClient();
@@ -370,7 +335,7 @@ function PetTurn({
   onDecide,
 }: {
   readonly row: MessagePetState;
-  readonly item: Item;
+  readonly item: MessageRow;
   readonly pet: PetProfile | undefined;
   readonly onDecide: (approve: boolean) => Promise<string | null>;
 }): ReactNode {
@@ -490,7 +455,7 @@ function ChatMessage({
   unread,
   pets,
 }: {
-  readonly item: Item;
+  readonly item: MessageRow;
   readonly mine: boolean;
   readonly first: boolean;
   readonly unread: boolean;
@@ -542,7 +507,7 @@ function ChatMessage({
  * addressed). Order is first appearance.
  */
 export function chatParticipants(
-  thread: readonly Item[],
+  thread: readonly MessageRow[],
   viewerId: string | null,
   pets: readonly PetProfile[],
 ): MessageAddressee[] {
@@ -571,27 +536,22 @@ export function chatParticipants(
  * a group chat item, which holds the messages itself: the first message posts under the chat, the rest under that one.
  */
 function Chat({
-  root,
+  seed,
   unread,
   viewerId,
   pets,
-  onRootChanged,
 }: {
-  readonly root: Item;
+  readonly seed: MessageThread;
   readonly unread: ReadonlySet<string>;
   readonly viewerId: string | null;
   readonly pets: readonly PetProfile[];
-  readonly onRootChanged: (item: Item) => void;
 }): ReactNode {
+  const [root, setRoot] = useState(seed.root);
   const holder = root.type === 'chat';
   const [version, setVersion] = useState(0);
-  const [pollUntil, setPollUntil] = useState(0);
   // Turns still working keep the thread re-read, past the window after a post; when one ends, read once more.
   const working = useRef(new Set<string>());
   const pollUntilRef = useRef(0);
-  useEffect(() => {
-    pollUntilRef.current = pollUntil;
-  }, [pollUntil]);
   const shouldPoll = useCallback(
     () => working.current.size > 0 || Date.now() < pollUntilRef.current,
     [],
@@ -600,16 +560,12 @@ function Chat({
     if (isWorking) working.current.add(itemId);
     else if (working.current.delete(itemId)) setVersion((current) => current + 1);
   }, []);
-  const {
-    rows: replies,
-    failed,
-    older,
-  } = useThread(root.workspaceId, root.id, version, shouldPoll);
+  const { rows: replies, turns, denied, failed, older } = useThread(seed, version, shouldPoll);
   // What was just sent shows at once: the text while it travels, then the message until the re-read holds it.
   const [pending, setPending] = useState<string | null>(null);
   const [sent, setSent] = useState<readonly Item[]>([]);
   const thread = useMemo(() => {
-    const read = holder ? [...(replies ?? [])] : [root, ...(replies ?? [])];
+    const read = holder ? replies : [root, ...replies];
     return [...read, ...sent.filter((item) => !read.some((row) => row.id === item.id))];
   }, [holder, root, replies, sent]);
   // A group chat addresses its own pets in every message; anyone else who joined the thread is added.
@@ -658,14 +614,15 @@ function Chat({
   }, [thread.length, pending]);
   const startPolling = (): void => {
     setVersion((current) => current + 1);
-    setPollUntil(Date.now() + POLL_FOR_MS);
+    pollUntilRef.current = Date.now() + POLL_FOR_MS;
   };
 
+  if (denied) return <Text tone="muted">This message is unavailable.</Text>;
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
       {holder || pets.length > 0 ? (
         <div className="flex justify-end gap-1 border-b border-divider px-3">
-          {holder ? <GroupChatEditor chat={root} pets={pets} onChanged={onRootChanged} /> : null}
+          {holder ? <GroupChatEditor chat={root} pets={pets} onChanged={setRoot} /> : null}
           {pets.length > 0 ? <NewGroupChatLink workspaceId={root.workspaceId} /> : null}
         </div>
       ) : null}
@@ -698,10 +655,6 @@ function Chat({
                 Try again
               </Button>
             </div>
-          ) : holder && replies === null ? (
-            <Text tone="muted" role="status">
-              Loading messages…
-            </Text>
           ) : holder && thread.length === 0 && pending === null ? (
             <Text tone="muted" role="status">
               No messages yet. Write the first one below.
@@ -732,8 +685,11 @@ function Chat({
                 />
                 {message?.to.some((entry) => entry.kind === 'pet') ? (
                   <PetTurns
+                    rows={turns.get(item.id) ?? []}
+                    refresh={() => {
+                      setVersion((current) => current + 1);
+                    }}
                     item={item}
-                    pollUntil={pollUntil}
                     pets={pets}
                     onStarted={startPolling}
                     onWorking={onWorking}
@@ -757,24 +713,22 @@ function Chat({
       </div>
       <footer ref={footer} className="shrink-0 border-t border-divider px-4 py-3 md:px-8">
         <div className="mx-auto w-full max-w-3xl">
-          {holder && replies === null ? null : (
-            <MessageComposer
-              workspaceId={root.workspaceId}
-              parentId={holder ? (thread[0]?.id ?? root.id) : root.id}
-              label="Message"
-              focusOnMount={holder}
-              replyTo={participants}
-              petProfiles={pets}
-              modelScopeId={root.id}
-              discussByDefault={participants.filter((entry) => entry.kind === 'pet').length >= 2}
-              onPending={setPending}
-              onPosted={(posted, addressedPet) => {
-                setSent((current) => [...current, posted]);
-                if (addressedPet) startPolling();
-                else setVersion((current) => current + 1);
-              }}
-            />
-          )}
+          <MessageComposer
+            workspaceId={root.workspaceId}
+            parentId={holder ? (thread[0]?.id ?? root.id) : root.id}
+            label="Message"
+            focusOnMount={holder}
+            replyTo={participants}
+            petProfiles={pets}
+            modelScopeId={root.id}
+            discussByDefault={participants.filter((entry) => entry.kind === 'pet').length >= 2}
+            onPending={setPending}
+            onPosted={(posted, addressedPet) => {
+              setSent((current) => [...current, posted]);
+              if (addressedPet) startPolling();
+              else setVersion((current) => current + 1);
+            }}
+          />
         </div>
       </footer>
     </div>
@@ -786,8 +740,14 @@ function Chat({
  * the only read state: a recipient's own, and the sender never sees it.
  */
 export function MessageView({ itemId }: { readonly itemId: string }): ReactNode {
+  return <MessageScreen key={itemId} itemId={itemId} />;
+}
+
+function MessageScreen({ itemId }: { readonly itemId: string }): ReactNode {
   const client = useApiClient();
-  const [item, setItem] = useState<Item | null | undefined>(undefined);
+  const [seed, setSeed] = useState<MessageThread | null | undefined>(undefined);
+  const [retry, setRetry] = useState(0);
+  const [retryable, setRetryable] = useState(false);
   const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
   const marked = useRef(false);
   const [viewerId, setViewerId] = useState<string | null>(null);
@@ -819,34 +779,23 @@ export function MessageView({ itemId }: { readonly itemId: string }): ReactNode 
     const controller = new AbortController();
     marked.current = false;
     client
-      .query(items.itemById(itemId), { signal: controller.signal, forceRefresh: true })
-      .then(async (opened) => {
-        // A notice can link to a reply deep in a thread; the chat is the whole thread, so start at its first message.
-        let top = opened;
-        for (
-          let depth = 0;
-          top.type === 'message' && top.parentId && depth < MAX_DEPTH;
-          depth += 1
-        ) {
-          const parent = await client.query(items.itemById(top.parentId), {
-            signal: controller.signal,
-          });
-          // A message in a group chat opens the whole chat.
-          if (parent.type !== 'message' && parent.type !== 'chat') break;
-          top = parent;
-        }
-        if (!controller.signal.aborted) setItem(top);
+      .query(navigation.messageThread(itemId), { signal: controller.signal, forceRefresh: true })
+      .then((value) => {
+        if (controller.signal.aborted) return;
+        setSeed(value);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setItem(null);
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        setRetryable(!isNixApiError(reason) || ![401, 403, 404, 423].includes(reason.status ?? 0));
+        setSeed(null);
       });
     return () => {
       controller.abort();
     };
-  }, [client, itemId]);
+  }, [client, itemId, retry]);
 
   useEffect(() => {
-    if (marked.current || !item) return;
+    if (marked.current || !seed) return;
     marked.current = true;
     void (async () => {
       try {
@@ -863,17 +812,24 @@ export function MessageView({ itemId }: { readonly itemId: string }): ReactNode 
         // Read state is a convenience; the message still shows.
       }
     })();
-  }, [client, item, itemId]);
+  }, [client, seed, itemId]);
 
-  if (item === undefined) return <Skeleton shape="block" />;
-  if (item === null) return <Text tone="muted">This message is unavailable.</Text>;
-  return (
-    <Chat
-      root={item}
-      unread={unread}
-      viewerId={viewerId}
-      pets={petProfiles}
-      onRootChanged={setItem}
-    />
-  );
+  if (seed === undefined) return <Skeleton shape="block" />;
+  if (seed === null && retryable)
+    return (
+      <div role="status">
+        Messages could not be loaded.
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setSeed(undefined);
+            setRetry((value) => value + 1);
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  if (seed === null) return <Text tone="muted">This message is unavailable.</Text>;
+  return <Chat seed={seed} unread={unread} viewerId={viewerId} pets={petProfiles} />;
 }

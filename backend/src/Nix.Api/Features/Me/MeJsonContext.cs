@@ -15,6 +15,7 @@ namespace Nix.Serialization;
 /// </remarks>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(CurrentPrincipalResponse))]
+[JsonSerializable(typeof(AppBootstrapResponse))]
 [JsonSerializable(typeof(UiSettingsResponse))]
 [JsonSerializable(typeof(PatchUiSettingsRequest))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]

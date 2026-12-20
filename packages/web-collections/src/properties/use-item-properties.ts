@@ -1,3 +1,4 @@
+import { useItemOpening } from '@nix/web-platform/api/item-opening';
 import {
   isCanceledError,
   isNixApiError,
@@ -67,6 +68,7 @@ export interface ItemProperties {
 
 export function useItemProperties(itemId: string | null): ItemProperties {
   const client = useApiClient();
+  const opening = useItemOpening(itemId);
 
   const [loading, setLoading] = useState(true);
   const [schema, setSchema] = useState<EffectiveSchema | null>(null);
@@ -132,19 +134,24 @@ export function useItemProperties(itemId: string | null): ItemProperties {
         //
         // An initial item failure is shown to the reader. A transient background failure retains
         // authorized values being edited; a confirmed item or schema refusal removes them.
+        const initial = attempt === 0 ? opening?.read(controller.signal) : undefined;
         const [nextSchema, itemOutcome] = await Promise.all([
           queryOutcome(
-            client.query(coreStructure.effectiveSchema(itemId), {
-              signal: controller.signal,
-              forceRefresh: true,
-            }),
+            initial
+              ? initial.then((result) => result.schema)
+              : client.query(coreStructure.effectiveSchema(itemId), {
+                  signal: controller.signal,
+                  forceRefresh: true,
+                }),
             refuse,
           ),
           queryOutcome(
-            client.query(coreItems.itemById(itemId), {
-              signal: controller.signal,
-              forceRefresh: true,
-            }),
+            initial
+              ? initial.then((result) => result.item)
+              : client.query(coreItems.itemById(itemId), {
+                  signal: controller.signal,
+                  forceRefresh: true,
+                }),
             refuse,
           ),
         ]);
@@ -157,7 +164,8 @@ export function useItemProperties(itemId: string | null): ItemProperties {
         }
 
         if (itemOutcome.ok) {
-          if (nextSchema.ok) setSchema(EffectiveSchemaSchema.parse(nextSchema.value));
+          if (nextSchema.ok && nextSchema.value !== null)
+            setSchema(EffectiveSchemaSchema.parse(nextSchema.value));
           else if (!background) setSchema(null);
           loadedItem.current = { client, itemId };
           setItem(ItemSchema.parse(itemOutcome.value));
@@ -187,7 +195,7 @@ export function useItemProperties(itemId: string | null): ItemProperties {
       live.current = false;
       controller.abort();
     };
-  }, [client, itemId, attempt]);
+  }, [client, itemId, attempt, opening]);
 
   const retry = useCallback(() => {
     setAttempt((current) => current + 1);

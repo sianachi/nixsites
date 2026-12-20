@@ -1,3 +1,6 @@
+import { useVisibleBacklinks } from '../../links/use-backlinks';
+import { useApiClient } from '@nix/web-platform/api/api-client-provider';
+import { createItemOpening, ItemOpeningContext } from '@nix/web-platform/api/item-opening';
 import { Button, Dialog, Icon, Menu, Text, type MenuAction, type MenuEntry } from '@nix/ui';
 import { useBookmarksStore, useIsKept } from '@nix/web-collections/items/use-bookmarks';
 import {
@@ -104,7 +107,18 @@ interface OpenItemProps {
   readonly onNavigateAway?: () => void;
 }
 
-export function OpenItem({
+export function OpenItem(props: OpenItemProps): ReactNode {
+  const client = useApiClient();
+  const { itemId } = props;
+  const opening = useMemo(() => createItemOpening(client, itemId), [client, itemId]);
+  return (
+    <ItemOpeningContext value={opening}>
+      <OpenItemContents {...props} />
+    </ItemOpeningContext>
+  );
+}
+
+function OpenItemContents({
   tree,
   itemId,
   title,
@@ -167,8 +181,11 @@ export function OpenItem({
   const storedViews = container.views;
   const storedDefault = storedViews?.default ?? DOCUMENT_VIEW;
   const previewDefault = storedDefault === DOCUMENT_VIEW ? previewTab?.id : undefined;
+  const sheetSelected = tree.find(itemId)?.defaultViewKind === 'sheet';
   const loadingPreviewView =
-    previewTab !== undefined && viewId === null && container.status === 'loading';
+    (previewTab !== undefined || sheetSelected) &&
+    viewId === null &&
+    container.status === 'loading';
   const { setDefaultViewKind } = tree;
   const defaultViewKind = storedViews?.views.find((view) => view.id === storedViews.default)?.kind;
   const viewsLoaded = storedViews !== null;
@@ -227,6 +244,10 @@ export function OpenItem({
   // ancestor's. This is what lets the page say so, and close both when the unlock runs out, instead
   // of drawing an editor that cannot connect or a view over nothing.
   const lock = useItemLock(itemId);
+  useVisibleBacklinks(
+    itemId,
+    lock.open ? 'open' : lock.status === 'loading' ? 'loading' : 'closed',
+  );
   const petDialogOpen = lock.open && (noteChatOpen || petJob !== null);
   useBackDismiss(narrow && noteChatOpen && petJob === null, closeNoteChat);
   useForgetLockedBody(itemId, lock);
@@ -250,13 +271,14 @@ export function OpenItem({
       if (refused === null) {
         // The children were withheld while the lock was closed; read them now it is open.
         void reloadContainer();
+        details.retry();
         requestAnimationFrame(() => {
           lockButtonRef.current?.focus();
         });
       }
       return refused;
     },
-    [reloadContainer, unlock],
+    [reloadContainer, unlock, details],
   );
 
   // A lock inherited from an ancestor is opened with that ancestor's password, so the prompt names

@@ -1,3 +1,4 @@
+import { useDayReads } from './day-reads';
 import { Button, Text } from '@nix/ui';
 import type { ReactNode } from 'react';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
@@ -12,7 +13,7 @@ import { timeOf } from '../calendar/agenda-view';
 import { useOpenItem } from '../tabs/use-open-item';
 
 export function DaySchedule({ day }: { readonly day: string }): ReactNode {
-  const state = useWorkspaceCalendar(day, day);
+  const state = useWorkspaceCalendar(day, day, useDayReads().calendar);
   const { hiddenSet } = useHiddenItems();
   const { openPreview } = useOpenItem();
   if (state.status === 'loading' && state.calendar === null)

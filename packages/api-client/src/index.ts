@@ -372,3 +372,14 @@ export type {
 
 export * as skills from './resources/skills.js';
 export type { SkillDetail, SkillFile, SkillInput, SkillSummary } from './schemas/skills.js';
+
+export type { MessageThread } from './schemas/message-thread.js';
+export type { ItemPath } from './schemas/item-path.js';
+export type { HabitTrackers } from './schemas/habit-trackers.js';
+export type { HiddenItemTitles } from './schemas/hidden-item-titles.js';
+export type { MyDay } from './schemas/my-day.js';
+export type { WorkspaceOpen } from './schemas/workspace-open.js';
+export type { AppBootstrap } from './schemas/app-bootstrap.js';
+export type { ChangeRequest, ChangeFrame } from './schemas/browser-changes.js';
+export * as navigation from './resources/navigation.js';
+export type { ItemOpen } from './schemas/item-open.js';

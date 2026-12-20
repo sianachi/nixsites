@@ -27,7 +27,7 @@ beforeEach(() => {
 
 describe('workspace binding under StrictMode', () => {
   it.each([
-    ['items', '', (path: string) => path.endsWith('/items'), true],
+    ['workspace opening', '', (path: string) => path.endsWith('/open'), true],
     ['calendar', '/calendar', (path: string) => path.endsWith('/calendar'), true],
     ['graph', '/graph', (path: string) => path.endsWith('/graph'), true],
     ['Daily notes', '/daily/2026-08-30', (path: string) => path.includes('/daily-notes/'), false],
@@ -46,6 +46,8 @@ describe('workspace binding under StrictMode', () => {
           const url = requestUrl(input);
           const path = new URL(url, location.origin).pathname;
           const signal = init?.signal ?? request?.signal;
+          // A bootstrap may supply the list without the selected workspace snapshot.
+          if (path === '/api/v1/me/bootstrap') return fallbackFetch(path, init);
           if (path.includes(`/workspaces/${STUB_WORKSPACE.id}/`) && matchesResource(path)) {
             if (signal === undefined) {
               throw new Error('A workspace resource request must be cancellable.');
