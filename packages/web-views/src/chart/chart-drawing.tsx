@@ -13,6 +13,7 @@ import {
   isChartPeriod,
   measureOf,
   plottedSeries,
+  sharesOf,
   seriesStyle,
   trailingAverage,
   type ChartKind,
@@ -24,14 +25,26 @@ import type { ChartPicking } from './chart-selection';
 import { ChartLegend, ColumnChart, LineChart } from './svg-charts';
 import { YearGrid } from './year-grid';
 
+/** What each column says about itself: its bucket's figure and share of the whole. */
+function columnLabels(chart: ItemChart): { value: string; share: string }[] {
+  const shares = sharesOf(chart);
+  return chart.buckets.map((bucket, index) => ({
+    value: formatMeasure(measureOf(bucket, chart.measure === 'sum')),
+    share: `${String(Math.round(shares[index] ?? 0))}%`,
+  }));
+}
+
 export function Drawing({
   chart,
   kind,
   labels,
   caption,
   picking,
+  values = false,
 }: {
   readonly picking?: ChartPicking | undefined;
+  /** Write values and shares on the marks (columns and slices) and a Share column on bars. */
+  readonly values?: boolean;
   readonly chart: ItemChart;
   readonly kind: ChartKind;
   readonly labels: ChartLabels;
@@ -116,6 +129,7 @@ export function Drawing({
           rows={rows}
           series={series}
           picking={picking}
+          shares={values ? sharesOf(chart) : undefined}
         />
       );
 
@@ -123,7 +137,12 @@ export function Drawing({
       return (
         <div className="flex flex-col gap-3">
           {split ? <ChartLegend entries={series} lines={false} /> : null}
-          <ColumnChart series={series} stacked={stacked} {...axis} />
+          <ColumnChart
+            series={series}
+            stacked={stacked}
+            valueLabels={values ? columnLabels(chart) : undefined}
+            {...axis}
+          />
           {table}
         </div>
       );
@@ -172,7 +191,15 @@ export function Drawing({
       );
 
     case 'pie':
-      return <PieWithTable chart={chart} labels={labels} rowHeader={rowHeader} picking={picking} />;
+      return (
+        <PieWithTable
+          chart={chart}
+          labels={labels}
+          rowHeader={rowHeader}
+          picking={picking}
+          values={values}
+        />
+      );
 
     case 'year': {
       const unit = totals ? labels.property(chart.measureProperty) || 'total' : 'items';

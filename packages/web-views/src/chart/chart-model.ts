@@ -1,5 +1,6 @@
 import type { ChartBucket, ItemChart } from '@nix/api-client';
 import {
+  measureOf as measuredBy,
   bucketLabel as drawnBucketLabel,
   chartCaption as drawnChartCaption,
   labelsFor,
@@ -129,4 +130,71 @@ export function chartCaption(chart: ItemChart, labels: ChartLabels = RAW_LABELS)
 /** A bucket's key for React, stable across reloads. */
 export function bucketKey(bucket: ChartBucket): string {
   return bucket.value ?? ' unset';
+}
+
+/** How bars and columns are ordered: the grouping's own order, by size, or by name. */
+export type ChartSort = 'natural' | 'desc' | 'asc' | 'az';
+
+export const CHART_SORT_LABELS: Record<ChartSort, string> = {
+  natural: 'Default',
+  desc: 'Largest first',
+  asc: 'Smallest first',
+  az: 'A to Z',
+};
+
+/** The chart with its buckets ordered as asked; the unset bucket stays last whichever the order. */
+export function inChosenOrder(chart: ItemChart, sort: ChartSort, labels: ChartLabels): ItemChart {
+  if (sort === 'natural') return chart;
+  const totals = chart.measure === 'sum';
+  const size = (bucket: ChartBucket) => measuredBy(bucket, totals);
+  const name = (bucket: ChartBucket) =>
+    bucketLabel(bucket.value, chart.period, labels, chart.groupBy);
+  const compare = {
+    desc: (a: ChartBucket, b: ChartBucket) => size(b) - size(a),
+    asc: (a: ChartBucket, b: ChartBucket) => size(a) - size(b),
+    az: (a: ChartBucket, b: ChartBucket) => name(a).localeCompare(name(b)),
+  }[sort];
+  return {
+    ...chart,
+    buckets: [
+      ...chart.buckets.filter((bucket) => bucket.value !== null).sort(compare),
+      ...chart.buckets.filter((bucket) => bucket.value === null),
+    ],
+  };
+}
+
+/** One bucket's share of the whole, in percent to two places; negative totals count as nothing. */
+export function sharesOf(chart: ItemChart): number[] {
+  const totals = chart.measure === 'sum';
+  const sizes = chart.buckets.map((bucket) => Math.max(0, measuredBy(bucket, totals)));
+  const whole = sizes.reduce((sum, size) => sum + size, 0);
+  return sizes.map((size) => (whole === 0 ? 0 : Math.round((size / whole) * 10000) / 100));
+}
+
+/** A cell as CSV: quoted when it needs it, and a leading formula character defused for spreadsheets. */
+function csvCell(value: string | number | null): string {
+  if (value === null) return '';
+  const text = typeof value === 'number' ? String(value) : value.replace(/^(?=[=+\-@\t\r])/, "'");
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+/** The figures a chart draws, in the order drawn, as CSV: one column per series, then the share. */
+export function chartCsv(chart: ItemChart, labels: ChartLabels, rowHeader: string): string {
+  const totals = chart.measure === 'sum';
+  const series = plottedSeries(chart, labels);
+  const split = chart.series.length > 0;
+  const shares = sharesOf(chart);
+  const rows = chart.buckets.map((bucket, index) => [
+    bucketLabel(bucket.value, chart.period, labels, chart.groupBy),
+    ...series.map((entry) => entry.values[index] ?? null),
+    ...(split ? [measuredBy(bucket, totals)] : []),
+    shares[index] ?? 0,
+  ]);
+  const head = [
+    rowHeader,
+    ...series.map((entry) => entry.label),
+    ...(split ? ['All'] : []),
+    'Share (%)',
+  ];
+  return [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\n');
 }

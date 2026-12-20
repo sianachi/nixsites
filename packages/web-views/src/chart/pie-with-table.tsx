@@ -23,8 +23,10 @@ export function PieWithTable({
   labels,
   rowHeader,
   picking,
+  values = false,
 }: {
   readonly picking?: ChartPicking | undefined;
+  readonly values?: boolean;
   readonly chart: ItemChart;
   readonly labels: ChartLabels;
   readonly rowHeader: string;
@@ -62,7 +64,7 @@ export function PieWithTable({
 
   return (
     <div className="flex flex-col gap-3">
-      <PieChart slices={slices} picking={picking} />
+      <PieChart slices={slices} picking={picking} showValues={values} />
       <ChartLegend entries={slices} lines={false} />
       <ChartTable
         caption="Every figure"
