@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { StatusLine, UndoProvider } from '@nix/ui';
 import { ItemCommandsProvider } from '@nix/web-collections/items/item-commands-context';
 import type { WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aView, item, property, schemaOf } from '@nix/web-collections/testing/view-fixture';
@@ -58,6 +58,21 @@ function Harness(options: HarnessOptions): ReactNode {
       );
       return null;
     },
+    placeAfter: async (itemId, afterId) => {
+      await Promise.resolve();
+      setChildren((current) => {
+        const moving = current.find((entry) => entry.id === itemId);
+        if (moving === undefined) return current;
+        const rest = current.filter((entry) => entry.id !== itemId);
+        const at = afterId === null ? 0 : rest.findIndex((entry) => entry.id === afterId) + 1;
+        // The view falls back to `seq` for sibling order, as the real container's reposition does.
+        return [...rest.slice(0, at), moving, ...rest.slice(at)].map((entry, index) => ({
+          ...entry,
+          seq: index + 1,
+        }));
+      });
+      return null;
+    },
     create: async (title) => {
       await Promise.resolve();
       options.onCreate?.(title);
@@ -91,7 +106,12 @@ function Harness(options: HarnessOptions): ReactNode {
         if (original !== undefined) setChildren((current) => [...current, original]);
         return Promise.resolve({ refusal: null });
       },
-      rename: () => Promise.resolve(),
+      rename: (id: string, title: string) => {
+        setChildren((current) =>
+          current.map((entry) => (entry.id === id ? { ...entry, title } : entry)),
+        );
+        return Promise.resolve();
+      },
     } as unknown as WorkspaceTree;
     return (
       <UndoProvider>
@@ -123,6 +143,10 @@ function Harness(options: HarnessOptions): ReactNode {
 }
 
 describe('ChecklistView', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
   it('ticks a line from its context menu through the same property write', async () => {
     const user = userEvent.setup();
     renderAt(<Harness />);
@@ -302,5 +326,114 @@ describe('ChecklistView', () => {
 
     await user.click(screen.getByRole('button', { name: /^Undo/ }));
     expect(await screen.findByRole('checkbox', { name: 'Milk' })).toBeInTheDocument();
+  });
+
+  it('draws a progress bar that follows the ticks', async () => {
+    const user = userEvent.setup();
+    renderAt(<Harness />);
+    const bar = screen.getByRole('progressbar', { name: 'Progress' });
+    expect(bar).toHaveAttribute('aria-valuenow', '1');
+    expect(bar).toHaveAttribute('aria-valuemax', '3');
+    await user.click(screen.getByRole('checkbox', { name: 'Bread' }));
+    await waitFor(() => {
+      expect(screen.getByRole('progressbar', { name: 'Progress' })).toHaveAttribute(
+        'aria-valuenow',
+        '2',
+      );
+    });
+  });
+
+  it('keeps Hide done across a reload', async () => {
+    const user = userEvent.setup();
+    const first = renderAt(<Harness />);
+    await user.click(screen.getByRole('button', { name: 'Hide done' }));
+    first.unmount();
+    renderAt(<Harness />);
+    expect(screen.getByRole('button', { name: 'Hide done' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.queryByRole('checkbox', { name: 'Milk' })).not.toBeInTheDocument();
+  });
+
+  it('does not untick a line on a double-click of its title', async () => {
+    renderAt(<Harness />);
+    const title = screen.getByText('Bread');
+    fireEvent.click(title, { detail: 1 });
+    fireEvent.click(title, { detail: 2 });
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: 'Bread' })).toBeChecked();
+    });
+  });
+
+  it('renames a line from its Rename button without ticking it, and undoes it', async () => {
+    const user = userEvent.setup();
+    renderAt(<Harness shell />);
+    await user.click(screen.getByRole('button', { name: 'Rename Bread' }));
+    const field = screen.getByRole('textbox', { name: 'Name' });
+    await user.clear(field);
+    await user.type(field, 'Rye{Enter}');
+    expect(await screen.findByRole('checkbox', { name: 'Rye' })).not.toBeChecked();
+    expect(await screen.findByText('Edited Bread')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Undo/ }));
+    expect(await screen.findByRole('checkbox', { name: 'Bread' })).toBeInTheDocument();
+  });
+
+  it('Escape cancels a rename', async () => {
+    const user = userEvent.setup();
+    renderAt(<Harness shell />);
+    await user.click(screen.getByRole('button', { name: 'Rename Bread' }));
+    await user.keyboard('x{Escape}');
+    expect(screen.getByRole('checkbox', { name: 'Bread' })).toBeInTheDocument();
+  });
+
+  it('moves a line up and down and undoes the move', async () => {
+    const user = userEvent.setup();
+    renderAt(<Harness shell />);
+    const order = (): string[] =>
+      screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label') ?? '');
+    expect(order()).toEqual(['Milk', 'Bread', 'Eggs']);
+    await user.click(screen.getByRole('button', { name: 'Move Eggs up' }));
+    await waitFor(() => {
+      expect(order()).toEqual(['Milk', 'Eggs', 'Bread']);
+    });
+    await user.click(screen.getByRole('button', { name: 'Move Milk down' }));
+    await waitFor(() => {
+      expect(order()).toEqual(['Eggs', 'Milk', 'Bread']);
+    });
+    await user.click(screen.getByRole('button', { name: /^Undo/ }));
+    await waitFor(() => {
+      expect(order()).toEqual(['Milk', 'Eggs', 'Bread']);
+    });
+  });
+
+  it('offers no move controls when a sort decides the order', () => {
+    renderAt(<Harness view={{ sortBy: 'title' }} />);
+    expect(screen.queryByRole('button', { name: /^Move / })).not.toBeInTheDocument();
+  });
+
+  it('shows a due chip, sets and clears the date with Undo', async () => {
+    const user = userEvent.setup();
+    const due = property('due', 'Due', 'due_date');
+    const late = '2000-01-01';
+    renderAt(
+      <Harness
+        shell
+        schema={schemaOf(DONE, due)}
+        view={{ columns: [] }}
+        lines={[item('a', 'Pay rent', 1, { due: late }), item('b', 'Call', 2, {})]}
+      />,
+    );
+    expect(
+      screen.getByRole('button', { name: /overdue.*change date for Pay rent/i }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /change date for Pay rent/ }));
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(await screen.findByText('Cleared the date on Pay rent')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set due date for Pay rent' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Undo/ }));
+    expect(
+      await screen.findByRole('button', { name: /change date for Pay rent/ }),
+    ).toBeInTheDocument();
   });
 });
