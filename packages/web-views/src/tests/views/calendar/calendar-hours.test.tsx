@@ -1,15 +1,16 @@
-import { screen } from '@testing-library/react';
+import { createEvent, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CalendarDay } from '@nix/web-collections/core/calendar-dates';
 import { HourGrid } from '../../../calendar/calendar-hours';
-import { minutesToPx } from '../../../calendar/hours/geometry';
+import { ROW_HEIGHT, minutesToPx } from '../../../calendar/hours/geometry';
 import { CalendarView } from '../../../calendar/calendar-view';
 import { aContainer, views } from '@nix/web-collections/testing/container-fixture';
 import type { EffectiveSchema, Item, View } from '@nix/web-collections/core/container-model';
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aView, datedItem } from '@nix/web-collections/testing/view-fixture';
+import { DateTime } from 'luxon';
 import { readerZone, writeTimestampValue } from '@nix/web-collections/core/timestamps';
 
 /**
@@ -565,5 +566,130 @@ describe('rescheduling a placed item without dragging', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(setProperties).not.toHaveBeenCalled();
+  });
+});
+
+describe('a grid with a clock and a pointer', () => {
+  const TUESDAY: CalendarDay = { year: 2026, month: 2, day: 17 };
+  const ZONE = 'Pacific/Honolulu';
+
+  function renderTuesday(props: Partial<Parameters<typeof HourGrid>[0]> = {}): void {
+    renderAt(
+      <HourGrid
+        days={[TUESDAY]}
+        items={[]}
+        dateProperty="starts"
+        zone={ZONE}
+        today="2026-03-17"
+        onOpen={vi.fn()}
+        onCreate={vi.fn().mockResolvedValue(null)}
+        dragged={null}
+        {...props}
+      />,
+      '/',
+    );
+  }
+
+  function slotAt(time: string): HTMLElement {
+    const slot = document.querySelector<HTMLElement>(`[data-calendar-pick="2026-03-17T${time}"]`);
+    if (slot === null) throw new Error(`no slot at ${time}`);
+    return slot;
+  }
+
+  describe('the now line', () => {
+    it('marks the current time in today only, and opens the grid an hour before it', () => {
+      const now = DateTime.now().setZone(ZONE);
+      renderTuesday();
+
+      const line = document.querySelector<HTMLElement>('[data-now-line]');
+      expect(line).toHaveStyle({ top: `${String(minutesToPx(now.hour * 60 + now.minute))}px` });
+      expect(screen.getByRole('region')).toHaveProperty(
+        'scrollTop',
+        Math.max(0, minutesToPx(now.hour * 60 + now.minute - 60)),
+      );
+    });
+
+    it('draws nothing when the column is not today', () => {
+      renderTuesday({ today: '2026-03-18' });
+
+      expect(document.querySelector('[data-now-line]')).toBeNull();
+    });
+  });
+
+  describe('dropping on an hour', () => {
+    it('lands on the quarter hour under the pointer, not only on the hour', () => {
+      const onMove = vi.fn();
+      renderTuesday({ dragged: 'item-x', onMove });
+      const slot = slotAt('09:00');
+      vi.spyOn(slot, 'getBoundingClientRect').mockReturnValue({
+        top: 100,
+        height: 56,
+      } as DOMRect);
+
+      const drop = createEvent.drop(slot);
+      Object.defineProperty(drop, 'clientY', { value: 130 });
+      fireEvent(slot, drop);
+
+      expect(onMove.mock.calls[0]?.[1]).toEqual({
+        starts: writeTimestampValue('2026-03-17T09:30', ZONE),
+      });
+    });
+  });
+
+  describe('dragging across empty time to create', () => {
+    function draw(from: number, to: number): void {
+      fireEvent.pointerDown(slotAt('09:00'), {
+        button: 0,
+        pointerType: 'mouse',
+        clientX: 10,
+        clientY: from,
+      });
+      fireEvent.pointerMove(window, { pointerType: 'mouse', clientX: 10, clientY: to });
+      fireEvent.pointerUp(window, { pointerType: 'mouse', clientX: 10, clientY: to });
+    }
+
+    it('draws a block snapped to 15 minutes and creates it from a typed title', async () => {
+      const onCreate = vi.fn().mockResolvedValue(null);
+      renderTuesday({ onCreate, endDateProperty: 'ends' });
+
+      // 09:00 down to 10:30: the block runs to the end of the quarter the pointer is in.
+      draw(9 * ROW_HEIGHT, 10.5 * ROW_HEIGHT);
+      await userEvent
+        .setup({ advanceTimers: vi.advanceTimersByTime })
+        .type(screen.getByLabelText(/^Title for the new item/), 'Planning{Enter}');
+
+      expect(onCreate).toHaveBeenCalledWith('Planning', {
+        starts: writeTimestampValue('2026-03-17T09:00', ZONE),
+        ends: writeTimestampValue('2026-03-17T10:45', ZONE),
+      });
+    });
+
+    it('draws nothing for a press that does not travel', () => {
+      renderTuesday();
+
+      draw(9 * ROW_HEIGHT, 9 * ROW_HEIGHT);
+
+      expect(document.querySelector('[data-draft-block]')).toBeNull();
+    });
+
+    it('leaves the grid as it was on Escape', () => {
+      renderTuesday();
+
+      fireEvent.pointerDown(slotAt('09:00'), {
+        button: 0,
+        pointerType: 'mouse',
+        clientX: 10,
+        clientY: 9 * ROW_HEIGHT,
+      });
+      fireEvent.pointerMove(window, {
+        pointerType: 'mouse',
+        clientX: 10,
+        clientY: 11 * ROW_HEIGHT,
+      });
+      expect(document.querySelector('[data-draft-block]')).not.toBeNull();
+      fireEvent.keyDown(window, { key: 'Escape' });
+
+      expect(document.querySelector('[data-draft-block]')).toBeNull();
+    });
   });
 });

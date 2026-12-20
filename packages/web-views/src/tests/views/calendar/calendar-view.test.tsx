@@ -841,3 +841,83 @@ describe('moving an item to another day', () => {
     });
   });
 });
+
+describe('colouring items by a select property', () => {
+  const BLOCKED = itemOf('item-blocked', 'Blocked work', { due: '2026-03-17', status: 'blocked' });
+  const STORED = 'nix.view.calendar-colour:view-schedule';
+
+  beforeEach(() => {
+    localStorage.removeItem(STORED);
+  });
+
+  it('colours nothing until a property is chosen, then keeps the choice on this device', async () => {
+    renderCalendar({ children: [KICKOFF, BLOCKED] });
+    const chip = screen.getByRole('button', { name: 'Kickoff' }).closest('[draggable]');
+
+    expect(chip).not.toHaveClass('border-l-series-1');
+    expect(screen.queryByRole('button', { name: 'open, 1 item' })).not.toBeInTheDocument();
+
+    await user().selectOptions(screen.getByLabelText('Colour by'), 'status');
+
+    expect(chip).toHaveClass('border-l-series-1');
+    expect(screen.getByRole('button', { name: 'Blocked work' }).closest('[draggable]')).toHaveClass(
+      'border-l-series-2',
+    );
+    expect(localStorage.getItem(STORED)).toBe('status');
+  });
+
+  it('counts each kind and hides or shows one with a tap', async () => {
+    const person = user();
+    renderCalendar({ children: [KICKOFF, BLOCKED] });
+    await person.selectOptions(screen.getByLabelText('Colour by'), 'status');
+
+    const open = screen.getByRole('button', { name: 'open, 1 item' });
+    expect(screen.getByRole('button', { name: 'blocked, 1 item' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await person.click(open);
+    expect(open).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: 'Kickoff' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Blocked work' })).toBeVisible();
+
+    await person.click(open);
+    expect(screen.getByRole('button', { name: 'Kickoff' })).toBeVisible();
+  });
+});
+
+describe('jumping to a date from the heading', () => {
+  function headingButton(): HTMLElement {
+    return within(screen.getByRole('heading', { level: 2 })).getByRole('button');
+  }
+
+  it('opens a month with a dot on busy days and jumps to the day tapped', async () => {
+    const person = user();
+    renderCalendar({ children: [KICKOFF] });
+
+    await person.click(headingButton());
+    expect(
+      screen.getByRole('button', { name: 'Tuesday 17 March 2026, has items' }),
+    ).toBeInTheDocument();
+
+    const picker = screen.getByRole('dialog', { name: 'Jump to a date' });
+    await person.click(within(picker).getByRole('button', { name: 'Show next month' }));
+    await person.click(within(picker).getByRole('button', { name: 'Wednesday 1 April 2026' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Jump to a date' })).not.toBeInTheDocument();
+    expect(headingButton()).toHaveTextContent('April 2026');
+  });
+
+  it('closes on Escape and hands focus back to the heading', async () => {
+    const person = user();
+    renderCalendar({ children: [KICKOFF] });
+
+    await person.click(headingButton());
+    expect(screen.getByRole('dialog', { name: 'Jump to a date' })).toBeInTheDocument();
+    await person.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog', { name: 'Jump to a date' })).not.toBeInTheDocument();
+    expect(headingButton()).toHaveFocus();
+  });
+});

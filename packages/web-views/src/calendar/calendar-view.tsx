@@ -3,12 +3,16 @@ import { Blueprint, Button, Text, useUndo } from '@nix/ui';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { KindLegend } from './toolbar/kind-legend';
+import { NO_KIND, colourOf, colourable, kindOf, useColourBy } from './model/kind-colors';
+
 import { ShownItems } from '@nix/web-collections/core/item-selection-context';
-import type { PropertyValue, View } from '@nix/web-collections/core/container-model';
+import type { Item, PropertyValue, View } from '@nix/web-collections/core/container-model';
 import { CreateItemControl } from '../core/create-item-control';
 import {
   addDays,
   daysInMonth,
+  dayFromText,
   dayText,
   monthLabel,
   monthPrefix,
@@ -136,6 +140,9 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
   // The item that just landed somewhere, so its card can say so with a flash where it now sits.
   const [landed, setLanded] = useState<{ readonly id: string; readonly n: number } | null>(null);
   const undo = useUndo();
+  // Colouring and the kinds the legend has hidden: what the person set up, not part of the data.
+  const [colourBy, setColourBy] = useColourBy(view.id);
+  const [hiddenKinds, setHiddenKinds] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     if (landed === null) {
@@ -187,7 +194,22 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
   // Named with its type stated so the closures below see a key rather than a maybe-key: a narrowing
   // does not follow a `const` into a function that is created later in the body.
   const dateProperty: string = chrome.drawable;
-  const items = chrome.items;
+  const colourChoices = colourable(container.schema?.properties);
+  const colourKey = colourChoices.find((property) => property.key === colourBy)?.key ?? null;
+  const kinds =
+    colourKey === null
+      ? []
+      : [
+          ...(colourChoices.find((property) => property.key === colourKey)?.options ?? []),
+          ...(chrome.items.some((item) => kindOf(item, colourKey) === NO_KIND) ? [NO_KIND] : []),
+        ];
+  // The legend's counts are of everything the view holds; what it hides leaves every grain below.
+  const items =
+    colourKey === null || hiddenKinds.size === 0
+      ? chrome.items
+      : chrome.items.filter((item) => !hiddenKinds.has(kindOf(item, colourKey)));
+  const edge = (item: Item): string =>
+    colourKey === null ? '' : colourOf(kinds.indexOf(kindOf(item, colourKey))).edge;
 
   // Read before the buckets are filled, because which day a timestamp falls on is a question about
   // the reader, not about the value.
@@ -381,6 +403,7 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
     onWrite: (itemId: string, propertyKey: string, value: PropertyValue) =>
       container.setProperties(itemId, { [propertyKey]: value }),
     onCreate: container.create,
+    edge,
   };
 
   // The item the reschedule dialog is open for, resolved from the id rather than stored as an
@@ -479,7 +502,38 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
           setPicked(null);
           setAnchor(todayDay());
         }}
+        busy={new Set(byDate.keys())}
+        onJump={(date) => {
+          const day = dayFromText(date);
+          if (day !== null) {
+            setPicked(null);
+            setAnchor(day);
+          }
+        }}
       />
+
+      {colourChoices.length === 0 ? null : (
+        <KindLegend
+          properties={colourChoices}
+          colourBy={colourKey}
+          onColourBy={(key) => {
+            setHiddenKinds(new Set());
+            setColourBy(key);
+          }}
+          kinds={kinds.map((value) => ({
+            value,
+            count: chrome.items.filter((item) => kindOf(item, colourKey ?? '') === value).length,
+          }))}
+          hidden={hiddenKinds}
+          onToggle={(value) => {
+            setHiddenKinds((current) => {
+              const next = new Set(current);
+              if (!next.delete(value)) next.add(value);
+              return next;
+            });
+          }}
+        />
+      )}
 
       {movingItem === null ? null : (
         <div
@@ -603,6 +657,7 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
               onCreate={container.create}
               dragged={dragged?.id ?? null}
               onMove={container.locked ? undefined : moveTo}
+              edge={edge}
               allowAllDayTiming={startDefinition?.type === 'datetime'}
               onMoveAllDay={(item, day) => {
                 dropOnDate(item.id, readDayValue(item, dateProperty, zone), day);

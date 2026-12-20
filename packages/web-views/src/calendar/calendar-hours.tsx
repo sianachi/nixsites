@@ -1,11 +1,12 @@
 import { ScrollRegion, Text, cn, focusRing } from '@nix/ui';
-import { useState, type ReactNode } from 'react';
+import { DateTime } from 'luxon';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { dayLabel, dayText, type CalendarDay } from '@nix/web-collections/core/calendar-dates';
 import type { Item } from '@nix/web-collections/core/container-model';
 import { AllDayBand } from './hours/all-day-band';
 import { DayColumn } from './hours/day-column';
-import { DAY_COLUMN, HOURS, HOUR_GUTTER, ROW_HEIGHT } from './hours/geometry';
+import { DAY_COLUMN, HOURS, HOUR_GUTTER, ROW_HEIGHT, minutesToPx } from './hours/geometry';
 import { isAdjustable, placeOn, regionLabel } from './hours/placement';
 import { useSpanGesture } from './hours/use-span-gesture';
 import { RescheduleDialog } from './reschedule-dialog';
@@ -121,6 +122,9 @@ export interface HourGridProps {
    * {@link onAddEndProperty} instead, exactly as every item is on a grid with no end property.
    */
   readonly endlessItemIds?: ReadonlySet<string> | undefined;
+
+  /** The classes that colour an item by its kind, or absent when the grid is not colouring. */
+  readonly edge?: ((item: Item) => string) | undefined;
 }
 
 export function HourGrid(props: HourGridProps): ReactNode {
@@ -142,6 +146,7 @@ export function HourGrid(props: HourGridProps): ReactNode {
     fixedItemIds,
     onAddEndProperty,
     endlessItemIds,
+    edge,
   } = props;
 
   const adjustable = (item: Item): boolean =>
@@ -161,6 +166,27 @@ export function HourGrid(props: HourGridProps): ReactNode {
   const [allDayDrag, setAllDayDrag] = useState<Item | null>(null);
   const reschedulingItem =
     rescheduling === null ? null : (items.find((item) => item.id === rescheduling) ?? null);
+
+  // The clock reading in the reader's zone, moved on every minute so the now line keeps up.
+  const [now, setNow] = useState(() => DateTime.now().setZone(zone));
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(DateTime.now().setZone(zone));
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [zone]);
+  const nowMinutes = now.hour * 60 + now.minute;
+
+  // Opens an hour before now rather than at midnight, once; the reader's own scrolling is never undone.
+  const scroller = useRef<HTMLDivElement>(null);
+  const openAt = useRef(minutesToPx(nowMinutes - 60));
+  useEffect(() => {
+    if (scroller.current !== null && scroller.current.scrollTop === 0) {
+      scroller.current.scrollTop = Math.max(0, openAt.current);
+    }
+  }, []);
 
   const { gesture, beginGesture, suppressClick } = useSpanGesture({
     days,
@@ -190,6 +216,7 @@ export function HourGrid(props: HourGridProps): ReactNode {
        * have.
        */}
       <ScrollRegion
+        ref={scroller}
         aria-label={regionLabel(days)}
         className={cn('min-h-0 flex-1 overflow-auto', focusRing)}
       >
@@ -242,6 +269,7 @@ export function HourGrid(props: HourGridProps): ReactNode {
                     }))
               }
               onReschedule={onRescheduleAllDay}
+              edge={edge}
             />
           </div>
 
@@ -299,6 +327,9 @@ export function HourGrid(props: HourGridProps): ReactNode {
                 gesture={gesture}
                 onGesture={onMove === undefined ? undefined : beginGesture}
                 suppressClick={suppressClick}
+                edge={edge}
+                endDateProperty={endDateProperty}
+                nowMinutes={dayText(day) === today ? nowMinutes : undefined}
               />
             ))}
           </div>

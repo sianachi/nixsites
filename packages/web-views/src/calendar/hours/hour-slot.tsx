@@ -66,10 +66,14 @@ export function HourSlot(props: {
         event.preventDefault();
         setOver(false);
         if (dragged !== null && onMove !== undefined) {
-          // The hour is the whole point of dropping here rather than on a day: a drop writes the
-          // moment the slot stands for, in the reader's zone, through the same function the slot's
-          // create control writes.
-          onMove(dragged, { [dateProperty]: writeSlot(day, hour, zone) });
+          // The quarter of the hour under the pointer, so a drop lands on the same 15-minute steps
+          // a drag on the grid does. An unmeasured box (no layout) reads as the top of the hour.
+          const box = event.currentTarget.getBoundingClientRect();
+          const quarter =
+            box.height > 0
+              ? Math.min(3, Math.max(0, Math.floor(((event.clientY - box.top) / box.height) * 4)))
+              : 0;
+          onMove(dragged, { [dateProperty]: writeSlot(day, hour, zone, quarter * 15) });
         }
       }}
       className={cn(

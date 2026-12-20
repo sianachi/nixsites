@@ -5,6 +5,7 @@ import { ZenPresentationContext } from '@nix/web-foundation/layout/zen-presentat
 
 import {
   dayLabel,
+  dayText,
   monthLabel,
   weekLabel,
   type CalendarDay,
@@ -12,6 +13,7 @@ import {
 } from '@nix/web-collections/core/calendar-dates';
 import { agendaDayLabel } from '@nix/web-collections/core/day-math';
 import { CreateItemControl } from '../../core/create-item-control';
+import { DateJumper } from './date-jumper';
 
 const calendarModes = [
   { value: 'day', label: 'Day' },
@@ -35,6 +37,9 @@ interface CalendarToolbarProps {
   readonly todayText: string;
   readonly onStep: (delta: number) => void;
   readonly onToday: () => void;
+  /** Days holding items, for the dots in the date picker, and where a chosen day sends the view. */
+  readonly busy: ReadonlySet<string>;
+  readonly onJump: (date: string) => void;
 }
 
 /** The heading, the month/week/day switch, the add control and the previous/today/next steps. */
@@ -50,6 +55,8 @@ export function CalendarToolbar(props: CalendarToolbarProps): ReactNode {
     todayText,
     onStep,
     onToday,
+    busy,
+    onJump,
   } = props;
   const presentation = useContext(ZenPresentationContext);
   const alreadyToday =
@@ -57,12 +64,21 @@ export function CalendarToolbar(props: CalendarToolbarProps): ReactNode {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Text variant="h6" as="h2" className="min-w-0 break-words">
-        {mode === 'month'
-          ? monthLabel(month)
-          : mode === 'week'
-            ? weekLabel(anchor)
-            : dayLabel(anchor)}
+      <Text variant="h6" as="h2" className="min-w-0">
+        <DateJumper
+          label={
+            mode === 'month'
+              ? monthLabel(month)
+              : mode === 'week'
+                ? weekLabel(anchor)
+                : dayLabel(anchor)
+          }
+          month={month}
+          selected={dayText(anchor)}
+          todayText={todayText}
+          busy={busy}
+          onJump={onJump}
+        />
       </Text>
 
       {presentation?.collectionTools === false ? (

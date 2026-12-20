@@ -17,8 +17,10 @@ import {
   type Placed,
   type SpanGesture,
 } from './geometry';
+import { DraftBlock } from './draft-block';
 import { HourSlot } from './hour-slot';
 import { clockAt, laneStyle, layout, timeLabel } from './placement';
+import { useDragCreate } from './use-drag-create';
 
 export function DayColumn(props: {
   readonly day: CalendarDay;
@@ -82,6 +84,15 @@ export function DayColumn(props: {
 
   /** Set while the click that ends a drag is still to arrive, so the card does not open on it. */
   readonly suppressClick: { current: boolean };
+
+  /** The classes that colour an item by its kind, or absent when the grid is not colouring. */
+  readonly edge?: ((item: Item) => string) | undefined;
+
+  /** The property that closes a span: a block drawn by dragging writes its end there too. */
+  readonly endDateProperty?: string | null;
+
+  /** The minute of the day to draw the now line at; passed only to today's column. */
+  readonly nowMinutes?: number | undefined;
 }): ReactNode {
   const {
     day,
@@ -100,14 +111,23 @@ export function DayColumn(props: {
     gesture,
     onGesture,
     suppressClick,
+    edge,
+    endDateProperty = null,
+    nowMinutes,
   } = props;
   const openProps = useItemOpenProps(onOpen);
+  const create = useDragCreate({ day, zone, dateProperty, endDateProperty, onCreate });
 
   return (
     <div
       aria-label={dayLabel(day)}
       data-day-column=""
-      className={cn(DAY_COLUMN, 'relative border-l border-divider')}
+      onPointerDown={create.begin}
+      className={cn(
+        DAY_COLUMN,
+        'relative border-l border-divider',
+        onCreate === undefined ? '' : 'select-none',
+      )}
       style={{ height: `${String(HOURS.length * ROW_HEIGHT)}px` }} // design-token-exempt: twenty-four hours of grid, computed from the row height rather than restated by hand
     >
       {HOURS.map((hour) => (
@@ -183,6 +203,7 @@ export function DayColumn(props: {
                 style={position} // design-token-exempt: computed from the data and the overlap sweep
                 className={cn(
                   'absolute flex items-stretch gap-0.5 rounded-sm bg-accent/18 select-none',
+                  edge?.(entry.item),
                   // The item being dragged stays where it was, faded, so the preview reads as
                   // "from here to there" rather than as the item having already moved.
                   gesture?.itemId === entry.item.id ? 'opacity-50' : '',
@@ -281,6 +302,26 @@ export function DayColumn(props: {
           </CalendarEntryMenu>
         );
       })}
+
+      {create.draft === null ? null : (
+        <DraftBlock
+          draft={create.draft}
+          refusal={create.refusal}
+          onSubmit={create.submit}
+          onCancel={create.cancel}
+        />
+      )}
+
+      {nowMinutes === undefined ? null : (
+        <div
+          aria-hidden="true"
+          data-now-line=""
+          className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-danger"
+          style={{ top: `${String(minutesToPx(nowMinutes))}px` }} // design-token-exempt: the clock's position on the grid
+        >
+          <span className="absolute -top-[5px] -left-1 size-2 rounded-full bg-danger" />
+        </div>
+      )}
 
       {/* Where the dragged item would land, drawn in the column it is over. `pointer-events-none`
           so the preview never sits between the pointer and the column it is measuring. */}
