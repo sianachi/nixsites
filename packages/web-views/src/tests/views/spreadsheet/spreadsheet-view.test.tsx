@@ -24,6 +24,7 @@ const writes: { itemId: string; bag: Record<string, unknown> }[] = [];
 
 beforeEach(() => {
   writes.length = 0;
+  localStorage.clear();
   // jsdom has no ResizeObserver; the grid only uses it to track viewport size, which stays 0x0
   // here - the first rows and columns still render through the overscan.
   vi.stubGlobal(
@@ -233,9 +234,11 @@ describe('typed property controls', () => {
     total: 8,
   });
 
-  it('opens declared select options with one click and writes the choice once', async () => {
+  it('selects a choice cell on the first click, opens its options on the second, and writes once', async () => {
     const user = userEvent.setup();
     renderAt(sheetWith({ items: [typedAlpha], schema: typedSchema }));
+    await user.click(screen.getByRole('gridcell', { name: 'Status for Alpha, open' }));
+    expect(screen.queryByRole('combobox', { name: 'Status' })).toBeNull();
     await user.click(screen.getByRole('gridcell', { name: 'Status for Alpha, open' }));
     const select = screen.getByRole('combobox', { name: 'Status' });
     expect(select).toHaveFocus();
@@ -261,9 +264,11 @@ describe('typed property controls', () => {
       }),
     );
     await user.click(screen.getByRole('gridcell', { name: 'Done for Alpha, No' }));
+    await user.click(screen.getByRole('gridcell', { name: 'Done for Alpha, No' }));
     await user.click(screen.getByRole('checkbox', { name: 'Done' }));
     expect(writes.at(-1)).toEqual({ itemId: 'item-a', bag: { done: true } });
     await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('gridcell', { name: 'Tags for Alpha' }));
     await user.click(screen.getByRole('gridcell', { name: 'Tags for Alpha' }));
     await user.click(screen.getByRole('checkbox', { name: 'red' }));
     await user.click(screen.getByRole('checkbox', { name: 'blue' }));
@@ -280,16 +285,19 @@ describe('typed property controls', () => {
       }),
     );
     await user.click(screen.getByRole('gridcell', { name: 'Date for Alpha, 2026-10-10' }));
+    await user.click(screen.getByRole('gridcell', { name: 'Date for Alpha, 2026-10-10' }));
     const date = screen.getByLabelText('Date');
     expect(date).toHaveAttribute('type', 'date');
     fireEvent.change(date, { target: { value: '2026-10-15' } });
     expect(writes.at(-1)).toEqual({ itemId: 'item-a', bag: { date: '2026-10-15' } });
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('gridcell', { name: 'Priority for Alpha' }));
+    await user.click(screen.getByRole('gridcell', { name: 'Priority for Alpha' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Priority' }), '2');
     expect(writes.at(-1)).toEqual({ itemId: 'item-a', bag: { priority: 2 } });
     await user.keyboard('{Escape}');
     fireEvent.scroll(grid(), { target: { scrollLeft: 400 } });
+    fireEvent.mouseDown(screen.getByRole('gridcell', { name: 'When for Alpha' }));
     fireEvent.mouseDown(screen.getByRole('gridcell', { name: 'When for Alpha' }));
     expect(screen.getByRole('dialog', { name: 'Edit When for Alpha' })).toBeInTheDocument();
     expect(screen.getByLabelText('Date and time')).toHaveAttribute('type', 'datetime-local');
@@ -306,11 +314,14 @@ describe('typed property controls', () => {
       }),
     );
     await user.click(screen.getByRole('gridcell', { name: 'Count for Alpha, 3' }));
+    await user.click(screen.getByRole('gridcell', { name: 'Count for Alpha, 3' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Count' }), {
       target: { value: '7.5' },
     });
     await user.click(screen.getByRole('gridcell', { name: 'Count for Beta, 3' }));
     expect(writes).toEqual([{ itemId: 'item-a', bag: { count: 7.5 } }]);
+    // The click-away only selected Beta; a second click opens its editor with its own value.
+    await user.click(screen.getByRole('gridcell', { name: 'Count for Beta, 3' }));
     expect(screen.getByRole('spinbutton', { name: 'Count' })).toHaveValue(3);
     await user.keyboard('{Escape}');
     expect(writes).toHaveLength(1);
@@ -552,6 +563,7 @@ describe('reaching editing and opening by pointer alone', () => {
     const user = userEvent.setup();
     renderAt(sheetWith({ items: [ALPHA] }));
     await user.click(screen.getByRole('gridcell', { name: 'Count for Alpha, 3' }));
+    await user.click(screen.getByRole('gridcell', { name: 'Count for Alpha, 3' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Count' }), {
       target: { value: '7' },
     });
@@ -562,6 +574,7 @@ describe('reaching editing and opening by pointer alone', () => {
   it('cancels an unsent numeric draft with Escape without blur committing', async () => {
     const user = userEvent.setup();
     renderAt(sheetWith({ items: [ALPHA] }));
+    await user.click(screen.getByRole('gridcell', { name: 'Count for Alpha, 3' }));
     await user.click(screen.getByRole('gridcell', { name: 'Count for Alpha, 3' }));
     const editor = screen.getByRole('spinbutton', { name: 'Count' });
     fireEvent.change(editor, { target: { value: '7' } });
@@ -648,5 +661,116 @@ describe('reaching editing and opening by pointer alone', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open Alpha' }));
 
     expect(onOpen).toHaveBeenCalledWith('item-a');
+  });
+});
+
+describe('selecting by pointer', () => {
+  it('selects a range by dragging across cells, and stops when the button is released', () => {
+    renderAt(sheetWith({ items: [ALPHA, BETA] }));
+
+    fireEvent.mouseDown(screen.getByRole('gridcell', { name: 'Status for Alpha, open' }));
+    fireEvent.mouseMove(screen.getByRole('gridcell', { name: 'Count for Beta' }), { buttons: 1 });
+    expect(screen.getByText('2 × 2 selected')).toBeInTheDocument();
+
+    fireEvent.mouseUp(window);
+    fireEvent.mouseMove(screen.getByRole('gridcell', { name: 'Status for Beta, done' }), {
+      buttons: 1,
+    });
+    expect(screen.getByText('2 × 2 selected')).toBeInTheDocument();
+  });
+
+  it('sums, averages and counts the selection without a formula', () => {
+    const first = item('item-a', 'Alpha', 1, { count: 3 });
+    const second = item('item-b', 'Beta', 2, { count: 5 });
+    renderAt(sheetWith({ items: [first, second] }));
+
+    grid().focus();
+    pressOnGrid('ArrowRight');
+    pressOnGrid('ArrowRight');
+    expect(screen.queryByText(/Sum/)).toBeNull();
+    pressOnGrid('ArrowDown', { shiftKey: true });
+
+    expect(screen.getByText('2 filled · Sum 8 · Avg 4 · Min 3 · Max 5')).toBeInTheDocument();
+  });
+
+  it('selects a whole row from its number, and everything from the corner or Ctrl+A', () => {
+    renderAt(sheetWith({ items: [ALPHA, BETA] }));
+
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Select row 2: Beta' }));
+    expect(screen.getByText('1 × 3 selected')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select all cells' }));
+    expect(screen.getByText('2 × 3 selected')).toBeInTheDocument();
+
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Select row 1: Alpha' }));
+    expect(screen.getByText('1 × 3 selected')).toBeInTheDocument();
+    pressOnGrid('a', { ctrlKey: true });
+    expect(screen.getByText('2 × 3 selected')).toBeInTheDocument();
+  });
+});
+
+describe('the column menu', () => {
+  function withUndo(children: ReactNode): ReactElement {
+    function UndoButton(): ReactNode {
+      const undo = useUndo();
+      return (
+        <button type="button" onClick={() => void undo.undoLatest()}>
+          Undo last
+        </button>
+      );
+    }
+    return (
+      <UndoProvider>
+        {children}
+        <UndoButton />
+        <CurrentSearch />
+      </UndoProvider>
+    );
+  }
+
+  it('selects a column from its menu', async () => {
+    const user = userEvent.setup();
+    renderAt(sheetWith({ items: [ALPHA, BETA] }));
+
+    await user.click(screen.getByRole('button', { name: 'Column menu for Count' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Select column' }));
+
+    expect(screen.getByText('2 × 1 selected')).toBeInTheDocument();
+  });
+
+  it('filters to the active row’s value as a chip that clears, with Undo', async () => {
+    const user = userEvent.setup();
+    renderAt(withUndo(sheetWith({ items: [ALPHA, BETA] })));
+
+    fireEvent.mouseDown(screen.getByRole('gridcell', { name: 'Status for Alpha, open' }));
+    await user.click(screen.getByRole('button', { name: 'Column menu for Status' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Filter to “open”' }));
+
+    expect(screen.getByRole('button', { name: 'Status: open, clear filter' })).toBeInTheDocument();
+    expect(screen.queryByRole('gridcell', { name: 'Status for Beta, done' })).toBeNull();
+    expect(
+      screen.getAllByRole('status').some((region) => region.textContent.includes('f.status=open')),
+    ).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Undo last' }));
+    expect(screen.queryByRole('button', { name: 'Status: open, clear filter' })).toBeNull();
+    expect(screen.getByRole('gridcell', { name: 'Status for Beta, done' })).toBeInTheDocument();
+  });
+
+  it('hides a column as a chip that shows it again, and Undo shows it too', async () => {
+    const user = userEvent.setup();
+    renderAt(withUndo(sheetWith({ items: [ALPHA, BETA] })));
+
+    await user.click(screen.getByRole('button', { name: 'Column menu for Count' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Hide Count' }));
+    expect(screen.queryByRole('gridcell', { name: 'Count for Alpha, 3' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Count hidden, show it' }));
+    expect(screen.getByRole('gridcell', { name: 'Count for Alpha, 3' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Column menu for Count' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Hide Count' }));
+    await user.click(screen.getByRole('button', { name: 'Undo last' }));
+    expect(screen.getByRole('gridcell', { name: 'Count for Alpha, 3' })).toBeInTheDocument();
   });
 });

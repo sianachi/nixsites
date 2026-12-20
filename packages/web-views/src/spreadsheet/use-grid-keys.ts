@@ -31,6 +31,7 @@ interface GridKeysArgs {
   readonly applyPlan: (plan: WritePlan, verb: PlanVerb) => void;
   readonly beginEdit: (source: 'typing' | 'open', draft: string) => void;
   readonly setNotice: (notice: string | null) => void;
+  readonly selectAll: () => void;
 }
 
 /** The grid's keyboard model: the shared ladder plus fill down and fill series. */
@@ -52,6 +53,7 @@ export function useGridKeys(args: GridKeysArgs): {
     applyPlan,
     beginEdit,
     setNotice,
+    selectAll,
   } = args;
   const activeColumn = columns[active.col];
   const activeItem = items[active.row];
@@ -118,6 +120,12 @@ export function useGridKeys(args: GridKeysArgs): {
           'Select a column with filled cells at the top and rows below them to continue a series.',
         );
       }
+      return;
+    }
+
+    if (meta && (event.key === 'a' || event.key === 'A')) {
+      event.preventDefault();
+      selectAll();
       return;
     }
 

@@ -4,6 +4,7 @@ import { useEffect, useState, type Dispatch, type RefObject, type SetStateAction
 import { type CellRef } from '@nix/sheet';
 import { useColumnWidths } from '@nix/web-collections/core/column-widths';
 import { columnOffsets, columnWindow, rowWindow } from '@nix/web-collections/sheet/windowing';
+import { GUTTER_WIDTH } from './grid-geometry';
 import { columnWidth, type SpreadsheetColumn } from './grid-model';
 
 export interface GridViewport {
@@ -44,7 +45,8 @@ export function useGridViewport(args: {
   // O(columns), noise beside the cell window it feeds.
   // A dragged width wins over the type's default; nothing stored draws the defaults.
   const widths = columns.map((column) => storedWidths[column.key] ?? columnWidth(column));
-  const offsets = columnOffsets(widths);
+  // Every column starts after the row-number gutter, so windowing and reveal see the true x.
+  const offsets = columnOffsets(widths).map((offset) => offset + GUTTER_WIDTH);
   const totalWidth = offsets[columns.length] ?? 0;
   const totalHeight = rowCount * rowHeight;
 

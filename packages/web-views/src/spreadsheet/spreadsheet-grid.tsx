@@ -1,5 +1,5 @@
 import { type CellRef, parseCellKey, rangeContains } from '@nix/sheet';
-import { ContextMenu, Text, cn, focusRingInset } from '@nix/ui';
+import { ContextMenu, Text, cn, focusRingInset, gridRangeCell } from '@nix/ui';
 import {
   useEffect,
   useId,
@@ -27,10 +27,10 @@ import { FillSeriesOffer } from './fill-series-offer';
 import { gridCellMenuItems } from './grid-cell-menu';
 import { gridClipboardHandlers } from './grid-clipboard';
 import { GridCell } from './grid-cell';
-import { SCROLLER_HEIGHT_CLASS, cellId, pickRowHeight } from './grid-geometry';
+import { GUTTER_WIDTH, SCROLLER_HEIGHT_CLASS, cellId, pickRowHeight } from './grid-geometry';
 import { GridHeader } from './grid-header';
 import { TITLE_COLUMN_KEY } from '@nix/web-collections/core/columns';
-import { cellText, type SpreadsheetColumn } from './grid-model';
+import { cellText, summarizeRange, type SpreadsheetColumn } from './grid-model';
 import { GridPropertyPanel } from './grid-property-panel';
 import { GridToolbar } from './grid-toolbar';
 import { canEditProperty, useGridEdit, usesPicker } from './use-grid-edit';
@@ -55,6 +55,12 @@ interface SpreadsheetGridProps {
 
   readonly onOpen: (itemId: string) => void;
 
+  /** Column menu: keep only the rows whose column holds this value. */
+  readonly onFilterTo: (column: SpreadsheetColumn, value: string) => void;
+
+  /** Column menu: take a column out of the grid (it can be shown again from the chip above). */
+  readonly onHide: (column: SpreadsheetColumn) => void;
+
   /** The view whose dragged column widths are kept per device (column-widths.ts). */
   readonly viewId: string;
 }
@@ -70,6 +76,8 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
     onWrite,
     onWriteMany,
     onOpen,
+    onFilterTo,
+    onHide,
     viewId,
   } = props;
 
@@ -83,6 +91,8 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
   const anchoredRef = useRef(false);
   const editorRef = useRef<HTMLInputElement>(null);
   const menuCellRef = useRef<CellRef | null>(null);
+  // The cell last reached while the mouse button is held after pressing a cell: a drag selection.
+  const dragRef = useRef<CellRef | null>(null);
 
   const bounds: GridBounds = { rows: items.length, cols: columns.length };
   const active = clamp(selection.active, bounds);
@@ -144,12 +154,40 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
   const range = selectedRange(selection);
   const rangeIsCell = range.startRow === range.endRow && range.startCol === range.endCol;
 
+  const summary = rangeIsCell ? null : summarizeRange(range, items, columns);
+  const selectionSummary =
+    summary === null
+      ? null
+      : [
+          `${String(summary.filled)} filled`,
+          ...(summary.numbers === 0
+            ? []
+            : [
+                `Sum ${roundTo2(summary.sum)}`,
+                `Avg ${roundTo2(summary.sum / summary.numbers)}`,
+                `Min ${roundTo2(summary.min)}`,
+                `Max ${roundTo2(summary.max)}`,
+              ]),
+        ].join(' · ');
+
   const { fillOffer, patternedColumn, dismiss } = useFillOffer(
     range,
     selection.mode === 'nav',
     items,
     columns,
   );
+
+  /** Selects the rectangle between two cells; a draft that cannot be stored keeps its editor. */
+  function selectBlock(from: CellRef, to: CellRef): void {
+    if (bounds.rows === 0 || bounds.cols === 0) return;
+    scrollerRef.current?.focus({ preventScroll: true });
+    if (selection.mode === 'edit' && !commitDraft('stay')) return;
+    dispatch({ type: 'moveTo', ref: from, extend: false });
+    dispatch({ type: 'moveTo', ref: to, extend: true });
+  }
+  function selectAll(): void {
+    selectBlock({ row: 0, col: 0 }, { row: bounds.rows - 1, col: bounds.cols - 1 });
+  }
 
   const { onGridKeyDown, fillSeries, fillDown } = useGridKeys({
     items,
@@ -164,6 +202,7 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
     applyPlan,
     beginEdit,
     setNotice,
+    selectAll,
   });
 
   const clipboard = gridClipboardHandlers(
@@ -186,6 +225,35 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
     }
   }, [selection.mode]);
 
+  // Releasing the button anywhere ends a drag selection, even outside the grid.
+  useEffect(() => {
+    const end = (): void => {
+      dragRef.current = null;
+    };
+    window.addEventListener('mouseup', end);
+    return () => {
+      window.removeEventListener('mouseup', end);
+    };
+  }, []);
+
+  function dragOver(event: ReactMouseEvent<HTMLDivElement>): void {
+    if (dragRef.current === null) return;
+    if (event.buttons !== 1) {
+      dragRef.current = null;
+      return;
+    }
+    const ref = parseCellKey(
+      event.target instanceof Element
+        ? (event.target.closest('[data-sheet-cell]')?.getAttribute('data-sheet-cell') ?? '')
+        : '',
+    );
+    if (ref === null || (ref.row === dragRef.current.row && ref.col === dragRef.current.col)) {
+      return;
+    }
+    dragRef.current = ref;
+    dispatch({ type: 'moveTo', ref, extend: true });
+  }
+
   function captureMenuCell(target: EventTarget | null): void {
     menuCellRef.current =
       target instanceof Element
@@ -194,8 +262,8 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
   }
 
   /**
-   * Mouse down rather than click so a shift-click extends the range from the pressed corner (there
-   * is no drag-selection; Shift with the arrows or a shift-click is the range gesture).
+   * Mouse down rather than click so a shift-click extends the range from the pressed corner, and a
+   * drag from here (`dragOver`) extends it to the cell under the pointer.
    *
    * Whether the grid already held focus, checked before we take it below, is what tells a tap that
    * lands on the already-active cell apart from the tap that first brought that cell to life: the
@@ -237,10 +305,8 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
       return;
     }
     dispatch({ type: 'moveTo', ref: { row, col }, extend: event.shiftKey });
-    const property = properties.find((entry) => entry.key === column.key);
-    if (!event.shiftKey && canEditProperty(property) && usesPicker(property)) {
-      beginEdit('open', cellText(item, column), { row, col });
-    }
+    // A press only selects, picker cells included; the second press, Enter or typing opens it.
+    if (!event.shiftKey) dragRef.current = { row, col };
   }
 
   function openCell(item: Item, column: SpreadsheetColumn): void {
@@ -299,6 +365,7 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
             ? null
             : `${String(range.endRow - range.startRow + 1)} × ${String(range.endCol - range.startCol + 1)} selected`
         }
+        selectionSummary={selectionSummary}
         onPopoverOpenChange={(open) => {
           if (!open) closePropertyEdit();
           else if (activeColumn !== undefined && activeItem !== undefined) {
@@ -351,6 +418,13 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
         viewId={viewId}
         rowHeight={rowHeight}
         pinShift={scroll.left}
+        valueOf={(column) => (activeItem === undefined ? '' : cellText(activeItem, column))}
+        onSelectAll={selectAll}
+        onSelectColumn={(col) => {
+          selectBlock({ row: 0, col }, { row: bounds.rows - 1, col });
+        }}
+        onFilterTo={onFilterTo}
+        onHide={onHide}
       />
 
       {/* The body: the one real scroller, and the keyboard's home. */}
@@ -388,6 +462,7 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
               menuCellRef.current = null;
             }}
             onKeyDown={onGridKeyDown}
+            onMouseMove={dragOver}
             onScroll={(event) => {
               // Identity-guarded: scroll events between window boundaries, overscroll bounce and
               // single-axis wheels must not re-render a few hundred cells to change nothing.
@@ -413,6 +488,42 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
                 }
                 return (
                   <div key={item.id} role="row" aria-rowindex={row + 1} className="contents">
+                    {/* The row number selects the row; pinned like the title column. */}
+                    <div
+                      role="rowheader"
+                      className={cn(
+                        'absolute left-0 z-[2] border-b border-r border-divider',
+                        row >= range.startRow && row <= range.endRow
+                          ? gridRangeCell
+                          : 'bg-surface text-muted',
+                      )}
+                      // design-token-exempt: the gutter cell is a row tall and the gutter wide
+                      style={{
+                        top: `${String(row * rowHeight)}px`,
+                        width: `${String(GUTTER_WIDTH)}px`,
+                        height: `${String(rowHeight)}px`,
+                        transform: `translateX(${String(scroll.left)}px)`,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={`Select row ${String(row + 1)}: ${item.title || 'Untitled'}`}
+                        className="h-full w-full text-xs tabular-nums"
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          selectBlock({ row, col: 0 }, { row, col: bounds.cols - 1 });
+                        }}
+                        onClick={(event) => {
+                          // A keyboard or assistive click carries no mousedown.
+                          if (event.detail === 0) {
+                            selectBlock({ row, col: 0 }, { row, col: bounds.cols - 1 });
+                          }
+                        }}
+                      >
+                        {row + 1}
+                      </button>
+                    </div>
                     {visibleCols.map((col) => {
                       const column = columns[col];
                       if (column === undefined) {
@@ -515,4 +626,8 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
       </Text>
     </div>
   );
+}
+
+function roundTo2(value: number): string {
+  return String(Math.round(value * 100) / 100);
 }

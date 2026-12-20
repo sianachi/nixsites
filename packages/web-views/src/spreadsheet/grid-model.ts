@@ -113,12 +113,8 @@ export function resolveColumns(
 }
 
 /**
- * A column's width, by what its values look like.
- *
- * Fixed rather than resizable: persisting a width would be a new field on the view record -
- * ADR-0020's nine-place threading cost - and a resize that does not persist is a promise the next
- * visit breaks. Until a goal pays for the field, the type is a better guess than a drag nobody
- * can keep.
+ * A column's default width, by what its values look like. A dragged width wins over it: it is kept
+ * per device (column-widths.ts) rather than on the view record, so nothing stored draws this.
  */
 export function columnWidth(column: SpreadsheetColumn): number {
   if (column.key === TITLE_COLUMN_KEY) {
@@ -613,4 +609,57 @@ export function rangeTextMap(
   }
 
   return cells;
+}
+
+export interface RangeSummary {
+  /** Cells holding a value (an unchecked box is empty). */
+  readonly filled: number;
+  /** Cells of numeric columns holding a number. */
+  readonly numbers: number;
+  readonly sum: number;
+  readonly min: number;
+  readonly max: number;
+}
+
+/** What a selected range adds up to, from the stored values: the line under a spreadsheet's grid. */
+export function summarizeRange(
+  range: CellRange,
+  items: readonly Item[],
+  columns: readonly SpreadsheetColumn[],
+): RangeSummary {
+  let filled = 0;
+  let numbers = 0;
+  let sum = 0;
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (let row = range.startRow; row <= range.endRow; row += 1) {
+    const item = items[row];
+
+    for (let col = range.startCol; col <= range.endCol; col += 1) {
+      const column = columns[col];
+
+      if (item === undefined || column === undefined) {
+        continue;
+      }
+
+      const text = cellText(item, column);
+
+      if (text === '' || (valueShapeOf(column.type ?? '') === 'checkbox' && text === 'false')) {
+        continue;
+      }
+
+      filled += 1;
+
+      if (valueShapeOf(column.type ?? '') === 'number' && Number.isFinite(Number(text))) {
+        const value = Number(text);
+        numbers += 1;
+        sum += value;
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+      }
+    }
+  }
+
+  return { filled, numbers, sum, min, max };
 }

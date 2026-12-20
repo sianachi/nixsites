@@ -1,4 +1,6 @@
-import { type ReactNode } from 'react';
+import { Button, Icon, useUndo } from '@nix/ui';
+import { X } from 'lucide-react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { type View } from '@nix/web-collections/core/container-model';
 import { CreateItemControl } from '../core/create-item-control';
@@ -7,6 +9,7 @@ import { drawable, useViewChrome } from '../core/view-chrome';
 import { useViewState, type SortDirection } from '@nix/web-collections/core/view-state';
 import { suggestSourceOf } from '../suggest/suggest-source';
 import { resolveColumns } from './grid-model';
+import { readHiddenColumns, setHiddenColumns, useHiddenColumns } from './hidden-columns';
 import { SpreadsheetGrid } from './spreadsheet-grid';
 
 /**
@@ -38,6 +41,13 @@ export interface SpreadsheetViewProps {
 export function SpreadsheetView(props: SpreadsheetViewProps): ReactNode {
   const { container, view, onOpen, onOpenWithRows } = props;
   const viewState = useViewState();
+  const undo = useUndo();
+  const hidden = useHiddenColumns(view.id);
+  // Undo runs later, so it reads the address controls as they are then, not as they were here.
+  const viewStateRef = useRef(viewState);
+  useEffect(() => {
+    viewStateRef.current = viewState;
+  });
 
   // The URL wins, the stored view is the starting point - the list's rule, verbatim.
   const sortBy = viewState.sortBy ?? view.sortBy ?? null;
@@ -75,13 +85,86 @@ export function SpreadsheetView(props: SpreadsheetViewProps): ReactNode {
     return chrome.node;
   }
 
+  const allColumns = resolveColumns(view, container.schema);
+  const columns = allColumns.filter((column) => !hidden.includes(column.key));
+  const labelOf = (key: string): string =>
+    allColumns.find((column) => column.key === key)?.label ?? key;
+
+  function filterTo(propertyKey: string, value: string): void {
+    const before = viewState.filters.find((filter) => filter.propertyKey === propertyKey)?.values;
+    viewState.setFilter(propertyKey, [value]);
+    undo.push(`Filtered ${labelOf(propertyKey)} to ${value}`, () => {
+      viewStateRef.current.setFilter(propertyKey, before ?? []);
+    });
+  }
+
+  function clearFilter(propertyKey: string, values: readonly string[]): void {
+    viewState.setFilter(propertyKey, []);
+    undo.push(`Cleared the ${labelOf(propertyKey)} filter`, () => {
+      viewStateRef.current.setFilter(propertyKey, values);
+    });
+  }
+
+  function hide(key: string): void {
+    setHiddenColumns(view.id, [...hidden, key]);
+    undo.push(`Hid ${labelOf(key)}`, () => {
+      setHiddenColumns(
+        view.id,
+        readHiddenColumns(view.id).filter((entry) => entry !== key),
+      );
+    });
+  }
+
+  function show(key: string): void {
+    setHiddenColumns(
+      view.id,
+      hidden.filter((entry) => entry !== key),
+    );
+  }
+
+  const chips = [
+    ...viewState.filters
+      .filter((filter) => filter.values.length > 0)
+      .map((filter) => ({
+        id: `filter:${filter.propertyKey}`,
+        label: `${labelOf(filter.propertyKey)}: ${filter.values.join(', ')}`,
+        clear: `${labelOf(filter.propertyKey)}: ${filter.values.join(', ')}, clear filter`,
+        onClear: () => {
+          clearFilter(filter.propertyKey, filter.values);
+        },
+      })),
+    ...hidden
+      .filter((key) => allColumns.some((column) => column.key === key))
+      .map((key) => ({
+        id: `hidden:${key}`,
+        label: `${labelOf(key)} hidden`,
+        clear: `${labelOf(key)} hidden, show it`,
+        onClear: () => {
+          show(key);
+        },
+      })),
+  ];
+
   return (
     <div className="min-w-0 max-w-full">
       {chrome.notice}
 
+      {chips.length === 0 ? null : (
+        <ul className="mb-1 flex flex-wrap gap-2" aria-label="Filters and hidden columns">
+          {chips.map((chip) => (
+            <li key={chip.id}>
+              <Button variant="secondary" aria-label={chip.clear} onClick={chip.onClear}>
+                <span className="truncate">{chip.label}</span>
+                <Icon icon={X} size="sm" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <SpreadsheetGrid
         items={chrome.items}
-        columns={resolveColumns(view, container.schema)}
+        columns={columns}
         properties={container.schema?.properties ?? []}
         sortBy={sortBy}
         direction={direction}
@@ -97,6 +180,12 @@ export function SpreadsheetView(props: SpreadsheetViewProps): ReactNode {
               itemId,
               chrome.items.map((item) => item.id),
             );
+        }}
+        onFilterTo={(column, value) => {
+          filterTo(column.key, value);
+        }}
+        onHide={(column) => {
+          hide(column.key);
         }}
         viewId={view.id}
       />
