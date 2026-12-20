@@ -53,6 +53,9 @@ export function GraphSelectionBar({
   anyItemLinks = false,
   pinned = false,
   onUnpin,
+  connections = false,
+  onJump,
+  onRemoveLink,
   onClose,
 }: {
   readonly node: GraphNode;
@@ -74,6 +77,12 @@ export function GraphSelectionBar({
   readonly anyItemLinks?: boolean;
   readonly pinned?: boolean;
   readonly onUnpin?: ((itemId: string) => void) | undefined;
+
+  /** Lists what this item links to and is linked from; a row jumps to that item. */
+  readonly connections?: boolean;
+  readonly onJump?: ((itemId: string) => void) | undefined;
+  readonly onRemoveLink?:
+    ((sourceId: string, targetId: string, referenceId: string) => void) | undefined;
   readonly onClose: () => void;
 }): ReactElement {
   const moveTargets = useMemo(() => {
@@ -223,6 +232,96 @@ export function GraphSelectionBar({
             </Text>
           ))}
       </div>
+      {connections && (
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <ConnectionList
+            heading="Links to"
+            nodes={nodes}
+            links={links.filter((link) => link.sourceId === node.id)}
+            outgoing
+            onJump={onJump}
+            onRemoveLink={onRemoveLink}
+          />
+          <ConnectionList
+            heading="Linked from"
+            nodes={nodes}
+            links={links.filter((link) => link.targetId === node.id)}
+            outgoing={false}
+            onJump={onJump}
+            onRemoveLink={onRemoveLink}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One direction of the selected item's links: a jump per neighbour, and Remove for references. */
+function ConnectionList({
+  heading,
+  nodes,
+  links,
+  outgoing,
+  onJump,
+  onRemoveLink,
+}: {
+  readonly heading: string;
+  readonly nodes: readonly GraphNode[];
+  readonly links: readonly GraphLink[];
+  readonly outgoing: boolean;
+  readonly onJump: ((itemId: string) => void) | undefined;
+  readonly onRemoveLink:
+    ((sourceId: string, targetId: string, referenceId: string) => void) | undefined;
+}): ReactElement {
+  return (
+    <div role="group" aria-label={heading} className="flex min-w-0 flex-col gap-1">
+      <Text as="span" variant="caption" tone="muted">
+        {`${heading} (${String(links.length)})`}
+      </Text>
+      {links.length === 0 && (
+        <Text as="span" variant="caption" tone="muted">
+          None
+        </Text>
+      )}
+      {links.map((link) => {
+        const otherId = outgoing ? link.targetId : link.sourceId;
+        const other = nodes.find((candidate) => candidate.id === otherId);
+        const name = other === undefined ? 'Untitled' : titleOf(other);
+        return (
+          <div
+            key={`${link.sourceId}:${link.targetId}:${link.kind}`}
+            className="flex items-center gap-1"
+          >
+            <Button
+              variant="ghost"
+              className="min-w-0 max-w-full"
+              onClick={() => {
+                onJump?.(otherId);
+              }}
+            >
+              <span className="truncate">{name}</span>
+            </Button>
+            {link.kind === 'link' && (
+              <Text as="span" variant="caption" tone="muted">
+                in text
+              </Text>
+            )}
+            {link.kind === 'reference' &&
+              link.referenceId !== null &&
+              onRemoveLink !== undefined && (
+                <Button
+                  variant="subtle"
+                  aria-label={`Remove link ${outgoing ? 'to' : 'from'} ${name}`}
+                  onClick={() => {
+                    onRemoveLink(link.sourceId, link.targetId, link.referenceId ?? '');
+                  }}
+                >
+                  Remove
+                </Button>
+              )}
+          </div>
+        );
+      })}
     </div>
   );
 }

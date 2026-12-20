@@ -7,9 +7,6 @@ import { registerViewKinds } from '@nix/web-views/core/view-kinds';
 const ItemGraphView = lazy(async () => ({
   default: (await import('./item-graph-view')).ItemGraphView,
 }));
-const GraphOptionsEditor = lazy(async () => ({
-  default: (await import('./graph-options-editor')).GraphOptionsEditor,
-}));
 
 /**
  * The graph kind. It lives with the drawing in the app, because the drawing does, so the app's own
@@ -23,6 +20,5 @@ export function registerGraphView(): void {
     render: (props) => <ItemGraphView {...props} />,
     configures: [],
     chooses: [],
-    configurationEditor: (props) => <GraphOptionsEditor {...props} />,
   });
 }

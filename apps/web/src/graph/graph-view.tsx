@@ -52,6 +52,7 @@ import {
 } from './graph-layout';
 import { AT_HOME } from './graph-spring';
 import { creationOrder, graphStats, recencyOf, type Recency } from './graph-time';
+import { kindFill } from './graph-kind-colour';
 import { GraphEdgeBar, GraphSelectionBar, kindLabel } from './graph-selection-bar';
 import { GraphTree } from './graph-tree';
 import { stepIn, stepOut } from './graph-zoom';
@@ -219,6 +220,12 @@ export interface GraphViewProps {
   readonly renaming?: string | null | undefined;
   /** The name typed, or null when the person left the default. */
   readonly onRename?: ((itemId: string, title: string | null) => void) | undefined;
+
+  /** Tints each item by its kind (shape still tells kinds apart) and gives the legend the same swatches. */
+  readonly kindColours?: boolean | undefined;
+
+  /** Lists what the selected item links to and is linked from, each row a jump; references can be removed there. */
+  readonly connections?: boolean | undefined;
 }
 
 /** The key a link is known by. */
@@ -309,7 +316,7 @@ const RING_DELAY = ['delay-0', 'delay-75', 'delay-150', 'delay-200', 'delay-300'
  */
 const DIMMED = 'group-data-[dimming]/graph:opacity-25';
 
-const SHAPE = `origin-center fill-surface [transform-box:fill-box] transition-transform group-hover:scale-125 motion-reduce:transition-none`;
+const SHAPE_BASE = `origin-center [transform-box:fill-box] transition-transform group-hover:scale-125 motion-reduce:transition-none`;
 
 /**
  * The outline, by how recently the item was touched.
@@ -337,15 +344,17 @@ function NodeShape({
   y,
   radius,
   recency = 'older',
+  tint = false,
 }: {
   readonly type: string;
   readonly x: number;
   readonly y: number;
   readonly radius: number;
   readonly recency?: Recency;
+  readonly tint?: boolean;
 }): ReactElement {
   const outline = RECENCY_STROKE[recency];
-  const className = `${SHAPE} ${outline.className}`;
+  const className = `${SHAPE_BASE} ${tint ? kindFill(type) : 'fill-surface'} ${outline.className}`;
 
   if (type === 'canvas') {
     return (
@@ -407,6 +416,10 @@ interface NodeMarkProps {
   /** How recently it was modified, which its outline shows. */
   readonly recency: Recency;
 
+  /** Tinted by kind; pinned shows a small mark. */
+  readonly tint?: boolean;
+  readonly pinned?: boolean;
+
   /** Not yet arrived in a time-lapse: kept in the tree so its place is held, but not drawn. */
   readonly absent: boolean;
 
@@ -457,6 +470,8 @@ const NodeMark = memo(function NodeMark({
   lit,
   quiet,
   recency,
+  tint = false,
+  pinned = false,
   absent,
   fold,
   hiddenCount,
@@ -504,12 +519,28 @@ const NodeMark = memo(function NodeMark({
       <g
         className={`transition-opacity motion-reduce:transition-none ${absent ? 'opacity-0' : lit ? '' : DIMMED} ${quiet ? 'opacity-60' : ''}`}
       >
-        {/* `transform-box: fill-box` (in SHAPE) makes `origin-center` mean the shape's own
+        {/* `transform-box: fill-box` (in SHAPE_BASE) makes `origin-center` mean the shape's own
             centre. Without it an SVG element's transform origin is resolved against the viewBox,
             so every disc would grow towards the middle of the drawing instead of in place - and
             the alternative, a computed `transform-origin` per node, is an inline style with two
             raw lengths in it. */}
-        <NodeShape type={node.type} x={node.x} y={node.y} radius={node.radius} recency={recency} />
+        <NodeShape
+          type={node.type}
+          x={node.x}
+          y={node.y}
+          radius={node.radius}
+          recency={recency}
+          tint={tint}
+        />
+        {pinned && (
+          <circle
+            data-pinned-mark=""
+            cx={node.x + node.radius * 0.8}
+            cy={node.y - node.radius * 0.8}
+            r={3}
+            className="pointer-events-none fill-accent-text"
+          />
+        )}
         <text
           {...labelPlacement(node, centreX)}
           y={node.y}
@@ -888,6 +919,8 @@ function GraphDrawing({
   onAddNote,
   renaming = null,
   onRename,
+  kindColours = false,
+  connections = false,
 }: GraphViewProps): ReactElement {
   const arrangementId =
     workspaceId === undefined || representation === 'focused'
@@ -2102,6 +2135,8 @@ function GraphDrawing({
                   lit={lit?.has(node.id) === true}
                   quiet={quietIds?.has(node.id) === true}
                   recency={recencyOf(node.lastModifiedAt, now)}
+                  tint={kindColours}
+                  pinned={pins?.has(node.id) === true}
                   absent={arrived !== null && !arrived.has(node.id)}
                   fold={
                     representation !== 'focused' && folded.parents.has(node.id)
@@ -2215,7 +2250,7 @@ function GraphDrawing({
         {kinds.map((kind) => (
           <span key={kind} className="flex items-center gap-1">
             <svg aria-hidden={true} focusable="false" width={20} height={20} viewBox="0 0 20 20">
-              <NodeShape type={kind} x={10} y={10} radius={nodeRadius(0) - 1} />
+              <NodeShape type={kind} x={10} y={10} radius={nodeRadius(0) - 1} tint={kindColours} />
             </svg>
             <Text as="span" variant="caption" tone="muted">
               {kindLabel(kind)}
@@ -2317,6 +2352,9 @@ function GraphDrawing({
           renaming={renaming === selectedNode.id}
           onRename={onRename}
           anyItemLinks={anyItemLinks}
+          connections={connections}
+          onJump={showNode}
+          onRemoveLink={onRemoveLink}
           pinned={pins?.has(selectedNode.id) === true}
           onUnpin={onUnpin}
           onClose={() => {

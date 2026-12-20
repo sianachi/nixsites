@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createNixClient } from '@nix/api-client';
 import { UndoProvider } from '@nix/ui';
@@ -367,6 +367,137 @@ describe('the graph view', () => {
       expect(screen.queryByRole('button', { name: 'Add note' })).not.toBeInTheDocument();
       fireEvent.doubleClick(canvas(container));
       expect(create).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('the graph view, enriched', () => {
+  const press = { button: 0, pointerId: 1, clientX: 100, clientY: 100 };
+  const select = (container: HTMLElement, id: string): void => {
+    fireEvent.pointerDown(discOf(container, id), press);
+    fireEvent.pointerUp(discOf(container, id), press);
+  };
+  const renderWith = (graph: Record<string, unknown>): ReturnType<typeof render> => {
+    const shown = { ...view, graph };
+    return render(
+      <UndoProvider>
+        <ItemGraphView
+          container={aContainer({
+            itemId: ROOT,
+            views: ContainerViewsSchema.parse({
+              views: [shown],
+              default: view.id,
+              unrenderable: [],
+            }),
+            setViews,
+          })}
+          view={shown}
+          onOpen={vi.fn()}
+        />
+      </UndoProvider>,
+    );
+  };
+  const lastGraph = (): Record<string, unknown> =>
+    (setViews.mock.calls.at(-1)?.[0] as { graph: Record<string, unknown> }[])[0]?.graph ?? {};
+
+  it('changes the depth from a bar above the drawing, saves it, and undo restores it', async () => {
+    renderGraph();
+    await screen.findByRole('button', { name: /Alpha/ });
+    expect(screen.getByRole('status', { name: '' })).toHaveTextContent('3 items shown');
+
+    await userEvent.selectOptions(screen.getByLabelText('Depth'), '2');
+    expect(lastGraph().depth).toBe(2);
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    await waitFor(() => {
+      expect(setViews).toHaveBeenCalledTimes(2);
+    });
+    expect(lastGraph().depth).toBeNull();
+  });
+
+  it('says a kind filter hides everything, and clears it', async () => {
+    renderWith({ types: ['canvas'] });
+
+    expect(await screen.findByText('The kind filter hides every item')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing in here to graph yet')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show all kinds' }));
+    expect(lastGraph().types).toBeNull();
+  });
+
+  it('lists what the selected item links to and is linked from, jumps, and removes a reference', async () => {
+    query.mockResolvedValue(
+      graphOf([
+        { sourceId: A, targetId: B, occurrences: 1, kind: 'reference', referenceId: REFERENCE },
+        { sourceId: C, targetId: A, occurrences: 1, kind: 'link', referenceId: null },
+      ]),
+    );
+    const { container } = renderGraph();
+    await screen.findAllByRole('button', { name: /Alpha/ });
+    select(container, A);
+
+    const to = await screen.findByRole('group', { name: 'Links to' });
+    const from = screen.getByRole('group', { name: 'Linked from' });
+    expect(to).toHaveTextContent('Bravo');
+    expect(from).toHaveTextContent('Charlie');
+    expect(from).toHaveTextContent('in text');
+    expect(within(from).queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+
+    await userEvent.click(within(from).getByRole('button', { name: 'Charlie' }));
+    expect(screen.getByRole('region', { name: 'Selected item' })).toHaveTextContent('Charlie');
+
+    select(container, A);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove link to Bravo' }));
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledTimes(1);
+    });
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({
+      method: 'DELETE',
+      path: `/api/v1/items/${A}/references/${REFERENCE}`,
+    });
+  });
+
+  it('tints items by kind and the legend uses the same swatch', async () => {
+    const { container } = renderGraph();
+    await screen.findByRole('button', { name: /Alpha/ });
+
+    const tinted = container.querySelectorAll('circle.fill-series-1\\/30');
+    expect(tinted.length).toBeGreaterThan(3); // the discs and the legend's note swatch
+  });
+
+  it('marks pinned items, counts them, and Reset layout clears them with an undo', async () => {
+    renderWith({ positions: [{ itemId: A, x: 10, y: 20 }] });
+    await screen.findByRole('button', { name: /Alpha/ });
+
+    expect(document.querySelectorAll('[data-pinned-mark]')).toHaveLength(1);
+    expect(screen.getByText('1 pinned')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reset layout' }));
+    await waitFor(() => {
+      expect(setViews).toHaveBeenCalled();
+    });
+    expect(lastGraph().positions).toBeNull();
+    expect(document.querySelectorAll('[data-pinned-mark]')).toHaveLength(0);
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-pinned-mark]')).toHaveLength(1);
+    });
+  });
+
+  it('takes back a drag pin with undo', async () => {
+    const { container } = renderGraph();
+    await screen.findByRole('button', { name: /Alpha/ });
+    const disc = discOf(container, A);
+    fireEvent.pointerDown(disc, press);
+    fireEvent.pointerMove(disc, { pointerId: 1, clientX: 200, clientY: 180 });
+    fireEvent.pointerUp(disc, { pointerId: 1, clientX: 200, clientY: 180 });
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-pinned-mark]')).toHaveLength(1);
+    });
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-pinned-mark]')).toHaveLength(0);
     });
   });
 });
