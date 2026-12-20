@@ -50,6 +50,20 @@ function AgendaRow({
             </Button>
           </div>
 
+          {placed.placement.kind === 'undated' && !placed.unreadable ? (
+            // A phone has no axis to pick a day on, so the one-tap choice is today.
+            <Button
+              variant="secondary"
+              className="w-fit py-1 text-sm any-pointer-coarse:min-h-11"
+              aria-label={`Schedule ${titleOf(item)} today`}
+              onClick={() => {
+                aside.schedule(placed, aside.todayText);
+              }}
+            >
+              Today
+            </Button>
+          ) : null}
+
           {/* Opens the view's one reschedule panel rather than a popover in the row: an edit that
               re-sorts the row moves its node, which would drop a panel living inside it. */}
           <button

@@ -1,4 +1,4 @@
-import { Button, Icon, Text } from '@nix/ui';
+import { Button, Icon, Text, useUndo } from '@nix/ui';
 import { CalendarClock } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
@@ -163,14 +163,26 @@ export function RescheduleFields({
 }): ReactNode {
   const [startError, setStartError] = useState<string | null>(null);
   const [endError, setEndError] = useState<string | null>(null);
+  const undo = useUndo();
 
   function commit(
     key: string,
     value: PropertyValue,
     report: (refusal: string | null) => void,
+    label: string,
   ): void {
     report(null);
-    void aside.setProperties(item.id, { [key]: value }).then(report);
+    const was = item.properties[key];
+    const previous = typeof was === 'string' && was !== '' ? was : null;
+    void aside.setProperties(item.id, { [key]: value }).then((refusal) => {
+      report(refusal);
+      // Like a nudge or a drag, a typed date can be taken back; only a write that went through can.
+      if (refusal === null) {
+        undo.push(`Changed ${label.toLowerCase()} of ${titleOf(item)}`, async () => {
+          report(await aside.setProperties(item.id, { [key]: previous }));
+        });
+      }
+    });
   }
 
   const start = resolveDateProperty(aside.schema, aside.startKey, 'Start date');
@@ -186,7 +198,7 @@ export function RescheduleFields({
           property={start}
           error={startError}
           onCommit={(value) => {
-            commit(start.key, value, setStartError);
+            commit(start.key, value, setStartError, start.label);
           }}
         />
       </div>
@@ -207,7 +219,7 @@ export function RescheduleFields({
             property={end}
             error={endError}
             onCommit={(value) => {
-              commit(end.key, value, setEndError);
+              commit(end.key, value, setEndError, end.label);
             }}
           />
         </div>

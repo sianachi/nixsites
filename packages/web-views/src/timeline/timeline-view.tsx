@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { PartialNotice } from '@nix/web-foundation/components/states/status-panels';
 import { todayDay } from '@nix/web-collections/core/day-math';
 import { ShownItems } from '@nix/web-collections/core/item-selection-context';
-import { dayText, type CalendarDay } from '@nix/web-collections/core/calendar-dates';
+import { dayFromText, dayText, type CalendarDay } from '@nix/web-collections/core/calendar-dates';
 import { CreateItemControl } from '../core/create-item-control';
 import { buildWindow, readScale, stepAnchor, type TimelineScale } from './timeline-scale';
 import { drawable, undrawable, useViewChrome } from '../core/view-chrome';
@@ -31,6 +31,9 @@ import { TimelineAgenda } from './timeline-agenda';
 import { OffAxisList } from './timeline-off-axis';
 import { RescheduleFields } from './timeline-reschedule';
 import { TimelineTable } from './timeline-table';
+import { TimelineLegend } from './timeline-legend';
+import { cueOf, daysLate, groupRows, timelineFields, type GroupBy } from './timeline-fields';
+import { useTimelinePrefs } from './timeline-prefs';
 
 /**
  * A container's children as bars across a time axis, placed by a start date and an optional end.
@@ -104,6 +107,13 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
   const [anchor, setAnchor] = useState<CalendarDay>(todayDay);
   const [rescheduling, setRescheduling] = useState<string | null>(null);
   const panelId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [placing, setPlacing] = useState<string | null>(null);
+  // A fresh object per press, so pressing "late" twice scrolls twice.
+  const [jump, setJump] = useState<{ readonly id: string } | null>(null);
+  const [prefs, setPrefs] = useTimelinePrefs(view.id);
+  const fields = timelineFields(container.schema?.properties ?? []);
+  const todayText = dayText(todayDay());
 
   // A tab stop of its own and a place `scrollIntoView` can point at. Narrow renders the panel
   // below the whole agenda list rather than beside the row that opened it (`~318` versus `~374`
@@ -122,6 +132,15 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
     }
   }, [rescheduling]);
 
+  useEffect(() => {
+    if (jump === null) return;
+    const row = [...(rootRef.current?.querySelectorAll('[data-timeline-item]') ?? [])].find(
+      (element) => element.getAttribute('data-timeline-item') === jump.id,
+    );
+    row?.scrollIntoView({ block: 'center', inline: 'center' });
+    row?.querySelector('button')?.focus();
+  }, [jump]);
+
   // The view's own grain, overridable by the address the way the view itself is - a link saying
   // "look at this quarter" should open on a quarter. A grain left behind by a calendar that this
   // view has no meaning for falls back rather than being refused; see `readScale`.
@@ -133,10 +152,11 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
   const zone = readerZone();
 
   // Called before the chrome early-return (hooks cannot follow it); a view with no start property is never drawn.
-  const { move, status } = useMoveDates(axis, zone, {
+  const { move, schedule, fresh, status } = useMoveDates(axis, zone, {
     startKey: view.dateProperty ?? '',
     endKey: view.endDateProperty,
     setProperties: container.setProperties,
+    estimateKey: fields.estimate?.key ?? null,
   });
 
   const reason = describeUndrawable(view, container.schema, container.views);
@@ -198,13 +218,41 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
   const unreadable = placed.filter((entry) => entry.unreadable);
   const dated = placed.filter((entry) => entry.start !== null);
 
-  const todayText = dayText(todayDay());
   const lostEnd = describeLostEndProperty(view, container.schema);
 
   const open = rescheduling === null ? null : (placed.find(byId(rescheduling)) ?? null);
 
-  const base: Omit<AsideContext, 'move'> = {
+  // Counted over every dated item, not only the drawn ones: a late item off the window is still late.
+  const late = dated
+    .filter((entry) => daysLate(entry, todayText, fields) !== null)
+    .toSorted((a, b) => (a.end ?? a.start ?? '').localeCompare(b.end ?? b.start ?? ''));
+
+  const group: Exclude<GroupBy, 'none'> | null =
+    prefs.group === 'status' && fields.status !== null
+      ? 'status'
+      : prefs.group === 'owner' && fields.owner !== null
+        ? 'owner'
+        : null;
+  const groups = group === null ? null : groupRows(rows, group, fields);
+  const placingEntry = placing === null ? null : (undated.find(byId(placing)) ?? null);
+
+  function jumpToLate(): void {
+    const first = late[0];
+    const day = dayFromText(first?.end ?? first?.start ?? '');
+    if (first === undefined || day === null) return;
+    setAnchor(day);
+    // A late item inside a folded group would be scrolled to and not seen.
+    const key = groups?.find((entry) => entry.rows.some(byId(first.item.id)))?.key;
+    if (key !== undefined) setPrefs({ collapsed: prefs.collapsed.filter((k) => k !== key) });
+    setJump({ id: first.item.id });
+  }
+
+  const base: Omit<AsideContext, 'move' | 'schedule' | 'fresh'> = {
     daysPerColumn: scale === 'quarter' ? 7 : 1,
+    placing,
+    setPlacing,
+    todayText,
+    cueOf: (entry) => cueOf(entry, todayText, fields),
     onOpen,
     rescheduling,
     setRescheduling,
@@ -214,12 +262,12 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
     endKey,
     setProperties: container.setProperties,
   };
-  const aside: AsideContext = { ...base, move };
+  const aside: AsideContext = { ...base, move, schedule, fresh };
 
   return (
     // `min-h-0 flex-1` so the pane keeps the vertical axis: the wide axis is this view's and is
     // owned by the track below, and a second vertical scroller here would compete with the pane's.
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+    <div ref={rootRef} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <ShownItems ids={placed.map((entry) => entry.item.id)} />
       {narrow ? null : (
         <div className="flex flex-wrap items-center gap-2">
@@ -271,6 +319,37 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
             </nav>
           )}
 
+          {fields.status === null && fields.owner === null ? null : (
+            <Select
+              aria-label="Group rows by"
+              className="w-auto"
+              value={group ?? 'none'}
+              onChange={(event) => {
+                const next = event.target.value;
+                setPrefs({ group: next === 'status' || next === 'owner' ? next : 'none' });
+              }}
+            >
+              <option value="none">No grouping</option>
+              {fields.status === null ? null : (
+                <option value="status">{`By ${fields.status.label.toLowerCase()}`}</option>
+              )}
+              {fields.owner === null ? null : (
+                <option value="owner">{`By ${fields.owner.label.toLowerCase()}`}</option>
+              )}
+            </Select>
+          )}
+
+          {late.length === 0 ? null : (
+            <Button
+              variant="secondary"
+              className="py-1 text-danger"
+              aria-label={`${String(late.length)} late. Jump to the earliest`}
+              onClick={jumpToLate}
+            >
+              {`${String(late.length)} late`}
+            </Button>
+          )}
+
           <div className="ml-auto flex items-center gap-1">
             <Button
               variant="subtle"
@@ -307,6 +386,8 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
           </div>
         </div>
       )}
+
+      {narrow ? null : <TimelineLegend fields={fields} />}
 
       {/* What the address is hiding, said separately from what the window is: one is a filter
           somebody set, the other is a stretch of time somebody paged away from. */}
@@ -357,6 +438,22 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
               rows={rows}
               todayText={todayText}
               aside={aside}
+              placing={placingEntry}
+              {...(groups === null
+                ? {}
+                : {
+                    grouping: {
+                      groups,
+                      collapsed: prefs.collapsed,
+                      toggle: (key: string) => {
+                        setPrefs({
+                          collapsed: prefs.collapsed.includes(key)
+                            ? prefs.collapsed.filter((k) => k !== key)
+                            : [...prefs.collapsed, key],
+                        });
+                      },
+                    },
+                  })}
             />
           </ScrollRegion>
         </Blueprint>

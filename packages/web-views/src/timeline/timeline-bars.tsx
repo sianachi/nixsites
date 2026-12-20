@@ -5,7 +5,7 @@ import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import type { AsideContext, Placed } from './timeline-model';
 import { daysBetween, type MoveEdge } from './timeline-move';
 import { titleOf } from './timeline-model';
-import { announce } from './timeline-text';
+import { announceWith, type BarCue } from './timeline-fields';
 import { useTimelineOpenProps } from './use-timeline-open-props';
 
 /**
@@ -106,6 +106,29 @@ function useBarDrag(placed: Placed, aside: AsideContext, columns: number) {
   return { handlers, style, dragging: drag !== null, consumeClick };
 }
 
+/** What the cue adds in words on the bar, so colour is never the only way to read it. */
+function CueMarks({ cue }: { readonly cue: BarCue }): ReactNode {
+  return (
+    <>
+      {cue.late === null ? null : (
+        <Text variant="caption" as="span" className="shrink-0 font-medium text-danger">
+          {`${String(cue.late)}d late`}
+        </Text>
+      )}
+      {cue.initials === null ? null : (
+        <Text variant="kicker" as="span" tone="muted" className="shrink-0">
+          {cue.initials}
+        </Text>
+      )}
+    </>
+  );
+}
+
+/** A bar that has just been scheduled flashes once, though it mounts rather than changes. */
+function freshFlash(aside: AsideContext, placed: Placed): { 'data-flash'?: 'a' } {
+  return aside.fresh === placed.item.id ? { 'data-flash': 'a' } : {};
+}
+
 const grip =
   'touch-none cursor-grab text-muted opacity-0 group-hover/bar:opacity-100 group-focus-within/bar:opacity-100 pointer-coarse:opacity-100';
 
@@ -138,11 +161,13 @@ export function Bar({
   const drag = useBarDrag(placed, aside, p.kind === 'span' ? p.last - p.first + 1 : 1);
   const open = openProps(placed.item.id);
   const body = drag.handlers('both', false);
+  const cue = aside.cueOf(placed);
   return (
     <button
       type="button"
-      aria-label={announce(placed)}
+      aria-label={announceWith(placed, cue)}
       {...flash}
+      {...freshFlash(aside, placed)}
       {...open}
       {...body}
       style={drag.style}
@@ -169,7 +194,9 @@ export function Bar({
         'cursor-grab',
         drag.dragging && 'z-20 cursor-grabbing shadow-md',
         'before:absolute before:inset-x-0 before:-inset-y-1',
-        barStates,
+        'transition-colors',
+        cue.tint ?? barStates,
+        cue.done && 'text-muted',
         focusRing,
       )}
     >
@@ -183,9 +210,14 @@ export function Bar({
         <EdgeHandle side="start" drag={drag} />
       )}
 
-      <Text variant="caption" as="span" className="min-w-0 flex-1 truncate">
+      <Text
+        variant="caption"
+        as="span"
+        className={cn('min-w-0 flex-1 truncate', cue.done && 'line-through')}
+      >
         {titleOf(placed.item)}
       </Text>
+      <CueMarks cue={cue} />
 
       {continuesAfter ? (
         <Icon icon={ChevronRight} size="sm" className="shrink-0 text-accent-text" />
@@ -250,11 +282,13 @@ export function Milestone({
   const flash = useFlash(placed.item.updatedAt);
   const drag = useBarDrag(placed, aside, 1);
   const open = openProps(placed.item.id);
+  const cue = aside.cueOf(placed);
   return (
     <button
       type="button"
-      aria-label={announce(placed)}
+      aria-label={announceWith(placed, cue)}
       {...flash}
+      {...freshFlash(aside, placed)}
       {...open}
       {...drag.handlers('both', false)}
       style={drag.style}
@@ -277,10 +311,18 @@ export function Milestone({
       {/* A diamond, so a milestone is never mistaken for a very short bar at a glance. Decorative:
           the control's name says "no end date" in words, which a shape cannot. */}
       <MoveGrip drag={drag} />
-      <span aria-hidden="true" className="size-2 shrink-0 rotate-45 bg-accent-text" />
-      <Text variant="caption" as="span" className="min-w-0 truncate">
+      <span
+        aria-hidden="true"
+        className={cn('size-2 shrink-0 rotate-45', cue.dot ?? 'bg-accent-text')}
+      />
+      <Text
+        variant="caption"
+        as="span"
+        className={cn('min-w-0 truncate', cue.done && 'text-muted line-through')}
+      >
         {titleOf(placed.item)}
       </Text>
+      <CueMarks cue={cue} />
     </button>
   );
 }

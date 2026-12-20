@@ -115,6 +115,20 @@ function OffAxisEntry({
               <span className="truncate">{titleOf(item)}</span>
             </Button>
 
+            {placed.placement.kind === 'undated' && !placed.unreadable ? (
+              <Button
+                variant="secondary"
+                className="shrink-0 py-1 text-sm any-pointer-coarse:min-h-11"
+                aria-label={`Schedule ${titleOf(item)}`}
+                aria-pressed={aside.placing === item.id}
+                onClick={() => {
+                  aside.setPlacing(aside.placing === item.id ? null : item.id);
+                }}
+              >
+                {aside.placing === item.id ? 'Cancel' : 'Schedule'}
+              </Button>
+            ) : null}
+
             <RescheduleToggle item={item} aside={aside} />
           </div>
 
