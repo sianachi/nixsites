@@ -175,7 +175,14 @@ export function ContainerView({
         commands === null || !capabilities.move
           ? undefined
           : () => {
-              commands.moveItems([...selection.selected]);
+              commands.moveItems(
+                [...selection.selected],
+                new Map(
+                  container.children
+                    .filter((child) => selection.selected.has(child.id))
+                    .map((child) => [child.id, child.parentId]),
+                ),
+              );
             }
       }
       onDelete={

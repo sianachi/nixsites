@@ -1,5 +1,5 @@
 import { Button, Icon, Menu } from '@nix/ui';
-import { Ellipsis } from 'lucide-react';
+import { Ellipsis, Eye } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { Item } from '@nix/web-collections/core/container-model';
@@ -12,21 +12,37 @@ import type { RowsProps } from './drive-rows';
 export function DriveRowActions(props: {
   readonly item: Item;
   readonly rowContextMenu: RowsProps['rowContextMenu'];
+  /** Present on a file: a visible Preview, so the quick look is not only a key. */
+  readonly onPreview?: ((itemId: string) => void) | undefined;
 }): ReactNode {
-  const { item, rowContextMenu } = props;
+  const { item, rowContextMenu, onPreview } = props;
   const label = `Actions for ${item.title || 'Untitled'}`;
   return (
-    <Menu label={label} items={rowContextMenu(item)}>
-      {(trigger) => (
+    <>
+      {onPreview === undefined ? null : (
         <Button
-          {...trigger}
           variant="subtle"
           className="min-w-(--control-md) any-pointer-coarse:min-w-(--control-lg)"
-          aria-label={label}
+          aria-label={`Preview ${item.title || 'Untitled'}`}
+          onClick={() => {
+            onPreview(item.id);
+          }}
         >
-          <Icon icon={Ellipsis} size="sm" />
+          <Icon icon={Eye} size="sm" />
         </Button>
       )}
-    </Menu>
+      <Menu label={label} items={rowContextMenu(item)}>
+        {(trigger) => (
+          <Button
+            {...trigger}
+            variant="subtle"
+            className="min-w-(--control-md) any-pointer-coarse:min-w-(--control-lg)"
+            aria-label={label}
+          >
+            <Icon icon={Ellipsis} size="sm" />
+          </Button>
+        )}
+      </Menu>
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { Button, Icon, Text, cn, type MenuEntry } from '@nix/ui';
+import { Button, Icon, Text, cn, useUndo, type MenuEntry } from '@nix/ui';
 import { Download, Info, Upload } from 'lucide-react';
 import {
   useEffect,
@@ -18,15 +18,19 @@ import { CreateItemControl } from '../core/create-item-control';
 import { drawable, useViewChrome } from '../core/view-chrome';
 import { useViewState } from '@nix/web-collections/core/view-state';
 import { useItemContextActions } from '@nix/web-collections/core/use-item-context-actions';
-import type { Item } from '@nix/web-collections/core/container-model';
+import type { Item, View } from '@nix/web-collections/core/container-model';
+import { useWorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
 import type { ViewRendererProps } from '../core/view-kinds';
 import { isDriveContainerCandidate } from './drive-icons';
 import { DriveDownloadAction } from './drive-download-action';
+import { DriveCrumbs } from './drive-crumbs';
 import { DriveGrid } from './drive-grid';
+import { DriveQuickLook } from './drive-quick-look';
+import { DriveToolbar } from './drive-toolbar';
 import { rowDetail } from './drive-rows';
 import { DriveUploads } from './drive-uploads';
-import { resolveLayout } from './drive-layout';
-import { compareRows, savedSort, type SortKey, type SortState } from './drive-sort';
+import { resolveLayout, type DriveLayout } from './drive-layout';
+import { compareRows, savedSort, sortFields, type SortKey, type SortState } from './drive-sort';
 import { DriveTable } from './drive-table';
 import { useDriveFileInfo } from './use-drive-file-info';
 import { useDriveTransfers } from './use-drive-transfers';
@@ -50,6 +54,10 @@ export function DriveView(props: ViewRendererProps): ReactNode {
   const setTrayActions = selection?.setTrayActions;
 
   const layout = resolveLayout(view.layout);
+  const tree = useWorkspaceTree();
+  const undo = useUndo();
+  const root = useRef<HTMLDivElement>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
 
   // The saved sort (the editor's "Sort by") is where a session starts; header clicks then only
   // change this session's order, as they do in the other views.
@@ -94,18 +102,63 @@ export function DriveView(props: ViewRendererProps): ReactNode {
     [visible, optionsSort, sort, fileInfo],
   );
 
+  const savedView = container.views?.views.some((candidate) => candidate.id === view.id) === true;
+
+  /** A change to this view's saved settings, undoable; the view editor writes the same fields. */
+  async function changeView(change: Partial<View>, describe: string): Promise<void> {
+    const prior = Object.fromEntries(
+      Object.keys(change).map((key) => [key, view[key as keyof View]]),
+    );
+    const write = (values: Partial<View>) =>
+      container.setViews(
+        (container.views?.views ?? []).map((candidate) =>
+          candidate.id === view.id ? { ...candidate, ...values } : candidate,
+        ),
+      );
+    const refusal = await write(change);
+    setStatus(refusal);
+    if (refusal === null)
+      undo.push(describe, async () => {
+        await write(prior);
+      });
+  }
+
+  // The toolbar's Sort and a header click are one thing: it orders this session at once and, on a
+  // saved view, is kept like the editor's "Sort by".
+  function applySort(next: SortState): void {
+    if (optionsSort) viewState.clearSort();
+    setSort(next);
+    if (savedView) void changeView(sortFields(next), `Sorted by ${next.key}`);
+  }
+
   function changeSort(key: SortKey): void {
     // A header click takes over from the sort chosen in the view options, starting ascending.
-    if (optionsSort) {
-      viewState.clearSort();
-      setSort({ key, direction: 'ascending' });
-      return;
-    }
-    setSort((current) =>
-      current.key === key
-        ? { key, direction: current.direction === 'ascending' ? 'descending' : 'ascending' }
-        : { key, direction: 'ascending' },
-    );
+    if (optionsSort || sort.key !== key) applySort({ key, direction: 'ascending' });
+    else
+      applySort({
+        key,
+        direction: sort.direction === 'ascending' ? 'descending' : 'ascending',
+      });
+  }
+
+  const childCounts = useMemo(
+    () =>
+      new Map(
+        rows.flatMap((row) => (row.hasChildren ? [[row.id, tree.childrenOf(row.id).length]] : [])),
+      ),
+    [rows, tree],
+  );
+  const path = container.itemId === null ? [] : tree.breadcrumbs(container.itemId);
+  const files = rows.filter((row) => row.type === 'file');
+
+  function closePreview(itemId: string): void {
+    setPreviewId(null);
+    // After the dialog has handed focus back to where it was opened from.
+    setTimeout(() => {
+      root.current
+        ?.querySelector<HTMLElement>(`[data-drive-open="${CSS.escape(itemId)}"]`)
+        ?.focus();
+    }, 0);
   }
   const { downloadItems, uploadFiles, moveItems, uploads, retryUpload, dismissUploads } =
     useDriveTransfers(container, setStatus);
@@ -218,10 +271,33 @@ export function DriveView(props: ViewRendererProps): ReactNode {
 
   return (
     <div
+      ref={root}
       className={cn(
         '@container/drive flex min-h-0 min-w-0 flex-col gap-3',
         dropTargetRoot && 'outline-2 -outline-offset-2 outline-accent',
       )}
+      onKeyDownCapture={(event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement) || !target.matches('[data-drive-open]')) return;
+        if (event.key !== ' ' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+          return;
+        // Space keeps toggling a selection already under way; with none it is quick look.
+        const id = target.getAttribute('data-drive-open');
+        if ((selection?.selected.size ?? 0) > 0 || !files.some((file) => file.id === id)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setPreviewId(id);
+      }}
+      onKeyUpCapture={(event) => {
+        // Some browsers click a button on Space's keyup whatever keydown did.
+        if (
+          event.key === ' ' &&
+          (selection?.selected.size ?? 0) === 0 &&
+          event.target instanceof HTMLElement &&
+          event.target.matches('[data-drive-open]')
+        )
+          event.preventDefault();
+      }}
       onDragOver={onRootDragOver}
       onDragLeave={() => {
         setDropTargetRoot(false);
@@ -258,16 +334,31 @@ export function DriveView(props: ViewRendererProps): ReactNode {
         <>
           {chrome.notice}
           <ShownItems ids={rows.map((row) => row.id)} />
+          <DriveCrumbs path={path} onOpen={onOpen} />
 
           {/* Above the list, so Upload is in reach on a phone without scrolling past every file. */}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <CreateItemControl label="Add an item" onCreate={container.create} />
             {uploadButton}
+            <DriveToolbar
+              layout={layout}
+              onLayout={
+                savedView
+                  ? (next: DriveLayout) => {
+                      void changeView({ layout: next }, `Changed layout to ${next}`);
+                    }
+                  : null
+              }
+              sort={sort}
+              onSort={applySort}
+            />
           </div>
 
           {layout === 'grid' ? (
             <DriveGrid
               rows={rows}
+              childCounts={childCounts}
+              onPreview={setPreviewId}
               fileInfo={fileInfo}
               dropTargetRow={dropTargetRow}
               onOpen={onOpen}
@@ -280,6 +371,8 @@ export function DriveView(props: ViewRendererProps): ReactNode {
           ) : (
             <DriveTable
               rows={rows}
+              childCounts={childCounts}
+              onPreview={setPreviewId}
               fileInfo={fileInfo}
               sort={sort}
               dropTargetRow={dropTargetRow}
@@ -293,6 +386,21 @@ export function DriveView(props: ViewRendererProps): ReactNode {
             />
           )}
         </>
+      )}
+      {previewId === null ? null : (
+        <DriveQuickLook
+          files={files}
+          itemId={previewId}
+          fileInfo={fileInfo}
+          onStep={setPreviewId}
+          onOpen={onOpen}
+          onDownload={(item) => {
+            void downloadItems([item]);
+          }}
+          onClose={() => {
+            closePreview(previewId);
+          }}
+        />
       )}
     </div>
   );

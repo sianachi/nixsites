@@ -1,22 +1,27 @@
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
-import { ContextMenu, Icon, Text, cn, focusRing } from '@nix/ui';
+import { Checkbox, ContextMenu, Icon, Text, cn, focusRing } from '@nix/ui';
 import { ArrowDown, ArrowUp, ChevronsUpDown, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { formatWhen } from '@nix/web-collections/items/file-facts';
+import type { Item } from '@nix/web-collections/core/container-model';
+import type { DriveFileInfo } from './use-drive-file-info';
+
+import { formatBytes, formatWhen } from '@nix/web-collections/items/file-facts';
 import { useOptionalItemSelection } from '@nix/web-collections/core/item-selection-context';
 import { SelectCheckbox } from '../core/select-checkbox';
 import { rowGestures } from '@nix/web-collections/core/use-item-selection';
 import { driveKindIcon } from './drive-icons';
 import { DriveRowActions } from './drive-row-actions';
-import type { RowsProps } from './drive-rows';
-import { type SortKey, type SortState } from './drive-sort';
+import { rowFacts, type RowsProps } from './drive-rows';
+import { kindOf, type SortKey, type SortState } from './drive-sort';
 
 export function DriveTable(
   props: RowsProps & { readonly sort: SortState; readonly onChangeSort: (key: SortKey) => void },
 ): ReactNode {
   const {
     rows,
+    childCounts,
+    onPreview,
     fileInfo,
     sort,
     dropTargetRow,
@@ -29,7 +34,8 @@ export function DriveTable(
     onDrop,
   } = props;
   const compact = useCompactCollection();
-  const showModified = !compact || sort.key === 'modified';
+  // A compact page keeps only the column it is sorted by, so the order is never by something unseen.
+  const shows = (key: SortKey): boolean => !compact || sort.key === key;
   const selection = useOptionalItemSelection();
   const openBeside = selection?.openBeside;
   const order = rows.map((item) => item.id);
@@ -41,20 +47,33 @@ export function DriveTable(
         <thead>
           <tr>
             <th scope="col" className="w-(--control-lg) border-b border-divider p-2">
-              {selection === null ? null : <span className="sr-only">Select</span>}
+              {selection === null ? null : (
+                <Checkbox
+                  aria-label="Select all"
+                  checked={order.length > 0 && order.every((id) => selection.selected.has(id))}
+                  onChange={() => {
+                    const all = order.every((id) => selection.selected.has(id));
+                    for (const id of order)
+                      if (selection.selected.has(id) === all) selection.toggle(id, []);
+                  }}
+                />
+              )}
             </th>
             <SortableHeader label="Name" columnKey="name" sort={sort} onChangeSort={onChangeSort} />
-            {showModified && (
-              <SortableHeader
-                label="Modified"
-                columnKey="modified"
-                sort={sort}
-                onChangeSort={onChangeSort}
-                align="end"
-                className="hidden @2xl/drive:table-cell"
-              />
+            {COLUMNS.map((column) =>
+              shows(column.key) ? (
+                <SortableHeader
+                  key={column.key}
+                  label={column.label}
+                  columnKey={column.key}
+                  sort={sort}
+                  onChangeSort={onChangeSort}
+                  align={column.key === 'kind' ? 'start' : 'end'}
+                  className="hidden @2xl/drive:table-cell"
+                />
+              ) : null,
             )}
-            <th scope="col" className="w-14 border-b border-divider p-0">
+            <th scope="col" className="w-24 border-b border-divider p-0">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -110,6 +129,7 @@ export function DriveTable(
                       <button
                         type="button"
                         {...openProps}
+                        data-drive-open={item.id}
                         className={cn(
                           'flex min-h-(--control-sm) w-full min-w-0 items-center gap-2 text-left pointer-coarse:min-h-(--control-lg)',
                           focusRing,
@@ -120,24 +140,34 @@ export function DriveTable(
                           {item.title || 'Untitled'}
                         </Text>
                       </button>
-                      {/* Modified, where the column is dropped for room. */}
-                      {showModified && (
-                        <div className="pl-7 @2xl/drive:hidden">
-                          <Text variant="caption" as="span" tone="muted">
-                            {formatWhen(item.updatedAt)}
-                          </Text>
-                        </div>
-                      )}
-                    </td>
-                    {showModified && (
-                      <td className="hidden border-b border-divider p-2 text-right @2xl/drive:table-cell">
-                        <Text variant="body" as="span" tone="muted">
-                          {formatWhen(item.updatedAt)}
+                      {/* Kind, size and date, where the columns are dropped for room. */}
+                      <div className="pl-7 @2xl/drive:hidden">
+                        <Text variant="caption" as="span" tone="muted">
+                          {rowFacts(item, info, childCounts.get(item.id) ?? 0)}
                         </Text>
-                      </td>
+                      </div>
+                    </td>
+                    {COLUMNS.map((column) =>
+                      shows(column.key) ? (
+                        <td
+                          key={column.key}
+                          className={cn(
+                            'hidden border-b border-divider p-2 @2xl/drive:table-cell',
+                            column.key !== 'kind' && 'text-right',
+                          )}
+                        >
+                          <Text variant="body" as="span" tone="muted">
+                            {cell(column.key, item, info)}
+                          </Text>
+                        </td>
+                      ) : null,
                     )}
                     <td className="border-b border-divider p-1">
-                      <DriveRowActions item={item} rowContextMenu={rowContextMenu} />
+                      <DriveRowActions
+                        item={item}
+                        rowContextMenu={rowContextMenu}
+                        onPreview={item.type === 'file' ? onPreview : undefined}
+                      />
                     </td>
                   </tr>
                 )}
@@ -148,6 +178,20 @@ export function DriveTable(
       </table>
     </div>
   );
+}
+
+const COLUMNS: readonly { readonly key: SortKey; readonly label: string }[] = [
+  { key: 'kind', label: 'Kind' },
+  { key: 'size', label: 'Size' },
+  { key: 'modified', label: 'Modified' },
+];
+
+function cell(key: SortKey, item: Item, info: DriveFileInfo | undefined): string {
+  if (key === 'kind') return kindOf(item, info);
+  if (key === 'modified') return formatWhen(item.updatedAt);
+  return item.type === 'file' && info?.status === 'ready'
+    ? formatBytes(info.record.current.byteLength)
+    : '';
 }
 
 function SortableHeader({

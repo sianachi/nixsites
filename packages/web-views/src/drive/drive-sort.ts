@@ -51,3 +51,17 @@ export function compareRows(
       return direction * (Date.parse(a.updatedAt) - Date.parse(b.updatedAt));
   }
 }
+
+export const SORT_LABELS: Record<SortKey, string> = {
+  name: 'Name',
+  kind: 'Kind',
+  size: 'Size',
+  modified: 'Modified',
+};
+
+/** The fields the view editor writes for this sort, so a saved choice reads the same either way. */
+export function sortFields(sort: SortState): Pick<View, 'sortBy' | 'sortDescending' | 'sorts'> {
+  const descending = sort.direction === 'descending';
+  const property = sort.key === 'name' ? 'title' : sort.key;
+  return { sortBy: property, sortDescending: descending, sorts: [{ property, descending }] };
+}
