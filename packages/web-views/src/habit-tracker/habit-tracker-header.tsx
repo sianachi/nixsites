@@ -22,13 +22,14 @@ export function HabitTrackerHeader({
   onShiftDay,
   onReviewYesterday,
   onWeek,
+  onMonth,
   onInsights,
   onToggleSetup,
   onToggleArchived,
   onShiftWeek,
   onThisWeek,
 }: {
-  readonly screen: 'checkins' | 'insights';
+  readonly screen: 'checkins' | 'insights' | 'month';
   readonly todayOnly: boolean;
   readonly dayTitle: string;
   readonly dayDone: number;
@@ -45,6 +46,7 @@ export function HabitTrackerHeader({
   readonly onShiftDay: (delta: -1 | 1) => void;
   readonly onReviewYesterday: () => void;
   readonly onWeek: () => void;
+  readonly onMonth: () => void;
   readonly onInsights: () => void;
   readonly onToggleSetup: () => void;
   readonly onToggleArchived: () => void;
@@ -60,20 +62,24 @@ export function HabitTrackerHeader({
           <Text as="h2" variant="h4" id="habit-tracker-title">
             {screen === 'insights'
               ? 'Your progress'
-              : todayOnly
-                ? dayTitle
-                : weekOffset === 0
-                  ? 'This week'
-                  : weekOffset < 0
-                    ? 'Previous week'
-                    : 'Next week'}
+              : screen === 'month'
+                ? 'Month'
+                : todayOnly
+                  ? dayTitle
+                  : weekOffset === 0
+                    ? 'This week'
+                    : weekOffset < 0
+                      ? 'Previous week'
+                      : 'Next week'}
           </Text>
           <Text variant="bodySmall" tone="muted">
             {screen === 'insights'
               ? 'See the pattern, then choose a day to update it.'
-              : todayOnly
-                ? `${String(dayDone)} of ${String(dayTotal)} done`
-                : `${windowFrom} to ${windowTo}`}
+              : screen === 'month'
+                ? 'All habits on one calendar.'
+                : todayOnly
+                  ? `${String(dayDone)} of ${String(dayTotal)} done`
+                  : `${windowFrom} to ${windowTo}`}
           </Text>
         </div>
         <Button variant="secondary" onClick={onToggleSetup}>
@@ -100,15 +106,17 @@ export function HabitTrackerHeader({
           <Select
             aria-label="Habit screen"
             className="w-auto"
-            value={screen === 'insights' ? 'insights' : todayOnly ? 'day' : 'week'}
+            value={screen === 'checkins' ? (todayOnly ? 'day' : 'week') : screen}
             onChange={(event) => {
               if (event.target.value === 'day') onToday();
               else if (event.target.value === 'week') onWeek();
+              else if (event.target.value === 'month') onMonth();
               else onInsights();
             }}
           >
             <option value="day">Day</option>
             <option value="week">Week</option>
+            <option value="month">Month</option>
             <option value="insights">Insights</option>
           </Select>
         ) : (
@@ -130,6 +138,13 @@ export function HabitTrackerHeader({
               onClick={onWeek}
             >
               Week
+            </Button>
+            <Button
+              variant={screen === 'month' ? 'primary' : 'ghost'}
+              aria-pressed={screen === 'month'}
+              onClick={onMonth}
+            >
+              Month
             </Button>
             <Button
               variant={screen === 'insights' ? 'primary' : 'ghost'}
