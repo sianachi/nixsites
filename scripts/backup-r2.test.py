@@ -18,14 +18,14 @@ class BackupTests(unittest.TestCase):
             with patch.object(module, 'run', side_effect=[None, subprocess.CalledProcessError(1, 'pg_dump')]):
                 with patch.object(module, 'restic') as restic:
                     with self.assertRaises(subprocess.CalledProcessError):
-                        module.backup(dict(objects_volume='objects', postgres_container='pg', zitadel_container='idp'), Path(state))
+                        module.backup(dict(objects_volume='objects', postgres_container='pg'), Path(state))
                     restic.assert_not_called()
                     self.assertEqual(list(Path(state).iterdir()), [])
 
     def test_partial_backup_and_failed_check_do_not_prune(self):
         for successful_calls in (0, 1):
             with self.subTest(successful_calls=successful_calls), tempfile.TemporaryDirectory() as state:
-                config = dict(objects_volume='objects', postgres_container='pg', zitadel_container='idp', host='test', image='restic/restic:0.19.1')
+                config = dict(objects_volume='objects', postgres_container='pg', host='test', image='restic/restic:0.19.1')
                 effects = [None] * successful_calls + [subprocess.CalledProcessError(3, 'restic')]
                 with patch.object(module, 'run'), patch.object(module, 'restic', side_effect=effects) as restic:
                     with self.assertRaises(subprocess.CalledProcessError):
@@ -33,7 +33,7 @@ class BackupTests(unittest.TestCase):
                     self.assertFalse(any(call.args[1][0] == 'forget' for call in restic.call_args_list))
                     self.assertFalse((Path(state) / 'last-success.txt').exists())
 
-    def test_development_files_and_optional_identity_provider(self):
+    def test_development_files(self):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as state:
             path = Path(root)
             identity = 'a' * 32

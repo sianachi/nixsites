@@ -323,9 +323,7 @@ assert_log_lacks nix-storage-init
 assert_log_has 'ps --status running --services'
 assert_log_has 'NIX_INITIALIZE_STORAGE=true'
 initial_id=$(env_val NIX_STORAGE_ID)
-! grep -q -i -E 'ZITADEL|OIDC_ISSUER|OIDC_CLIENT|AUTH_HOST|ADMIN_PASSWORD' "$sdir/nix.env"
-assert_log_lacks compose.zitadel.yml
-assert_log_lacks 'up -d zitadel'
+! grep -q -i -E 'OIDC_ISSUER|OIDC_CLIENT|AUTH_HOST|ADMIN_PASSWORD' "$sdir/nix.env"
 assert_log_lacks nix-identity-bootstrap
 assert_has 'http://nix.localhost/setup'
 assert_has "$(env_val NIX_AUTH_SETUP_CODE)"
@@ -343,31 +341,7 @@ assert_log_lacks 'NIX_INITIALIZE_STORAGE=true'
 assert_log_has 'stop nix-node nix-api'
 assert_log_has 'com.docker.compose.service=nix-pet-browser'
 
-# An install that still uses the bundled Zitadel is refused before anything changes.
-sdir=$fixture/old
-mkdir -p "$sdir"
-cat > "$sdir/nix.env" <<ENV
-NIX_PUBLIC_ORIGIN=https://nix.example.org
-NIX_PUBLIC_HOST=nix.example.org
-NIX_AUTH_HOST=auth.nix.example.org
-NIX_OIDC_ISSUER=https://auth.nix.example.org
-NIX_OIDC_CLIENT_ID=abc
-NIX_ADMIN_PASSWORD=pw
-NIX_ZITADEL_MASTERKEY=masterkey-value
-NIX_ZITADEL_DB_PASSWORD=zdb-secret
-NIX_PG_APP_PASSWORD=a
-NIX_PG_MIGRATOR_PASSWORD=b
-NIX_PG_COLLAB_PASSWORD=c
-ENV
-cp "$sdir/nix.env" "$fixture/old.env"
-run_install https://nix.example.org
-assert_fail
-assert_has 'which this version no longer includes'
-assert_has 'v0.8.1'
-! grep -Ev '^(info |compose version)' "$dlog"
-cmp -s "$sdir/nix.env" "$fixture/old.env"
-
-# An outside provider the operator runs (an issuer, no master key) keeps working.
+# An outside provider the operator runs (an issuer) keeps working.
 sdir=$fixture/own
 mkdir -p "$sdir"
 touch "$sdir/core-access-token.pem"
@@ -390,7 +364,6 @@ ENV
 run_install https://nix.example.org
 assert_ok
 assert_has 'Sign in with your identity provider'
-assert_log_lacks 'zitadel'
 assert_log_lacks nix-identity-bootstrap
 [ "$(env_val NIX_STORAGE_PROVIDER)" = s3 ]
 [ "$(env_val NIX_OBJECT_STORE_SECRET_KEY)" = kept ]
@@ -532,7 +505,7 @@ assert_log_lacks 'stop nix-node'
 if docker compose version >/dev/null 2>&1; then
   for shape in local oidc; do
     envf=$fixture/shape.env
-    if [ "$shape" = local ]; then cp "$fixture/new/nix.env" "$envf"; else cp "$fixture/old.env" "$envf"; fi
+    if [ "$shape" = local ]; then cp "$fixture/new/nix.env" "$envf"; else cp "$fixture/own/nix.env" "$envf"; fi
     files=(-f deploy/compose.prod.yml -f deploy/compose.quickstart.yml)
     NIX_IMAGE_TAG=x NIX_CORE_TOKEN_ISSUER=https://nix.example.org NIX_CORE_TOKEN_AUDIENCE=nix NIX_CORE_TOKEN_KEY_ID=k \
       NIX_CORE_TOKEN_SIGNING_KEY_FILE=/dev/null NIX_OBJECT_STORE_ENDPOINT=http://a NIX_OBJECT_STORE_PUBLIC_ORIGIN=http://a \

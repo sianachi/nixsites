@@ -144,7 +144,7 @@ default: it needs a Core access token (`account service-token --name <name> --sc
 run with the API image using `dotnet /app/migrator/Nix.Migrator.dll`) stored as key `token` in a secret you name in `TEMPLATE_BOOT_TOKEN_SECRET`.
 `NIX_AUTH_MODE=oidc` is for a provider you run yourself and needs both `OIDC_ISSUER` and
 `OIDC_CLIENT_ID`; nothing is deployed for it. A cluster that still has the old bundled Zitadel
-running is refused until you [move it](#moving-off-zitadel).
+is not checked for: [move it](#moving-off-zitadel) before you upgrade.
 
 The cluster needs an ingress controller listening on the origin's port and a default StorageClass.
 The installer reads the IngressClass, StorageClass and pod CIDR from the cluster (`--ingress-class`,

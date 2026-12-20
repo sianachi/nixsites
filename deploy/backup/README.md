@@ -14,7 +14,7 @@ gateway uses `"objects_volume": "nix-dev_versity-data"`. Adjust the volume name 
 Compose project. With filesystem storage, replace `objects_volume` with `objects_directory`
 and point it to the entire `deploy/.dev-storage` directory, including the ID, provider,
 private files and publications. The helper checks both volume identities. Specify exactly
-one source. Add `zitadel_container` only if you use Zitadel.
+one source.
 Stop development writers during capture for a matched recovery point.
 
 Copy `config.example.json` to a private directory outside the repository and set
@@ -57,7 +57,7 @@ schedule. Validate an actual R2 backup before enabling the job.
 
 Restoring extracts files without touching the running application. `backup/`
 contains dumps, roles and recovery files. `objects/` contains the development storage tree
-or the old Versity volume. Rebuild the matching PostgreSQL and optional Zitadel deployment in
+or the old Versity volume. Rebuild the matching PostgreSQL deployment in
 isolation, restore each cluster's roles and database with `psql`/`pg_restore`, then
 restore `objects/` in an empty `.dev-storage` directory or the matching Versity volume.
 Restore the original configuration and keys before starting Nix.

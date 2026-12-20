@@ -12,7 +12,7 @@ other=fedcba9876543210fedcba9876543210fedcba98
 # A throwaway release tree: the real release.sh beside stub backup.sh, offsite.sh and deploy.sh.
 tree="$fixture/tree"
 mkdir -p "$tree/deploy/compose" "$fixture/bin" "$fixture/home/nix-production"
-cp "$here/state.sh" "$here/zitadel-db.sh" "$tree/deploy/compose/"
+cp "$here/state.sh" "$tree/deploy/compose/"
 cp "$here/release.sh" "$tree/deploy/compose/release.sh"
 : > "$tree/deploy/compose.prod.yml"
 cat > "$tree/deploy/compose/backup.sh" <<'SH'
@@ -139,7 +139,7 @@ tail -n 1 "$ledger" | grep -q $'\tsucceeded\toperator=tester$'
 mkdir -p "$HOME/nix-production/backup-tools"
 echo stale > "$HOME/nix-production/backup-tools/nightly.sh"
 release --yes "$sha" || { cat "$fixture/out" >&2; exit 1; }
-for script in state.sh zitadel-db.sh backup.sh offsite.sh nightly.sh; do
+for script in state.sh backup.sh offsite.sh nightly.sh; do
   cmp -s "$tree/deploy/compose/$script" "$HOME/nix-production/backup-tools/$script" || { echo "nightly copy of $script not refreshed" >&2; exit 1; }
 done
 grep -q 'refreshed the nightly backup scripts' "$fixture/out"

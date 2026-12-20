@@ -63,8 +63,6 @@ test-results/
 !.env.example
 *.local
 
-# Left behind by the retired dev Zitadel setup: machine-specific IdP state, not source.
-deploy/.zitadel/
 
 # Development signing key for personal-access-token sessions; generated per
 # machine with the openssl line in .env.example, never committed.

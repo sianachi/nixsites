@@ -73,11 +73,6 @@ spec:
                   mkdir "$out.partial"
                   pg_dumpall --roles-only > "$out.partial/roles.sql"
                   pg_dump -Fc -d nix > "$out.partial/nix.dump"
-                  if [ "$(psql -X -tA -d postgres -c "SELECT 1 FROM pg_database WHERE datname = 'zitadel'")" = 1 ]; then
-                    pg_dump -Fc -d zitadel > "$out.partial/zitadel.dump"
-                  else
-                    echo 'backup: no zitadel database, skipped'
-                  fi
                   printf '%s\n' '${NIX_STORAGE_PROVIDER}' > "$out.partial/provider"
                   for data in objects publication keys companion; do
                     if [ -d "/$data" ]; then
