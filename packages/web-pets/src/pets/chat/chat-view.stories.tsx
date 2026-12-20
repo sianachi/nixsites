@@ -5,6 +5,7 @@ import { within } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
 import { AccessibleWorkspacesProvider } from '@nix/web-workspaces/workspaces/workspace-context';
+import { chatBootstrap } from './chat-bootstrap-fixture';
 import { ChatView } from './chat-view';
 
 export default { title: 'Nix/Views/Chat', parameters: { layout: 'fullscreen' } };
@@ -27,6 +28,7 @@ const workspace: Workspace = {
   membershipLocked: false,
   collaboration: true,
 };
+const bootstrap = chatBootstrap({ workspaces: [workspace], activePetId: id });
 function Example({
   reader = false,
   streaming = false,
@@ -51,67 +53,53 @@ function Example({
     query: (endpoint) =>
       Promise.resolve(
         endpoint.schema.parse(
-          endpoint.operation.startsWith('skills.')
-            ? []
-            : endpoint.operation === 'pets.settings'
-              ? {
-                  revision: 1,
-                  settings: {
-                    enabled: true,
-                    activePetId: id,
-                    profiles: [
-                      {
-                        id,
-                        name: 'Owl',
-                        appearance: 'owl',
-                        provider: 'anthropic',
-                        model: '',
-                        instructions: '',
-                      },
-                    ],
-                  },
-                }
-              : endpoint.operation === 'conversations.messages'
-                ? {
-                    items: [
-                      {
-                        id,
-                        role: 'assistant',
-                        text: message,
-                        seq: '1',
-                        createdAt: '2026-01-01T00:00:00Z',
-                        authorId: null,
-                        sourceWorkspaceIds: [id],
-                      },
-                    ],
-                    nextCursor: null,
-                  }
-                : {
-                    itemId: id,
-                    workspaceId: id,
-                    title: 'Shared priorities',
-                    sourceWorkspaceIds: [id],
-                    petId: id,
-                    revision: 1,
-                    canSend: !reader,
-                    canEdit: !reader,
-                    turn: streaming
-                      ? {
+          endpoint.operation === 'navigation.bootstrap'
+            ? bootstrap
+            : endpoint.operation.startsWith('skills.')
+              ? []
+              : endpoint.operation === 'pets.settings'
+                ? bootstrap.petSettings
+                : endpoint.operation === 'conversations.messages'
+                  ? {
+                      items: [
+                        {
                           id,
-                          requestId: id,
-                          status: 'running',
-                          error: null,
-                          text: 'Drafting the plan',
-                        }
-                      : failed
+                          role: 'assistant',
+                          text: message,
+                          seq: '1',
+                          createdAt: '2026-01-01T00:00:00Z',
+                          authorId: null,
+                          sourceWorkspaceIds: [id],
+                        },
+                      ],
+                      nextCursor: null,
+                    }
+                  : {
+                      itemId: id,
+                      workspaceId: id,
+                      title: 'Shared priorities',
+                      sourceWorkspaceIds: [id],
+                      petId: id,
+                      revision: 1,
+                      canSend: !reader,
+                      canEdit: !reader,
+                      turn: streaming
                         ? {
                             id,
                             requestId: id,
-                            status: 'failed',
-                            error: 'The provider could not answer.',
+                            status: 'running',
+                            error: null,
+                            text: 'Drafting the plan',
                           }
-                        : null,
-                  },
+                        : failed
+                          ? {
+                              id,
+                              requestId: id,
+                              status: 'failed',
+                              error: 'The provider could not answer.',
+                            }
+                          : null,
+                    },
         ),
       ),
     execute: (endpoint) =>
@@ -124,9 +112,6 @@ function Example({
           models: [{ id: 'claude-fast', name: 'Claude Fast', default: true, supportsTools: true }],
         }),
       ),
-    paginate: async function* (endpoint) {
-      yield await Promise.resolve(endpoint.itemSchema.parse(workspace));
-    },
   };
   return (
     <ApiClientOverrideProvider client={client}>
