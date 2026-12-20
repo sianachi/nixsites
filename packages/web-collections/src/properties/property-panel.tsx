@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { EmptyPanel, LoadingPanel } from '@nix/web-foundation/components/states/status-panels';
 import type { Item, PropertyDefinition, PropertyValue } from '../core/container-model';
 import { PropertyInput } from './property-input';
+import { WithCopy } from './copy-value';
 
 /**
  * An item's properties, on the item.
@@ -172,15 +173,17 @@ export function PropertyPanel(props: PropertyPanelProps): ReactNode {
 
       {visible.map((property) => (
         <div key={property.key} data-property-key={property.key} className="flex flex-col gap-1">
-          <PropertyInput
-            item={item}
-            property={property}
-            disabled={disabled}
-            error={refusal?.key === property.key ? refusal.reason : null}
-            onCommit={(value) => {
-              void commit(property.key, value);
-            }}
-          />
+          <WithCopy item={item} property={property} align="end">
+            <PropertyInput
+              item={item}
+              property={property}
+              disabled={disabled}
+              error={refusal?.key === property.key ? refusal.reason : null}
+              onCommit={(value) => {
+                void commit(property.key, value);
+              }}
+            />
+          </WithCopy>
 
           {/* Quiet and polite: a save is not an interruption, so it is announced without moving
               focus or grabbing an `alert`'s attention, the same distinction `ErrorPanel` and

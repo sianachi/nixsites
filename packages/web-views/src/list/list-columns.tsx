@@ -16,6 +16,7 @@ import {
 } from '@nix/web-collections/core/container-model';
 import type { rowGestures } from '@nix/web-collections/core/use-item-selection';
 import { PropertyValueDisplay } from '@nix/web-collections/properties/property-value-display';
+import { WithCopy } from '@nix/web-collections/properties/copy-value';
 import { ListCell } from './list-cell';
 
 /** The selection column's key; never a property, so it cannot collide with one. */
@@ -138,7 +139,7 @@ function renderProperty(
     return readPropertyText(item, key);
   }
 
-  return (
+  const cell = (
     <ListCell
       item={item}
       property={definition}
@@ -149,6 +150,14 @@ function renderProperty(
         refusals.write(item.id, key, refusal);
       }}
     />
+  );
+  // A table cell carries its own Copy; at card density the popover around it already does.
+  return density === undefined ? (
+    <WithCopy item={item} property={definition}>
+      {cell}
+    </WithCopy>
+  ) : (
+    cell
   );
 }
 

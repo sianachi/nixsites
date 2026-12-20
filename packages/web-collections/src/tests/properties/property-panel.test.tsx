@@ -122,6 +122,27 @@ describe('the property panel', () => {
     expect(screen.queryByText(/has not declared/i)).not.toBeInTheDocument();
   });
 
+  it('copies a text value and offers no copy for a select', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+
+    renderAt(
+      <PropertyPanel
+        item={itemWith({ status: 'Todo', owner: 'Ada' })}
+        properties={[
+          propertyOf({ key: 'status', label: 'Status', type: 'select', options: ['Todo'] }),
+          propertyOf({ key: 'owner', label: 'Owner' }),
+        ]}
+        onChange={vi.fn(() => Promise.resolve(null))}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Copy Owner for Roadmap' }));
+
+    expect(writeText).toHaveBeenCalledWith('Ada');
+    expect(screen.queryByRole('button', { name: /^Copy Status/ })).not.toBeInTheDocument();
+  });
+
   it('writes only the property that changed', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn(() => Promise.resolve(null));
