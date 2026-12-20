@@ -12,7 +12,7 @@ import {
 } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { requestUrl } from '@nix/web-foundation/testing/request-url';
-import { openProfileMenu, openWorkspacePanel, profileTrigger } from './workspace-menu';
+import { openWorkspaceMenu, openWorkspacePanel, profileTrigger } from './workspace-menu';
 
 const OWNER_ID = '44444444-bbbb-4bbb-8bbb-444444444444';
 const EDITOR_ID = '55555555-bbbb-4bbb-8bbb-555555555555';
@@ -92,7 +92,7 @@ function workspaceButton(name: string): HTMLElement {
 }
 
 async function createWorkspaceFromMenu(user: UserEvent, name: string): Promise<void> {
-  await openProfileMenu(user);
+  await openWorkspaceMenu(user);
   await user.click(screen.getByRole('button', { name: 'New workspace' }));
   await user.type(await screen.findByRole('textbox', { name: 'New workspace name' }), name);
   await user.click(screen.getByRole('button', { name: 'Create' }));

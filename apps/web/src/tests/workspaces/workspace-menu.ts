@@ -19,8 +19,24 @@ export async function openProfileMenu(user: UserEvent): Promise<void> {
   await user.click(trigger);
 }
 
-/** Opens the full workspace panel (search, pins, groups, management) from the profile menu. */
+/** The workspace switcher in the title row, first of the header's menus; it lists the workspaces. */
+export function workspaceTrigger(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    'header[aria-label="Workspace controls"] button[aria-haspopup]',
+  );
+}
+
+export async function openWorkspaceMenu(user: UserEvent): Promise<void> {
+  await waitFor(() => {
+    expect(workspaceTrigger()).not.toBeNull();
+  });
+  const trigger = workspaceTrigger();
+  if (trigger === null) throw new Error('No workspace menu trigger.');
+  await user.click(trigger);
+}
+
+/** Opens the full workspace panel (search, pins, groups, management) from the title row's workspace menu. */
 export async function openWorkspacePanel(user: UserEvent): Promise<void> {
-  await openProfileMenu(user);
+  await openWorkspaceMenu(user);
   await user.click(screen.getByRole('button', { name: 'All workspaces…' }));
 }

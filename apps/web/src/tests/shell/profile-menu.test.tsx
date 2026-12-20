@@ -80,7 +80,7 @@ const principal: CurrentPrincipalState = {
 };
 
 function TestProfile() {
-  const preview = useZenLayoutPreview(null, { explorer: true, navigation: true, status: true });
+  const preview = useZenLayoutPreview(null);
   return <ProfileMenu principal={principal} layoutPreferences={{ preview, narrow: false }} />;
 }
 

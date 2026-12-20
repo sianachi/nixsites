@@ -76,8 +76,7 @@ import {
   useLayoutKind,
   useNarrowViewport,
 } from '@nix/web-foundation/layout/viewport';
-import { readCollapsed, useSidebar } from '@nix/web-foundation/layout/use-sidebar';
-import { browserStorage } from '@nix/web-foundation/lib/browser-storage';
+import { useSidebar } from '@nix/web-foundation/layout/use-sidebar';
 import { ZenPresentationContext } from '@nix/web-foundation/layout/zen-presentation';
 import { useEdgeSwipeOpen } from '@nix/web-foundation/layout/use-edge-swipe';
 import type { StructuredRecipeId } from '@nix/web-views/wizard/structured-recipes';
@@ -301,13 +300,11 @@ function WorkspaceShell({
   const iconStrip = useIconStripPreference((state) => state.enabled);
   const statusBarOn = useStatusBarPreference((state) => state.enabled);
   const subject = useSessionStore((state) => state.profile?.subject ?? null);
-  const zenLayout = useZenLayoutPreview(subject, {
-    explorer: narrow ? !readCollapsed(browserStorage()) : nativeSidebar.visible,
-    navigation: iconStrip,
-    status: statusBarOn,
-  });
+  const zenLayout = useZenLayoutPreview(subject);
+  // A layout that pins the Explorer leaves hiding it to this device, where the choice is remembered.
+  // One that does not pin it only peeks, for the visit.
   const sidebar =
-    (!zenLayout.active && zenLayout.draft === null) || narrow
+    narrow || zenLayout.visible('explorer')
       ? nativeSidebar
       : { ...nativeSidebar, visible: zenLayout.explorer, toggle: zenLayout.toggleExplorer };
   useEdgeSwipeOpen('left', narrow && !sidebar.visible, sidebar.toggle);
@@ -875,9 +872,7 @@ function WorkspaceShell({
               {phone ? (
                 <PhoneTopRow
                   companion={companionSlot}
-                  workspaceSwitch={
-                    layoutPreferences.preview.active ? null : <PhoneWorkspaceSwitch />
-                  }
+                  workspaceSwitch={<PhoneWorkspaceSwitch />}
                   profile={
                     <ProfileMenu
                       principal={principal}

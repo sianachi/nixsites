@@ -15,7 +15,7 @@ import { App } from '../../app';
  */
 beforeEach(() => {
   signedIn();
-  stubCoreApi();
+  stubCoreApi({ uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } } });
 });
 
 afterEach(() => {

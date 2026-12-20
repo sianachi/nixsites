@@ -72,7 +72,10 @@ describe('the status bar setting', () => {
 
 describe('the status bar', () => {
   it('says Offline when the browser is', async () => {
-    stubCoreApi({ items: [FOLDER, CHILD] });
+    stubCoreApi({
+      items: [FOLDER, CHILD],
+      uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } },
+    });
     renderAt(<App />, `/?item=${FOLDER.id}`);
     const bar = await screen.findByRole('group', { name: 'Status bar' });
 
@@ -86,7 +89,10 @@ describe('the status bar', () => {
 
   it('previews hiding the status bar from layout preferences and restores it on cancel', async () => {
     const user = userEvent.setup();
-    stubCoreApi({ items: [FOLDER] });
+    stubCoreApi({
+      items: [FOLDER],
+      uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } },
+    });
     renderAt(<App />, `/w/${STUB_WORKSPACE_ID}?item=${FOLDER.id}`);
 
     await screen.findByRole('group', { name: 'Status bar' });

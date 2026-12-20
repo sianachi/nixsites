@@ -35,6 +35,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- Nix opens on the Workspace layout until you choose another: the sidebar shows Daily notes and Bookmarks, and there is no status bar. Add more pages under Preferences > Sidebar, or pick Full toolkit for everything. If you already saved a layout or sidebar choice, you see exactly that. Daily notes are on in the demo.
 - The Companion is now called AI across the web app and in server messages: Settings > AI, Ask AI, AI conversations. Pets keep their name.
 - AI controls are hidden until you turn AI on and choose a pet in Settings > AI: the Ask buttons on notes, the AI options when creating items and chats, and the pet widgets on My Day. Writing with AI in notes and the template library's pet button now also need an active pet.
 - Filling an interactive form inside the app now goes page by page, as the public link does.

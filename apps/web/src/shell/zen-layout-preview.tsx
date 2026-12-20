@@ -45,7 +45,8 @@ const presets = [
   {
     id: 'workspace',
     label: 'Workspace',
-    detail: 'Planning and writing tools with a shorter sidebar and no status bar by default.',
+    detail:
+      'Planning and writing tools. The sidebar starts with Daily notes and Bookmarks, and there is no status bar.',
   },
   {
     id: 'full',
@@ -54,6 +55,9 @@ const presets = [
   },
 ] as const;
 type Preset = WorkspaceLayout['preset'];
+const DEFAULT_LAYOUT: WorkspaceLayout = { preset: 'workspace', overrides: {} };
+// What someone who saved a sidebar choice before layouts existed was looking at.
+const LEGACY_LAYOUT: WorkspaceLayout = { preset: 'full', overrides: {} };
 
 function readLayout(key: string | null): WorkspaceLayout | null {
   if (key === null) return null;
@@ -89,16 +93,8 @@ function presetLabel(preset: Preset): string {
   return presets.find((entry) => entry.id === preset)?.label ?? preset;
 }
 
-const workspaceDestinations = new Set<SidebarDestination>([
-  'daily',
-  'calendar',
-  'habits',
-  'my-day',
-  'chats',
-  'bookmarks',
-  'queries',
-  'pet',
-]);
+// What the Workspace layout's sidebar shows until the person adds more in Preferences > Sidebar.
+const workspaceDestinations = new Set<SidebarDestination>(['daily', 'bookmarks']);
 
 function hiddenByDefault(preset: Preset, id: SidebarDestination): boolean {
   return preset === 'essentials' || (preset === 'workspace' && !workspaceDestinations.has(id));
@@ -172,10 +168,7 @@ function startSession(key: string | null): LayoutSession {
   };
 }
 
-export function useZenLayoutPreview(
-  subject: string | null,
-  native: Pick<Record<Setting, boolean>, 'explorer' | 'navigation' | 'status'>,
-): Preview {
+export function useZenLayoutPreview(subject: string | null): Preview {
   const key = subject === null ? null : `nix.layout.${subject}`;
   const client = useOptionalApiClient();
   const [session, setSession] = useState(() => startSession(key));
@@ -252,16 +245,8 @@ export function useZenLayoutPreview(
       });
   }, [client, key, welcome]);
 
-  // Before the first apply, respect the person's current shell settings.
-  const initial: WorkspaceLayout = {
-    preset: 'full',
-    overrides: {
-      ...(native.explorer ? {} : { explorer: false }),
-      ...(native.navigation ? {} : { navigation: false }),
-      ...(native.status ? {} : { status: false }),
-    },
-  };
-  const baseline = applied ?? initial;
+  // Nobody has chosen yet: the app opens on the Workspace layout, and the rest is opt-in.
+  const baseline = applied ?? (Object.keys(hidden).length > 0 ? LEGACY_LAYOUT : DEFAULT_LAYOUT);
   const draft = currentSession.draft === 'open' ? baseline : currentSession.draft;
   const layoutChanged = draft !== null && !sameLayout(baseline, draft);
   const current = draft ?? baseline;
@@ -381,7 +366,8 @@ export function useZenLayoutPreview(
   }
 
   return {
-    active: applied !== null || layoutChanged,
+    // Always on: with nothing chosen the default layout above is the one in force.
+    active: true,
     welcome,
     theme: {
       mode: themeDraft === null ? theme.mode : themeDraft.mode,
@@ -450,7 +436,8 @@ export function useZenLayoutPreview(
       if (draft === null || !changed) return;
       const scope = connection.current;
       const next: PreferencesPatch = {
-        ...(layoutChanged ? { 'shell.layout': draft } : {}),
+        // A sidebar choice is saved with the layout it was made on, so a later default cannot move it.
+        ...(layoutChanged || (sidebarChanged && applied === null) ? { 'shell.layout': draft } : {}),
         ...(sidebarChanged
           ? {
               'shell.sidebarHidden':
