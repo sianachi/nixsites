@@ -20,6 +20,8 @@
 export { createDirectCollabClient, createNixClient } from './client.js';
 export type { CallOptions, NixClient, PetPlanClientIoResult } from './client.js';
 
+export { isUuid } from './util.js';
+
 export { defineCommand, defineQuery } from './endpoints.js';
 export type {
   BinaryQueryEndpoint,

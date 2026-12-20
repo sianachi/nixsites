@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { isUuid } from '@nix/api-client';
 
 /**
  * The tenant a unit of work runs as.
@@ -45,8 +46,6 @@ export class TenantScopeError extends Error {
     this.name = 'TenantScopeError';
   }
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Runs `work` inside one transaction, with the tenant scope published for its duration.
@@ -162,7 +161,7 @@ function scopedQuery(client: PoolClient): ScopedQuery {
 }
 
 function assertUuid(value: string, field: string): void {
-  if (!UUID.test(value)) {
+  if (!isUuid(value)) {
     throw new TenantScopeError(
       `The ${field} of a tenant scope must be a UUID; refusing to publish '${value}' as a ` +
         'session setting. This value reaches SQL as text because SET LOCAL cannot be ' +

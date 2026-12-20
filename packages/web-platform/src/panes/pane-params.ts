@@ -1,3 +1,5 @@
+import { isUuid } from '@nix/api-client';
+
 /**
  * How a pane's state is named in the address.
  *
@@ -205,8 +207,6 @@ export function clearViewState(params: URLSearchParams, pane = 0): void {
 
 export const SELECTED_ITEM_PARAM = 'item';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * Reads one raw parameter value. Exported so it is testable without a router.
  *
@@ -219,7 +219,7 @@ export function parseSelectedItem(raw: string | null, pane = 0): string | null {
     return null;
   }
 
-  if (!UUID.test(raw)) {
+  if (!isUuid(raw)) {
     console.warn(
       `Ignoring unrecognised "${paneParam(SELECTED_ITEM_PARAM, pane)}" search parameter:`,
       raw,

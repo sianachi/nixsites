@@ -1,3 +1,5 @@
+import { isUuid } from '@nix/api-client';
+
 /**
  * The address a transcript's timestamps carry: a recording, and a moment in it.
  *
@@ -11,8 +13,6 @@ export interface AudioTimestamp {
   readonly itemId: string;
   readonly seconds: number;
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 /** Reads a timestamp address, or null for any other link. Only same-origin paths qualify. */
 export function parseAudioTimestamp(href: string, origin: string): AudioTimestamp | null {
@@ -28,6 +28,6 @@ export function parseAudioTimestamp(href: string, origin: string): AudioTimestam
   const itemId = url.searchParams.get('item') ?? '';
   const raw = url.searchParams.get('t');
   if (raw === null || !/^\d{1,6}$/u.test(raw)) return null;
-  if (!UUID.test(workspaceId) || !UUID.test(itemId)) return null;
+  if (!isUuid(workspaceId) || !isUuid(itemId)) return null;
   return { workspaceId, itemId, seconds: Number(raw) };
 }

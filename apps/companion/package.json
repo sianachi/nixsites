@@ -5,8 +5,6 @@
   "type": "module",
   "description": "Nix pet companion service: the Claude and OpenRouter API-key providers behind Core's /v1/companion contract",
   "scripts": {
-    "dev": "node --watch --experimental-strip-types src/index.ts",
-    "start": "node --experimental-strip-types src/index.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

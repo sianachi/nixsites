@@ -1,5 +1,6 @@
 import { objectCapabilityUrl } from '../object-capability.js';
 import type { NixClient } from '../client.js';
+import { delay } from '../util.js';
 import {
   defineCommand,
   defineQuery,
@@ -143,7 +144,7 @@ export async function waitForExport(
     if (deadline !== null && Date.now() >= deadline) {
       throw new Error('The export did not finish before its deadline.');
     }
-    await delay(pollIntervalMs, options.signal);
+    await delay(pollIntervalMs, options.signal, 'The export wait was cancelled.');
     state = await client.query(byId(state.id), {
       signal: options.signal,
       forceRefresh: true,
@@ -194,22 +195,4 @@ export async function downloadForCompletedExport(
 
 function isTerminal(state: Export): boolean {
   return state.status === 'completed' || state.status === 'failed' || state.status === 'cancelled';
-}
-
-function delay(milliseconds: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = globalThis.setTimeout(finish, milliseconds);
-    signal?.addEventListener('abort', cancelWait, { once: true });
-
-    function finish(): void {
-      signal?.removeEventListener('abort', cancelWait);
-      resolve();
-    }
-
-    function cancelWait(): void {
-      globalThis.clearTimeout(timer);
-      const reason = signal?.reason as unknown;
-      reject(reason instanceof Error ? reason : new Error('The export wait was cancelled.'));
-    }
-  });
 }

@@ -1,3 +1,5 @@
+import { isUuid } from '@nix/api-client';
+
 /**
  * The link graph, read out of a materialised document.
  *
@@ -30,8 +32,6 @@ export const SEARCH_TEXT_CEILING = 500_000;
  * would no longer save because of one malformed link. Filtering here is what keeps a bad
  * reference a bad reference rather than an outage for the document holding it.
  */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** The node kind a reference to another item takes in a document. */
 const REFERENCE_NODE = 'reference';
 
@@ -70,7 +70,7 @@ export function extractItemLinks(json: unknown, sourceItemId: string): ReadonlyM
     }
 
     const targetId = readString(attrs.targetId);
-    if (targetId === null || !UUID.test(targetId) || targetId === sourceItemId) {
+    if (targetId === null || !isUuid(targetId) || targetId === sourceItemId) {
       return;
     }
 
@@ -106,7 +106,7 @@ export function extractCanvasItemLinks(
     if (element === null || element.isDeleted === true) continue;
 
     const targetId = canvasReferenceTarget(element);
-    if (targetId === null || !UUID.test(targetId) || targetId === sourceItemId) continue;
+    if (targetId === null || !isUuid(targetId) || targetId === sourceItemId) continue;
     counts.set(targetId, (counts.get(targetId) ?? 0) + 1);
   }
 

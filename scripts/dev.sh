@@ -72,7 +72,7 @@ log_dir="$repo_root/.local/logs"
 mkdir -p "$log_dir"
 
 # Each process runs in its own process group so stopping it also stops the
-# children it spawns (dotnet, vite, the compiled Go binary).
+# children it spawns (dotnet, vite, node).
 set -m
 
 pids=""

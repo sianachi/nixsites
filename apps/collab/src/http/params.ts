@@ -86,8 +86,4 @@ export function stringHeader(request: FastifyRequest, name: string): string | nu
   return typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : null;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isUuid(value: string): boolean {
-  return UUID.test(value);
-}
+export { isUuid } from '@nix/api-client';

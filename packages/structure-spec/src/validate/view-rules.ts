@@ -18,7 +18,7 @@ import {
   TYPE_GROUP_KEY,
   valueShapeOf,
 } from '../vocabulary/property-types.js';
-import { isRealCalendarDay } from './values.js';
+import { isRealCalendarDay, UUID_PATTERN } from './values.js';
 
 /** `ViewDefinitionsJson.MaximumViews` (`backend/src/Nix.Api/Domain/Views/ViewDefinitionsJson.cs:79`). */
 const MAXIMUM_VIEWS = LIMITS.viewsPerContainer;
@@ -62,7 +62,6 @@ const DAY_TOKENS: ReadonlySet<string> = new Set([
   'same-day-last-week',
   'same-day-last-month',
 ]);
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NUMBER_PATTERN = /^[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$/;
 const KNOWN_CONDITION_OPERATORS: ReadonlySet<string> = new Set([
   'equals',
@@ -608,7 +607,7 @@ function isWellFormedHabitWidget(
     widget.id.length > 128 ||
     seenIds.has(widget.id) ||
     !HABIT_WIDGET_KINDS.has(widget.kind) ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(widget.habitId) ||
+    !UUID_PATTERN.test(widget.habitId) ||
     !isCalendarDay(widget.from) ||
     !isCalendarDay(widget.to)
   ) {

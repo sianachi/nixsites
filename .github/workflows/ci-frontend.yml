@@ -34,8 +34,6 @@ on:
       - 'scripts/check-frontend-layering.test.sh'
       - 'scripts/sigv4-presign.mts'
       - 'scripts/*.test.mts'
-      - 'scripts/backup-r2.test.py'
-      - 'scripts/backup-r2.py'
       - 'scripts/ci/package-*'
       - '.github/workflows/ci-frontend.yml'
   pull_request:
@@ -60,8 +58,6 @@ on:
       - 'scripts/check-frontend-layering.test.sh'
       - 'scripts/sigv4-presign.mts'
       - 'scripts/*.test.mts'
-      - 'scripts/backup-r2.test.py'
-      - 'scripts/backup-r2.py'
       - 'scripts/ci/package-*'
       - '.github/workflows/ci-frontend.yml'
 
@@ -180,7 +176,6 @@ jobs:
       - name: Script tests outside packages
         run: |
           node --experimental-strip-types --test scripts/sigv4-presign.test.mts scripts/browser-object-capabilities.test.mts
-          python3 scripts/backup-r2.test.py
 
       # The guard's own tests run first: a broken matcher and a dirty tree both
       # turn this job red, and only the order tells them apart.

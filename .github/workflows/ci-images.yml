@@ -3,7 +3,7 @@
 # Builds api, collab and release-tools from deploy/docker/build-and-push.sh
 # for linux/amd64 and linux/arm64. Each
 # architecture builds on its own native runner rather than under QEMU emulation, which is several
-# times slower for the .NET and Go compiles. The per-architecture digests are
+# times slower for the .NET compile. The per-architecture digests are
 # then stitched into one multi-arch manifest per image, so a plain `docker pull`
 # on either an Intel/AMD or an ARM host resolves to the matching build.
 #

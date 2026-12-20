@@ -293,7 +293,7 @@ function checkUrl(definition: StructureProperty, value: unknown): string | null 
 
 const FILE_IMAGE_PREFIX = 'nix-file:';
 // Case-insensitive: `Guid.TryParseExact(text, "D", ...)` accepts upper-case hex digits too.
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isFileImageReference(text: string): boolean {
   return (

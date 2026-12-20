@@ -8,6 +8,7 @@ import { NixApiError } from '../errors.js';
 import { noContentSchema } from '../schemas/index.js';
 import { operationSchema, type Operation } from '../schemas/operations.js';
 import type { NixClient } from '../client.js';
+import { delay } from '../util.js';
 
 export const operationById = (operationId: string): QueryEndpoint<Operation> =>
   defineQuery({
@@ -65,24 +66,11 @@ export async function waitForOperation(
     }
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) throw new Error('The operation did not finish before its deadline.');
-    await delay(Math.min(pollIntervalMs, remainingMs), options.signal);
+    await delay(
+      Math.min(pollIntervalMs, remainingMs),
+      options.signal,
+      'The operation wait was cancelled.',
+    );
     if (options.pollIntervalMs === undefined) pollIntervalMs = Math.min(pollIntervalMs * 2, 5_000);
   }
-}
-
-function delay(milliseconds: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = globalThis.setTimeout(finish, milliseconds);
-    signal?.addEventListener('abort', cancel, { once: true });
-
-    function finish(): void {
-      signal?.removeEventListener('abort', cancel);
-      resolve();
-    }
-    function cancel(): void {
-      globalThis.clearTimeout(timer);
-      const reason = signal?.reason as unknown;
-      reject(reason instanceof Error ? reason : new Error('The operation wait was cancelled.'));
-    }
-  });
 }
