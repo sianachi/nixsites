@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import type { ViewRendererProps } from '../core/view-kinds';
 import { FormView } from './form-view';
 import { InteractiveFormView } from './interactive-form-view';
+import { ResponsesTab } from './responses-tab';
 import { SubmissionsQueue } from './submissions-queue';
 import { FORM_SOURCE, SUBMISSION_ASSIGNEE, SUBMISSION_STATUS } from './submission-fields';
 
@@ -11,10 +12,11 @@ const TABS = [
   { value: 'form', label: 'Form' },
   { value: 'submissions', label: 'Submissions' },
 ] as const;
+const INTERACTIVE_TABS = [...TABS, { value: 'responses', label: 'Responses' }] as const;
 
 export function FormWithSubmissions(props: ViewRendererProps): ReactNode {
   const { container, view, onOpen } = props;
-  const [tab, setTab] = useState<'form' | 'submissions'>('form');
+  const [tab, setTab] = useState<'form' | 'submissions' | 'responses'>('form');
   const Renderer = view.kind === 'interactive_form' ? InteractiveFormView : FormView;
   if (view.mode === 'temporary' || container.itemId === null) return <Renderer {...props} />;
   const schema = container.schema;
@@ -46,7 +48,12 @@ export function FormWithSubmissions(props: ViewRendererProps): ReactNode {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented label="Form workspace" options={TABS} value={tab} onChange={setTab} />
+        <Segmented
+          label="Form workspace"
+          options={view.kind === 'interactive_form' ? INTERACTIVE_TABS : TABS}
+          value={tab}
+          onChange={setTab}
+        />
         {tab === 'submissions' && container.refreshError !== null ? (
           <Button variant="secondary" onClick={() => void container.reload()}>
             Retry refresh
@@ -56,6 +63,7 @@ export function FormWithSubmissions(props: ViewRendererProps): ReactNode {
       <div hidden={tab !== 'form'}>
         <Renderer {...props} container={withSource} />
       </div>
+      {tab === 'responses' ? <ResponsesTab {...props} /> : null}
       {tab === 'submissions' ? (
         <SubmissionsQueue container={container} view={view} onOpen={onOpen} />
       ) : null}

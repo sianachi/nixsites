@@ -13,6 +13,7 @@ import type { ViewRendererProps } from '../core/view-kinds';
 import { isEmpty, resolveFlow } from './form-flow';
 import { reportFormValidity } from './form-validity';
 import { FormResults } from './form-results';
+import { FormReview, countMissing } from './form-review';
 
 function draftKey(viewId: string): string {
   return `nix:interactive-form-draft:${viewId}`;
@@ -50,6 +51,9 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
   // Remounts the inputs when answers are cleared or restored, so they show the new values.
   const [generation, setGeneration] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [pageIndex, setPageIndex] = useState(0);
+  // Set while a page is edited from the review, so Continue goes straight back to it.
+  const [fromReview, setFromReview] = useState(false);
   const [sending, setSending] = useState(false);
   const [completion, setCompletion] = useState<'saved' | 'temporary' | null>(null);
   const [saveChoice, setSaveChoice] = useState<boolean | null>(null);
@@ -98,6 +102,13 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
     .flatMap((entry) => entry.blocks)
     .filter((block) => block.kind === 'field' && block.required);
   const answeredCount = requiredBlocks.filter((block) => !isEmpty(flow.answers[block.id])).length;
+  // One page needs no recap: the answers are already on screen. Several end on a review step.
+  const hasReview = visiblePages.length > 1;
+  const total = visiblePages.length + (hasReview ? 1 : 0);
+  const step = Math.min(pageIndex, Math.max(0, total - 1));
+  const reviewing = hasReview && step >= visiblePages.length;
+  const page = visiblePages[Math.min(step, Math.max(0, visiblePages.length - 1))];
+  const returning = fromReview && hasReview && !reviewing;
 
   if (completion !== null) {
     return (
@@ -134,6 +145,8 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
             setAnswers({});
             answersRef.current = {};
             setGeneration((current) => current + 1);
+            setPageIndex(0);
+            setFromReview(false);
             setCompletion(null);
           }}
         >
@@ -143,7 +156,7 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
     );
   }
 
-  if (visiblePages.length === 0)
+  if (page === undefined)
     return (
       <Text tone="muted" className="wrap-anywhere">
         No page currently matches these answers.
@@ -163,6 +176,7 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
     const previous = answersRef.current;
     if (Object.keys(previous).length === 0) return;
     setAll({});
+    setPageIndex(0);
     // Answers typed after the clear win over the ones brought back.
     undo.push('Cleared your answers', () => {
       setAll({ ...previous, ...answersRef.current });
@@ -205,9 +219,27 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
     const firstMissing = blocks.find((block) => block.id in required);
     if (firstMissing !== undefined) {
       setMissing({ id: firstMissing.id, text: firstMissing.text });
-      focusField(firstMissing.id);
+      goToField(firstMissing.id);
     }
     return false;
+  }
+
+  /** Steps to the page that holds the block, then focuses it. */
+  function goToField(id: string): void {
+    const index = visiblePages.findIndex((entry) => entry.blocks.some((block) => block.id === id));
+    if (index >= 0 && index !== step) {
+      if (reviewing) setFromReview(true);
+      setPageIndex(index);
+    }
+    focusField(id);
+  }
+
+  function goNext(): void {
+    if (!validate(page?.blocks ?? [])) return;
+    setPageIndex(returning || step >= visiblePages.length - 1 ? visiblePages.length : step + 1);
+    setFromReview(false);
+    setOutcome(null);
+    setMissing(null);
   }
 
   async function finish(): Promise<void> {
@@ -271,7 +303,8 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void finish();
+        if (reviewing || !hasReview) void finish();
+        else goNext();
       }}
     >
       <div className="flex min-w-0 flex-col gap-1">
@@ -291,6 +324,11 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
         </Text>
       </div>
       <div className="flex min-w-0 flex-col gap-1">
+        {hasReview ? (
+          <Text as="p" variant="caption" tone="muted">
+            {reviewing ? 'Review' : `Page ${String(step + 1)} of ${String(visiblePages.length)}`}
+          </Text>
+        ) : null}
         <Text as="p" variant="caption" tone="muted" role="status">
           {restored ? 'Draft restored. ' : ''}
           {requiredBlocks.length === 0
@@ -307,7 +345,31 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
         )}
       </div>
 
-      {visiblePages.map((page) => (
+      {reviewing ? (
+        <section aria-label="Review your answers" className="flex min-w-0 flex-col gap-3">
+          <header className="flex min-w-0 flex-col gap-1 border-b border-divider pb-2">
+            <Text variant="h3" as="h2">
+              Review your answers
+            </Text>
+            <Text tone="muted" className="wrap-anywhere">
+              {countMissing(visiblePages, flow.answers) === 0
+                ? 'Check everything, then send. Nothing is sent until you do.'
+                : `${String(countMissing(visiblePages, flow.answers))} required ${countMissing(visiblePages, flow.answers) === 1 ? 'answer is' : 'answers are'} still empty.`}
+            </Text>
+          </header>
+          <FormReview
+            pages={visiblePages}
+            answers={flow.answers}
+            onEdit={(index) => {
+              setErrors({});
+              setOutcome(null);
+              setMissing(null);
+              setFromReview(true);
+              setPageIndex(index);
+            }}
+          />
+        </section>
+      ) : (
         <section
           key={page.id}
           aria-labelledby={`form-page-${page.id}`}
@@ -339,15 +401,21 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
                   answersRef.current = next;
                   setAnswers(next);
                   setRestored(false);
-                  setErrors((current) =>
-                    Object.fromEntries(Object.entries(current).filter(([id]) => id !== block.id)),
+                  const remaining = Object.fromEntries(
+                    Object.entries(errors).filter(([id]) => id !== block.id),
                   );
+                  setErrors(remaining);
+                  // The "still empty" alert goes once the last missing answer is given.
+                  if (missing !== null && Object.keys(remaining).length === 0) {
+                    setOutcome(null);
+                    setMissing(null);
+                  }
                 }}
               />
             </div>
           ))}
         </section>
-      ))}
+      )}
 
       {outcome === null ? null : (
         <div
@@ -362,7 +430,7 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
               type="button"
               variant="secondary"
               onClick={() => {
-                focusField(missing.id);
+                goToField(missing.id);
               }}
             >
               Go to {missing.text}
@@ -371,6 +439,19 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
         </div>
       )}
       <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-divider bg-background py-2">
+        {step === 0 ? null : (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={sending}
+            onClick={() => {
+              setFromReview(false);
+              setPageIndex(step - 1);
+            }}
+          >
+            Back
+          </Button>
+        )}
         <Button type="submit" aria-disabled={sending}>
           {sending ? (
             <>
@@ -380,10 +461,18 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
               />
               Sending…
             </>
-          ) : saveResponse ? (
-            'Send response'
+          ) : reviewing || !hasReview ? (
+            saveResponse ? (
+              'Send response'
+            ) : (
+              'Show results'
+            )
+          ) : returning ? (
+            'Back to review'
+          ) : step >= visiblePages.length - 1 ? (
+            'Review answers'
           ) : (
-            'Show results'
+            'Continue'
           )}
         </Button>
         <Button

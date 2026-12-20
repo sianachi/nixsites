@@ -3,11 +3,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { PropertyInput, isKnownPropertyType } from '@nix/web-collections/properties/property-input';
 import type {
-  FormCondition,
   InteractiveFormDefinition,
   PropertyDefinition,
   PropertyValue,
 } from '@nix/web-collections/core/container-model';
+import { isEmpty, resolveFlow } from '../form-flow';
+import { FormReview, countMissing } from '../form-review';
 
 export function InteractiveFormRespondentPreview({
   form,
@@ -20,14 +21,21 @@ export function InteractiveFormRespondentPreview({
   const [answers, setAnswers] = useState<Record<string, PropertyValue>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [complete, setComplete] = useState(false);
+  // Set while a page is edited from the review, so Continue goes straight back to it.
+  const [fromReview, setFromReview] = useState(false);
   const previewRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     previewRef.current?.focus();
   }, [pageIndex, complete]);
 
-  const pages = form.pages.filter((page) => formPartVisible(page.visibleWhen, answers));
-  const page = pages[Math.min(pageIndex, Math.max(0, pages.length - 1))];
+  const flow = resolveFlow(form.pages, answers);
+  const pages = flow.pages;
+  const hasReview = pages.length > 1;
+  const total = pages.length + (hasReview ? 1 : 0);
+  const step = Math.min(pageIndex, total - 1);
+  const reviewing = hasReview && step >= pages.length;
+  const page = pages[Math.min(step, Math.max(0, pages.length - 1))];
 
   if (complete) {
     return (
@@ -67,14 +75,16 @@ export function InteractiveFormRespondentPreview({
     );
   }
 
-  const blocks = page.blocks.filter((block) => formPartVisible(block.visibleWhen, answers));
-  const last = pageIndex >= pages.length - 1;
+  const blocks = page.blocks;
+  const last = step >= pages.length - 1;
   function advance(): void {
+    if (reviewing) {
+      setComplete(true);
+      return;
+    }
     const missing = Object.fromEntries(
       blocks
-        .filter(
-          (block) => block.kind === 'field' && block.required && emptyAnswer(answers[block.id]),
-        )
+        .filter((block) => block.kind === 'field' && block.required && isEmpty(answers[block.id]))
         .map((block) => [block.id, 'This answer is required.']),
     );
     setErrors(missing);
@@ -84,8 +94,9 @@ export function InteractiveFormRespondentPreview({
       );
       return;
     }
-    if (last) setComplete(true);
-    else setPageIndex((current) => current + 1);
+    if (!hasReview && last) setComplete(true);
+    else setPageIndex(fromReview || last ? pages.length : step + 1);
+    setFromReview(false);
   }
 
   return (
@@ -97,18 +108,41 @@ export function InteractiveFormRespondentPreview({
     >
       <header className="flex flex-col gap-1 border-b border-divider pb-3">
         <Text variant="caption" tone="muted">
-          Page {String(pageIndex + 1)} of {String(pages.length)}
+          Page {String(step + 1)} of {String(total)}
         </Text>
+        <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-divider">
+          <div
+            className="h-full bg-accent-fill transition-[width] duration-300 motion-reduce:transition-none"
+            style={{ width: `${String(((step + 1) / total) * 100)}%` }} // design-token-exempt: a progress bar's fill is a runtime ratio, not a design-scale value.
+          />
+        </div>
         <Text variant="h3" as="h3" className="wrap-anywhere">
-          {page.title}
+          {reviewing ? 'Review your answers' : page.title}
         </Text>
-        {page.description === null ? null : (
+        {reviewing ? (
+          <Text tone="muted" className="wrap-anywhere">
+            {countMissing(pages, flow.answers) === 0
+              ? 'Check everything, then send. Nothing is sent until you do.'
+              : `${String(countMissing(pages, flow.answers))} required answers are still empty.`}
+          </Text>
+        ) : page.description === null ? null : (
           <Text tone="muted" className="wrap-anywhere">
             {page.description}
           </Text>
         )}
       </header>
-      {blocks.map((block) => {
+      {reviewing ? (
+        <FormReview
+          pages={pages}
+          answers={flow.answers}
+          onEdit={(index) => {
+            setErrors({});
+            setFromReview(true);
+            setPageIndex(index);
+          }}
+        />
+      ) : null}
+      {(reviewing ? [] : blocks).map((block) => {
         if (block.kind === 'heading')
           return (
             <Text key={block.id} variant="h4" as="h4" className="wrap-anywhere">
@@ -125,11 +159,6 @@ export function InteractiveFormRespondentPreview({
         if (property === undefined || !isKnownPropertyType(property.type)) return null;
         return (
           <div key={block.id} className="flex flex-col gap-1">
-            {block.help === null ? null : (
-              <Text variant="note" tone="muted">
-                {block.help}
-              </Text>
-            )}
             <PropertyInput
               item={{
                 title: '',
@@ -146,49 +175,36 @@ export function InteractiveFormRespondentPreview({
                 );
               }}
             />
+            {block.help === null ? null : (
+              <Text variant="note" tone="muted">
+                {block.help}
+              </Text>
+            )}
           </div>
         );
       })}
       <div className="sticky bottom-0 -mx-3 flex min-w-0 flex-wrap gap-2 border-t border-divider bg-background px-3 py-2">
-        {pageIndex === 0 ? null : (
+        {step === 0 ? null : (
           <Button
             variant="secondary"
             onClick={() => {
-              setPageIndex((current) => current - 1);
+              setFromReview(false);
+              setPageIndex(step - 1);
             }}
           >
             Back
           </Button>
         )}
-        <Button onClick={advance}>{last ? 'Preview confirmation' : 'Continue'}</Button>
+        <Button onClick={advance}>
+          {reviewing || (!hasReview && last)
+            ? 'Preview confirmation'
+            : fromReview && hasReview
+              ? 'Back to review'
+              : last
+                ? 'Review answers'
+                : 'Continue'}
+        </Button>
       </div>
     </aside>
-  );
-}
-
-function formPartVisible(
-  conditions: readonly FormCondition[],
-  answers: Readonly<Record<string, PropertyValue>>,
-): boolean {
-  return conditions.every((condition) => {
-    const answer = answers[condition.fieldBlockId];
-    const expected = condition.value ?? '';
-    if (condition.operator === 'checked') return answer === true;
-    if (condition.operator === 'not_checked') return answer !== true;
-    if (condition.operator === 'not_equals') return String(answer ?? '') !== expected;
-    if (condition.operator === 'contains')
-      return Array.isArray(answer)
-        ? answer.includes(expected)
-        : String(answer ?? '').includes(expected);
-    return String(answer ?? '') === expected;
-  });
-}
-
-function emptyAnswer(value: PropertyValue | undefined): boolean {
-  return (
-    value === undefined ||
-    value === null ||
-    value === '' ||
-    (Array.isArray(value) && value.length === 0)
   );
 }
