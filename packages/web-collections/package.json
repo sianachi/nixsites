@@ -93,6 +93,10 @@
       "types": "./src/properties/property-value-display.tsx",
       "default": "./src/properties/property-value-display.tsx"
     },
+    "./properties/copy-value": {
+      "types": "./src/properties/copy-value.tsx",
+      "default": "./src/properties/copy-value.tsx"
+    },
     "./properties/value-popover": {
       "types": "./src/properties/value-popover.tsx",
       "default": "./src/properties/value-popover.tsx"

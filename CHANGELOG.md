@@ -7,6 +7,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Added
 
+- Text, long text and link fields have a Copy button: in list cells, in the editor that opens from a field on a card, and in an item's properties. It appears when you point at the field and is always shown on touch screens.
 - Filesystem storage is available with `NIX_STORAGE_PROVIDER=local` on first install. S3 remains the default. The offline storage copier verifies every object, including prior file versions, and can resume after an interruption.
 - Compose backups now include local files, published output, signing keys, Companion data and TLS state. The local restore command targets a new installation.
 - The demo has a group chat: a "Hosting decision" thread addressed to three pets (Pip, Fox and Octo) who answer each other. A message you send there gets a scripted reply from each of them.

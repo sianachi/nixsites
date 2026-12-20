@@ -249,6 +249,34 @@ describe('ListView', () => {
     expect(await screen.findAllByRole('alert')).toHaveLength(1);
   });
 
+  it('copies a text cell and offers no copy for an empty one or another type', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+
+    renderAt(
+      <ListView
+        container={containerData({
+          schema: schemaOf(
+            property('owner', 'Owner', 'text'),
+            property('done', 'Done', 'checkbox'),
+          ),
+          children: [
+            item('item-1', 'Billing', 1, { owner: 'Ada', done: true }),
+            item('item-2', 'Blank', 2, {}),
+          ],
+        })}
+        view={null}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Copy Owner for Billing' }));
+
+    expect(writeText).toHaveBeenCalledWith('Ada');
+    expect(screen.queryByRole('button', { name: 'Copy Owner for Blank' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Copy Done/ })).not.toBeInTheDocument();
+  });
+
   it('renders the value of a property type this build has never heard of', () => {
     renderAt(
       <ListView

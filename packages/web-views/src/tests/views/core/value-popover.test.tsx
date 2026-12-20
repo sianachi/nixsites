@@ -37,6 +37,27 @@ describe('a value popover', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('copies a text value from inside the popover', async () => {
+    const person = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+    const property: PropertyDefinition = {
+      key: 'f',
+      label: 'Field',
+      type: 'text',
+      options: [],
+      required: false,
+    };
+    const filled = { title: 'Plan', properties: { f: 'Q3 plan' } };
+    render(
+      <ValuePopover item={filled} property={property} density="cell">
+        <PropertyInput item={filled} property={property} density="panel" onCommit={vi.fn()} />
+      </ValuePopover>,
+    );
+    await person.click(screen.getByRole('button', { name: /^Field for Plan/ }));
+    await person.click(screen.getByRole('button', { name: 'Copy Field for Plan' }));
+    expect(writeText).toHaveBeenCalledWith('Q3 plan');
+  });
+
   it('closes on Enter in a date field', async () => {
     const person = userEvent.setup();
     const onCommit = setup('date');

@@ -3,6 +3,7 @@ import { createContext, useContext, useRef, type ReactNode } from 'react';
 
 import { PropertyValueDisplay, hasDisplayValue, type ValueDensity } from './property-value-display';
 import type { PropertyDefinition, PropertyOwner } from '../core/container-model';
+import { WithCopy } from './copy-value';
 
 /**
  * Single-choice fields: picking the value is the whole edit, so the popover closes once it is stored.
@@ -143,7 +144,9 @@ export function ValuePopover(props: {
     >
       {({ close }) => (
         <PopoverBody close={close} discrete={DISCRETE_TYPES.has(property.type)}>
-          {children}
+          <WithCopy item={item} property={property} align="end">
+            {children}
+          </WithCopy>
         </PopoverBody>
       )}
     </Popover>
