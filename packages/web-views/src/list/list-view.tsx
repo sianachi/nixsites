@@ -46,6 +46,18 @@ import {
   type CellRefusalStore,
   type RowGestures,
 } from './list-columns';
+import { QuickFilters, ListTotals } from './list-extras';
+import {
+  doneOptionOf,
+  isDone,
+  isOverdue,
+  listFields,
+  markDoneWrite,
+  parseDay,
+  parseQuickAdd,
+  priorityChoices,
+  totalsOf,
+} from './list-fields';
 import { ListRows, type RowSelection } from './list-rows';
 import { ListSections } from './list-sections';
 import { MobileListRows } from './mobile-list-rows';
@@ -54,6 +66,7 @@ import { drawable, useViewChrome, ViewSettingsLink } from '../core/view-chrome';
 import { viewConfigureHref } from '@nix/web-collections/core/view-configure-route';
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
 import { capabilitiesOf } from '@nix/web-collections/core/view-capabilities';
+import { readerToday } from '@nix/web-collections/core/timestamps';
 import { useViewState, type SortDirection } from '@nix/web-collections/core/view-state';
 import {
   describeAxisProblem,
@@ -127,16 +140,16 @@ export function ListView(props: ListViewProps): ReactNode {
   useEffect(() => {
     latest.current = container;
   });
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [bulkProblem, setBulkProblem] = useState<string | null>(null);
 
   // The tray's bulk fields: the single-choice field called status (else the first), and the text
   // field called owner. Nothing is offered when the schema has neither.
   const schemaProps = container.schema?.properties ?? [];
-  const statusProperty =
-    schemaProps.find((p) => p.type === 'select' && p.key === 'status') ??
-    schemaProps.find((p) => p.type === 'select') ??
-    null;
-  const ownerProperty = schemaProps.find((p) => p.key === 'owner' && p.type === 'text') ?? null;
+  const fields = listFields(schemaProps);
+  const { status: statusProperty, owner: ownerProperty } = fields;
+  const priorities = priorityChoices(fields);
+  const doneWrite = markDoneWrite(fields);
   const owners = [
     ...new Set(
       container.children.flatMap((child) => {
@@ -147,11 +160,11 @@ export function ListView(props: ListViewProps): ReactNode {
   ];
   const setTrayActions = selection?.setTrayActions;
   const selectedKey = selection === null ? '' : [...selection.selected].join('\u0000');
-  const bulk = useRef<(key: string, label: string, value: string | null) => Promise<void>>(() =>
+  const bulk = useRef<(key: string, value: PropertyValue, said: string) => Promise<void>>(() =>
     Promise.resolve(),
   );
   useEffect(() => {
-    bulk.current = async (key, label, value) => {
+    bulk.current = async (key, value, said) => {
       if (selection === null) return;
       const targets = latest.current.children.filter((child) => selection.selected.has(child.id));
       const before = new Map(targets.map((child) => [child.id, child.properties[key] ?? null]));
@@ -171,21 +184,23 @@ export function ListView(props: ListViewProps): ReactNode {
       );
       if (outcome.saved > 0) {
         const what = outcome.saved === 1 ? 'item' : 'items';
-        undo.push(
-          value === null
-            ? `Cleared ${label.toLowerCase()} on ${String(outcome.saved)} ${what}`
-            : `Set ${label.toLowerCase()} to ${value} on ${String(outcome.saved)} ${what}`,
-          async () => {
-            await write((id) => before.get(id));
-          },
-        );
+        undo.push(`${said} on ${String(outcome.saved)} ${what}`, async () => {
+          await write((id) => before.get(id));
+        });
       }
     };
   });
   const ownersKey = owners.join('\u0000');
   useEffect(() => {
     if (setTrayActions === undefined || selectedKey === '') return;
-    if (statusProperty === null && ownerProperty === null) return;
+    if (
+      statusProperty === null &&
+      ownerProperty === null &&
+      priorities.length === 0 &&
+      fields.due === null &&
+      doneWrite === null
+    )
+      return;
     setTrayActions(
       <>
         {statusProperty === null ? null : (
@@ -194,7 +209,11 @@ export function ListView(props: ListViewProps): ReactNode {
             value=""
             onChange={(event) => {
               if (event.target.value !== '')
-                void bulk.current(statusProperty.key, statusProperty.label, event.target.value);
+                void bulk.current(
+                  statusProperty.key,
+                  event.target.value,
+                  `Set ${statusProperty.label.toLowerCase()} to ${event.target.value}`,
+                );
             }}
           >
             <option value="">Set {statusProperty.label.toLowerCase()}…</option>
@@ -213,14 +232,22 @@ export function ListView(props: ListViewProps): ReactNode {
                 kind: 'action' as const,
                 label: name,
                 onSelect: () => {
-                  void bulk.current(ownerProperty.key, ownerProperty.label, name);
+                  void bulk.current(
+                    ownerProperty.key,
+                    name,
+                    `Set ${ownerProperty.label.toLowerCase()} to ${name}`,
+                  );
                 },
               })),
               {
                 kind: 'action' as const,
                 label: 'Unassigned',
                 onSelect: () => {
-                  void bulk.current(ownerProperty.key, ownerProperty.label, null);
+                  void bulk.current(
+                    ownerProperty.key,
+                    null,
+                    `Cleared ${ownerProperty.label.toLowerCase()}`,
+                  );
                 },
               },
             ]}
@@ -232,13 +259,90 @@ export function ListView(props: ListViewProps): ReactNode {
             )}
           </Menu>
         )}
+        {priorities.length === 0 || fields.priority === null ? null : (
+          <Select
+            aria-label="Set priority of the selected items"
+            value=""
+            onChange={(event) => {
+              const choice = priorities.find((c) => c.label === event.target.value);
+              if (choice !== undefined && fields.priority !== null)
+                void bulk.current(
+                  fields.priority.key,
+                  choice.value,
+                  `Set priority to ${choice.label}`,
+                );
+            }}
+          >
+            <option value="">Set priority…</option>
+            {priorities.map((choice) => (
+              <option key={choice.label} value={choice.label}>
+                {choice.label}
+              </option>
+            ))}
+          </Select>
+        )}
+        {fields.due === null ? null : (
+          <Menu
+            label="Set due date of the selected items"
+            items={[
+              ...(
+                [
+                  ['Today', 'today'],
+                  ['Tomorrow', 'tomorrow'],
+                  ['In a week', '7d'],
+                ] as const
+              ).map(([label, word]) => ({
+                kind: 'action' as const,
+                label,
+                onSelect: () => {
+                  const day = parseDay(word, readerToday());
+                  if (day !== null && fields.due !== null)
+                    void bulk.current(fields.due.key, day, `Set due date to ${day}`);
+                },
+              })),
+              {
+                kind: 'action' as const,
+                label: 'No due date',
+                onSelect: () => {
+                  if (fields.due !== null)
+                    void bulk.current(fields.due.key, null, 'Cleared due date');
+                },
+              },
+            ]}
+          >
+            {(trigger) => (
+              <Button {...trigger} variant="secondary">
+                Set due date
+              </Button>
+            )}
+          </Menu>
+        )}
+        {doneWrite === null ? null : (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              void bulk.current(doneWrite.key, doneWrite.value, 'Marked done');
+            }}
+          >
+            Mark done
+          </Button>
+        )}
       </>,
     );
     return () => {
       setTrayActions(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuilt on selection and owner-list change only
-  }, [setTrayActions, selectedKey, statusProperty?.key, ownerProperty?.key, ownersKey]);
+  }, [
+    setTrayActions,
+    selectedKey,
+    statusProperty?.key,
+    ownerProperty?.key,
+    ownersKey,
+    fields.priority?.key,
+    fields.due?.key,
+    doneWrite?.key,
+  ]);
 
   // Which sections are folded away. Seeded from the view's stored `collapsedGroups` (ADR-0054) and
   // then held here: folding a section is somebody reading, not somebody rearranging the view for
@@ -297,33 +401,75 @@ export function ListView(props: ListViewProps): ReactNode {
     return refusal;
   }
 
-  // Progress in place, only when the list has a status with a "Done" option.
-  const doneOption = statusProperty?.options.find((o) => o.toLowerCase() === 'done');
-  const doneCount =
-    statusProperty === null || doneOption === undefined
-      ? 0
-      : chrome.items.filter((item) => item.properties[statusProperty.key] === doneOption).length;
+  const today = readerToday();
+  // Overdue is a list-held filter on top of the address's, so every count and row below follows it.
+  const shown = overdueOnly
+    ? chrome.items.filter((item) => isOverdue(item, fields, today))
+    : chrome.items;
+  const hasDone =
+    fields.completion !== null || (statusProperty !== null && doneOptionOf(fields) !== undefined);
+  const doneCount = shown.filter((item) => isDone(item, fields)).length;
   const progress =
-    doneOption === undefined || chrome.items.length === 0 ? null : (
+    !hasDone || shown.length === 0 ? null : (
       <div className="mb-2 flex items-center gap-2">
         <Text as="span" variant="caption" tone="muted">
-          {String(doneCount)} of {String(chrome.items.length)} done
+          {String(doneCount)} of {String(shown.length)} done
         </Text>
         <div
           role="progressbar"
           aria-label="Done"
           aria-valuemin={0}
-          aria-valuemax={chrome.items.length}
+          aria-valuemax={shown.length}
           aria-valuenow={doneCount}
           className="h-1.5 w-24 overflow-hidden rounded-full bg-divider"
         >
           <div
             className="h-full bg-accent transition-[width] duration-300"
-            style={{ width: `${String((doneCount / chrome.items.length) * 100)}%` }} // design-token-exempt: a progress bar's fill is a runtime ratio, not a design-scale value.
+            style={{ width: `${String((doneCount / shown.length) * 100)}%` }} // design-token-exempt: a progress bar's fill is a runtime ratio, not a design-scale value.
           />
         </div>
       </div>
     );
+
+  // Counts are over everything the list holds, so a chip shows what choosing it would bring in.
+  const overdueTotal = container.children.filter((c) => isOverdue(c, fields, today)).length;
+  const activeStatus =
+    statusProperty === null
+      ? []
+      : (viewState.filters.find((f) => f.propertyKey === statusProperty.key)?.values ?? []);
+  const chips =
+    statusProperty === null && fields.due === null ? null : (
+      <QuickFilters
+        statusLabel={statusProperty?.label ?? ''}
+        options={(statusProperty?.options ?? []).map((name) => ({
+          name,
+          count: container.children.filter((c) => c.properties[statusProperty?.key ?? ''] === name)
+            .length,
+        }))}
+        active={activeStatus}
+        onToggle={(option) => {
+          if (statusProperty === null) return;
+          viewState.setFilter(
+            statusProperty.key,
+            activeStatus.includes(option)
+              ? activeStatus.filter((v) => v !== option)
+              : [...activeStatus, option],
+          );
+        }}
+        overdue={
+          fields.due === null
+            ? null
+            : {
+                count: overdueTotal,
+                on: overdueOnly,
+                toggle: () => {
+                  setOverdueOnly((on) => !on);
+                },
+              }
+        }
+      />
+    );
+  const quickParse = (text: string) => parseQuickAdd(text, fields, owners, today);
 
   const refusalStore: CellRefusalStore = {
     read: (itemId, key) => refusals.get(cellRefusalKey(itemId, key)) ?? null,
@@ -340,7 +486,7 @@ export function ListView(props: ListViewProps): ReactNode {
       });
     },
   };
-  const orderIds = chrome.items.map((item) => item.id);
+  const orderIds = shown.map((item) => item.id);
   // Sections (plan 3.3). A grouping that cannot be resolved does not cost the list its rows: the
   // list is what every container falls back to, so it draws flat and says why the headings are
   // missing rather than refusing to draw at all, which is what a board does without its columns.
@@ -349,9 +495,7 @@ export function ListView(props: ListViewProps): ReactNode {
     allowType: true,
   });
   const sections =
-    sectioning.kind === 'ready'
-      ? groupItems(sectioning.axis, chrome.items, view?.groupOrder ?? [])
-      : null;
+    sectioning.kind === 'ready' ? groupItems(sectioning.axis, shown, view?.groupOrder ?? []) : null;
   const visibleOrder =
     sections === null
       ? orderIds
@@ -443,7 +587,9 @@ export function ListView(props: ListViewProps): ReactNode {
             cell: (item: Item) => <SelectCheckbox item={item} />,
           } satisfies TableColumn<Item>,
         ]),
-    ...buildColumns(view, container.schema, gesturesFor, write, refusalStore, compact),
+    ...buildColumns(view, container.schema, gesturesFor, write, refusalStore, compact, (item) =>
+      isDone(item, fields),
+    ),
   ];
   const sort = sortBy === null ? undefined : { columnKey: sortBy, direction };
   const onSortChange = (next: TableSort): void => {
@@ -543,11 +689,12 @@ export function ListView(props: ListViewProps): ReactNode {
       {selection === null ? null : <ShownItems ids={visibleOrder} />}
       {chrome.notice}
       {sectionNotice}
+      {chips}
       {progress}
       {bulkProblem === null ? null : <PartialNotice pending={bulkProblem} />}
 
       {sections === null ? (
-        rowsFor(chrome.items, ITEMS_CAPTION)
+        rowsFor(shown, ITEMS_CAPTION)
       ) : (
         <ListSections
           sections={sections}
@@ -560,9 +707,16 @@ export function ListView(props: ListViewProps): ReactNode {
       {/* Below the table rather than as a last row. `<Table>` has no footer seam, and a row would
           enter the row-header inventory that eleven assertions compare against exactly - so it
           would be a create affordance that broke tests about columns. */}
+      <ListTotals
+        totals={totalsOf(shown, fields, today)}
+        showDone={hasDone}
+        showOverdue={fields.due !== null}
+      />
+
       <CreateItemControl
         label="Add an item"
         onCreate={container.create}
+        quickParse={quickParse}
         suggest={suggestSourceOf(container, onOpen)}
         className="mt-2"
       />
