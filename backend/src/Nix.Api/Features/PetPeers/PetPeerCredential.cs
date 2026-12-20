@@ -16,9 +16,9 @@ internal sealed record PetPeerTicket(NixSessionContext Session, Guid PetId, Guid
 internal sealed class PetPeerCredential(IDataProtectionProvider protection)
 {
     internal const string Prefix = "nixpeer_";
-    private readonly IDataProtector protector = protection.CreateProtector("Nix.PetMcp.Credential.v1");
+    private readonly IDataProtector _protector = protection.CreateProtector("Nix.PetMcp.Credential.v1");
 
-    internal string Issue(PetPeerTicket ticket) => Prefix + protector.Protect(
+    internal string Issue(PetPeerTicket ticket) => Prefix + _protector.Protect(
         $"{ticket.Session.TenantId.Value:D}:{ticket.Session.PrincipalId.Value:D}:{ticket.Session.WorkspaceId?.Value:D}:{ticket.PetId:D}:{ticket.PeerId:D}:{ticket.WorkId:D}:{ticket.LeaseId:D}");
 
     internal PetPeerTicket? Read(string? value)
@@ -31,7 +31,7 @@ internal sealed class PetPeerCredential(IDataProtectionProvider protection)
         string[] parts;
         try
         {
-            parts = protector.Unprotect(value[Prefix.Length..]).Split(':');
+            parts = _protector.Unprotect(value[Prefix.Length..]).Split(':');
         }
         catch (Exception error) when (error is CryptographicException or FormatException)
         {

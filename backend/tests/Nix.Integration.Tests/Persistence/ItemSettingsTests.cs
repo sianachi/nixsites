@@ -263,7 +263,7 @@ public sealed class ItemSettingsTests(NixPostgresFixture fixture) : IAsyncLifeti
     [Fact]
     public async Task Notes_under_a_board_get_comments_on_unless_someone_has_set_them()
     {
-        const string Board = """{"views":[{"id":"b","name":"Board","kind":"board"}],"default":"b"}""";
+        const string board = """{"views":[{"id":"b","name":"Board","kind":"board"}],"default":"b"}""";
         var owner = M0SchemaSeed.Alpha.PrincipalId;
         var parent = await CreateNoteAsync(owner);
         var plain = await CreateNoteAsync(owner, parent.Id);
@@ -275,7 +275,7 @@ public sealed class ItemSettingsTests(NixPostgresFixture fixture) : IAsyncLifeti
         await using (var work = await fixture.Application.BeginUnitOfWorkAsync(As(owner), Cancellation))
         {
             await work.Resolve<IItemTree>().UpdateViewsAsync(
-                parent.Id, Board, PrincipalId.From(owner), DateTimeOffset.UtcNow, Cancellation);
+                parent.Id, board, PrincipalId.From(owner), DateTimeOffset.UtcNow, Cancellation);
             Assert.True(ItemSettings.Read((await work.Resolve<IItemTree>().FindAsync(plain.Id, Cancellation))!.Settings).Comments);
             Assert.False(ItemSettings.Read((await work.Resolve<IItemTree>().FindAsync(switchedOff.Id, Cancellation))!.Settings).Comments);
             await work.CommitAsync(Cancellation);

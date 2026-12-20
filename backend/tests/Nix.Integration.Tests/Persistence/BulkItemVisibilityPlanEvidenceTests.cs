@@ -113,14 +113,14 @@ public sealed class BulkItemVisibilityPlanEvidenceTests : IAsyncLifetime
     {
         // 32 items match each arm, far more than the limit: probing before the sort would run the
         // ancestor probe once per hit, probing after it runs it once per returned row.
-        const int Limit = 5;
+        const int limit = 5;
         var plan = await ExplainAsync(
             SearchSql.MatchingItems,
             [
                 Uuids("workspace_ids", [M0SchemaSeed.Alpha.WorkspaceId]),
                 Text("title_pattern", titlePattern),
                 Text("query", query),
-                Integer("limit", Limit),
+                Integer("limit", limit),
                 new NpgsqlParameter("pet_sources_only", NpgsqlDbType.Boolean) { Value = false },
                 Uuids("lock_ids", []),
                 Uuids("closed_lock_ids", []),
@@ -128,24 +128,24 @@ public sealed class BulkItemVisibilityPlanEvidenceTests : IAsyncLifetime
 
         // One arm matches nothing, so its half of the plan legitimately never executes.
         _output.WriteLine(plan);
-        AssertProbeLoopsBoundedBy(plan, Limit);
+        AssertProbeLoopsBoundedBy(plan, limit);
     }
 
     [Fact]
     public async Task Backlinks_probe_hidden_ancestors_only_for_the_rows_that_reach_the_limit()
     {
-        const int Limit = 5;
+        const int limit = 5;
         var plan = await ExplainAsync(
             SearchSql.ItemsLinkingTo,
             [
                 Uuid("target_item_id", M0SchemaSeed.Alpha.ItemId),
                 Uuids("workspace_ids", [M0SchemaSeed.Alpha.WorkspaceId]),
-                Integer("limit", Limit),
+                Integer("limit", limit),
                 Uuids("lock_ids", [_itemIds[^1]]),
             ]);
 
         RecordAndAssert("Backlink probes", plan);
-        AssertProbeLoopsBoundedBy(plan, Limit);
+        AssertProbeLoopsBoundedBy(plan, limit);
     }
 
     private static void AssertProbeLoopsBoundedBy(string plan, int limit)
