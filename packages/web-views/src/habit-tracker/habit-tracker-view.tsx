@@ -1,4 +1,4 @@
-import { ScrollRegion, Button, cn, focusRing, Text } from '@nix/ui';
+import { ScrollRegion, Button, cn, focusRing, Text, useUndo } from '@nix/ui';
 import { items } from '@nix/api-client';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ShownItems } from '@nix/web-collections/core/item-selection-context';
@@ -15,6 +15,10 @@ import type { HabitTracker } from '@nix/api-client';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { browserStorage } from '@nix/web-foundation/lib/browser-storage';
+import { localTimeZone } from '@nix/web-foundation/lib/date-format';
+import { HabitCatchUp } from './habit-catch-up';
+import { HabitMonth } from './habit-month';
+import { HabitQuickAdd } from './habit-quick-add';
 import { HabitChartWidgets, type HabitWidgetConfig } from './habit-chart-widgets';
 import { HabitInsights } from './habit-insights';
 import { HabitRow } from './habit-row';
@@ -24,6 +28,8 @@ import {
   dateText,
   habitDone,
   habitScheduled,
+  missedYesterdayOf,
+  monthWindow,
   shiftedDay,
   spokenDayName,
   todayInTimezone,
@@ -50,6 +56,7 @@ export interface HabitTrackerViewProps {
   readonly onOpen: (itemId: string) => void;
 }
 
+const NO_IDS: readonly string[] = [];
 const TODAY_ONLY_STORAGE_KEY = 'nix.habit-tracker.today-only';
 
 /** The person's own Today/week choice, if they have made one. `null` means none was ever stored,
@@ -86,7 +93,8 @@ export function HabitTrackerView({
     readStoredTodayOnly(browserStorage()),
   );
   const todayOnly = presentation === 'today' || (todayOnlyChoice ?? true);
-  const [screen, setScreen] = useState<'checkins' | 'insights'>('checkins');
+  const [screen, setScreen] = useState<'checkins' | 'insights' | 'month'>('checkins');
+  const [monthOffset, setMonthOffset] = useState(0);
   const chooseTodayOnly = useCallback((value: boolean) => {
     setScreen('checkins');
     setTodayOnlyChoice(value);
@@ -112,6 +120,13 @@ export function HabitTrackerView({
   const ids = useMemo(() => container.children.map((item) => item.id), [container.children]);
   // Across UTC-12 to UTC+14, a habit's today can be two dates away, and its yesterday three.
   const state = useHabits(ids, shiftedDay(window.from, -3), shiftedDay(window.to, 2));
+  // The Month screen reads its own range; nothing is fetched for it until it is open.
+  const month = monthWindow(monthOffset);
+  const monthState = useHabits(
+    screen === 'month' ? ids : NO_IDS,
+    shiftedDay(month.from, -3),
+    shiftedDay(month.to, 2),
+  );
   const localDaySignature = ids
     .map((id) => `${id}:${todayInTimezone(state.trackers.get(id)?.timezone ?? 'UTC')}`)
     .join('|');
@@ -131,6 +146,7 @@ export function HabitTrackerView({
   }, [localDaySignature, state]);
   const client = useApiClient();
   const workspace = useWorkspace();
+  const undo = useUndo();
   const createdHabitId = useRef<string | null>(null);
   const refetchHabitEverywhere = useCallback(
     (habitId: string) => {
@@ -173,14 +189,50 @@ export function HabitTrackerView({
   const displayed = presentation === 'today' ? dueToday : habits;
   const missedYesterday =
     viewDay === null
-      ? activeHabits.filter((item) => {
-          const yesterday = shiftedDay(todayInTimezone(item.tracker.timezone), -1);
-          return habitScheduled(item.tracker, yesterday) && !habitDone(item.tracker, yesterday);
-        }).length
+      ? activeHabits.filter((item) => missedYesterdayOf(item.tracker) !== null).length
       : 0;
   const goToDay = (day: string | null): void => {
     setViewDay(day);
     setWeekOffset(day === null ? 0 : weekOffsetFor(day));
+  };
+  const openMonthDay = (day: string): void => {
+    chooseTodayOnly(true);
+    goToDay(day >= calendarToday ? null : day);
+  };
+  const quickAdd = async (title: string, weekdaysOnly: boolean): Promise<string | null> => {
+    try {
+      const created = await client.execute(
+        items.createItem(workspace.workspaceId, {
+          type: 'note',
+          title,
+          parentId: container.itemId,
+        }),
+      );
+      const refusal = await state.saveHabit(created.id, {
+        frequency: weekdaysOnly ? 'weekly' : 'daily',
+        weekdays: weekdaysOnly ? [1, 2, 3, 4, 5] : [],
+        timezone: localTimeZone(),
+        startDate: dateText(new Date()),
+        target: 1,
+        unit: 'times',
+        reminderTime: null,
+      });
+      const remove = (): Promise<undefined> =>
+        client.execute(items.deleteItem(workspace.workspaceId, created.id));
+      if (refusal !== null) {
+        // Never leave a plain note behind that the tracker cannot show.
+        await remove().catch(() => undefined);
+        return refusal;
+      }
+      await container.reload();
+      undo.push(`Added ${title} (${weekdaysOnly ? 'weekdays' : 'every day'})`, async () => {
+        await remove();
+        await container.reload();
+      });
+      return null;
+    } catch (reason) {
+      return reason instanceof Error ? reason.message : 'The habit could not be created.';
+    }
   };
   const shownHabitIds =
     screen === 'checkins' && (state.status === 'ready' || state.status === 'partial')
@@ -252,6 +304,9 @@ export function HabitTrackerView({
           onWeek={() => {
             chooseTodayOnly(false);
           }}
+          onMonth={() => {
+            setScreen('month');
+          }}
           onInsights={() => {
             setScreen('insights');
           }}
@@ -308,19 +363,19 @@ export function HabitTrackerView({
           initialTitle={container.children.find((item) => item.id === editingId)?.title ?? ''}
           submitLabel="Save changes"
           onCreate={async (title, settings) => {
+            // Rename first: a refused rename then saves nothing, and a refused schedule says so.
+            const renameRefusal = await client
+              .execute(items.renameItem(workspace.workspaceId, editingId, title))
+              .then(() => null as string | null)
+              .catch((reason: unknown) =>
+                reason instanceof Error ? reason.message : 'The habit name could not be saved.',
+              );
+            if (renameRefusal !== null) return renameRefusal;
             const refusal = await state.saveHabit(editingId, settings);
-            if (refusal === null) {
-              const renameRefusal = await client
-                .execute(items.renameItem(workspace.workspaceId, editingId, title))
-                .then(() => null as string | null)
-                .catch((reason: unknown) =>
-                  reason instanceof Error ? reason.message : 'The habit name could not be saved.',
-                );
-              if (renameRefusal !== null) return renameRefusal;
-              setEditingId(null);
-              await container.reload();
-            }
-            return refusal;
+            await container.reload();
+            if (refusal !== null) return `The name was saved but the schedule was not: ${refusal}`;
+            setEditingId(null);
+            return null;
           }}
         />
       ) : null}
@@ -360,6 +415,13 @@ export function HabitTrackerView({
           </Button>
         </div>
       ) : null}
+      {presentation === 'full' && screen === 'checkins' && todayOnly && viewDay === null ? (
+        <HabitCatchUp
+          habits={activeHabits}
+          onSave={saveCheckInAndRefresh}
+          onUndo={undoCheckInAndRefresh}
+        />
+      ) : null}
       {habits.length === 0 && container.children.length > 0 && state.status !== 'error' ? (
         <EmptyPanel
           title="No configured habits"
@@ -380,11 +442,7 @@ export function HabitTrackerView({
           className={cn('min-w-0 max-w-full overflow-x-auto', focusRing)}
         >
           <table
-            className={
-              todayOnly
-                ? 'block w-full border-collapse @lg:table'
-                : 'block w-full border-collapse @lg:table'
-            }
+            className="block w-full border-collapse @lg:table"
             aria-label={todayOnly ? 'Today habit check-ins' : 'Weekly habit check-ins'}
           >
             <thead className={todayOnly ? 'sr-only' : 'block @lg:table-header-group'}>
@@ -392,17 +450,23 @@ export function HabitTrackerView({
                 <th scope="col" className="p-2 text-left @max-lg:sr-only">
                   <Text variant="caption">Habit</Text>
                 </th>
-                {(todayOnly ? [dateText(new Date())] : window.days).map((day, index) => (
+                {(todayOnly ? [viewDay ?? dateText(new Date())] : window.days).map((day, index) => (
                   <th
                     key={day}
                     scope="col"
                     className={cn(
                       'p-2 text-center',
-                      day === dateText(new Date()) && 'rounded-t-md bg-accent/10 text-accent',
+                      day === dateText(new Date()) &&
+                        (!todayOnly || viewDay === null) &&
+                        'rounded-t-md bg-accent/10 text-accent',
                     )}
                   >
                     <Text variant="caption">
-                      {todayOnly ? 'Today' : WEEKDAYS[index]?.slice(0, 3)}
+                      {todayOnly
+                        ? viewDay === null
+                          ? 'Today'
+                          : spokenDayName(viewDay)
+                        : WEEKDAYS[index]?.slice(0, 3)}
                       <br />
                       {todayOnly ? '' : day.slice(8)}
                     </Text>
@@ -426,11 +490,39 @@ export function HabitTrackerView({
                     setEditingId(item.id);
                   }}
                   onStatus={state.setStatus}
+                  streak={weekOffset === 0 ? 'week' : 'streak'}
                 />
               ))}
             </tbody>
           </table>
         </ScrollRegion>
+      ) : null}
+      {screen === 'month' && container.children.length > 0 ? (
+        monthState.status === 'loading' && monthState.trackers.size === 0 ? (
+          <LoadingPanel label="month" />
+        ) : monthState.status === 'error' ? (
+          <ErrorPanel
+            title="The month could not be loaded"
+            detail={monthState.error ?? 'Try again.'}
+            action={<Button onClick={monthState.reload}>Retry</Button>}
+          />
+        ) : (
+          <HabitMonth
+            offset={monthOffset}
+            today={calendarToday}
+            trackers={activeHabits.flatMap((item) => {
+              const tracker = monthState.trackers.get(item.id);
+              return tracker?.status === 'active' ? [tracker] : [];
+            })}
+            onShift={(delta) => {
+              setMonthOffset((value) => (delta === 'now' ? 0 : value + delta));
+            }}
+            onOpenDay={openMonthDay}
+          />
+        )
+      ) : null}
+      {presentation === 'full' && screen === 'checkins' && state.status !== 'loading' ? (
+        <HabitQuickAdd onAdd={quickAdd} />
       ) : null}
       <Text variant="bodySmall" tone="muted" className="sr-only">
         Progress is calculated from saved check-ins. Select a habit name to open its details.

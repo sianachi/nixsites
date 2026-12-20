@@ -6,6 +6,7 @@ import { useItemOpenProps } from '@nix/web-collections/core/item-open-click';
 import { SelectCheckbox } from '../core/select-checkbox';
 import { useItemContextActions } from '@nix/web-collections/core/use-item-context-actions';
 import type { HabitTracker } from '@nix/api-client';
+import { HabitStreak } from './habit-streak';
 import { shiftedDay, spokenDayName, todayInTimezone, weekdayFor } from './habit-days';
 
 /** A table cell that tints once when its check-in changes (including by undo). */
@@ -52,6 +53,7 @@ export function HabitRow({
   onUndo,
   onEdit,
   onStatus,
+  streak,
 }: {
   readonly itemId: string;
   readonly title: string;
@@ -71,6 +73,8 @@ export function HabitRow({
     id: string,
     status: 'active' | 'paused' | 'archived',
   ) => Promise<string | null>;
+  /** Show the streak under the name; `week` adds this week's count and the at-risk cue. */
+  readonly streak?: 'streak' | 'week' | undefined;
 }): ReactNode {
   const undo = useUndo();
   const essentials = useCompactCollection();
@@ -173,6 +177,9 @@ export function HabitRow({
                   <Text variant="caption" tone="muted">
                     {sourceTitle}
                   </Text>
+                )}
+                {streak === undefined ? null : (
+                  <HabitStreak tracker={tracker} withWeek={streak === 'week'} />
                 )}
                 {(!essentials || tracker.target !== 1 || tracker.unit !== 'times') && (
                   <Text variant="caption" tone="muted">

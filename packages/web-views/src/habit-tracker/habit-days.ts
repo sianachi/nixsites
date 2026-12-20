@@ -81,3 +81,37 @@ export function weekOffsetFor(day: string): number {
   );
   return Math.floor(days / 7);
 }
+
+/** The calendar month `offset` months from this one: its first and last day and every day between. */
+export function monthWindow(offset = 0): {
+  from: string;
+  to: string;
+  days: readonly string[];
+  title: string;
+} {
+  const now = new Date();
+  const first = new Date(Date.UTC(now.getFullYear(), now.getMonth() + offset, 1));
+  const length = new Date(
+    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  const from = first.toISOString().slice(0, 10);
+  const days = Array.from({ length }, (_, index) => shiftedDay(from, index));
+  return {
+    from,
+    to: days[length - 1] ?? from,
+    days,
+    title: monthTitle.format(first),
+  };
+}
+
+const monthTitle = new Intl.DateTimeFormat(undefined, {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** Yesterday in the habit's own zone when it was due and not done, else null. */
+export function missedYesterdayOf(tracker: HabitTracker): string | null {
+  const yesterday = shiftedDay(todayInTimezone(tracker.timezone), -1);
+  return habitScheduled(tracker, yesterday) && !habitDone(tracker, yesterday) ? yesterday : null;
+}
