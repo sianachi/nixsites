@@ -5,6 +5,8 @@ import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
 import { NewGroupChatLink } from './new-group-chat-link';
 import { ChatSkills } from './chat-skills';
 import { ChatMessage } from './chat-message';
+import { ChatFind } from './chat-find';
+import { dayKey, dayLabel } from './chat-days';
 import { SaveInsightNote, type SavedInsight } from './save-insight-note';
 import {
   isNixApiError,
@@ -13,14 +15,21 @@ import {
   type Conversation,
   type ConversationMessage,
 } from '@nix/api-client';
-import { Button, Text, Textarea, Checkbox, ScrollRegion, useUndo } from '@nix/ui';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Button, Icon, Text, Textarea, Checkbox, ScrollRegion, useUndo } from '@nix/ui';
+import { Search } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { PetChatViewport } from '../pet-chat-viewport';
 import { PetMessageText } from '../pet-message-text';
 import { earlierPieces } from '../../openui/fence';
 import { useAccessibleWorkspaces } from '@nix/web-workspaces/workspaces/workspace-context';
 import { isAborted } from '@nix/web-foundation/lib/guards';
+import { browserStorage } from '@nix/web-foundation/lib/browser-storage';
+
+// Generic next steps: they only fill the composer, so no request and no prompt is involved.
+const FOLLOW_UPS = ['Summarise this', 'Turn this into tasks', 'What should I do next?'];
+// Unsent text is kept per device and chat, and cleared once it is sent.
+const draftKey = (itemId: string) => `nix.chat.draft:${itemId}`;
 
 export function ChatView({
   itemId,
@@ -42,6 +51,11 @@ export function ChatView({
   const piecesBefore = useMemo(() => earlierPieces(messages), [messages]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [finding, setFinding] = useState(false);
+  const thread = useRef<HTMLDivElement | null>(null);
+  const composer = useRef<HTMLTextAreaElement | null>(null);
+  // The chat whose stored draft has been read; saving waits for it so a fresh '' never wipes it.
+  const draftOf = useRef<string | null>(null);
   const [sendError, setSendError] = useState<{
     message: string;
     code?: string | undefined;
@@ -83,7 +97,9 @@ export function ChatView({
         setMessages([]);
         setCursor(null);
         setNeedsSetup(false);
-        setDraft('');
+        setDraft(browserStorage()?.getItem(draftKey(itemId)) ?? '');
+        draftOf.current = itemId;
+        setFinding(false);
         setSendError(null);
         setShowModels(false);
         setError('');
@@ -120,9 +136,11 @@ export function ChatView({
         }
         setError('');
       } catch (cause) {
-        if (isNixApiError(cause) && cause.status === 404 && !isAborted(controller.signal))
-          setNeedsSetup(true);
-        if (!isAborted(controller.signal)) setError('The conversation could not be loaded.');
+        if (!isAborted(controller.signal)) {
+          // A missing chat starts the setup flow, which is its own message.
+          if (isNixApiError(cause) && cause.status === 404) setNeedsSetup(true);
+          else setError('The conversation could not be loaded.');
+        }
       } finally {
         if (!isAborted(controller.signal)) timer = setTimeout(() => void refresh(), 2000);
       }
@@ -133,6 +151,26 @@ export function ChatView({
       clearTimeout(timer);
     };
   }, [client, itemId]);
+  useEffect(() => {
+    if (draftOf.current !== itemId) return;
+    const storage = browserStorage();
+    try {
+      if (draft) storage?.setItem(draftKey(itemId), draft);
+      else storage?.removeItem(draftKey(itemId));
+    } catch {
+      // A full or blocked store only loses the keep-across-reload.
+    }
+  }, [draft, itemId]);
+  // Puts text in the composer for the person to edit; Undo brings back what was there.
+  function fill(text: string, label: string) {
+    const prior = draft;
+    pending.current = null;
+    setDraft(text);
+    composer.current?.focus();
+    undo.push(label, () => {
+      setDraft(prior);
+    });
+  }
   async function send() {
     if (!draft.trim() || running || busy || chat === null) return;
     setBusy(true);
@@ -268,6 +306,17 @@ export function ChatView({
           <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-2">
             <div className="flex min-w-0 shrink-0 flex-col gap-2">
               <div className="flex min-w-0 items-center gap-2 border-b border-divider px-3 @sm:px-4">
+                <Button
+                  variant="ghost"
+                  aria-label="Find in conversation"
+                  title="Find in conversation"
+                  aria-expanded={finding}
+                  onClick={() => {
+                    setFinding(!finding);
+                  }}
+                >
+                  <Icon icon={Search} size="sm" />
+                </Button>
                 <Text variant="note" tone="muted" className="min-w-0 flex-1 truncate">
                   Sources: {chat.sourceWorkspaceIds.map(nameOf).join(', ')}
                 </Text>
@@ -286,6 +335,15 @@ export function ChatView({
                   </Button>
                 ) : null}
               </div>
+              {finding ? (
+                <ChatFind
+                  root={thread}
+                  version={`${String(messages.length)}:${String(streamedText.length)}`}
+                  onClose={() => {
+                    setFinding(false);
+                  }}
+                />
+              ) : null}
               {chat.canEdit ? <ChatSkills itemId={itemId} workspaceId={workspaceId} /> : null}
               {chat.canEdit && editingSources ? (
                 <ScrollRegion
@@ -348,7 +406,7 @@ export function ChatView({
                 </ScrollRegion>
               ) : null}
             </div>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+            <div ref={thread} className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
               <PetChatViewport
                 // Not the streamed length: the reply grows in place and the viewport must not re-anchor per token.
                 latestKey={`${messages.at(-1)?.id ?? ''}:${String(streaming)}`}
@@ -356,46 +414,73 @@ export function ChatView({
               >
                 {messages.map((message, index) => {
                   const kept = saved[message.id];
+                  const day = dayKey(message.createdAt);
+                  const previous = messages[index - 1];
                   return (
-                    <ChatMessage
-                      key={message.id}
-                      message={message}
-                      latest={index === messages.length - 1 && !streaming}
-                      workspaceId={workspaceId}
-                      sourceWorkspaceIds={chat.sourceWorkspaceIds}
-                      earlierPieces={piecesBefore[index]}
-                      onAsk={setDraft}
-                      onSave={() => {
-                        setInsight(insight?.id === message.id ? null : message);
-                      }}
-                      sourceNames={(message.sourceWorkspaceIds ?? []).map(nameOf)}
-                      saved={
-                        kept
-                          ? {
-                              href: `/w/${kept.workspaceId}?item=${kept.itemId}`,
-                              workspaceName: kept.workspaceName,
-                            }
-                          : undefined
-                      }
-                      below={
-                        insight?.id === message.id ? (
-                          <SaveInsightNote
-                            text={message.text}
-                            initialTitle={
-                              questionBefore(index).replace(/\s+/g, ' ').trim().slice(0, 80) ||
-                              'Conversation insight'
-                            }
-                            initialWorkspaceId={workspaceId}
-                            onSaved={(info) => {
-                              keepAsNote(info, message.id);
-                            }}
-                            onClose={() => {
-                              setInsight(null);
-                            }}
-                          />
-                        ) : undefined
-                      }
-                    />
+                    <Fragment key={message.id}>
+                      {day !== null && (!previous || dayKey(previous.createdAt) !== day) ? (
+                        <div role="separator" className="flex items-center gap-3">
+                          <span className="h-px flex-1 bg-divider" />
+                          <Text as="span" variant="caption" tone="muted">
+                            {dayLabel(message.createdAt)}
+                          </Text>
+                          <span className="h-px flex-1 bg-divider" />
+                        </div>
+                      ) : null}
+                      <ChatMessage
+                        message={message}
+                        latest={index === messages.length - 1 && !streaming}
+                        workspaceId={workspaceId}
+                        sourceWorkspaceIds={chat.sourceWorkspaceIds}
+                        earlierPieces={piecesBefore[index]}
+                        onAsk={setDraft}
+                        onEdit={
+                          chat.canSend && !running
+                            ? () => {
+                                fill(message.text, 'Message put in the box to edit');
+                              }
+                            : undefined
+                        }
+                        suggestions={
+                          chat.canSend && !running && index === messages.length - 1 && !streaming
+                            ? FOLLOW_UPS
+                            : undefined
+                        }
+                        onSuggest={(text) => {
+                          fill(text, 'Suggestion put in the message box');
+                        }}
+                        onSave={() => {
+                          setInsight(insight?.id === message.id ? null : message);
+                        }}
+                        sourceNames={(message.sourceWorkspaceIds ?? []).map(nameOf)}
+                        saved={
+                          kept
+                            ? {
+                                href: `/w/${kept.workspaceId}?item=${kept.itemId}`,
+                                workspaceName: kept.workspaceName,
+                              }
+                            : undefined
+                        }
+                        below={
+                          insight?.id === message.id ? (
+                            <SaveInsightNote
+                              text={message.text}
+                              initialTitle={
+                                questionBefore(index).replace(/\s+/g, ' ').trim().slice(0, 80) ||
+                                'Conversation insight'
+                              }
+                              initialWorkspaceId={workspaceId}
+                              onSaved={(info) => {
+                                keepAsNote(info, message.id);
+                              }}
+                              onClose={() => {
+                                setInsight(null);
+                              }}
+                            />
+                          ) : undefined
+                        }
+                      />
+                    </Fragment>
                   );
                 })}
                 {!messages.length ? (
@@ -496,6 +581,7 @@ export function ChatView({
                   ) : null}
                   <div className="flex min-w-0 items-end gap-2">
                     <Textarea
+                      ref={composer}
                       aria-label="Message"
                       placeholder="Ask a follow-up…"
                       value={draft}

@@ -1,13 +1,17 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
   Diagnostics,
   Editor,
   LongReply,
+  Missing,
   Reader,
   Streaming,
+  Thread,
 } from '../../../pets/chat/chat-view.stories';
+
+const chatId = '11111111-1111-4111-8111-111111111111';
 
 describe('saved conversation notes', () => {
   it('copies only diagnostic metadata after the user reviews and confirms', async () => {
@@ -80,5 +84,63 @@ describe('saved conversation notes', () => {
       screen.getByRole('checkbox', { name: 'I confirm this destination and its sharing' }),
     );
     expect(screen.getByRole('button', { name: 'Save to Research' })).toBeEnabled();
+  });
+});
+
+describe('chat view enrichments', () => {
+  it('puts a divider before the first message of each day', async () => {
+    render(Thread.render());
+    await screen.findByText('Draft the plan');
+    expect(screen.getAllByRole('separator')).toHaveLength(2);
+  });
+
+  it('finds text, counts the matches and steps with Enter', async () => {
+    const user = userEvent.setup();
+    render(Thread.render());
+    await screen.findByText('Draft the plan');
+    await user.click(screen.getByRole('button', { name: 'Find in conversation' }));
+    const find = screen.getByRole('searchbox', { name: 'Find in conversation' });
+    await user.type(find, 'plan');
+    // The matches are read from the drawn messages a frame after typing.
+    expect(await screen.findByText('1 of 2')).toBeVisible();
+    await user.type(find, '{Enter}');
+    expect(screen.getByText('2 of 2')).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('searchbox', { name: 'Find in conversation' })).toBeNull();
+  });
+
+  it('loads your message into the box to edit, never sending', async () => {
+    const user = userEvent.setup();
+    render(Thread.render());
+    await screen.findByText('Draft the plan');
+    await user.click(screen.getByRole('button', { name: 'Edit and resend' }));
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Draft the plan');
+  });
+
+  it('offers follow-up chips under the latest reply that only fill the box', async () => {
+    const user = userEvent.setup();
+    render(Thread.render());
+    await user.click(await screen.findByRole('button', { name: 'Summarise this' }));
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Summarise this');
+  });
+
+  it('keeps an unsent draft across a reload and clears it on an empty box', async () => {
+    const user = userEvent.setup();
+    const first = render(Editor.render());
+    await user.type(await screen.findByRole('textbox', { name: 'Message' }), 'half a thought');
+    first.unmount();
+    render(Editor.render());
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('half a thought'),
+    );
+    await user.clear(screen.getByRole('textbox', { name: 'Message' }));
+    expect(localStorage.getItem(`nix.chat.draft:${chatId}`)).toBeNull();
+  });
+
+  it('does not say the conversation failed to load when the setup flow starts', async () => {
+    render(Missing.render());
+    await waitFor(() => expect(document.body).toHaveTextContent(/./));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText('The conversation could not be loaded.')).toBeNull();
   });
 });
