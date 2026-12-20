@@ -319,7 +319,7 @@ export function DayColumn(props: {
           className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-danger"
           style={{ top: `${String(minutesToPx(nowMinutes))}px` }} // design-token-exempt: the clock's position on the grid
         >
-          <span className="absolute -top-[5px] -left-1 size-2 rounded-full bg-danger" />
+          <span className="absolute -top-1 -left-1 size-2 rounded-full bg-danger" />
         </div>
       )}
 

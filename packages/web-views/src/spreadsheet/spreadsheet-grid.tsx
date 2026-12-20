@@ -330,6 +330,13 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
     height: `${String(rowHeight)}px`,
     transform: `translateX(-${String(scroll.left)}px)`,
   };
+  // The gutter cell is a row tall and the gutter wide: grid geometry, not a design-scale value.
+  const gutterCellStyle = (row: number) => ({
+    top: `${String(row * rowHeight)}px`,
+    width: `${String(GUTTER_WIDTH)}px`,
+    height: `${String(rowHeight)}px`,
+    transform: `translateX(${String(scroll.left)}px)`,
+  });
   const canvasStyle = { width: `${String(totalWidth)}px`, height: `${String(totalHeight)}px` };
 
   return (
@@ -497,13 +504,7 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
                           ? gridRangeCell
                           : 'bg-surface text-muted',
                       )}
-                      // design-token-exempt: the gutter cell is a row tall and the gutter wide
-                      style={{
-                        top: `${String(row * rowHeight)}px`,
-                        width: `${String(GUTTER_WIDTH)}px`,
-                        height: `${String(rowHeight)}px`,
-                        transform: `translateX(${String(scroll.left)}px)`,
-                      }}
+                      style={gutterCellStyle(row)}
                     >
                       <button
                         type="button"
