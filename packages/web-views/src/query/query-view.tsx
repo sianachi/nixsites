@@ -30,11 +30,14 @@ import {
 } from '@nix/web-collections/core/container-model';
 import { useViewState } from '@nix/web-collections/core/view-state';
 import { applyRules, ruleConditions } from '@nix/web-collections/core/filter-rules';
+import { useRuleContext } from '@nix/web-collections/core/use-rule-context';
 import type { ViewRendererProps } from '../core/view-kinds';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import { editableDefinition, QueryRowValue } from './query-row-values';
 import { useRowSchemas } from './use-row-schemas';
 import { useQueryResults } from './use-query-results';
+import { DoneTick, RescheduleMenu } from './row-actions';
+import { HiddenTray, RulesBar } from './rules-bar';
 
 /** Loaded once somebody asks for suggested filters; most visits to a smart list never do. */
 const QueryByExamplePanel = lazy(() => import('./query-by-example'));
@@ -64,8 +67,6 @@ export function QueryView(props: ViewRendererProps): ReactNode {
   const visibility = useHiddenItems();
   const viewState = useViewState();
   const undo = useUndo();
-  // Rows fading out after "Hide for me"; the hide itself lands when the fade ends.
-  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
 
   // The itemId this view runs against is the smart list itself - the container's own id, not its
   // children. Every child the container may incidentally hold stays untouched by this view.
@@ -100,6 +101,9 @@ export function QueryView(props: ViewRendererProps): ReactNode {
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Who "me" is, for every rule that may be counted here: the saved ones and a draft being edited.
+  const rules = useRuleContext([...view.filters, ...(proposal?.draft ?? [])]);
+  const previewContext = rules.context;
 
   function stopPicking(): void {
     setPicking(false);
@@ -166,21 +170,43 @@ export function QueryView(props: ViewRendererProps): ReactNode {
     );
   }
 
-  // Hiding is per person and local, so Undo (button or Cmd/Ctrl+Z) just shows the row again.
+  // Hiding is per person and local, so Undo (button or Cmd/Ctrl+Z) just shows the row again. The
+  // undo entry exists from the moment of the action, so a quick Undo has something to undo.
   function hideRow(id: string, title: string | null): void {
     const name = title ?? 'Untitled';
-    setLeaving((cur) => new Set(cur).add(id));
-    window.setTimeout(() => {
-      visibility.hide(id, name, { undo: false });
-      undo.push(`Hid ${name}`, () => {
-        visibility.show(id, name);
+    visibility.hide(id, name, { undo: false });
+    undo.push(`Hid ${name}`, () => {
+      visibility.show(id, name);
+    });
+  }
+
+  // "x of y would match" over the loaded rows, with "me" resolved to the signed-in person.
+  function previewText(draft: readonly ViewFilterRule[]): string {
+    if (rules.needsPrincipal && rules.principal === 'loading') return 'Counting…';
+    const matched = applyRules(
+      results.results.map((r) => ({ ...r, title: r.title ?? '' })),
+      draft,
+      { today: results.today, principalId: previewContext.principalId },
+    ).length;
+    return `${String(matched)} of ${String(results.results.length)} loaded items would match`;
+  }
+
+  async function saveRules(draft: readonly ViewFilterRule[]): Promise<string | null> {
+    const stored = container.views?.views ?? [];
+    const previous = view.filters;
+    const write = (filters: readonly ViewFilterRule[]) =>
+      container.setViews(
+        stored.map((candidate) =>
+          candidate.id === view.id ? { ...candidate, filters: [...filters] } : candidate,
+        ),
+      );
+    const refusal = await write(draft);
+    if (refusal === null) {
+      undo.push('Changed the rules of this list', async () => {
+        await write(previous);
       });
-      setLeaving((cur) => {
-        const next = new Set(cur);
-        next.delete(id);
-        return next;
-      });
-    }, 150);
+    }
+    return refusal;
   }
 
   function suggestFromExamples(): void {
@@ -250,6 +276,14 @@ export function QueryView(props: ViewRendererProps): ReactNode {
         </div>
       )}
 
+      <RulesBar
+        rules={view.filters}
+        schema={schema}
+        count={`${String(unhidden.length)}${results.truncated ? '+' : ''} ${unhidden.length === 1 ? 'item' : 'items'}`}
+        previewCount={previewText}
+        onSave={saveRules}
+      />
+
       {proposal === null ? null : (
         <Suspense
           fallback={
@@ -281,14 +315,7 @@ export function QueryView(props: ViewRendererProps): ReactNode {
       )}
       {proposal === null ? null : (
         <Text variant="note" tone="muted" role="status">
-          {/* shortcut: "me" matches nothing here (no principal), over loaded rows only; upgrade by passing the principal id */}
-          {`${String(
-            applyRules(
-              results.results.map((r) => ({ ...r, title: r.title ?? '' })),
-              proposal.draft,
-              { today: results.today, principalId: null },
-            ).length,
-          )} of ${String(results.results.length)} loaded items would match`}
+          {previewText(proposal.draft)}
         </Text>
       )}
 
@@ -308,9 +335,12 @@ export function QueryView(props: ViewRendererProps): ReactNode {
       ) : null}
 
       {unhidden.length < results.results.length ? (
-        <Text variant="caption" tone="muted" role="status">
-          {String(results.results.length - unhidden.length)} hidden
-        </Text>
+        <HiddenTray
+          rows={results.results.filter((item) => visibility.hiddenSet.has(item.id))}
+          onShow={(id, title) => {
+            visibility.show(id, title ?? 'Untitled');
+          }}
+        />
       ) : null}
       {unhidden.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
@@ -347,6 +377,14 @@ export function QueryView(props: ViewRendererProps): ReactNode {
       <ul className="flex flex-col">
         {visible.map((row) => {
           const owner = { title: row.title ?? '', properties: row.properties };
+          const rowSchema =
+            (row.containerId === null ? undefined : rowSchemas.get(row.containerId)) ?? [];
+          const completion = rowSchema.find((property) => property.type === 'completion');
+          const due = rowSchema.find((property) => property.type === 'due_date');
+          const rowSaved = (): void => {
+            void run.reload();
+          };
+          const finished = completion !== undefined && row.properties[completion.key] === true;
 
           return (
             <ContextMenu
@@ -371,11 +409,19 @@ export function QueryView(props: ViewRendererProps): ReactNode {
                 <FlashRow
                   {...target}
                   changed={JSON.stringify(row.properties)}
-                  data-leave={leaving.has(row.id) ? '' : undefined}
                   className="flex min-w-0 items-start gap-2 border-b border-divider py-2 sm:gap-3"
                 >
                   <div className="flex min-w-0 flex-1 flex-col">
                     <div className="flex items-start gap-2">
+                      {picking || completion === undefined ? null : (
+                        <DoneTick
+                          itemId={row.id}
+                          title={owner.title}
+                          properties={row.properties}
+                          property={completion}
+                          onSaved={rowSaved}
+                        />
+                      )}
                       {picking ? (
                         <Checkbox
                           aria-label={`Use ${row.title ?? 'Untitled'} as an example`}
@@ -396,6 +442,7 @@ export function QueryView(props: ViewRendererProps): ReactNode {
                         {...openProps(row.id)}
                         className={cn(
                           'min-w-0 flex-1 cursor-default wrap-anywhere text-left font-semibold hover:text-accent-text any-pointer-coarse:min-h-(--control-lg)',
+                          finished && 'line-through opacity-60',
                           focusRing,
                         )}
                       >
@@ -418,12 +465,9 @@ export function QueryView(props: ViewRendererProps): ReactNode {
                     <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
                       {[...new Set(ruleConditions(view.filters).map((rule) => rule.property))].map(
                         (key) => {
-                          const definition = editableDefinition(
-                            (row.containerId === null
-                              ? undefined
-                              : rowSchemas.get(row.containerId)) ?? [],
-                            key,
-                          );
+                          const definition = editableDefinition(rowSchema, key);
+                          // The done tick above is the one control for completion.
+                          if (definition?.type === 'completion') return null;
                           const text = readPropertyText(owner, key);
                           return definition !== undefined ? (
                             <QueryRowValue
@@ -452,6 +496,15 @@ export function QueryView(props: ViewRendererProps): ReactNode {
                       )}
                     </div>
                   </div>
+                  {due === undefined ? null : (
+                    <RescheduleMenu
+                      itemId={row.id}
+                      title={owner.title}
+                      properties={row.properties}
+                      property={due}
+                      onSaved={rowSaved}
+                    />
+                  )}
                   <Menu
                     label={`Actions for ${row.title ?? 'Untitled'}`}
                     items={[
