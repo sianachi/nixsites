@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Enrich: before and after</title>
+    <meta
+      name="claude:search"
+      content="A comparison of nineteen workspace view kinds, each shown as a working prototype before and after an enrichment pass. Pick a view, see the two versions side by side at phone, tablet or full width, read the judgement underneath, and mark each added feature as build it, not now or never."
+    />
+    <link rel="stylesheet" href="shared/base.css" />
+    <style>
+      body {
+        display: grid;
+        grid-template-columns: 232px 1fr;
+        height: 100vh;
+        overflow: hidden;
+      }
+      nav {
+        border-right: 1px solid var(--divider);
+        background: var(--surface);
+        overflow-y: auto;
+        padding: 12px 8px;
+      }
+      nav h1 {
+        font-size: var(--text-lg);
+        padding: 4px 8px 2px;
+      }
+      nav p {
+        margin: 0 8px 12px;
+        font-size: var(--text-sm);
+      }
+      nav button {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 0 8px;
+        min-height: 34px;
+        border: 0;
+        border-radius: var(--radius-md);
+        background: none;
+        text-align: left;
+        cursor: pointer;
+      }
+      nav button:hover {
+        background: var(--neutral-200);
+      }
+      nav button[aria-current='true'] {
+        background: var(--accent-200);
+        color: var(--accent-text);
+        font-weight: 700;
+      }
+      nav .score {
+        font-size: var(--text-sm);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      nav .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        flex: none;
+        visibility: hidden;
+      }
+      nav .dot.on {
+        visibility: visible;
+      }
+      main {
+        overflow-y: auto;
+        padding: 16px 20px 48px;
+        min-width: 0;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        align-items: flex-end;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+      header .who {
+        max-width: 78ch;
+      }
+      header .who p {
+        margin: 4px 0 0;
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--divider);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+      }
+      .seg button {
+        border: 0;
+        background: var(--surface-raised);
+        height: var(--control-md);
+        padding: 0 10px;
+        cursor: pointer;
+      }
+      .seg button + button {
+        border-left: 1px solid var(--divider);
+      }
+      .seg button[aria-pressed='true'] {
+        background: var(--accent-fill);
+        color: var(--bg);
+      }
+      .stage {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: 1fr 1fr;
+        align-items: start;
+      }
+      .stage.one {
+        grid-template-columns: 1fr;
+      }
+      .pane {
+        min-width: 0;
+      }
+      .pane h2 {
+        font-size: var(--text-md);
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        margin-bottom: 6px;
+      }
+      .pane a {
+        font-size: var(--text-sm);
+        font-weight: 400;
+        color: var(--accent-text);
+      }
+      .frame {
+        border: 1px solid var(--divider);
+        border-radius: var(--radius-lg);
+        overflow: auto;
+        background: var(--surface);
+        display: flex;
+        justify-content: center;
+      }
+      iframe {
+        border: 0;
+        width: 100%;
+        height: 620px;
+        background: var(--bg);
+        flex: none;
+      }
+      section {
+        margin-top: 24px;
+      }
+      section > h2 {
+        margin-bottom: 8px;
+      }
+      .cards {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      }
+      .card {
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .card p {
+        margin: 0;
+      }
+      .tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .chip.built {
+        background: var(--accent-200);
+        color: var(--accent-text);
+      }
+      .chip.missing,
+      .chip.impossible,
+      .chip.high {
+        background: color-mix(in srgb, var(--danger) 18%, transparent);
+        color: var(--danger);
+      }
+      .chip.partial,
+      .chip.awkward,
+      .chip.medium {
+        background: color-mix(in srgb, var(--series-2) 22%, transparent);
+      }
+      .chip.present,
+      .chip.good {
+        background: color-mix(in srgb, var(--series-3) 22%, transparent);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--divider);
+        vertical-align: top;
+      }
+      th {
+        font-size: var(--text-sm);
+        color: var(--muted);
+        font-weight: 600;
+      }
+      td.ev {
+        font-family: ui-monospace, monospace;
+        font-size: var(--text-xs);
+        color: var(--muted);
+        word-break: break-all;
+      }
+      .cols {
+        display: grid;
+        gap: 24px;
+        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      }
+      .choice {
+        display: flex;
+        gap: 4px;
+        margin-top: 4px;
+      }
+      .choice button {
+        flex: 1;
+        height: 28px;
+        border: 1px solid var(--divider);
+        border-radius: var(--radius-md);
+        background: var(--surface-raised);
+        cursor: pointer;
+        font-size: var(--text-sm);
+      }
+      .choice button[aria-pressed='true'] {
+        background: var(--accent-fill);
+        color: var(--bg);
+        border-color: transparent;
+      }
+      textarea {
+        width: 100%;
+        min-height: 64px;
+        padding: 8px;
+        border: 1px solid var(--divider);
+        border-radius: var(--radius-md);
+        background: var(--bg);
+        resize: vertical;
+      }
+      .bar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 8px;
+      }
+      .empty {
+        padding: 48px;
+        text-align: center;
+      }
+      @media (max-width: 900px) {
+        body {
+          grid-template-columns: 1fr;
+          grid-template-rows: auto 1fr;
+        }
+        nav {
+          display: flex;
+          gap: 4px;
+          overflow-x: auto;
+          border-right: 0;
+          border-bottom: 1px solid var(--divider);
+        }
+        nav h1,
+        nav p {
+          display: none;
+        }
+        nav button {
+          width: auto;
+          white-space: nowrap;
+        }
+        .stage {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Views">
+      <h1>Enrich</h1>
+      <p class="muted">Each view, before and after. Scores are the switcher's mark out of 10.</p>
+      <div id="list"></div>
+      <div class="bar" style="padding: 8px">
+        <button class="btn" id="export">Copy my feedback</button
+        ><span id="copied" role="status" class="muted"></span>
+      </div>
+    </nav>
+    <main id="main"></main>
+    <script>
+      const VIEWS = /*__DATA__*/ [];
+      const KEY = 'enrich-feedback-v1';
+      let feedback = {};
+      try {
+        feedback = JSON.parse(localStorage.getItem(KEY) || '{}');
+      } catch {
+        /* storage may be unavailable */
+      }
+      let current = location.hash.slice(1) || (VIEWS[0] && VIEWS[0].dir);
+      addEventListener('hashchange', () => {
+        const next = location.hash.slice(1);
+        if (next && next !== current && VIEWS.some((v) => v.dir === next)) {
+          current = next;
+          renderList();
+          renderMain();
+        }
+      });
+      let width = 'full',
+        layout = 'both';
+      const WIDTHS = { phone: '390px', tablet: '820px', full: '100%' };
+      const esc = (s) =>
+        String(s ?? '').replace(
+          /[&<>"]/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
+        );
+      const save = () => {
+        try {
+          localStorage.setItem(KEY, JSON.stringify(feedback));
+        } catch {
+          /* kept for this visit only */
+        }
+      };
+      const fb = (dir) => (feedback[dir] ??= { choices: {}, note: '' });
+
+      function renderList() {
+        document.getElementById('list').innerHTML = VIEWS.map((v) => {
+          const touched =
+            feedback[v.dir] &&
+            (feedback[v.dir].note || Object.keys(feedback[v.dir].choices).length);
+          return `<button data-dir="${v.dir}" aria-current="${v.dir === current}"><span>${esc(v.title)}</span>
+      <span class="score">${v.score ? `${v.score.before} → ${v.score.after}` : ''} <span class="dot ${touched ? 'on' : ''}" title="You left feedback"></span></span></button>`;
+        }).join('');
+      }
+      const chip = (text, cls = '') => `<span class="chip ${cls}">${esc(text)}</span>`;
+      const rows = (list, cols) =>
+        list && list.length
+          ? `<table><thead><tr>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${list.map((r) => `<tr>${cols.map((c) => `<td class="${c[2] || ''}">${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+          : '<p class="muted">None.</p>';
+
+      function renderMain() {
+        const v = VIEWS.find((x) => x.dir === current);
+        const main = document.getElementById('main');
+        if (!v) {
+          main.innerHTML = '<p class="empty muted">No views have been judged yet.</p>';
+          return;
+        }
+        const f = fb(v.dir);
+        const pane = (
+          which,
+          label,
+        ) => `<div class="pane"><h2>${label} <a href="views/${v.dir}/${which}.html" target="_blank">Open in a tab</a></h2>
+    <div class="frame"><iframe title="${label}" src="views/${v.dir}/${which}.html" style="width:${WIDTHS[width]}"></iframe></div></div>`;
+        const seg = (name, value, opts) =>
+          `<span class="seg" role="group" aria-label="${name}">${opts.map(([k, l]) => `<button data-${name}="${k}" aria-pressed="${k === value}">${l}</button>`).join('')}</span>`;
+        main.innerHTML = `
+    <header><div class="who"><h1>${esc(v.title)}</h1>
+      <p><strong>Judged as:</strong> ${esc(v.referenceClass)}. <span class="muted">${esc(v.switcher)}</span></p>
+      <p>${esc(v.summary)}</p></div>
+      <div class="bar">${seg('width', width, [
+        ['phone', 'Phone'],
+        ['tablet', 'Tablet'],
+        ['full', 'Full'],
+      ])}${seg('layout', layout, [
+        ['both', 'Side by side'],
+        ['before', 'Before'],
+        ['after', 'After'],
+      ])}</div></header>
+    <div class="stage ${layout === 'both' ? '' : 'one'}">${layout !== 'after' ? pane('before', 'Before') : ''}${layout !== 'before' ? pane('after', 'After Enrich') : ''}</div>
+    <section><h2>What Enrich added</h2><div class="cards">${(v.enrichments || [])
+      .map((e, i) => {
+        const id = e.id || String(i);
+        const pick = f.choices[id];
+        return `<div class="card"><h3>${esc(e.title)}</h3><p>${esc(e.why)}</p>
+        <div class="tags">${chip(e.inAfter ? 'In the After' : 'Not built', e.inAfter ? 'built' : '')}${chip('Job: ' + e.job)}${chip(e.fit === 'fits' ? 'Fits Nix today' : 'Needs an API change')}${chip('Cost ' + e.cost)}</div>
+        <div class="choice" role="group" aria-label="Your call on ${esc(e.title)}">${[
+          ['build', 'Build it'],
+          ['later', 'Not now'],
+          ['never', 'Never'],
+        ]
+          .map(
+            ([k, l]) =>
+              `<button data-choice="${esc(id)}" data-value="${k}" aria-pressed="${pick === k}">${l}</button>`,
+          )
+          .join('')}</div></div>`;
+      })
+      .join('')}</div>
+      <div class="bar" style="align-items:flex-start;flex-direction:column"><label for="note"><strong>Your notes on this view</strong></label><textarea id="note" placeholder="What is right, what is wrong, what is missing">${esc(f.note)}</textarea></div></section>
+    <div class="cols">
+      <section><h2>The five jobs</h2>${rows(v.jobs, [
+        ['Job', (r) => esc(r.job)],
+        ['Today', (r) => esc(r.today)],
+        ['Actions', (r) => esc(r.actions)],
+        ['Verdict', (r) => chip(r.verdict, r.verdict)],
+      ])}</section>
+      <section><h2>UX issues</h2>${rows(v.uxIssues, [
+        ['Issue', (r) => esc(r.issue)],
+        ['Severity', (r) => chip(r.severity, r.severity)],
+        ['Where', (r) => esc(r.where), 'ev'],
+      ])}</section>
+    </div>
+    <section><h2>Table stakes for ${esc(v.referenceClass)}</h2>${rows(v.tableStakes, [
+      [
+        'Feature',
+        (r) => esc(r.feature) + (r.note ? `<div class="muted">${esc(r.note)}</div>` : ''),
+      ],
+      ['Status', (r) => chip(r.status, r.status)],
+      ['Evidence', (r) => esc(r.evidence), 'ev'],
+    ])}</section>
+    ${
+      v.bugs && v.bugs.length
+        ? `<section><h2>Bugs found on the way</h2>${rows(v.bugs, [
+            ['Bug', (r) => esc(r.bug)],
+            ['Where', (r) => esc(r.where), 'ev'],
+          ])}</section>`
+        : ''
+    }
+    <div class="cols">
+      <section><h2>Later</h2>${rows(v.later, [
+        ['Feature', (r) => esc(r.feature)],
+        ['Fit', (r) => esc(r.fit)],
+        ['Cost', (r) => esc(r.cost)],
+        ['Why not now', (r) => esc(r.reason)],
+      ])}</section>
+      <section><h2>Left out</h2>${rows(v.out, [
+        ['Feature', (r) => esc(r.feature)],
+        ['Reason', (r) => esc(r.reason)],
+      ])}</section>
+    </div>`;
+      }
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.dir) {
+          current = b.dataset.dir;
+          location.hash = current;
+          renderList();
+          renderMain();
+          document.getElementById('main').scrollTop = 0;
+        } else if (b.dataset.width) {
+          width = b.dataset.width;
+          renderMain();
+        } else if (b.dataset.layout) {
+          layout = b.dataset.layout;
+          renderMain();
+        } else if (b.dataset.choice) {
+          const c = fb(current).choices;
+          c[b.dataset.choice] =
+            c[b.dataset.choice] === b.dataset.value ? undefined : b.dataset.value;
+          if (!c[b.dataset.choice]) delete c[b.dataset.choice];
+          save();
+          renderList();
+          b.parentElement
+            .querySelectorAll('button')
+            .forEach((x) =>
+              x.setAttribute('aria-pressed', String(c[b.dataset.choice] === x.dataset.value)),
+            );
+        } else if (b.id === 'export') {
+          const out = VIEWS.map((v) => ({
+            view: v.dir,
+            note: (feedback[v.dir] || {}).note || '',
+            enrichments: (v.enrichments || []).map((x, i) => ({
+              id: x.id || String(i),
+              title: x.title,
+              call: ((feedback[v.dir] || {}).choices || {})[x.id || String(i)] || null,
+            })),
+          }));
+          const text = JSON.stringify(out, null, 2),
+            said = document.getElementById('copied');
+          // A hosted page cannot start a download, so the feedback goes to the clipboard as JSON.
+          navigator.clipboard.writeText(text).then(
+            () => {
+              said.textContent = 'Copied as JSON.';
+            },
+            () => {
+              said.textContent = 'Could not copy.';
+            },
+          );
+          setTimeout(() => {
+            said.textContent = '';
+          }, 3000);
+        }
+      });
+      document.addEventListener('input', (e) => {
+        if (e.target.id === 'note') {
+          fb(current).note = e.target.value;
+          save();
+          renderList();
+        }
+      });
+      renderList();
+      renderMain();
+    </script>
+  </body>
+</html>
