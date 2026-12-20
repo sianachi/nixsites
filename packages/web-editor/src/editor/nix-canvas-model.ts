@@ -3,6 +3,7 @@ import type { BinaryFileData, DataURL } from '@excalidraw/excalidraw/types';
 
 import { isFetchableImageAddress } from '@nix/web-foundation/lib/image-address';
 import type { CanvasElement } from './canvas-binding';
+import { isUuid } from '@nix/api-client';
 
 /** Metadata Nix owns inside an otherwise ordinary Excalidraw element. */
 interface NixElementMetadata {
@@ -29,8 +30,6 @@ const EXCALIDRAW_TYPES = new Set([
   'iframe',
   'embeddable',
 ]);
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 // The retired SVG renderer stored semantic token names rather than CSS colours. Excalidraw draws
 // into a canvas, where those names (and CSS custom properties) are not colours, so migration must
@@ -180,7 +179,7 @@ export function canvasFileItemIds(elements: readonly ExcalidrawElement[]): FileI
       elements.flatMap((element) => {
         if (element.type !== 'image' || element.fileId === null) return [];
         const itemId = nixFileItemIdFromElement(element);
-        return itemId === element.fileId && UUID.test(itemId) ? [element.fileId] : [];
+        return itemId === element.fileId && isUuid(itemId) ? [element.fileId] : [];
       }),
     ),
   ];
@@ -506,11 +505,11 @@ function imageElement(element: ElementRecord): ExcalidrawElement {
   const markedFileItemId =
     currentMetadata?.kind === 'file' &&
     typeof currentMetadata.itemId === 'string' &&
-    UUID.test(currentMetadata.itemId)
+    isUuid(currentMetadata.itemId)
       ? currentMetadata.itemId
       : null;
   const transitionalFileItemId =
-    typeof element.imageItemId === 'string' && UUID.test(element.imageItemId)
+    typeof element.imageItemId === 'string' && isUuid(element.imageItemId)
       ? element.imageItemId
       : null;
   const fileItemId = markedFileItemId ?? transitionalFileItemId;

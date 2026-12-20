@@ -1,6 +1,7 @@
 /** The sites resource: the only place site URLs appear (ADR-0063). */
 
 import type { NixClient } from '../client.js';
+import { delay } from '../util.js';
 import {
   defineCommand,
   defineQuery,
@@ -377,7 +378,7 @@ export async function waitForBuild(
     if (deadline !== null && Date.now() >= deadline) {
       throw new Error(`The build was still ${build.status} when the wait ran out.`);
     }
-    await delay(delayMs, options.signal);
+    await delay(delayMs, options.signal, 'The build wait was cancelled.');
     delayMs = Math.min(delayMs * 2, maxDelayMs);
     build = await client.query(getSiteBuild(build.siteId, build.id), {
       signal: options.signal,
@@ -386,22 +387,4 @@ export async function waitForBuild(
     options.onProgress?.(build);
   }
   return build;
-}
-
-function delay(milliseconds: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = globalThis.setTimeout(finish, milliseconds);
-    signal?.addEventListener('abort', cancelWait, { once: true });
-
-    function finish(): void {
-      signal?.removeEventListener('abort', cancelWait);
-      resolve();
-    }
-
-    function cancelWait(): void {
-      globalThis.clearTimeout(timer);
-      const reason = signal?.reason as unknown;
-      reject(reason instanceof Error ? reason : new Error('The build wait was cancelled.'));
-    }
-  });
 }

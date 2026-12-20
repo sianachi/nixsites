@@ -9,6 +9,7 @@ import type { NixClient } from './client.js';
 import { defineCommand, defineQuery } from './endpoints.js';
 import { OPERATION_ENTRIES } from './generated/operations.js';
 import type { QueryValue } from './http.js';
+import { isUuid } from './util.js';
 
 export interface OperationEntry {
   readonly id: string;
@@ -201,8 +202,6 @@ export interface OperationCall {
 
 export class OperationCallError extends Error {}
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** The request an operation call would send, without sending it. */
 export function operationRequest(
   entry: OperationEntry,
@@ -217,7 +216,7 @@ export function operationRequest(
     if (value === undefined || value === '')
       throw new OperationCallError(`${entry.id} needs the path parameter '${name}'.`);
     // One path segment, never a traversal: URL parsing would fold "." and ".." into another route.
-    if (value === '.' || value === '..' || (entry.uuidParams.includes(name) && !UUID.test(value)))
+    if (value === '.' || value === '..' || (entry.uuidParams.includes(name) && !isUuid(value)))
       throw new OperationCallError(`${entry.id}: '${name}' is not a valid ${name}.`);
     return encodeURIComponent(value);
   });

@@ -11,6 +11,7 @@ import {
   templateApplicationRequestSchema,
   templateInitializationSchema,
   type TemplateApplicationRequest,
+  isUuid,
 } from '@nix/api-client';
 
 export interface CaptureRequest {
@@ -351,7 +352,7 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 function requiredUuid(value: unknown): string | null {
-  return typeof value === 'string' && UUID.test(value) ? value : null;
+  return typeof value === 'string' && isUuid(value) ? value : null;
 }
 
 function requiredText(value: unknown): string | null {
@@ -375,5 +376,3 @@ function optionalNullableRecord(
 function invalid(code: string, detail: string): TemplateHttpContractError {
   return new TemplateHttpContractError(code, detail);
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

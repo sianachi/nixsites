@@ -9,6 +9,7 @@ import {
   type TemplateInput,
   type TemplateInitializationRule,
   type TemplateItem,
+  isUuid,
   templateInitializationRuleSchema,
 } from '@nix/api-client';
 import { resolveFieldRef, type SaveSpec } from '@nix/structure-spec';
@@ -430,10 +431,6 @@ function toTemplateInputs(inputs: NonNullable<SaveSpec['inputs']>): TemplateInpu
 
 function countTemplateItems(root: TemplateItem): number {
   return 1 + root.children.reduce((count, child) => count + countTemplateItems(child), 0);
-}
-
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
 function petIdempotencyKey(toolId: string, claimId: string): string {

@@ -10,6 +10,7 @@ import type { Command } from 'commander';
 import { resolveProfile } from '../config.ts';
 import type { OutputOptions } from '../output.ts';
 import { openSession, type FetchImpl, type Session } from '../session.ts';
+import { isUuid } from '@nix/api-client';
 
 /** The seams a command exposes for tests: a fetch to stub, and a config environment to redirect. */
 export interface SessionDeps {
@@ -92,8 +93,6 @@ export async function readStdin(maxBytes?: number): Promise<string> {
 }
 
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Checks an IANA zone name against the zones this runtime knows; Core still has the last word. */
 export function parseTimeZone(value: string, flag: string): string {
   const zone = value.trim();
@@ -112,6 +111,6 @@ export function parseTimeOfDay(value: string, flag: string): string {
 }
 
 export function parseUuid(value: string, flag: string): string {
-  if (!UUID.test(value)) throw new Error(`${flag} must be a UUID - got '${value}'.`);
+  if (!isUuid(value)) throw new Error(`${flag} must be a UUID - got '${value}'.`);
   return value.toLowerCase();
 }

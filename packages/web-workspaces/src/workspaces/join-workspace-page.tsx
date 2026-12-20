@@ -1,4 +1,4 @@
-import { isCanceledError, workspaceLocks } from '@nix/api-client';
+import { isCanceledError, workspaceLocks, isUuid } from '@nix/api-client';
 import { Button, Field, Icon, Input, Text } from '@nix/ui';
 import { KeyRound } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
@@ -6,8 +6,6 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { workspaceLockRefusal } from './workspace-lock-errors';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 /**
  * The page a workspace's join link opens: a password field, and nothing about the workspace.
@@ -44,7 +42,7 @@ export function JoinWorkspacePage(): ReactNode {
     let joined = false;
     try {
       // A link that is not even an identifier gets the answer any wrong link gets, without a call.
-      if (!UUID.test(workspaceId)) {
+      if (!isUuid(workspaceId)) {
         setError(
           'That link and password did not open a workspace. Check both with whoever shared it.',
         );

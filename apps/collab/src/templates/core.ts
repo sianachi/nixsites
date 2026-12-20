@@ -3,6 +3,7 @@ import { isRecord } from '@nix/editor-schema';
 import {
   templateInitializationSchema,
   type TemplateInitialization as ApiTemplateInitialization,
+  isUuid,
 } from '@nix/api-client';
 
 export interface ItemMapping {
@@ -868,7 +869,7 @@ function nullableText(value: unknown): string | null {
 
 function requiredUuid(value: unknown): string {
   const candidate = requiredText(value);
-  if (!UUID.test(candidate)) throw new Error('uuid');
+  if (!isUuid(candidate)) throw new Error('uuid');
   return candidate;
 }
 
@@ -939,5 +940,3 @@ function optionalNullableUuidRecord(value: unknown): Readonly<Record<string, str
   }
   return parsed;
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
