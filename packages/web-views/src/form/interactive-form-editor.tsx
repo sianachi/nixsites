@@ -1,7 +1,7 @@
-import { Button, Field, Input, Select, Text, Textarea } from '@nix/ui';
-import { Plus, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
+import { Button, Field, Input, Select, Text, Textarea, useUndo } from '@nix/ui';
+import { Plus, ChevronDown, ChevronUp, Copy, Trash2 } from 'lucide-react';
 import { Icon } from '@nix/ui';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 
 import type {
   InteractiveFormDefinition,
@@ -10,12 +10,20 @@ import type {
 import { insertAt, useUndoRemove } from '../core/use-undo-remove';
 import { BlockEditor } from './editor/block-editor';
 import { PageConditions } from './editor/conditions';
-import { move } from './editor/move';
+import { Grip } from './editor/grip';
+import { conditionsText } from './editor/logic';
+import { duplicateBlock, duplicatePage, locateBlock, moveBlock, movePage } from './editor/move';
 import { InteractiveFormRespondentPreview } from './editor/preview';
 import { PublishingControls } from './editor/publishing-controls';
 import { normalizeInteractiveForm } from './interactive-form-rules';
 
 export { InteractiveFormRespondentPreview };
+
+type Pages = InteractiveFormDefinition['pages'];
+interface Dragged {
+  readonly kind: 'block' | 'page';
+  readonly id: string;
+}
 
 export const EMPTY_INTERACTIVE_FORM: InteractiveFormDefinition = {
   pages: [
@@ -58,6 +66,55 @@ export function InteractiveFormEditor({
   }
 
   const { track } = useUndoRemove(form, commit);
+  const undo = useUndo();
+  const latest = useRef({ form, commit });
+  useEffect(() => {
+    latest.current = { form, commit };
+  });
+  const [dragged, setDragged] = useState<Dragged | null>(null);
+
+  /** Arrows, drag, duplicate: one commit and one Undo entry. Undo keeps later edits where it can. */
+  function rearrange(label: string, pages: Pages, inverse: (pages: Pages) => Pages): void {
+    const before = form.pages;
+    const after = normalizeInteractiveForm({ ...form, pages }, schema).pages;
+    commit({ ...form, pages });
+    undo.push(label, () => {
+      const now = latest.current.form;
+      const restored =
+        JSON.stringify(now.pages) === JSON.stringify(after) ? before : inverse(now.pages);
+      latest.current.commit({ ...now, pages: restored });
+    });
+  }
+
+  function moveBlockTo(blockId: string, toPageId: string, toIndex: number): void {
+    const from = locateBlock(form.pages, blockId);
+    if (from === null) return;
+    const label =
+      form.pages.flatMap((page) => page.blocks).find((block) => block.id === blockId)?.text ??
+      'block';
+    const target = from.pageId === toPageId && from.index < toIndex ? toIndex - 1 : toIndex;
+    if (from.pageId === toPageId && from.index === target) return;
+    rearrange(`Moved ${label}`, moveBlock(form.pages, blockId, toPageId, target), (pages) =>
+      moveBlock(pages, blockId, from.pageId, from.index),
+    );
+  }
+
+  function movePageTo(pageId: string, toIndex: number, label: string): void {
+    const from = form.pages.findIndex((page) => page.id === pageId);
+    if (from < 0 || from === toIndex) return;
+    rearrange(`Moved ${label}`, movePage(form.pages, pageId, toIndex), (pages) =>
+      movePage(pages, pageId, from),
+    );
+  }
+
+  function dropOn(event: DragEvent, drop: (after: boolean) => void): void {
+    if (dragged === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const box = event.currentTarget.getBoundingClientRect();
+    drop(event.clientY >= box.top + box.height / 2);
+    setDragged(null);
+  }
 
   function updatePage(
     index: number,
@@ -84,6 +141,52 @@ export function InteractiveFormEditor({
           Conditions use answers from earlier fields.
         </Text>
       </div>
+      <nav aria-label="Page flow" className="flex min-w-0 flex-col gap-1">
+        <Text variant="caption" tone="muted">
+          Flow
+        </Text>
+        <ol className="m-0 flex min-w-0 list-none flex-wrap items-center gap-1 p-0">
+          {form.pages.map((page, index) => {
+            const earlierFields = form.pages
+              .slice(0, index)
+              .flatMap((entry) => entry.blocks)
+              .filter((entry) => entry.kind === 'field');
+            return (
+              <li key={page.id} className="flex min-w-0 items-center gap-1">
+                {index === 0 ? null : (
+                  <span aria-hidden="true" className="text-muted">
+                    →
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="min-h-8 min-w-0 rounded-md border border-divider px-2 text-left any-pointer-coarse:min-h-11"
+                  onClick={() => {
+                    const target = document.getElementById(`form-page-${page.id}`);
+                    if (typeof target?.scrollIntoView === 'function') target.scrollIntoView();
+                    target?.querySelector<HTMLElement>('input')?.focus();
+                  }}
+                >
+                  <Text variant="note" as="span" className="wrap-anywhere">
+                    {String(index + 1)}. {page.title}
+                    {page.visibleWhen.length === 0
+                      ? ''
+                      : ` · if ${conditionsText(page.visibleWhen, earlierFields)}`}
+                  </Text>
+                </button>
+              </li>
+            );
+          })}
+          <li className="flex items-center gap-1">
+            <span aria-hidden="true" className="text-muted">
+              →
+            </span>
+            <Text variant="note" tone="muted" as="span">
+              {form.confirmationTitle}
+            </Text>
+          </li>
+        </ol>
+      </nav>
       <Button
         variant="secondary"
         className="self-start"
@@ -98,9 +201,37 @@ export function InteractiveFormEditor({
       {form.pages.map((page, pageIndex) => (
         <div
           key={page.id}
+          id={`form-page-${page.id}`}
+          data-page={page.id}
           className="flex min-w-0 flex-col gap-2 rounded-md border border-divider p-3"
+          onDragOver={(event) => {
+            if (dragged !== null) event.preventDefault();
+          }}
+          onDrop={(event) => {
+            if (dragged?.kind === 'page') {
+              dropOn(event, (after) => {
+                movePageTo(dragged.id, pageIndex + (after ? 1 : 0), page.title);
+              });
+            } else if (dragged !== null) {
+              // Dropped on the page itself, not on a block: it goes to the end.
+              dropOn(event, () => {
+                moveBlockTo(dragged.id, page.id, page.blocks.length + 1);
+              });
+            }
+          }}
         >
           <div className="flex flex-wrap items-end gap-2">
+            {form.pages.length === 1 ? null : (
+              <Grip
+                label={`Drag ${page.title} to reorder`}
+                onDragStart={() => {
+                  setDragged({ kind: 'page', id: page.id });
+                }}
+                onDragEnd={() => {
+                  setDragged(null);
+                }}
+              />
+            )}
             <Field
               label={`Page ${String(pageIndex + 1)} title`}
               className="min-w-full @md:min-w-0 @md:flex-1"
@@ -122,7 +253,7 @@ export function InteractiveFormEditor({
                   disabled={pageIndex === 0}
                   aria-label={`Move ${page.title} up`}
                   onClick={() => {
-                    commit({ ...form, pages: move(form.pages, pageIndex, -1) });
+                    movePageTo(page.id, pageIndex - 1, page.title);
                   }}
                 >
                   <Icon icon={ChevronUp} size="sm" />
@@ -132,10 +263,28 @@ export function InteractiveFormEditor({
                   disabled={pageIndex === form.pages.length - 1}
                   aria-label={`Move ${page.title} down`}
                   onClick={() => {
-                    commit({ ...form, pages: move(form.pages, pageIndex, 1) });
+                    movePageTo(page.id, pageIndex + 1, page.title);
                   }}
                 >
                   <Icon icon={ChevronDown} size="sm" />
+                </Button>
+                <Button
+                  variant="icon"
+                  aria-label={`Duplicate ${page.title}`}
+                  onClick={() => {
+                    const copy = duplicatePage(page);
+                    rearrange(
+                      `Duplicated ${page.title}`,
+                      [
+                        ...form.pages.slice(0, pageIndex + 1),
+                        copy,
+                        ...form.pages.slice(pageIndex + 1),
+                      ],
+                      (pages) => pages.filter((entry) => entry.id !== copy.id),
+                    );
+                  }}
+                >
+                  <Icon icon={Copy} size="sm" />
                 </Button>
                 <Button
                   variant="icon"
@@ -168,8 +317,33 @@ export function InteractiveFormEditor({
               />
             )}
           </Field>
+          {page.visibleWhen.length === 0 ? null : (
+            <button
+              type="button"
+              className="min-h-8 self-start rounded-md border border-divider px-2 text-left any-pointer-coarse:min-h-11"
+              title="Change when this page shows"
+              onClick={(event) => {
+                event.currentTarget
+                  .closest('[data-page]')
+                  ?.querySelector<HTMLElement>('select[aria-label="Page condition field"]')
+                  ?.focus();
+              }}
+            >
+              <Text variant="note" as="span" className="wrap-anywhere">
+                Shown when{' '}
+                {conditionsText(
+                  page.visibleWhen,
+                  form.pages
+                    .slice(0, pageIndex)
+                    .flatMap((entry) => entry.blocks)
+                    .filter((entry) => entry.kind === 'field'),
+                )}
+              </Text>
+            </button>
+          )}
           <PageConditions
             conditions={page.visibleWhen}
+            schema={schema}
             earlier={form.pages
               .slice(0, pageIndex)
               .flatMap((entry) => entry.blocks)
@@ -209,10 +383,55 @@ export function InteractiveFormEditor({
                 });
               }}
               onMove={(by) => {
-                updatePage(pageIndex, { blocks: move(page.blocks, blockIndex, by) });
+                moveBlockTo(block.id, page.id, blockIndex + (by === 1 ? 2 : -1));
               }}
               canMoveUp={blockIndex > 0}
               canMoveDown={blockIndex < page.blocks.length - 1}
+              onDuplicate={() => {
+                const copy = duplicateBlock(block);
+                rearrange(
+                  `Duplicated ${block.text}`,
+                  form.pages.map((entry) =>
+                    entry.id === page.id
+                      ? {
+                          ...entry,
+                          blocks: [
+                            ...page.blocks.slice(0, blockIndex + 1),
+                            copy,
+                            ...page.blocks.slice(blockIndex + 1),
+                          ],
+                        }
+                      : entry,
+                  ),
+                  (pages) =>
+                    pages.map((entry) => ({
+                      ...entry,
+                      blocks: entry.blocks.filter((candidate) => candidate.id !== copy.id),
+                    })),
+                );
+              }}
+              grip={
+                <Grip
+                  label={`Drag ${block.text} to reorder`}
+                  onDragStart={() => {
+                    setDragged({ kind: 'block', id: block.id });
+                  }}
+                  onDragEnd={() => {
+                    setDragged(null);
+                  }}
+                />
+              }
+              rowProps={{
+                onDragOver: (event) => {
+                  if (dragged?.kind === 'block') event.preventDefault();
+                },
+                onDrop: (event) => {
+                  if (dragged?.kind !== 'block') return;
+                  dropOn(event, (after) => {
+                    moveBlockTo(dragged.id, page.id, blockIndex + (after ? 1 : 0));
+                  });
+                },
+              }}
             />
           ))}
 

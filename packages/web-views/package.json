@@ -253,6 +253,10 @@
       "types": "./src/form/editor/publishing-controls.tsx",
       "default": "./src/form/editor/publishing-controls.tsx"
     },
+    "./form/form-review": {
+      "types": "./src/form/form-review.tsx",
+      "default": "./src/form/form-review.tsx"
+    },
     "./form/form-results": {
       "types": "./src/form/form-results.tsx",
       "default": "./src/form/form-results.tsx"

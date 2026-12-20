@@ -9,6 +9,7 @@ import { PropertyInput, isKnownPropertyType } from '@nix/web-collections/propert
 import { type PropertyValue } from '@nix/web-collections/core/container-model';
 import { isEmpty, isVisible, resolveFlow } from '@nix/web-views/form/form-flow';
 import { reportFormValidity } from '@nix/web-views/form/form-validity';
+import { FormReview, countMissing, showAnswer } from '@nix/web-views/form/form-review';
 import { ErrorPanel, LoadingPanel } from '@nix/web-foundation/components/states/status-panels';
 import { claimZenSurface, toggleZenMode, useZenActive } from '@nix/web-foundation/lib/zen-mode';
 import {
@@ -72,11 +73,6 @@ function clearDraft(token: string): void {
   }
 }
 
-function showAnswer(value: PropertyValue): string {
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  return Array.isArray(value) ? value.join(', ') : String(value);
-}
-
 export function PublicFormPage(): ReactNode {
   useLayoutEffect(claimZenSurface, []);
   const zen = useZenActive();
@@ -85,6 +81,8 @@ export function PublicFormPage(): ReactNode {
   const [form, setForm] = useState<PublicForm | null>(null);
   const [failed, setFailed] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
+  // Set while someone edits a page from the review, so Continue goes straight back to it.
+  const [fromReview, setFromReview] = useState(false);
   const [answers, setAnswers] = useState<Record<string, PropertyValue>>({});
   const answersRef = useRef(answers);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -194,8 +192,14 @@ export function PublicFormPage(): ReactNode {
     );
   }
 
-  const pages = resolveFlow(form.form.pages, answers).pages;
-  const page = pages[Math.min(pageIndex, Math.max(0, pages.length - 1))];
+  const flow = resolveFlow(form.form.pages, answers);
+  const pages = flow.pages;
+  // One page needs no recap: the answers are already on screen. Several end on a review step.
+  const hasReview = pages.length > 1;
+  const total = pages.length + (hasReview ? 1 : 0);
+  const step = Math.min(pageIndex, total - 1);
+  const reviewing = hasReview && step >= pages.length;
+  const page = pages[Math.min(step, Math.max(0, pages.length - 1))];
   if (page === undefined)
     return (
       <PublicFrame>
@@ -207,6 +211,7 @@ export function PublicFormPage(): ReactNode {
   const blocks = page.blocks.filter((block) => isVisible(block, answers));
   const current = pages.indexOf(page);
   const last = current >= pages.length - 1;
+  const returning = fromReview && hasReview && !reviewing;
   const missingHere = blocks.filter((block) => block.id in errors);
   const missingElsewhere = pages
     .map((candidate, index) =>
@@ -236,7 +241,10 @@ export function PublicFormPage(): ReactNode {
     const firstMissingPage = pages.findIndex((candidate) =>
       candidate.blocks.some((block) => block.id in next),
     );
-    if (firstMissingPage >= 0) setPageIndex(firstMissingPage);
+    if (firstMissingPage >= 0) {
+      if (reviewing) setFromReview(true);
+      setPageIndex(firstMissingPage);
+    }
     requestAnimationFrame(() =>
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
     );
@@ -289,8 +297,11 @@ export function PublicFormPage(): ReactNode {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (last) void submit();
-          else if (validate(blocks)) setPageIndex((current) => current + 1);
+          if (reviewing || (!hasReview && last)) void submit();
+          else if (validate(blocks)) {
+            setPageIndex(returning || last ? pages.length : current + 1);
+            setFromReview(false);
+          }
         }}
       >
         <header
@@ -299,123 +310,146 @@ export function PublicFormPage(): ReactNode {
           className="flex min-w-0 flex-col gap-1 border-b border-divider pb-3"
         >
           <Text variant="caption" tone="muted">
-            {zen ? null : `${form.name} · `}Step {String(current + 1)} of {String(pages.length)}
+            {zen ? null : `${form.name} · `}Step {String(step + 1)} of {String(total)}
           </Text>
           <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-divider">
             <div
               data-testid="form-progress"
               className="h-full bg-accent-fill transition-[width] duration-300 motion-reduce:transition-none"
-              style={{ width: `${String(((current + 1) / pages.length) * 100)}%` }} // design-token-exempt: a progress bar's fill is a runtime ratio, not a design-scale value.
+              style={{ width: `${String(((step + 1) / total) * 100)}%` }} // design-token-exempt: a progress bar's fill is a runtime ratio, not a design-scale value.
             />
           </div>
           <Text variant="h3" as="h1" className={zen ? 'sr-only' : 'wrap-anywhere'}>
-            {page.title}
+            {reviewing ? 'Review your answers' : page.title}
           </Text>
-          {page.description === null ? null : (
+          {reviewing ? (
+            <Text tone="muted" className={zen ? 'sr-only' : 'wrap-anywhere'}>
+              {countMissing(pages, flow.answers) === 0
+                ? 'Check everything, then send. Nothing is sent until you do.'
+                : `${String(countMissing(pages, flow.answers))} required ${countMissing(pages, flow.answers) === 1 ? 'answer is' : 'answers are'} still empty.`}
+            </Text>
+          ) : page.description === null ? null : (
             <Text tone="muted" className={zen ? 'sr-only' : 'wrap-anywhere'}>
               {page.description}
             </Text>
           )}
-          {restored && current === 0 && missingHere.length === 0 ? (
+          {restored && !reviewing && current === 0 && missingHere.length === 0 ? (
             <Text variant="note" tone="muted">
               We kept your earlier answers on this device.
             </Text>
           ) : null}
         </header>
-        <div role="alert">
-          {missingHere.length === 0 && missingElsewhere.length === 0 ? null : (
-            <div className="rounded-md border border-danger p-3">
-              {missingHere.length === 0 ? null : (
-                <>
-                  <Text variant="bodySmall" className="block font-semibold">
-                    {missingHere.length === 1
-                      ? '1 answer needs your attention'
-                      : `${String(missingHere.length)} answers need your attention`}
-                  </Text>
-                  <ul className="m-0 list-disc pl-5">
-                    {missingHere.map((block) => (
-                      <li key={block.id}>
-                        <button
-                          type="button"
-                          className="min-h-11 text-left underline wrap-anywhere"
-                          onClick={() => {
-                            jumpTo(block.id);
-                          }}
-                        >
-                          {block.kind === 'field' ? block.text : ''}: {errors[block.id]}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              {missingElsewhere.length === 0 ? null : (
-                <Text variant="bodySmall" className="block">
-                  Also needs an answer on page {missingElsewhere.join(', ')}.
-                </Text>
+        {reviewing ? (
+          <FormReview
+            pages={pages}
+            answers={flow.answers}
+            onEdit={(index) => {
+              setErrors({});
+              setSubmitError(null);
+              setFromReview(true);
+              setPageIndex(index);
+            }}
+          />
+        ) : (
+          <>
+            <div role="alert">
+              {missingHere.length === 0 && missingElsewhere.length === 0 ? null : (
+                <div className="rounded-md border border-danger p-3">
+                  {missingHere.length === 0 ? null : (
+                    <>
+                      <Text variant="bodySmall" className="block font-semibold">
+                        {missingHere.length === 1
+                          ? '1 answer needs your attention'
+                          : `${String(missingHere.length)} answers need your attention`}
+                      </Text>
+                      <ul className="m-0 list-disc pl-5">
+                        {missingHere.map((block) => (
+                          <li key={block.id}>
+                            <button
+                              type="button"
+                              className="min-h-11 text-left underline wrap-anywhere"
+                              onClick={() => {
+                                jumpTo(block.id);
+                              }}
+                            >
+                              {block.kind === 'field' ? block.text : ''}: {errors[block.id]}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  {missingElsewhere.length === 0 ? null : (
+                    <Text variant="bodySmall" className="block">
+                      Also needs an answer on page {missingElsewhere.join(', ')}.
+                    </Text>
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {blocks.map((block) => {
-            if (block.kind === 'heading')
-              return (
-                <Text
-                  key={block.id}
-                  variant="h3"
-                  as="h2"
-                  className="wrap-anywhere md:col-span-full"
-                >
-                  {block.text}
-                </Text>
-              );
-            if (block.kind === 'paragraph')
-              return (
-                <Text key={block.id} tone="muted" className="wrap-anywhere md:col-span-full">
-                  {block.text}
-                </Text>
-              );
-            const field = fields.get(block.id);
-            if (field === undefined || !isKnownPropertyType(field.type)) return null;
-            return (
-              <div
-                key={block.id}
-                data-block={block.id}
-                className={`flex min-w-0 flex-col gap-1${WIDE_TYPES.includes(field.type) ? ' md:col-span-full' : ''}`}
-              >
-                <PropertyInput
-                  item={{
-                    title: '',
-                    properties:
-                      answers[block.id] === undefined ? {} : { [block.id]: answers[block.id] },
-                  }}
-                  property={{
-                    key: block.id,
-                    label: block.text,
-                    type: field.type,
-                    options: field.options,
-                    required: block.required,
-                  }}
-                  error={errors[block.id] ?? null}
-                  onCommit={(value) => {
-                    const next = { ...answersRef.current, [block.id]: value };
-                    answersRef.current = next;
-                    setAnswers(next);
-                    setErrors((current) =>
-                      Object.fromEntries(Object.entries(current).filter(([id]) => id !== block.id)),
-                    );
-                  }}
-                />
-                {block.help === null ? null : (
-                  <Text variant="note" tone="muted">
-                    {block.help}
-                  </Text>
-                )}
-              </div>
-            );
-          })}
-        </div>
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              {blocks.map((block) => {
+                if (block.kind === 'heading')
+                  return (
+                    <Text
+                      key={block.id}
+                      variant="h3"
+                      as="h2"
+                      className="wrap-anywhere md:col-span-full"
+                    >
+                      {block.text}
+                    </Text>
+                  );
+                if (block.kind === 'paragraph')
+                  return (
+                    <Text key={block.id} tone="muted" className="wrap-anywhere md:col-span-full">
+                      {block.text}
+                    </Text>
+                  );
+                const field = fields.get(block.id);
+                if (field === undefined || !isKnownPropertyType(field.type)) return null;
+                return (
+                  <div
+                    key={block.id}
+                    data-block={block.id}
+                    className={`flex min-w-0 flex-col gap-1${WIDE_TYPES.includes(field.type) ? ' md:col-span-full' : ''}`}
+                  >
+                    <PropertyInput
+                      item={{
+                        title: '',
+                        properties:
+                          answers[block.id] === undefined ? {} : { [block.id]: answers[block.id] },
+                      }}
+                      property={{
+                        key: block.id,
+                        label: block.text,
+                        type: field.type,
+                        options: field.options,
+                        required: block.required,
+                      }}
+                      error={errors[block.id] ?? null}
+                      onCommit={(value) => {
+                        const next = { ...answersRef.current, [block.id]: value };
+                        answersRef.current = next;
+                        setAnswers(next);
+                        setErrors((current) =>
+                          Object.fromEntries(
+                            Object.entries(current).filter(([id]) => id !== block.id),
+                          ),
+                        );
+                      }}
+                    />
+                    {block.help === null ? null : (
+                      <Text variant="note" tone="muted">
+                        {block.help}
+                      </Text>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
         {/* Kept off-screen from people, present for unsophisticated form bots. */}
         <input
           name="website"
@@ -433,7 +467,7 @@ export function PublicFormPage(): ReactNode {
         </div>
         <div className="sticky bottom-0 z-10 -mx-3 flex flex-col gap-1.5 border-t border-divider bg-background px-3 py-2 sm:-mx-6 sm:px-6">
           <div className="flex flex-wrap justify-between gap-2">
-            {pageIndex === 0 ? (
+            {step === 0 ? (
               <span />
             ) : (
               <Button
@@ -442,7 +476,8 @@ export function PublicFormPage(): ReactNode {
                 onClick={() => {
                   setErrors({});
                   setSubmitError(null);
-                  setPageIndex((index) => index - 1);
+                  setFromReview(false);
+                  setPageIndex(step - 1);
                 }}
               >
                 Back
@@ -457,19 +492,23 @@ export function PublicFormPage(): ReactNode {
                   />
                   Sending…
                 </>
-              ) : last ? (
+              ) : reviewing || (!hasReview && last) ? (
                 submitError === null ? (
                   'Send response'
                 ) : (
                   'Try again'
                 )
+              ) : returning ? (
+                'Back to review'
+              ) : last ? (
+                'Review answers'
               ) : (
                 'Continue'
               )}
             </Button>
           </div>
           <Text variant="note" tone="muted" className="text-right">
-            {blocks.some((block) => block.kind === 'field' && block.required)
+            {!reviewing && blocks.some((block) => block.kind === 'field' && block.required)
               ? '* required · '
               : ''}
             Answers are saved on this device as you go

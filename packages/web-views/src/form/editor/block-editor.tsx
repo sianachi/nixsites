@@ -1,11 +1,12 @@
 import { Button, Checkbox, Field, Select, Input, Text, Textarea } from '@nix/ui';
-import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, Trash2 } from 'lucide-react';
 import { Icon } from '@nix/ui';
-import type { ReactNode } from 'react';
+import { useState, type HTMLAttributes, type ReactNode } from 'react';
 
 import type { FormBlock, PropertyDefinition } from '@nix/web-collections/core/container-model';
 import { BlockConditions } from './conditions';
 import { FieldPicker } from './field-picker';
+import { conditionsText } from './logic';
 
 export function BlockEditor({
   block,
@@ -16,6 +17,9 @@ export function BlockEditor({
   onMove,
   canMoveUp,
   canMoveDown,
+  onDuplicate,
+  grip,
+  rowProps,
 }: {
   readonly block: FormBlock;
   readonly schema: readonly PropertyDefinition[];
@@ -25,12 +29,18 @@ export function BlockEditor({
   readonly onMove: (by: -1 | 1) => void;
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
+  readonly onDuplicate?: (() => void) | undefined;
+  /** The drag grip, drawn by the designer that owns the drop targets. */
+  readonly grip?: ReactNode;
+  readonly rowProps?: HTMLAttributes<HTMLDivElement> | undefined;
 }): ReactNode {
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const identityEligible =
     schema.find((property) => property.key === block.propertyKey)?.type === 'text';
   return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-md bg-surface p-3">
+    <div {...rowProps} className="flex min-w-0 flex-col gap-2 rounded-md bg-surface p-3">
       <div className="flex flex-wrap items-end gap-2">
+        {grip}
         <Field
           label={
             block.kind === 'field' ? 'Question' : block.kind === 'heading' ? 'Heading' : 'Text'
@@ -78,10 +88,29 @@ export function BlockEditor({
         >
           <Icon icon={ChevronDown} size="sm" />
         </Button>
+        {onDuplicate === undefined ? null : (
+          <Button variant="icon" aria-label={`Duplicate ${block.text}`} onClick={onDuplicate}>
+            <Icon icon={Copy} size="sm" />
+          </Button>
+        )}
         <Button variant="icon" aria-label={`Remove ${block.text}`} onClick={onRemove}>
           <Icon icon={Trash2} size="sm" />
         </Button>
       </div>
+      {block.visibleWhen.length === 0 ? null : (
+        <button
+          type="button"
+          className="min-h-8 self-start rounded-md border border-divider px-2 text-left any-pointer-coarse:min-h-11"
+          title="Change when this shows"
+          onClick={() => {
+            setOptionsOpen(true);
+          }}
+        >
+          <Text variant="note" as="span" className="wrap-anywhere">
+            Shown when {conditionsText(block.visibleWhen, earlier)}
+          </Text>
+        </button>
+      )}
       {block.kind !== 'field' ? null : (
         <>
           <Checkbox
@@ -91,7 +120,13 @@ export function BlockEditor({
               onChange({ ...block, required: event.target.checked });
             }}
           />
-          <details className="flex min-w-0 flex-col gap-2">
+          <details
+            className="flex min-w-0 flex-col gap-2"
+            open={optionsOpen}
+            onToggle={(event) => {
+              setOptionsOpen(event.currentTarget.open);
+            }}
+          >
             <summary className="min-h-11 cursor-pointer py-2">
               <Text variant="note" tone="muted" as="span">
                 More options
@@ -131,7 +166,7 @@ export function BlockEditor({
                 />
               )}
             </Field>
-            <BlockConditions block={block} earlier={earlier} onChange={onChange} />
+            <BlockConditions block={block} earlier={earlier} schema={schema} onChange={onChange} />
           </details>
         </>
       )}

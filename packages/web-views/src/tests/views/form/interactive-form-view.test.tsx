@@ -118,7 +118,9 @@ describe('interactive forms', () => {
     const user = userEvent.setup();
     renderForm(create, 'temporary');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Mood' }), 'Low');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.type(screen.getByRole('textbox', { name: 'What happened?' }), 'Busy');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Mood' }), 'Good');
     await user.click(screen.getByRole('button', { name: 'Show results' }));
     expect(screen.getByLabelText('Detail length')).toHaveTextContent('0');
@@ -138,18 +140,19 @@ describe('interactive forms', () => {
     await user.click(screen.getByRole('button', { name: 'Send response' }));
     expect(create).toHaveBeenCalledExactlyOnceWith('Good', { mood: 'Good' });
   });
-  it('shows every visible page at once, counts required answers, and creates schema-backed properties', async () => {
+  it('steps page by page, ends on a review with Edit, and creates schema-backed properties', async () => {
     const create = vi.fn(() => Promise.resolve(null));
     const user = userEvent.setup();
     renderForm(create);
 
     expect(screen.getByRole('combobox', { name: 'Mood' })).toBeRequired();
     expect(screen.getByText('0 of 1 required answered')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Mood' }), 'Low');
-    expect(screen.getByRole('heading', { name: 'Tell us more' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Tell us more' })).not.toBeInTheDocument();
     expect(screen.getByText('1 of 2 required answered')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Send response' }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByRole('heading', { name: 'Tell us more' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Review answers' }));
     expect(screen.getByText('This answer is required.')).toBeInTheDocument();
     expect(screen.getByText(/still empty: What happened\?/)).toBeInTheDocument();
 
@@ -159,6 +162,16 @@ describe('interactive forms', () => {
     });
     await user.type(detail, 'A difficult morning');
     fireEvent.blur(detail);
+    // Answering the last missing field clears the stale alert.
+    expect(screen.queryByText(/still empty/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Review answers' }));
+    expect(screen.getByRole('heading', { name: 'Review your answers' })).toBeInTheDocument();
+    expect(screen.getByText('A difficult morning')).toBeInTheDocument();
+    expect(create).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Edit Check in' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Mood' }), 'Low');
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
     await user.click(screen.getByRole('button', { name: 'Send response' }));
 
     expect(await screen.findByText('Recorded')).toBeInTheDocument();

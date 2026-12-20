@@ -208,4 +208,34 @@ describe('public form responses', () => {
     );
     expect(screen.getByRole('textbox', { name: 'How was today?' })).toHaveFocus();
   });
+
+  it('ends a multi-page form on a review with Edit before sending', async () => {
+    const submit = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+    const user = userEvent.setup();
+    const second = {
+      ...FORM.form.pages[0],
+      id: 'second',
+      title: 'More',
+      blocks: [
+        { ...FORM.form.pages[0]?.blocks[0], id: 'extra', text: 'Anything else?', required: false },
+      ],
+    };
+    renderForm(submit, {
+      ...FORM,
+      form: { ...FORM.form, pages: [FORM.form.pages[0], second] },
+      fields: [...FORM.fields, { blockId: 'extra', type: 'text', options: [] }],
+    } as PublicForm);
+    await fillAnswer();
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('button', { name: 'Review answers' }));
+    expect(screen.getByText(/Step 3 of 3/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Review your answers' })).toBeInTheDocument();
+    expect(screen.getByText('A good day')).toBeInTheDocument();
+    expect(submit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Edit Your response' }));
+    await user.click(screen.getByRole('button', { name: 'Back to review' }));
+    await user.click(screen.getByRole('button', { name: 'Send response' }));
+    expect(await screen.findByRole('heading', { name: 'Response received' })).toBeInTheDocument();
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
 });

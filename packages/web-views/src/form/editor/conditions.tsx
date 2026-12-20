@@ -3,16 +3,79 @@ import { Plus, Trash2 } from 'lucide-react';
 import { Icon } from '@nix/ui';
 import type { ReactNode } from 'react';
 
-import type { FormBlock, FormCondition } from '@nix/web-collections/core/container-model';
+import type {
+  FormBlock,
+  FormCondition,
+  PropertyDefinition,
+} from '@nix/web-collections/core/container-model';
 import { insertAt, useUndoRemove } from '../../core/use-undo-remove';
+import { optionsOf } from './logic';
+
+interface ControlProps {
+  readonly id?: string;
+  readonly 'aria-label'?: string;
+  readonly 'aria-describedby'?: string | undefined;
+  readonly 'aria-invalid'?: true | undefined;
+}
+
+/** A drop-down of the field's real options when it has them, so a typo cannot hide a page. */
+function ConditionValue({
+  condition,
+  earlier,
+  schema,
+  control,
+  onChange,
+}: {
+  readonly condition: FormCondition;
+  readonly earlier: readonly FormBlock[];
+  readonly schema: readonly PropertyDefinition[];
+  readonly control: ControlProps;
+  readonly onChange: (value: string) => void;
+}): ReactNode {
+  const disabled = condition.operator === 'checked' || condition.operator === 'not_checked';
+  const options = optionsOf(condition.fieldBlockId, earlier, schema);
+  const value = condition.value ?? '';
+  if (options === null)
+    return (
+      <Input
+        {...control}
+        disabled={disabled}
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      />
+    );
+  return (
+    <Select
+      {...control}
+      disabled={disabled}
+      value={value}
+      onChange={(event) => {
+        onChange(event.target.value);
+      }}
+    >
+      <option value="">Choose an option</option>
+      {/* A value saved before the option list changed stays visible instead of vanishing. */}
+      {value === '' || options.includes(value) ? null : <option value={value}>{value}</option>}
+      {options.map((option) => (
+        <option key={option} value={option}>
+          {option}
+        </option>
+      ))}
+    </Select>
+  );
+}
 
 export function PageConditions({
   conditions,
   earlier,
+  schema = [],
   onChange,
 }: {
   readonly conditions: readonly FormCondition[];
   readonly earlier: readonly FormBlock[];
+  readonly schema?: readonly PropertyDefinition[] | undefined;
   readonly onChange: (conditions: FormCondition[]) => void;
 }): ReactNode {
   const { track } = useUndoRemove(conditions, (next) => {
@@ -65,14 +128,15 @@ export function PageConditions({
             <option value="checked">Is checked</option>
             <option value="not_checked">Is not checked</option>
           </Select>
-          <Input
-            aria-label="Page condition value"
-            disabled={condition.operator === 'checked' || condition.operator === 'not_checked'}
-            value={condition.value ?? ''}
-            onChange={(event) => {
+          <ConditionValue
+            condition={condition}
+            earlier={earlier}
+            schema={schema}
+            control={{ 'aria-label': 'Page condition value' }}
+            onChange={(value) => {
               onChange(
                 conditions.map((entry, position) =>
-                  position === index ? { ...entry, value: event.target.value } : entry,
+                  position === index ? { ...entry, value } : entry,
                 ),
               );
             }}
@@ -108,10 +172,12 @@ export function PageConditions({
 export function BlockConditions({
   block,
   earlier,
+  schema = [],
   onChange,
 }: {
   readonly block: FormBlock;
   readonly earlier: readonly FormBlock[];
+  readonly schema?: readonly PropertyDefinition[] | undefined;
   readonly onChange: (block: FormBlock) => void;
 }): ReactNode {
   const { track } = useUndoRemove(block, onChange);
@@ -176,15 +242,16 @@ export function BlockConditions({
           </Field>
           <Field label="Value">
             {(control) => (
-              <Input
-                {...control}
-                disabled={condition.operator === 'checked' || condition.operator === 'not_checked'}
-                value={condition.value ?? ''}
-                onChange={(event) => {
+              <ConditionValue
+                condition={condition}
+                earlier={earlier}
+                schema={schema}
+                control={control}
+                onChange={(value) => {
                   onChange({
                     ...block,
                     visibleWhen: block.visibleWhen.map((entry, index) =>
-                      index === conditionIndex ? { ...entry, value: event.target.value } : entry,
+                      index === conditionIndex ? { ...entry, value } : entry,
                     ),
                   });
                 }}
