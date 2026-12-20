@@ -58,8 +58,9 @@ export function cellValue(address: CellAddress): string {
 }
 
 /**
- * A quadrant's tint, by its position among the axes' groups: row 1 / column 1 red, row 1 /
- * column 2 blue, row 2 / column 1 amber, row 2 / column 2 grey (the chart series tokens), anything further out untinted.
+ * A quadrant's tint, by its position among the axes' groups: the first two rows and columns take
+ * the chart series tokens 1 to 4, one per quadrant, and anything further out is untinted (a tint
+ * is meant for a 2 x 2 priority grid; a bigger grid would need a palette it does not have).
  * Class names are written out whole so the stylesheet scan finds them. `cell` washes a grid cell
  * and rules its top edge; `card` rules a card's left edge.
  */

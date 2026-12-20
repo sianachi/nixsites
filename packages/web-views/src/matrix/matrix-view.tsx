@@ -1,8 +1,9 @@
 import { ScrollRegion, Button, Icon, Text, cn, focusRing, useUndo } from '@nix/ui';
-import { CircleAlert } from 'lucide-react';
+import { ArrowRightLeft, CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 
 import { useNarrowViewport } from '@nix/web-foundation/layout/viewport';
+import { publishNotice } from '@nix/web-foundation/lib/notices';
 import type { Item, View } from '@nix/web-collections/core/container-model';
 import { ShownItems } from '@nix/web-collections/core/item-selection-context';
 import { CreateItemControl } from '../core/create-item-control';
@@ -18,7 +19,9 @@ import {
   type MatrixAxes,
 } from './matrix-axes';
 import { MatrixCard, type CellChoice } from './matrix-card';
-import { CellCards, ColumnHeader } from './matrix-cells';
+import { BulkMove } from './matrix-bulk';
+import { CellCards, ColumnHeader, LoadLine } from './matrix-cells';
+import { loadField, readShowEmpty, writeShowEmpty } from './matrix-load';
 
 /**
  * The matrix (plan 3.5): cards in a grid of cells, placed by two properties at once - rows by the
@@ -48,7 +51,7 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
   const { container, view, onOpen } = props;
   const viewState = useViewState();
   const narrow = useNarrowViewport();
-  const [showEmpty, setShowEmpty] = useState(false);
+  const [showEmpty, setShowEmpty] = useState(() => readShowEmpty(view.id));
   const [dragged, setDragged] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [dropCell, setDropCell] = useState<string | null>(null);
@@ -124,34 +127,85 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
       columnAll.findIndex((g) => g.group === address.column),
     );
 
-  function move(item: Item, to: CellAddress): void {
-    const from = { row: rows.groupOf(item), column: columns.groupOf(item) };
-    if (from.row === to.row && from.column === to.column) return;
+  function moveMany(list: readonly Item[], to: CellAddress): void {
     const writeRow = rows.valueFor;
     const writeColumn = columns.valueFor;
     if (writeRow === undefined || writeColumn === undefined) return;
+    const moving = list
+      .map((item) => ({ item, from: { row: rows.groupOf(item), column: columns.groupOf(item) } }))
+      .filter(({ from }) => from.row !== to.row || from.column !== to.column);
+    if (moving[0] === undefined) return;
     setMoveError(null);
-    pendingFocus.current = item.id;
-    // Both axes in one write: a move is one edit, and it either lands whole or not at all.
-    void container
-      .setProperties(item.id, {
-        [rows.key]: writeRow(to.row),
-        [columns.key]: writeColumn(to.column),
-      })
-      .then((failure) => {
-        setMoveError(failure);
-        if (failure !== null) return;
-        setLanded(new Set([item.id]));
-        undo.push(`Moved ${item.title || 'Untitled'} to ${labelOf(to)}`, async () => {
-          pendingFocus.current = item.id;
-          setLanded(new Set([item.id]));
-          await latest.current.setProperties(item.id, {
-            [rows.key]: writeRow(from.row),
-            [columns.key]: writeColumn(from.column),
-          });
-        });
+    pendingFocus.current = moving[0].item.id;
+    // Both axes in one write per card: a move is one edit, and it either lands whole or not at all.
+    void Promise.all(
+      moving.map(async (entry) => ({
+        ...entry,
+        failure: await container.setProperties(entry.item.id, {
+          [rows.key]: writeRow(to.row),
+          [columns.key]: writeColumn(to.column),
+        }),
+      })),
+    ).then((results) => {
+      setMoveError(results.find((result) => result.failure !== null)?.failure ?? null);
+      const landedCards = results.filter((result) => result.failure === null);
+      const first = landedCards[0];
+      if (first === undefined) return;
+      const ids = landedCards.map((result) => result.item.id);
+      setLanded(new Set(ids));
+      const what =
+        landedCards.length === 1
+          ? first.item.title || 'Untitled'
+          : `${String(landedCards.length)} cards`;
+      // One entry for the whole move, so one Undo puts every card back.
+      undo.push(`Moved ${what} to ${labelOf(to)}`, async () => {
+        pendingFocus.current = first.item.id;
+        setLanded(new Set(ids));
+        await Promise.all(
+          landedCards.map((result) =>
+            latest.current.setProperties(result.item.id, {
+              [rows.key]: writeRow(result.from.row),
+              [columns.key]: writeColumn(result.from.column),
+            }),
+          ),
+        );
       });
+    });
   }
+  const move = (item: Item, to: CellAddress): void => {
+    moveMany([item], to);
+  };
+
+  const stored = container.views?.views ?? [];
+  const canSwap = !container.locked && stored.some((candidate) => candidate.id === view.id);
+  // Swapping writes the view's saved configuration, so everybody sees the same grid; Undo swaps back.
+  function swapAxes(): void {
+    const before = stored.find((candidate) => candidate.id === view.id);
+    if (before === undefined) return;
+    const write = (groupBy: string | null, rowBy: string | null): Promise<string | null> =>
+      latest.current.setViews(
+        (latest.current.views?.views ?? []).map((candidate) =>
+          candidate.id === before.id ? { ...candidate, groupBy, rowBy } : candidate,
+        ),
+      );
+    void write(before.rowBy ?? null, before.groupBy).then((refusal) => {
+      if (refusal !== null) {
+        publishNotice({ key: 'matrix-swap', message: refusal });
+        return;
+      }
+      undo.push('Swapped rows and columns', async () => {
+        await write(before.groupBy, before.rowBy ?? null);
+      });
+    });
+  }
+  const swapButton = canSwap ? (
+    <Button variant="subtle" onClick={swapAxes}>
+      <Icon icon={ArrowRightLeft} size="sm" />
+      Swap rows and columns
+    </Button>
+  ) : null;
+  const total = chrome.items.length;
+  const field = loadField(properties);
 
   // Every cell a card can be moved to, empty or not: the "Move to" choice must reach a cell the
   // grid is currently folding away, or the keyboard could not do what a drag onto it can.
@@ -245,6 +299,15 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
         </div>
       )}
 
+      <BulkMove
+        cells={cells}
+        onMove={(ids, to) => {
+          moveMany(
+            chrome.items.filter((item) => ids.has(item.id)),
+            to,
+          );
+        }}
+      />
       <ShownItems ids={chrome.items.map((item) => item.id)} />
       {chrome.notice}
 
@@ -253,11 +316,13 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
           variant="subtle"
           aria-pressed={showEmpty}
           onClick={() => {
+            writeShowEmpty(view.id, !showEmpty);
             setShowEmpty((current) => !current);
           }}
         >
           Show empty rows and columns
         </Button>
+        {narrow ? swapButton : null}
       </div>
 
       {narrow ? (
@@ -265,8 +330,9 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
           {rowGroups.map((row) => (
             <section key={row.group} aria-label={row.label} className="flex flex-col gap-2">
               <Text as="h3" variant="h6" className="sticky top-0 z-10 bg-background py-1">
-                {`${row.label} · ${String(row.items.length)}`}
+                {row.label}
               </Text>
+              <LoadLine items={row.items} total={total} field={field} />
               {columnGroups.map((column) => {
                 const address = { row: row.group, column: column.group };
                 const items = cellItems(address);
@@ -306,9 +372,19 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
             </caption>
             <thead>
               <tr>
-                <td />
+                <td className="border border-divider p-3 align-bottom">
+                  <div className="flex flex-col items-start gap-1">
+                    <Text as="span" variant="caption" tone="muted">
+                      {`Rows: ${rows.label}`}
+                    </Text>
+                    <Text as="span" variant="caption" tone="muted">
+                      {`Columns: ${columns.label}`}
+                    </Text>
+                    {swapButton}
+                  </div>
+                </td>
                 {columnGroups.map((column) => (
-                  <ColumnHeader key={column.group} column={column} />
+                  <ColumnHeader key={column.group} column={column} total={total} field={field} />
                 ))}
               </tr>
             </thead>
@@ -319,6 +395,7 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
                     <Text as="span" variant="h6">
                       {row.label}
                     </Text>
+                    <LoadLine items={row.items} total={total} field={field} />
                   </th>
                   {columnGroups.map((column) => {
                     const address = { row: row.group, column: column.group };
