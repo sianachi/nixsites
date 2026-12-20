@@ -36,7 +36,10 @@ beforeEach(() => {
 
 describe('the rail Smart lists section', () => {
   it('shows a pinned smart list as a rail destination right after Smart lists', async () => {
-    stubCoreApi({ items: [NOTE] });
+    stubCoreApi({
+      items: [NOTE],
+      uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } },
+    });
     renderAt(<App />);
     await screen.findByRole('button', { name: 'Acquisition memo' });
 
@@ -54,7 +57,10 @@ describe('the rail Smart lists section', () => {
 
   it('pins a smart list into the rail from the menu', async () => {
     const user = userEvent.setup();
-    stubCoreApi({ items: [NOTE] });
+    stubCoreApi({
+      items: [NOTE],
+      uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } },
+    });
     renderAt(<App />);
     await screen.findByRole('button', { name: 'Acquisition memo' });
 

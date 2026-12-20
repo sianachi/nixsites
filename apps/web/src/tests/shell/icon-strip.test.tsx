@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, within, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../../app';
@@ -25,11 +25,22 @@ describe('the icon strip setting', () => {
   });
 
   it('hides the strip; Search, the bell and the profile stay in the title row', async () => {
-    useIconStripPreference.setState({ enabled: false });
-    stubCoreApi();
+    // The strip is now hidden through the saved layout's navigation setting.
+    stubCoreApi({
+      uiSettings: { 'shell.layout': { preset: 'full', overrides: { navigation: false } } },
+    });
     renderAt(<App />, '/');
     const header = await screen.findByRole('banner', { name: 'Workspace controls' });
-    expect(screen.queryByRole('navigation', { name: 'Destinations' })).toBeNull();
+    // The strip is gone once the saved layout has loaded; its destinations fold into the title
+    // row's one menu.
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('navigation', { name: 'Destinations' })).queryByRole('link'),
+      ).toBeNull();
+    });
+    expect(
+      within(header).getByRole('button', { name: /^(workspace pages|homebase)/i }),
+    ).toBeInTheDocument();
     expect(
       within(header).getByRole('button', { name: 'Search all workspaces' }),
     ).toBeInTheDocument();

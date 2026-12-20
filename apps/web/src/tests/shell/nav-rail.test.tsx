@@ -49,7 +49,11 @@ describe('the navigation rail', () => {
       kind: 'shared',
       canUseDailyNotes: false,
     };
-    stubCoreApi({ workspaces: [STUB_WORKSPACE, shared], items: [NOTE] });
+    stubCoreApi({
+      workspaces: [STUB_WORKSPACE, shared],
+      items: [NOTE],
+      uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } },
+    });
     renderAt(<App />, `/w/${shared.id}/calendar`);
 
     await screen.findByRole('heading', { name: 'Calendar' });
@@ -69,7 +73,10 @@ describe('the navigation rail', () => {
 
   it('costs one Tab press to enter and one to leave, however many destinations it holds', async () => {
     const user = userEvent.setup();
-    stubCoreApi({ items: [NOTE] });
+    stubCoreApi({
+      items: [NOTE],
+      uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } },
+    });
     renderAt(<App />, '/calendar');
 
     await screen.findByRole('heading', { name: 'Calendar' });
@@ -108,7 +115,10 @@ describe('the navigation rail', () => {
 
   it('moves between destinations with the arrow keys, and stops at the ends', async () => {
     const user = userEvent.setup();
-    stubCoreApi({ items: [NOTE] });
+    stubCoreApi({
+      items: [NOTE],
+      uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } },
+    });
     renderAt(<App />, '/calendar');
 
     await screen.findByRole('heading', { name: 'Calendar' });
@@ -187,7 +197,10 @@ describe('the navigation rail', () => {
 
   it('leaves the tab stop where focus last was, so tabbing out and back returns there', async () => {
     const user = userEvent.setup();
-    stubCoreApi({ items: [NOTE] });
+    stubCoreApi({
+      items: [NOTE],
+      uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } },
+    });
     renderAt(<App />, '/calendar');
 
     await screen.findByRole('heading', { name: 'Calendar' });
@@ -214,7 +227,7 @@ describe('the navigation rail', () => {
       stoppedEarly: false,
       couldNotStart: 'Stopped after the request was captured.',
     });
-    stubCoreApi();
+    stubCoreApi({ uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } } });
     renderAt(<App />);
 
     await screen.findByRole('navigation', { name: /destinations/i });
@@ -264,7 +277,10 @@ describe('workspace pages on a phone', () => {
   it('dismisses the tree drawer on the way to a destination, rather than leaving it over the top', async () => {
     const user = userEvent.setup();
     stubViewport(false);
-    stubCoreApi({ items: [NOTE] });
+    stubCoreApi({
+      items: [NOTE],
+      uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } },
+    });
     renderAt(<App />);
 
     await user.click(await screen.findByRole('button', { name: /show the explorer/i }));
@@ -280,7 +296,10 @@ describe('workspace pages on a phone', () => {
   it('dismisses the tree drawer before opening the import dialog', async () => {
     const user = userEvent.setup();
     stubViewport(false);
-    stubCoreApi({ items: [NOTE] });
+    stubCoreApi({
+      items: [NOTE],
+      uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } },
+    });
     renderAt(<App />);
 
     await user.click(await screen.findByRole('button', { name: /show the explorer/i }));

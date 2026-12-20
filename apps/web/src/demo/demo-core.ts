@@ -341,7 +341,7 @@ const WORKSPACE: Json = {
   canRename: false,
   canManageMembers: false,
   canLeave: false,
-  canUseDailyNotes: false,
+  canUseDailyNotes: true,
   pendingInvitationId: null,
   lifecycleState: 'active',
   archivedAt: null,
@@ -1019,7 +1019,7 @@ export function createDemoFetch(): typeof fetch {
       /^\/api\/v1\/workspaces\/[^/]+\/daily-notes\/settings$/,
       () =>
         json({
-          enabled: false,
+          enabled: true,
           folders: 'flat',
           titleFormat: 'iso',
           template: '',
@@ -1086,6 +1086,28 @@ export function createDemoFetch(): typeof fetch {
       'GET',
       /^\/api\/v1\/workspaces\/[^/]+\/items$/,
       ({ query }) => json(page(siblingsOf(query.get('parentId')).map(toItem))),
+    ],
+    [
+      'PUT',
+      /^\/api\/v1\/workspaces\/[^/]+\/daily-notes\/(\d{4}-\d{2}-\d{2})$/,
+      (_, [, title = '']) => {
+        // One note per day, titled with the date, as Core's flat layout makes them.
+        const existing = [...items.values()].find(
+          (entry) => entry.parentId === null && entry.title === title,
+        );
+        if (existing) return json({ itemId: existing.id, created: false });
+        const entry: DemoItem = {
+          id: nextId(),
+          parentId: null,
+          type: 'note',
+          title,
+          seq: Math.max(0, ...siblingsOf(null).map((sibling) => sibling.seq)) + 1,
+          properties: {},
+          updatedAt: now(),
+        };
+        items.set(entry.id, entry);
+        return json({ itemId: entry.id, created: true });
+      },
     ],
     [
       'POST',

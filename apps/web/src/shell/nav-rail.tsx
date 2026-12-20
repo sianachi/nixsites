@@ -264,12 +264,24 @@ export function NavRail({
   // page is Notes, whichever list it was reached from.
   const smartLists = useKnownSmartLists(workspaceId);
   useForgetDeletedSmartLists();
+  // The page the person is on stays in the rail even if their layout hides it, so it is never
+  // taken from under them.
+  const isCurrent = (item: RailItem): boolean =>
+    item.kind === 'destination' &&
+    (item.includesChildren === true
+      ? pathname === `${workspaceRoot}${item.to}` ||
+        pathname.startsWith(`${workspaceRoot}${item.to}/`)
+      : item.to === ''
+        ? // Homebase is the root address with nothing open; an open note is not Homebase.
+          selectedId === null && (pathname === workspaceRoot || pathname === `${workspaceRoot}/`)
+        : pathname === `${workspaceRoot}${item.to}`);
   const destinations = petItems.filter((item) => {
     const id = preferenceFor(item);
     return (
       id === null ||
       (phoneMenu !== undefined && (id === 'templates' || id === 'import')) ||
-      !hiddenDestinations.includes(id)
+      !hiddenDestinations.includes(id) ||
+      isCurrent(item)
     );
   });
   const items = withPinnedQueries(destinations, smartLists);
@@ -284,17 +296,7 @@ export function NavRail({
   // filling this in must not re-render.
   const controlRefs = useRef<(HTMLAnchorElement | HTMLButtonElement | null)[]>([]);
 
-  const currentIndex = items.findIndex(
-    (item) =>
-      item.kind === 'destination' &&
-      (item.includesChildren === true
-        ? pathname === `${workspaceRoot}${item.to}` ||
-          pathname.startsWith(`${workspaceRoot}${item.to}/`)
-        : item.to === ''
-          ? // Homebase is the root address with nothing open; an open note is not Homebase.
-            selectedId === null && (pathname === workspaceRoot || pathname === `${workspaceRoot}/`)
-          : pathname === `${workspaceRoot}${item.to}`),
-  );
+  const currentIndex = items.findIndex(isCurrent);
   const entryIndex =
     focusedIndex === null ? Math.max(currentIndex, 0) : Math.min(focusedIndex, items.length - 1);
 

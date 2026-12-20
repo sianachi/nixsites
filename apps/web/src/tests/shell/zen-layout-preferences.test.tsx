@@ -27,14 +27,9 @@ function layoutWrites(): unknown[] {
     );
 }
 
-beforeEach(() => {
-  signedIn();
-  stubViewport(1280);
-  localStorage.removeItem(storageKey);
-  localStorage.removeItem(`${storageKey}.preferences-seen`);
-  localStorage.removeItem('nix.theme');
-  localStorage.removeItem('nix.palette');
+function stubApi(uiSettings: Record<string, unknown> = {}): void {
   stubCoreApi({
+    uiSettings,
     items: [parent],
     views: {
       [parent.id]: {
@@ -46,6 +41,16 @@ beforeEach(() => {
       },
     },
   });
+}
+
+beforeEach(() => {
+  signedIn();
+  stubViewport(1280);
+  localStorage.removeItem(storageKey);
+  localStorage.removeItem(`${storageKey}.preferences-seen`);
+  localStorage.removeItem('nix.theme');
+  localStorage.removeItem('nix.palette');
+  stubApi();
 });
 
 afterEach(() => {
@@ -64,6 +69,7 @@ async function openPreferences(user: ReturnType<typeof userEvent.setup>): Promis
 
 describe('workspace layout preferences', () => {
   it('previews sidebar and theme changes together, keeps required destinations, and supports undo', async () => {
+    stubApi({ 'shell.layout': { preset: 'full', overrides: {} } });
     const user = userEvent.setup();
     renderAt(<App />, route);
     let preferences = within(await openPreferences(user));
@@ -102,18 +108,27 @@ describe('workspace layout preferences', () => {
     });
   });
 
-  it('gives Workspace a shorter sidebar and no status bar, with options to restore both', async () => {
+  it('opens on Workspace with a short sidebar and no status bar, with options to restore both', async () => {
     const user = userEvent.setup();
     renderAt(<App />, route);
     const preferences = within(await openPreferences(user));
     const rail = within(screen.getByRole('navigation', { name: 'Destinations' }));
+    expect(preferences.getByRole('button', { name: 'Workspace' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(rail.getByRole('link', { name: 'Daily notes' })).toBeVisible();
+    expect(rail.getByRole('link', { name: 'Bookmarks' })).toBeVisible();
+    for (const name of ['Graph', 'Calendar']) {
+      expect(rail.queryByRole('link', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('group', { name: 'Status bar' })).not.toBeInTheDocument();
+
+    await user.click(preferences.getByRole('button', { name: 'Full toolkit' }));
     expect(rail.getByRole('link', { name: 'Graph' })).toBeVisible();
     expect(screen.getByRole('group', { name: 'Status bar' })).toBeVisible();
-
     await user.click(preferences.getByRole('button', { name: 'Workspace' }));
     expect(rail.queryByRole('link', { name: 'Graph' })).not.toBeInTheDocument();
-    expect(rail.getByRole('link', { name: 'Calendar' })).toBeVisible();
-    expect(screen.queryByRole('group', { name: 'Status bar' })).not.toBeInTheDocument();
 
     await user.click(preferences.getByRole('button', { name: 'Sidebar' }));
     await user.click(preferences.getByRole('checkbox', { name: 'Graph' }));
@@ -144,7 +159,7 @@ describe('workspace layout preferences', () => {
     await screen.findByRole('navigation', { name: 'Views' });
 
     let preferences = within(await openPreferences(user));
-    expect(preferences.getByRole('button', { name: 'Full toolkit' })).toHaveAttribute(
+    expect(preferences.getByRole('button', { name: 'Workspace' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );

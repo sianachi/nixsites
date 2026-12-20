@@ -6,7 +6,7 @@ import { useZenLayoutPreview, ZenLayoutPreview } from './zen-layout-preview';
 export default { title: 'Nix/Shell/Preferences' };
 
 function Example({ narrow }: { readonly narrow: boolean }): ReactNode {
-  const preview = useZenLayoutPreview(null, { explorer: true, navigation: true, status: true });
+  const preview = useZenLayoutPreview(null);
   return (
     <div className="flex justify-between gap-4">
       <Text as="p">{preview.explorer ? 'Explorer and collection' : 'Collection'}</Text>
