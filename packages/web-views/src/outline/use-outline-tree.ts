@@ -5,6 +5,7 @@ import { onItemChildrenChanged } from '@nix/web-foundation/lib/item-children-cha
 import { sortItems, type Item } from '@nix/web-collections/core/container-model';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { titleOf, without, type Draft, type OutlineRow, type RowNote } from './outline-model';
+import { readOutlinePrefs, writeOutlinePrefs } from './outline-prefs';
 import { describeOutlineRefusal, isLockedRead, type OutlineSource } from './outline-source';
 
 export interface OutlineTreeState {
@@ -43,11 +44,28 @@ export interface OutlineTreeState {
   /** Tuck the next new item under the row above it; resolves to a refusal to show, or null. */
   readonly indentDraft: (text: string) => Promise<string | null>;
   readonly outdentDraft: (text: string) => string | null;
+  /** The id whose children are the tree's top level: the zoomed branch, else the container. */
+  readonly topId: string | null;
+  /** The zoomed branch and the path to it, outermost first; empty when not zoomed. */
+  readonly trail: readonly Item[];
+  readonly zoomTo: (item: Item | null) => Promise<void>;
+  /** The property a tick writes, or null when the container has no completion property. */
+  readonly tickKey: string | null;
+  readonly tick: (row: OutlineRow, checked: boolean) => Promise<void>;
+  /** Done and total over the lines read so far inside a branch. */
+  readonly progressOf: (id: string) => { readonly done: number; readonly total: number };
+  /** How many lines a branch holds directly, when they have been read. */
+  readonly countOf: (id: string) => number | null;
+  readonly expandAll: () => Promise<void>;
+  readonly collapseAll: () => void;
+  readonly query: string;
+  readonly setQuery: (query: string) => void;
+  readonly matchCount: number;
 }
 
 export interface RowEdit {
   readonly id: string;
-  readonly kind: 'move' | 'add' | 'rename';
+  readonly kind: 'move' | 'add' | 'rename' | 'tick';
   readonly n: number;
 }
 
@@ -61,10 +79,17 @@ export interface DragState {
  * The outline's state and its structural edits: which rows are open, the one-level reads behind
  * them, and every move, indent, outdent, reorder and add, each refused or accepted by the server.
  */
-export function useOutlineTree(container: ContainerData, source: OutlineSource): OutlineTreeState {
+export function useOutlineTree(
+  container: ContainerData,
+  source: OutlineSource,
+  viewId: string,
+): OutlineTreeState {
   const rootId = container.itemId;
+  const [stored] = useState(() => readOutlinePrefs(viewId));
   const [nested, setNested] = useState<ReadonlyMap<string, readonly Item[]>>(() => new Map());
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [openState, setExpanded] = useState<ReadonlySet<string>>(() => new Set(stored.open));
+  const [zoomId, setZoomId] = useState<string | null>(stored.zoom);
+  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState<ReadonlySet<string>>(() => new Set());
   const [locked, setLocked] = useState<ReadonlySet<string>>(() => new Set());
   const [note, setNote] = useState<RowNote | null>(null);
@@ -77,6 +102,31 @@ export function useOutlineTree(container: ContainerData, source: OutlineSource):
   const undo = useUndo();
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const pendingFocus = useRef<string | null>(null);
+  // Branches whose children have been asked for, so a restored open branch and a click read once.
+  const requested = useRef(new Set<string>());
+  const focusFirst = useRef(false);
+  const tickKey = container.schema?.properties.find((p) => p.type === 'completion')?.key ?? null;
+
+  useEffect(() => {
+    writeOutlinePrefs(viewId, { open: [...openState], zoom: zoomId });
+  }, [viewId, openState, zoomId]);
+
+  // Branches kept open from last time need their children read before they can draw.
+  useEffect(() => {
+    for (const id of openState) {
+      if (nested.has(id) || requested.current.has(id)) continue;
+      requested.current.add(id);
+      void source
+        .list(id)
+        .then((children) => {
+          setNested((current) => new Map(current).set(id, sortItems(children, null, false)));
+        })
+        .catch(() => {
+          requested.current.delete(id);
+          setExpanded((current) => without(current, id));
+        });
+    }
+  }, [openState, nested, source]);
 
   // Focus follows the row the last edit was about, once the re-read that moved it has rendered. A
   // ref rather than state: it is an instruction to the next render, not something to draw.
@@ -127,21 +177,83 @@ export function useOutlineTree(container: ContainerData, source: OutlineSource):
         ? []
         : (nested.get(parentId) ?? []).filter((item) => !rootIds.has(item.id));
 
+  // Zoom makes one branch the whole tree; its path is read back from the parents of what is known.
+  const known = new Map<string, Item>();
+  for (const item of roots) known.set(item.id, item);
+  for (const list of nested.values()) for (const item of list) known.set(item.id, item);
+  const zoomItem = zoomId === null ? null : (known.get(zoomId) ?? null);
+  const topId = zoomItem === null ? rootId : zoomItem.id;
+  const trail: Item[] = [];
+  for (
+    let at: Item | null = zoomItem;
+    at !== null && at.id !== rootId;
+    at = at.parentId === null ? null : (known.get(at.parentId) ?? null)
+  ) {
+    trail.unshift(at);
+  }
+
+  // Find keeps a line when it or a line read inside it matches, and opens the way to the match.
+  const needle = query.trim().toLowerCase();
+  const matches = (item: Item): boolean => titleOf(item).toLowerCase().includes(needle);
+  const keeps = new Map<string, boolean>();
+  const keep = (item: Item): boolean => {
+    if (needle.length === 0) return true;
+    const cached = keeps.get(item.id);
+    if (cached !== undefined) return cached;
+    const value = matches(item) || childrenOf(item.id).some(keep);
+    keeps.set(item.id, value);
+    return value;
+  };
+
   const rows: OutlineRow[] = [];
+  const forcedOpen = new Set<string>();
+  let matchCount = 0;
   const walk = (parentId: string | null, level: number): void => {
     const siblings = childrenOf(parentId);
     siblings.forEach((item, index) => {
+      if (!keep(item)) return;
       rows.push({ item, level, parentId, siblings, index });
-      if (expanded.has(item.id)) walk(item.id, level + 1);
+      if (needle.length > 0 && matches(item)) matchCount += 1;
+      const inside = needle.length > 0 && childrenOf(item.id).some(keep);
+      if (inside) forcedOpen.add(item.id);
+      if (openState.has(item.id) || inside) walk(item.id, level + 1);
     });
   };
-  walk(rootId, 1);
+  walk(topId, 1);
+  const expanded: ReadonlySet<string> =
+    forcedOpen.size === 0 ? openState : new Set([...openState, ...forcedOpen]);
+
+  function progressOf(id: string): { done: number; total: number } {
+    let done = 0;
+    let total = 0;
+    for (const child of childrenOf(id)) {
+      total += 1;
+      if (tickKey !== null && child.properties[tickKey] === true) done += 1;
+      const inner = progressOf(child.id);
+      done += inner.done;
+      total += inner.total;
+    }
+    return { done, total };
+  }
+
+  function countOf(id: string): number | null {
+    return nested.has(id) ? childrenOf(id).length : null;
+  }
 
   const activeId =
     focusedId !== null && rows.some((row) => row.item.id === focusedId)
       ? focusedId
       : (rows[0]?.item.id ?? null);
   const activeRow = rows.find((row) => row.item.id === activeId) ?? null;
+
+  // After zooming in, the keyboard lands on the first line of the branch once it has drawn.
+  useEffect(() => {
+    const first = rows[0];
+    const element = first === undefined ? undefined : rowRefs.current.get(first.item.id);
+    if (!focusFirst.current || element === undefined) return;
+    focusFirst.current = false;
+    element.focus();
+  });
 
   function flashEdit(id: string, kind: RowEdit['kind']): void {
     setEdit((current) => ({ id, kind, n: (current?.n ?? 0) + 1 }));
@@ -166,13 +278,15 @@ export function useOutlineTree(container: ContainerData, source: OutlineSource):
 
   async function open(item: Item): Promise<void> {
     setExpanded((current) => new Set(current).add(item.id));
-    if (nested.has(item.id)) return;
+    if (nested.has(item.id) || requested.current.has(item.id)) return;
+    requested.current.add(item.id);
     setLoading((current) => new Set(current).add(item.id));
     try {
       const children = await source.list(item.id);
       setNested((current) => new Map(current).set(item.id, sortItems(children, null, false)));
       setLocked((current) => without(current, item.id));
     } catch (reason) {
+      requested.current.delete(item.id);
       setExpanded((current) => without(current, item.id));
       if (isLockedRead(reason)) {
         setLocked((current) => new Set(current).add(item.id));
@@ -280,8 +394,14 @@ export function useOutlineTree(container: ContainerData, source: OutlineSource):
   }
 
   async function outdent(row: OutlineRow): Promise<void> {
-    if (row.parentId === rootId || row.parentId === null) {
-      setNote({ itemId: row.item.id, text: 'This is already at the top of this outline.' });
+    if (row.parentId === topId || row.parentId === null) {
+      setNote({
+        itemId: row.item.id,
+        text:
+          topId === rootId
+            ? 'This is already at the top of this outline.'
+            : 'This is at the top of the branch you zoomed into. Zoom out to move it further.',
+      });
       return;
     }
     const parentRow = rows.find((candidate) => candidate.item.id === row.parentId);
@@ -364,6 +484,15 @@ export function useOutlineTree(container: ContainerData, source: OutlineSource):
     } catch {
       placementRefused ??= 'Added, but this outline could not be re-read. Reload to see it.';
     }
+    undo.push(`Added "${title}"`, async () => {
+      try {
+        await source.trash(created.id, at.parentId);
+      } catch (reason) {
+        setNote({ itemId: created.id, text: describeOutlineRefusal(reason) });
+        return;
+      }
+      await refreshRef.current(at.parentId).catch(() => undefined);
+    });
     setDraft({ parentId: at.parentId, afterId: created.id, level: at.level });
     setFocusedId(created.id);
     flashEdit(created.id, 'add');
@@ -465,14 +594,118 @@ export function useOutlineTree(container: ContainerData, source: OutlineSource):
     return null;
   }
 
+  async function zoomTo(item: Item | null): Promise<void> {
+    setNote(null);
+    setDraft(null);
+    setQuery('');
+    if (item === null || trail.some((step) => step.id === item.id)) {
+      // Stepping out: focus goes back to the branch that was left.
+      if (zoomId !== null) {
+        pendingFocus.current = zoomId;
+        setFocusedId(zoomId);
+      }
+      setZoomId(item?.id ?? null);
+      return;
+    }
+    setZoomId(item.id);
+    setFocusedId(null);
+    focusFirst.current = item.hasChildren;
+    await open(item);
+  }
+
+  async function tick(row: OutlineRow, checked: boolean): Promise<void> {
+    if (tickKey === null) return;
+    const properties = { [tickKey]: checked };
+    setNote(null);
+    try {
+      await source.setProperties(row.item.id, row.parentId, properties);
+    } catch (reason) {
+      setNote({ itemId: row.item.id, text: describeOutlineRefusal(reason) });
+      return;
+    }
+    flashEdit(row.item.id, 'tick');
+    undo.push(`${checked ? 'Ticked' : 'Unticked'} "${titleOf(row.item)}"`, async () => {
+      try {
+        await source.setProperties(row.item.id, row.parentId, { [tickKey]: !checked });
+      } catch (reason) {
+        setNote({ itemId: row.item.id, text: describeOutlineRefusal(reason) });
+        return;
+      }
+      flashEdit(row.item.id, 'tick');
+      await refreshRef.current(row.parentId).catch(() => undefined);
+    });
+    try {
+      await refresh(row.parentId);
+    } catch {
+      setNote({
+        itemId: row.item.id,
+        text: 'Saved, but this outline could not be re-read. Reload to see it.',
+      });
+    }
+  }
+
+  // Branches deeper than this many reads are left closed, so one press cannot read a whole workspace.
+  const EXPAND_READS = 200;
+
+  /** Opens every branch under the top level, reading the ones never opened; Undo puts the old set back. */
+  async function expandAll(): Promise<void> {
+    const before = openState;
+    const opened = new Set(openState);
+    const fetched = new Map<string, readonly Item[]>();
+    let reads = 0;
+    let frontier = rows.map((row) => row.item).filter((item) => item.hasChildren);
+    setBusy(true);
+    try {
+      while (frontier.length > 0 && reads < EXPAND_READS) {
+        const next: Item[] = [];
+        for (const item of frontier) {
+          let kids = fetched.get(item.id) ?? nested.get(item.id);
+          if (kids === undefined) {
+            if (reads >= EXPAND_READS) break;
+            reads += 1;
+            try {
+              kids = sortItems(await source.list(item.id), null, false);
+            } catch {
+              continue;
+            }
+            fetched.set(item.id, kids);
+          }
+          opened.add(item.id);
+          next.push(...kids.filter((kid) => kid.hasChildren));
+        }
+        frontier = next;
+      }
+    } finally {
+      setBusy(false);
+    }
+    for (const id of fetched.keys()) requested.current.add(id);
+    setNested((current) => new Map([...current, ...fetched]));
+    setExpanded(opened);
+    undo.push('Expanded every branch', () => {
+      setExpanded(before);
+    });
+  }
+
+  function collapseAll(): void {
+    const before = openState;
+    const next = new Set(openState);
+    for (const row of rows) next.delete(row.item.id);
+    setExpanded(next);
+    undo.push('Collapsed every branch', () => {
+      setExpanded(before);
+    });
+  }
+
   function focusRow(id: string | undefined): void {
-    if (id === undefined) return;
+    // A parent that is not a row (the top of the tree) is nowhere to go.
+    const element = id === undefined ? undefined : rowRefs.current.get(id);
+    if (id === undefined || element === undefined) return;
     setFocusedId(id);
-    rowRefs.current.get(id)?.focus();
+    element.focus();
   }
 
   return {
-    rootId,
+    rootId: topId,
     rows,
     activeId,
     activeRow,
@@ -503,5 +736,17 @@ export function useOutlineTree(container: ContainerData, source: OutlineSource):
     dropOn,
     indentDraft,
     outdentDraft,
+    topId,
+    trail,
+    zoomTo,
+    tickKey,
+    tick,
+    progressOf,
+    countOf,
+    expandAll,
+    collapseAll,
+    query,
+    setQuery,
+    matchCount,
   };
 }

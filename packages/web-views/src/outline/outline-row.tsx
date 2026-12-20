@@ -1,5 +1,14 @@
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
-import { ContextMenu, Icon, Text, cn, focusRing, isEditableTarget, useFlash } from '@nix/ui';
+import {
+  Button,
+  ContextMenu,
+  Icon,
+  Text,
+  cn,
+  focusRing,
+  isEditableTarget,
+  useFlash,
+} from '@nix/ui';
 import {
   ArrowDown,
   ArrowUp,
@@ -8,9 +17,11 @@ import {
   GripVertical,
   IndentDecrease,
   IndentIncrease,
+  Check,
   Lock,
   Pencil,
   Plus,
+  ZoomIn,
 } from 'lucide-react';
 import type { RefObject, ReactNode } from 'react';
 
@@ -18,6 +29,7 @@ import { useOptionalItemSelection } from '@nix/web-collections/core/item-selecti
 import { SelectCheckbox } from '../core/select-checkbox';
 import { rowGestures } from '@nix/web-collections/core/use-item-selection';
 import type { useItemContextActions } from '@nix/web-collections/core/use-item-context-actions';
+import { Highlighted } from './outline-find';
 import { RenameField } from './outline-rename-field';
 import { onRowKeyDown } from './outline-keys';
 import { titleOf, type OutlineRow } from './outline-model';
@@ -76,6 +88,33 @@ export function OutlineRowView(props: OutlineRowViewProps): ReactNode {
   );
   const dropMark =
     drag?.overId === id && drag.id !== id ? (drag.before ? 'before' : 'after') : null;
+  const tickKey = tree.tickKey;
+  const done = tickKey !== null && row.item.properties[tickKey] === true;
+  const progress = row.item.hasChildren ? tree.progressOf(id) : null;
+  const count = row.item.hasChildren && !isOpen ? tree.countOf(id) : null;
+  const zoomAction = {
+    kind: 'action',
+    label: 'Zoom in',
+    icon: ZoomIn,
+    disabled: busy,
+    onSelect: () => {
+      void tree.zoomTo(row.item);
+    },
+  } as const;
+  const doneAction =
+    tickKey === null
+      ? []
+      : ([
+          {
+            kind: 'action',
+            label: done ? 'Mark not done' : 'Mark done',
+            icon: Check,
+            disabled: busy,
+            onSelect: () => {
+              void tree.tick(row, !done);
+            },
+          },
+        ] as const);
   const indentation = `min(${String((row.level - 1) * 1.5)}rem, 25%)`;
   return (
     <ContextMenu
@@ -85,8 +124,10 @@ export function OutlineRowView(props: OutlineRowViewProps): ReactNode {
           id,
           row.item.title,
           compact
-            ? []
+            ? [zoomAction, ...doneAction]
             : [
+                zoomAction,
+                ...doneAction,
                 {
                   kind: 'action',
                   label: 'Add item below',
@@ -241,6 +282,38 @@ export function OutlineRowView(props: OutlineRowViewProps): ReactNode {
           <span className={cn('contents', !selecting && 'pointer-coarse:hidden')}>
             <SelectCheckbox item={row.item} />
           </span>
+          {tickKey === null ? null : (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={done}
+              aria-label={`Done: ${titleOf(row.item)}`}
+              tabIndex={-1}
+              disabled={busy}
+              onClick={(event) => {
+                event.stopPropagation();
+                setFocusedId(id);
+                void tree.tick(row, !done);
+              }}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+              }}
+              className={cn(
+                'inline-flex size-(--control-sm) shrink-0 items-center justify-center rounded-full pointer-coarse:size-(--control-lg)',
+                focusRing,
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'inline-flex size-4 items-center justify-center rounded-full border border-muted',
+                  done && 'border-accent bg-accent text-background',
+                )}
+              >
+                {done ? <Icon icon={Check} size="sm" /> : null}
+              </span>
+            </button>
+          )}
           {renamingId === id ? (
             <RenameField
               title={row.item.title}
@@ -250,10 +323,52 @@ export function OutlineRowView(props: OutlineRowViewProps): ReactNode {
               }}
             />
           ) : (
-            <Text as="span" variant="body" className="min-w-0 flex-1">
-              {titleOf(row.item)}
+            <Text
+              as="span"
+              variant="body"
+              className={cn('min-w-0 flex-1', done && 'text-muted line-through')}
+            >
+              <Highlighted text={titleOf(row.item)} query={tree.query} />
             </Text>
           )}
+          {progress !== null && progress.total > 0 && tickKey !== null ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted">
+              <span
+                aria-hidden="true"
+                className="h-1 w-9 overflow-hidden rounded-sm bg-foreground/15"
+              >
+                <span
+                  className="block h-full bg-accent"
+                  style={{
+                    width: `${String(Math.round((100 * progress.done) / progress.total))}%`,
+                  }} // design-token-exempt: a bar's fill is a data-driven percentage
+                />
+              </span>
+              <span aria-hidden="true">{`${String(progress.done)}/${String(progress.total)}`}</span>
+              <span className="sr-only">{`Done ${String(progress.done)} of ${String(progress.total)} inside`}</span>
+            </span>
+          ) : null}
+          {count !== null && count > 0 ? (
+            <span className="shrink-0 text-sm text-muted">
+              <span aria-hidden="true">{count}</span>
+              <span className="sr-only">{`Contains ${String(count)} lines`}</span>
+            </span>
+          ) : null}
+          <Button
+            variant="icon"
+            tabIndex={-1}
+            aria-label={`Zoom into "${titleOf(row.item)}"`}
+            onClick={(event) => {
+              event.stopPropagation();
+              void tree.zoomTo(row.item);
+            }}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+            }}
+            className="shrink-0 opacity-0 group-hover:opacity-100 group-focus:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+          >
+            <Icon icon={ZoomIn} size="sm" />
+          </Button>
           {locked.has(id) ? (
             <>
               <Icon icon={Lock} size="sm" className="text-muted" />
