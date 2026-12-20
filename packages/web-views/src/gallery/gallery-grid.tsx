@@ -29,6 +29,7 @@ export interface GalleryGridProps {
   ) => Promise<string | null>;
   readonly onRequestCover: (itemId: string) => void;
   readonly onDropCover: (itemId: string, file: File) => void;
+  readonly onPreview: (itemId: string) => void;
 }
 
 export function GalleryGrid(props: GalleryGridProps): ReactNode {
@@ -43,6 +44,7 @@ export function GalleryGrid(props: GalleryGridProps): ReactNode {
     onWrite,
     onRequestCover,
     onDropCover,
+    onPreview,
   } = props;
   const [failedCovers, setFailedCovers] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -62,6 +64,16 @@ export function GalleryGrid(props: GalleryGridProps): ReactNode {
         coverFailed={failedCovers.has(failureKey)}
         onCoverFailure={() => {
           setFailedCovers((current) => new Set(current).add(failureKey));
+        }}
+        onCoverRetry={() => {
+          setFailedCovers((current) => {
+            const next = new Set(current);
+            next.delete(failureKey);
+            return next;
+          });
+        }}
+        onPreview={() => {
+          onPreview(item.id);
         }}
         onRequestCover={() => {
           onRequestCover(item.id);

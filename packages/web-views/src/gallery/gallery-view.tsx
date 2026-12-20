@@ -1,14 +1,15 @@
 import { files as fileResources } from '@nix/api-client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { Select, useUndo } from '@nix/ui';
+import { Button, Icon, Select, useUndo } from '@nix/ui';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { PartialNotice } from '@nix/web-foundation/components/states/status-panels';
 import { isImageFile, mediaTypeForFile } from '@nix/web-foundation/lib/file-kind';
 import { fileImageReference } from '@nix/web-collections/properties/inputs/image-reference';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
-import { readPropertyText } from '@nix/web-collections/core/container-model';
+import { readPropertyText, type Item, type View } from '@nix/web-collections/core/container-model';
 import {
   ShownItems,
   useOptionalItemSelection,
@@ -17,10 +18,19 @@ import { CreateItemControl } from '../core/create-item-control';
 import type { ViewRendererProps } from '../core/view-kinds';
 import { drawable, useViewChrome } from '../core/view-chrome';
 import { useViewState } from '@nix/web-collections/core/view-state';
-import { resolveCardSize } from './card-size';
+import { resolveCardSize, type CardSize } from './card-size';
 import { CoverPickerDialog } from './cover-picker-dialog';
 import { describeLostCover, resolveCover } from './gallery-cover';
 import { GalleryGrid } from './gallery-grid';
+import {
+  groupCards,
+  readCollapsedGroups,
+  writeCollapsedGroups,
+  type CardGroup,
+} from './gallery-groups';
+import { CARD_BUTTON, nextCardButton } from './gallery-keys';
+import { GalleryQuickLook } from './gallery-quick-look';
+import { GalleryToolbar } from './gallery-toolbar';
 
 /**
  * The gallery: a container's children as a grid of cards, each optionally showing a cover picture.
@@ -88,6 +98,37 @@ export function GalleryView(props: ViewRendererProps): ReactNode {
   const selection = useOptionalItemSelection();
   // A refusal from a drop or a bulk change, said above the grid: neither has a dialog to say it in.
   const [problem, setProblem] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(() =>
+    readCollapsedGroups(view.id, view.collapsedGroups ?? []),
+  );
+  const root = useRef<HTMLDivElement>(null);
+  const latest = useRef(container);
+  useEffect(() => {
+    latest.current = container;
+  });
+
+  /** A change to this view's saved settings, undoable; the view editor writes the same fields. */
+  async function changeView(
+    change: Partial<Pick<View, 'cardSize' | 'groupBy'>>,
+    describe: string,
+  ): Promise<void> {
+    const prior = Object.fromEntries(
+      Object.keys(change).map((key) => [key, view[key as keyof typeof change]]),
+    );
+    const write = (values: Partial<View>) =>
+      latest.current.setViews(
+        (latest.current.views?.views ?? []).map((candidate) =>
+          candidate.id === view.id ? { ...candidate, ...values } : candidate,
+        ),
+      );
+    const refusal = await write(change);
+    setProblem(refusal);
+    if (refusal === null)
+      undo.push(describe, async () => {
+        await write(prior);
+      });
+  }
 
   /**
    * One property write that can be undone from the shared history. The undo writes the value this
@@ -201,6 +242,7 @@ export function GalleryView(props: ViewRendererProps): ReactNode {
     if (refusal !== null) throw new Error(refusal);
   }
 
+  const savedView = container.views?.views.some((candidate) => candidate.id === view.id) === true;
   const secondary = view.columns.filter((key) => key !== view.coverProperty && key !== 'title');
   const schema = container.schema?.properties ?? [];
   // The property the tray's "Set status" writes: the shown single-choice field, preferring one
@@ -211,6 +253,8 @@ export function GalleryView(props: ViewRendererProps): ReactNode {
     );
     return choices.find((property) => property.key === 'status') ?? choices[0] ?? null;
   })();
+  const groupable = schema.filter((property) => property.type === 'select');
+  const groupProperty = groupable.find((property) => property.key === view.groupBy) ?? null;
   const setTrayActions = selection?.setTrayActions;
   const selectedKey = selection === null ? '' : [...selection.selected].join('\u0000');
   const applyStatus = useRef<(value: string) => Promise<void>>(() => Promise.resolve());
@@ -305,11 +349,105 @@ export function GalleryView(props: ViewRendererProps): ReactNode {
   // grid is saying, which is that nothing has been lost. Somebody chose it as the cover, not as a
   // column, and undoing that choice for them is not this view's decision to make.
 
+  const groups: readonly CardGroup[] | null =
+    groupProperty === null ? null : groupCards(chrome.items, groupProperty);
+  const gridFor = (items: readonly Item[], label: string): ReactNode => (
+    <GalleryGrid
+      key={label}
+      items={items}
+      label={label}
+      cover={resolved}
+      size={size}
+      secondary={secondary}
+      schema={schema}
+      onOpen={(id) => {
+        if (onOpenWithRows === undefined) onOpen(id);
+        else
+          onOpenWithRows(
+            id,
+            chrome.items.map((item) => item.id),
+          );
+      }}
+      onWrite={(itemId, propertyKey, value) =>
+        writeUndoable(
+          itemId,
+          propertyKey,
+          value,
+          (title) =>
+            `Changed ${schema.find((p) => p.key === propertyKey)?.label ?? propertyKey} of "${title}"`,
+        )
+      }
+      onDropCover={(itemId, file) => {
+        if (!isImageFile(file)) {
+          setProblem('Choose a PNG, JPEG, WebP or AVIF image no larger than 10 MiB.');
+          return;
+        }
+        setProblem(null);
+        uploadCoverFile(itemId, file).catch((cause: unknown) => {
+          setProblem(
+            cause instanceof Error ? cause.message : 'That picture could not be uploaded.',
+          );
+        });
+      }}
+      onRequestCover={(itemId) => {
+        setCoverItemId(itemId);
+      }}
+      onPreview={setPreviewId}
+    />
+  );
+  // What Previous and Next step through: the cards on screen, in the order shown.
+  const lookOrder =
+    groups === null
+      ? chrome.items
+      : groups
+          .filter((group) => !collapsed.includes(`${groupProperty?.key ?? ''}\u0000${group.key}`))
+          .flatMap((group) => group.items);
+  function closePreview(itemId: string): void {
+    setPreviewId(null);
+    // After the dialog has handed focus back to the button that opened it.
+    setTimeout(() => {
+      root.current
+        ?.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(itemId)}"] h3 button`)
+        ?.focus();
+    }, 0);
+  }
+
   const coverItem =
     coverItemId === null ? null : (chrome.items.find((item) => item.id === coverItemId) ?? null);
 
   return (
-    <div className="@container/gallery flex min-h-0 min-w-0 flex-col gap-3">
+    <div
+      ref={root}
+      className="@container/gallery flex min-h-0 min-w-0 flex-col gap-3"
+      onKeyDownCapture={(event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement) || !target.matches(CARD_BUTTON)) return;
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        // Space keeps toggling a selection already under way; with none it is quick look.
+        if (event.key === ' ' && (selection?.selected.size ?? 0) === 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          setPreviewId(target.closest('[data-item-id]')?.getAttribute('data-item-id') ?? null);
+          return;
+        }
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key))
+          return;
+        const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>(CARD_BUTTON)];
+        const next = nextCardButton(event.key, buttons, target);
+        event.preventDefault();
+        next?.focus();
+      }}
+      onKeyUpCapture={(event) => {
+        // Some browsers click a button on Space's keyup whatever keydown did.
+        if (
+          event.key === ' ' &&
+          (selection?.selected.size ?? 0) === 0 &&
+          event.target instanceof HTMLElement &&
+          event.target.matches(CARD_BUTTON)
+        )
+          event.preventDefault();
+      }}
+    >
       <ShownItems ids={chrome.items.map((item) => item.id)} />
       {chrome.notice}
 
@@ -329,52 +467,74 @@ export function GalleryView(props: ViewRendererProps): ReactNode {
           Named after the view, so a switcher tab and the region it opens agree on what they are. */}
       {problem === null ? null : <PartialNotice pending={problem} />}
 
-      <GalleryGrid
-        items={chrome.items}
-        label={view.name}
-        cover={resolved}
+      <GalleryToolbar
         size={size}
-        secondary={secondary}
-        schema={schema}
-        onOpen={(id) => {
-          if (onOpenWithRows === undefined) onOpen(id);
-          else
-            onOpenWithRows(
-              id,
-              chrome.items.map((item) => item.id),
-            );
-        }}
-        onWrite={(itemId, propertyKey, value) =>
-          writeUndoable(
-            itemId,
-            propertyKey,
-            value,
-            (title) =>
-              `Changed ${schema.find((p) => p.key === propertyKey)?.label ?? propertyKey} of "${title}"`,
-          )
+        onSize={
+          savedView
+            ? (next: CardSize) => {
+                void changeView({ cardSize: next }, `Changed card size to ${next}`);
+              }
+            : null
         }
-        onDropCover={(itemId, file) => {
-          if (!isImageFile(file)) {
-            setProblem('Choose a PNG, JPEG, WebP or AVIF image no larger than 10 MiB.');
-            return;
-          }
-          setProblem(null);
-          uploadCoverFile(itemId, file).catch((cause: unknown) => {
-            setProblem(
-              cause instanceof Error ? cause.message : 'That picture could not be uploaded.',
-            );
-          });
+        groupable={groupable}
+        groupBy={groupProperty?.key ?? ''}
+        onGroup={(key) => {
+          void changeView(
+            { groupBy: key === '' ? null : key },
+            key === '' ? 'Stopped grouping cards' : `Grouped cards by ${key}`,
+          );
         }}
-        onRequestCover={(itemId) => {
-          setCoverItemId(itemId);
-        }}
+        shown={chrome.items.length}
+        selected={selection?.selected.size ?? 0}
       />
+
+      {groups === null
+        ? gridFor(chrome.items, view.name)
+        : groups.map((group) => {
+            const foldKey = `${groupProperty?.key ?? ''}\u0000${group.key}`;
+            const folded = collapsed.includes(foldKey);
+            return (
+              <section key={group.key} className="flex flex-col gap-2">
+                <h2>
+                  <Button
+                    variant="subtle"
+                    aria-expanded={!folded}
+                    onClick={() => {
+                      const next = folded
+                        ? collapsed.filter((key) => key !== foldKey)
+                        : [...collapsed, foldKey];
+                      setCollapsed(next);
+                      writeCollapsedGroups(view.id, next);
+                    }}
+                  >
+                    <Icon icon={folded ? ChevronRight : ChevronDown} size="sm" />
+                    {`${group.label} · ${String(group.items.length)}`}
+                  </Button>
+                </h2>
+                {folded ? null : gridFor(group.items, `${view.name}: ${group.label}`)}
+              </section>
+            );
+          })}
 
       <CreateItemControl
         label="Add an item"
         onCreate={container.create}
         className="mt-1 self-start"
       />
+
+      {previewId === null ? null : (
+        <GalleryQuickLook
+          items={lookOrder}
+          itemId={previewId}
+          cover={resolved}
+          fields={schema.filter((property) => property.key !== view.coverProperty)}
+          onStep={setPreviewId}
+          onOpen={onOpen}
+          onClose={() => {
+            closePreview(previewId);
+          }}
+        />
+      )}
 
       {coverItem === null ? null : (
         <CoverPickerDialog

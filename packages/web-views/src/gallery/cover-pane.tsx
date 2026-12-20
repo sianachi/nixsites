@@ -1,4 +1,4 @@
-import { Text, blueprintFrame, cn } from '@nix/ui';
+import { Button, Text, blueprintFrame, cn } from '@nix/ui';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { isDisplayableImageValue } from '@nix/web-collections/properties/inputs/image-reference';
@@ -22,12 +22,15 @@ export function CoverPane({
   size,
   failed,
   onFailure,
+  onRetry,
 }: {
   readonly src: string;
   readonly label: string;
   readonly size: CardSize;
   readonly failed: boolean;
   readonly onFailure: () => void;
+  /** Offered on a failed cover, so a transient failure does not stay failed until the address changes. */
+  readonly onRetry?: (() => void) | undefined;
 }): ReactNode {
   // Whether this frame is wider, in device pixels, than a stored thumbnail can fill acceptably.
   // Measured rather than read off the card size: a medium card is one narrow column on a desktop
@@ -97,6 +100,12 @@ export function CoverPane({
           {`This cover could not be loaded. Check the address in ${label}.`}
         </Text>
         <CoverDetail>{src}</CoverDetail>
+        {onRetry === undefined ? null : (
+          // Above the title's stretched hit area, like the card's other controls.
+          <Button variant="subtle" className="relative z-10" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
       </CoverFrame>
     );
   }
