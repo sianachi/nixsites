@@ -1,0 +1,191 @@
+/* Nix look for the Enrich prototypes: tokens copied from packages/design-tokens/src/theme.css. */
+:root {
+  --bg: #ffffff;
+  --surface: #f6f7f9;
+  --surface-raised: #ffffff;
+  --text: #1d1f20;
+  --muted: #5d5d60;
+  --divider: color-mix(in srgb, #1d1f20 16%, transparent);
+  --accent: #5980a6;
+  --accent-100: #eef6ff;
+  --accent-200: #d6ebff;
+  --accent-600: #597ea3;
+  --accent-text: #416180;
+  --accent-fill: #416180;
+  --accent-fill-hover: #2c455d;
+  --neutral-100: #f5f5f8;
+  --neutral-200: #e7e7ea;
+  --neutral-300: #d4d4d7;
+  --neutral-500: #98989b;
+  --danger: #a8413a;
+  --series-1: #5087bd;
+  --series-2: #a16428;
+  --series-3: #2a6d62;
+  --series-4: #72437c;
+  --series-5: #374d21;
+  --series-6: #383838;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 22px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --control-md: 32px;
+  --control-lg: 44px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 4px 12px rgb(0 0 0 / 0.06);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161718;
+    --surface: #1e2022;
+    --surface-raised: #26282b;
+    --text: #e9eaec;
+    --muted: #b7b7ba;
+    --divider: color-mix(in srgb, #e9eaec 18%, transparent);
+    --accent: #94bce3;
+    --accent-100: #1d2d3d;
+    --accent-200: #2c455d;
+    --accent-600: #b5d9fd;
+    --accent-text: #b5d9fd;
+    --accent-fill: #94bce3;
+    --accent-fill-hover: #b5d9fd;
+    --neutral-100: #232527;
+    --neutral-200: #2f3134;
+    --neutral-300: #424244;
+    --neutral-500: #7a7a7d;
+    --danger: #e08d86;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font:
+    var(--text-base)/1.5 'Nunito Sans',
+    system-ui,
+    sans-serif;
+}
+h1 {
+  font-size: var(--text-xl);
+  margin: 0;
+}
+h2 {
+  font-size: var(--text-lg);
+  margin: 0;
+}
+h3 {
+  font-size: var(--text-md);
+  margin: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+.btn {
+  height: var(--control-md);
+  padding: 0 12px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+.btn:hover {
+  background: var(--neutral-100);
+}
+.btn:active {
+  transform: scale(0.97);
+}
+.btn.primary {
+  background: var(--accent-fill);
+  border-color: transparent;
+  color: var(--bg);
+}
+.btn.primary:hover {
+  background: var(--accent-fill-hover);
+}
+.btn.ghost {
+  border-color: transparent;
+  background: transparent;
+}
+.btn.ghost:hover {
+  background: var(--neutral-100);
+}
+.input {
+  height: var(--control-md);
+  padding: 0 8px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.muted {
+  color: var(--muted);
+}
+.card {
+  background: var(--surface-raised);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-lg);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--neutral-200);
+  font-size: var(--text-sm);
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: var(--bg);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.toast button {
+  background: none;
+  border: 0;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 28px;
+}
+@media (pointer: coarse) {
+  .btn,
+  .input {
+    height: var(--control-lg);
+  }
+  .toast button {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
