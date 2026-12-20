@@ -148,65 +148,63 @@ export function ViewEditor({
                   Managed by AI
                 </Text>
               ) : (
-                <>
-                  <Button
-                    variant="secondary"
-                    disabled={viewConfigureHref(container.itemId, view) === null}
-                    onClick={() => {
-                      const href = viewConfigureHref(container.itemId, view);
-                      if (href !== null) {
-                        void navigate(href);
-                      }
-                    }}
-                  >
-                    Configure
-                  </Button>
-
-                  <Button
-                    variant="icon"
-                    aria-label={`Move ${view.name} earlier`}
-                    disabled={index === 0}
-                    onClick={() => {
-                      move(index, -1);
-                    }}
-                  >
-                    <Icon icon={ChevronUp} size="sm" />
-                  </Button>
-
-                  <Button
-                    variant="icon"
-                    aria-label={`Move ${view.name} later`}
-                    disabled={index === draft.length - 1}
-                    onClick={() => {
-                      move(index, 1);
-                    }}
-                  >
-                    <Icon icon={ChevronDown} size="sm" />
-                  </Button>
-
-                  <Button
-                    variant="icon"
-                    aria-label={`Remove ${view.name}`}
-                    onClick={() => {
-                      setDraft((current) =>
-                        current
-                          .filter((_, position) => position !== index)
-                          .map((candidate) =>
-                            candidate.companionViewId === view.id
-                              ? {
-                                  ...candidate,
-                                  companionViewId: null,
-                                  companionPlacement: null,
-                                }
-                              : candidate,
-                          ),
-                      );
-                    }}
-                  >
-                    <Icon icon={Trash2} size="sm" />
-                  </Button>
-                </>
+                <Button
+                  variant="secondary"
+                  disabled={viewConfigureHref(container.itemId, view) === null}
+                  onClick={() => {
+                    const href = viewConfigureHref(container.itemId, view);
+                    if (href !== null) {
+                      void navigate(href);
+                    }
+                  }}
+                >
+                  Configure
+                </Button>
               )}
+
+              <Button
+                variant="icon"
+                aria-label={`Move ${view.name} earlier`}
+                disabled={index === 0}
+                onClick={() => {
+                  move(index, -1);
+                }}
+              >
+                <Icon icon={ChevronUp} size="sm" />
+              </Button>
+
+              <Button
+                variant="icon"
+                aria-label={`Move ${view.name} later`}
+                disabled={index === draft.length - 1}
+                onClick={() => {
+                  move(index, 1);
+                }}
+              >
+                <Icon icon={ChevronDown} size="sm" />
+              </Button>
+
+              <Button
+                variant="icon"
+                aria-label={`Remove ${view.name}`}
+                onClick={() => {
+                  setDraft((current) =>
+                    current
+                      .filter((_, position) => position !== index)
+                      .map((candidate) =>
+                        candidate.companionViewId === view.id
+                          ? {
+                              ...candidate,
+                              companionViewId: null,
+                              companionPlacement: null,
+                            }
+                          : candidate,
+                      ),
+                  );
+                }}
+              >
+                <Icon icon={Trash2} size="sm" />
+              </Button>
             </div>
           </div>
         ))}
