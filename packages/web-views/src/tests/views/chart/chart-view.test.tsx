@@ -6,6 +6,8 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { ChartBody, ChartView } from '../../../chart/chart-view';
 import { aContainer } from '@nix/web-collections/testing/container-fixture';
 import { aView } from '@nix/web-collections/testing/view-fixture';
+import { onNotice, type Notice } from '@nix/web-foundation/lib/notices';
+import { views as aViewSet } from '@nix/web-collections/testing/container-fixture';
 
 /**
  * The chart view: bars over every child, not over the loaded page.
@@ -270,7 +272,7 @@ describe('a chart grouped by a priority or a checkbox', () => {
     );
     render(<ChartBody chart={chart} fields={field('priority', 'priority')} />);
 
-    expect(rowNames()).toEqual(['P1 Urgent', 'P3 Normal', 'Unset (no value)']);
+    expect(rowNames()).toEqual(['P1 Urgent', 'P3 Normal', 'Unset']);
   });
 
   it('names checkbox buckets Not checked and Checked, in that order', () => {
@@ -356,5 +358,180 @@ describe('picking a mark', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pie' }));
     expect(screen.getByText('Showing pie')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pie' })).toHaveAttribute('aria-current', 'true');
+  });
+});
+
+describe('reading and reshaping a chart in place', () => {
+  const fields = [
+    { key: 'status', label: 'Status', type: 'select' },
+    { key: 'owner', label: 'Owner', type: 'select' },
+    { key: 'estimate', label: 'Estimate', type: 'number' },
+  ] as unknown as Parameters<typeof ChartBody>[0]['fields'];
+  const payload = (over: Record<string, unknown> = {}) =>
+    itemChartSchema.parse(
+      chartOf({
+        ...over,
+        buckets: [
+          { value: 'Done', children: 3, total: null },
+          { value: null, children: 1, total: null },
+          { value: 'Todo', children: 6, total: null },
+        ],
+      }),
+    );
+  const rowNames = () => screen.getAllByRole('rowheader').map((header) => header.textContent);
+  const notices: Notice[] = [];
+  let stop = (): void => undefined;
+
+  beforeEach(() => {
+    localStorage.clear();
+    notices.length = 0;
+    stop = onNotice((notice) => notices.push(notice));
+  });
+  afterEach(() => {
+    stop();
+    vi.unstubAllGlobals();
+  });
+
+  it('orders bars largest first and A to Z with the unset bucket always last, and keeps the choice', () => {
+    const { unmount } = render(<ChartBody chart={payload()} fields={fields} viewId="v1" />);
+
+    fireEvent.change(screen.getByLabelText('Order'), { target: { value: 'desc' } });
+    expect(rowNames()).toEqual(['Todo', 'Done', 'Unset']);
+    fireEvent.change(screen.getByLabelText('Order'), { target: { value: 'az' } });
+    expect(rowNames()).toEqual(['Done', 'Todo', 'Unset']);
+    fireEvent.change(screen.getByLabelText('Order'), { target: { value: 'asc' } });
+    expect(rowNames()).toEqual(['Done', 'Todo', 'Unset']);
+
+    unmount();
+    render(<ChartBody chart={payload()} fields={fields} viewId="v1" />);
+    expect(screen.getByLabelText('Order')).toHaveValue('asc');
+  });
+
+  it('offers no order on a pie', () => {
+    render(<ChartBody chart={payload({ chartKind: 'pie' })} fields={fields} />);
+
+    expect(screen.queryByLabelText('Order')).toBeNull();
+  });
+
+  it('puts the value and share on every column, and a Share column on bars, when asked', () => {
+    const { unmount } = render(
+      <ChartBody chart={payload({ chartKind: 'column' })} fields={fields} viewId="v2" />,
+    );
+    expect(screen.queryByText('60%')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show values' }));
+    expect(screen.getByText('60%')).toBeInTheDocument();
+    expect(screen.getByText('10%')).toBeInTheDocument();
+    unmount();
+
+    render(<ChartBody chart={payload()} fields={fields} viewId="v2" />);
+    // The choice was kept, so the bars carry their share without another click.
+    expect(screen.getByRole('columnheader', { name: 'Share (%)' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Show values' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('copies the figures in the order drawn and says so', async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText: write } });
+    render(<ChartBody chart={payload()} fields={fields} />);
+    fireEvent.change(screen.getByLabelText('Order'), { target: { value: 'desc' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy data' }));
+
+    await waitFor(() => {
+      expect(write).toHaveBeenCalledWith(
+        expect.stringContaining('Todo,6,60\nDone,3,30\nUnset,1,10'),
+      );
+    });
+    await waitFor(() => {
+      expect(notices.at(-1)?.message).toBe('Copied 3 rows as CSV.');
+    });
+  });
+
+  it('downloads a CSV file only where the browser can save one', async () => {
+    render(<ChartBody chart={payload()} fields={fields} />);
+    expect(screen.queryByRole('button', { name: 'Download CSV' })).toBeNull();
+
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    render(<ChartBody chart={payload()} fields={fields} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
+
+    await waitFor(() => {
+      expect(notices.at(-1)?.message).toBe('Downloaded chart-status.csv.');
+    });
+    expect(click).toHaveBeenCalled();
+  });
+
+  it('regroups and re-measures through the stored view, with a label for undo', () => {
+    const onConfigure = vi.fn();
+    render(<ChartBody chart={payload()} fields={fields} onConfigure={onConfigure} />);
+
+    fireEvent.change(screen.getByLabelText('Group by'), { target: { value: 'owner' } });
+    expect(onConfigure).toHaveBeenLastCalledWith('Grouped by Owner', expect.any(Function));
+    const change = onConfigure.mock.calls[0]?.[1] as (view: unknown) => { groupBy: string };
+    expect(change(aView({ kind: 'chart', groupBy: 'status' })).groupBy).toBe('owner');
+
+    fireEvent.change(screen.getByLabelText('Measure'), { target: { value: 'sum:estimate' } });
+    expect(onConfigure).toHaveBeenLastCalledWith('Totalling Estimate', expect.any(Function));
+    const total = onConfigure.mock.calls[1]?.[1] as (view: unknown) => Record<string, unknown>;
+    expect(total(aView({ kind: 'chart' }))).toMatchObject({
+      measure: 'sum',
+      measureProperty: 'estimate',
+    });
+  });
+
+  it('offers no regrouping where the view cannot be written', () => {
+    render(<ChartBody chart={payload()} fields={fields} />);
+
+    expect(screen.queryByLabelText('Group by')).toBeNull();
+    expect(screen.queryByLabelText('Measure')).toBeNull();
+  });
+
+  it('saves the chart type picked in the chart, so it survives a reload', () => {
+    const onConfigure = vi.fn();
+    render(<ChartBody chart={payload()} fields={fields} onConfigure={onConfigure} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
+
+    const change = onConfigure.mock.calls[0]?.[1] as (view: unknown) => { chart: { kind: string } };
+    expect(change(aView({ kind: 'chart', groupBy: 'status' })).chart.kind).toBe('column');
+  });
+
+  it('writes the regrouping to the stored view of a chart view', async () => {
+    const setViews = vi.fn().mockResolvedValue(null);
+    const stored = aView({ id: 'v1', kind: 'chart', groupBy: 'status' });
+    render(
+      <ChartView
+        container={aContainer({
+          itemId: '11111111-1111-4111-8111-111111111111',
+          schema: { properties: fields, declared: fields } as never,
+          views: aViewSet([stored]),
+          setViews,
+        })}
+        view={stored}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(await screen.findByLabelText('Group by'), { target: { value: 'owner' } });
+
+    expect(setViews).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'v1', groupBy: 'owner' }),
+    ]);
+  });
+
+  it('says how to reach a mark without a pointer, and words an unset bucket the same everywhere', () => {
+    const items = [
+      { id: 'a', title: 'Paint', properties: { status: 'Todo' } },
+    ] as unknown as Item[];
+    render(<ChartBody chart={payload({ chartKind: 'column' })} fields={fields} items={items} />);
+
+    expect(screen.getByText(/With a keyboard, choose a row in the table\./)).toBeVisible();
+    expect(rowNames()).toContain('Unset');
   });
 });

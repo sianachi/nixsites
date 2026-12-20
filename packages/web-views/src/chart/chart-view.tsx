@@ -1,7 +1,9 @@
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
 import type { ItemChart } from '@nix/api-client';
 import type { Item } from '@nix/web-collections/core/container-model';
-import { Button, Segmented, Select, Text, cn, focusRing } from '@nix/ui';
+import { Button, Segmented, Select, Text, cn, focusRing, useUndo } from '@nix/ui';
+import { publishNotice } from '@nix/web-foundation/lib/notices';
+import { saveFile } from '@nix/web-foundation/lib/save-file';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import {
@@ -12,6 +14,7 @@ import {
 import {
   readPropertyText,
   type PropertyDefinition,
+  type View,
 } from '@nix/web-collections/core/container-model';
 import type { ViewRendererProps } from '../core/view-kinds';
 import { Drawing } from './chart-drawing';
@@ -21,7 +24,10 @@ import {
   CHART_KIND_LABELS,
   chartCaption,
   chartKindOf,
+  chartCsv,
   chartLabels,
+  CHART_PERIOD_LABELS,
+  inChosenOrder,
   inNaturalOrder,
   countOf,
   formatDay,
@@ -29,7 +35,9 @@ import {
   type ChartKind,
   type ChartLabels,
 } from './chart-model';
-import { offeredChartKinds } from './chart-options';
+import { ChartControls, type ConfigureChart } from './chart-controls';
+import { EMPTY_CHART_OPTIONS, normalizeChartView, offeredChartKinds } from './chart-options';
+import { readChartPreferences, writeChartPreferences } from './chart-preferences';
 import { Notices } from './chart-notices';
 import {
   pickedItems,
@@ -80,6 +88,51 @@ export function ChartView(props: ViewRendererProps): ReactNode {
     view.chart ?? null,
   ]);
   const run = useChart(container.itemId ?? '', view.id, fingerprint);
+  const undo = useUndo();
+  const latest = useRef(container);
+  useEffect(() => {
+    latest.current = container;
+  });
+
+  // Writes the stored view as the view's settings do, then offers Undo from the shared history. The
+  // undo puts back this view's chart settings as they were and leaves every other edit alone.
+  const configure: ConfigureChart = (label, change) => {
+    const stored = container.views?.views ?? [];
+    const before = stored.find((candidate) => candidate.id === view.id);
+    if (before === undefined) {
+      publishNotice({
+        key: 'chart-configure',
+        message: 'This view is no longer available. Reload it first.',
+      });
+      return;
+    }
+    void container
+      .setViews(
+        stored.map((candidate) => (candidate.id === before.id ? change(candidate) : candidate)),
+      )
+      .then((refusal) => {
+        if (refusal !== null) {
+          publishNotice({ key: 'chart-configure', message: refusal });
+          return;
+        }
+        undo.push(label, async () => {
+          const { groupBy, measure, measureProperty, chart } = before;
+          await latest.current.setViews(
+            (latest.current.views?.views ?? []).map((candidate) =>
+              candidate.id === before.id
+                ? ({
+                    ...candidate,
+                    groupBy,
+                    ...(measure !== undefined && { measure }),
+                    ...(measureProperty !== undefined && { measureProperty }),
+                    ...(chart !== undefined && { chart }),
+                  } satisfies View)
+                : candidate,
+            ),
+          );
+        });
+      });
+  };
 
   if (run.status === 'loading') {
     return <LoadingPanel label="this chart" />;
@@ -116,6 +169,8 @@ export function ChartView(props: ViewRendererProps): ReactNode {
       items={container.children}
       partial={container.truncated}
       onOpen={props.onOpen}
+      viewId={view.id}
+      onConfigure={configure}
     />
   );
 }
@@ -129,6 +184,10 @@ export interface ChartBodyProps {
   /** Whether `items` is only the first pages of a larger container. */
   readonly partial?: boolean | undefined;
   readonly onOpen?: ((itemId: string) => void) | undefined;
+  /** The view, which keeps this device's order and value-label choices. Without it they are not kept. */
+  readonly viewId?: string | undefined;
+  /** Writes the stored view (type, grouping, measure). Without it those controls are not offered. */
+  readonly onConfigure?: ConfigureChart | undefined;
 }
 
 const PICK_NOUN: Record<ChartKind, string> = {
@@ -144,11 +203,10 @@ const PICK_NOUN: Record<ChartKind, string> = {
  * A loaded chart, drawn as its type says. Separate from {@link ChartView} so stories and tests can
  * hand it a payload without a server.
  *
- * **Two things the person does here, both view-local.** The type can be switched from the chart
- * itself (a view-local choice that keeps the grouping and split the stored view computed; only the
- * types the payload's period can draw are offered), and a bar, column, slice, point or day can be
- * picked to list the items behind it beside the chart (below it on a phone). Neither writes the
- * stored view.
+ * **What the person does here.** The type, grouping and measure are written to the stored view, as
+ * the view's settings write them, with Undo; only the types the payload's period can draw are
+ * offered. Order and value labels are this device's own. A bar, column, slice, point or day can be
+ * picked to list the items behind it beside the chart (below it on a phone), which writes nothing.
  */
 export function ChartBody({
   chart: loaded,
@@ -156,20 +214,36 @@ export function ChartBody({
   items,
   partial = false,
   onOpen,
+  viewId,
+  onConfigure,
 }: ChartBodyProps): ReactNode {
   const compact = useCompactCollection();
   const panel = useRef<HTMLElement>(null);
-  const [chosenKind, setChosenKind] = useState<ChartKind | null>(null);
+  // Tied to the stored type it was chosen over: once the saved type changes (this choice saved, or
+  // undone) the stored one speaks again.
+  const [chosen, setChosen] = useState<{ kind: ChartKind; over: string } | null>(null);
   const [chosenPick, setChosenPick] = useState<ChartPick | null>(null);
-
-  const chart = inNaturalOrder(loaded, fields);
-  const labels = chartLabels(fields);
-  const timeAxis = isChartPeriod(chart.period);
-  const offered = offeredChartKinds(timeAxis, chart.period).filter(
-    (offer) => offer !== 'year' || chart.period === 'day',
+  const [preferences, setPreferences] = useState(() =>
+    viewId === undefined
+      ? { sort: 'natural' as const, values: false }
+      : readChartPreferences(viewId),
   );
-  const stored = chartKindOf(chart.chartKind);
-  const kind = chosenKind !== null && offered.includes(chosenKind) ? chosenKind : stored;
+
+  const natural = inNaturalOrder(loaded, fields);
+  const labels = chartLabels(fields);
+  const timeAxis = isChartPeriod(loaded.period);
+  const offered = offeredChartKinds(timeAxis, loaded.period).filter(
+    (offer) => offer !== 'year' || loaded.period === 'day',
+  );
+  const stored = chartKindOf(loaded.chartKind);
+  const kind =
+    chosen !== null && chosen.over === natural.chartKind && offered.includes(chosen.kind)
+      ? chosen.kind
+      : stored;
+  const chart =
+    kind === 'bar' || kind === 'column'
+      ? inChosenOrder(natural, preferences.sort, labels)
+      : natural;
   const caption = chartCaption(chart, labels);
   const pick = validPick(chart, chosenPick);
   const pickId = pick === null ? '' : `${pick.keys.join('|')}#${String(pick.series)}`;
@@ -198,7 +272,48 @@ export function ChartBody({
 
   function changeKind(next: ChartKind): void {
     if (next === kind) return;
-    setChosenKind(next);
+    setChosen({ kind: next, over: loaded.chartKind });
+    onConfigure?.(`Chart type: ${CHART_KIND_LABELS[next].toLowerCase()}`, (view: View) =>
+      normalizeChartView(
+        { ...view, chart: { ...(view.chart ?? EMPTY_CHART_OPTIONS), kind: next } },
+        fields,
+      ),
+    );
+  }
+
+  function prefer(next: Partial<typeof preferences>): void {
+    const merged = { ...preferences, ...next };
+    setPreferences(merged);
+    if (viewId !== undefined) writeChartPreferences(viewId, merged);
+  }
+
+  const rowHeader = isChartPeriod(chart.period)
+    ? CHART_PERIOD_LABELS[chart.period]
+    : labels.property(chart.groupBy);
+
+  function copyData(): void {
+    const failed = (): void => {
+      publishNotice({ key: 'chart-export', message: 'Could not copy the figures.' });
+    };
+    if (!('clipboard' in navigator)) {
+      failed();
+      return;
+    }
+    navigator.clipboard.writeText(chartCsv(chart, labels, rowHeader)).then(() => {
+      publishNotice({
+        key: 'chart-export',
+        message: `Copied ${countOf(chart.buckets.length, 'row')} as CSV.`,
+      });
+    }, failed);
+  }
+
+  function downloadData(): void {
+    const name = `chart-${chart.groupBy}.csv`;
+    void saveFile(new Blob([chartCsv(chart, labels, rowHeader)], { type: 'text/csv' }), name).then(
+      () => {
+        publishNotice({ key: 'chart-export', message: `Downloaded ${name}.` });
+      },
+    );
   }
 
   function setPick(next: ChartPick | null): void {
@@ -274,6 +389,23 @@ export function ChartBody({
           {`Showing ${CHART_KIND_LABELS[kind].toLowerCase()}`}
         </span>
 
+        <ChartControls
+          chart={chart}
+          fields={fields}
+          kind={kind}
+          sort={preferences.sort}
+          values={preferences.values}
+          onConfigure={onConfigure}
+          onSort={(sort) => {
+            prefer({ sort });
+          }}
+          onValues={(values) => {
+            prefer({ values });
+          }}
+          onCopy={copyData}
+          onDownload={typeof URL.createObjectURL === 'function' ? downloadData : undefined}
+        />
+
         {chart.buckets.length === 0 ? (
           <Text variant="bodySmall" tone="muted">
             {timeAxis && chart.from !== null && chart.to !== null
@@ -290,6 +422,7 @@ export function ChartBody({
               labels={labels}
               caption={caption}
               picking={picking}
+              values={preferences.values}
             />
           </div>
         )}
@@ -308,7 +441,7 @@ export function ChartBody({
         >
           {pick === null ? (
             <Text variant="bodySmall" tone="muted">
-              {`Click or tap ${PICK_NOUN[kind]} to list the items in it.`}
+              {`Click or tap ${PICK_NOUN[kind]} to list the items in it.${kind === 'year' ? '' : ' With a keyboard, choose a row in the table.'}`}
             </Text>
           ) : (
             <div

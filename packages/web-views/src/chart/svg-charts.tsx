@@ -183,7 +183,18 @@ export interface ColumnChartProps extends AxisProps {
   readonly series: readonly PlottedSeries[];
   /** Stack the series in one column per bucket, or stand them side by side. */
   readonly stacked: boolean;
+  /** When given, one value and share per bucket, written above its tallest column. */
+  readonly valueLabels?: readonly MarkLabel[] | undefined;
 }
+
+/** What a mark says about itself when values are shown. */
+export interface MarkLabel {
+  readonly value: string;
+  readonly share: string;
+}
+
+/** Past this many columns the numbers would collide, so the table beneath carries them alone. */
+const MOST_LABELLED_COLUMNS = 12;
 
 /** Vertical columns, one per bucket; stacked or side by side when the chart is split. */
 export function ColumnChart({
@@ -192,6 +203,7 @@ export function ColumnChart({
   shortLabels,
   whole,
   stacked,
+  valueLabels,
   keys = [],
   picking,
 }: ColumnChartProps): ReactNode {
@@ -200,63 +212,90 @@ export function ColumnChart({
 
   return (
     <Frame maximum={geometry.maximum} whole={whole} labels={labels} shortLabels={shortLabels}>
-      <svg
-        viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
-        preserveAspectRatio="none"
-        className="h-48 w-full overflow-visible"
-      >
-        <SeriesPatterns prefix={prefix} styles={series.map((entry) => entry.style)} />
-        <Gridlines />
-        {picking === undefined
+      <div className="relative">
+        <svg
+          viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
+          preserveAspectRatio="none"
+          className="h-48 w-full overflow-visible"
+        >
+          <SeriesPatterns prefix={prefix} styles={series.map((entry) => entry.style)} />
+          <Gridlines />
+          {picking === undefined
+            ? null
+            : keys.map((key, index) => (
+                <Band
+                  key={key}
+                  keys={[key]}
+                  x={(index * WIDTH) / Math.max(1, labels.length)}
+                  width={WIDTH / Math.max(1, labels.length)}
+                  picking={picking}
+                />
+              ))}
+          {labels.map((label, index) => (
+            <g key={`${label}-${String(index)}`}>
+              {geometry.rects
+                .filter((rect) => rect.bucket === index)
+                .map((rect) => {
+                  const entry = series[rect.series];
+                  const key = keys[index] ?? '';
+                  const split = series.length > 1;
+                  const picked = picking?.isOn([key], split ? rect.series : undefined) === true;
+                  return entry === undefined ? null : (
+                    <rect
+                      key={entry.key}
+                      x={rect.x}
+                      y={rect.y}
+                      width={rect.width}
+                      height={rect.height}
+                      fill={patternFill(prefix, rect.series)}
+                      className={cn(
+                        geometry.separated ? 'stroke-background' : undefined,
+                        picking !== undefined &&
+                          'cursor-pointer hover:opacity-80 active:opacity-65',
+                        picked && 'stroke-foreground',
+                      )}
+                      strokeWidth={picked ? 2.5 : geometry.separated ? 1 : 0}
+                      vectorEffect="non-scaling-stroke"
+                      onClick={
+                        picking === undefined
+                          ? undefined
+                          : () => {
+                              picking.toggle([key], split ? rect.series : undefined);
+                            }
+                      }
+                    >
+                      <title>{`${label}, ${entry.label}: ${formatMeasure(entry.values[index] ?? 0)}`}</title>
+                    </rect>
+                  );
+                })}
+            </g>
+          ))}
+        </svg>
+        {valueLabels === undefined || labels.length > MOST_LABELLED_COLUMNS
           ? null
-          : keys.map((key, index) => (
-              <Band
-                key={key}
-                keys={[key]}
-                x={(index * WIDTH) / Math.max(1, labels.length)}
-                width={WIDTH / Math.max(1, labels.length)}
-                picking={picking}
-              />
-            ))}
-        {labels.map((label, index) => (
-          <g key={`${label}-${String(index)}`}>
-            {geometry.rects
-              .filter((rect) => rect.bucket === index)
-              .map((rect) => {
-                const entry = series[rect.series];
-                const key = keys[index] ?? '';
-                const split = series.length > 1;
-                const picked = picking?.isOn([key], split ? rect.series : undefined) === true;
-                return entry === undefined ? null : (
-                  <rect
-                    key={entry.key}
-                    x={rect.x}
-                    y={rect.y}
-                    width={rect.width}
-                    height={rect.height}
-                    fill={patternFill(prefix, rect.series)}
-                    className={cn(
-                      geometry.separated ? 'stroke-background' : undefined,
-                      picking !== undefined && 'cursor-pointer hover:opacity-80 active:opacity-65',
-                      picked && 'stroke-foreground',
-                    )}
-                    strokeWidth={picked ? 2.5 : geometry.separated ? 1 : 0}
-                    vectorEffect="non-scaling-stroke"
-                    onClick={
-                      picking === undefined
-                        ? undefined
-                        : () => {
-                            picking.toggle([key], split ? rect.series : undefined);
-                          }
-                    }
-                  >
-                    <title>{`${label}, ${entry.label}: ${formatMeasure(entry.values[index] ?? 0)}`}</title>
-                  </rect>
-                );
-              })}
-          </g>
-        ))}
-      </svg>
+          : valueLabels.map((label, index) => {
+              const top = Math.min(
+                ...geometry.rects.filter((rect) => rect.bucket === index).map((rect) => rect.y),
+              );
+              return Number.isFinite(top) ? (
+                <span
+                  key={index}
+                  className="pointer-events-none absolute flex -translate-x-1/2 flex-col items-center text-center"
+                  style={{
+                    left: `${String(((index + 0.5) / labels.length) * 100)}%`,
+                    bottom: `calc(${String(((HEIGHT - top) / HEIGHT) * 100)}% + 2px)`,
+                  }} // design-token-exempt: a label sits where its column ends - a position taken from the data, not a size anybody chose.
+                >
+                  <Text as="span" variant="caption" className="font-semibold">
+                    {label.value}
+                  </Text>
+                  <Text as="span" variant="caption" tone="muted">
+                    {label.share}
+                  </Text>
+                </span>
+              ) : null;
+            })}
+      </div>
     </Frame>
   );
 }
@@ -395,67 +434,103 @@ export interface PieSlice {
 export function PieChart({
   slices,
   picking,
+  showValues = false,
 }: {
   readonly slices: readonly PieSlice[];
   readonly picking?: ChartPicking | undefined;
+  /** Write each slice's value and share on it, for the slices wide enough to hold them. */
+  readonly showValues?: boolean;
 }): ReactNode {
   const prefix = useId().replaceAll(':', '');
   const geometry = pieGeometry(slices.map((slice) => slice.value));
 
+  let turned = 0;
+  const marks = showValues
+    ? geometry.slices.map(({ index, share }) => {
+        const middle = (turned + share / 2) * Math.PI * 2 - Math.PI / 2;
+        turned += share;
+        return { index, share, middle };
+      })
+    : [];
+
   return (
-    <svg viewBox="-1.05 -1.05 2.1 2.1" className="mx-auto size-48 max-w-full" aria-hidden="true">
-      <SeriesPatterns prefix={prefix} styles={slices.map((slice) => slice.style)} />
-      {geometry.total === 0 ? (
-        <circle cx="0" cy="0" r="1" className="fill-divider" />
-      ) : (
-        geometry.slices.map(({ index, share, d }) => {
-          const slice = slices[index];
-          if (slice === undefined) {
-            return null;
-          }
-          const keys = slice.keys ?? [slice.key];
-          const pickable = {
-            className: cn(
-              picking !== undefined && 'cursor-pointer hover:opacity-80 active:opacity-65',
-              picking?.isOn(keys) === true ? 'stroke-foreground' : 'stroke-background',
-            ),
-            onClick:
-              picking === undefined
-                ? undefined
-                : () => {
-                    picking.toggle(keys);
-                  },
-          };
-          const title = `${slice.label}: ${formatMeasure(slice.value)} (${String(Math.round(share * 100))}%)`;
-          if (d === null) {
+    <div className="relative mx-auto size-48 max-w-full">
+      <svg viewBox="-1.05 -1.05 2.1 2.1" className="size-full" aria-hidden="true">
+        <SeriesPatterns prefix={prefix} styles={slices.map((slice) => slice.style)} />
+        {geometry.total === 0 ? (
+          <circle cx="0" cy="0" r="1" className="fill-divider" />
+        ) : (
+          geometry.slices.map(({ index, share, d }) => {
+            const slice = slices[index];
+            if (slice === undefined) {
+              return null;
+            }
+            const keys = slice.keys ?? [slice.key];
+            const pickable = {
+              className: cn(
+                picking !== undefined && 'cursor-pointer hover:opacity-80 active:opacity-65',
+                picking?.isOn(keys) === true ? 'stroke-foreground' : 'stroke-background',
+              ),
+              onClick:
+                picking === undefined
+                  ? undefined
+                  : () => {
+                      picking.toggle(keys);
+                    },
+            };
+            const title = `${slice.label}: ${formatMeasure(slice.value)} (${String(Math.round(share * 100))}%)`;
+            if (d === null) {
+              return (
+                <circle
+                  key={slice.key}
+                  cx="0"
+                  cy="0"
+                  r="1"
+                  fill={patternFill(prefix, index)}
+                  {...pickable}
+                >
+                  <title>{title}</title>
+                </circle>
+              );
+            }
             return (
-              <circle
+              <path
                 key={slice.key}
-                cx="0"
-                cy="0"
-                r="1"
+                d={d}
                 fill={patternFill(prefix, index)}
                 {...pickable}
+                strokeWidth={picking?.isOn(keys) === true ? 2.5 : 1}
+                vectorEffect="non-scaling-stroke"
               >
                 <title>{title}</title>
-              </circle>
+              </path>
             );
-          }
-          return (
-            <path
-              key={slice.key}
-              d={d}
-              fill={patternFill(prefix, index)}
-              {...pickable}
-              strokeWidth={picking?.isOn(keys) === true ? 2.5 : 1}
-              vectorEffect="non-scaling-stroke"
-            >
-              <title>{title}</title>
-            </path>
-          );
-        })
-      )}
-    </svg>
+          })
+        )}
+      </svg>
+      {marks.map(({ index, share, middle }) => {
+        const slice = slices[index];
+        // A sliver cannot hold a number; the legend and the table still name it.
+        return slice === undefined || share < 0.08 ? null : (
+          <span
+            key={slice.key}
+            aria-hidden="true"
+            className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-sm bg-background/85 px-1 text-center"
+            style={{
+              left: `${String(50 + 32 * Math.cos(middle))}%`,
+              top: `${String(50 + 32 * Math.sin(middle))}%`,
+            }} // design-token-exempt: a label sits at the middle of its slice - a position taken from the data.
+          >
+            <Text as="span" variant="caption" className="font-semibold">
+              {formatMeasure(slice.value)}
+            </Text>
+            <Text as="span" variant="caption" tone="muted">
+              {`${String(Math.round(share * 100))}%`}
+            </Text>
+          </span>
+        );
+      })}
+    </div>
   );
 }
 

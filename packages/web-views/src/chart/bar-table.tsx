@@ -2,7 +2,6 @@ import type { ItemChart } from '@nix/api-client';
 import { ScrollRegion, Text, cn, focusRing } from '@nix/ui';
 import type { ReactNode } from 'react';
 
-import { UNSET_LABEL } from '@nix/web-collections/core/container-model';
 import { bucketKey, formatMeasure, measureOf, type PlottedSeries } from './chart-model';
 import type { ChartPicking } from './chart-selection';
 import { ChartLegend } from './svg-charts';
@@ -23,8 +22,11 @@ export function BarTable({
   rows,
   series,
   picking,
+  shares,
 }: {
   readonly picking?: ChartPicking | undefined;
+  /** Each bucket's share of the whole, in percent. When given, the table gains a Share column. */
+  readonly shares?: readonly number[] | undefined;
   readonly chart: ItemChart;
   readonly caption: string;
   readonly rowHeader: string;
@@ -69,6 +71,13 @@ export function BarTable({
                   {split ? 'All' : series[0]?.label}
                 </Text>
               </th>
+              {shares === undefined ? null : (
+                <th scope="col" className="p-1 text-right font-normal">
+                  <Text variant="note" tone="muted" as="span" className="whitespace-nowrap">
+                    Share (%)
+                  </Text>
+                </th>
+              )}
             </tr>
           </thead>
 
@@ -100,7 +109,7 @@ export function BarTable({
                         )}
                       </span>
                       <Text as="span" variant="bodySmall" className="relative px-2 py-1">
-                        {bucket.value === null ? `${UNSET_LABEL} (no value)` : label}
+                        {label}
                       </Text>
                     </Pick>
                   </th>
@@ -120,6 +129,14 @@ export function BarTable({
                       {formatMeasure(measured)}
                     </Text>
                   </td>
+
+                  {shares === undefined ? null : (
+                    <td className="whitespace-nowrap p-1 text-right">
+                      <Text as="span" variant="bodySmall">
+                        {formatMeasure(shares[index] ?? 0)}
+                      </Text>
+                    </td>
+                  )}
                 </tr>
               );
             })}
