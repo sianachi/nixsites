@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
-import { STUB_WORKSPACE } from '@nix/web-foundation/testing/api-stub';
+import { STUB_WORKSPACE, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
 import { requestUrl } from '@nix/web-foundation/testing/request-url';
 import { JoinWorkspacePage } from '@nix/web-workspaces/workspaces/join-workspace-page';
 import { AccessibleWorkspacesProvider } from '@nix/web-workspaces/workspaces/workspace-context';
@@ -84,6 +84,8 @@ describe('the workspace gate with a password', () => {
       unlockedUntil: new Date(Date.now() + 15 * 60_000).toISOString(),
     };
     let unlocked = false;
+    stubCoreApi({ workspaces: [closed] });
+    const bootstrap = globalThis.fetch;
     const calls: string[] = [];
     vi.stubGlobal(
       'fetch',
@@ -92,6 +94,7 @@ describe('the workspace gate with a password', () => {
         const url = new URL(requestUrl(input));
         const method = request?.method ?? init?.method ?? 'GET';
         calls.push(`${method} ${url.pathname}`);
+        if (url.pathname === '/api/v1/me/bootstrap') return bootstrap(input, init);
         if (url.pathname.endsWith('/unlock') && method === 'POST') {
           return Promise.resolve(
             unlocked
@@ -146,12 +149,18 @@ describe('the workspace gate with a password', () => {
     await user.type(field, 'right one{Enter}');
     expect(await screen.findByText('Workspace content')).toBeVisible();
 
-    // The only requests a closed workspace made were the list and the unlock itself.
-    expect(calls.filter((call) => call.includes('/items') || call.includes('/sync'))).toEqual([]);
+    expect(calls[0]).toBe('GET /api/v1/me/bootstrap');
+    expect(
+      calls.filter(
+        (call) => call.includes('/items') || call.includes('/sync') || call.endsWith('/open'),
+      ),
+    ).toEqual([]);
   });
 
   it('shows a throttled password as the reason, not a wrong one', async () => {
     const user = userEvent.setup();
+    stubCoreApi({ workspaces: [{ ...STUB_WORKSPACE, name: 'Vault', passwordProtected: true }] });
+    const bootstrap = globalThis.fetch;
     vi.stubGlobal(
       'fetch',
       vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -167,12 +176,7 @@ describe('the workspace gate with a password', () => {
             ),
           );
         }
-        return Promise.resolve(
-          Response.json({
-            items: [{ ...STUB_WORKSPACE, name: 'Vault', passwordProtected: true }],
-            nextCursor: null,
-          }),
-        );
+        return bootstrap(input, init);
       }),
     );
     render(
@@ -269,12 +273,14 @@ describe('the archived workspaces page with a password', () => {
     const archived = {
       ...STUB_WORKSPACE,
       name: 'Old vault',
-      lifecycleState: 'archived',
+      lifecycleState: 'archived' as const,
       archivedAt: '2026-10-01T00:00:00Z',
       passwordProtected: true,
     };
     const open = { ...archived, unlockedUntil: new Date(Date.now() + 60_000).toISOString() };
     let unlocked = false;
+    stubCoreApi({ workspaces: [archived] });
+    const bootstrap = globalThis.fetch;
     vi.stubGlobal(
       'fetch',
       vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -285,6 +291,7 @@ describe('the archived workspaces page with a password', () => {
           unlocked = true;
           return Promise.resolve(Response.json({ unlockedUntil: open.unlockedUntil }));
         }
+        if (url.pathname === '/api/v1/me/bootstrap') return bootstrap(input, init);
         if (url.pathname === `/api/v1/workspaces/${WORKSPACE_ID}`) {
           return Promise.resolve(Response.json(open));
         }

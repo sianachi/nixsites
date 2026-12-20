@@ -5,6 +5,7 @@ import {
   createNixClient,
   habits,
   items,
+  navigation,
   pets,
   search,
   structure,
@@ -51,6 +52,54 @@ describe('the demo', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it('serves the default navigation and change reads entirely from the sample workspace', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const nix = client();
+    const bootstrap = await nix.query(navigation.bootstrap(DEMO_WORKSPACE));
+    const workspace = await nix.query(navigation.openWorkspace(DEMO_WORKSPACE));
+    expect(bootstrap.initialWorkspace).toEqual(workspace);
+    const board = await nix.query(navigation.openItem(PRODUCT_LAUNCH));
+    const child = board.children?.items.find((row) => row.title === 'Press kit');
+    if (!child) throw new Error('Missing sample task.');
+    await nix.execute(
+      items.setItemSettings(DEMO_WORKSPACE, PRODUCT_LAUNCH, { hideChildren: true }),
+    );
+    const path = await nix.query(navigation.itemPath(DEMO_WORKSPACE, child.id));
+    expect(path.path[0]?.hideChildren).toBe(true);
+    expect(path.path.map((node) => node.id)).toEqual([PRODUCT_LAUNCH, child.id]);
+    const hidden = await nix.query(navigation.hiddenItemTitles(DEMO_WORKSPACE, [child.id]));
+    expect(hidden.entries[0]?.title).toBe(child.title);
+    const message = workspace.roots.items.find((item) => item.type === 'message');
+    if (!message) throw new Error('Missing sample thread.');
+    const thread = await nix.query(navigation.messageThread(message.id));
+    expect(thread.replies).toHaveLength(3);
+    const last = thread.replies.at(-1);
+    if (!last) throw new Error('Missing sample reply.');
+    expect((await nix.query(navigation.messageThread(last.id))).root.id).toBe(message.id);
+    const date = new Date().toISOString().slice(0, 10);
+    const day = await nix.query(
+      navigation.myDay(DEMO_WORKSPACE, date, 'UTC', ['habits', 'tasks', 'schedule', 'upcoming']),
+    );
+    const habits = day.habits?.results.map((habit) => habit.id) ?? [];
+    expect(habits).toHaveLength(4);
+    const trackers = await nix.query(navigation.habitTrackers(DEMO_WORKSPACE, habits, date, date));
+    expect(trackers.entries.map((entry) => entry.tracker?.habitId)).toEqual(habits);
+    const controller = new AbortController();
+    try {
+      const changes = navigation.changeFrames(
+        nix,
+        { inbox: 0, unread: 0, comments: [] },
+        controller.signal,
+      );
+      expect((await changes.next()).value).toMatchObject({ state: 'ok' });
+      await changes.return();
+    } finally {
+      controller.abort();
+    }
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('serves a workspace whose writes stick until the tab reloads', async () => {
@@ -227,6 +276,18 @@ describe('the demo', () => {
       forceRefresh: true,
     });
     expect(after.checkIns.find((entry) => entry.occurredOn === range[1])?.completed).toBe(true);
+    const today = range[1] ?? '';
+    const { entries } = await nix.query(
+      navigation.habitTrackers(DEMO_WORKSPACE, [id], today, today),
+    );
+    expect(entries[0]?.tracker?.occurrences).toMatchObject([
+      { date: today, scheduled: true, state: 'completed', completed: true },
+    ]);
+    expect(entries[0]?.tracker?.progress).toMatchObject({
+      planned: 1,
+      completed: 1,
+      completionRate: 1,
+    });
   });
 
   it('holds an artifact whose body is an OpenUI program', async () => {

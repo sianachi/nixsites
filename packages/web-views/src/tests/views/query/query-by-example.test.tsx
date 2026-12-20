@@ -268,7 +268,7 @@ describe('query by example', () => {
     const queryReads = requests.filter(
       (request) => new URL(request.url).pathname === queryPath,
     ).length;
-    const changed = vi.fn();
+    const changed = vi.fn<Parameters<typeof onItemChildrenChanged>[0]>();
     const stop = onItemChildrenChanged(changed);
     try {
       fireEvent.click(await screen.findByRole('button', { name: 'Save filters' }));
@@ -291,7 +291,10 @@ describe('query by example', () => {
       expect(
         requests.filter((request) => new URL(request.url).pathname === queryPath),
       ).toHaveLength(queryReads + 1);
-      expect(changed).toHaveBeenCalledExactlyOnceWith({
+      expect(changed).toHaveBeenCalledTimes(1);
+      const event = changed.mock.calls[0]?.[0];
+      expect(event?.refreshId).toBeTypeOf('number');
+      expect(event).toMatchObject({
         workspaceId: WORKSPACE,
         parentId: null,
         removedItemIds: [],

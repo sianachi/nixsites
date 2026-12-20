@@ -38,13 +38,19 @@ function stubSettings(options: { readonly link?: boolean } = {}): Call[] {
         init?.method ?? (input instanceof Request ? input.method : 'GET')
       ).toUpperCase();
       const id =
-        /\/api\/v1\/items\/([0-9a-f-]{36})(\/settings|\/public-link|\/pet-protection)?$/.exec(
+        /\/api\/v1\/items\/([0-9a-f-]{36})(\/open|\/settings|\/public-link|\/pet-protection)?$/.exec(
           url.pathname,
         );
       if (id === null || (id[2] === undefined && method !== 'GET')) return inner(input, init);
       const [, itemId = '', tail] = id;
       const stored = settings.get(itemId);
       if (stored === undefined) return inner(input, init);
+      if (tail === '/open') {
+        const snapshot = (await (await inner(input, init)).json()) as {
+          item: Record<string, unknown>;
+        };
+        return json({ ...snapshot, item: { ...snapshot.item, settings: stored } });
+      }
       if (tail === '/public-link') {
         return options.link === true
           ? json({

@@ -50,6 +50,17 @@ internal static class WorkspaceEndpoints
             .Produces<CursorPage<WorkspaceResponse>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        workspaces.MapGet("/{workspaceId:guid}/open", GetWorkspaceOpenEndpoint.Handle)
+            .WithName("GetWorkspaceOpen")
+            .WithSummary("Enter an unlocked workspace")
+            .WithDescription(
+                "Returns the visible workspace, up to 200 roots with the usual continuation, and up to 128 template "
+                + "summaries. A deferred catalog uses ListTemplates. A null catalog without deferral is unavailable. "
+                + "Unless petRunsDisabled is true, use the existing workspace run feed. Interactive sessions only.")
+            .Produces<WorkspaceOpenResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         workspaces.MapGet("/{workspaceId:guid}", GetWorkspaceEndpoint.Handle)
             .WithName("GetWorkspace")
             .WithSummary("One workspace")
@@ -303,14 +314,18 @@ internal static class ListWorkspacesEndpoint
         var rows = await dispatcher.QueryAsync<ListWorkspaces, IReadOnlyList<WorkspaceSnapshot>>(
             new ListWorkspaces(position?.CreatedAt, position?.Id, take + 1), context.RequestAborted)
             .ConfigureAwait(false);
+        return TypedResults.Ok(Page(rows, take));
+    }
+
+    internal static CursorPage<WorkspaceResponse> Page(IReadOnlyList<WorkspaceSnapshot> rows, int take)
+    {
         var hasMore = rows.Count > take;
         var responses = new WorkspaceResponse[Math.Min(rows.Count, take)];
         for (var index = 0; index < responses.Length; index++)
         {
             responses[index] = WorkspaceEndpoints.ToResponse(rows[index]);
         }
-        return TypedResults.Ok(new CursorPage<WorkspaceResponse>(
-            responses, hasMore ? WorkspaceCursor.Encode(rows[take - 1]) : null));
+        return new CursorPage<WorkspaceResponse>(responses, hasMore ? WorkspaceCursor.Encode(rows[take - 1]) : null);
     }
 }
 

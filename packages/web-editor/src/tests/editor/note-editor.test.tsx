@@ -42,6 +42,7 @@ const fileHarness = vi.hoisted(() => ({
   })),
   fetchFileContent: vi.fn(() => Promise.reject(new Error('Preview unavailable in this test'))),
   client: {
+    cache: { peek: () => undefined, subscribeInvalidation: () => () => undefined },
     execute: vi.fn(() => Promise.resolve({ id: 'upload-id' })),
     query: vi.fn((endpoint?: { operation?: string }) =>
       Promise.resolve(

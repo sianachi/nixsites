@@ -3,14 +3,15 @@ using System.Collections.Concurrent;
 namespace Nix.Features.Notifications;
 
 /// <summary>
-/// Bounds how many <c>notifications/watch</c> long-polls one principal, and this process as a
+/// Bounds how many inbox long polls and live change streams one principal, and this process as a
 /// whole, can hold open at once.
 /// </summary>
 /// <remarks>
 /// The watch route is deliberately outside the writes rate limiter (it is a read, and must never
-/// queue behind one), and every watch holds a pooled database connection and an open
+/// queue behind one), and every long poll holds a pooled database connection and an open
 /// unit-of-work transaction for up to twenty seconds (the gate runs inside the endpoint, after
-/// the unit of work has begun). Two bounds keep that from exhausting the pool: at most two per
+/// the unit of work has begun). A change stream shares the limits and releases its database lease
+/// between checks. Two bounds keep that from exhausting the pool: at most two per
 /// principal, and at most <see cref="MaxConcurrentPerProcess"/> across every principal, well under
 /// the default connection pool of one hundred. Both are per process: with several Core replicas a
 /// principal can hold two per replica (recorded in ADR-0051).

@@ -1,4 +1,5 @@
 import { createNixClient, type NixClient } from '@nix/api-client';
+import { idleChanges } from '@nix/web-foundation/testing/api-stub';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,89 +52,96 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('the notifications inbox long-poll', () => {
-  it('backs off on a 429 and calls onArrived only for genuinely new notifications', async () => {
-    let watchCalls = 0;
-    const fetchMock = vi.fn((url: string) => {
-      if (url.includes('/notifications/watch')) {
-        watchCalls += 1;
-        if (watchCalls === 1) {
-          return Promise.resolve(
-            new Response(JSON.stringify({ code: 'notifications.too_many_watches' }), {
-              status: 429,
-              headers: { 'content-type': 'application/problem+json' },
-            }),
-          );
-        }
-        return Promise.resolve(
-          page({
-            revision: 10,
-            unread: 1,
-            items: [
-              {
-                id: '11111111-1111-4111-8111-111111111111',
-                kind: 'system',
-                title: 'New notice',
-                body: '',
-                itemId: null,
-                workspaceId: null,
-                createdAt: '2026-09-29T09:00:00.000Z',
-                readAt: null,
-              },
-            ],
-          }),
-        );
-      }
-      return Promise.resolve(page());
-    });
-    const client = testClient(fetchMock);
+describe('the live notifications inbox', () => {
+  it('keeps the applied inbox when a change triggers a stale read', async () => {
+    const pages = vi
+      .fn()
+      .mockResolvedValueOnce(page({ revision: 4, unread: 3 }))
+      .mockResolvedValueOnce(page({ revision: 2, unread: 1 }));
+    const client = testClient(pages);
+    const stream = vi
+      .spyOn(client, 'stream')
+      .mockImplementation(({ signal }) => Promise.resolve(idleChanges(signal, 5)));
+    const { result } = renderHook(() => useNotificationsInbox(), { wrapper: wrapper(client) });
+    await tick(0);
+    await tick(300);
+    expect(stream).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: { inbox: 4, unread: 3, comments: [] },
+      }),
+    );
+    expect(pages).toHaveBeenCalledTimes(2);
+    expect(result.current.unread).toBe(3);
+  });
 
+  it('honours Retry-After and announces each new notification once', async () => {
+    const latest = {
+      revision: 10,
+      unread: 1,
+      items: [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          kind: 'system',
+          title: 'New notice',
+          body: '',
+          itemId: null,
+          workspaceId: null,
+          createdAt: '2026-09-29T09:00:00.000Z',
+          readAt: null,
+        },
+      ],
+    };
+    const pages = vi
+      .fn()
+      .mockResolvedValueOnce(page())
+      .mockImplementation(() => Promise.resolve(page(latest)));
+    const client = testClient(pages);
+    const stream = vi
+      .spyOn(client, 'stream')
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'retry-after': '2' } }))
+      .mockImplementation(({ signal }) => Promise.resolve(idleChanges(signal, 10)));
     const { result } = renderHook(() => useNotificationsInbox(), { wrapper: wrapper(client) });
     await tick(0);
     expect(result.current.loading).toBe(false);
-
     const arrived = vi.fn();
     act(() => {
       result.current.onArrived(arrived);
     });
-
-    // First watch tick (250ms gap) answers 429; the retry only happens after the 1s backoff, not
-    // immediately.
     await tick(300);
-    expect(watchCalls).toBe(1);
-    await tick(500);
-    expect(watchCalls).toBe(1);
-    await tick(600);
-    expect(watchCalls).toBe(2);
-
+    expect(stream).toHaveBeenCalledTimes(1);
+    await tick(1700);
+    expect(stream).toHaveBeenCalledTimes(1);
+    await tick(800);
+    expect(stream).toHaveBeenCalledTimes(2);
     expect(arrived).toHaveBeenCalledWith([
       expect.objectContaining({ id: '11111111-1111-4111-8111-111111111111' }),
     ]);
     expect(result.current.unread).toBe(1);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await tick(300);
+    expect(pages).toHaveBeenCalledTimes(3);
+    expect(arrived).toHaveBeenCalledTimes(1);
   });
 
-  it('pauses polling while the document is hidden', async () => {
-    let watchCalls = 0;
-    const fetchMock = vi.fn((url: string) => {
-      if (url.includes('/notifications/watch')) watchCalls += 1;
-      return Promise.resolve(page());
-    });
-    const client = testClient(fetchMock);
-
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+  it('waits until the document is visible before subscribing', async () => {
+    const client = testClient(vi.fn(() => Promise.resolve(page())));
+    const stream = vi
+      .spyOn(client, 'stream')
+      .mockImplementation(({ signal }) => Promise.resolve(idleChanges(signal)));
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     const { result } = renderHook(() => useNotificationsInbox(), { wrapper: wrapper(client) });
     await tick(0);
     expect(result.current.loading).toBe(false);
-
     await tick(2000);
-    expect(watchCalls).toBe(0);
-
-    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    expect(stream).not.toHaveBeenCalled();
+    visibility.mockReturnValue('visible');
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await tick(300);
-
-    expect(watchCalls).toBeGreaterThan(0);
+    expect(stream).toHaveBeenCalledTimes(1);
+    visibility.mockRestore();
   });
 });

@@ -96,7 +96,18 @@ function showTask(
 ) {
   clearPetDrafts();
   signedIn();
-  stubCoreApi({ items: [task, source] });
+  stubCoreApi({
+    items: [task, source],
+    petRunsDisabled: false,
+    petSettings: {
+      revision: 1,
+      settings: {
+        enabled: true,
+        activePetId: petId,
+        profiles: [{ id: petId, name: 'Owl', appearance: 'owl', instructions: '' }],
+      },
+    },
+  });
   const inner = globalThis.fetch;
   const calls: { readonly path: string; readonly body: unknown }[] = [];
   let run = initial;
@@ -115,16 +126,6 @@ function showTask(
     const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
     if (renameProposal && pathname === `/api/v1/items/${task.id}` && method === 'GET') {
       return json({ ...task, title: persistedTitle, properties: { title: persistedTitle } });
-    }
-    if (pathname === '/api/v1/me/pets/settings') {
-      return json({
-        revision: 1,
-        settings: {
-          enabled: true,
-          activePetId: petId,
-          profiles: [{ id: petId, name: 'Owl', appearance: 'owl', instructions: '' }],
-        },
-      });
     }
     if (pathname === `${chatRoute}/stream` || pathname === `${workspaceChatRoute}/stream`) {
       return new Response(null, { status: 501 });

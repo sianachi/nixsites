@@ -1,6 +1,8 @@
+import { followChanges } from '@nix/web-platform/api/change-feed';
+import { isAborted } from '@nix/web-foundation/lib/guards';
+import { useItemOpening } from '@nix/web-platform/api/item-opening';
 import {
   comments,
-  isCanceledError,
   isNixApiError,
   type CommentsResponse,
   type CommentThread,
@@ -24,37 +26,19 @@ import {
 import { listSuggestions } from './suggesting';
 
 const SUGGESTION_DEBOUNCE_MS = 300;
-const RETRY_MS = 5000;
-const MIN_POLL_MS = 1000;
-const MAX_RETRY_MS = 30000;
-
-/** Failures that will not change by asking again, so the loop stops. */
-const FINAL = new Set([401, 403, 404, 409, 423]);
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => {
-      clearTimeout(timer);
-      resolve();
-    });
-  });
-}
 
 interface Feed {
   owners: number;
   stop: () => void;
 }
 
-/** One list/watch loop per note, shared by every owner (the editor, the comments pane). */
-const feeds = new Map<string, Feed>();
+/** Editors and the comments pane share one subscription for each open note. */
+const feedsByClient = new WeakMap<NixClient, Map<string, Feed>>();
 
-function runFeed(client: NixClient, itemId: string): () => void {
-  const controller = new AbortController();
-  const { signal } = controller;
-  // An older answer (a slow refresh passed by a newer long-poll) must not overwrite newer data.
+function runFeed(client: NixClient, itemId: string, initial: CommentsResponse | null): () => void {
+  // A late snapshot cannot replace a newer revision.
   const apply = (answer: CommentsResponse): void => {
-    if (signal.aborted || answer.revision < readComments(itemId).revision) return;
+    if (answer.revision < readComments(itemId).revision) return;
     patchComments(itemId, {
       // Kept on the server while comments are off, and shown nowhere until they are back on.
       threads: answer.enabled ? answer.threads : [],
@@ -65,76 +49,60 @@ function runFeed(client: NixClient, itemId: string): () => void {
       errorDetail: null,
     });
   };
-  // An own action re-reads at once instead of waiting for the long-poll to notice.
-  patchComments(itemId, {
-    status: 'loading',
-    refresh: () => {
-      void client
-        .query(comments.list(itemId), { signal, forceRefresh: true })
-        .then(apply)
-        .catch(() => undefined);
+  let latest = initial;
+  if (initial) apply(initial);
+  else patchComments(itemId, { status: 'loading' });
+  const handle = followChanges(client, {
+    itemId,
+    applied: () => latest,
+    read: async (readSignal) => {
+      const answer = await client.query(
+        { ...comments.list(itemId), retain: false },
+        { signal: readSignal, forceRefresh: true },
+      );
+      if (isAborted(readSignal) || answer.revision < (latest?.revision ?? -1)) return;
+      latest = answer;
+      apply(answer);
+    },
+    denied: (reason, snapshotRefused) => {
+      latest = null;
+      client.cache.evict(['items', itemId, 'comments']);
+      // A refused subscription can mean a new ancestor lock. Close each mounted
+      // copy of this item until Core checks access again.
+      // The permission can also change after an invalidation and before the
+      // follow-up read. A rejected transport alone says nothing about this note.
+      const status = isNixApiError(reason) ? reason.status : undefined;
+      if (
+        reason === undefined ||
+        status === 401 ||
+        status === 423 ||
+        (snapshotRefused && (status === 403 || status === 404))
+      )
+        client.cache.evict(['items', itemId, 'open']);
+      dropComments(itemId);
+      patchComments(itemId, {
+        status: 'error',
+        errorCode: isNixApiError(reason) ? reason.code : null,
+        errorDetail: isNixApiError(reason) ? (reason.detail ?? null) : null,
+      });
     },
   });
-
-  void (async () => {
-    let revision = -1;
-    let failures = 0;
-    while (!signal.aborted) {
-      const asked = Date.now();
-      try {
-        // Both forced: the long-poll must reach the server, not a cached answer.
-        const answer =
-          revision < 0
-            ? await client.query(comments.list(itemId), { signal, forceRefresh: true })
-            : await client.query(comments.watch(itemId, revision), { signal, forceRefresh: true });
-        failures = 0;
-        // A long-poll that answers at once with nothing new must not become a busy loop.
-        const unchanged = answer.revision === revision;
-        if (unchanged) await sleep(Math.max(0, MIN_POLL_MS - (Date.now() - asked)), signal);
-        if (answer.revision !== revision || readComments(itemId).status !== 'ready') {
-          revision = answer.revision;
-          apply(answer);
-        }
-      } catch (reason) {
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- aborted can flip during the await
-        if (isCanceledError(reason) || signal.aborted) return;
-        const status = isNixApiError(reason) ? reason.status : undefined;
-        if (status !== undefined && FINAL.has(status)) {
-          patchComments(itemId, {
-            status: 'error',
-            errorCode: isNixApiError(reason) ? reason.code : null,
-            errorDetail: isNixApiError(reason) ? (reason.detail ?? null) : null,
-          });
-          return;
-        }
-        failures += 1;
-        if (readComments(itemId).status !== 'ready') patchComments(itemId, { status: 'error' });
-        const wait =
-          isNixApiError(reason) && reason.retryAfterSeconds !== undefined
-            ? reason.retryAfterSeconds * 1000
-            : Math.min(RETRY_MS * 2 ** (failures - 1), MAX_RETRY_MS);
-        await sleep(wait, signal);
-      }
-    }
-  })();
-
-  return () => {
-    controller.abort();
-  };
+  patchComments(itemId, { refresh: handle.refresh });
+  return handle.stop;
 }
 
-/**
- * Keeps one note's comment threads in the comments store while an owner (the note editor or the
- * comments pane) is mounted. Owners are counted: the loop starts with the first, stops and
- * forgets the note's entry with the last.
- *
- * Threads are read once, then followed with the watch long-poll (it answers when the revision
- * passes the one held, or after about 20 seconds).
- */
+/** Use the opening snapshot if available. Forget the note when its last owner leaves. */
 export function useCommentFeed(itemId: string): void {
+  const opening = useItemOpening(itemId);
   const client = useApiClient();
   useEffect(() => {
-    const feed = feeds.get(itemId) ?? { owners: 0, stop: runFeed(client, itemId) };
+    const feeds = feedsByClient.get(client) ?? new Map<string, Feed>();
+    feedsByClient.set(client, feeds);
+    const initial = opening?.takeComments() ?? null;
+    const feed = feeds.get(itemId) ?? {
+      owners: 0,
+      stop: runFeed(client, itemId, initial),
+    };
     feed.owners += 1;
     feeds.set(itemId, feed);
     return () => {
@@ -144,7 +112,7 @@ export function useCommentFeed(itemId: string): void {
       feeds.delete(itemId);
       dropComments(itemId);
     };
-  }, [client, itemId]);
+  }, [client, itemId, opening]);
 }
 
 /** The editors showing each note, so closing one pane leaves the other's handle in place. */

@@ -18,6 +18,17 @@ internal static class NotificationEndpoints
         me.MapPut("/preferences", SavePreferences).WithName("SavePreferences")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
 
+        me.MapPost("/changes/stream", BrowserChangeEndpoint.Accept).WithName("StreamMyChanges")
+            .WithSummary("Follow revisions for this browser's inbox and up to four open notes")
+            .WithDescription("Each data frame includes state (ok, renew or ended), inbox (revision or null), comments (itemId and revision) and denied (requested IDs that must be dropped). Reload changed snapshots through the original reads.")
+            .WithMetadata(new BrowserChangeEndpoint())
+            .WithRequestBodyLimit(4096)
+            .Produces(StatusCodes.Status200OK, contentType: "text/event-stream")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status501NotImplemented);
+
         me.MapGet("/notifications", ListNotifications).WithName("ListNotifications");
         me.MapPost("/notifications/{notificationId:guid}/read", MarkRead).WithName("MarkNotificationRead")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);

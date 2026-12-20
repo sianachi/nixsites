@@ -24,6 +24,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/workspaces/{workspaceId}/hidden-item-titles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Look up titles for the hidden items panel
+     * @description Returns only the title or an unavailable or retryable state for each of up to 50 supplied ids. Core does not keep a list of hidden items.
+     */
+    get: operations['GetHiddenItemTitles'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/workspaces/{workspaceId}/pet-protection': {
     parameters: {
       query?: never;
@@ -56,6 +76,26 @@ export interface paths {
      * @description Returns the caller's identity and whether tenant-wide administrative surfaces apply to them. 'isTenantAdministrator' is a display hint for deciding what to offer, never a grant: every administrative endpoint checks the same fact against the database for itself. The flag is read from the database on each request rather than from a token claim, because a role inside a bearer token cannot be revoked before the token expires.
      */
     get: operations['GetCurrentPrincipal'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/bootstrap': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Start an authenticated app session
+     * @description After sign-in, read the principal, preferences, first workspace and inbox pages and up to 128 bookmarks. A null shelf requires GetBookmarks. The optional workspace is included only if listed, active and unlocked. Interactive sessions only.
+     */
+    get: operations['GetAppBootstrap'];
     put?: never;
     post?: never;
     delete?: never;
@@ -241,6 +281,26 @@ export interface paths {
      * @description Merges the workspace calendar read across the caller's workspaces, between 'from' and 'to' inclusive (yyyy-MM-dd, both required, same window bound as the workspace read). Each workspace is read through the workspace read itself, so the same permission, lock and sharing rules apply; a workspace closed by a password that is not unlocked contributes nothing. Every entry carries its workspace id and name. Entries are bounded at 2,000 overall, earliest first; 'entriesTruncated' is true when the ceiling was reached, when a workspace's own read was truncated, or when the caller belongs to more than 25 workspaces (only the first are read).
      */
     get: operations['GetMyCalendar'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/habits': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read habit trackers together
+     * @description Supply up to 50 comma-separated item ids and an inclusive date range of up to 366 days and 3,660 total tracker days. Results follow request order.
+     */
+    get: operations['GetHabitTrackers'];
     put?: never;
     post?: never;
     delete?: never;
@@ -602,6 +662,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/workspaces/{workspaceId}/open': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Enter an unlocked workspace
+     * @description Returns the visible workspace, up to 200 roots with the usual continuation, and up to 128 template summaries. A deferred catalog uses ListTemplates. A null catalog without deferral is unavailable. Unless petRunsDisabled is true, use the existing workspace run feed. Interactive sessions only.
+     */
+    get: operations['GetWorkspaceOpen'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/workspaces/{workspaceId}': {
     parameters: {
       query?: never;
@@ -929,6 +1009,46 @@ export interface paths {
      * @description Creates an item under 'parentId', or at the workspace root when it is null. Fails with 'items.parent_not_found' when the parent does not exist or is not visible to the caller, and with 'items.children_protected' (409) when the parent refuses new children. An optional UUID 'idempotencyKey' safely retries the same creation; reusing it with different input returns 'items.idempotency_conflict' (409).
      */
     post: operations['CreateItem'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/items/{itemId}/path': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Reveal an item in the workspace tree
+     * @description Returns up to 32 connected tree rows and a page of siblings across those levels. Pass nextCursor to continue.
+     */
+    get: operations['GetItemPath'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/items/{itemId}/open': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Open an item
+     * @description Returns an authorized item, lock, first child page, schema, views, backlink count and bounded note comments for an interactive session. The document uses collaboration separately. A closed item lock withholds protected sections. An ancestor lock returns items.locked.
+     */
+    get: operations['GetItemOpen'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2865,6 +2985,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/me/changes/stream': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Follow revisions for this browser's inbox and up to four open notes
+     * @description Each data frame includes state (ok, renew or ended), inbox (revision or null), comments (itemId and revision) and denied (requested IDs that must be dropped). Reload changed snapshots through the original reads.
+     */
+    post: operations['StreamMyChanges'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/me/notifications': {
     parameters: {
       query?: never;
@@ -3430,6 +3570,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/workspaces/{workspaceId}/my-day': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Load selected My Day sections
+     * @description Supply date as yyyy-MM-dd, timeZone as an IANA name and widgets as distinct comma-separated tasks, habits, upcoming or schedule. Unavailable sections can be retried independently.
+     */
+    get: operations['GetMyDay'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/workspaces/{workspaceId}/query': {
     parameters: {
       query?: never;
@@ -3644,6 +3804,26 @@ export interface paths {
      * @description 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed pet IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.
      */
     post: operations['PostMessage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/items/{itemId}/thread': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read a message thread
+     * @description Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states.
+     */
+    get: operations['GetMessageThread'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -4732,6 +4912,16 @@ export interface components {
       questionId: string;
       answer: null | string;
     };
+    AppBootstrapResponse: {
+      principal: components['schemas']['CurrentPrincipalResponse'];
+      workspaces: components['schemas']['CursorPageOfWorkspaceResponse'];
+      uiSettings: components['schemas']['UiSettingsResponse'];
+      petSettings: components['schemas']['PetSettingsResponse'];
+      arrangement: components['schemas']['WorkspaceArrangementResponse'];
+      bookmarks: null | components['schemas']['ShelfResponse'];
+      inbox: components['schemas']['NotificationsPageResponse'];
+      initialWorkspace: null | components['schemas']['WorkspaceOpenResponse'];
+    };
     AppendViewSetupRequest: {
       properties: components['schemas']['PropertyDefinitionRequest'][];
       views: components['schemas']['ViewRequest'][];
@@ -4845,6 +5035,11 @@ export interface components {
       backlinks: components['schemas']['BacklinkResponse'][];
       /** Format: int32 */
       limit: number | string;
+      truncated: boolean;
+    };
+    BacklinkSummaryResponse: {
+      /** Format: int32 */
+      count: number | string;
       truncated: boolean;
     };
     BackupRunListResponse: {
@@ -4972,6 +5167,13 @@ export interface components {
       /** Format: int64 */
       byteLength: number | string;
       idempotencyKey: string;
+    };
+    BrowserChangeRequest: {
+      /** Format: int64 */
+      inbox: null | number | string;
+      /** Format: int32 */
+      unread: null | number | string;
+      comments: components['schemas']['CommentCursor'][];
     };
     CalendarConnectionResponse: {
       /** Format: uuid */
@@ -5179,6 +5381,12 @@ export interface components {
       start: null | string;
       end: null | string;
       quote: null | string;
+    };
+    CommentCursor: {
+      /** Format: uuid */
+      itemId: string;
+      /** Format: int64 */
+      revision: number | string;
     };
     CommentDto: {
       /** Format: uuid */
@@ -5495,6 +5703,10 @@ export interface components {
       /** Format: int32 */
       rolloverHour: number | string;
       showOnCalendar: boolean;
+    };
+    DaySectionFailure: {
+      widget: string;
+      code: string;
     };
     DecidePetPlanRequest: {
       /** Format: int64 */
@@ -5897,6 +6109,12 @@ export interface components {
       habitId: string;
       status: string;
     };
+    HabitTrackerEntry: {
+      /** Format: uuid */
+      habitId: string;
+      tracker: null | components['schemas']['HabitTrackerResponse'];
+      error: null | string;
+    };
     HabitTrackerResponse: {
       /** Format: uuid */
       habitId: string;
@@ -5916,6 +6134,9 @@ export interface components {
       progress?: null | components['schemas']['HabitProgress'];
       months?: null | components['schemas']['HabitMonthSummary'][];
       reminderTime?: null | string;
+    };
+    HabitTrackersResponse: {
+      entries: components['schemas']['HabitTrackerEntry'][];
     };
     HabitWeekSummary: {
       /** Format: date */
@@ -5940,6 +6161,15 @@ export interface components {
     HealthCheckResponse: {
       name: string;
       status: string;
+    };
+    HiddenItemTitlesResponse: {
+      entries: components['schemas']['HiddenTitle'][];
+    };
+    HiddenTitle: {
+      /** Format: uuid */
+      id: string;
+      title: null | string;
+      retryable: boolean;
     };
     InteractiveFormContract: {
       pages: components['schemas']['FormPageContract'][];
@@ -6012,6 +6242,42 @@ export interface components {
     };
     ItemMoveWorkspacePage: {
       items: components['schemas']['ItemMoveWorkspace'][];
+      nextCursor: null | string;
+    };
+    ItemOpenResponse: {
+      item: components['schemas']['ItemResponse'];
+      lock: components['schemas']['ItemLockResponse'];
+      children: null | components['schemas']['CursorPageOfItemResponse'];
+      schema: null | components['schemas']['EffectiveSchemaResponse'];
+      views: null | components['schemas']['ContainerViewsResponse'];
+      backlinks: null | components['schemas']['BacklinkSummaryResponse'];
+      comments: null | components['schemas']['CommentsResponse'];
+      commentsDeferred: boolean;
+    };
+    ItemPathNode: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      parentId: null | string;
+      title: string;
+      type: string;
+      defaultViewKind: null | string;
+      hasChildren: boolean;
+      /** Format: int64 */
+      seq: number | string;
+      lifecycleState: string;
+      noDelete: boolean;
+      noChildren: boolean;
+      collaboration: boolean;
+      managedBy: null | string;
+      hideChildren: null | boolean;
+    };
+    ItemPathResponse: {
+      /** Format: uuid */
+      workspaceId: string;
+      path: components['schemas']['ItemPathNode'][];
+      truncated: boolean;
+      siblings: components['schemas']['ItemPathNode'][];
       nextCursor: null | string;
     };
     ItemReferencedByResponse: {
@@ -6246,6 +6512,14 @@ export interface components {
     MessagePetStatesResponse: {
       pets: components['schemas']['MessagePetState'][];
     };
+    MessageThreadResponse: {
+      /** Format: uuid */
+      selectedId: string;
+      root: components['schemas']['ItemResponse'];
+      replies: components['schemas']['ThreadReply'][];
+      older: boolean;
+      turns: components['schemas']['ThreadPetStates'][];
+    };
     MoveItemRequest: {
       /** Format: uuid */
       parentId: null | string;
@@ -6268,6 +6542,17 @@ export interface components {
       entryLimit: number | string;
       entriesTruncated: boolean;
       seriesTruncated: boolean;
+    };
+    MyDayResponse: {
+      /** Format: uuid */
+      workspaceId: string;
+      date: string;
+      timeZone: string;
+      tasks: null | components['schemas']['WorkspaceQueryResponse'];
+      habits: null | components['schemas']['WorkspaceQueryResponse'];
+      upcoming: null | components['schemas']['WorkspaceQueryResponse'];
+      schedule: null | components['schemas']['WorkspaceCalendarResponse'];
+      unavailable: components['schemas']['DaySectionFailure'][];
     };
     NotificationDto: {
       /** Format: uuid */
@@ -7938,6 +8223,18 @@ export interface components {
       mcpAvailable: boolean;
       publicLinksAvailable: boolean;
     };
+    ThreadPetStates: {
+      /** Format: uuid */
+      messageId: string;
+      pets: components['schemas']['MessagePetState'][];
+    };
+    ThreadReply: {
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      createdAt: string;
+      message: null | string;
+    };
     TokenExchangeRequest: {
       token: null | string;
     };
@@ -8228,6 +8525,13 @@ export interface components {
       canRemove: boolean;
       assignableRoles: string[];
     };
+    WorkspaceOpenResponse: {
+      workspace: components['schemas']['WorkspaceResponse'];
+      roots: components['schemas']['CursorPageOfItemResponse'];
+      templates: null | components['schemas']['TemplateCatalogResponse'];
+      templatesDeferred: boolean;
+      petRunsDisabled: boolean;
+    };
     WorkspacePasswordRequest: {
       password: string;
     };
@@ -8345,6 +8649,48 @@ export interface operations {
       };
     };
   };
+  GetHiddenItemTitles: {
+    parameters: {
+      query?: {
+        ids?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HiddenItemTitlesResponse'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
   GetWorkspacePetProtection: {
     parameters: {
       query?: never;
@@ -8396,6 +8742,55 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  GetAppBootstrap: {
+    parameters: {
+      query?: {
+        workspaceId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AppBootstrapResponse'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -8742,6 +9137,50 @@ export interface operations {
       };
       /** @description Bad Request */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  GetHabitTrackers: {
+    parameters: {
+      query?: {
+        ids?: string;
+        from?: string;
+        to?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HabitTrackersResponse'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
         headers: {
           [name: string]: unknown;
         };
@@ -9754,6 +10193,46 @@ export interface operations {
       };
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  GetWorkspaceOpen: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceOpenResponse'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -10784,6 +11263,97 @@ export interface operations {
       };
       /** @description Conflict */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  GetItemPath: {
+    parameters: {
+      query?: {
+        cursor?: string;
+      };
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ItemPathResponse'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  GetItemOpen: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ItemOpenResponse'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };
@@ -15337,6 +15907,64 @@ export interface operations {
       };
     };
   };
+  StreamMyChanges: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BrowserChangeRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
   ListNotifications: {
     parameters: {
       query?: {
@@ -16650,6 +17278,59 @@ export interface operations {
       };
     };
   };
+  GetMyDay: {
+    parameters: {
+      query?: {
+        date?: string;
+        timeZone?: string;
+        widgets?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MyDayResponse'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
   RunWorkspaceQuery: {
     parameters: {
       query?: never;
@@ -17481,6 +18162,46 @@ export interface operations {
       };
       /** @description Too Many Requests */
       429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  GetMessageThread: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MessageThreadResponse'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };

@@ -1565,6 +1565,18 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     },
   },
   {
+    id: 'GetAppBootstrap',
+    method: 'GET',
+    path: '/api/v1/me/bootstrap',
+    area: 'Me',
+    summary: 'Start an authenticated app session',
+    detail:
+      'After sign-in, read the principal, preferences, first workspace and inbox pages and up to 128 bookmarks.',
+    pathParams: [],
+    uuidParams: [],
+    queryParams: [{ name: 'workspaceId', required: false, type: 'string' }],
+  },
+  {
     id: 'GetAutomation',
     method: 'GET',
     path: '/api/v1/automations/{ruleId}',
@@ -1763,6 +1775,22 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     ],
   },
   {
+    id: 'GetHabitTrackers',
+    method: 'GET',
+    path: '/api/v1/workspaces/{workspaceId}/habits',
+    area: 'Habits',
+    summary: 'Read habit trackers together',
+    detail:
+      'Supply up to 50 comma-separated item ids and an inclusive date range of up to 366 days and 3,660 total tracker days.',
+    pathParams: ['workspaceId'],
+    uuidParams: ['workspaceId'],
+    queryParams: [
+      { name: 'ids', required: false, type: 'string' },
+      { name: 'from', required: false, type: 'string' },
+      { name: 'to', required: false, type: 'string' },
+    ],
+  },
+  {
     id: 'GetHealthCheck',
     method: 'GET',
     path: '/api/v1/health/checks/{name}',
@@ -1773,6 +1801,18 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     pathParams: ['name'],
     uuidParams: [],
     queryParams: [],
+  },
+  {
+    id: 'GetHiddenItemTitles',
+    method: 'GET',
+    path: '/api/v1/workspaces/{workspaceId}/hidden-item-titles',
+    area: 'Items',
+    summary: 'Look up titles for the hidden items panel',
+    detail:
+      'Returns only the title or an unavailable or retryable state for each of up to 50 supplied ids.',
+    pathParams: ['workspaceId'],
+    uuidParams: ['workspaceId'],
+    queryParams: [{ name: 'ids', required: false, type: 'string' }],
   },
   {
     id: 'GetItem',
@@ -1822,6 +1862,29 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     pathParams: ['itemId'],
     uuidParams: ['itemId'],
     queryParams: [],
+  },
+  {
+    id: 'GetItemOpen',
+    method: 'GET',
+    path: '/api/v1/items/{itemId}/open',
+    area: 'Items',
+    summary: 'Open an item',
+    detail:
+      'Returns an authorized item, lock, first child page, schema, views, backlink count and bounded note comments for an interactive session.',
+    pathParams: ['itemId'],
+    uuidParams: ['itemId'],
+    queryParams: [],
+  },
+  {
+    id: 'GetItemPath',
+    method: 'GET',
+    path: '/api/v1/items/{itemId}/path',
+    area: 'Items',
+    summary: 'Reveal an item in the workspace tree',
+    detail: 'Returns up to 32 connected tree rows and a page of siblings across those levels.',
+    pathParams: ['itemId'],
+    uuidParams: ['itemId'],
+    queryParams: [{ name: 'cursor', required: false, type: 'string' }],
   },
   {
     id: 'GetItemSite',
@@ -1884,6 +1947,18 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     queryParams: [],
   },
   {
+    id: 'GetMessageThread',
+    method: 'GET',
+    path: '/api/v1/items/{itemId}/thread',
+    area: 'Messages',
+    summary: 'Read a message thread',
+    detail:
+      "Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states.",
+    pathParams: ['itemId'],
+    uuidParams: ['itemId'],
+    queryParams: [],
+  },
+  {
     id: 'GetMyCalendar',
     method: 'GET',
     path: '/api/v1/me/calendar',
@@ -1896,6 +1971,22 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     queryParams: [
       { name: 'from', required: false, type: 'string' },
       { name: 'to', required: false, type: 'string' },
+    ],
+  },
+  {
+    id: 'GetMyDay',
+    method: 'GET',
+    path: '/api/v1/workspaces/{workspaceId}/my-day',
+    area: 'Query',
+    summary: 'Load selected My Day sections',
+    detail:
+      'Supply date as yyyy-MM-dd, timeZone as an IANA name and widgets as distinct comma-separated tasks, habits, upcoming or schedule.',
+    pathParams: ['workspaceId'],
+    uuidParams: ['workspaceId'],
+    queryParams: [
+      { name: 'date', required: false, type: 'string' },
+      { name: 'timeZone', required: false, type: 'string' },
+      { name: 'widgets', required: false, type: 'string' },
     ],
   },
   {
@@ -2234,6 +2325,18 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     area: 'Workspaces',
     summary: 'The settings new items in a workspace start with',
     detail: '',
+    pathParams: ['workspaceId'],
+    uuidParams: ['workspaceId'],
+    queryParams: [],
+  },
+  {
+    id: 'GetWorkspaceOpen',
+    method: 'GET',
+    path: '/api/v1/workspaces/{workspaceId}/open',
+    area: 'Workspaces',
+    summary: 'Enter an unlocked workspace',
+    detail:
+      'Returns the visible workspace, up to 200 roots with the usual continuation, and up to 128 template summaries.',
     pathParams: ['workspaceId'],
     uuidParams: ['workspaceId'],
     queryParams: [],
@@ -4690,6 +4793,27 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
           properties: { currentPassword: { type: ['null', 'string'] } },
         },
       ],
+    },
+  },
+  {
+    id: 'StreamMyChanges',
+    method: 'POST',
+    path: '/api/v1/me/changes/stream',
+    area: 'Notifications',
+    summary: "Follow revisions for this browser's inbox and up to four open notes",
+    detail:
+      'Each data frame includes state (ok, renew or ended), inbox (revision or null), comments (itemId and revision) and denied (requested IDs that must be dropped).',
+    pathParams: [],
+    uuidParams: [],
+    queryParams: [],
+    body: {
+      type: 'object',
+      required: ['inbox', 'unread', 'comments'],
+      properties: {
+        inbox: { type: ['null', 'integer', 'string'] },
+        unread: { type: ['null', 'integer', 'string'] },
+        comments: { type: 'array', items: { type: 'object', required: ['itemId', 'revision'] } },
+      },
     },
   },
   {

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
 import { useWorkspaceTree } from '../../items/use-workspace-tree';
 import { WorkspaceProvider } from '@nix/web-workspaces/workspaces/workspace-context';
-import { item, STUB_WORKSPACE } from '@nix/web-foundation/testing/api-stub';
+import { stubCoreApi, item, STUB_WORKSPACE } from '@nix/web-foundation/testing/api-stub';
 
 function setup() {
   const client = createNixClient({
@@ -63,40 +63,45 @@ afterEach(() => {
 });
 
 describe('reveal of a deep item', () => {
-  it('reads the ancestors levels with at most four requests in flight', async () => {
-    let inFlight = 0;
-    let peak = 0;
-    let siblingReads = 0;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = new URL(input instanceof Request ? input.url : String(input));
-        const parentId = url.searchParams.get('parentId');
-        const byId = CHAIN.find((entry) => url.pathname.endsWith(`/items/${entry.id}`));
-        if (byId) return new Response(JSON.stringify(byId));
-        if (parentId !== null) siblingReads += 1;
-        inFlight += 1;
-        peak = Math.max(peak, inFlight);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        inFlight -= 1;
-        const children = CHAIN.filter((entry) => entry.parentId === parentId);
-        return new Response(JSON.stringify({ items: children, nextCursor: null }));
-      }),
-    );
+  it('reveals seven levels with a single path read and shares concurrent requests', async () => {
+    stubCoreApi({ items: CHAIN });
     const { result } = setup();
     await waitFor(() => {
       expect(result.current.status).toBe('ready');
     });
-    peak = 0;
     const target = CHAIN[6];
     if (!target) throw new Error('the chain fixture has seven items');
-    await act(() => result.current.reveal(target.id));
-
+    const fetch = vi.mocked(globalThis.fetch);
+    fetch.mockClear();
+    await act(async () => {
+      await Promise.all([result.current.reveal(target.id), result.current.reveal(target.id)]);
+    });
     expect(result.current.revealOf(target.id)).toBe('found');
-    expect(siblingReads).toBe(6);
-    expect(peak).toBeGreaterThan(1);
-    expect(peak).toBeLessThanOrEqual(4);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const request = fetch.mock.calls[0]?.[0];
+    expect(request instanceof Request ? request.url : String(request)).toContain(
+      `/api/v1/items/${target.id}/path`,
+    );
     for (const entry of CHAIN.slice(0, 6)) expect(result.current.isExpanded(entry.id)).toBe(true);
     expect(result.current.find(target.id)?.title).toBe('Level 6');
+  });
+
+  it('retries a failed path only on request and never reads ancestors individually', async () => {
+    stubCoreApi({ items: CHAIN });
+    const { result } = setup();
+    await waitFor(() => {
+      expect(result.current.status).toBe('ready');
+    });
+    const target = CHAIN[6];
+    if (!target) throw new Error('the chain fixture has seven items');
+    const fetch = vi.mocked(globalThis.fetch);
+    fetch.mockClear().mockRejectedValueOnce(new Error('Offline'));
+    await act(() => result.current.reveal(target.id));
+    expect(result.current.revealOf(target.id)).toBe('failed');
+    await act(() => result.current.reveal(target.id));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(() => result.current.retryReveal(target.id));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(result.current.revealOf(target.id)).toBe('found');
   });
 });

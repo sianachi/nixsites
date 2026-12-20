@@ -37,10 +37,7 @@ import { RequireSession } from './shell/require-session';
 import { AppShell } from './shell/app-shell';
 import { RouteDialogContext } from '@nix/web-foundation/layout/route-dialog-context';
 import { useRouteDialogRouting } from './shell/route-dialog';
-import {
-  LegacyWorkspaceRedirect,
-  WorkspaceGate,
-} from '@nix/web-workspaces/workspaces/workspace-gate';
+import { LegacyWorkspaceRedirect } from '@nix/web-workspaces/workspaces/workspace-gate';
 import {
   WorkspaceGroupPage,
   WorkspaceGroupsPage,
@@ -190,14 +187,7 @@ export function AppRoutes(): ReactElement {
                 element={<WorkspaceGroupPage NewChatNote={NewChatNote} />}
               />
               <Route path="/workspaces/archived" element={<ArchivedWorkspacesPage />} />
-              <Route
-                path="/w/:workspaceId"
-                element={
-                  <WorkspaceGate>
-                    <AppShell closeSettings={closeSettings} />
-                  </WorkspaceGate>
-                }
-              >
+              <Route path="/w/:workspaceId" element={<AppShell closeSettings={closeSettings} />}>
                 {/* One workspace, one place to be. The board is a view of a container rather
             than a destination, and search opens over whatever is on screen, so neither
             has a route of its own. */}

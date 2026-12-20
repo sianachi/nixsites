@@ -16,6 +16,9 @@ namespace Nix.Serialization;
 /// </remarks>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(ItemResponse))]
+[JsonSerializable(typeof(ItemPathResponse))]
+[JsonSerializable(typeof(HiddenItemTitlesResponse))]
+[JsonSerializable(typeof(ItemOpenResponse))]
 [JsonSerializable(typeof(ItemMoveWorkspacePage))]
 [JsonSerializable(typeof(CursorPage<ItemResponse>))]
 [JsonSerializable(typeof(CreateItemRequest))]

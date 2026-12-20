@@ -67,9 +67,7 @@ internal static class TemplateEndpoints
             new ListTemplates(WorkspaceId.From(workspaceId)),
             context.RequestAborted).ConfigureAwait(false);
         return result.Match<IResult>(
-            library => TypedResults.Ok(new TemplateCatalogResponse(
-                library.Templates.Select(TemplateMapping.Summary).ToArray(),
-                new TemplateLibraryCapabilitiesResponse(library.CanManage))),
+            library => TypedResults.Ok(TemplateMapping.Catalog(library)),
             error => TemplateProblems.Refused(context, error));
     }
 

@@ -70,18 +70,24 @@ public sealed class GetContainerViewsHandler(
             return Result.Failure<ContainerViewSet>(lookup.Error);
         }
 
-        var item = lookup.Value;
+        return Result.Success(await ProjectAsync(
+            lookup.Value, schemas, search, permissions, cancellationToken).ConfigureAwait(false));
+    }
 
+    internal static async ValueTask<ContainerViewSet> ProjectAsync(
+        Item item, ISchemaResolver schemas, IItemSearch search, IPermissionResolver permissions,
+        CancellationToken cancellationToken, PropertySchema? resolved = null)
+    {
         var stored = ViewDefinitionsJson.Read(item.Views);
         var views = stored.Views;
         if (views.IsEmpty)
         {
-            return Result.Success(new ContainerViewSet([], [], ViewDefinitionsJson.DocumentView, Version: ViewConfigurationVersion.FromStored(item.Views)));
+            return new ContainerViewSet([], [], ViewDefinitionsJson.DocumentView, Version: ViewConfigurationVersion.FromStored(item.Views));
         }
 
         // The schema a view's configuration is checked against is the one its children carry,
         // which is the schema at the container itself.
-        var schema = await schemas.ResolveForItemAsync(itemId, cancellationToken).ConfigureAwait(false);
+        var schema = resolved ?? await schemas.ResolveForItemAsync(item.Id, cancellationToken).ConfigureAwait(false);
 
         var unrenderable = views
             .Where(view => !view.CanRender(schema))
@@ -89,7 +95,7 @@ public sealed class GetContainerViewsHandler(
             .ToImmutableArray();
 
         views = await GraphPositionVisibility.ForReaderAsync(search, permissions, views, cancellationToken).ConfigureAwait(false);
-        return Result.Success(new ContainerViewSet(views, unrenderable, stored.Resolve(), stored.HideDocument, ViewConfigurationVersion.FromStored(item.Views)));
+        return new ContainerViewSet(views, unrenderable, stored.Resolve(), stored.HideDocument, ViewConfigurationVersion.FromStored(item.Views));
     }
 }
 
@@ -320,13 +326,7 @@ internal static class GetContainerViewsEndpoint
             .ConfigureAwait(false);
 
         return result.Match<Results<Ok<ContainerViewsResponse>, ProblemHttpResult>>(
-            views => TypedResults.Ok(
-                new ContainerViewsResponse(
-                    [.. views.Views.Select(ViewMapping.ToResponse)],
-                    views.Unrenderable,
-                    views.Default,
-                    views.HideDocument,
-                    views.Version)),
+            views => TypedResults.Ok(ViewMapping.ToResponse(views)),
             error => TypedResults.Problem(StructureEndpoints.Problem(httpContext, error)));
     }
 }

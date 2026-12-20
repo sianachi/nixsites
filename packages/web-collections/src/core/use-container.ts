@@ -1,7 +1,9 @@
+import { useItemOpening } from '@nix/web-platform/api/item-opening';
 import {
   isCanceledError,
   isNixApiError,
   items as coreItems,
+  navigation,
   structure as coreStructure,
   views as coreViews,
 } from '@nix/api-client';
@@ -294,6 +296,7 @@ export type CreateChild = ContainerData['create'];
 
 export function useContainer(containerId: string | null, createChild?: CreateChild): ContainerData {
   const client = useApiClient();
+  const opening = useItemOpening(containerId);
   const { workspaceId } = useWorkspace();
 
   const { status, error, refreshing, refreshError, beginLoad, reportLoaded, reportFailed } =
@@ -308,7 +311,10 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
   const activeLoad = useRef<AbortController | null>(null);
   const activeRequests = useRef(new Set<AbortController>());
 
+  const started = useRef<typeof opening>(null);
   const load = useCallback(async (): Promise<void> => {
+    const initial = opening !== started.current;
+    started.current = opening;
     activeLoad.current?.abort();
     const controller = new AbortController();
     activeLoad.current = controller;
@@ -337,6 +343,39 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
       const loaded: Item[] = [];
       let partial = false;
       let withheld = false;
+      if (initial && opening && containerId !== null) {
+        const snapshot = await opening.read(controller.signal);
+        if (!currentRead()) return;
+        if (snapshot.item.workspaceId !== workspaceId)
+          throw new Error('Item moved to another workspace.');
+        let page = snapshot.children;
+        while (page !== null) {
+          for (const child of page.items) {
+            loaded.push(ItemSchema.parse(child));
+            if (loaded.length >= MAXIMUM_CHILDREN) {
+              partial = true;
+              break;
+            }
+          }
+          if (partial || !page.nextCursor) break;
+          const next = await client.query(
+            navigation.itemPage(workspaceId, containerId, page.nextCursor),
+            { signal: controller.signal },
+          );
+          if (!currentRead()) return;
+          page = { items: [...next.items], nextCursor: next.nextCursor };
+        }
+        const schema =
+          snapshot.schema === null ? null : EffectiveSchemaSchema.parse(snapshot.schema);
+        const views = snapshot.views === null ? null : ContainerViewsSchema.parse(snapshot.views);
+        setChildren(loaded);
+        setLocked(snapshot.children === null);
+        setTruncated(partial);
+        storeSchema(schema);
+        storeViews(views);
+        reportLoaded('ready', null);
+        return;
+      }
       const childRead = (async (): Promise<void> => {
         try {
           for await (const item of client.paginate(
@@ -453,7 +492,7 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
     } finally {
       if (activeLoad.current === controller) activeLoad.current = null;
     }
-  }, [client, containerId, workspaceId, beginLoad, reportLoaded, reportFailed]);
+  }, [client, containerId, workspaceId, beginLoad, reportLoaded, reportFailed, opening]);
 
   useEffect(() => {
     let disposed = false;

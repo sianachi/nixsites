@@ -44,21 +44,32 @@ const message = {
   },
 };
 
+function snapshot(
+  pets: readonly object[],
+  replies: readonly ReturnType<typeof reply>[] = [],
+  root: { id: string } = message,
+  selectedId = root.id,
+) {
+  return {
+    root,
+    selectedId,
+    older: replies.length > 300,
+    replies: replies
+      .slice(-300)
+      .map(({ id, createdAt, properties }) => ({ id, createdAt, message: properties.$message })),
+    turns: pets.length ? [{ messageId: root.id, pets }] : [],
+  };
+}
+
 describe('a message that addressed a pet', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     Element.prototype.scrollIntoView = vi.fn();
-    paginate.mockImplementation(() => ({
-      // eslint-disable-next-line @typescript-eslint/require-await
-      async *[Symbol.asyncIterator]() {
-        yield* [];
-      },
-    }));
     query.mockImplementation((endpoint: { path?: string }) => {
-      if (endpoint.path?.endsWith('/pet-turns'))
-        return Promise.resolve({
-          pets: [{ petId: PET, name: 'Pip', status: 'pending', reason: null, expiresAt: null }],
-        });
+      if (endpoint.path?.endsWith('/thread'))
+        return Promise.resolve(
+          snapshot([{ petId: PET, name: 'Pip', status: 'pending', reason: null, expiresAt: null }]),
+        );
       if (endpoint.path?.endsWith('/notifications')) return Promise.resolve({ items: [] });
       return Promise.resolve(message);
     });
@@ -69,6 +80,75 @@ describe('a message that addressed a pet', () => {
       reason: null,
       expiresAt: null,
     });
+  });
+
+  it('loads a reply, its root and its pending states with one interactive thread read', async () => {
+    const replyId = '55555555-5555-4555-8555-555555555555';
+    const answer = {
+      root: message,
+      selectedId: replyId,
+      older: false,
+      replies: [
+        {
+          id: replyId,
+          createdAt: message.createdAt,
+          message: JSON.stringify({
+            text: 'Will do',
+            author: { id: PET, kind: 'person', name: 'Ada' },
+            to: [],
+          }),
+        },
+      ],
+      turns: [
+        {
+          messageId: ITEM,
+          pets: [{ petId: PET, name: 'Pip', status: 'pending', reason: null, expiresAt: null }],
+        },
+      ],
+    };
+    query.mockImplementation(({ path }: { path: string }) =>
+      Promise.resolve(
+        path.endsWith('/thread')
+          ? answer
+          : path.endsWith('/notifications')
+            ? { items: [] }
+            : message,
+      ),
+    );
+    render(<MessageView itemId={replyId} />);
+    expect(await screen.findByText(/Pip is waiting for your approval/)).toBeTruthy();
+    expect(screen.getByText('Will do')).toBeTruthy();
+    const paths = query.mock.calls.map(([endpoint]) => (endpoint as { path: string }).path);
+    expect(paths.filter((path) => path.endsWith('/thread'))).toEqual([
+      `/api/v1/items/${replyId}/thread`,
+    ]);
+    expect(paths.some((path) => path.endsWith('/pet-turns'))).toBe(false);
+    expect(paginate).not.toHaveBeenCalled();
+  });
+
+  it('does not walk the tree when a combined read fails and retries only on request', async () => {
+    const user = userEvent.setup();
+    let requests = 0;
+    query.mockImplementation(({ path }: { path: string }) => {
+      if (!path.endsWith('/thread')) return Promise.resolve(message);
+      requests += 1;
+      return requests === 1
+        ? Promise.reject(new Error('Unavailable'))
+        : Promise.resolve({
+            root: message,
+            selectedId: ITEM,
+            older: false,
+            replies: [],
+            turns: [],
+          });
+    });
+    render(<MessageView itemId={ITEM} />);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(requests).toBe(1);
+    await user.click(retry);
+    expect(await screen.findByText('hello')).toBeTruthy();
+    expect(requests).toBe(2);
+    expect(paginate).not.toHaveBeenCalled();
   });
 
   it('shows the waiting pet to its owner with Approve and Dismiss', async () => {
@@ -104,11 +184,13 @@ describe('a message that addressed a pet', () => {
   it('offers the skills of the item that holds the chat, and reads them from that item', async () => {
     const HOLDER = '44444444-4444-4444-8444-444444444444';
     query.mockImplementation((endpoint: { path?: string }) => {
-      if (endpoint.path?.endsWith('/pet-turns')) return Promise.resolve({ pets: [] });
+      if (endpoint.path?.endsWith('/thread')) {
+        const root = { ...message, parentId: HOLDER };
+        return Promise.resolve(snapshot([], [], root));
+      }
       if (endpoint.path?.endsWith('/notifications')) return Promise.resolve({ items: [] });
       if (endpoint.path?.endsWith('/skills')) return Promise.resolve([]);
-      if (endpoint.path?.endsWith(HOLDER)) return Promise.resolve({ id: HOLDER, type: 'note' });
-      return Promise.resolve({ ...message, parentId: HOLDER });
+      return Promise.resolve(message);
     });
     render(<MessageView itemId={ITEM} />);
     expect(await screen.findByRole('button', { name: /Skills/ })).toBeTruthy();
@@ -151,12 +233,12 @@ describe('a message that addressed a pet', () => {
   it('recovers the participants’ turn status when the first read fails', async () => {
     let firstRead = true;
     query.mockImplementation((endpoint: { path: string }) => {
-      if (endpoint.path.endsWith('/pet-turns')) {
+      if (endpoint.path.endsWith('/thread')) {
         if (firstRead) {
           firstRead = false;
           return Promise.reject(new Error('Disconnected'));
         }
-        return Promise.resolve({ pets: [{ petId: PET, name: 'Pip', status: 'answered' }] });
+        return Promise.resolve(snapshot([{ petId: PET, name: 'Pip', status: 'answered' }]));
       }
       return Promise.resolve(endpoint.path.endsWith('/notifications') ? { items: [] } : message);
     });
@@ -169,9 +251,9 @@ describe('a message that addressed a pet', () => {
 
   it('offers a fact the pet wants to remember with Remember and Dismiss', async () => {
     query.mockImplementation((endpoint: { path?: string }) => {
-      if (endpoint.path?.endsWith('/pet-turns'))
-        return Promise.resolve({
-          pets: [
+      if (endpoint.path?.endsWith('/thread'))
+        return Promise.resolve(
+          snapshot([
             {
               petId: PET,
               name: 'Pip',
@@ -180,8 +262,8 @@ describe('a message that addressed a pet', () => {
               expiresAt: null,
               memory: 'Prefers metric units',
             },
-          ],
-        });
+          ]),
+        );
       if (endpoint.path?.endsWith('/notifications')) return Promise.resolve({ items: [] });
       return Promise.resolve(message);
     });
@@ -211,18 +293,17 @@ function reply(id: string, author: object, text: string, at: string) {
 }
 
 describe('the chat', () => {
-  function open(turns: object[], thread: object[], onQuery?: (path: string) => unknown) {
-    paginate.mockImplementation(() => ({
-      // eslint-disable-next-line @typescript-eslint/require-await
-      async *[Symbol.asyncIterator]() {
-        yield* thread;
-      },
-    }));
+  function open(
+    turns: object[],
+    thread: ReturnType<typeof reply>[],
+    root: { id: string } = message,
+    onQuery?: (path: string) => unknown,
+  ) {
     query.mockImplementation((endpoint: { path?: string }) => {
       const path = endpoint.path ?? '';
       const custom = onQuery?.(path);
       if (custom !== undefined) return Promise.resolve(custom);
-      if (path.endsWith('/pet-turns')) return Promise.resolve({ pets: turns });
+      if (path.endsWith('/thread')) return Promise.resolve(snapshot(turns, thread, root));
       if (path.endsWith('/notifications')) return Promise.resolve({ items: [] });
       if (path.endsWith('/me')) return Promise.resolve({ id: ME });
       return Promise.resolve(message);
@@ -306,24 +387,32 @@ describe('the chat', () => {
 
   it('opens a reply as the whole thread, from its first message', async () => {
     const REPLY = '55555555-5555-4555-8555-555555555555';
-    const opened = { ...message, id: REPLY, parentId: ITEM };
-    const first = { ...message, id: ITEM, parentId: null };
-    open([], [], (path) => {
-      if (path === `/api/v1/items/${REPLY}`) return opened;
-      if (path === `/api/v1/items/${ITEM}`) return first;
-      return undefined;
+    const user = userEvent.setup();
+    const opened = reply(
+      REPLY,
+      { id: ME, kind: 'person', name: 'Ada' },
+      'the reply',
+      message.createdAt,
+    );
+    query.mockImplementation(({ path }: { path: string }) => {
+      if (path === `/api/v1/items/${REPLY}/thread`)
+        return Promise.resolve(snapshot([], [opened], message, REPLY));
+      return Promise.resolve({ items: [] });
     });
-    // Opened by the reply's id, the chat still starts at ITEM: the composer posts under it.
+    execute.mockResolvedValue({
+      message: reply('next', { id: ME, kind: 'person', name: 'Ada' }, 'another', message.createdAt),
+      pets: [],
+      budget: null,
+    });
     render(<MessageView itemId={REPLY} />);
+    expect(await screen.findByText('the reply')).toBeVisible();
+    expect(screen.getByText('hello')).toBeVisible();
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'another');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => {
-      expect(
-        query.mock.calls.some(([e]) => (e as { path?: string }).path?.endsWith(`/${ITEM}`)),
-      ).toBe(true);
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({ path: `/api/v1/items/${ITEM}/messages` });
     });
-    await waitFor(() => {
-      expect(JSON.stringify(paginate.mock.calls)).toContain(ITEM);
-    });
-    expect(JSON.stringify(paginate.mock.calls)).not.toContain(REPLY);
+    expect(paginate).not.toHaveBeenCalled();
   });
 
   describe('on a group chat item', () => {
@@ -341,16 +430,10 @@ describe('the chat', () => {
       settings: { profiles: [{ id: PET, name: 'Pip', appearance: {} }] },
     };
     const onChat = (path: string): unknown =>
-      path === `/api/v1/items/${CHAT}`
-        ? chat
-        : path.endsWith('/pets/settings')
-          ? pets
-          : path.endsWith('/skills')
-            ? []
-            : undefined;
+      path.endsWith('/pets/settings') ? pets : path.endsWith('/skills') ? [] : undefined;
 
     it('shows an empty chat with the composer focused and its pets already addressed', async () => {
-      open([], [], onChat);
+      open([], [], chat, onChat);
       expect(
         (await screen.findAllByText('No messages yet. Write the first one below.')).length,
       ).toBeGreaterThan(0);
@@ -361,9 +444,13 @@ describe('the chat', () => {
 
     it('says a chat that could not be read failed, with a retry, and does not call it empty', async () => {
       const user = userEvent.setup();
-      open([], [], onChat);
-      paginate.mockImplementationOnce(() => {
-        throw new Error('Disconnected');
+      let refused = false;
+      open([], [], chat, (path) => {
+        if (!refused && path.endsWith('/thread')) {
+          refused = true;
+          return Promise.reject(new Error('Disconnected'));
+        }
+        return onChat(path);
       });
       expect(await screen.findByText('Messages could not be loaded.')).toBeVisible();
       expect(screen.queryByText('No messages yet. Write the first one below.')).toBeNull();
@@ -374,7 +461,7 @@ describe('the chat', () => {
 
     it('keeps the chat item as the holder: skills are read from it and the first message posts under it', async () => {
       const user = userEvent.setup();
-      open([], [], onChat);
+      open([], [], chat, onChat);
       execute.mockResolvedValue({
         // The posted message is shown at once, so it is a whole item, as Core returns it.
         message: reply('new', { id: ME, kind: 'person', name: 'Ada' }, 'sent', message.createdAt),
@@ -412,6 +499,7 @@ describe('the chat', () => {
             '2026-11-27T00:00:00.000Z',
           ),
         ],
+        chat,
         onChat,
       );
       execute.mockResolvedValue({
@@ -431,7 +519,7 @@ describe('the chat', () => {
 
     it('renames the chat and changes its pets from the header', async () => {
       const user = userEvent.setup();
-      open([], [], onChat);
+      open([], [], chat, onChat);
       execute.mockResolvedValue({ ...chat, title: 'Roadmap' });
       await user.click(await screen.findByRole('button', { name: 'Edit group chat' }));
       const name = await screen.findByRole('textbox', { name: 'Name' });
@@ -473,18 +561,17 @@ describe('the chat', () => {
       { petId: PET, name: 'Pip', status, reason: null, expiresAt: null },
     ];
     const turnReads = () =>
-      query.mock.calls.filter(([e]) => (e as { path?: string }).path?.endsWith('/pet-turns'))
-        .length;
+      query.mock.calls.filter(([e]) => (e as { path?: string }).path?.endsWith('/thread')).length;
 
     it('re-reads a working turn and the thread, even with no recent post', async () => {
       open(turn('working'), []);
       await screen.findByRole('status', { name: 'Pip is answering' });
       const reads = turnReads();
-      const lists = paginate.mock.calls.length;
+      expect(reads).toBe(1);
       await waitFor(
         () => {
           expect(turnReads()).toBeGreaterThan(reads);
-          expect(paginate.mock.calls.length).toBeGreaterThan(lists);
+          expect(paginate).not.toHaveBeenCalled();
         },
         { timeout: 6000 },
       );
@@ -494,10 +581,10 @@ describe('the chat', () => {
       open(turn('answered'), []);
       await screen.findByText(/Pip answered/);
       const reads = turnReads();
-      const lists = paginate.mock.calls.length;
+      expect(reads).toBe(1);
       await new Promise((resolve) => setTimeout(resolve, 3500));
       expect(turnReads()).toBe(reads);
-      expect(paginate.mock.calls.length).toBe(lists);
+      expect(paginate).not.toHaveBeenCalled();
     });
   });
 });
@@ -506,17 +593,11 @@ describe('a working pet that asked to change something', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     Element.prototype.scrollIntoView = vi.fn();
-    paginate.mockImplementation(() => ({
-      // eslint-disable-next-line @typescript-eslint/require-await
-      async *[Symbol.asyncIterator]() {
-        yield* [];
-      },
-    }));
     query.mockImplementation((endpoint: { path?: string }) => {
-      if (endpoint.path?.endsWith('/pet-turns'))
-        return Promise.resolve({
-          pets: [{ petId: PET, name: 'Pip', status: 'working', reason: null, expiresAt: null }],
-        });
+      if (endpoint.path?.endsWith('/thread'))
+        return Promise.resolve(
+          snapshot([{ petId: PET, name: 'Pip', status: 'working', reason: null, expiresAt: null }]),
+        );
       if (endpoint.path?.endsWith('/notifications')) return Promise.resolve({ items: [] });
       return Promise.resolve(message);
     });

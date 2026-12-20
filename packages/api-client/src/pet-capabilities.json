@@ -1981,5 +1981,50 @@
     "mode": "human",
     "method": "GET",
     "path": "/api/v1/me/pets/runtime/watch"
+  },
+  "GetItemOpen": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/items/{itemId}/open"
+  },
+  "GetWorkspaceOpen": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/open"
+  },
+  "GetAppBootstrap": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/me/bootstrap"
+  },
+  "GetMessageThread": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/items/{itemId}/thread"
+  },
+  "GetItemPath": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/items/{itemId}/path"
+  },
+  "GetHabitTrackers": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/habits"
+  },
+  "GetHiddenItemTitles": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/hidden-item-titles"
+  },
+  "StreamMyChanges": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/me/changes/stream"
+  },
+  "GetMyDay": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/my-day"
   }
 }

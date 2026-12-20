@@ -1,7 +1,7 @@
-import { items as coreItems, isCanceledError, isNixApiError } from '@nix/api-client';
+import { isCanceledError, isNixApiError, navigation } from '@nix/api-client';
 import { Dialog, type MenuEntry } from '@nix/ui';
 import { EyeOff } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
@@ -56,6 +56,13 @@ export function useHiddenItemsEntry(): {
 
 function HiddenEntries({ onOpen }: { readonly onOpen: (itemId: string) => void }): ReactNode {
   const client = useApiClient();
+  const { workspaceId } = useWorkspace();
+  // Only this dialog can reuse completed pages. A retry or access change starts afresh.
+  const prior = useRef<{
+    ids: readonly string[];
+    entries: readonly HiddenEntry[];
+    generation: number;
+  } | null>(null);
   const visibility = useHiddenItems();
   const [loaded, setLoaded] = useState<{
     readonly ids: readonly string[];
@@ -65,45 +72,64 @@ function HiddenEntries({ onOpen }: { readonly onOpen: (itemId: string) => void }
   const [limit, setLimit] = useState(50);
 
   useEffect(() => {
+    return client.cache.subscribeInvalidation((key) => {
+      if (!key.length || key[0] === 'workspaces' || key[0] === 'items') {
+        prior.current = null;
+        setLoaded(null);
+        setRetry((value) => value + 1);
+      }
+    });
+  }, [client]);
+
+  useEffect(() => {
     const controller = new AbortController();
     const ids = visibility.hiddenIds;
     const page = ids.slice(0, limit);
     async function load(): Promise<void> {
-      const entries: HiddenEntry[] = [];
-      // Bound requests: a large personal hidden list must not flood Core on opening this panel.
-      for (let offset = 0; offset < page.length; offset += 4) {
-        if (controller.signal.aborted) return;
-        const batch = await Promise.all(
-          page.slice(offset, offset + 4).map(async (id): Promise<HiddenEntry> => {
-            try {
-              const item = await client.query(coreItems.itemById(id), {
-                signal: controller.signal,
-                forceRefresh: retry > 0,
-              });
-              return { id, title: item.title || 'Untitled', failed: false };
-            } catch (error) {
-              if (isCanceledError(error)) throw error;
-              return {
-                id,
-                title: null,
-                failed: !isNixApiError(error) || (error.status !== 403 && error.status !== 404),
-              };
-            }
-          }),
+      const last = prior.current;
+      const entries = last?.ids === ids && last.generation === retry ? [...last.entries] : [];
+      for (let offset = entries.length; offset < page.length; offset += 50) {
+        const chunk = page.slice(offset, offset + 50);
+        const valid = chunk.filter(
+          (id) =>
+            /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) &&
+            id !== '00000000-0000-0000-0000-000000000000',
         );
-        entries.push(...batch);
-        controller.signal.throwIfAborted();
+        const titles = new Map<string, HiddenEntry>();
+        if (valid.length) {
+          try {
+            const result = await client.query(navigation.hiddenItemTitles(workspaceId, valid), {
+              signal: controller.signal,
+              forceRefresh: true,
+            });
+            for (const row of result.entries) {
+              titles.set(row.id, {
+                id: row.id,
+                title: row.title === null ? null : row.title || 'Untitled',
+                failed: row.retryable,
+              });
+            }
+          } catch (reason) {
+            if (controller.signal.aborted || isCanceledError(reason)) return;
+            const failed =
+              !isNixApiError(reason) || (reason.status !== 403 && reason.status !== 404);
+            for (const id of valid) titles.set(id.toLowerCase(), { id, title: null, failed });
+          }
+        }
+        if (controller.signal.aborted) return;
+        for (const id of chunk) {
+          const row = titles.get(id.toLowerCase());
+          entries.push(row ? { ...row, id } : { id, title: null, failed: false });
+        }
+        prior.current = { ids, entries: [...entries], generation: retry };
         setLoaded({ ids, entries: [...entries] });
       }
-      setLoaded({ ids, entries });
     }
-    void load().catch(() => {
-      // Cancellation is expected when the person closes the panel or changes workspace.
-    });
+    void load();
     return () => {
       controller.abort();
     };
-  }, [client, visibility.hiddenIds, retry, limit]);
+  }, [client, visibility.hiddenIds, retry, limit, workspaceId]);
 
   const current = loaded?.ids === visibility.hiddenIds ? loaded.entries : [];
   const loading = current.length < Math.min(limit, visibility.hiddenIds.length);
@@ -118,6 +144,7 @@ function HiddenEntries({ onOpen }: { readonly onOpen: (itemId: string) => void }
       onShow={visibility.show}
       onShowAll={visibility.showAll}
       onRetry={() => {
+        setLoaded(null);
         setRetry(retry + 1);
       }}
       onMore={() => {

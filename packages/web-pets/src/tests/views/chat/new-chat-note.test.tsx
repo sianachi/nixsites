@@ -11,6 +11,7 @@ import {
   AccessibleWorkspacesProvider,
   WorkspaceProvider,
 } from '@nix/web-workspaces/workspaces/workspace-context';
+import { chatBootstrap } from '../../../pets/chat/chat-bootstrap-fixture';
 import { NewChatNote } from '../../../pets/chat/new-chat-note';
 import { item, STUB_WORKSPACE } from '@nix/web-foundation/testing/api-stub';
 
@@ -51,6 +52,22 @@ function setup({
       refreshAccessToken: () => Promise.resolve(null),
     },
   });
+  const bootstrap = chatBootstrap({
+    workspaces: [STUB_WORKSPACE, other],
+    activePetId: id,
+    ...(secondPet ? { secondPetId: pet2 } : {}),
+    groups: rememberedParent
+      ? [
+          {
+            id: groupId,
+            name: 'Research',
+            workspaceIds: sources,
+            lastDestinationWorkspaceId: other.id,
+            lastDestinationParentId: parentId,
+          },
+        ]
+      : [],
+  });
   const client: NixClient = {
     ...base,
     query: (endpoint) => {
@@ -65,48 +82,16 @@ function setup({
       }
       return Promise.resolve(
         endpoint.schema.parse(
-          endpoint.operation === 'pets.settings'
-            ? {
-                revision: 1,
-                settings: {
-                  enabled: true,
-                  activePetId: id,
-                  profiles: [
-                    {
-                      id,
-                      name: 'Owl',
-                      appearance: 'owl',
-                      instructions: '',
-                    },
-                    ...(secondPet
-                      ? [{ id: pet2, name: 'Fox', appearance: 'fox', instructions: '' }]
-                      : []),
-                  ],
-                },
-              }
-            : {
-                revision: 0,
-                groups: rememberedParent
-                  ? [
-                      {
-                        id: groupId,
-                        name: 'Research',
-                        workspaceIds: sources,
-                        lastDestinationWorkspaceId: other.id,
-                        lastDestinationParentId: parentId,
-                      },
-                    ]
-                  : [],
-                pinnedWorkspaceIds: [],
-              },
+          endpoint.operation === 'navigation.bootstrap'
+            ? bootstrap
+            : endpoint.operation === 'pets.settings'
+              ? bootstrap.petSettings
+              : bootstrap.arrangement,
         ),
       );
     },
     paginate: async function* (endpoint) {
-      if (endpoint.operation === 'workspaces.list') {
-        for (const workspace of [STUB_WORKSPACE, other])
-          yield await Promise.resolve(endpoint.itemSchema.parse(workspace));
-      } else if (endpoint.path.includes(other.id)) {
+      if (endpoint.path.includes(other.id)) {
         yield await Promise.resolve(
           endpoint.itemSchema.parse(
             item({ id: parentId, title: 'Research notes', workspaceId: other.id }),
@@ -199,7 +184,7 @@ function setup({
     requests,
     closed,
     open: async () => {
-      await user.click(screen.getByRole('button', { name: 'Add chat' }));
+      await user.click(await screen.findByRole('button', { name: 'Add chat' }));
       await screen.findByText('Companion: Owl');
     },
   };

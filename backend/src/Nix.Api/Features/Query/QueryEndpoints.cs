@@ -101,6 +101,15 @@ internal static class QueryEndpoints
 
         var workspaces = endpoints.MapGroup("/api/v1/workspaces").WithTags("Query");
 
+        workspaces.MapGet("/{workspaceId:guid}/my-day", MyDayEndpoint.Handle)
+            .WithName("GetMyDay")
+            .WithSummary("Load selected My Day sections")
+            .WithDescription("Supply date as yyyy-MM-dd, timeZone as an IANA name and widgets as distinct comma-separated tasks, habits, upcoming or schedule. Unavailable sections can be retried independently.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .RequireRateLimiting(RateLimitRefusal.QueriesPolicyName);
+
         workspaces.MapPost("/{workspaceId:guid}/query", RunWorkspaceQueryEndpoint.Handle)
             .WithName("RunWorkspaceQuery")
             .WithSummary("Run an ad-hoc query over one workspace")

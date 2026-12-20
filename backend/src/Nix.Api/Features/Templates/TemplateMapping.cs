@@ -10,6 +10,9 @@ namespace Nix.Features.Templates;
 
 internal static class TemplateMapping
 {
+    internal static TemplateCatalogResponse Catalog(TemplateLibrarySnapshot library) =>
+        new(library.Templates.Select(Summary).ToArray(), new TemplateLibraryCapabilitiesResponse(library.CanManage));
+
     internal static TemplateSummaryResponse Summary(TemplateCatalogSnapshot snapshot)
     {
         var template = snapshot.Template;

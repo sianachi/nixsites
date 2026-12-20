@@ -15,6 +15,34 @@ const READ = item({ id: 'a1111111-1111-4111-8111-111111111111', title: 'Read' })
 const WALK = item({ id: 'b2222222-2222-4222-8222-222222222222', title: 'Walk' });
 const HOME = `/w/${STUB_WORKSPACE.id}`;
 
+function dayList(
+  url: URL,
+  widget: 'tasks' | 'habits' | 'upcoming',
+  results: readonly unknown[],
+  truncated = false,
+): Response {
+  const date = url.searchParams.get('date');
+  return Response.json({
+    workspaceId: STUB_WORKSPACE.id,
+    date,
+    timeZone: url.searchParams.get('timeZone'),
+    schedule: null,
+    tasks: null,
+    upcoming: null,
+    habits: null,
+    unavailable: [],
+    [widget]: {
+      workspaceId: STUB_WORKSPACE.id,
+      today: date,
+      limit: 500,
+      truncated,
+      groupBy: null,
+      groups: [],
+      results,
+    },
+  });
+}
+
 function habitsStub({
   truncated = false,
   fail = false,
@@ -31,30 +59,82 @@ function habitsStub({
     const url = new URL(address, 'http://localhost');
     const method =
       init?.method ?? (typeof input !== 'string' && 'method' in input ? input.method : 'GET');
-    if (url.pathname.endsWith('/query') && method === 'POST') {
-      return Response.json(
-        fail
-          ? { code: 'query.unavailable', detail: 'Core is unavailable.' }
-          : {
-              workspaceId: STUB_WORKSPACE.id,
-              today: dateText(new Date()),
-              limit: 500,
-              truncated,
-              groupBy: null,
-              groups: [],
-              results: [READ, WALK].map((habit, index) => ({
-                id: habit.id,
-                title: habit.title,
-                type: 'note',
-                workspaceId: STUB_WORKSPACE.id,
-                containerId: index === 0 ? 'c3333333-3333-4333-8333-333333333333' : null,
-                containerTitle: index === 0 ? 'Learning' : null,
-                properties: {},
-                group: null,
-              })),
-            },
-        { status: fail ? 503 : 200 },
+    if (url.pathname.endsWith('/my-day') && method === 'GET') {
+      if (fail)
+        return Response.json(
+          { code: 'query.unavailable', detail: 'Core is unavailable.' },
+          { status: 503 },
+        );
+      return dayList(
+        url,
+        'habits',
+        [READ, WALK].map((habit, index) => ({
+          id: habit.id,
+          title: habit.title,
+          type: 'note',
+          workspaceId: STUB_WORKSPACE.id,
+          containerId: index === 0 ? 'c3333333-3333-4333-8333-333333333333' : null,
+          containerTitle: index === 0 ? 'Learning' : null,
+          properties: {},
+          group: null,
+        })),
+        truncated,
       );
+    }
+    const from = url.searchParams.get('from') ?? '';
+    const to = url.searchParams.get('to') ?? '';
+    const tracker = (id: string) => ({
+      habitId: id,
+      frequency: 'daily',
+      weekdays: [],
+      timezone,
+      startDate: '2026-01-01',
+      target: 1,
+      unit: 'times',
+      reminderTime: null,
+      status: 'active',
+      weeks: [],
+      occurrences: Array.from(
+        { length: 1 + (Date.parse(to) - Date.parse(from)) / 86_400_000 },
+        (_, i) => {
+          const date = shiftedDay(from, i);
+          const completed = checked.get(id) === true && date === todayInTimezone(timezone);
+          return {
+            date,
+            completed,
+            scheduled: true,
+            state: completed ? 'done' : 'pending',
+            target: 1,
+            unit: 'times',
+            quantity: null,
+          };
+        },
+      ),
+      progress: null,
+      months: null,
+      checkIns:
+        checked.has(id) && todayInTimezone(timezone) >= from && todayInTimezone(timezone) <= to
+          ? [
+              {
+                id: READ.id,
+                occurredOn: todayInTimezone(timezone),
+                completed: checked.get(id),
+                quantity: null,
+              },
+            ]
+          : [],
+    });
+    if (url.pathname.endsWith('/habits') && method === 'GET') {
+      return Response.json({
+        entries: url.searchParams
+          .get('ids')
+          ?.split(',')
+          .map((habitId) => ({
+            habitId,
+            tracker: tracker(habitId),
+            error: null,
+          })),
+      });
     }
     const match = /^\/api\/v1\/items\/([^/]+)\/habit(?:\/check-ins\/([^/]+))?$/.exec(url.pathname);
     const id = match?.[1];
@@ -77,34 +157,7 @@ function habitsStub({
           quantity: null,
         });
       }
-      return Response.json({
-        habitId: id,
-        frequency: 'daily',
-        weekdays: [],
-        timezone,
-        startDate: '2026-01-01',
-        target: 1,
-        unit: 'times',
-        reminderTime: null,
-        status: 'active',
-        weeks: [],
-        occurrences: null,
-        progress: null,
-        months: null,
-        checkIns:
-          checked.has(id) &&
-          todayInTimezone(timezone) >= (url.searchParams.get('from') ?? '') &&
-          todayInTimezone(timezone) <= (url.searchParams.get('to') ?? '')
-            ? [
-                {
-                  id: READ.id,
-                  occurredOn: todayInTimezone(timezone),
-                  completed: checked.get(id),
-                  quantity: null,
-                },
-              ]
-            : [],
-      });
+      return Response.json(tracker(id));
     }
     return fallback(input, init);
   });
@@ -185,20 +238,14 @@ it('shows a task as incomplete again when another edit restores it after complet
     ) {
       return fallback(input, init).then(() => Response.json(READ));
     }
-    if (
-      new URL(address, 'http://localhost').pathname.endsWith('/query') &&
-      init?.method === 'POST'
-    ) {
+    const url = new URL(address, 'http://localhost');
+    if (url.pathname.endsWith('/my-day')) {
       const complete = !externallyReset && writes.properties.at(-1)?.properties.completion === true;
       return Promise.resolve(
-        Response.json({
-          workspaceId: STUB_WORKSPACE.id,
-          today: dateText(new Date()),
-          limit: 500,
-          truncated: false,
-          groupBy: null,
-          groups: [],
-          results: complete
+        dayList(
+          url,
+          'tasks',
+          complete
             ? []
             : [
                 {
@@ -212,7 +259,7 @@ it('shows a task as incomplete again when another edit restores it after complet
                   group: null,
                 },
               ],
-        }),
+        ),
       );
     }
     return fallback(input, init);
@@ -385,44 +432,23 @@ it('keeps a refused quick capture editable for retry', async () => {
   expect(screen.getByRole('button', { name: 'Save note' })).toBeEnabled();
 });
 
-it('asks Core for incomplete tasks from tomorrow through the next seven days', async () => {
+it('loads only the requested upcoming section for the reader’s local day', async () => {
   stubCoreApi({ uiSettings: { 'myDay.widgets': ['upcoming'] } });
   const fallback = globalThis.fetch;
-  const queries: unknown[] = [];
+  const requests: URL[] = [];
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-    const address = typeof input === 'string' ? input : 'url' in input ? input.url : input.href;
-    if (
-      new URL(address, 'http://localhost').pathname.endsWith('/query') &&
-      typeof init?.body === 'string'
-    ) {
-      queries.push(JSON.parse(init.body));
-      return Promise.resolve(
-        Response.json({
-          workspaceId: STUB_WORKSPACE.id,
-          today: dateText(new Date()),
-          limit: 500,
-          truncated: false,
-          groupBy: null,
-          groups: [],
-          results: [],
-        }),
-      );
+    const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost');
+    if (url.pathname.endsWith('/my-day')) {
+      requests.push(url);
+      return Promise.resolve(dayList(url, 'upcoming', []));
     }
     return fallback(input, init);
   });
   renderAt(<App />, `${HOME}/my-day`);
   expect(await screen.findByText('No tasks due in the next seven days.')).toBeVisible();
-  const day = dateText(new Date());
-  expect(queries).toContainEqual(
-    expect.objectContaining({
-      filters: [
-        { property: '$done', operator: 'equals', value: 'false' },
-        { property: 'due_date', operator: 'on-or-after', value: shiftedDay(day, 1) },
-        { property: 'due_date', operator: 'before', value: shiftedDay(day, 8) },
-      ],
-      sort: { property: 'due_date', descending: null },
-    }),
-  );
+  expect(requests).toHaveLength(1);
+  expect(requests[0]?.searchParams.get('widgets')).toBe('upcoming');
+  expect(requests[0]?.searchParams.get('date')).toBe(dateText(new Date()));
 });
 
 it('drags widgets into order, undoes the move and reloads the saved order', async () => {

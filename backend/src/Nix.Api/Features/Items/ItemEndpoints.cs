@@ -128,8 +128,31 @@ internal static class ItemEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
 
+        endpoints.MapGet("/api/v1/workspaces/{workspaceId:guid}/hidden-item-titles", GetHiddenItemTitlesEndpoint.Handle)
+            .WithTags("Items").WithName("GetHiddenItemTitles")
+            .WithSummary("Look up titles for the hidden items panel")
+            .WithDescription("Returns only the title or an unavailable or retryable state for each of up to 50 supplied ids. Core does not keep a list of hidden items.")
+            .Produces<HiddenItemTitlesResponse>().ProducesProblem(404).ProducesProblem(422);
+
         var items = endpoints.MapGroup("/api/v1/items")
             .WithTags("Items");
+
+        items.MapGet("/{itemId:guid}/path", GetItemPathEndpoint.Handle)
+            .WithName("GetItemPath")
+            .WithSummary("Reveal an item in the workspace tree")
+            .WithDescription("Returns up to 32 connected tree rows and a page of siblings across those levels. Pass nextCursor to continue.")
+            .Produces<ItemPathResponse>().ProducesProblem(404).ProducesProblem(409).ProducesProblem(423);
+
+        items.MapGet("/{itemId:guid}/open", GetItemOpenEndpoint.Handle)
+            .WithName("GetItemOpen")
+            .WithSummary("Open an item")
+            .WithDescription(
+                "Returns an authorized item, lock, first child page, schema, views, backlink count and bounded "
+                + "note comments for an interactive session. The document uses collaboration separately. "
+                + "A closed item lock withholds protected sections. An ancestor lock returns items.locked.")
+            .Produces<ItemOpenResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status423Locked);
 
         items.MapGet("/{itemId:guid}", GetItemEndpoint.Handle)
             .WithName("GetItem")

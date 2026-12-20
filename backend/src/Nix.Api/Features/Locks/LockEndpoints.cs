@@ -149,12 +149,7 @@ internal static class GetItemLockEndpoint
             return TypedResults.Problem(LockEndpoints.Problem(httpContext, result.Error));
         }
 
-        var state = result.Value;
-        return TypedResults.Ok(new ItemLockResponse(
-            state.Locked,
-            state.UnlockedUntil,
-            state.LockItemId?.Value,
-            state.SelfLocked));
+        return TypedResults.Ok(LockMapping.ToResponse(result.Value));
     }
 }
 

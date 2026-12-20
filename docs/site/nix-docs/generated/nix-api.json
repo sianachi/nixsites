@@ -28,6 +28,66 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/hidden-item-titles": {
+      "get": {
+        "tags": [
+          "Items"
+        ],
+        "summary": "Look up titles for the hidden items panel",
+        "description": "Returns only the title or an unavailable or retryable state for each of up to 50 supplied ids. Core does not keep a list of hidden items.",
+        "operationId": "GetHiddenItemTitles",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiddenItemTitlesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/pet-protection": {
       "get": {
         "tags": [
@@ -92,6 +152,68 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/bootstrap": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Start an authenticated app session",
+        "description": "After sign-in, read the principal, preferences, first workspace and inbox pages and up to 128 bookmarks. A null shelf requires GetBookmarks. The optional workspace is included only if listed, active and unlocked. Interactive sessions only.",
+        "operationId": "GetAppBootstrap",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppBootstrapResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -578,6 +700,82 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/habits": {
+      "get": {
+        "tags": [
+          "Habits"
+        ],
+        "summary": "Read habit trackers together",
+        "description": "Supply up to 50 comma-separated item ids and an inclusive date range of up to 366 days and 3,660 total tracker days. Results follow request order.",
+        "operationId": "GetHabitTrackers",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HabitTrackersResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1987,6 +2185,59 @@
           },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/open": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Enter an unlocked workspace",
+        "description": "Returns the visible workspace, up to 200 roots with the usual continuation, and up to 128 template summaries. A deferred catalog uses ListTemplates. A null catalog without deferral is unavailable. Unless petRunsDisabled is true, use the existing workspace run feed. Interactive sessions only.",
+        "operationId": "GetWorkspaceOpen",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOpenResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3475,6 +3726,129 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/{itemId}/path": {
+      "get": {
+        "tags": [
+          "Items"
+        ],
+        "summary": "Reveal an item in the workspace tree",
+        "description": "Returns up to 32 connected tree rows and a page of siblings across those levels. Pass nextCursor to continue.",
+        "operationId": "GetItemPath",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPathResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/{itemId}/open": {
+      "get": {
+        "tags": [
+          "Items"
+        ],
+        "summary": "Open an item",
+        "description": "Returns an authorized item, lock, first child page, schema, views, backlink count and bounded note comments for an interactive session. The document uses collaboration separately. A closed item lock withholds protected sections. An ancestor lock returns items.locked.",
+        "operationId": "GetItemOpen",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemOpenResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9981,6 +10355,71 @@
         }
       }
     },
+    "/api/v1/me/changes/stream": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Follow revisions for this browser's inbox and up to four open notes",
+        "description": "Each data frame includes state (ok, renew or ended), inbox (revision or null), comments (itemId and revision) and denied (requested IDs that must be dropped). Reload changed snapshots through the original reads.",
+        "operationId": "StreamMyChanges",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not Implemented",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/notifications": {
       "get": {
         "tags": [
@@ -11893,6 +12332,90 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/my-day": {
+      "get": {
+        "tags": [
+          "Query"
+        ],
+        "summary": "Load selected My Day sections",
+        "description": "Supply date as yyyy-MM-dd, timeZone as an IANA name and widgets as distinct comma-separated tasks, habits, upcoming or schedule. Unavailable sections can be retried independently.",
+        "operationId": "GetMyDay",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "widgets",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDayResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/query": {
       "post": {
         "tags": [
@@ -12998,6 +13521,59 @@
           },
           "429": {
             "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/{itemId}/thread": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Read a message thread",
+        "description": "Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states.",
+        "operationId": "GetMessageThread",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageThreadResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -17295,6 +17871,59 @@
           }
         }
       },
+      "AppBootstrapResponse": {
+        "required": [
+          "principal",
+          "workspaces",
+          "uiSettings",
+          "petSettings",
+          "arrangement",
+          "bookmarks",
+          "inbox",
+          "initialWorkspace"
+        ],
+        "type": "object",
+        "properties": {
+          "principal": {
+            "$ref": "#/components/schemas/CurrentPrincipalResponse"
+          },
+          "workspaces": {
+            "$ref": "#/components/schemas/CursorPageOfWorkspaceResponse"
+          },
+          "uiSettings": {
+            "$ref": "#/components/schemas/UiSettingsResponse"
+          },
+          "petSettings": {
+            "$ref": "#/components/schemas/PetSettingsResponse"
+          },
+          "arrangement": {
+            "$ref": "#/components/schemas/WorkspaceArrangementResponse"
+          },
+          "bookmarks": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ShelfResponse"
+              }
+            ]
+          },
+          "inbox": {
+            "$ref": "#/components/schemas/NotificationsPageResponse"
+          },
+          "initialWorkspace": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceOpenResponse"
+              }
+            ]
+          }
+        }
+      },
       "AppendViewSetupRequest": {
         "required": [
           "properties",
@@ -17757,6 +18386,26 @@
             }
           },
           "limit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BacklinkSummaryResponse": {
+        "required": [
+          "count",
+          "truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",
@@ -18311,6 +18960,40 @@
           },
           "idempotencyKey": {
             "type": "string"
+          }
+        }
+      },
+      "BrowserChangeRequest": {
+        "required": [
+          "inbox",
+          "unread",
+          "comments"
+        ],
+        "type": "object",
+        "properties": {
+          "inbox": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "unread": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentCursor"
+            }
           }
         }
       },
@@ -19188,6 +19871,27 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "CommentCursor": {
+        "required": [
+          "itemId",
+          "revision"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -20493,6 +21197,21 @@
           },
           "showOnCalendar": {
             "type": "boolean"
+          }
+        }
+      },
+      "DaySectionFailure": {
+        "required": [
+          "widget",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "widget": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
           }
         }
       },
@@ -22122,6 +22841,36 @@
           }
         }
       },
+      "HabitTrackerEntry": {
+        "required": [
+          "habitId",
+          "tracker",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "habitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tracker": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HabitTrackerResponse"
+              }
+            ]
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "HabitTrackerResponse": {
         "required": [
           "habitId",
@@ -22224,6 +22973,20 @@
           }
         }
       },
+      "HabitTrackersResponse": {
+        "required": [
+          "entries"
+        ],
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HabitTrackerEntry"
+            }
+          }
+        }
+      },
       "HabitWeekSummary": {
         "required": [
           "weekStart",
@@ -22305,6 +23068,43 @@
           },
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "HiddenItemTitlesResponse": {
+        "required": [
+          "entries"
+        ],
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HiddenTitle"
+            }
+          }
+        }
+      },
+      "HiddenTitle": {
+        "required": [
+          "id",
+          "title",
+          "retryable"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "retryable": {
+            "type": "boolean"
           }
         }
       },
@@ -22602,6 +23402,195 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ItemMoveWorkspace"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ItemOpenResponse": {
+        "required": [
+          "item",
+          "lock",
+          "children",
+          "schema",
+          "views",
+          "backlinks",
+          "comments",
+          "commentsDeferred"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ItemResponse"
+          },
+          "lock": {
+            "$ref": "#/components/schemas/ItemLockResponse"
+          },
+          "children": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CursorPageOfItemResponse"
+              }
+            ]
+          },
+          "schema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EffectiveSchemaResponse"
+              }
+            ]
+          },
+          "views": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContainerViewsResponse"
+              }
+            ]
+          },
+          "backlinks": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BacklinkSummaryResponse"
+              }
+            ]
+          },
+          "comments": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CommentsResponse"
+              }
+            ]
+          },
+          "commentsDeferred": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ItemPathNode": {
+        "required": [
+          "id",
+          "parentId",
+          "title",
+          "type",
+          "defaultViewKind",
+          "hasChildren",
+          "seq",
+          "lifecycleState",
+          "noDelete",
+          "noChildren",
+          "collaboration",
+          "managedBy",
+          "hideChildren"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "defaultViewKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasChildren": {
+            "type": "boolean"
+          },
+          "seq": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "lifecycleState": {
+            "type": "string"
+          },
+          "noDelete": {
+            "type": "boolean"
+          },
+          "noChildren": {
+            "type": "boolean"
+          },
+          "collaboration": {
+            "type": "boolean"
+          },
+          "managedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hideChildren": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "ItemPathResponse": {
+        "required": [
+          "workspaceId",
+          "path",
+          "truncated",
+          "siblings",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemPathNode"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "siblings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemPathNode"
             }
           },
           "nextCursor": {
@@ -23492,6 +24481,40 @@
           }
         }
       },
+      "MessageThreadResponse": {
+        "required": [
+          "selectedId",
+          "root",
+          "replies",
+          "older",
+          "turns"
+        ],
+        "type": "object",
+        "properties": {
+          "selectedId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "root": {
+            "$ref": "#/components/schemas/ItemResponse"
+          },
+          "replies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadReply"
+            }
+          },
+          "older": {
+            "type": "boolean"
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadPetStates"
+            }
+          }
+        }
+      },
       "MoveItemRequest": {
         "required": [
           "parentId",
@@ -23578,6 +24601,77 @@
           },
           "seriesTruncated": {
             "type": "boolean"
+          }
+        }
+      },
+      "MyDayResponse": {
+        "required": [
+          "workspaceId",
+          "date",
+          "timeZone",
+          "tasks",
+          "habits",
+          "upcoming",
+          "schedule",
+          "unavailable"
+        ],
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "tasks": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceQueryResponse"
+              }
+            ]
+          },
+          "habits": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceQueryResponse"
+              }
+            ]
+          },
+          "upcoming": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceQueryResponse"
+              }
+            ]
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkspaceCalendarResponse"
+              }
+            ]
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DaySectionFailure"
+            }
           }
         }
       },
@@ -30516,6 +31610,49 @@
           }
         }
       },
+      "ThreadPetStates": {
+        "required": [
+          "messageId",
+          "pets"
+        ],
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessagePetState"
+            }
+          }
+        }
+      },
+      "ThreadReply": {
+        "required": [
+          "id",
+          "createdAt",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "TokenExchangeRequest": {
         "required": [
           "token"
@@ -31974,6 +33111,40 @@
           }
         }
       },
+      "WorkspaceOpenResponse": {
+        "required": [
+          "workspace",
+          "roots",
+          "templates",
+          "templatesDeferred",
+          "petRunsDisabled"
+        ],
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceResponse"
+          },
+          "roots": {
+            "$ref": "#/components/schemas/CursorPageOfItemResponse"
+          },
+          "templates": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TemplateCatalogResponse"
+              }
+            ]
+          },
+          "templatesDeferred": {
+            "type": "boolean"
+          },
+          "petRunsDisabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "WorkspacePasswordRequest": {
         "required": [
           "password"
@@ -32390,6 +33561,9 @@
       "name": "Calendar"
     },
     {
+      "name": "Habits"
+    },
+    {
       "name": "Links"
     },
     {
@@ -32463,9 +33637,6 @@
     },
     {
       "name": "Recurrence"
-    },
-    {
-      "name": "Habits"
     },
     {
       "name": "Query"

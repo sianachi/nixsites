@@ -133,6 +133,7 @@ export const useBookmarksStore = create<BookmarksStore>((set, get) => ({
   },
 
   keep: async (itemId) => {
+    const owner = apiClient;
     // Optimistic. Keeping is a two-state toggle somebody presses and moves on from, and waiting for
     // a round trip to fill in a star makes the control feel broken on a slow link.
     const before = get().keptIds;
@@ -144,12 +145,14 @@ export const useBookmarksStore = create<BookmarksStore>((set, get) => ({
 
     try {
       await configuredClient().execute(bookmarks.keepBookmark(itemId));
+      if (owner !== apiClient) return;
 
       // Re-read rather than synthesising a row. The list carries the item's title and workspace and
       // this build has neither, so an invented row would put a name on the shelf that came from
       // nowhere.
       await get().reload(true);
     } catch (reason) {
+      if (owner !== apiClient) return;
       // Put the star back and say why, in the same motion. A star that quietly flips back with no
       // message reads as a misclick, not a refusal - the reader has every reason to just press it
       // again and get the same silent nothing.
@@ -161,6 +164,7 @@ export const useBookmarksStore = create<BookmarksStore>((set, get) => ({
   },
 
   release: async (itemId) => {
+    const owner = apiClient;
     const beforeIds = get().keptIds;
     const beforeItems = get().items;
 
@@ -175,6 +179,7 @@ export const useBookmarksStore = create<BookmarksStore>((set, get) => ({
     try {
       await configuredClient().execute(bookmarks.removeBookmark(itemId));
     } catch (reason) {
+      if (owner !== apiClient) return;
       // Put it back. The optimistic removal was a guess and the guess was wrong; leaving it off
       // would show a shelf missing something the server still holds.
       set({
@@ -225,16 +230,23 @@ export function useBookmarksLoader(): void {
 
   useEffect(() => {
     apiClient = client;
-  }, [client]);
-
-  // Deferred a microtask, the same way `use-current-principal.ts` defers its own first read: the
-  // load sets store state, and doing that synchronously inside an effect body is the cascading
-  // render `react-hooks/set-state-in-effect` exists to stop.
-  useEffect(() => {
+    const lifetime = new AbortController();
     queueMicrotask(() => {
-      void reload();
+      if (!lifetime.signal.aborted) void reload();
     });
-  }, [reload]);
+    const resume = () => {
+      void reload(true);
+    };
+    window.addEventListener('focus', resume);
+    return () => {
+      lifetime.abort();
+      window.removeEventListener('focus', resume);
+      if (apiClient !== client) return;
+      apiClient = null;
+      reloadRevision++;
+      useBookmarksStore.setState(useBookmarksStore.getInitialState());
+    };
+  }, [client, reload]);
 
   useEffect(
     () =>

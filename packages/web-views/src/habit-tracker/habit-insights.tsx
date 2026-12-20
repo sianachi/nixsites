@@ -1,6 +1,6 @@
 import type { HabitTracker } from '@nix/api-client';
 import { Button, Field, Input, Select, Text } from '@nix/ui';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ErrorPanel, LoadingPanel } from '@nix/web-foundation/components/states/status-panels';
 import { formatCalendarDay, formatShortDate } from '@nix/web-foundation/lib/date-format';
 import { YearGrid } from '../chart/year-grid';
@@ -14,6 +14,11 @@ import {
   shiftHabitDay,
 } from './habit-progress';
 import { useHabits } from './use-habits';
+
+function useHabitRange(id: string | undefined, from: string, to: string) {
+  const ids = useMemo(() => (id === undefined ? [] : [id]), [id]);
+  return useHabits(ids, from, to);
+}
 
 interface Habit {
   readonly id: string;
@@ -36,30 +41,21 @@ export function HabitInsights({
   const window = rollingHabitWindow(today, range);
   // Only the selected habit is requested, and only while Insights is open.
   const selectedHabitId = habit?.id;
-  const ids = useMemo(
-    () => (selectedHabitId === undefined ? [] : [selectedHabitId]),
-    [selectedHabitId],
-  );
-  const state = useHabits(ids, window.from, window.to);
-  const previous = useHabits(ids, window.previousFrom, window.previousTo);
-  // The year grid's own read: the longest range the habit endpoint serves, 366 days to today.
+  // The grid already covers each rolling range. The API returns daily occurrences
+  // for that span and lifetime streaks. Only a comparison reaching farther back
+  // needs another request, for example late in a calendar year.
   const yearFrom = shiftHabitDay(today, -365);
-  const year = useHabits(ids, yearFrom, today);
-  const refreshKey = habit?.tracker;
-  const { reload } = state;
-  const { reload: reloadPrevious } = previous;
-  const { reload: reloadYear } = year;
-  useEffect(() => {
-    if (refreshKey !== undefined) {
-      reload();
-      reloadPrevious();
-      reloadYear();
-    }
-  }, [refreshKey, reload, reloadPrevious, reloadYear]);
-  const yearTracker = habit === undefined ? undefined : year.trackers.get(habit.id);
-  const yearDays = yearTracker === undefined ? [] : habitDays(yearTracker, yearFrom, today, today);
+  const state = useHabitRange(selectedHabitId, yearFrom, today);
+  const outside = window.previousFrom < yearFrom;
+  const earlier = useHabitRange(
+    outside ? selectedHabitId : undefined,
+    window.previousFrom,
+    window.previousTo,
+  );
+  const previous = outside ? earlier : state;
   const tracker = habit === undefined ? undefined : state.trackers.get(habit.id);
   const previousTracker = habit === undefined ? undefined : previous.trackers.get(habit.id);
+  const yearDays = tracker === undefined ? [] : habitDays(tracker, yearFrom, today, today);
   const days = tracker === undefined ? [] : habitDays(tracker, window.from, window.to, today);
   const summary = habitPeriodSummary(days, today);
   const prior =
@@ -236,30 +232,20 @@ export function HabitInsights({
                 Stronger days recorded more; empty days recorded nothing.
               </Text>
             </div>
-            {year.status === 'loading' ? <LoadingPanel label="the year" /> : null}
-            {year.status === 'error' ? (
-              <ErrorPanel
-                title="The year could not be loaded"
-                detail={year.error ?? 'Try again.'}
-                action={<Button onClick={year.reload}>Try again</Button>}
-              />
-            ) : null}
-            {year.status !== 'loading' && year.status !== 'error' ? (
-              <YearGrid
-                label={`${habit === undefined || habit.title === '' ? 'Habit' : habit.title}, the last year`}
-                unit={tracker.target !== 1 || tracker.unit !== 'times' ? tracker.unit : 'check-ins'}
-                cells={yearDays.map((day) => ({
-                  date: day.date,
-                  // A quantity where one was recorded, otherwise a completed check-in counts once.
-                  // Unscheduled and upcoming days are empty, never zero-valued misses.
-                  value:
-                    day.state === 'upcoming' || day.state === 'unscheduled'
-                      ? null
-                      : (day.quantity ?? (day.completed ? 1 : 0)),
-                  label: habitDayLabel(day),
-                }))}
-              />
-            ) : null}
+            <YearGrid
+              label={`${habit === undefined || habit.title === '' ? 'Habit' : habit.title}, the last year`}
+              unit={tracker.target !== 1 || tracker.unit !== 'times' ? tracker.unit : 'check-ins'}
+              cells={yearDays.map((day) => ({
+                date: day.date,
+                // A quantity where one was recorded, otherwise a completed check-in counts once.
+                // Unscheduled and upcoming days are empty, never zero-valued misses.
+                value:
+                  day.state === 'upcoming' || day.state === 'unscheduled'
+                    ? null
+                    : (day.quantity ?? (day.completed ? 1 : 0)),
+                label: habitDayLabel(day),
+              }))}
+            />
           </div>
           {tracker.target !== 1 || tracker.unit !== 'times' ? (
             <div className="flex flex-col gap-4">

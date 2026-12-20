@@ -1,3 +1,10 @@
+import { AppLaunchContext } from '@nix/web-platform/api/app-launch';
+import {
+  createWorkspaceOpening,
+  WorkspaceOpeningContext,
+} from '@nix/web-platform/api/workspace-opening';
+import { prepareSpreadsheet } from '@nix/web-views/builtin-views';
+import { beginItemSelection, cancelItemSelection } from '@nix/web-platform/api/item-selection';
 import { LayoutGrid } from 'lucide-react';
 import { NewItemDialog } from '../items/new-item-dialog';
 import { uploadErrorText, uploadWorkspaceEntries } from '../items/drop-upload';
@@ -29,6 +36,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  use,
   useCallback,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
@@ -56,6 +64,7 @@ import { useOpenDailyOnLaunch } from '@nix/web-workspaces/launch/use-open-daily-
 import { useUiSettingsSync } from '@nix/web-settings/settings/shared/use-ui-settings-sync';
 import { DailyCaptureDialog } from '../daily-notes/daily-capture-dialog';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
+import { WorkspaceGate } from '@nix/web-workspaces/workspaces/workspace-gate';
 import { useTabStore } from '@nix/web-foundation/lib/tab-store';
 import { CapabilitiesProvider } from '@nix/web-platform/session/capabilities-context';
 import { useCurrentPrincipal } from '@nix/web-platform/session/use-current-principal';
@@ -151,11 +160,55 @@ import {
  * need a definite height first, and that is a decision for the view.
  */
 
-export function AppShell({
-  closeSettings,
-}: {
+interface ShellProps {
   readonly closeSettings?: (() => void) | undefined;
-} = {}): ReactNode {
+}
+
+export function AppShell(props: ShellProps): ReactNode {
+  const subject = useSessionStore((state) => state.profile?.subject);
+  return <AccountShell key={subject} {...props} />;
+}
+
+// Account state may survive a workspace switch. The keyed password gate still
+// unmounts everything that reads a workspace, including the editor and its feeds.
+function AccountShell({ closeSettings }: ShellProps): ReactNode {
+  const principal = useCurrentPrincipal();
+  useUiSettingsSync(principal.principal?.id);
+  useBookmarksLoader();
+  const notificationsInbox = useNotificationsInbox();
+  return (
+    <WorkspaceGate>
+      <WorkspaceReads>
+        <WorkspaceShell
+          closeSettings={closeSettings}
+          principal={principal}
+          notificationsInbox={notificationsInbox}
+        />
+      </WorkspaceReads>
+    </WorkspaceGate>
+  );
+}
+
+function WorkspaceReads({ children }: { readonly children: ReactNode }): ReactNode {
+  const client = useApiClient();
+  const launch = use(AppLaunchContext);
+  const { workspaceId, workspace } = useWorkspace();
+  const available = workspace.pendingInvitationId === null;
+  const opening = useMemo(
+    () => (available ? createWorkspaceOpening(client, workspaceId, launch) : null),
+    [available, client, launch, workspaceId],
+  );
+  return <WorkspaceOpeningContext value={opening}>{children}</WorkspaceOpeningContext>;
+}
+
+function WorkspaceShell({
+  closeSettings,
+  principal,
+  notificationsInbox,
+}: ShellProps & {
+  readonly principal: ReturnType<typeof useCurrentPrincipal>;
+  readonly notificationsInbox: ReturnType<typeof useNotificationsInbox>;
+}): ReactNode {
   const navigate = useNavigate();
   const { workspaceId, workspace, workspaces, reload: reloadWorkspaces } = useWorkspace();
   useRememberLocation(workspaceId);
@@ -180,7 +233,6 @@ export function AppShell({
         })),
     [client, workspaceId, workspaces],
   );
-  const principal = useCurrentPrincipal();
   const capabilities = useMemo(
     () =>
       principal.principal === null
@@ -191,7 +243,6 @@ export function AppShell({
           },
     [principal.principal],
   );
-  useUiSettingsSync(principal.principal?.id);
   const { selectedId } = useSelectedItem();
   // Homebase lists what was opened last. Recorded once the tree knows the item, so a chat tab or a
   // link to something unreadable is never listed, and a rename is picked up.
@@ -203,6 +254,25 @@ export function AppShell({
   }, [workspaceId, selectedId, selectedTitle]);
   const { panes } = usePanes();
   const { openPreview, openPinned, openBeside, canOpenBeside, besideRefusal } = useOpenItem();
+  useEffect(
+    () => () => {
+      cancelItemSelection(client);
+    },
+    [client, workspaceId],
+  );
+  const selectFromTree = useCallback(
+    (id: string): void => {
+      // Only a confirmed click on an existing tree row. Moving focus to a pane
+      // already showing this item is entirely local.
+      if (!panes.some((pane) => pane.itemId === id)) {
+        const row = tree.find(id);
+        if (row) beginItemSelection(client, id);
+        if (row?.defaultViewKind === 'sheet') prepareSpreadsheet();
+      }
+      openPreview(id);
+    },
+    [client, openPreview, panes, tree],
+  );
   const announcement = useAnnouncement();
   const narrow = useDrawerNavigation();
   const keyboardVisible = useMobileKeyboard(narrow);
@@ -225,9 +295,6 @@ export function AppShell({
     };
   }, [zen]);
 
-  // The shelf is loaded once, here, because four places read it at the same time - this page's
-  // rail, the tree's rows, the open document's control and the palette. See use-bookmarks.ts.
-  useBookmarksLoader();
   const toggleBookmark = useBookmarksStore((state) => state.toggle);
   const selectedIsKept = useIsKept(selectedId);
   const nativeSidebar = useSidebar(narrow);
@@ -320,7 +387,6 @@ export function AppShell({
     };
   }, [layout]);
   const phoneTabs = usePhoneTabs(selectedId);
-  const notificationsInbox = useNotificationsInbox();
   const petEntry = usePetNavEntry();
   useBackDismiss(
     narrow &&
@@ -878,7 +944,7 @@ export function AppShell({
                       tree={tree}
                       selectedId={selectedId}
                       openItem={{
-                        openPreview,
+                        openPreview: selectFromTree,
                         openPinned,
                         openBeside,
                         canOpenBeside,

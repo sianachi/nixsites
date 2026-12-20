@@ -15,7 +15,8 @@ import {
   SlidersHorizontal,
   Table2,
 } from 'lucide-react';
-import { lazy } from 'react';
+import { lazy, useState, type ReactNode } from 'react';
+import type { SpreadsheetViewProps } from './spreadsheet/spreadsheet-view';
 
 import { BoardView } from './board/board-view';
 import { normalizeChartView } from './chart/chart-options';
@@ -67,9 +68,28 @@ const InteractiveFormEditor = lazy(async () => ({
   default: (await import('./form/interactive-form-editor')).InteractiveFormEditor,
 }));
 const QueryView = lazy(async () => ({ default: (await import('./query/query-view')).QueryView }));
-const SpreadsheetView = lazy(async () => ({
+const loadSheet = async () => ({
   default: (await import('./spreadsheet/spreadsheet-view')).SpreadsheetView,
-}));
+});
+const LazySpreadsheet = lazy(loadSheet);
+let preparedSheet: Awaited<ReturnType<typeof loadSheet>> | undefined;
+
+// Load only code. The selected workspace row is a hint about the renderer,
+// never authority to open a sheet or fetch any of its data.
+export function prepareSpreadsheet(): void {
+  if (preparedSheet) return;
+  void loadSheet()
+    .then((module) => {
+      preparedSheet = module;
+    })
+    .catch(() => undefined);
+}
+
+function SpreadsheetView(props: SpreadsheetViewProps): ReactNode {
+  // Choose once so resolving the module later cannot remount an edited grid.
+  const [Sheet] = useState(() => preparedSheet?.default ?? LazySpreadsheet);
+  return <Sheet {...props} />;
+}
 const TimelineView = lazy(async () => ({
   default: (await import('./timeline/timeline-view')).TimelineView,
 }));

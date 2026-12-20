@@ -177,7 +177,10 @@ describe('the template studio', () => {
         itemEdits: {},
       }),
     );
-    stubCoreApi({ items: [SOURCE], workspaces: [STUB_WORKSPACE, otherWorkspace] });
+    stubCoreApi({
+      items: [{ ...SOURCE, workspaceId: otherWorkspace.id }],
+      workspaces: [STUB_WORKSPACE, otherWorkspace],
+    });
     renderAt(<App />, `/w/${otherWorkspace.id}/templates/new?sourceItem=${SOURCE.id}`);
 
     expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('Team project');
