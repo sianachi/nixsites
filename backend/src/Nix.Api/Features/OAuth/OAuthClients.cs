@@ -66,17 +66,18 @@ public sealed class OAuthClients(IDataProtectionProvider dataProtection)
     /// <summary>The token name a connector's access token gets: the client, where it returns to, and a marker.</summary>
     public static string ConnectorTokenName(string clientName, string redirectHost)
     {
-        const string Via = " via ", Marker = " (connector)";
-        const int MinClientName = 16;
-        var room = PersonalAccessToken.MaximumNameLength - Via.Length - Marker.Length;
+        const string via = " via ";
+        const string marker = " (connector)";
+        const int minClientName = 16;
+        var room = PersonalAccessToken.MaximumNameLength - via.Length - marker.Length;
 
         // A very long host keeps its end, where the registrable domain is.
-        if (redirectHost.Length > room - MinClientName)
+        if (redirectHost.Length > room - minClientName)
         {
-            redirectHost = "\u2026" + redirectHost[^(room - MinClientName - 1)..];
+            redirectHost = "\u2026" + redirectHost[^(room - minClientName - 1)..];
         }
 
-        return Cut(clientName, room - redirectHost.Length) + Via + redirectHost + Marker;
+        return Cut(clientName, room - redirectHost.Length) + via + redirectHost + marker;
     }
 
     // Shortens without splitting a surrogate pair.

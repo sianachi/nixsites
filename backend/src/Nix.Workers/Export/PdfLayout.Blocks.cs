@@ -144,8 +144,8 @@ internal sealed partial class PdfLayout
     {
         var size = _base * 0.9;
         var height = size * 1.35;
-        const double Pad = 6;
-        var width = ContentWidth - ctx.Indent - 2 * Pad;
+        const double pad = 6;
+        var width = ContentWidth - ctx.Indent - 2 * pad;
         var rows = new List<List<(string Text, XFont Font, double Width)>>();
         foreach (var line in text.Split('\n'))
         {
@@ -188,16 +188,16 @@ internal sealed partial class PdfLayout
             Close();
             rows.Add(row);
         }
-        Start(_base * 0.3, Math.Min(rows.Count, 2) * height + 2 * Pad);
-        BeginBox(Left + ctx.Indent, ContentWidth - ctx.Indent, CodeFill, null, 0, Pad);
+        Start(_base * 0.3, Math.Min(rows.Count, 2) * height + 2 * pad);
+        BeginBox(Left + ctx.Indent, ContentWidth - ctx.Indent, CodeFill, null, 0, pad);
         foreach (var row in rows)
         {
             if (_y + height > Bottom && _y > Top + Eps)
             {
                 NewPage();
-                _y += Pad;
+                _y += pad;
             }
-            var (x, baseline) = (Left + ctx.Indent + Pad, _y + (height - size) / 2 + size * 0.8);
+            var (x, baseline) = (Left + ctx.Indent + pad, _y + (height - size) / 2 + size * 0.8);
             foreach (var (segmentText, segmentFont, segmentWidth) in row)
             {
                 var drawAt = x;
@@ -206,7 +206,7 @@ internal sealed partial class PdfLayout
             }
             _y += height;
         }
-        EndBox(Pad);
+        EndBox(pad);
         _after = _base * 0.65;
     }
 
@@ -305,8 +305,8 @@ internal sealed partial class PdfLayout
         {
             return;
         }
-        const double PadX = 6;
-        const double PadY = 3.5;
+        const double padX = 6;
+        const double padY = 3.5;
         var size = _base * 0.91;
         var height = size * 1.35;
         var available = ContentWidth - ctx.Indent;
@@ -326,7 +326,7 @@ internal sealed partial class PdfLayout
             }
         }
         var widths = new double[columns];
-        var content = available - 2 * PadX * columns;
+        var content = available - 2 * padX * columns;
         var wantedTotal = wanted.Sum();
         var leastTotal = least.Sum();
         for (var column = 0; column < columns; column++)
@@ -336,11 +336,11 @@ internal sealed partial class PdfLayout
                 : leastTotal >= content
                     ? content * (leastTotal > 0 ? least[column] / leastTotal : 1.0 / columns)
                     : least[column] + (content - leastTotal) * (wanted[column] - least[column]) / (wantedTotal - leastTotal);
-            widths[column] += 2 * PadX;
+            widths[column] += 2 * padX;
         }
 
         var laid = rows.Select(row => (Row: row, Cells: Enumerable.Range(0, columns)
-            .Select(column => column < row.Cells.Count ? BreakLines(Tokenize(row.Cells[column], StyleFor(row, column), ctx, widths[column] - 2 * PadX), widths[column] - 2 * PadX) : [])
+            .Select(column => column < row.Cells.Count ? BreakLines(Tokenize(row.Cells[column], StyleFor(row, column), ctx, widths[column] - 2 * padX), widths[column] - 2 * padX) : [])
             .ToList())).ToList();
         var headerCount = laid.TakeWhile(entry => entry.Row.Header).Count();
 
@@ -349,7 +349,7 @@ internal sealed partial class PdfLayout
         void DrawRow((Row Row, List<List<Line>> Cells) entry, int from, int count)
         {
             var top = _y;
-            var rowHeight = count * height + 2 * PadY;
+            var rowHeight = count * height + 2 * padY;
             var x = Left + ctx.Indent;
             for (var column = 0; column < columns; column++)
             {
@@ -370,7 +370,7 @@ internal sealed partial class PdfLayout
                 var cell = entry.Cells[column];
                 for (var n = 0; n < count && from + n < cell.Count; n++)
                 {
-                    DrawLine(cell[from + n], cellX + PadX, cellWidth - 2 * PadX, top + PadY + n * height, height, StyleFor(entry.Row, column), last: true);
+                    DrawLine(cell[from + n], cellX + padX, cellWidth - 2 * padX, top + padY + n * height, height, StyleFor(entry.Row, column), last: true);
                 }
                 x += cellWidth;
             }
@@ -385,13 +385,13 @@ internal sealed partial class PdfLayout
             }
         }
 
-        var headerHeight = laid.Take(headerCount).Sum(entry => Lines(entry.Cells) * height + 2 * PadY);
-        Start(_base * 0.3, headerHeight + (laid.Count > headerCount ? Lines(laid[headerCount].Cells) * height + 2 * PadY : 0));
+        var headerHeight = laid.Take(headerCount).Sum(entry => Lines(entry.Cells) * height + 2 * padY);
+        Start(_base * 0.3, headerHeight + (laid.Count > headerCount ? Lines(laid[headerCount].Cells) * height + 2 * padY : 0));
         for (var index = 0; index < laid.Count; index++)
         {
             var entry = laid[index];
             var lines = Lines(entry.Cells);
-            var rowHeight = lines * height + 2 * PadY;
+            var rowHeight = lines * height + 2 * padY;
             var repeated = index >= headerCount && headerCount > 0;
             if (_y + rowHeight > Bottom && _y > Top + Eps)
             {
@@ -404,7 +404,7 @@ internal sealed partial class PdfLayout
             // A row taller than a page is cut at line boundaries; the header repeats on each page.
             for (var from = 0; from < lines;)
             {
-                var fit = Math.Max(1, (int)((Bottom - _y - 2 * PadY) / height));
+                var fit = Math.Max(1, (int)((Bottom - _y - 2 * padY) / height));
                 var take = Math.Min(lines - from, fit);
                 DrawRow(entry, from, take);
                 from += take;

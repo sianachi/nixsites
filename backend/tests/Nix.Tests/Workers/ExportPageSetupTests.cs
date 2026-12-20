@@ -272,15 +272,15 @@ public sealed class ExportPageSetupTests
     [Fact]
     public async Task Symbols_the_text_font_lacks_use_the_symbol_font_and_arabic_is_reported_as_lost()
     {
-        const string Arrows = "Go → next, ✓ done, ┌─┐ box";
-        Assert.False(ExportWriters.PdfTextRequiresSubstitution(Arrows));
-        using var document = PdfDocument.Open(await PdfAsync(new ExportOptions { Font = "serif" }, new ExportRecord { Id = "1", Title = "S", Blocks = [RenderTree.Paragraph(Arrows)] }));
+        const string arrows = "Go → next, ✓ done, ┌─┐ box";
+        Assert.False(ExportWriters.PdfTextRequiresSubstitution(arrows));
+        using var document = PdfDocument.Open(await PdfAsync(new ExportOptions { Font = "serif" }, new ExportRecord { Id = "1", Title = "S", Blocks = [RenderTree.Paragraph(arrows)] }));
         var text = string.Concat(document.GetPage(1).Letters.Select(letter => letter.Value));
         Assert.Contains("→", text, StringComparison.Ordinal);
         Assert.Contains("✓", text, StringComparison.Ordinal);
         Assert.True(ExportWriters.PdfTextNeedsShaping("مرحبا"));
         Assert.True(ExportWriters.PdfTextRequiresSubstitution("مرحبا"));
-        Assert.False(ExportWriters.PdfTextNeedsShaping(Arrows));
+        Assert.False(ExportWriters.PdfTextNeedsShaping(arrows));
     }
 
     [Fact]

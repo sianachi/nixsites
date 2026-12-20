@@ -6,7 +6,13 @@ using Nix.Workers.Archive;
 namespace Nix.Workers.Import;
 
 /// <summary>An uploaded source as the worker downloaded it. <see cref="Bytes"/> and <see cref="Sha256"/> describe the file at <see cref="Path"/>.</summary>
-public sealed record ImportSource(string Path, string Format, string Title, string FileName, string MediaType, long Bytes, string Sha256);
+public sealed record ImportSource(string Path, string Format, string Title, string FileName, string MediaType, long Bytes, string Sha256)
+{
+    public bool TrimEnd()
+    {
+        throw new NotImplementedException();
+    }
+}
 
 /// <summary>Every bound a parse or plan read enforces (Go's importplan.Limits).</summary>
 public sealed record ImportPlanLimits(

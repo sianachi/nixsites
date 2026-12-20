@@ -36,20 +36,20 @@ public sealed class PasswordHasherTests
     public void An_argon2i_reference_vector_verifies_and_is_marked_for_rehash()
     {
         // From the Argon2 reference implementation's README: password "password", salt "somesalt", t=2, m=65536, p=4.
-        const string Encoded = "$argon2i$v=19$m=65536,t=2,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG";
+        const string encoded = "$argon2i$v=19$m=65536,t=2,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG";
 
-        Assert.Equal(new PasswordCheck(true, true), _hasher.Verify("password", Encoded));
-        Assert.False(_hasher.Verify("passwore", Encoded).Ok);
+        Assert.Equal(new PasswordCheck(true, true), _hasher.Verify("password", encoded));
+        Assert.False(_hasher.Verify("passwore", encoded).Ok);
     }
 
     [Fact]
     public void A_bcrypt_vector_verifies_and_is_marked_for_rehash()
     {
         // crypt_blowfish's published vector for the password "U*U".
-        const string Encoded = "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW";
+        const string encoded = "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW";
 
-        Assert.Equal(new PasswordCheck(true, true), _hasher.Verify("U*U", Encoded));
-        Assert.False(_hasher.Verify("U*V", Encoded).Ok);
+        Assert.Equal(new PasswordCheck(true, true), _hasher.Verify("U*U", encoded));
+        Assert.False(_hasher.Verify("U*V", encoded).Ok);
     }
 
     [Theory]

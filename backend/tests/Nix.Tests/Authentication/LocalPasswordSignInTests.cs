@@ -92,8 +92,8 @@ public sealed class LocalPasswordSignInTests
     [Fact]
     public async Task An_imported_hash_signs_in_and_is_rehashed_to_argon2id_without_touching_the_change_time()
     {
-        const string Bcrypt = "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW"; // crypt_blowfish vector, password "U*U"
-        var accounts = new FakeAccounts(Account(Bcrypt));
+        const string bcrypt = "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW"; // crypt_blowfish vector, password "U*U"
+        var accounts = new FakeAccounts(Account(bcrypt));
 
         var outcome = await Subject(accounts).CheckAsync("ada@example.com", "U*U", CancellationToken.None);
 

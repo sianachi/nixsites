@@ -12,8 +12,8 @@ public sealed class PdfCjkFontTests
     public async Task Cjk_text_is_drawn_in_titles_paragraphs_code_and_tables()
     {
         Assert.SkipUnless(CjkFonts.Has("NotoSansSC") && CjkFonts.Has("NotoSansKR"), "The PDF fallback fonts are not fetched (scripts/fetch-pdf-fonts.sh).");
-        const string Mixed = "Nix 是一个工作区，ひらがな カタカナ 한국어 Ελληνικά";
-        Assert.False(ExportWriters.PdfTextRequiresSubstitution(Mixed));
+        const string mixed = "Nix 是一个工作区，ひらがな カタカナ 한국어 Ελληνικά";
+        Assert.False(ExportWriters.PdfTextRequiresSubstitution(mixed));
 
         var text = await TextAsync(new ExportRecord
         {
@@ -21,7 +21,7 @@ public sealed class PdfCjkFontTests
             Title = "会议记录",
             Blocks =
             [
-                RenderTree.Paragraph(Mixed),
+                RenderTree.Paragraph(mixed),
                 new Block { Kind = "paragraph", Runs = [new Run { Text = "粗体", Styles = ["bold"] }, new Run { Text = " 斜体", Styles = ["italic"] }] },
                 new Block { Kind = "code", Text = "// 注释" },
                 new Block { Kind = "table", Rows = [new Row { Header = true, Cells = [[new Run { Text = "名前" }], [new Run { Text = "이름" }]] }] },

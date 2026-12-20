@@ -222,9 +222,9 @@ public sealed class AutomationRuleValidatorTests
     [Fact]
     public void A_pet_routine_requires_a_schedule_and_a_scoped_task()
     {
-        const string PetAction = """[{"type":"start_pet_run","brief":"Prepare the next shift"}]""";
+        const string petAction = """[{"type":"start_pet_run","brief":"Prepare the next shift"}]""";
 
-        Assert.Equal(AutomationErrors.InvalidCode, AutomationRuleValidator.Validate(Input(Schedule, PetAction)).Error.Code);
+        Assert.Equal(AutomationErrors.InvalidCode, AutomationRuleValidator.Validate(Input(Schedule, petAction)).Error.Code);
     }
 
     [Theory]
@@ -232,12 +232,12 @@ public sealed class AutomationRuleValidatorTests
     [InlineData("""{"type":"date_arrives","key":"due","offsetMinutes":-30}""")]
     public void An_event_pet_routine_may_be_workspace_wide_or_scoped_but_never_auto_renames(string trigger)
     {
-        const string PetAction = """[{"type":"start_pet_run","brief":"Prepare"}]""";
-        const string Renaming = """[{"type":"start_pet_run","brief":"Prepare","abilities":["task.rename"],"autoRename":{"from":"A","to":"B"}}]""";
+        const string petAction = """[{"type":"start_pet_run","brief":"Prepare"}]""";
+        const string renaming = """[{"type":"start_pet_run","brief":"Prepare","abilities":["task.rename"],"autoRename":{"from":"A","to":"B"}}]""";
 
-        Assert.True(AutomationRuleValidator.Validate(Input(trigger, PetAction)).IsSuccess);
-        Assert.True(AutomationRuleValidator.Validate(Input(trigger, PetAction, scope: Scope)).IsSuccess);
-        Assert.Equal(AutomationErrors.InvalidCode, AutomationRuleValidator.Validate(Input(trigger, Renaming)).Error.Code);
+        Assert.True(AutomationRuleValidator.Validate(Input(trigger, petAction)).IsSuccess);
+        Assert.True(AutomationRuleValidator.Validate(Input(trigger, petAction, scope: Scope)).IsSuccess);
+        Assert.Equal(AutomationErrors.InvalidCode, AutomationRuleValidator.Validate(Input(trigger, renaming)).Error.Code);
     }
 
     [Theory]
@@ -257,13 +257,13 @@ public sealed class AutomationRuleValidatorTests
     [InlineData("""{"type":"item_created"}""")]
     public void A_pet_routine_may_list_set_property_and_notify_after_the_pet_run(string trigger)
     {
-        const string Actions = """
+        const string actions = """
             [{"type":"start_pet_run","brief":"Prepare"},
              {"type":"set_property","target":"triggering_item","key":"status","value":"done"},
              {"type":"notify","title":"Prepared {item.title}"}]
             """;
 
-        var checkedRule = AutomationRuleValidator.Validate(Input(trigger, Actions));
+        var checkedRule = AutomationRuleValidator.Validate(Input(trigger, actions));
 
         Assert.True(checkedRule.IsSuccess, checkedRule.IsFailure ? checkedRule.Error.Message : null);
         Assert.Equal(["start_pet_run", "set_property", "notify"], checkedRule.Value.Actions.Select(action => action.TypeText));
