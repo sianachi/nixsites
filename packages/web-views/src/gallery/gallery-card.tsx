@@ -1,5 +1,5 @@
 import { Button, ContextMenu, Icon, Text, blueprintFrame, cn, focusRing, useFlash } from '@nix/ui';
-import { ImagePlus } from 'lucide-react';
+import { Eye, ImagePlus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import {
@@ -34,6 +34,8 @@ interface GalleryCardProps {
   ) => Promise<string | null>;
   readonly coverFailed: boolean;
   readonly onCoverFailure: () => void;
+  readonly onCoverRetry: () => void;
+  readonly onPreview: () => void;
   readonly onRequestCover: () => void;
   readonly onDropCover: (file: File) => void;
   readonly position: number;
@@ -52,6 +54,8 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
     onWrite,
     coverFailed,
     onCoverFailure,
+    onCoverRetry,
+    onPreview,
     onRequestCover,
     onDropCover,
     position,
@@ -135,6 +139,7 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
           aria-posinset={position}
           aria-setsize={setSize}
           data-virtual-index={virtualIndex}
+          data-item-id={item.id}
           className={cn(
             blueprintFrame,
             'group relative flex min-w-0 flex-col gap-2 bg-surface p-3 shadow-sm',
@@ -161,7 +166,7 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
           named things and nothing else - and a `span` styled to look like a heading gives a screen
           reader user no way through it. The control lives inside the heading so both the outline
           and the affordance survive. */}
-          <h3 className="min-w-0 pr-(--control-lg)">
+          <h3 className="min-w-0 pr-[calc(var(--control-lg)*2)]">
             <button
               type="button"
               {...rowGestures(
@@ -199,7 +204,16 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
           stretched hit area above it (see the `z-10` note on the fields below, which faces the
           same problem one layer down) and the `bg-surface` wrapper is what keeps a transparent
           icon button legible sitting on top of an arbitrary photograph. */}
-          <div className="absolute right-2 top-2 z-20 rounded-md bg-surface">
+          <div className="absolute right-2 top-2 z-20 flex rounded-md bg-surface">
+            <Button
+              variant="subtle"
+              aria-label={`Preview ${item.title || 'Untitled'}`}
+              title="Preview (Space)"
+              aria-haspopup="dialog"
+              onClick={onPreview}
+            >
+              <Icon icon={Eye} size="sm" />
+            </Button>
             <Button
               variant="subtle"
               aria-label={
@@ -243,6 +257,7 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
                 size={size}
                 failed={coverFailed}
                 onFailure={onCoverFailure}
+                onRetry={onCoverRetry}
               />
             </div>
           ) : null}
