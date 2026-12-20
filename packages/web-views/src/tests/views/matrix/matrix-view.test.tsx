@@ -1,11 +1,11 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aView, item } from '@nix/web-collections/testing/view-fixture';
-import { aContainer } from '@nix/web-collections/testing/container-fixture';
+import { aContainer, views as viewsOf } from '@nix/web-collections/testing/container-fixture';
 import type {
   EffectiveSchema,
   Item,
@@ -64,7 +64,26 @@ function renderMatrix(
   );
 }
 
+const ESTIMATE: PropertyDefinition = {
+  key: 'estimate',
+  label: 'Estimate',
+  type: 'number',
+  options: [],
+  required: false,
+};
+const DUE: PropertyDefinition = {
+  key: 'due',
+  label: 'Due',
+  type: 'due_date',
+  options: [],
+  required: false,
+};
+
 describe('MatrixView', () => {
+  afterEach(() => {
+    localStorage.clear();
+  });
+
   it('moves a card from the keyboard by writing both properties in one update', async () => {
     const user = userEvent.setup();
     const setProperties = vi.fn(() => Promise.resolve(null));
@@ -106,14 +125,16 @@ describe('MatrixView', () => {
     const user = userEvent.setup();
     renderMatrix({ groupBy: 'urgency', rowBy: 'important' }, { children: CARDS.slice(0, 1) });
 
-    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Urgent']);
+    const labels = (): (string | null | undefined)[] =>
+      screen.getAllByRole('columnheader').map((cell) => cell.querySelector('span')?.textContent);
+    expect(labels()).toEqual(['Urgent']);
     await user.click(screen.getByRole('button', { name: 'Show empty rows and columns' }));
 
-    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Urgent',
-      'Later',
-      'No urgency',
-    ]);
+    expect(labels()).toEqual(['Urgent', 'Later', 'No urgency']);
+    // Left on, it is still on after a reload (a fresh mount of the same view).
+    cleanup();
+    renderMatrix({ groupBy: 'urgency', rowBy: 'important' }, { children: CARDS.slice(0, 1) });
+    expect(labels()).toEqual(['Urgent', 'Later', 'No urgency']);
   });
 
   it('explains itself when an axis cannot be drawn', () => {
@@ -227,5 +248,135 @@ describe('MatrixView', () => {
       .setup()
       .click(screen.getByRole('checkbox', { name: 'Select Put out the fire' }));
     expect(toggle).toHaveBeenCalledWith('fire', [], false);
+  });
+
+  it('counts items on every header and sums the Estimate field', () => {
+    const schema = { ...SCHEMA, properties: [...SCHEMA.properties, ESTIMATE] };
+    renderMatrix(
+      {},
+      {
+        schema,
+        children: [
+          item('a', 'A', 1, { urgency: 'Urgent', important: true, estimate: 3 }),
+          item('b', 'B', 2, { urgency: 'Urgent', important: true, estimate: 4 }),
+          item('c', 'C', 3, { urgency: 'Later', important: false }),
+        ],
+      },
+    );
+
+    expect(screen.getByRole('columnheader', { name: /Urgent/ })).toHaveTextContent(
+      '2 items · 7 estimate',
+    );
+    expect(screen.getByRole('rowheader', { name: /Not important/ })).toHaveTextContent(
+      '1 item · 0 estimate',
+    );
+  });
+
+  it('names its axes in the corner and swaps them in the saved view, with undo', async () => {
+    const user = userEvent.setup();
+    const stored = aView({
+      kind: 'matrix',
+      groupBy: 'urgency',
+      rowBy: 'important',
+      columns: [],
+    });
+    const setViews = vi.fn(() => Promise.resolve(null));
+    renderAt(
+      <UndoProvider>
+        <MatrixView
+          container={aContainer({
+            schema: SCHEMA,
+            children: CARDS,
+            views: viewsOf([stored]),
+            setViews,
+          })}
+          view={stored}
+          onOpen={vi.fn()}
+        />
+        <StatusLine />
+      </UndoProvider>,
+    );
+
+    expect(screen.getByText('Rows: Important')).toBeInTheDocument();
+    expect(screen.getByText('Columns: Urgency')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Swap rows and columns' }));
+    expect(setViews).toHaveBeenLastCalledWith([
+      expect.objectContaining({ groupBy: 'important', rowBy: 'urgency' }),
+    ]);
+
+    await user.click(await screen.findByRole('button', { name: /undo/i }));
+    await waitFor(() => {
+      expect(setViews).toHaveBeenLastCalledWith([
+        expect.objectContaining({ groupBy: 'urgency', rowBy: 'important' }),
+      ]);
+    });
+  });
+
+  it('shows the due signal on a card that shows its due date, and not on a done one', () => {
+    const schema = { ...SCHEMA, properties: [...SCHEMA.properties, DUE] };
+    renderMatrix(
+      { columns: ['due'] },
+      {
+        schema,
+        children: [
+          item('late', 'Late one', 1, { urgency: 'Urgent', due: '2020-01-01' }),
+          item('done', 'Done one', 2, { urgency: 'Urgent', due: '2020-01-01', completion: true }),
+        ],
+      },
+    );
+
+    expect(screen.getAllByText(/^Overdue \d+d$/)).toHaveLength(1);
+  });
+
+  it('moves every selected card to one cell with a single undo entry', async () => {
+    const user = userEvent.setup();
+    const setProperties = vi.fn(() => Promise.resolve(null));
+    function Tray(): ReactNode {
+      const [node, setNode] = useState<ReactNode>(null);
+      return (
+        <ItemSelectionContext.Provider
+          value={{
+            selected: new Set(['fire', 'mail']),
+            toggle: vi.fn(),
+            capabilities: { select: true, move: true, rename: true, delete: true, drag: null },
+            shown: [],
+            show: vi.fn(),
+            setTrayActions: setNode,
+          }}
+        >
+          <MatrixView
+            container={aContainer({ schema: SCHEMA, children: CARDS, setProperties })}
+            view={aView({
+              kind: 'matrix',
+              groupBy: 'urgency',
+              rowBy: 'important',
+              columns: [],
+            })}
+            onOpen={vi.fn()}
+          />
+          {node}
+        </ItemSelectionContext.Provider>
+      );
+    }
+    renderAt(
+      <UndoProvider>
+        <Tray />
+        <StatusLine />
+      </UndoProvider>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Move to cell' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Important, Later' }));
+
+    await waitFor(() => {
+      expect(setProperties).toHaveBeenCalledTimes(2);
+    });
+    expect(setProperties).toHaveBeenCalledWith('fire', { important: true, urgency: 'Later' });
+    expect(setProperties).toHaveBeenCalledWith('mail', { important: true, urgency: 'Later' });
+
+    await user.click(await screen.findByRole('button', { name: /undo/i }));
+    await waitFor(() => {
+      expect(setProperties).toHaveBeenCalledTimes(4);
+    });
   });
 });
