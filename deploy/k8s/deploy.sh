@@ -34,9 +34,7 @@
 # deploy/seed/bootstrap_identity.sql in the postgres pod against OIDC_ISSUER/OIDC_CLIENT_ID. Idempotent.
 # Local mode never needs it: Core's first-run setup creates the tenant when none exists.
 #
-# This version does not deploy Zitadel. A cluster whose old nix-zitadel Deployment still has replicas
-# is refused: move it onto Core's own sign-in with release v0.8.1 first (docs/install.md). Passkeys moved
-# that way need NIX_AUTH_PASSKEY_RP_ID, the host they were registered for, and its DNS record.
+# Passkeys registered on an older sign-in host need NIX_AUTH_PASSKEY_RP_ID, that host, and its DNS record.
 # Managed templates in local mode need TEMPLATE_BOOT_TOKEN_SECRET: a secret whose key "token" holds
 # the output of `account service-token --name <name> --scopes read,write`.
 #
@@ -184,14 +182,6 @@ export REGISTRY TAG OIDC_ISSUER OIDC_CLIENT_ID DOMAIN SITES_REQUIRE_OPERATOR_APP
 
 render() { nix_manifest "$1" | envsubst '${NIX_STORAGE_PROVIDER} ${INITIALIZE_STORAGE} ${NIX_SITES_ENABLED} ${NODE_ROLES} ${MCP_UPSTREAM} ${OBJECT_BUCKET} ${SITES_BUCKET} ${NIX_INGRESS_CLOUDFLARE_ONLY} ${INGRESS_NAMESPACE} ${REGISTRY} ${TAG} ${OIDC_ISSUER} ${OIDC_CLIENT_ID} ${DOMAIN} ${SITES_FOREIGN_LABEL_SUFFIX} ${POD_CIDR} ${SITES_REQUIRE_OPERATOR_APPROVAL} ${PUBLIC_LINKS_ENABLED} ${BACKUP_OFFSITE} ${OBJECT_STORE_SECRET_VERSION} ${SITES_SECRET_VERSION} ${TEMPLATE_BOOT_WORKSPACE_ID} ${TEMPLATE_BOOT_OIDC_AUDIENCE} ${TEMPLATE_BOOT_OIDC_SCOPE} ${TEMPLATE_BOOT_PVC} ${TEMPLATE_BOOT_CREDENTIAL_SECRET} ${TEMPLATE_BOOT_CREDENTIAL_KEY} ${TEMPLATE_BOOT_SERVICE_KEY_FILE} ${TEMPLATE_BOOT_ACCESS_TOKEN_FILE} ${INGRESS_CLASS} ${INGRESS_MIDDLEWARES} ${STORAGE_CLASS} ${STORAGE_CLASS_RETAIN} ${INGRESS_SSL_REDIRECT} ${PUBLIC_ORIGIN} ${MCP_PUBLIC_URL} ${TLS_HOSTS} ${CLIENT_IP_HEADER} ${NIX_WEB_LANDING} ${NIX_WEB_DEMO} ${NIX_RELEASE_VERSION} ${AUTH_MODE} ${AUTH_PASSKEY_RP_ID} ${COLLAB_OIDC_ISSUERS} ${COLLAB_OIDC_AUDIENCE} ${NIX_PET_RUNS_ENABLED} ${NIX_PET_RUNS_PILOT_WORKSPACE}'; }
 
-# The old bundled Zitadel is not managed here. Leaving it running beside a deploy that does not use it
-# would keep the old sign-in reachable.
-zitadel_replicas=$(nix_resource deployment nix-zitadel 'jsonpath={.spec.replicas}')
-if [ -n "$zitadel_replicas" ] && [ "$zitadel_replicas" != 0 ]; then
-  echo "The old nix-zitadel Deployment is still running and this version no longer deploys or manages Zitadel: migrate first with release v0.8.1 (docs/install.md, \"Moving off Zitadel\")." >&2
-  exit 1
-fi
-
 if ! kubectl -n nix get secret nix-db >/dev/null 2>&1; then
   echo "secret nix-db not found in namespace nix - run deploy/k8s/create-secrets.sh first" >&2
   exit 1
@@ -226,44 +216,6 @@ if [[ $NIX_STORAGE_PROVIDER = local ]]; then
   fi
 fi
 render deploy/k8s/companion-storage.yaml | kubectl apply -f -
-
-# Retire workloads explicitly; leave all PersistentVolumeClaims intact.
-kubectl -n nix delete deployment/nix-indexer --ignore-not-found
-# The per-role Go workers, then nix-collab, nix-worker and nix-sites-worker, became one nix-node
-# Deployment (deploy/k8s/node.yaml).
-kubectl -n nix delete deployment/nix-import-worker deployment/nix-export-worker deployment/nix-plugin-worker \
-  deployment/nix-calendar-worker deployment/nix-notify-worker \
-  service/nix-import-worker service/nix-export-worker service/nix-plugin-worker \
-  service/nix-calendar-worker service/nix-notify-worker \
-  networkpolicy/go-workers-egress networkpolicy/plugin-worker-egress \
-  networkpolicy/calendar-worker-egress networkpolicy/notify-worker-egress \
-  deployment/nix-collab deployment/nix-worker deployment/nix-sites-worker \
-  service/nix-collab service/nix-worker service/nix-sites-worker \
-  networkpolicy/worker-egress networkpolicy/sites-worker-egress --ignore-not-found
-retired_search=$(kubectl -n nix get statefulset nix-opensearch --ignore-not-found -o name)
-if [ -n "$retired_search" ]; then
-  kubectl -n nix patch statefulset nix-opensearch --type=merge \
-    -p '{"spec":{"persistentVolumeClaimRetentionPolicy":{"whenDeleted":"Retain","whenScaled":"Retain"}}}'
-fi
-kubectl -n nix delete statefulset/nix-opensearch --ignore-not-found
-kubectl -n nix delete service/nix-indexer service/nix-opensearch networkpolicy/opensearch-ingress --ignore-not-found
-
-# Retire the log stack without deleting Loki or Grafana storage.
-retired_loki=$(kubectl -n nix get statefulset nix-loki --ignore-not-found -o name)
-if [ -n "$retired_loki" ]; then
-  kubectl -n nix patch statefulset nix-loki --type=merge \
-    -p '{"spec":{"persistentVolumeClaimRetentionPolicy":{"whenDeleted":"Retain","whenScaled":"Retain"}}}'
-fi
-kubectl -n nix delete deployment/nix-alloy deployment/nix-grafana --ignore-not-found
-kubectl -n nix delete statefulset/nix-loki --ignore-not-found
-# RabbitMQ is gone (jobs are worker_job rows leased by Core). Its PersistentVolumeClaim is kept on
-# purpose: delete it by hand once nothing needs a rollback to the broker release.
-kubectl -n nix delete statefulset/nix-rabbitmq service/nix-rabbitmq networkpolicy/rabbitmq-ingress \
-  configmap/nix-rabbitmq-config secret/nix-rabbitmq --ignore-not-found
-kubectl -n nix delete service/nix-loki service/nix-grafana --ignore-not-found
-kubectl -n nix delete serviceaccount/nix-alloy role/nix-alloy rolebinding/nix-alloy \
-  configmap/nix-loki-config configmap/nix-alloy-config configmap/nix-grafana-provisioning \
-  secret/nix-observability --ignore-not-found
 
 echo "== Postgres =="
 render deploy/k8s/postgres.yaml | kubectl apply -f -
@@ -341,12 +293,11 @@ if [[ $NIX_SITES_ENABLED = true ]]; then
 else
   kubectl -n nix delete ingress/nix-sites ingress/nix-sites-custom-hosts service/nix-sites-serve deployment/nix-sites-serve networkpolicy/sites-serve-egress --ignore-not-found
 fi
-if [[ -n $MCP_PUBLIC_URL ]]; then kubectl -n nix delete ingress/nix-mcp --ignore-not-found; fi
 if [ -n "$MCP_PUBLIC_URL" ]; then
   render deploy/k8s/mcp.yaml | kubectl apply -f -
   kubectl -n nix rollout status deployment/nix-mcp --timeout=180s
 else
-  kubectl -n nix delete ingress/nix-mcp service/nix-mcp deployment/nix-mcp --ignore-not-found
+  kubectl -n nix delete service/nix-mcp deployment/nix-mcp --ignore-not-found
 fi
 echo "== Ingress =="
 if [ "$NIX_INGRESS_CLOUDFLARE_ONLY" = true ]; then kubectl apply -f deploy/k8s/cloudflare-only.yaml; fi

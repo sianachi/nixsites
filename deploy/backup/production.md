@@ -41,7 +41,6 @@ Every backup directory is mode 700; every file in it is mode 600.
 | --- | --- |
 | `nix.dump` | `pg_dump -Fc` of the `nix` database, taken from an exported snapshot |
 | `roles.sql` | `pg_dumpall --roles-only` (includes password hashes) |
-| `zitadel.dump`, `zitadel-roles.sql` | The Zitadel identity database and its roles, when Zitadel runs |
 | `storage.kind` | `local`, `versity` or `external` for the running release |
 | `nix-storage.tar`, `nix-publication.tar` | Local private objects, published builds and both volume markers |
 | `nix-versity-data.tar` | Bundled S3 data. New captures include the extended attributes for object metadata and bucket policies |
@@ -69,8 +68,8 @@ covered updates have been pruned.
   across Postgres builds.
 - **Retired OpenSearch, speech/model and central-log volumes**: these are retained rollback
   or historical material, not current service dependencies. Current search uses PostgreSQL,
-  so recovery does not require an OpenSearch rebuild. The current release stops retired
-  containers without deleting their volumes; do not remove retained data incidentally.
+  so recovery does not require an OpenSearch rebuild. Do not remove retained
+  data incidentally.
 - **`nix-rabbitmq-data`**: a transport, not a record. Events are written to the database outbox
   (`worker_outbox_event`) before they are published, so the database is authoritative.
 - Keep the previous `nix-caddy-data` and `nix-caddy-config` volumes and any custom Caddy
@@ -85,15 +84,14 @@ covered updates have been pruned.
 3. compares the table count, and the row counts of the ten largest tables, with the counts
    recorded inside the same database snapshot the dump used. They must match exactly, so a
    mismatch is a real fault, never a side effect of users writing during the backup.
-4. restores the Zitadel dump into a second throwaway container, and compares its table count
-5. compares each volume archive's file count with the live volume. The companion volume changes
+4. compares each volume archive's file count with the live volume. The companion volume changes
    constantly, so a difference there is only a warning.
-6. records the outcome in `verified.txt`
+5. records the outcome in `verified.txt`
 
 `backup.sh --check <dir>` passes only when every expected file is present, the checksums still
 match, the modes are private, and `verified.txt` records a passed restore for exactly these
 files. `deploy.sh` will not start without a backup that passes it, and `offsite.sh push` will not
-upload one that fails it. Backups made before Zitadel capture are accepted, with a note.
+upload one that fails it.
 
 The first real runs, on 2026-09-25: a backup was about 313 MiB, the first R2 push took about
 1.5 minutes, and a restore from R2 passed `--check` and restored the database intact.
@@ -189,8 +187,6 @@ and keep the old volumes until the restored service is proven.
    data-protection key signs every user out; that is expected.
 7. **Start the stack** with `deploy.sh`, pointing `NIX_BACKUP_REFERENCE` at the backup you took in
    step 2. Then run the smoke checks and the browser checks from the runbook, and check PostgreSQL-backed search.
-8. **Restore Zitadel** the same way, in its own Compose project (`~/zitadel`), only if its
-   database was lost.
 
 For external S3 restore the matching provider snapshot and access policy. Never rerun old
 browser workers against recovered credentials or retry an interrupted form submission.

@@ -9,26 +9,18 @@
 # NIX_CORE_ACCESS_TOKEN_PEM, NIX_BACKUP_COMPOSE_FILE. External S3 requires a matching snapshot
 # reference in NIX_S3_BACKUP_REFERENCE. Local backups briefly stop the writers. Never deletes data
 # and never prints secrets: dumps, env and key copies go only to mode-600 files in a mode-700 dir.
-#
-# The Zitadel identity database (Compose project `zitadel`) is dumped too when its Postgres
-# container runs: zitadel.dump and zitadel-roles.sql, restored into a second throwaway container.
-# NIX_ZITADEL_DB_CONTAINER names the container instead of discovering it; NIX_ZITADEL_DB_NAME and
-# NIX_ZITADEL_DB_USER default to zitadel and postgres. A missing Zitadel database is a warning
-# unless NIX_REQUIRE_ZITADEL=1. Backups made before Zitadel capture have no zitadel files; --check
-# accepts them (and notes it) unless NIX_REQUIRE_ZITADEL=1.
 set -euo pipefail
 
 volumes=(nix-api-data-protection nix-companion-data)
 data_files=(nix.dump roles.sql nix-api-data-protection.tar nix-companion-data.tar
   env.private core-access-token.pem compose.prod.yml containers.private.json)
-zitadel_files=(zitadel.dump zitadel-roles.sql)
 row_count_tables=10
 
 die() { echo "backup: $*" >&2; exit 1; }
 usage() { echo 'usage: backup.sh <release-sha> | backup.sh --nightly | backup.sh --check <backup-dir>' >&2; exit 2; }
 
 check_backup() {
-  local dir=$1 name recorded actual present=0 covered note=''
+  local dir=$1 name recorded actual covered
   [[ $dir == /* ]] || die "backup directory must be an absolute path: $dir"
   [[ -d $dir ]] || die "backup directory does not exist: $dir"
   covered=("${data_files[@]}")
@@ -44,26 +36,10 @@ check_backup() {
     # Validate the original seven-image backup format for upgrades and rollback.
     covered+=(nix-versity-data.tar Caddyfile.prod)
   fi
-  for name in "${zitadel_files[@]}"; do
-    if [[ -e $dir/$name ]]; then present=$((present + 1)); fi
-  done
-  if (( present == ${#zitadel_files[@]} )); then
-    covered+=("${zitadel_files[@]}")
-  elif (( present > 0 )); then
-    die "incomplete zitadel backup in $dir: expected both ${zitadel_files[*]}"
-  elif [[ ${NIX_REQUIRE_ZITADEL:-0} == 1 ]]; then
-    die "no zitadel dump in $dir and NIX_REQUIRE_ZITADEL=1"
-  else
-    note="no zitadel dump in $dir (made before zitadel capture, or zitadel was not running)"
-  fi
   for name in "${covered[@]}" SHA256SUMS verified.txt; do
     [[ -f $dir/$name ]] || die "missing $name in $dir"
     [[ -s $dir/$name ]] || die "empty $name in $dir"
   done
-  if (( present > 0 )); then
-    grep -qx 'zitadel=verified' "$dir/verified.txt" \
-      || die "verified.txt does not record a verified zitadel restore in $dir"
-  fi
   for name in "${covered[@]}"; do
     awk -v f="$name" '{ sub(/^\*/, "", $2) } $2 == f { found=1 } END { exit !found }' "$dir/SHA256SUMS" \
       || die "SHA256SUMS does not cover $name"
@@ -83,7 +59,6 @@ paths = [d] + [os.path.join(d, n) for n in os.listdir(d)]
 sys.exit(1 if any(os.stat(p).st_mode & 0o077 for p in paths) else 0)
 PY
   echo "backup verified: $dir"
-  if [[ -n $note ]]; then echo "backup: note: $note"; fi
 }
 
 if [[ ${1:-} == --check ]]; then
@@ -178,24 +153,6 @@ if [[ -z $storage ]]; then
   data_files+=(Caddyfile.prod)
 fi
 
-# Zitadel runs as its own Compose project; its Postgres service is found by service name.
-zitadel_db=${NIX_ZITADEL_DB_NAME:-zitadel}
-zitadel_user=${NIX_ZITADEL_DB_USER:-postgres}
-[[ $zitadel_db =~ ^[a-z_][a-z0-9_]*$ && $zitadel_user =~ ^[a-z_][a-z0-9_]*$ ]] \
-  || die 'NIX_ZITADEL_DB_NAME and NIX_ZITADEL_DB_USER must be plain lowercase identifiers'
-# shellcheck source=deploy/compose/zitadel-db.sh
-source "$here/zitadel-db.sh"
-zitadel=''
-if [[ $project = nix || -n ${NIX_ZITADEL_DB_CONTAINER:-} ]]; then zitadel=$(find_zitadel_db); fi
-if [[ -n $zitadel ]]; then
-  zitadel_image=${NIX_ZITADEL_VERIFY_IMAGE:-$(docker inspect --format '{{.Config.Image}}' "$zitadel")}
-  [[ -n $zitadel_image ]] || die "could not read the image of zitadel database container $zitadel"
-elif [[ ${NIX_REQUIRE_ZITADEL:-0} == 1 ]]; then
-  die 'no running zitadel database container and NIX_REQUIRE_ZITADEL=1; set NIX_ZITADEL_DB_CONTAINER'
-else
-  echo 'backup: warning: no running zitadel database container; this backup will not include zitadel' >&2
-fi
-
 [[ -e $dir ]] && die "$dir already exists; refusing to overwrite it (choose another NIX_BACKUP_ROOT)"
 mkdir -p "$backup_root"
 mkdir -m 700 "$dir"
@@ -278,14 +235,6 @@ snapshot_send 'COMMIT;'
 snapshot_stop || die 'snapshot session did not end cleanly'
 docker exec "$postgres" pg_dumpall -U postgres --roles-only > "$dir/roles.sql"
 files=("${data_files[@]}")
-if [[ -n $zitadel ]]; then
-  # Zitadel's schema changes only on its own upgrades, so the live table count is a fair check.
-  zitadel_live_tables=$(docker exec "$zitadel" psql -X -At -U "$zitadel_user" -d "$zitadel_db" \
-    -c 'SELECT count(*) FROM pg_stat_user_tables')
-  docker exec "$zitadel" pg_dump -U "$zitadel_user" -Fc "$zitadel_db" > "$dir/zitadel.dump"
-  docker exec "$zitadel" pg_dumpall -U "$zitadel_user" --roles-only > "$dir/zitadel-roles.sql"
-  files+=("${zitadel_files[@]}")
-fi
 if [[ -n $versity ]]; then
   paused=$versity
   docker pause "$versity" >/dev/null
@@ -373,29 +322,6 @@ for i in "${!volumes[@]}"; do
   fi
 done
 
-# Zitadel may run another Postgres major version, so it restores into a container of its own image.
-zitadel_state=absent
-if [[ -n $zitadel ]]; then
-  zitadel_verify=nix-backup-verify-zitadel-$label-$$
-  start_verify "$zitadel_verify" "$zitadel_image" "$zitadel_user"
-  grep -vx "CREATE ROLE $zitadel_user;" "$dir/zitadel-roles.sql" \
-    | docker exec -i "$zitadel_verify" psql -q -X -v ON_ERROR_STOP=1 -U "$zitadel_user" -d postgres >/dev/null
-  if [[ -z $(docker exec "$zitadel_verify" psql -X -At -U "$zitadel_user" -d postgres \
-      -c "SELECT 1 FROM pg_database WHERE datname = '$zitadel_db'") ]]; then
-    docker exec "$zitadel_verify" createdb -U "$zitadel_user" "$zitadel_db"
-  fi
-  docker exec -i "$zitadel_verify" pg_restore -U "$zitadel_user" -d "$zitadel_db" --exit-on-error \
-    < "$dir/zitadel.dump"
-  zitadel_restored_tables=$(docker exec "$zitadel_verify" psql -X -At -U "$zitadel_user" \
-    -d "$zitadel_db" -c 'SELECT count(*) FROM pg_stat_user_tables')
-  report+=("zitadel tables live=$zitadel_live_tables restored=$zitadel_restored_tables")
-  if [[ $zitadel_live_tables != "$zitadel_restored_tables" || $zitadel_restored_tables == 0 ]]; then
-    failures+=("zitadel tables live=$zitadel_live_tables restored=$zitadel_restored_tables")
-  else
-    zitadel_state=verified
-  fi
-fi
-
 result=passed
 (( ${#failures[@]} == 0 )) || result=failed
 {
@@ -403,7 +329,6 @@ result=passed
   echo "verified_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "kind=$kind"
   if [[ $kind == release ]]; then echo "release=$sha"; else echo "label=$label"; fi
-  echo "zitadel=$zitadel_state"
   echo "sha256sums=$(sha256sum < "$dir/SHA256SUMS" | cut -d' ' -f1)"
   for line in "${report[@]}"; do echo "check $line"; done
   for line in "${warnings[@]+"${warnings[@]}"}"; do echo "warning $line"; done

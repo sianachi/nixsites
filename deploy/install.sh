@@ -17,8 +17,6 @@
 # Back up the directory,
 # database, file volumes, signing keys and certificate state together. The first
 # visitor with the setup code creates the administrator account.
-# An install that still uses the bundled Zitadel must move off it with release v0.8.1 first
-# (docs/install.md, "Moving off Zitadel").
 #
 # --kubernetes: installs into the current kubectl context with deploy/k8s, under namespace nix.
 # The ingress controller must listen on the origin's port. Certificates: --tls-cert/--tls-key
@@ -129,7 +127,7 @@ if [ "$scheme" = http ] && [[ "$host" != *.localhost && "$host" != localhost ]];
   die "a plain-http origin is only allowed for a .localhost try-out; use https:// for $host"
 fi
 [ "$host" != localhost ] || die "use http://nix.localhost: inside a container, localhost is the container itself"
-# The Ingress also answers on this name, for passkeys moved off the old bundled Zitadel.
+# The Ingress also answers on this name, for passkeys registered on an old sign-in host.
 auth_host="auth.$host"
 if [ "$scheme" = https ]; then
   http_port=80 https_port=${port:-443}
@@ -206,17 +204,16 @@ if [ "$target" = kubernetes ]; then
   if [[ -n $existing_api && ! -f $env_file ]]; then
     die "Existing installation. Restore $env_file before upgrading to keep the original sign-in settings."
   fi
-  # A new install signs people in itself. A state file from before that has no NIX_AUTH_MODE and
-  # was made with the bundled Zitadel, which this version no longer deploys or manages.
+  # A new install signs people in itself.
   new_install=false
   if [ ! -f "$env_file" ]; then
     new_install=true
     printf 'NIX_PUBLIC_ORIGIN=%s\nNIX_AUTH_MODE=local\nNIX_AUTH_SETUP_CODE=%s\n' "$origin" "$(secret 8)" > "$env_file"
   fi
   [ "$(env_get NIX_PUBLIC_ORIGIN)" = "$origin" ] || die "$env_file was written for $(env_get NIX_PUBLIC_ORIGIN); pass that origin or use another --dir"
-  auth_mode=$(env_get NIX_AUTH_MODE)
-  [ -n "$auth_mode" ] || die "this install was made with the bundled Zitadel, which this version no longer includes. Move it onto Nix's own sign-in with release v0.8.1 first (docs/install.md, \"Moving off Zitadel\"), then add NIX_AUTH_MODE=local to $env_file"
   oidc_issuer=$(env_get NIX_OIDC_ISSUER) oidc_client_id=$(env_get NIX_OIDC_CLIENT_ID)
+  auth_mode=$(env_get NIX_AUTH_MODE)
+  [ -n "$auth_mode" ] || { if [ -n "$oidc_issuer" ]; then auth_mode=oidc; else auth_mode=local; fi; }
   [ "$auth_mode" = local ] || { [ -n "$oidc_issuer" ] && [ -n "$oidc_client_id" ]; } || die "NIX_AUTH_MODE=oidc needs NIX_OIDC_ISSUER and NIX_OIDC_CLIENT_ID in $env_file"
   ingress_class=${ingress_class:-$(kubectl get ingressclass -o jsonpath='{.items[0].metadata.name}')}
   storage_class=${storage_class:-$(kubectl get storageclass -o jsonpath='{.items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")].metadata.name}')}
@@ -356,14 +353,10 @@ ENVEOF
 fi
 [ "$(env_get NIX_PUBLIC_ORIGIN)" = "$origin" ] || die "$env_file was written for $(env_get NIX_PUBLIC_ORIGIN); pass that origin or use another --dir"
 
-# An install made before Core could sign people in has an OIDC issuer and no NIX_AUTH_MODE. The
-# master key marks the bundled Zitadel; any other oidc install uses a provider the operator runs.
+# An install made before Core could sign people in has an OIDC issuer and no NIX_AUTH_MODE.
 auth_mode=$(env_get NIX_AUTH_MODE)
 if [ -z "$auth_mode" ]; then
   if [ -n "$(env_get NIX_OIDC_ISSUER)" ]; then auth_mode=oidc; else auth_mode=local; fi
-fi
-if [ "$auth_mode" = oidc ] && [ -n "$(env_get NIX_ZITADEL_MASTERKEY)" ]; then
-  die "this install still uses the bundled Zitadel, which this version no longer includes. Move it onto Nix's own sign-in with release v0.8.1 first (docs/install.md, \"Moving off Zitadel\"), then run this again."
 fi
 
 requested_provider=${NIX_STORAGE_PROVIDER:-}

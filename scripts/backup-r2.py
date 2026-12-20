@@ -74,8 +74,6 @@ def backup(config, state):
     docker = config.get('docker', 'docker')
     objects = object_mount(config)
     databases = {'nix': config['postgres_container']}
-    if config.get('zitadel_container'):
-        databases['zitadel'] = config['zitadel_container']
     with tempfile.TemporaryDirectory(prefix='staging-', dir=state) as staging:
         stage = Path(staging)
         for name, container in databases.items():

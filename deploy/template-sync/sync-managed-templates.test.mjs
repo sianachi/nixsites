@@ -207,7 +207,7 @@ test('refuses an oversized managed file before beginning or uploading it', async
   assert.equal(fixture.events.some((event) => event.kind === 'upload'), false);
 });
 
-test('bounds RabbitMQ operation polling and leaves the timed-out import resumable', async () => {
+test('bounds operation polling and leaves the timed-out import resumable', async () => {
   const fixture = await bootFixture(
     [{ name: 'alpha.nix', bytes: 'alpha', key: 'alpha', operationId: randomUUID() }],
     { previewNeverCompletes: 'alpha.nix', operationTimeoutMs: 40 },

@@ -143,7 +143,7 @@ echo "Release $sha succeeded; recorded in $NIX_RELEASE_LEDGER."
 tools=${NIX_BACKUP_TOOLS_DIR:-$HOME/nix-production/backup-tools}
 if [[ -d "$tools" ]]; then
   refreshed=1
-  for script in state.sh zitadel-db.sh backup.sh offsite.sh nightly.sh; do
+  for script in state.sh backup.sh offsite.sh nightly.sh; do
     if ! { install -m 700 "$here/$script" "$tools/.$script.new" && mv -f "$tools/.$script.new" "$tools/$script"; }; then
       refreshed=0
     fi

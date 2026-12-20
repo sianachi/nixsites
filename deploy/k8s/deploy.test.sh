@@ -82,38 +82,12 @@ if [[ " $* " == *" get pvc "* ]]; then
   if [[ ${MISSING_VOLUME:-0} != 1 ]]; then echo pvc; fi
   exit 0
 fi
-if [[ " $* " == *" get deployment "* && " $* " != *" nix-zitadel "* && " $* " == *" --ignore-not-found "* ]]; then
+if [[ " $* " == *" get deployment "* && " $* " == *" --ignore-not-found "* ]]; then
   if [[ ${FRESH:-0} != 1 ]]; then
     if [[ "$*" = *spec.replicas* ]]; then echo "${REPLICAS:-1}"; else echo deployed; fi
   fi
   exit 0
 fi
-if [[ " $* " == *" get statefulset nix-opensearch "* ]]; then
-  printf 'get:%s\n' "$*" >> "$KUBECTL_LOG"
-  if [ "${FAIL_RETIRED_SEARCH_LOOKUP:-}" = 1 ]; then exit 1; fi
-  if [ "${MISSING_RETIRED_SEARCH:-}" != 1 ]; then printf 'statefulset.apps/nix-opensearch'; fi
-  exit 0
-fi
-
-if [[ " $* " == *" get statefulset nix-loki "* ]]; then
-  printf 'get:%s\n' "$*" >> "$KUBECTL_LOG"
-  if [ "${FAIL_RETIRED_LOKI_LOOKUP:-}" = 1 ]; then exit 1; fi
-  if [ "${MISSING_RETIRED_LOKI:-}" != 1 ]; then printf 'statefulset.apps/nix-loki'; fi
-  exit 0
-fi
-
-if [[ " $* " == *" patch statefulset nix-loki "* ]]; then
-  printf 'kubectl:%s\n' "$*" >> "$KUBECTL_LOG"
-  if [ "${FAIL_RETIRED_LOKI_PATCH:-}" = 1 ]; then exit 1; fi
-  exit 0
-fi
-
-if [[ " $* " == *" get deployment nix-zitadel "* ]]; then
-  printf 'get:%s\n' "$*" >> "$KUBECTL_LOG"
-  printf '%s' "${ZITADEL_REPLICAS:-}"
-  exit 0
-fi
-
 if [[ " $* " == *" get secret nix-object-store "* && " $* " == *"metadata.resourceVersion"* ]]; then
   printf '67890'
   exit 0
@@ -285,9 +259,6 @@ assert_before \
   "apply-stdin:nix-template-presets-render-order" \
   "wait:-n nix wait --for=condition=complete job/nix-template-presets-render-order"
 assert_before \
-  "delete:-n nix delete statefulset/nix-rabbitmq service/nix-rabbitmq networkpolicy/rabbitmq-ingress configmap/nix-rabbitmq-config secret/nix-rabbitmq --ignore-not-found" \
-  "apply-stdin:nix-api-data-protection,nix-api,nix-api"
-assert_before \
   "wait:-n nix wait --for=condition=complete job/nix-template-presets-render-order" \
   "apply-stdin:nix-api-data-protection,nix-api,nix-api"
 assert_before \
@@ -300,8 +271,6 @@ grep -Fq 'fsGroup: 999' "$RENDERED_PRESET_JOB"
 grep -Fq 'automountServiceAccountToken: false' "$RENDERED_PRESET_JOB"
 grep -Fq 'configMap: { name: nix-template-presets }' "$RENDERED_PRESET_JOB"
 grep -Fq 'name: PGUSER, value: nix_migrator' "$RENDERED_PRESET_JOB"
-grep -Fq 'delete:-n nix delete statefulset/nix-rabbitmq service/nix-rabbitmq networkpolicy/rabbitmq-ingress configmap/nix-rabbitmq-config secret/nix-rabbitmq --ignore-not-found' "$KUBECTL_LOG"
-# The broker's volume claim is kept.
 test "$(grep -Fc 'nix.io/object-store-secret-version: "67890"' "$RENDERED_API")" -eq 1
 grep -Fq 'name: Nix__ObjectStorage__PublicOrigin' "$RENDERED_API"
 grep -Fq 'key: public-origin' "$RENDERED_API"
@@ -317,28 +286,14 @@ if grep -Fq 'NIX_TEMPLATE_BOOT_MEDIA_URL' "$RENDERED_TEMPLATE_SYNC"; then
   echo 'Template sync still uses the retired Media URL.' >&2
   exit 1
 fi
-# The node Deployment hosts collab, the companion and the sites worker: no broker or worker-role configuration.
-if grep -Eq 'NIX_RABBITMQ_URL|NIX_WORKER_ROLES|NIX_WORKER_OBJECT_ORIGINS' "$RENDERED_WORKERS"; then
-  echo 'The companion host still carries worker-role configuration.' >&2
-  exit 1
-fi
 grep -Fq 'name: NIX_COMPANION_DATA_DIR' "$RENDERED_WORKERS"
-grep -Fq 'delete:-n nix delete deployment/nix-import-worker' "$KUBECTL_LOG"
 grep -Fq 'rollout:-n nix rollout status deployment/nix-node ' "$KUBECTL_LOG"
-if grep -Eq 'rollout:.*nix-(import|export|plugin|calendar|notify)-worker' "$KUBECTL_LOG"; then
-  echo 'Deployment still waits for retired per-role workers.' >&2
-  exit 1
-fi
 
 # Anonymous Sites uses a separate process in the collab image with a read-only key.
 grep -Fq 'workingDir: /repo/apps/sites' "$RENDERED_SITES"
 grep -Fq 'command: ["dotnet", "/app/migrator/Nix.Migrator.dll"]' "$RENDERED_ALL"
 grep -Fq 'name: Nix__Web__Enabled, value: "true"' "$RENDERED_API"
 grep -Fq 'image: registry.example.test/collab:render-order' "$RENDERED_SITES"
-if grep -Fq 'NIX_SITES_RABBITMQ_URL' "$RENDERED_SITES"; then
-  echo 'The sites worker still reads a broker URL.' >&2
-  exit 1
-fi
 grep -Fq 'key: read-access-key' "$RENDERED_SITES"
 grep -Fq 'value: "nix.example.test"' "$RENDERED_SITES"
 grep -Fq 'nix.io/sites-secret-version: "24680"' "$RENDERED_SITES"
@@ -390,18 +345,10 @@ assert_before "apply-stdin:nix-versitygw,nix-versitygw,versitygw-ingress" "wait:
 assert_before "wait:-n nix wait --for=condition=complete job/nix-storage-init-render-order" "apply-stdin:nix-api-data-protection,nix-api,nix-api"
 grep -Fq 'path: /nix-worker-jobs' "$RENDERED_INGRESS"
 test "$(grep -Fc 'service: { name: nix-versitygw, port: { number: 7070 } }' "$RENDERED_INGRESS")" = 2
-# Nothing deploys or waits for Zitadel; auth.$DOMAIN only sends the passkey document to Core.
-if grep -Eq '^(apply|rollout|delete|wait|kubectl).*zitadel' "$KUBECTL_LOG"; then
-  echo 'A deploy touched Zitadel.' >&2
-  exit 1
-fi
+# auth.$DOMAIN only sends the passkey document to Core.
 grep -Fq 'host: "auth.nix.example.test"' "$RENDERED_INGRESS"
 grep -Fq 'path: /.well-known/webauthn' "$RENDERED_INGRESS"
 grep -Fq 'service: { name: nix-api, port: { number: 8090 } }' "$RENDERED_INGRESS"
-if grep -Fq 'nix-zitadel' "$RENDERED_INGRESS"; then
-  echo 'The Ingress points at the removed Zitadel Service.' >&2
-  exit 1
-fi
 grep -Fq 'apply-stdin:nix-backup,nix-backup' "$KUBECTL_LOG"
 # Third-party images are pinned to a version.
 if grep -E '^ *image: ' "$RENDERED_ALL" | grep -vE ':[A-Za-z0-9._-]+$|registry\.example\.test/' | grep -q .; then
@@ -431,63 +378,6 @@ fi
 test ! -s "$KUBECTL_LOG"
 run_deploy
 
-if grep -Eq 'nix-indexer|OpenSearch|opensearch|index-password|index-url' "$RENDERED_WORKERS" "$RENDERED_API"; then
-  echo 'Deployment still renders retired search components.' >&2
-  exit 1
-fi
-assert_before "kubectl:-n nix patch statefulset nix-opensearch" "delete:-n nix delete statefulset/nix-opensearch"
-grep -Fq '"whenDeleted":"Retain","whenScaled":"Retain"' "$KUBECTL_LOG"
-assert_before "delete:-n nix delete deployment/nix-indexer" "delete:-n nix delete statefulset/nix-rabbitmq service/nix-rabbitmq networkpolicy/rabbitmq-ingress configmap/nix-rabbitmq-config secret/nix-rabbitmq --ignore-not-found"
-if grep -Eq 'delete.*(persistentvolume|pvc)' "$KUBECTL_LOG"; then
-  echo 'Deployment attempted to delete retained storage.' >&2
-  exit 1
-fi
-assert_before "kubectl:-n nix patch statefulset nix-loki" "delete:-n nix delete statefulset/nix-loki"
-grep -Fq 'kubectl:-n nix patch statefulset nix-loki --type=merge -p {"spec":{"persistentVolumeClaimRetentionPolicy":{"whenDeleted":"Retain","whenScaled":"Retain"}}}' "$KUBECTL_LOG"
-assert_before "delete:-n nix delete deployment/nix-alloy deployment/nix-grafana" "delete:-n nix delete statefulset/nix-loki"
-assert_before "delete:-n nix delete statefulset/nix-loki" "delete:-n nix delete statefulset/nix-rabbitmq service/nix-rabbitmq networkpolicy/rabbitmq-ingress configmap/nix-rabbitmq-config secret/nix-rabbitmq --ignore-not-found"
-grep -Fq 'delete:-n nix delete service/nix-loki service/nix-grafana --ignore-not-found' "$KUBECTL_LOG"
-grep -Fq 'serviceaccount/nix-alloy role/nix-alloy rolebinding/nix-alloy configmap/nix-loki-config configmap/nix-alloy-config configmap/nix-grafana-provisioning secret/nix-observability --ignore-not-found' "$KUBECTL_LOG"
-if grep -Eq '(create-configmap|apply-file|apply-stdin|rollout):.*(loki|alloy|grafana|observability)' "$KUBECTL_LOG"; then
-  echo 'Deployment still starts retired observability components.' >&2
-  exit 1
-fi
-if grep -Eq 'rabbitmq.*(pvc|persistentvolume)' "$KUBECTL_LOG"; then
-  echo 'Deployment touched the RabbitMQ volume claim.' >&2
-  exit 1
-fi
-: > "$KUBECTL_LOG"
-if FAIL_RETIRED_SEARCH_LOOKUP=1 run_deploy; then
-  echo 'Deployment ignored a failed retained-storage lookup.' >&2
-  exit 1
-fi
-if grep -Eq 'delete:.*nix-opensearch' "$KUBECTL_LOG"; then
-  echo 'Deployment deleted search before ensuring its storage is retained.' >&2
-  exit 1
-fi
-: > "$KUBECTL_LOG"
-MISSING_RETIRED_SEARCH=1 run_deploy
-if grep -Fq 'patch statefulset nix-opensearch' "$KUBECTL_LOG"; then
-  echo 'Deployment patched a missing retired search set.' >&2
-  exit 1
-fi
-: > "$KUBECTL_LOG"
-MISSING_RETIRED_LOKI=1 run_deploy
-if grep -Fq 'patch statefulset nix-loki' "$KUBECTL_LOG"; then
-  echo 'Deployment patched a missing retired Loki set.' >&2
-  exit 1
-fi
-for failed_loki_step in FAIL_RETIRED_LOKI_LOOKUP FAIL_RETIRED_LOKI_PATCH; do
-  : > "$KUBECTL_LOG"
-  if (export "$failed_loki_step=1"; run_deploy); then
-    echo "Deployment ignored $failed_loki_step." >&2
-    exit 1
-  fi
-  if grep -Eq 'delete:.*(nix-loki|nix-grafana|nix-alloy)' "$KUBECTL_LOG"; then
-    echo 'Deployment retired observability before ensuring its storage is retained.' >&2
-    exit 1
-  fi
-done
 # Production sites and push settings come from the manifest, not hand edits.
 run_deploy
 grep -A1 -F 'name: Nix__Sites__RequireOperatorApproval' "$RENDERED_API" | grep -Fq 'value: "true"'
@@ -762,7 +652,6 @@ grep -Fq 'value: "https://nix.example.test"' "$RENDERED_API"
 grep -Fq 'https://nix.example.test|http://nix-api:8080/public/v1/auth/jwks' "$RENDERED_ALL"
 grep -Fq 'router.middlewares: ""' "$RENDERED_INGRESS"
 grep -Fq 'name: Nix__Web__Cloudflare, value: "false"' "$RENDERED_API"
-assert_before "delete:-n nix delete statefulset/nix-rabbitmq service/nix-rabbitmq networkpolicy/rabbitmq-ingress configmap/nix-rabbitmq-config secret/nix-rabbitmq --ignore-not-found" "rollout:-n nix rollout status deployment/nix-node"
 if grep -Fq 'cloudflare-only.yaml' "$KUBECTL_LOG"; then
   echo 'Deployment applied the Cloudflare origin lock on a generic cluster.' >&2
   exit 1
@@ -776,7 +665,7 @@ grep -A1 -F 'name: NIX_MCP_PUBLIC_URL' "$RENDERED_ALL" | grep -Fq 'value: "https
 # NIX_MCP_ENABLED=false removes it and Core advertises nothing.
 : > "$KUBECTL_LOG"; : > "$RENDERED_ALL"
 NIX_MCP_ENABLED=false run_deploy
-grep -Fq 'delete:-n nix delete ingress/nix-mcp service/nix-mcp deployment/nix-mcp --ignore-not-found' "$KUBECTL_LOG"
+grep -Fq 'delete:-n nix delete service/nix-mcp deployment/nix-mcp --ignore-not-found' "$KUBECTL_LOG"
 grep -A1 -F 'name: Nix__Mcp__PublicUrl' "$RENDERED_API" | grep -Fq 'value: ""'
 if grep -Fq 'nix-mcp' "$RENDERED_ALL"; then
   echo 'Deployment applied remote MCP with NIX_MCP_ENABLED=false.' >&2
@@ -798,21 +687,6 @@ grep -A1 -F 'name: Nix__Auth__Passkeys__RpId' "$RENDERED_API" | grep -Fq 'value:
 grep -Fq 'path: /.well-known/webauthn' "$RENDERED_INGRESS"
 grep -Fq 'pathType: ImplementationSpecific' "$RENDERED_INGRESS"
 grep -Fq 'service: { name: nix-api, port: { number: 8090 } }' "$RENDERED_INGRESS"
-if grep -Fq 'nix-zitadel' "$RENDERED_INGRESS"; then
-  echo 'The local-mode Ingress still points at the Zitadel Service.' >&2
-  exit 1
-fi
-if grep -Fq 'delete:-n nix delete secret' "$KUBECTL_LOG" || grep -Fq 'persistentvolumeclaim' "$KUBECTL_LOG"; then
-  echo 'Switching to local mode touched Zitadel data.' >&2
-  exit 1
-fi
-# oidc applies no Zitadel object and scales nothing down.
-: > "$KUBECTL_LOG"; rm -f "$RENDERED_INGRESS"
-run_deploy
-if grep -Eq '^(apply|rollout|delete|wait|kubectl).*zitadel' "$KUBECTL_LOG" || grep -Fq 'nix-zitadel' "$RENDERED_INGRESS"; then
-  echo 'An oidc install touched Zitadel.' >&2
-  exit 1
-fi
 # A failed lookup is not proof of an empty installation. Never initialize over a previous claim.
 for failure in BUCKET_LOOKUP=error BUCKET_LOOKUP=present ORPHANED_VOLUME=true; do
   : > "$KUBECTL_LOG"
@@ -877,25 +751,6 @@ ENDPOINT=https://store.example.test NIX_SITES_ENABLED=false run_local
 if grep -Eq 'nix-versitygw|nix-storage-init|name: nix-sites,' "$RENDERED_ALL"; then
   echo 'External storage created a local gateway or required a Sites secret.' >&2; exit 1
 fi
-# The old Deployment still running refuses a deploy, before anything is applied.
-for refused in 'run_deploy' 'run_local'; do
-  : > "$KUBECTL_LOG"
-  if (export ZITADEL_REPLICAS=1; eval "$refused") 2>"$test_root/err"; then
-    echo "A deploy ran while the old Zitadel Deployment still had replicas: $refused" >&2
-    exit 1
-  fi
-  grep -Fq 'migrate first' "$test_root/err"
-  if grep -Eq '^(apply|delete|wait|rollout)' "$KUBECTL_LOG"; then
-    echo 'A refused deploy changed the cluster.' >&2
-    exit 1
-  fi
-done
-# Scaled to zero is fine.
-ZITADEL_REPLICAS=0 run_local
-# The nightly dump takes the zitadel database only when it exists.
-run_deploy
-grep -B1 -F 'pg_dump -Fc -d zitadel' "$RENDERED_BACKUP" | head -n 1 | grep -Fq "datname = 'zitadel'"
-grep -Fq 'no zitadel database, skipped' "$RENDERED_BACKUP"
 # Managed templates in local mode take a Core access token instead of a machine key.
 : > "$KUBECTL_LOG"; rm -f "$RENDERED_TEMPLATE_SYNC"
 export TEMPLATE_BOOT_WORKSPACE_ID=11111111-1111-4111-8111-111111111111 TEMPLATE_BOOT_PVC=template-files

@@ -97,13 +97,6 @@ bash "$root/deploy/compose/drift.sh" "${compose[@]}"
 (umask 077; nix_write_state > "$NIX_DEPLOY_ENV.runtime.next")
 mv "$NIX_DEPLOY_ENV.runtime.next" "$NIX_DEPLOY_ENV.runtime"
 "${compose[@]}" --profile maintenance run --rm --no-deps nix-api-init
-# Stop retired services from an older manifest without removing their volumes.
-for service in nix-speech-worker nix-indexer nix-opensearch grafana alloy loki docker-socket-proxy; do
-  retired=$(docker ps -q --filter "label=com.docker.compose.project=$NIX_COMPOSE_PROJECT" --filter "label=com.docker.compose.service=$service")
-  if [ -n "$retired" ]; then
-    while IFS= read -r container; do docker stop "$container"; done <<< "$retired"
-  fi
-done
 # Stop writers before the infrastructure `up`, and keep them stopped while document/schema
 # migrations run. Failure leaves writers stopped for inspection.
 "${compose[@]}" stop nix-api nix-node ${optional_services[@]+"${optional_services[@]}"}
@@ -113,19 +106,6 @@ if [[ $NIX_BUNDLED_VERSITY = true ]]; then
   nix_start_versity false "${compose[@]}"
 fi
 nix_report_retired_work "${compose[@]}"
-# One-time cleanup of services an earlier release ran: the RabbitMQ broker and the five worker
-# processes that now run inside Core. Containers only; volumes stay (the old nix-rabbitmq-data
-# volume can be removed by hand with `docker volume rm nix-rabbitmq-data` once nothing needs a rollback).
-# nix-collab, nix-companion and nix-sites-worker are now one nix-node service (the companion
-# data volume carries over).
-# Containers are removed by label because these services are no longer in the manifest, which
-# `docker compose rm` rejects as an unknown service.
-for service in rabbitmq nix-import-worker nix-export-worker nix-plugin-worker nix-calendar-worker nix-notify-worker nix-collab nix-companion nix-sites-worker; do
-  old=$(docker ps -aq --filter "label=com.docker.compose.project=$NIX_COMPOSE_PROJECT" --filter "label=com.docker.compose.service=$service")
-  if [ -n "$old" ]; then
-    while IFS= read -r container; do docker rm -f "$container"; done <<< "$old"
-  fi
-done
 # The BackupRuns migration grants to the nix_backup role, which migrations cannot create. Create
 # it here, idempotently, with the attributes seed.sql gives it; never run deploy/seed/seed.sql on production (it resets role passwords).
 "${compose[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c "DO \$\$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='nix_backup') THEN CREATE ROLE nix_backup NOLOGIN NOINHERIT; END IF; ALTER ROLE nix_backup NOLOGIN NOINHERIT NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE; END\$\$"

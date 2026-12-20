@@ -237,7 +237,7 @@ import sys,os,json
 args=sys.argv[1:]
 with open(os.environ['DOCKER_TEST_LOG'],'a') as f: f.write(' '.join(args)+'\n')
 if args[0]=='ps':
- for service in ['nix-web', 'nix-pet-browser', 'nix-legacy-ingress', 'nix-speech-worker', 'nix-indexer', 'nix-opensearch', 'grafana', 'alloy', 'loki', 'docker-socket-proxy', 'rabbitmq', 'nix-import-worker', 'nix-export-worker', 'nix-plugin-worker', 'nix-calendar-worker', 'nix-notify-worker', 'nix-collab', 'nix-companion', 'nix-sites-worker']:
+ for service in ['nix-web', 'nix-pet-browser', 'nix-legacy-ingress']:
   if 'label=com.docker.compose.service='+service in args and os.environ.get('RETIRED_CONTAINERS'):
    print('retired-'+service)
 elif 'ps' in args and '--services' in args:
@@ -301,20 +301,9 @@ assert stop < infra < migrate
 # The BackupRuns migration needs the nix_backup role; it is created idempotently before the migrator runs.
 role=next(i for i,s in enumerate(calls) if 'exec -T postgres psql' in s and 'CREATE ROLE nix_backup NOLOGIN' in s and 'IF NOT EXISTS' in s and 'ALTER ROLE nix_backup NOLOGIN NOINHERIT NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE' in s)
 assert infra < role < migrate
-for service in ['nix-speech-worker', 'nix-indexer', 'nix-opensearch', 'grafana', 'alloy', 'loki', 'docker-socket-proxy']:
- retired=calls.index('stop retired-'+service)
- assert retired < stop
- assert any('label=com.docker.compose.project=nix' in call and 'label=com.docker.compose.service='+service in call for call in calls)
-assert len([call for call in calls if call.startswith('stop retired-')]) == 10
 for service in ['nix-web','nix-pet-browser','nix-legacy-ingress']:
  assert stop < calls.index('stop retired-'+service) < migrate
 assert not any('nix-storage-init' in call or 'nix-versitygw' in call for call in calls)
-# Containers of the retired broker and workers are removed (never volumes) after the writers stop.
-for service in ['rabbitmq', 'nix-import-worker', 'nix-export-worker', 'nix-plugin-worker', 'nix-calendar-worker', 'nix-notify-worker', 'nix-collab', 'nix-companion', 'nix-sites-worker']:
- assert stop < calls.index('rm -f retired-'+service) < migrate, service
-assert not any('volume' in call or ' -v' in call for call in calls if call.startswith('rm '))
-assert not any(' stop ' in call and 'nix-indexer' in call for call in calls)
-assert not any(' up ' in call and 'nix-opensearch' in call for call in calls)
 assert all(':/config/nixctl/config.json:ro' in calls[i] for i in smokes)
 # Sites are not enabled in the example env, so the rollout leaves them alone.
 assert not any(s in call.split() for call in calls for s in ('nix-sites-serve', 'nix-mcp', 'nix-pet-browser'))

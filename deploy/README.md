@@ -189,10 +189,8 @@ speech profile, model installer, GPU requirement or speech image in the current 
 pending transcription commands processed without dropping recordings, file versions or
 historical transcript rows. Its Down method does not resume cancelled work.
 
-`deploy.sh` stops old `nix-speech-worker`, `nix-indexer`, `nix-opensearch`, `grafana`, `alloy`,
-`loki` and `docker-socket-proxy` containers by Compose project/service labels after preflight.
-It preserves their volumes. Do not restart them or remove their retained data during a normal
-release. Current diagnostics use application/Docker logs, CLI operation state and Collab metrics;
+`deploy.sh` no longer stops those old containers; stop any still running by hand and keep their
+volumes for recovery. Current diagnostics use application/Docker logs, CLI operation state and Collab metrics;
 there is no central Grafana/Loki/Alloy stack or replacement alert backend in this manifest.
 
 ## Moving between local storage and S3
@@ -417,7 +415,7 @@ successful `release.sh` refreshes that copy, so it follows the deployed release:
 
 ```sh
 install -d -m 700 ~/nix-production/backup-tools ~/.config/systemd/user
-install -m 700 deploy/compose/{state,zitadel-db,backup,offsite,nightly}.sh ~/nix-production/backup-tools/
+install -m 700 deploy/compose/{state,backup,offsite,nightly}.sh ~/nix-production/backup-tools/
 install -m 644 deploy/compose/systemd/nix-backup-nightly.service deploy/compose/systemd/nix-backup-nightly.timer ~/.config/systemd/user/
 sudo loginctl enable-linger "$USER"   # run user timers without a login session
 systemctl --user daemon-reload
@@ -454,7 +452,7 @@ empty nobody sees it, tenant administrators included. Only the nightly run is re
 Inspect with `offsite.sh snapshots`, and sample stored data periodically with
 `offsite.sh check --read-data-subset=5%`. To restore, extract a snapshot into an empty directory,
 verify it, then follow the same isolated restore steps as for a local backup (roles, then the dump,
-into a throwaway `--network none` container; the Zitadel files into one of the Zitadel image)
+into a throwaway `--network none` container)
 before touching production:
 
 ```sh
@@ -476,14 +474,14 @@ export NIX_BACKUP_REFERENCE="$HOME/nix-backups/pre-<release-sha>"
 bash deploy/compose/deploy.sh
 ```
 
-OpenSearch and its indexer are retired; Core search uses PostgreSQL. The release stops their old
-containers by project/service labels and retains the `nix-opensearch-data` volume for recovery.
+OpenSearch and its indexer are retired; Core search uses PostgreSQL. Stop any old
+containers by hand; the `nix-opensearch-data` volume is kept for recovery.
 Remove obsolete `NIX_OPENSEARCH_*` and `NIX_SEARCH_OPENSEARCH_*` variables from the
 private environment when convenient.
 Kubernetes retirement also retains existing PVCs.
 
-Grafana, Alloy, Loki and the Alloy-only Docker socket proxy are retired. The release stops their
-old containers and retains their log and dashboard volumes for recovery. Remove obsolete
+Grafana, Alloy, Loki and the Alloy-only Docker socket proxy are retired. Stop any old
+containers by hand; their log and dashboard volumes are kept for recovery. Remove obsolete
 `NIX_GRAFANA_*`, `NIX_ALLOY_*` and `NIX_LOKI_*` variables from the private environment when
 convenient. Application logs remain available through `docker compose logs`; no collector or
 Grafana administrator password is required. Kubernetes retirement removes collector access and
@@ -491,7 +489,7 @@ workloads while retaining logging PVCs.
 
 The speech feature is retired. Remove `COMPOSE_PROFILES=speech` and obsolete `NIX_SPEECH_*`
 and speech broker variables from the private environment when convenient. The release script
-stops the old speech container by its Compose project/service labels before migrations; existing
+does not stop an old speech container; stop it by hand. Existing
 recordings, transcription records and model volumes are retained. The Core migration cancels
 unfinished transcription jobs and retires their pending outbox commands after all writers stop.
 It does not prune containers or volumes.

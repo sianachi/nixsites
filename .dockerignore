@@ -17,7 +17,6 @@
 
 # Local IDE state, credentials, key rings and compiled worker output.
 .idea
-deploy/.zitadel
 deploy/.dev-data-protection
 deploy/.dev-storage
 deploy/*.env
