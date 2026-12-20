@@ -59,13 +59,16 @@ describe('the view editor', () => {
     expect(setViews).not.toHaveBeenCalled();
   });
 
-  it('keeps custom views visible and leaves their management to AI', async () => {
+  it('lets a custom view be moved and removed, and leaves its content to AI', async () => {
     const user = userEvent.setup();
     const program = viewOf({ id: 'calculator', name: 'Calculator', kind: 'custom' });
     render(<ViewEditor container={containerOf([program])} open onClose={vi.fn()} />);
 
     expect(screen.getByText('Managed by AI')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Configure' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Move Calculator later' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Remove Calculator' }));
+    expect(screen.queryByText('Managed by AI')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove Calculator' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /add a view/i }));
     expect(screen.queryByRole('option', { name: /custom/i })).not.toBeInTheDocument();

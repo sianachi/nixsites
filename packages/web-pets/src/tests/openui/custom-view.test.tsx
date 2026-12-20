@@ -1,5 +1,5 @@
 import { createParser } from '@openuidev/react-lang';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +18,15 @@ vi.mock('@nix/web-platform/api/api-client-provider', () => ({
 vi.mock('@nix/web-workspaces/workspaces/workspace-context', () => ({
   useWorkspace: () => ({ workspaceId: workspace }),
 }));
+const ai = { configured: true };
+const openChat = vi.fn();
+vi.mock('@nix/web-platform/api/use-ai-configured', () => ({
+  useAiConfigured: () => ai.configured,
+}));
+vi.mock('@nix/web-platform/api/use-pet-settings', () => ({
+  usePetSettings: () => ({ saved: { settings: { activePetId: 'pet' } } }),
+}));
+vi.mock('../../pets/use-open-chat', () => ({ useOpenChat: () => openChat }));
 vi.mock('@nix/companion', () => ({
   runWorkspaceTool: run,
   createCompanionBodies: () => ({}),
@@ -27,6 +36,7 @@ vi.mock('@nix/companion', () => ({
 
 const { default: CustomView } = await import('../../openui/custom-view');
 const { nixLibrary } = await import('../../openui/library');
+const { usePetDraft } = await import('@nix/web-foundation/lib/pet-drafts');
 const { withContainer, STARTER_PROGRAM } = await import('../../openui/starter-program');
 
 function customView(program: string | null): View {
@@ -66,6 +76,7 @@ const stored = new Map<string, string>();
 
 beforeEach(() => {
   vi.clearAllMocks();
+  ai.configured = true;
   stored.clear();
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => stored.get(key) ?? null,
@@ -119,5 +130,49 @@ describe('a custom view', () => {
     open(customView('root = Marquee("nope")'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ask AI to fix it.');
     expect(screen.queryByRole('button', { name: 'Edit view' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the enrichments', () => {
+  const program = STARTER_PROGRAM;
+
+  it('shows when the data loaded and reruns the reads on Refresh', async () => {
+    open(customView(program));
+    expect(await screen.findByText('Alpha')).toBeInTheDocument();
+    expect(screen.getByText('Managed by AI')).toBeInTheDocument();
+    expect(screen.getByText(/^Updated /)).toBeInTheDocument();
+    const before = run.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('Alpha');
+    expect(run.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it("opens this item's chat with the request, as an unsent message", () => {
+    open(customView(program));
+    fireEvent.change(screen.getByLabelText('Ask AI to change this view'), {
+      target: { value: 'add a chart' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask AI' }));
+    expect(openChat).toHaveBeenCalledWith(collection);
+    const { result } = renderHook(() => usePetDraft(workspace, 'pet', collection));
+    expect(result.current[0]).toBe('About the view "Mine": add a chart');
+  });
+
+  it('hides the ask box unless AI is set up', () => {
+    ai.configured = false;
+    open(customView(program));
+    expect(screen.queryByLabelText('Ask AI to change this view')).not.toBeInTheDocument();
+  });
+
+  it('sends a continue-conversation button a program draws to the same chat', async () => {
+    open(customView('root = Button("Tell me more", @ToAssistant("more please"))'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tell me more' }));
+    expect(openChat).toHaveBeenCalledWith(collection);
+  });
+
+  it('shows the program read-only', () => {
+    open(customView(program));
+    fireEvent.click(screen.getByText('How this view is made'));
+    expect(screen.getByText(/root = Stack/)).toBeInTheDocument();
   });
 });
