@@ -1,4 +1,4 @@
-import { Button, Text } from '@nix/ui';
+import { Button, Text, cn } from '@nix/ui';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import { EmptyPanel, LoadingPanel } from '@nix/web-foundation/components/states/status-panels';
@@ -47,6 +47,10 @@ export interface PropertyPanelProps {
   readonly disabled?: boolean;
   /** Details panels start with required, computed and populated values. Forms can show all. */
   readonly compact?: boolean;
+  /** Layout classes for the section, e.g. a field grid. */
+  readonly className?: string | undefined;
+  /** Keeps a line free under each field for "Saving…" so a save does not move what follows. */
+  readonly reserveStatus?: boolean | undefined;
 }
 
 /**
@@ -64,7 +68,16 @@ interface Refusal {
 }
 
 export function PropertyPanel(props: PropertyPanelProps): ReactNode {
-  const { item, properties, onChange, loading = false, disabled = false, compact = false } = props;
+  const {
+    item,
+    properties,
+    onChange,
+    loading = false,
+    disabled = false,
+    compact = false,
+    className,
+    reserveStatus = false,
+  } = props;
 
   const headingId = useId();
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -165,7 +178,7 @@ export function PropertyPanel(props: PropertyPanelProps): ReactNode {
       tabIndex={-1}
       aria-labelledby={headingId}
       aria-busy={saving !== null}
-      className="flex flex-col gap-4"
+      className={cn('flex flex-col gap-4', className)}
     >
       <Text variant="h6" as="h2" id={headingId}>
         Properties
@@ -188,7 +201,7 @@ export function PropertyPanel(props: PropertyPanelProps): ReactNode {
           {/* Quiet and polite: a save is not an interruption, so it is announced without moving
               focus or grabbing an `alert`'s attention, the same distinction `ErrorPanel` and
               `LoadingPanel` draw between `alert` and `status`. */}
-          <span aria-live="polite">
+          <span aria-live="polite" className={reserveStatus ? 'block min-h-5' : undefined}>
             {saving === property.key ? (
               <Text variant="note" tone="muted">
                 Saving…
