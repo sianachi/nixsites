@@ -31,6 +31,7 @@ const ROW_ONE = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
 const ROW_TWO = 'cccccccc-3333-4333-8333-cccccccccccc';
 const WORKSPACE = 'dddddddd-4444-4444-8444-dddddddddddd';
 const TRACKER = 'eeeeeeee-5555-4555-8555-eeeeeeeeeeee';
+const ME = 'ffffffff-6666-4666-8666-ffffffffffff';
 
 vi.mock('@nix/web-workspaces/workspaces/workspace-context', () => ({
   useWorkspace: () => ({ workspaceId: WORKSPACE }),
@@ -59,6 +60,20 @@ function row(id: string, title: string, due: string): unknown {
   };
 }
 
+const DONE = {
+  key: 'completion',
+  label: 'Done',
+  type: 'completion' as const,
+  options: [],
+  required: false,
+};
+const DUE_DATE = {
+  key: 'due_date',
+  label: 'Due date',
+  type: 'due_date' as const,
+  options: [],
+  required: false,
+};
 const DUE = { key: 'due', label: 'Due', type: 'date' as const, options: [], required: false };
 
 /** `rowSchemas` maps a row container's id to the properties it declares; others answer 404. */
@@ -84,6 +99,40 @@ function stubRun(
                 status: 200,
                 headers: { 'content-type': 'application/json' },
               }),
+        );
+      }
+      if (url.endsWith('/api/v1/me')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: ME,
+              tenantId: WORKSPACE,
+              displayName: 'Me',
+              email: null,
+              isTenantAdministrator: false,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+        );
+      }
+      if (/\/items\/[^/]+\/properties$/.test(url)) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: ROW_ONE,
+              workspaceId: WORKSPACE,
+              parentId: null,
+              type: 'note',
+              title: 'x',
+              hasChildren: false,
+              seq: 1,
+              lifecycleState: 'active',
+              properties: {},
+              createdAt: '2026-08-01T00:00:00Z',
+              updatedAt: '2026-08-01T00:00:00Z',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
         );
       }
       if (!url.includes('/query?view=')) {
@@ -327,5 +376,131 @@ describe('the smart list', () => {
     renderQueryView();
 
     expect(await screen.findByText(/the server does not offer/)).toBeInTheDocument();
+  });
+});
+
+describe('the smart list enrichments', () => {
+  function patches(): { body: unknown }[] {
+    return vi
+      .mocked(fetch)
+      .mock.calls.filter(([, init]) => init?.method === 'PATCH')
+      .map(([, init]) => ({ body: JSON.parse(init?.body as string) as unknown }));
+  }
+
+  it('shows the rules as chips with a count, and saves edited rules with an Undo', async () => {
+    const user = userEvent.setup();
+    const setViews = vi.fn(() => Promise.resolve(null));
+    stubRun(results([row(ROW_ONE, 'Water plants', '2026-08-10')]));
+    renderQueryView(
+      OVERDUE_VIEW,
+      vi.fn(),
+      '/',
+      aContainer({
+        itemId: SMART_LIST,
+        setViews,
+        views: { views: [OVERDUE_VIEW], defaultViewId: 'query' } as never,
+      }),
+    );
+    expect(await screen.findByText('1 item')).toBeVisible();
+    expect(screen.getByText('due is before today')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Edit rules' }));
+    expect(screen.getByText(/of 1 loaded items would match/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save rules' }));
+    expect(setViews).toHaveBeenCalledTimes(1);
+
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(setViews).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts an assigned-to-me rule for the signed-in person in the preview', async () => {
+    const user = userEvent.setup();
+    const mine = aView({
+      id: 'query',
+      kind: 'query',
+      filters: [{ property: 'owner', operator: 'equals', value: 'me' }],
+    });
+    stubRun({
+      ...(results([]) as object),
+      results: [
+        { ...(row(ROW_ONE, 'Water plants', '2026-08-10') as object), properties: { owner: ME } },
+      ],
+    });
+    renderQueryView(mine);
+    await user.click(await screen.findByRole('button', { name: 'Edit rules' }));
+    expect(await screen.findByText('1 of 1 loaded items would match')).toBeVisible();
+  });
+
+  it('ticks a row done through one control, with an Undo', async () => {
+    const user = userEvent.setup();
+    const view = aView({
+      id: 'query',
+      kind: 'query',
+      filters: [{ property: 'completion', operator: 'not-equals', value: 'true' }],
+    });
+    stubRun(results([row(ROW_ONE, 'Water plants', '2026-08-10')]), 200, {
+      [TRACKER]: [DONE, DUE_DATE],
+    });
+    renderQueryView(view);
+    const tick = await screen.findByRole('checkbox', { name: 'Mark Water plants done' });
+    // The rule's own value box is not drawn a second time.
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    await user.click(tick);
+    await vi.waitFor(() => {
+      expect(patches().at(-1)?.body).toMatchObject({ properties: { completion: true } });
+    });
+    expect(
+      await screen.findByText(/Marked done Water plants; it may no longer match/),
+    ).toBeVisible();
+  });
+
+  it('reschedules a row with a due date field, and offers it only then', async () => {
+    const user = userEvent.setup();
+    stubRun(
+      results([row(ROW_ONE, 'Water plants', '2026-08-10'), row(ROW_TWO, 'Read', '2026-08-10')]),
+      200,
+      { [TRACKER]: [DONE, DUE_DATE] },
+    );
+    renderQueryView();
+    await user.click(await screen.findByRole('button', { name: 'Reschedule Water plants' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Tomorrow' }));
+    await vi.waitFor(() => {
+      expect(patches()).toHaveLength(1);
+    });
+    expect(JSON.stringify(patches()[0]?.body)).toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(await screen.findByText(/Rescheduled Water plants/)).toBeVisible();
+  });
+
+  it('does not offer rescheduling when the row has no due date field', async () => {
+    stubRun(results([row(ROW_ONE, 'Water plants', '2026-08-10')]), 200, { [TRACKER]: [DONE] });
+    renderQueryView();
+    await screen.findByRole('checkbox', { name: 'Mark Water plants done' });
+    expect(screen.queryByRole('button', { name: /Reschedule/ })).not.toBeInTheDocument();
+  });
+
+  it('lists hidden rows and shows one again', async () => {
+    const user = userEvent.setup();
+    writeHiddenItems(hiddenItemsKey('test-subject', WORKSPACE), [ROW_TWO]);
+    stubRun(
+      results([row(ROW_ONE, 'Water plants', '2026-08-10'), row(ROW_TWO, 'Read', '2026-08-10')]),
+    );
+    renderQueryView();
+    await screen.findByRole('button', { name: 'Water plants' });
+    expect(screen.queryByRole('button', { name: 'Read' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show hidden items' }));
+    await user.click(screen.getByRole('button', { name: /Show again/ }));
+    expect(await screen.findByRole('button', { name: 'Read' })).toBeVisible();
+  });
+
+  it('has an undo entry the moment a row is hidden', async () => {
+    const user = userEvent.setup();
+    stubRun(
+      results([row(ROW_ONE, 'Water plants', '2026-08-10'), row(ROW_TWO, 'Read', '2026-08-10')]),
+    );
+    renderQueryView();
+    await user.click(await screen.findByRole('button', { name: 'Actions for Water plants' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Hide for me' }));
+    expect(screen.queryByRole('button', { name: 'Water plants' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
   });
 });
