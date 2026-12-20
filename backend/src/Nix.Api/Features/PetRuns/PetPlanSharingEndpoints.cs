@@ -88,5 +88,5 @@ internal static class PetPlanSharingEndpoints
 
     private static ProblemHttpResult Problem(HttpContext http, NixError error) => TypedResults.Problem(ApiProblem.Create(http,
         error.Code is "pet_plans.owner_decision_required" or "pet_plans.context_denied" ? 403 : 422,
-        error.Code, "Companion sharing request failed", error.Message));
+        error.Code, "AI sharing request failed", error.Message));
 }

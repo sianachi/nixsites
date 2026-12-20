@@ -16,7 +16,7 @@ describe('saved conversation notes', () => {
     render(Diagnostics.render());
     const review = await screen.findByRole('button', { name: 'Review diagnostics' });
     await user.click(review);
-    let dialog = within(await screen.findByRole('dialog', { name: 'Share companion diagnostics' }));
+    let dialog = within(await screen.findByRole('dialog', { name: 'Share AI diagnostics' }));
     expect(dialog.getByText(/"requestId"/)).toHaveTextContent('pets.turn_failed');
     expect(dialog.queryByText('The provider could not answer.')).toBeNull();
     expect(writeText).not.toHaveBeenCalled();
@@ -24,7 +24,7 @@ describe('saved conversation notes', () => {
     expect(writeText).not.toHaveBeenCalled();
 
     await user.click(review);
-    dialog = within(await screen.findByRole('dialog', { name: 'Share companion diagnostics' }));
+    dialog = within(await screen.findByRole('dialog', { name: 'Share AI diagnostics' }));
     await user.click(dialog.getByRole('button', { name: 'Copy diagnostics' }));
     expect(await dialog.findByRole('status')).toHaveTextContent('Diagnostics copied.');
     expect(writeText).toHaveBeenCalledOnce();

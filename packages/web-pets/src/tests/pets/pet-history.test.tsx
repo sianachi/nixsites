@@ -246,7 +246,7 @@ it('keeps focus in history after the last saved conversation is deleted', async 
   await user.click(screen.getByRole('button', { name: 'Remove Plan' }));
   await user.click(screen.getByRole('button', { name: 'Delete saved conversation permanently' }));
   await waitFor(() => {
-    expect(screen.getByRole('region', { name: 'Companion history' })).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'AI history' })).toHaveFocus();
   });
 });
 

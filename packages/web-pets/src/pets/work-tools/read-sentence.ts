@@ -56,7 +56,7 @@ function readPhrase(args: WorkspaceToolArgs): ReadPhrase {
       return {
         base: `Remember: ${args.markdown}`,
         progressive: `Remembering: ${args.markdown}`,
-        past: `Remembered: ${args.markdown} (Settings > Pets > Memory)`,
+        past: `Remembered: ${args.markdown} (Settings > AI > Memory)`,
       };
     case 'find_action': {
       const target = `an action for "${args.query}"`;

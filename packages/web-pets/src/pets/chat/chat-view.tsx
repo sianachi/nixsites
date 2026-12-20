@@ -292,7 +292,7 @@ export function ChatView({
                   aria-label="Chat sources"
                   className="max-h-48 overflow-y-auto px-3 pb-2 @sm:px-4"
                 >
-                  <fieldset aria-label="Companion answers from" className="flex flex-col gap-2">
+                  <fieldset aria-label="AI answers from" className="flex flex-col gap-2">
                     <legend>
                       <Text as="span" variant="h5">
                         Sources for future turns
@@ -413,7 +413,7 @@ export function ChatView({
                     className="flex shrink-0 flex-col gap-1"
                   >
                     <Text as="span" variant="caption" tone="muted">
-                      Companion
+                      AI
                     </Text>
                     <PetMessageText
                       text={streamedText}
@@ -530,8 +530,8 @@ export function ChatView({
                   tone="muted"
                   className="mx-auto w-full max-w-2xl px-3 pb-3 @sm:px-4"
                 >
-                  Sending is unavailable. An editor can check source access and the companion
-                  connection, or update the sources.
+                  Sending is unavailable. An editor can check source access and the AI connection,
+                  or update the sources.
                 </Text>
               )}
             </div>

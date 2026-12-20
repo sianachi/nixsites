@@ -195,7 +195,7 @@ it('keeps a workspace plan visible with a null anchor while another pane item re
     expect(calls).toHaveLength(1);
   });
   expect(calls[0]?.body).toMatchObject({ anchorItemId: null, sourceScope: { kind: 'workspace' } });
-  expect(await screen.findByRole('region', { name: 'Companion plan' })).toBeVisible();
+  expect(await screen.findByRole('region', { name: 'AI plan' })).toBeVisible();
 });
 
 it('says so and offers a retry when the plan for a chat turn is refused', async () => {
@@ -224,13 +224,11 @@ it.each([
       expect(action).toBeEnabled();
     });
     await user.click(action);
-    expect(await screen.findByRole('region', { name: 'Companion plan' })).toBeVisible();
+    expect(await screen.findByRole('region', { name: 'AI plan' })).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'New conversation' }));
     await waitFor(() => {
-      expect(screen.queryAllByRole('region', { name: 'Companion plan' })).toHaveLength(
-        kept ? 1 : 0,
-      );
+      expect(screen.queryAllByRole('region', { name: 'AI plan' })).toHaveLength(kept ? 1 : 0);
     });
   },
 );

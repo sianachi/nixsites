@@ -40,7 +40,7 @@ export function PetPlanReviewPage(): ReactElement {
     return (
       <ErrorPanel
         title="This plan link is invalid"
-        detail="Open the plan from companion activity or request a fresh link from your client."
+        detail="Open the plan from AI activity or request a fresh link from your client."
       />
     );
   return (
@@ -198,7 +198,7 @@ function PlanReview({
   return (
     <div className={`${paneScroller} flex min-w-0 flex-col gap-3 p-3 sm:p-4`}>
       <Text as="h1" variant="h3">
-        Review the companion plan
+        Review the AI plan
       </Text>
       {handoff === null ? null : (
         <section aria-label="Client decision request" className="flex min-w-0 flex-col gap-2">
@@ -223,7 +223,7 @@ function PlanReview({
             <Text role="status">This client has used your decision for the reviewed plan.</Text>
           ) : handoff.status === 'revoked' ? (
             <Text role="status">
-              This client request was declined. The companion plan is still available.
+              This client request was declined. The AI plan is still available.
             </Text>
           ) : !matching ? (
             <Text role="alert">

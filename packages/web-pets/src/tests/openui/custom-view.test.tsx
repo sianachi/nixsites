@@ -115,9 +115,9 @@ describe('a custom view', () => {
     expect(stored.get(`nix.openui.state.view:${collection}:mine`)).toContain('"$count":1');
   });
 
-  it('points to the companion if a program does not render', async () => {
+  it('points to AI if a program does not render', async () => {
     open(customView('root = Marquee("nope")'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ask your companion to fix it.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ask AI to fix it.');
     expect(screen.queryByRole('button', { name: 'Edit view' })).not.toBeInTheDocument();
   });
 });

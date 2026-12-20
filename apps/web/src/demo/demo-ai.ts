@@ -259,7 +259,7 @@ export function createDemoAi(env: DemoAiEnv): { routes: Route[]; readSettings: (
       ({ body }) => {
         const next = petSettingsSchema.safeParse(field(body, 'settings'));
         if (!next.success)
-          return env.json({ detail: 'Check your companion settings before saving.' }, 422);
+          return env.json({ detail: 'Check your AI settings before saving.' }, 422);
         settings = { ...settings, ...next.data };
         settingsRevision += 1;
         return env.json(readSettings());

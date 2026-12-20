@@ -102,7 +102,7 @@ internal static class PetEndpoints
 
     private static Task<IResult> StreamNote(PetStreamRequest request, HttpContext context, [FromServices] PetWorkerClient worker, [FromServices] ILogger<PetWorkerClient> log) =>
         request.RootItemId is null
-            ? Task.FromResult<IResult>(TypedResults.Problem(ApiProblem.Create(context, 422, "pets.invalid_request", "Companion request failed", "Choose a note for this conversation.")))
+            ? Task.FromResult<IResult>(TypedResults.Problem(ApiProblem.Create(context, 422, "pets.invalid_request", "AI request failed", "Choose a note for this conversation.")))
             : Stream(request, context, worker, log);
 
     private static async Task<IResult> Stream(PetStreamRequest request, HttpContext context, [FromServices] PetWorkerClient worker, [FromServices] ILogger<PetWorkerClient> log)
@@ -123,7 +123,7 @@ internal static class PetEndpoints
                         "pets.too_many_watches" => 429,
                         "pets.stream_unavailable" => 501,
                         _ => 503,
-                    }, opened.Error.Code, "Companion request failed", opened.Error.Message));
+                    }, opened.Error.Code, "AI request failed", opened.Error.Message));
             }
 
             var result = new PetStreamResult(opened.Value, null, deadline, 32 * 1024 * 1024, (outcome, copied, _) =>
@@ -139,7 +139,7 @@ internal static class PetEndpoints
         }
         catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested)
         {
-            return TypedResults.Problem(ApiProblem.Create(context, 503, "pets.unavailable", "Companion request failed", "The companion did not answer in time."));
+            return TypedResults.Problem(ApiProblem.Create(context, 503, "pets.unavailable", "AI request failed", "AI did not answer in time."));
         }
         finally
         {
@@ -190,7 +190,7 @@ internal static class PetEndpoints
                     : error.Code == PetUsageService.BudgetExhausted ? 403
                     : error.Code == "pets.too_many_watches" ? 429
                     : 503,
-                error.Code, "Companion request failed", error.Message)));
+                error.Code, "AI request failed", error.Message)));
 
     private static async Task<Ok<PetSettingsResponse>> Get(HttpContext context, [FromServices] NixDispatcher dispatcher) =>
         TypedResults.Ok(await dispatcher.QueryAsync<GetPetSettings, PetSettingsResponse>(new(), context.RequestAborted).ConfigureAwait(false));

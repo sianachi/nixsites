@@ -173,7 +173,7 @@ const page = (
   ...(includesChildren ? { includesChildren } : {}),
 });
 
-const PET_ITEM = page('workspace', '/pet', 'Companion', PawPrint);
+const PET_ITEM = page('workspace', '/pet', 'AI', PawPrint);
 
 const ITEMS: readonly RailItem[] = [
   page('workspace', '', 'Homebase', House),
@@ -250,7 +250,7 @@ export function NavRail({
               item,
               {
                 ...PET_ITEM,
-                label: `Companion · ${petEntry.label}`,
+                label: `AI · ${petEntry.label}`,
                 ...(petEntry.attention === null
                   ? {}
                   : { attention: petAttentionText(petEntry.attention) }),

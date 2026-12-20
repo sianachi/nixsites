@@ -1,10 +1,18 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 import type { TemplateSummary } from '@nix/web-templates/templates/template-api';
 
 import { NewItemDialog } from '../../items/new-item-dialog';
+
+const ai = vi.hoisted(() => ({ configured: true }));
+vi.mock('@nix/web-platform/api/use-ai-configured', () => ({
+  useAiConfigured: () => ai.configured,
+}));
+beforeEach(() => {
+  ai.configured = true;
+});
 
 it('offers Group chat beside Chat and closes after choosing it', async () => {
   const onGroupChat = vi.fn();
@@ -138,16 +146,27 @@ it('finds a template by name and a Sheet by spreadsheet', async () => {
   expect(onStartTemplate).toHaveBeenCalledWith('parent-1', 'tpl-1');
 });
 
-it('asks the companion as its own step, carrying the search, and can go back', async () => {
+it('asks AI as its own step, carrying the search, and can go back', async () => {
   const { user, onRequest } = setup();
   await user.keyboard('a bmi calculator');
-  await user.click(screen.getByRole('button', { name: 'Ask companion' }));
-  const box = screen.getByLabelText('Create with your companion');
+  await user.click(screen.getByRole('button', { name: 'Ask AI' }));
+  const box = screen.getByLabelText('Create with AI');
   expect(box).toHaveValue('a bmi calculator');
   expect(screen.getByRole('button', { name: /Inside Projects/ })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Back' }));
   expect(screen.getByRole('combobox')).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Ask companion' }));
-  await user.click(screen.getByRole('button', { name: 'Ask companion' }));
+  await user.click(screen.getByRole('button', { name: 'Ask AI' }));
+  await user.click(screen.getByRole('button', { name: 'Ask AI' }));
   expect(onRequest).toHaveBeenCalledWith('parent-1', 'a bmi calculator');
+});
+
+it('offers no AI conversation, Chat kind or Ask AI step while AI is not configured', async () => {
+  ai.configured = false;
+  const { user } = setup();
+  expect(screen.queryByRole('button', { name: 'Ask AI' })).toBeNull();
+  expect(screen.queryByRole('option', { name: /^Chat/ })).toBeNull();
+  // People can still use group chats.
+  expect(screen.getByRole('option', { name: /^Group chat/ })).toBeVisible();
+  await user.keyboard('a bmi calculator');
+  expect(screen.queryByRole('button', { name: 'Ask AI' })).toBeNull();
 });

@@ -4,7 +4,7 @@ import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../../app';
-import { item, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
+import { item, stubCoreApi, STUB_AI_ON } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 
 /**
@@ -117,8 +117,16 @@ describe('an item nobody has configured', () => {
     expect(await screen.findByRole('button', { name: /settings/i })).toBeVisible();
   });
 
-  it('keeps note chat and Item settings beside the title and focused commands in Item actions', async () => {
+  it('offers no Ask pet button while AI is not configured', async () => {
     stubCoreApi({ items: [NOTES, CHILD] });
+    renderAt(<App />, `/?item=${NOTES.id}`);
+
+    await screen.findByRole('button', { name: 'Item settings' });
+    expect(screen.queryByRole('button', { name: 'Ask pet' })).not.toBeInTheDocument();
+  });
+
+  it('keeps note chat and Item settings beside the title and focused commands in Item actions', async () => {
+    stubCoreApi({ items: [NOTES, CHILD], petSettings: STUB_AI_ON });
     renderAt(<App />, `/?item=${NOTES.id}`);
 
     await screen.findByRole('button', { name: 'Ask pet' });

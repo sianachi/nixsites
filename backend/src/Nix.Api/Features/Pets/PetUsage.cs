@@ -64,7 +64,7 @@ public sealed class PetUsageService(IPetUsageStore store, IPrincipalPreferencesS
     /// <summary>The refusal code when the month's limit is reached.</summary>
     public const string BudgetExhausted = "pets.budget_exhausted";
 
-    internal const string BudgetExhaustedMessage = "This month's pet budget is used up. Raise it in Settings > Pets.";
+    internal const string BudgetExhaustedMessage = "This month's pet budget is used up. Raise it in Settings > AI.";
 
     private NixSessionContext Caller => session.Current ?? throw new InvalidOperationException("A session is required.");
 
@@ -179,7 +179,7 @@ public sealed class PetUsageService(IPetUsageStore store, IPrincipalPreferencesS
         if (status.LimitUsd is { } limit && status.SpentUsd >= limit * 0.8m)
         {
             _ = await notifications.CreateAsync(Caller.PrincipalId, NotificationKind.System, "Pet budget at 80%",
-                string.Create(CultureInfo.InvariantCulture, $"Your pets have used ${status.SpentUsd:0.00} of this month's ${limit:0.00} budget. Raise it in Settings > Pets."),
+                string.Create(CultureInfo.InvariantCulture, $"Your pets have used ${status.SpentUsd:0.00} of this month's ${limit:0.00} budget. Raise it in Settings > AI."),
                 null, null, "pet-budget-80:" + status.Month, cancellationToken).ConfigureAwait(false);
         }
     }

@@ -279,7 +279,7 @@ describe('the Conversations tab', () => {
     );
   });
 
-  it('resumes an archived companion conversation on the pet page', async () => {
+  it('resumes an archived AI conversation on the pet page', async () => {
     const user = userEvent.setup();
     open();
     await user.click(await screen.findByRole('button', { name: /Old chat/ }));
@@ -380,7 +380,7 @@ describe('the Conversations tab', () => {
     ['Group chats', 'group_chat', ['Launch crew']],
     ['Chat notes', 'chat_note', ['Trip ideas']],
     ['Jobs', 'job', ['Draft the memo', 'Morning check', 'Plan the launch']],
-    ['Companion', 'companion', ['Current conversation', 'Old chat']],
+    ['AI', 'companion', ['Current conversation', 'Old chat']],
   ])('filters to %s and keeps it in the address', async (label, kind, expected) => {
     const user = userEvent.setup();
     open();
@@ -404,6 +404,44 @@ describe('the Conversations tab', () => {
     open('?kind=thread&q=review');
     expect(await screen.findByRole('link', { name: /Can you review/ })).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  });
+});
+
+describe('the Conversations tab with AI not configured', () => {
+  it('hides the AI filter and the controls that start new AI work, and keeps what exists', async () => {
+    mock.pets.activePetId = '';
+    mock.pets.profiles = [];
+    open();
+    expect(await screen.findByRole('link', { name: /Can you review/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'AI' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chat note' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'AI conversation' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Group chat' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Threads' })).toBeInTheDocument();
+  });
+
+  it('offers the AI filter, Chat note and AI conversation once it is configured', async () => {
+    open();
+    expect(await screen.findByRole('button', { name: 'AI' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chat note' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'AI conversation' })).toBeInTheDocument();
+  });
+});
+
+describe('the Automations tab explanation', () => {
+  it('points at the pet dialog only while AI is configured', async () => {
+    state.rules = [rule({ name: 'Morning prep' })];
+    open('?tab=automations');
+    expect(await screen.findByText(/Create or change a pet routine/)).toBeInTheDocument();
+  });
+
+  it('leaves the pet out of it while AI is not configured', async () => {
+    mock.pets.activePetId = '';
+    mock.pets.profiles = [];
+    state.rules = [rule({ name: 'Morning prep' })];
+    open('?tab=automations');
+    expect(await screen.findByText(/These are your automations/)).toBeInTheDocument();
+    expect(screen.queryByText(/pet routine/)).not.toBeInTheDocument();
   });
 });
 

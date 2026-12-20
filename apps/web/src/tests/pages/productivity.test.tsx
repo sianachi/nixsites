@@ -3,7 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { App } from '../../app';
-import { STUB_WORKSPACE, item, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
+import {
+  STUB_AI_ON,
+  STUB_WORKSPACE,
+  item,
+  stubCoreApi,
+} from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { memoryStorage } from '@nix/web-foundation/testing/memory-storage';
 import { dateText, shiftedDay, todayInTimezone } from '@nix/web-views/habit-tracker/habit-days';
@@ -303,8 +308,29 @@ it('adds, reorders and removes personal widgets with undo, and reloads the saved
   expect(screen.queryByRole('region', { name: 'Tasks' })).not.toBeInTheDocument();
 });
 
+it('skips the saved AI widgets and does not offer them while AI is not configured', async () => {
+  stubCoreApi({ uiSettings: { 'myDay.widgets': ['daily-note', 'ask-pet', 'pet-spend'] } });
+  renderAt(<App />, `${HOME}/my-day`);
+  expect(await screen.findByRole('region', { name: "Today's note" })).toBeVisible();
+  expect(screen.queryByRole('region', { name: WIDGET_NAMES['ask-pet'] })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: WIDGET_NAMES['pet-spend'] })).not.toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Add widget' }));
+  expect(screen.queryByRole('menuitem', { name: WIDGET_NAMES['pet-approvals'] })).toBeNull();
+  expect(screen.queryByRole('menuitem', { name: WIDGET_NAMES['pet-activity'] })).toBeNull();
+  expect(screen.getByRole('menuitem', { name: WIDGET_NAMES.tasks })).toBeVisible();
+});
+
+it('shows the saved AI widgets once AI is configured', async () => {
+  stubCoreApi({
+    petSettings: STUB_AI_ON,
+    uiSettings: { 'myDay.widgets': ['daily-note', 'ask-pet'] },
+  });
+  renderAt(<App />, `${HOME}/my-day`);
+  expect(await screen.findByRole('region', { name: WIDGET_NAMES['ask-pet'] })).toBeVisible();
+});
+
 it('offers every catalog widget and keeps the expanded layout after reopening My Day', async () => {
-  stubCoreApi({ uiSettings: { 'myDay.widgets': [] } });
+  stubCoreApi({ petSettings: STUB_AI_ON, uiSettings: { 'myDay.widgets': [] } });
   const mounted = renderAt(<App />, `${HOME}/my-day`);
   const user = userEvent.setup();
   for (const widget of WIDGET_CATALOG) {

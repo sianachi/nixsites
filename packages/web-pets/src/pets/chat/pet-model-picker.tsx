@@ -85,7 +85,7 @@ export function PetModelPicker({
               onChange(event.currentTarget.value);
             }}
           >
-            <option value="">Companion default</option>
+            <option value="">AI default</option>
             {unavailable ? (
               <option value={value} disabled>
                 {value} (saved choice)

@@ -146,7 +146,7 @@ function Example({ multiple = false }: { readonly multiple?: boolean }): ReactNo
 
 async function openDialog(): Promise<void> {
   await userEvent.click(within(document.body).getByRole('button', { name: 'New chat' }));
-  await within(document.body).findByText('Companion: Owl');
+  await within(document.body).findByText('Pet: Owl');
 }
 
 export const CurrentWorkspace = {

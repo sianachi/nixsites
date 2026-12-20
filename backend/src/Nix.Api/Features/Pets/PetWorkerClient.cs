@@ -56,11 +56,11 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         }
         catch (System.Security.Cryptography.CryptographicException)
         {
-            return Result.Failure<(string, string?)>(new("pets.no_provider_key", "The saved API key could not be read. Save it again in Settings > Pets."));
+            return Result.Failure<(string, string?)>(new("pets.no_provider_key", "The saved API key could not be read. Save it again in Settings > AI."));
         }
     }
 
-    public const string NoKeyMessage = "Add a Claude or OpenRouter key in Settings > Pets.";
+    public const string NoKeyMessage = "Add a Claude or OpenRouter key in Settings > AI.";
 
     private static string ProviderName(string provider) =>
         provider == PetProviders.Anthropic ? "Claude" : "OpenRouter";
@@ -90,12 +90,12 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         {
             "credit_balance.400" when provider == PetProviders.Anthropic => new("pets.provider_credit_balance", $"{name} reports that this API key has insufficient credit. Check API billing for the key, then try again."),
             "credit_balance.402" => new("pets.provider_credit_balance", $"{name} reports that this API key has insufficient credit. Check API billing for the key, then try again."),
-            "authentication.401" => new("pets.provider_authentication", $"{name} rejected the API key. Update it in Settings > Pets."),
+            "authentication.401" => new("pets.provider_authentication", $"{name} rejected the API key. Update it in Settings > AI."),
             "permission.403" => new("pets.provider_permission", $"{name} refused access for this API key. Check the key's permissions and API access."),
             "rate_limited.429" => new("pets.provider_rate_limited", $"{name} is rate limiting this API key. Wait briefly, then try again."),
             "spend_limit.400" or "spend_limit.429" when provider == PetProviders.Anthropic => new("pets.provider_spend_limit", "Claude reports that an API spending limit has been reached. Check spend limits in the Claude Console and retry when access resumes."),
             "overloaded.503" or "overloaded.529" => new("pets.provider_overloaded", $"{name} is temporarily unavailable. Try again in a moment."),
-            "model_unavailable" or "model_unavailable.404" => new("pets.model_unavailable", $"{name} does not list the selected model for this key. Choose an available model in Settings > Pets."),
+            "model_unavailable" or "model_unavailable.404" => new("pets.model_unavailable", $"{name} does not list the selected model for this key. Choose an available model in Settings > AI."),
             "model_tools_unsupported" => new("pets.model_tools_unsupported", $"{name} does not support workspace tools with the selected model. Choose a model that supports tools or turn off workspace access for this message."),
             "invalid_request.400" when provider == PetProviders.Anthropic => new("pets.provider_request_rejected", "Claude rejected the request for this model. Try a different model."),
             "models_rejected.400" when provider == PetProviders.Anthropic => new("pets.provider_models_rejected", $"{name} rejected model discovery for this API key. Check its API access and billing, then try again."),
@@ -262,7 +262,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
                     : request.WorkspaceAccess ? [] : disclosureItems;
                 if (disclosure is null)
                 {
-                    return Result.Failure<PetConnectionResponse>(new("pets.unavailable", "The companion could not verify this request. Try again."));
+                    return Result.Failure<PetConnectionResponse>(new("pets.unavailable", "AI could not verify this request. Try again."));
                 }
                 ownerTextOnly = request.Operation == "send" && request.RequestId is { } textTurn && textTurn != Guid.Empty
                     && !request.WorkspaceAccess && request.RootItemId is null && request.ItemId is null
@@ -387,13 +387,13 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         var secret = configuration["Nix:InternalSecret"];
         if (string.IsNullOrWhiteSpace(address) || string.IsNullOrWhiteSpace(secret))
         {
-            return Result.Success(new PetConnectionResponse(provider, "unavailable", "The companion is not enabled on this server. Configure the existing Go worker's companion data directory and Core's worker URL.", false, Messages: []));
+            return Result.Success(new PetConnectionResponse(provider, "unavailable", "AI is not enabled on this server. Set the AI service's data directory and Core's worker URL.", false, Messages: []));
         }
 
         if (!Uri.TryCreate(address, UriKind.Absolute, out var origin) || origin.Scheme is not ("http" or "https")
             || origin.UserInfo.Length != 0 || origin.Query.Length != 0 || origin.Fragment.Length != 0 || origin.AbsolutePath != "/")
         {
-            return Result.Failure<PetConnectionResponse>(new("pets.unavailable", "The companion worker URL is invalid."));
+            return Result.Failure<PetConnectionResponse>(new("pets.unavailable", "The AI worker URL is invalid."));
         }
 
         // The operator's switch lives here, on the side that mints: unset, empty or a typo is off.
@@ -447,8 +447,8 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
                     {
                         HttpStatusCode.TooManyRequests => new NixError("pets.too_many_watches", "Too many active watches. Close another tab and try again."),
                         // An older companion does not know the operation.
-                        HttpStatusCode.BadRequest => new NixError("pets.stream_unavailable", "The companion does not support streaming."),
-                        _ => new NixError("pets.unavailable", "The companion could not complete this request. Retry or check the selected provider in Settings > Pets."),
+                        HttpStatusCode.BadRequest => new NixError("pets.stream_unavailable", "AI does not support streaming."),
+                        _ => new NixError("pets.unavailable", "AI could not complete this request. Retry or check the selected provider in Settings > AI."),
                     };
                     ApiLog.PetWorkerFailed(_log, request.Operation, $"worker returned HTTP {(int)opened.StatusCode}", failed.Code, request.RequestId?.ToString());
                     return Result.Failure<PetConnectionResponse>(failed);
@@ -477,11 +477,11 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
                     HttpStatusCode.TooManyRequests => Result.Failure<PetConnectionResponse>(
                         new("pets.too_many_watches", "Too many active watches. Close another tab and try again.")),
                     HttpStatusCode.Conflict => Result.Failure<PetConnectionResponse>(
-                        new("pets.busy", "The companion is already handling another request.")),
+                        new("pets.busy", "AI is already handling another request.")),
                     HttpStatusCode.BadRequest => Result.Failure<PetConnectionResponse>(
                         new("pets.invalid_request", "Check the message and try again.")),
                     _ => Result.Failure<PetConnectionResponse>(
-                        new("pets.unavailable", "The companion could not complete this request. Retry or check the selected provider in Settings > Pets.")),
+                        new("pets.unavailable", "AI could not complete this request. Retry or check the selected provider in Settings > AI.")),
                 };
             }
 
@@ -500,21 +500,21 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
                 catch (StreamCapExceededException)
                 {
                     ApiLog.PetWorkerFailed(_log, request.Operation, "response exceeded the size cap", "pets.unavailable", request.RequestId?.ToString());
-                    return Result.Failure<PetConnectionResponse>(new("pets.unavailable", "The companion response exceeded the size limit."));
+                    return Result.Failure<PetConnectionResponse>(new("pets.unavailable", "The AI response exceeded the size limit."));
                 }
 
                 // Core's switch decides whether the app takes the server-write path: a companion
                 // still on "all" must not advertise writes Core will not mint a token for.
                 // shortcut: stream snapshot events pass the companion's flag through, so a Core kill switch
                 // is only exact on this path; upgrade if the app stops falling back on the error.
-                return value is null ? Result.Failure<PetConnectionResponse>(new("pets.unavailable", "The companion returned an empty response."))
+                return value is null ? Result.Failure<PetConnectionResponse>(new("pets.unavailable", "AI returned an empty response."))
                     : Result.Success((value.ServerWrites && configuration["Nix:Pets:ServerTools"] != "all" ? value with { ServerWrites = false } : value) with { LockedRead = value.LockedRead || foreignSkills });
             }
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             ApiLog.PetWorkerFailed(_log, request.Operation, exception.GetType().Name, "pets.unavailable", request.RequestId?.ToString());
-            return Result.Failure<PetConnectionResponse>(new("pets.unavailable", "The companion is unreachable. Check the existing worker and try again."));
+            return Result.Failure<PetConnectionResponse>(new("pets.unavailable", "AI is unreachable. Check the existing worker and try again."));
         }
     }
 
@@ -650,7 +650,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         ArgumentNullException.ThrowIfNull(pet);
         if (disclosure is null)
         {
-            return Result.Failure<PetInlineWorkerRequest>(new("pets.unavailable", "The companion could not verify this request. Try again."));
+            return Result.Failure<PetInlineWorkerRequest>(new("pets.unavailable", "AI could not verify this request. Try again."));
         }
         var grant = await disclosure.RequireAsync(request.WorkspaceId, pet.Id, "subtree", [request.ItemId],
             request.RequestId, cancellationToken).ConfigureAwait(false);
@@ -670,7 +670,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         if (disclosure is null || string.IsNullOrEmpty(sharingAttestation)
             || !await disclosure.ValidateAsync(sharingAttestation, cancellationToken).ConfigureAwait(false))
         {
-            return Result.Failure<PetInlineWorkerRequest>(new("pets.unavailable", "The companion could not verify this request. Try again."));
+            return Result.Failure<PetInlineWorkerRequest>(new("pets.unavailable", "AI could not verify this request. Try again."));
         }
         var context = session.Current ?? throw new InvalidOperationException("A session is required.");
         var resolved = await ProviderFor(pet, context, cancellationToken).ConfigureAwait(false);
@@ -703,7 +703,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         if (disclosure is null || string.IsNullOrEmpty(request.SharingAttestation)
             || !await disclosure.ValidateAsync(request.SharingAttestation, cancellationToken).ConfigureAwait(false))
         {
-            return Result.Failure<HttpResponseMessage>(new("pets.unavailable", "The companion could not verify this request. Try again."));
+            return Result.Failure<HttpResponseMessage>(new("pets.unavailable", "AI could not verify this request. Try again."));
         }
         var address = configuration["Nix:Pets:WorkerUrl"];
         var secret = configuration["Nix:InternalSecret"];
@@ -712,7 +712,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             || origin.UserInfo.Length != 0 || origin.Query.Length != 0 || origin.Fragment.Length != 0 || origin.AbsolutePath != "/")
         {
             ApiLog.PetWorkerFailed(_log, request.Operation, "the worker URL or internal secret is not configured", "pets.unavailable", request.RequestId);
-            return Result.Failure<HttpResponseMessage>(new("pets.unavailable", "The companion is not available on this server."));
+            return Result.Failure<HttpResponseMessage>(new("pets.unavailable", "AI is not available on this server."));
         }
 
         using var outgoing = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, "/v1/companion"));
@@ -732,9 +732,9 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
 
             var failure = ProviderFailure(response, request.Provider ?? PetProviders.Anthropic) ?? (response.StatusCode switch
             {
-                HttpStatusCode.UnprocessableEntity => new NixError("pets.invalid_request", "The companion refused this request. Check the text and try again."),
+                HttpStatusCode.UnprocessableEntity => new NixError("pets.invalid_request", "AI refused this request. Check the text and try again."),
                 HttpStatusCode.TooManyRequests => new NixError("pets.inline_busy", "Too many writing requests are open. Wait for one to finish."),
-                _ => new NixError("pets.unavailable", "The companion could not complete this request. Retry or check the selected provider in Settings > Pets."),
+                _ => new NixError("pets.unavailable", "AI could not complete this request. Retry or check the selected provider in Settings > AI."),
             });
             ApiLog.PetWorkerFailed(_log, request.Operation, $"worker returned HTTP {(int)response.StatusCode} {response.Content.Headers.ContentType?.MediaType}", failure.Code, request.RequestId);
             return Result.Failure<HttpResponseMessage>(failure);
@@ -742,7 +742,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         catch (HttpRequestException exception)
         {
             ApiLog.PetWorkerFailed(_log, request.Operation, exception.GetType().Name, "pets.unavailable", request.RequestId);
-            return Result.Failure<HttpResponseMessage>(new("pets.unavailable", "The companion is unreachable. Check the existing worker and try again."));
+            return Result.Failure<HttpResponseMessage>(new("pets.unavailable", "AI is unreachable. Check the existing worker and try again."));
         }
         finally
         {

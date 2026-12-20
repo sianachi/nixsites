@@ -1088,7 +1088,7 @@ function WorkspaceShell({
             unreadNotifications={notificationsInbox.unread}
             pet={
               petEntry && {
-                label: `Companion · ${petEntry.label}`,
+                label: `AI · ${petEntry.label}`,
                 attention: petEntry.attention && petAttentionText(petEntry.attention),
               }
             }

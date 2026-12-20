@@ -18,7 +18,7 @@ import {
   streamInline,
   type InlineKind,
 } from './inline-ai-stream';
-import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
+import { useInlineAiAvailable } from './use-inline-ai-available';
 
 /**
  * The inline writing panel's state machine.
@@ -145,9 +145,7 @@ export function useInlineAi({
   readonly workspaceId: string | undefined;
 }): InlineAiController {
   const client = useApiClient();
-  const { saved } = usePetSettings();
-  const available =
-    saved?.settings.enabled === true && saved.settings.inlineWriting && workspaceId !== undefined;
+  const available = useInlineAiAvailable() && workspaceId !== undefined;
   const [state, setState] = useState<InlinePanelState>(IDLE);
 
   const session = useRef<Session | null>(null);

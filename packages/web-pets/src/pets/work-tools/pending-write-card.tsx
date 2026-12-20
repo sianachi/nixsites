@@ -171,7 +171,7 @@ export function PendingWriteCard({
       ) : null}
       {!supported ? (
         <Text variant="note">
-          This request is unsupported. Decline it so the companion can try a supported operation.
+          This request is unsupported. Decline it so AI can try a supported operation.
         </Text>
       ) : null}
       {args?.operation === 'set_properties' ? (

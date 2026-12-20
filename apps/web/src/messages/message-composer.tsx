@@ -21,7 +21,7 @@ const REFUSALS: Record<string, string> = {
   'messages.token_message_limit': 'This token has posted its 500 messages for today.',
   'messages.invalid_models': 'Choose models for the pets addressed in this message.',
   'messages.discuss_needs_pets': 'A discussion needs 2 to 5 of your pets addressed.',
-  'pets.budget_exhausted': "This month's pet budget is used up. Raise it in Settings > Pets.",
+  'pets.budget_exhausted': "This month's pet budget is used up. Raise it in Settings > AI.",
 };
 
 const kindLabel = (entry: MessageAddressee): string =>

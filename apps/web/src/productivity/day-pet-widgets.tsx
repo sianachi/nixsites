@@ -83,7 +83,7 @@ export function DayPetSpend(): ReactNode {
               : `of ${dollars(usage.budget.limitUsd)} this month, ${dollars(usage.budget.remainingUsd ?? 0)} left`}
           </Text>
           <Link className={dayLink} to={`/w/${workspaceId}/settings?tab=pets`}>
-            Open pet settings
+            Open AI settings
           </Link>
         </div>
       )}

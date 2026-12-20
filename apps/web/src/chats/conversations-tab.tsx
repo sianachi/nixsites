@@ -16,6 +16,7 @@ import {
   LoadingPanel,
 } from '@nix/web-foundation/components/states/status-panels';
 import { formatRelativeTime } from '@nix/web-foundation/lib/date-format';
+import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { NewChatNote } from '@nix/web-pets/pets/chat/new-chat-note';
 import {
@@ -29,7 +30,7 @@ export type KindFilter = 'all' | ChatKind;
 
 const filterOptions: readonly { readonly value: KindFilter; readonly label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'companion', label: 'Companion' },
+  { value: 'companion', label: 'AI' },
   { value: 'chat_note', label: 'Chat notes' },
   { value: 'group_chat', label: 'Group chats' },
   { value: 'thread', label: 'Threads' },
@@ -45,7 +46,7 @@ const icons: Record<ChatKind, LucideIcon> = {
 };
 
 const emptyByKind: Record<ChatKind, string> = {
-  companion: 'Your companion conversations appear here once you have chatted.',
+  companion: 'Your AI conversations appear here once you have chatted.',
   chat_note: 'Chat notes you save or start appear here.',
   group_chat: 'Group chats appear here once you start one.',
   thread: 'Message threads you can read appear here.',
@@ -135,7 +136,7 @@ function Row({
 export function ConversationsTab({
   workspaceId,
   data,
-  kind,
+  kind: requestedKind,
   query,
   onKind,
   onQuery,
@@ -147,6 +148,9 @@ export function ConversationsTab({
   readonly onKind: (kind: KindFilter) => void;
   readonly onQuery: (query: string) => void;
 }): ReactElement {
+  const aiConfigured = useAiConfigured();
+  // The AI tab is gone while AI is off, so a stale choice of it shows everything.
+  const kind = requestedKind === 'companion' && !aiConfigured ? 'all' : requestedKind;
   const client = useApiClient();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -155,7 +159,7 @@ export function ConversationsTab({
   const undo = useUndo();
 
   const failed =
-    'The companion conversation could not be opened. If it is replying, wait for it to finish and try again.';
+    'The AI conversation could not be opened. If it is replying, wait for it to finish and try again.';
 
   async function startNew(): Promise<void> {
     if (busy || data.pet === null) return;
@@ -215,19 +219,21 @@ export function ConversationsTab({
         <Text as="span" variant="note" tone="muted">
           New chat
         </Text>
-        {data.pet === null ? null : (
+        {data.pet === null || !aiConfigured ? null : (
           <Button variant="secondary" disabled={busy} onClick={() => void startNew()}>
-            Companion conversation
+            AI conversation
           </Button>
         )}
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setNewNote(true);
-          }}
-        >
-          Chat note
-        </Button>
+        {aiConfigured ? (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setNewNote(true);
+            }}
+          >
+            Chat note
+          </Button>
+        ) : null}
         <Link
           to={`/w/${workspaceId}/pet/group/new`}
           className={`inline-flex min-h-(--control-md) items-center rounded-md border border-divider px-3 hover:bg-surface any-pointer-coarse:min-h-(--control-lg) ${focusRing}`}
@@ -235,7 +241,7 @@ export function ConversationsTab({
           <Text as="span">Group chat</Text>
         </Link>
       </div>
-      {newNote ? (
+      {newNote && aiConfigured ? (
         <NewChatNote
           sourceWorkspaceIds={[workspaceId]}
           onClose={() => {
@@ -244,7 +250,14 @@ export function ConversationsTab({
         />
       ) : null}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Segmented label="Kind of chat" options={filterOptions} value={kind} onChange={onKind} />
+        <Segmented
+          label="Kind of chat"
+          options={
+            aiConfigured ? filterOptions : filterOptions.filter((o) => o.value !== 'companion')
+          }
+          value={kind}
+          onChange={onKind}
+        />
         <Input
           type="search"
           aria-label="Filter by title"

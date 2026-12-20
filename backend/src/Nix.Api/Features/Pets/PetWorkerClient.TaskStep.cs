@@ -298,5 +298,5 @@ public sealed partial class PetWorkerClient
 
     private static NixError InvalidTaskStep() => new("pets.task_step_invalid", "The pet returned a step that could not be used.");
 
-    private static NixError TaskStepUnavailable() => new("pets.task_step_unavailable", "The companion could not complete this planning step.");
+    private static NixError TaskStepUnavailable() => new("pets.task_step_unavailable", "AI could not complete this planning step.");
 }

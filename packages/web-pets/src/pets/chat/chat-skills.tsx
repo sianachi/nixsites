@@ -34,9 +34,7 @@ export function SkillChecklist({
       {failed ? <Text role="alert">The skills could not be loaded.</Text> : null}
       {library === null && !failed ? <Text role="status">Loading skills…</Text> : null}
       {library?.length === 0 ? (
-        <Text variant="note">
-          No skills yet. Add them in Settings, under Companion or Workspace.
-        </Text>
+        <Text variant="note">No skills yet. Add them in Settings, under AI or Workspace.</Text>
       ) : null}
       {library?.map((skill) => (
         <Checkbox

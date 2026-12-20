@@ -3,7 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../../app';
-import { item, STUB_WORKSPACE, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
+import {
+  item,
+  STUB_AI_ON,
+  STUB_WORKSPACE,
+  stubCoreApi,
+} from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { aView } from '@nix/web-collections/testing/view-fixture';
 import { memoryStorage } from '@nix/web-foundation/testing/memory-storage';
@@ -536,5 +541,21 @@ describe('the guided creation studio', () => {
     renderAt(<App />, '/new/board');
 
     expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('Untitled board');
+  });
+
+  it.each([
+    [true, 'Ask AI to change this view.'],
+    [false, 'This view cannot be changed here.'],
+  ])('tells a custom view apart by whether AI is configured (%s)', async (aiOn, text) => {
+    const custom = aView({ id: 'calculator', name: 'Calculator', kind: 'custom' });
+    stubCoreApi({
+      ...(aiOn ? { petSettings: STUB_AI_ON } : {}),
+      items: [DESTINATION],
+      views: { [DESTINATION.id]: { views: [custom], default: custom.id } },
+    });
+
+    renderAt(<App />, `/items/${DESTINATION.id}/views/${custom.id}/edit/board`);
+
+    expect(await screen.findByText(text)).toBeVisible();
   });
 });

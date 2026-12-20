@@ -68,6 +68,6 @@ export function conversationMenuItems({
     { kind: 'separator' },
     { label: 'Chat settings', onSelect: onSettings },
     { kind: 'link', label: 'All chats', href: `/w/${workspaceId}/chats` },
-    { kind: 'link', label: 'Companion settings', href: `/w/${workspaceId}/settings?tab=pets` },
+    { kind: 'link', label: 'AI settings', href: `/w/${workspaceId}/settings?tab=pets` },
   ];
 }

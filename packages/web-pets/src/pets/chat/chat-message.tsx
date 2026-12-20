@@ -64,7 +64,7 @@ export function ChatMessage({
     >
       <div className="flex items-center gap-2">
         <Text as="span" variant="caption" tone="muted">
-          {fromUser ? 'You' : 'Companion'}
+          {fromUser ? 'You' : 'AI'}
         </Text>
         {Number.isFinite(sentAt) && (
           <time dateTime={message.createdAt}>

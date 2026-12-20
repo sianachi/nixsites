@@ -135,7 +135,7 @@ describe('suggestionFailure', () => {
     ['pets.inline_item_locked', 'This note is locked, so its text is not sent to the assistant.'],
     [
       'pets.no_provider_key',
-      'Add a Claude or OpenRouter key in Settings > Pets to use the assistant.',
+      'Add a Claude or OpenRouter key in Settings > AI to use the assistant.',
     ],
     ['pets.budget_exhausted', 'This month’s pet budget is spent.'],
     ['inline.offline', 'Nix could not be reached. Check your connection and try again.'],

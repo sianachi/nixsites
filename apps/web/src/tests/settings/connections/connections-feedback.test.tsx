@@ -76,6 +76,6 @@ describe('Pet settings undo', () => {
 
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Rename Hoot' })).toBeVisible();
-    expect(screen.getByRole('checkbox', { name: 'Show companion in my workspaces' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Show pet in my workspaces' })).toBeChecked();
   });
 });

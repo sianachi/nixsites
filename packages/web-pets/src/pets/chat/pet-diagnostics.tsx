@@ -45,7 +45,7 @@ export function PetDiagnostics({
       {open ? (
         <Dialog
           open
-          title="Share companion diagnostics"
+          title="Share AI diagnostics"
           onClose={close}
           actions={
             <>

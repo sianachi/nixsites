@@ -270,7 +270,7 @@ internal static class PetInlineEndpoint
         if (!settings.Enabled || !settings.InlineWriting || settings.ActivePetId is not { } petId)
         {
             return Refuse(context, StatusCodes.Status409Conflict, "pets.inline_disabled", "Inline writing is turned off",
-                "Turn on the companion and inline writing in settings first.");
+                "Turn on AI and inline writing in settings first.");
         }
 
         var pet = settings.Profiles.FirstOrDefault(profile => profile.Id == petId);
@@ -343,7 +343,7 @@ internal static class PetInlineEndpoint
         {
             ApiLog.PetWorkerFailed(log, "inline", "deadline reached before the stream opened", "pets.unavailable");
             return Refuse(context, StatusCodes.Status503ServiceUnavailable, "pets.unavailable", "Inline writing request failed",
-                "The companion did not answer in time.");
+                "AI did not answer in time.");
         }
         finally
         {

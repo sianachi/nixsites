@@ -91,7 +91,7 @@ const settingsSections: readonly {
   { id: 'daily-notes', label: 'Daily notes', group: 'You' },
   { id: 'notifications', label: 'Notifications', group: 'You', keywords: 'inbox reminders push' },
   { id: 'integrations', label: 'Calendars', group: 'You', keywords: 'sync google outlook' },
-  { id: 'pets', label: 'Companion', group: 'You', keywords: 'pets ai chat' },
+  { id: 'pets', label: 'AI', group: 'You', keywords: 'pets ai chat' },
   {
     id: 'security',
     label: 'Security',

@@ -642,10 +642,10 @@ export function Conversation({
             <div className="flex flex-col gap-3">
               <Text role="alert">
                 {runtime.reason ||
-                  `Set up ${petProviderLabels[pet.provider]} in Companion settings to chat.`}
+                  `Set up ${petProviderLabels[pet.provider]} in AI settings to chat.`}
               </Text>
               <Link to={`/w/${workspaceId}/settings?tab=pets`} className={`underline ${focusRing}`}>
-                <Text as="span">Open Companion settings</Text>
+                <Text as="span">Open AI settings</Text>
               </Link>
             </div>
           </div>

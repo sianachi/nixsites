@@ -32,7 +32,7 @@ export function GroupChatPage(): ReactElement {
         ) : null}
         {!saved ? (
           error ? null : (
-            <Text role="status">Loading companions…</Text>
+            <Text role="status">Loading pets…</Text>
           )
         ) : saved.settings.enabled && saved.settings.profiles.length > 0 ? (
           <GroupChatForm
@@ -42,9 +42,9 @@ export function GroupChatPage(): ReactElement {
           />
         ) : (
           <Text>
-            Enable a companion in{' '}
+            Turn on AI in{' '}
             <Link className={`underline ${focusRing}`} to={`/w/${workspaceId}/settings?tab=pets`}>
-              Pet settings
+              AI settings
             </Link>{' '}
             to start a group chat.
           </Text>
@@ -111,7 +111,7 @@ function GroupChatForm({
           cause.status !== undefined &&
           cause.status >= 400 &&
           cause.status < 500
-          ? (cause.detail ?? 'Check your location and companions, then try again.')
+          ? (cause.detail ?? 'Check your location and pets, then try again.')
           : 'The chat could not be started. Check your connection and try again.',
       );
     } finally {
@@ -131,7 +131,7 @@ function GroupChatForm({
       <fieldset disabled={busy} className="flex flex-col gap-2">
         <legend>
           <Text as="span" variant="kicker">
-            Companions
+            Pets
           </Text>
         </legend>
         <Participants
@@ -160,7 +160,7 @@ function GroupChatForm({
       </fieldset>
       {profiles.length === 1 ? (
         <Link className={`underline ${focusRing}`} to={`/w/${workspaceId}/settings?tab=pets`}>
-          Add another companion in Settings
+          Add another pet in Settings
         </Link>
       ) : null}
       <fieldset disabled={busy} className="flex flex-col gap-2">
@@ -202,7 +202,7 @@ function GroupChatForm({
         </Field>
       </fieldset>
       <Text variant="note" tone="muted">
-        Anyone who can read this chat can read its messages and the companions’ replies.
+        Anyone who can read this chat can read its messages and the pets’ replies.
       </Text>
       {error ? <Text role="alert">{error}</Text> : null}
       <Button type="submit" disabled={busy || !ready}>

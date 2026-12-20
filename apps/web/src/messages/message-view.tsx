@@ -31,6 +31,7 @@ import { Link } from 'react-router';
 
 import { formatRelativeTime } from '@nix/web-foundation/lib/date-format';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
+import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { PetAvatar } from '@nix/web-pets/pets/pet-avatar';
 import { ChatSkills } from '@nix/web-pets/pets/chat/chat-skills';
 import { PetDiagnostics } from '@nix/web-pets/pets/chat/pet-diagnostics';
@@ -581,6 +582,8 @@ function Chat({
       ),
     ];
   }, [root, thread, viewerId, pets]);
+  const aiConfigured = useAiConfigured();
+  const newGroupChat = aiConfigured && pets.length > 0;
   const end = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -620,10 +623,10 @@ function Chat({
   if (denied) return <Text tone="muted">This message is unavailable.</Text>;
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
-      {holder || pets.length > 0 ? (
+      {holder || newGroupChat ? (
         <div className="flex justify-end gap-1 border-b border-divider px-3">
           {holder ? <GroupChatEditor chat={root} pets={pets} onChanged={setRoot} /> : null}
-          {pets.length > 0 ? <NewGroupChatLink workspaceId={root.workspaceId} /> : null}
+          {newGroupChat ? <NewGroupChatLink workspaceId={root.workspaceId} /> : null}
         </div>
       ) : null}
       {/* Skills belong to the item that holds the thread (a group chat is its own holder); a thread with no holder has nowhere to keep them. */}

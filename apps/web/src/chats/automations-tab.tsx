@@ -14,6 +14,7 @@ import {
 } from '@nix/web-foundation/components/states/status-panels';
 import { formatRelativeTime } from '@nix/web-foundation/lib/date-format';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
+import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
 import { useMutedContainerTitles } from '@nix/web-settings/settings/notifications/use-muted-container-titles';
 import {
@@ -374,6 +375,7 @@ export function AutomationsTab({
     readonly set: (rules: Rule[]) => void;
   };
 }): ReactElement {
+  const aiConfigured = useAiConfigured();
   const { saved } = usePetSettings();
   const pet = saved?.settings.profiles.find((entry) => entry.id === saved.settings.activePetId);
   const [readOnly, setReadOnly] = useState(false);
@@ -402,8 +404,10 @@ export function AutomationsTab({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <Text variant="note" tone="muted">
-        These are your automations in this workspace. Create or change a pet routine from the pet
-        dialog on a task; each one appears here.
+        These are your automations in this workspace.
+        {aiConfigured
+          ? ' Create or change a pet routine from the pet dialog on a task; each one appears here.'
+          : ''}
       </Text>
       {readOnly ? (
         <Text role="status">You can see these automations but not change them.</Text>
@@ -411,7 +415,11 @@ export function AutomationsTab({
       {list.length === 0 ? (
         <EmptyPanel
           title="No automations yet"
-          detail="Open a task, choose the pet dialog and add a routine to run on a schedule or when something changes."
+          detail={
+            aiConfigured
+              ? 'Open a task, choose the pet dialog and add a routine to run on a schedule or when something changes.'
+              : 'Automations you create appear here.'
+          }
         />
       ) : (
         <ul aria-label="Automations" className="flex min-w-0 flex-col">

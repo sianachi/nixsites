@@ -69,7 +69,7 @@ export function PetAvatar({
   appearance = 'owl',
   state = 'idle',
   motion = 'system',
-  label = 'Owl companion',
+  label = 'Owl pet',
   size = 'regular',
 }: {
   readonly appearance?: PetProfile['appearance'];
@@ -203,7 +203,7 @@ function AtlasAvatar({
     };
   }, [motion, spriteAtlas, state]);
   return failed ? (
-    <Text variant="note">Companion preview unavailable</Text>
+    <Text variant="note">Pet preview unavailable</Text>
   ) : (
     <canvas
       ref={canvas}

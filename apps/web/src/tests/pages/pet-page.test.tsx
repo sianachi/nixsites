@@ -384,7 +384,7 @@ describe('note chat page', () => {
     );
   });
 
-  it('opens the Pets settings tab when the companion is switched off', () => {
+  it('opens the Pets settings tab when AI is switched off', () => {
     petSettings.enabled = false;
     render(
       <MemoryRouter initialEntries={[`/w/${WORKSPACE}/pet`]}>

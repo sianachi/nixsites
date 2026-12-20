@@ -257,12 +257,12 @@ export function ItemViewSuggestions({
         <>
           <Text role="alert">
             {result.setup
-              ? 'Connect a companion and enable Use AI while writing notes in Pet settings.'
-              : 'The companion could not suggest views. Check the connection and try again.'}
+              ? 'Turn on AI and enable Use AI while writing notes in AI settings.'
+              : 'AI could not suggest views. Check the connection and try again.'}
           </Text>
           {result.setup ? (
             <Link className="text-accent-text underline" to={`/w/${workspaceId}/settings?tab=pets`}>
-              Pet settings
+              AI settings
             </Link>
           ) : (
             <Button

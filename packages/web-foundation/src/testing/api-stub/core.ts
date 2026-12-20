@@ -463,6 +463,23 @@ export interface StubPreferences {
 
 /** The document a principal who has never saved preferences reads - `PreferencesValidation.Default`
  * on the server, mirrored here rather than imported since this package cannot reach backend code. */
+/** Pet settings with AI configured: on, with one active pet. The stub's default is off. */
+export const STUB_AI_ON = {
+  revision: 1,
+  settings: {
+    enabled: true,
+    activePetId: 'aaaaaaaa-0000-4000-8000-00000000a111',
+    profiles: [
+      {
+        id: 'aaaaaaaa-0000-4000-8000-00000000a111',
+        name: 'Owl',
+        appearance: 'owl',
+        instructions: '',
+      },
+    ],
+  },
+};
+
 export const STUB_DEFAULT_PREFERENCES: StubPreferences = {
   revision: 0,
   timeZone: 'Etc/UTC',

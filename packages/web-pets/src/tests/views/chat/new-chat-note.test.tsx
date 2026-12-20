@@ -185,7 +185,7 @@ function setup({
     closed,
     open: async () => {
       await user.click(await screen.findByRole('button', { name: 'Add chat' }));
-      await screen.findByText('Companion: Owl');
+      await screen.findByText('Pet: Owl');
     },
   };
 }

@@ -147,7 +147,7 @@ describe('companion on a phone', () => {
       expect(client.query).toHaveBeenCalled();
     });
     // Stays mounted for auto-run reads but is display:none, so it is not a tab stop.
-    expect(screen.getByRole('complementary', { hidden: true, name: 'Cat companion' })).toHaveClass(
+    expect(screen.getByRole('complementary', { hidden: true, name: 'Cat pet' })).toHaveClass(
       'hidden',
     );
   });
@@ -216,7 +216,7 @@ describe('companion on a phone', () => {
       </MemoryRouter>,
     );
     expect(await screen.findByRole('img', { name: 'Cat' })).toHaveClass('size-24');
-    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
     const wideOffset = [...companion.classList].find((name) => name.startsWith('lg:bottom-'));
     const narrowOffset = [...companion.classList].find((name) => name.startsWith('bottom-'));
     expect(wideOffset).toContain('--status-bar-height');
@@ -344,7 +344,7 @@ describe('companion on a phone', () => {
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
     await waitFor(() => {
       expect(companion).toHaveStyle({ left: '318px', top: '772px' });
     });
@@ -379,7 +379,7 @@ describe('companion on a phone', () => {
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });
-      const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+      const companion = screen.getByRole('complementary', { name: 'Cat pet' });
       // Without the nav's 64px clearance this would land at `top: 772px` (see the plain viewport
       // clamp above) - on top of the nav's own buttons instead of clear of them.
       await waitFor(() => {
@@ -416,7 +416,7 @@ describe('companion on a phone', () => {
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });
-      const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+      const companion = screen.getByRole('complementary', { name: 'Cat pet' });
       await waitFor(() => {
         expect(companion).toHaveStyle({ top: '428px' });
       });
@@ -465,7 +465,7 @@ describe('companion on a phone', () => {
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });
-      const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+      const companion = screen.getByRole('complementary', { name: 'Cat pet' });
       await waitFor(() => {
         expect(companion).toHaveStyle({ top: '708px' });
       });
@@ -503,7 +503,7 @@ describe('companion on a phone', () => {
       vi.spyOn(launcher, 'getBoundingClientRect').mockReturnValue(
         DOMRect.fromRect({ width: 64, height: 64 }),
       );
-      const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+      const companion = screen.getByRole('complementary', { name: 'Cat pet' });
       act(() => {
         root.setProperty(property, '140px');
         window.dispatchEvent(new Event('nix-message-composer-resized'));
@@ -543,7 +543,7 @@ describe('companion on a phone', () => {
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
     await waitFor(() => {
       expect(companion).toHaveStyle({ left: '318px', top: '772px' });
     });
@@ -588,7 +588,7 @@ describe('companion on a phone', () => {
     act(() => {
       window.dispatchEvent(new Event('nix-pet-device-changed'));
     });
-    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
     await waitFor(() => {
       expect(companion).toHaveStyle({ left: '318px', top: '772px' });
     });
@@ -620,7 +620,7 @@ describe('companion on a phone', () => {
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
     await waitFor(() => {
       expect(companion).toHaveStyle({ left: '318px', top: '772px' });
     });
@@ -660,7 +660,7 @@ describe('companion on a phone', () => {
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
+    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
     expect(companion).toHaveStyle({ left: '5000px', top: '5000px' });
   });
 
@@ -765,7 +765,7 @@ describe('companion on a phone', () => {
     await user.click(await screen.findByRole('button', { name: 'Talk with Cat' }));
     await screen.findByRole('dialog', { name: 'Conversation with Cat' });
     await user.click(screen.getByRole('button', { name: 'More conversation actions' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Companion settings' }));
+    await user.click(screen.getByRole('menuitem', { name: 'AI settings' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
