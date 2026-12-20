@@ -28,6 +28,9 @@ export function AllDayBand(props: {
   readonly canMove: (item: Item) => boolean;
   readonly onMove: ((item: Item, day: string) => void) | undefined;
   readonly onReschedule: ((item: Item) => void) | undefined;
+
+  /** The classes that colour an item by its kind, or absent when the grid is not colouring. */
+  readonly edge?: ((item: Item) => string) | undefined;
   /**
    * Adds an item to the day or slot it is offered on.
    *
@@ -49,6 +52,7 @@ export function AllDayBand(props: {
     canMove,
     onMove,
     onReschedule,
+    edge,
   } = props;
   const [over, setOver] = useState<string | null>(null);
   const openProps = useItemOpenProps(onOpen);
@@ -152,6 +156,7 @@ export function AllDayBand(props: {
                         onMove !== undefined &&
                           canMove(item) &&
                           'cursor-grab active:cursor-grabbing',
+                        edge?.(item),
                       )}
                     >
                       {onMove !== undefined && canMove(item) ? (

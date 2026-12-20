@@ -1,4 +1,8 @@
-import type { PropertyDefinition, PropertyValue } from '@nix/web-collections/core/container-model';
+import type {
+  Item,
+  PropertyDefinition,
+  PropertyValue,
+} from '@nix/web-collections/core/container-model';
 
 /** What every card needs, whether it sits in a day or in the unscheduled list. */
 export interface CardContext {
@@ -41,4 +45,7 @@ export interface CardContext {
     properties?: Record<string, unknown>,
   ) => Promise<string | null>;
   readonly dateProperty: string;
+
+  /** The classes that colour an item by its kind: a left edge, or nothing when not colouring. */
+  readonly edge?: ((item: Item) => string) | undefined;
 }

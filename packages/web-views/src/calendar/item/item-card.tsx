@@ -46,7 +46,9 @@ export function ItemCard(props: ItemCardProps): ReactNode {
     dateProperty,
     zone,
     landed,
+    edge,
   } = props.card;
+  const edgeClass = edge?.(item) ?? '';
   // Tints the card once where it landed after a move or an undo; a remounted card in its new day
   // starts the animation as it appears.
   const flash = landed?.id === item.id ? { 'data-flash': landed.n % 2 === 0 ? 'a' : 'b' } : {};
@@ -100,7 +102,10 @@ export function ItemCard(props: ItemCardProps): ReactNode {
               onDragEnd={() => {
                 clearDragged();
               }}
-              className="group/chip relative flex items-center gap-0.5 rounded-sm bg-accent/18 hover:bg-accent/25"
+              className={cn(
+                'group/chip relative flex items-center gap-0.5 rounded-sm bg-accent/18 hover:bg-accent/25',
+                edgeClass,
+              )}
             >
               <button
                 type="button"
@@ -153,7 +158,10 @@ export function ItemCard(props: ItemCardProps): ReactNode {
             onDragEnd={() => {
               clearDragged();
             }}
-            className="flex min-w-0 flex-1 items-start gap-1 border border-divider bg-surface px-1"
+            className={cn(
+              'flex min-w-0 flex-1 items-start gap-1 border border-divider bg-surface px-1',
+              edgeClass,
+            )}
           >
             <div className="flex min-w-0 flex-1 flex-col">
               {/* `before:-inset-x-0.5`: the control keeps `<Button>`'s 36px height, but with `px-0` its

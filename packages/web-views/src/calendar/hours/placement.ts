@@ -244,6 +244,9 @@ export function timeLabel(entry: Placed, zone: string): string {
  * from the zone rather than assembled by hand - which is the one way it could end up disagreeing
  * with the zone beside it, and the server refuses exactly that.
  */
-export function writeSlot(day: CalendarDay, hour: number, zone: string): string | null {
-  return writeTimestampValue(`${dayText(day)}T${String(hour).padStart(2, '0')}:00`, zone);
+export function writeSlot(day: CalendarDay, hour: number, zone: string, minute = 0): string | null {
+  return writeTimestampValue(
+    `${dayText(day)}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+    zone,
+  );
 }
