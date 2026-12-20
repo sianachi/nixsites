@@ -104,44 +104,49 @@ public sealed record CurrentPrincipal(
 internal static class GetCurrentPrincipalEndpoint
 {
     /// <summary>Handles a request for the caller's own profile.</summary>
-    /// <param name="httpContext">The current request.</param>
-    /// <param name="dispatcher">Sends the query to its handler.</param>
-    /// <returns>The caller's profile, or a problem describing why it could not be read.</returns>
     internal static async Task<Results<Ok<CurrentPrincipalResponse>, ProblemHttpResult>> Handle(
-        HttpContext httpContext,
-        [FromServices] NixDispatcher dispatcher,
-        [FromServices] SiteOptions sites,
-        [FromServices] SiteOperators operators,
-        [FromServices] IConfiguration configuration,
-        [FromServices] ITenantSettingsStore tenantSettings)
+        HttpContext httpContext, [FromServices] CurrentPrincipalProjection profile)
     {
-        var result = await dispatcher
-            .QueryAsync<GetCurrentPrincipal, Result<CurrentPrincipal>>(
-                new GetCurrentPrincipal(),
-                httpContext.RequestAborted)
-            .ConfigureAwait(false);
-
-        // Display only; the backups route checks the same list for itself.
-        var isOperator = operators.IsInstanceOperator();
-        var isApprover = await operators.IsOperatorAsync(httpContext.RequestAborted).ConfigureAwait(false);
-        var tenant = await tenantSettings.GetAsync(httpContext.RequestAborted).ConfigureAwait(false);
+        var result = await profile.ReadAsync(httpContext.RequestAborted).ConfigureAwait(false);
         return result.Match<Results<Ok<CurrentPrincipalResponse>, ProblemHttpResult>>(
-            principal => TypedResults.Ok(
-                new CurrentPrincipalResponse(
-                    principal.Id.Value,
-                    principal.TenantId.Value,
-                    principal.DisplayName,
-                    principal.Email,
-                    principal.IsTenantAdministrator,
-                    new CurrentPrincipalFeatures(
-                        sites.IsEnabled,
-                        // Display only: the address people paste into an MCP client. Absent means
-                        // the deployment serves MCP on stdio through nixctl alone.
-                        tenant.McpEnabled && Uri.TryCreate(configuration["Nix:Mcp:PublicUrl"], UriKind.Absolute, out var mcp) ? mcp.ToString() : null,
-                        isOperator,
-                        isApprover,
-                        tenant.PublicLinksEnabled && PublicLinkSettings.IsEnabled(configuration),
-                        tenant.McpEnabled))),
-            error => TypedResults.Problem(MeEndpoints.Problem(httpContext, error)));
+            principal => TypedResults.Ok(principal), error => TypedResults.Problem(MeEndpoints.Problem(httpContext, error)));
+    }
+}
+
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1812", Justification = "Created by scoped dependency injection.")]
+internal sealed class CurrentPrincipalProjection(
+    NixDispatcher dispatcher,
+    SiteOptions sites,
+    SiteOperators operators,
+    IConfiguration configuration,
+    ITenantSettingsStore tenantSettings)
+{
+    internal async ValueTask<Result<CurrentPrincipalResponse>> ReadAsync(CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.QueryAsync<GetCurrentPrincipal, Result<CurrentPrincipal>>(
+            new(), cancellationToken).ConfigureAwait(false);
+        if (result.IsFailure)
+        {
+            return Result.Failure<CurrentPrincipalResponse>(result.Error);
+        }
+
+        var principal = result.Value;
+        var tenant = await tenantSettings.GetAsync(cancellationToken).ConfigureAwait(false);
+        var isApprover = await operators.IsOperatorAsync(cancellationToken).ConfigureAwait(false);
+        // Display only. Every administrative endpoint independently checks access.
+        return Result.Success(new CurrentPrincipalResponse(
+            principal.Id.Value,
+            principal.TenantId.Value,
+            principal.DisplayName,
+            principal.Email,
+            principal.IsTenantAdministrator,
+            new CurrentPrincipalFeatures(
+                sites.IsEnabled,
+                tenant.McpEnabled && Uri.TryCreate(configuration["Nix:Mcp:PublicUrl"], UriKind.Absolute, out var mcp)
+                    ? mcp.ToString() : null,
+                operators.IsInstanceOperator(),
+                isApprover,
+                tenant.PublicLinksEnabled && PublicLinkSettings.IsEnabled(configuration),
+                tenant.McpEnabled)));
     }
 }

@@ -42,6 +42,13 @@ function dayAt(offset: number): string {
   return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+function occurrenceState(saved: CheckIn | undefined, scheduled: boolean, past: boolean): string {
+  if (!scheduled) return 'unscheduled';
+  if (saved?.completed) return 'completed';
+  if ((saved?.quantity ?? 0) > 0) return 'partial';
+  return past ? 'missed' : 'scheduled';
+}
+
 /** A stable UUID for one habit's check-in on one day, as the schema expects one. */
 function checkInId(habitId: string, day: string): string {
   const n =
@@ -101,7 +108,33 @@ export function createDemoHabits(env: {
     const own = settings.get(id);
     const days = checkIns.get(id);
     if (own === undefined || days === undefined) return null;
-    const done = [...days].filter(([date, entry]) => date < dayAt(0) && entry.completed).length;
+    const today = dayAt(0);
+    const occurrences = Array.from(
+      { length: Math.min(366, 1 + (Date.parse(to) - Date.parse(from)) / 86_400_000) },
+      (_, offset) => {
+        const day = new Date(Date.parse(from) + offset * 86_400_000);
+        const date = day.toISOString().slice(0, 10);
+        const saved = days.get(date);
+        const scheduled =
+          saved !== undefined ||
+          (date >= own.startDate &&
+            status.get(id) === 'active' &&
+            (own.frequency === 'daily' || own.weekdays.includes(day.getUTCDay())));
+        return {
+          date,
+          scheduled,
+          state: occurrenceState(saved, scheduled, date < today),
+          target: own.target,
+          unit: own.unit,
+          quantity: saved?.quantity ?? null,
+          completed: saved?.completed ?? false,
+        };
+      },
+    );
+    const planned = occurrences.filter(
+      (row) => row.scheduled && (row.date < today || row.completed),
+    ).length;
+    const completed = occurrences.filter((row) => row.completed).length;
     const [currentStreak, bestStreak] = streaks(days);
     return {
       habitId: id,
@@ -111,15 +144,15 @@ export function createDemoHabits(env: {
         .filter(([date]) => date >= from && date <= to)
         .map(([date, entry]) => ({ id: checkInId(id, date), occurredOn: date, ...entry })),
       weeks: [],
-      occurrences: null,
+      occurrences,
       months: null,
       progress: {
         currentStreak,
         bestStreak,
-        planned: SEEDED_DAYS,
-        completed: done,
-        completionRate: done / SEEDED_DAYS,
-        quantity: 0,
+        planned,
+        completed,
+        completionRate: planned === 0 ? 0 : completed / planned,
+        quantity: occurrences.reduce((total, row) => total + (row.quantity ?? 0), 0),
       },
     };
   };
@@ -128,6 +161,21 @@ export function createDemoHabits(env: {
     typeof body === 'object' && body !== null ? (body as Json)[key] : undefined;
 
   return [
+    [
+      'GET',
+      /^\/api\/v1\/workspaces\/[^/]+\/habits$/,
+      ({ query }) => {
+        const from = query.get('from') ?? dayAt(-6);
+        const to = query.get('to') ?? dayAt(0);
+        const ids = query.get('ids')?.split(',') ?? [];
+        return env.json({
+          entries: ids.map((habitId) => {
+            const value = tracker(habitId, from, to);
+            return { habitId, tracker: value, error: value ? null : 'unavailable' };
+          }),
+        });
+      },
+    ],
     [
       'GET',
       /^\/api\/v1\/items\/([^/]+)\/habit$/,

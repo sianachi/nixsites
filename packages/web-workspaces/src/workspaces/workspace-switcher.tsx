@@ -1,3 +1,5 @@
+import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
+import { beginWorkspaceSelection } from '@nix/web-platform/api/workspace-opening';
 import {
   Dialog,
   Icon,
@@ -120,9 +122,19 @@ function useWorkspaceArrangementActions() {
   return { ...state, apply, pin };
 }
 
+function useWorkspaceSelection(current: string): (workspace: Workspace) => void {
+  const client = useOptionalApiClient();
+  return (workspace) => {
+    if (client && workspace.id !== current) {
+      beginWorkspaceSelection(client, workspace);
+    }
+  };
+}
+
 /** Quick access for the workspace switcher and account menu. */
 export function useWorkspaceMenuEntries(): { entries: MenuEntry[]; dialogs: ReactNode } {
   const { workspace, workspaces } = useWorkspace();
+  const select = useWorkspaceSelection(workspace.id);
   const { arrangement, loading, saving, error, pin } = useWorkspaceArrangementActions();
   const hiddenIds = useHiddenWorkspacePreviewIds();
   const setHidden = useSetWorkspacePreviewHidden();
@@ -179,6 +191,7 @@ export function useWorkspaceMenuEntries(): { entries: MenuEntry[]; dialogs: Reac
                         focusRingInset,
                       )}
                       onClick={() => {
+                        select(entry);
                         closeAndRestoreFocus();
                         void navigate(`/w/${entry.id}`);
                       }}
@@ -275,6 +288,7 @@ function useWorkspacePanel(
   readonly dialogs: ReactNode;
 } {
   const { workspace, workspaces, listStatus, listWarning, reload } = useWorkspace();
+  const select = useWorkspaceSelection(workspace.id);
   const activeWorkspaces = workspaces.filter((entry) => entry.lifecycleState === 'active');
   const archivedCount = workspaces.filter((entry) => entry.lifecycleState === 'archived').length;
   // The person's own groups and pins (requirements 4 and 5), laid over what they can see now.
@@ -306,6 +320,7 @@ function useWorkspacePanel(
     <WorkspaceRow
       key={entry.id}
       entry={entry}
+      select={select}
       current={entry.id === workspace.id}
       pinned={pinnedIds.has(entry.id)}
       group={page && arrangement.groups.length > 0 ? (groupOf(entry.id) ?? null) : undefined}
@@ -332,6 +347,7 @@ function useWorkspacePanel(
 
           <WorkspaceSearch
             workspaces={activeWorkspaces}
+            select={select}
             row={row}
             close={close}
             inputRef={searchRef}
@@ -508,6 +524,7 @@ function useWorkspacePanel(
  * unmounts on close, so every opening starts with an empty search.
  */
 function WorkspaceSearch({
+  select,
   workspaces,
   row,
   close,
@@ -517,6 +534,7 @@ function WorkspaceSearch({
 }: {
   readonly listClass: string;
   readonly inputRef: RefObject<HTMLInputElement | null> | undefined;
+  readonly select: (workspace: Workspace) => void;
   readonly workspaces: readonly Workspace[];
   readonly row: (entry: Workspace, close: () => void, hit?: 'first' | 'match') => ReactNode;
   readonly close: () => void;
@@ -548,6 +566,7 @@ function WorkspaceSearch({
             const first = matches[0];
             if (event.key === 'Enter' && first !== undefined) {
               event.preventDefault();
+              select(first);
               close();
               void navigate(`/w/${first.id}`);
             }
@@ -578,6 +597,7 @@ function WorkspaceSearch({
  * it is a real picker on a phone), and manage. Pinning and filing flash the row and are undoable.
  */
 function WorkspaceRow({
+  select,
   entry,
   current,
   pinned,
@@ -588,6 +608,7 @@ function WorkspaceRow({
   onPin,
   onFile,
 }: {
+  readonly select: (workspace: Workspace) => void;
   readonly entry: Workspace;
   readonly current: boolean;
   readonly pinned: boolean;
@@ -610,7 +631,18 @@ function WorkspaceRow({
       <Link
         to={`/w/${entry.id}`}
         aria-current={current ? 'page' : undefined}
-        onClick={close}
+        onClick={(event) => {
+          if (
+            !event.defaultPrevented &&
+            event.button === 0 &&
+            !event.shiftKey &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey
+          )
+            select(entry);
+          close();
+        }}
         className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-3 text-md text-foreground no-underline hover:bg-accent/10 active:bg-foreground/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
         <Icon icon={Check} size="sm" className={current ? 'text-accent-text' : 'invisible'} />

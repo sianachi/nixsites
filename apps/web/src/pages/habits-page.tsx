@@ -3,10 +3,12 @@ import type { ReactNode } from 'react';
 import { paneScroller } from '@nix/web-foundation/layout/regions';
 import { useDocumentTitle } from '@nix/web-foundation/lib/use-document-title';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
+import { DayReadsContext, useWorkspaceDay } from '../productivity/day-reads';
 import { WorkspaceHabits } from '../productivity/workspace-habits';
 
 export function HabitsPage(): ReactNode {
   const { workspace, workspaceId } = useWorkspace();
+  const { reads } = useWorkspaceDay(workspaceId);
   useDocumentTitle('Habits', workspace.name);
   return (
     <div className={`${paneScroller} flex min-w-0 flex-col gap-6 p-3 sm:p-4`}>
@@ -21,7 +23,9 @@ export function HabitsPage(): ReactNode {
       <Text as="h2" variant="h6" className="sr-only">
         Workspace habits
       </Text>
-      <WorkspaceHabits key={workspaceId} />
+      <DayReadsContext value={reads}>
+        <WorkspaceHabits key={workspaceId} />
+      </DayReadsContext>
     </div>
   );
 }

@@ -349,11 +349,13 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `comments.not_author`
 - `comments.not_found`
 - `group_chats.owner_only`
+- `habits.invalid_range`
 - `identity.principal_not_found`
 - `items.body_conflict`
 - `items.body_rate_limited`
 - `items.body_too_large`
 - `items.invalid_idempotency_key`
+- `items.invalid_ids`
 - `items.read_only`
 - `items.schema_base_changed`
 - `items.sibling_not_in_destination`

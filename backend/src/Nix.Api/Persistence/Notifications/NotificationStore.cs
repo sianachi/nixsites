@@ -334,12 +334,15 @@ public sealed class NotificationStore(
 
     // Every change to an inbox bumps its counter in the same transaction; the row lock orders the
     // bumps by commit, which is what lets a watcher trust "revision greater than what I saw".
-    private Task<int> BumpRevisionAsync(TenantId tenantId, PrincipalId principalId, CancellationToken cancellationToken) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
+    private async Task BumpRevisionAsync(TenantId tenantId, PrincipalId principalId, CancellationToken cancellationToken)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO notification_inbox (tenant_id, principal_id, revision)
             VALUES ({tenantId.Value}, {principalId.Value}, 1)
             ON CONFLICT (tenant_id, principal_id) DO UPDATE SET revision = notification_inbox.revision + 1
-            """, cancellationToken);
+            """, cancellationToken).ConfigureAwait(false);
+        db.MarkBrowserChange();
+    }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes", Justification = "EF Core materialises SqlQuery rows through reflection.")]
     private sealed record InboxSummary(int Unread, long Revision);

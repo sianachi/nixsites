@@ -2,11 +2,13 @@ using Nix;
 using Nix.Authentication;
 using Nix.Features.Health;
 using Nix.Features.Internal;
+using Nix.Features.Notifications;
 using Nix.Features.PetRuns;
 using Nix.Features.Sites;
 using Nix.Hosting;
 using Nix.Http;
 using Nix.Persistence;
+using Nix.Persistence.Notifications;
 using Nix.Persistence.ObjectStorage;
 using Nix.Workers;
 
@@ -39,6 +41,10 @@ if (persistenceConfigured)
     });
     builder.Services.AddNixWorkers(builder.Configuration);
     builder.Services.AddSessionServices();
+    builder.Services.AddSingleton<BrowserChangeSignals>();
+    builder.Services.AddSingleton<Nix.Abstractions.IChangeWakeups>(static services => services.GetRequiredService<BrowserChangeSignals>());
+    builder.Services.AddHostedService(static services => services.GetRequiredService<BrowserChangeSignals>());
+    builder.Services.AddSingleton<BrowserChangeCommit>();
 }
 
 builder.Services.AddNixOpenApi();
@@ -79,6 +85,10 @@ if (persistenceConfigured)
 {
     // Browser sessions and CLI login establish credentials before the caller can present a bearer.
     app.MapSignInRoutes();
+
+    app.UseWhen(
+        static context => context.GetEndpoint()?.Metadata.GetMetadata<BrowserChangeEndpoint>() is not null,
+        static branch => branch.UseMiddleware<BrowserChangeStreamMiddleware>());
 
     // Health and OAuth bootstrap are anonymous. Consent still requires a tenant transaction.
     app.UseWhen(

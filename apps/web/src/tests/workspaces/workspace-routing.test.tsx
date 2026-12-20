@@ -43,6 +43,28 @@ beforeEach(() => {
 });
 
 describe('workspace-scoped routing', () => {
+  it('loads a direct note with the account bootstrap and one read per selected note', async () => {
+    const user = userEvent.setup();
+    const next = item({ id: '22222222-2222-4222-8222-222222222222', title: 'Next note' });
+    stubCoreApi({ items: [NOTE, next] });
+    renderAt(<App />, `/w/${STUB_WORKSPACE.id}?item=${NOTE.id}`);
+
+    expect(await screen.findByRole('textbox', { name: /note title/i })).toHaveValue(NOTE.title);
+    await waitFor(() => {
+      expect(apiPaths('POST')).toContain('/api/v1/me/changes/stream');
+    });
+    await user.click(screen.getByRole('button', { name: next.title }));
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: /note title/i })).toHaveValue(next.title);
+    });
+
+    expect(apiPaths('GET')).toEqual([
+      '/api/v1/me/bootstrap',
+      `/api/v1/items/${NOTE.id}/open`,
+      `/api/v1/items/${next.id}/open`,
+    ]);
+  });
+
   it('opens the personal workspace from a legacy route when no accessible workspace was remembered', async () => {
     stubCoreApi({ workspaces: [SHARED, STUB_WORKSPACE] });
     renderAt(<App />, '/graph');
@@ -53,7 +75,9 @@ describe('workspace-scoped routing', () => {
       'href',
       `/w/${STUB_WORKSPACE.id}/graph`,
     );
-    expect(workspaceListRequests()).toHaveLength(1);
+    const reads = apiPaths('GET');
+    expect(reads.filter((path) => path === '/api/v1/me/bootstrap')).toHaveLength(1);
+    expect(reads).not.toContain('/api/v1/workspaces');
   });
 
   it('uses an accessible remembered workspace but ignores an opaque id the caller cannot reach', async () => {
@@ -121,13 +145,31 @@ describe('workspace-scoped routing', () => {
     expect(
       await screen.findByRole('heading', { name: 'Workspace access could not be checked' }),
     ).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    expect(retry).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Workspace not found' })).not.toBeInTheDocument();
+    const pageReads = () => apiPaths('GET').filter((path) => path === '/api/v1/workspaces');
+    expect(pageReads()).toHaveLength(1);
+    await userEvent.setup().click(retry);
+    await waitFor(() => {
+      expect(pageReads()).toHaveLength(3);
+    });
+    expect(apiPaths('GET').filter((path) => path === '/api/v1/me/bootstrap')).toHaveLength(1);
   });
 
   it('clears item and pane state when switching and reloads against the target workspace', async () => {
     const user = userEvent.setup();
-    stubCoreApi({ workspaces: [STUB_WORKSPACE, SHARED], items: [NOTE] });
+    stubCoreApi({
+      workspaces: [STUB_WORKSPACE, SHARED],
+      items: [
+        NOTE,
+        item({
+          id: '22222222-2222-4222-8222-222222222222',
+          workspaceId: SHARED.id,
+          title: 'Research notes',
+        }),
+      ],
+    });
     renderAt(<App />, `/w/${STUB_WORKSPACE.id}?item=${NOTE.id}&view=board&item2=${NOTE.id}`);
 
     const selected = await screen.findByRole('button', { name: 'Scoped note' });
@@ -142,7 +184,8 @@ describe('workspace-scoped routing', () => {
 
     await waitFor(() => {
       expect(profileTrigger()).toBeVisible();
-      expect(screen.getByRole('button', { name: 'Scoped note' })).not.toHaveAttribute(
+      expect(screen.queryByRole('button', { name: 'Scoped note' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Research notes' })).not.toHaveAttribute(
         'aria-current',
       );
     });
@@ -153,14 +196,10 @@ describe('workspace-scoped routing', () => {
   });
 });
 
-function workspaceListRequests(): readonly unknown[] {
-  return (
-    fetch as unknown as { mock: { calls: [RequestInfo | URL, RequestInit | undefined][] } }
-  ).mock.calls.filter(([input, init]) => {
-    const url = requestUrl(input);
-    const method = (
-      init?.method ?? (input instanceof Request ? input.method : 'GET')
-    ).toUpperCase();
-    return method === 'GET' && new URL(url, location.origin).pathname === '/api/v1/workspaces';
+function apiPaths(verb: string): string[] {
+  return vi.mocked(fetch).mock.calls.flatMap(([input, init]) => {
+    const path = new URL(requestUrl(input), location.origin).pathname;
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+    return method.toUpperCase() === verb && path.startsWith('/api/v1/') ? [path] : [];
   });
 }

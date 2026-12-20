@@ -3,6 +3,7 @@ import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import type { NotificationDto, TemplateInitialization } from '@nix/api-client';
 import { item, STUB_WORKSPACE_ID } from './resources/items';
 import type { StubItem } from './resources/items';
+import { itemPath, idleChanges } from './resources/navigation';
 import { requestUrl } from '../request-url';
 
 /**
@@ -44,6 +45,8 @@ export interface StubWorkspace {
   readonly pendingInvitationId: string | null;
   readonly lifecycleState: 'active' | 'archived' | 'purging';
   readonly archivedAt: string | null;
+  readonly passwordProtected?: boolean;
+  readonly unlockedUntil?: string | null;
   readonly membershipLocked: boolean;
   readonly collaboration: boolean;
 }
@@ -166,6 +169,8 @@ export interface StubOptions {
   readonly workspaceArrangement?: StubWorkspaceArrangement;
   /** The caller's synced interface settings (`GET/PATCH /api/v1/me/ui-settings`); empty by default. */
   readonly uiSettings?: Record<string, unknown>;
+  readonly petSettings?: { revision: number; settings: Record<string, unknown> };
+  readonly petRunsDisabled?: boolean;
   /** The caller's saved notification/reminder preferences. Defaults to the server's own default
    * document for a principal who has never saved one - `Etc/UTC`, revision 0. */
   readonly preferences?: StubPreferences;
@@ -179,10 +184,8 @@ export interface StubOptions {
 
   /** Notifications in the caller's inbox, newest first, as `GET .../notifications` reports them. */
   readonly notificationInbox?: readonly StubNotification[];
-  /** Makes the notification list (and watch) read fail. */
+  /** Makes the notification list fail. */
   readonly notificationsFail?: boolean;
-  /** Makes the watch endpoint answer 429 `notifications.too_many_watches` instead of the page. */
-  readonly notificationsWatchThrottled?: boolean;
 
   /** The VAPID public key `GET /api/v1/me/push/public-key` reports, or omitted for the 404
    * `push.unavailable` an unconfigured server gives. */
@@ -595,6 +598,7 @@ export function stubCoreApi(options: StubOptions = {}): StubWrites {
     items = [],
     profileFails = false,
     uiSettings = {},
+    petSettings = { settings: { enabled: false, activePetId: null, profiles: [] }, revision: 0 },
     preferences = STUB_DEFAULT_PREFERENCES,
     workspaceArrangement = STUB_EMPTY_ARRANGEMENT,
     preferencesFail = false,
@@ -602,7 +606,6 @@ export function stubCoreApi(options: StubOptions = {}): StubWrites {
     preferencesInvalid,
     notificationInbox = [],
     notificationsFail = false,
-    notificationsWatchThrottled = false,
     pushPublicKey,
     pushSubscriptions = [],
     pushSubscriptionRefusal,
@@ -908,6 +911,66 @@ export function stubCoreApi(options: StubOptions = {}): StubWrites {
     >;
   } = { views: { ...views }, schema: { ...schemas } };
 
+  const principal = {
+    id: '1b1b1b1b-1111-4111-8111-1b1b1b1b1b1b',
+    tenantId: '11111111-1111-4111-8111-111111111111',
+    displayName,
+    email,
+    isTenantAdministrator,
+    features: { sites: siteFeature, mcpUrl, publicLinks, operator, siteApprover },
+  };
+  const catalog = () => ({
+    templates: knownTemplates.map((template) => {
+      const summary: { root?: Readonly<Record<string, unknown>> } = { ...template };
+      Reflect.deleteProperty(summary, 'root');
+      return summary;
+    }),
+    capabilities: { canManage: canManageTemplates },
+  });
+  const itemLock = (itemId: string) => {
+    const covering = coveringLocks(itemId);
+    const closed = covering.filter((lockId) => !unlocked.has(lockId));
+    return {
+      locked: covering.length > 0,
+      unlockedUntil:
+        covering.length > 0 && closed.length === 0 ? '2099-01-01T00:00:00+00:00' : null,
+      lockItemId: closed[0] ?? covering[0] ?? null,
+      selfLocked: lockedItems.includes(itemId),
+    };
+  };
+  const inbox = (unreadOnly = false, cursor: string | null = null) => {
+    const pageSize = 20;
+    const source = unreadOnly
+      ? heldNotifications.filter((entry) => entry.readAt === null)
+      : heldNotifications;
+    const startIndex =
+      cursor === null ? 0 : Math.max(0, source.findIndex((entry) => entry.id === cursor) + 1);
+    const page = source.slice(startIndex, startIndex + pageSize);
+    const nextCursor = startIndex + pageSize < source.length ? (page.at(-1)?.id ?? null) : null;
+    return {
+      items: page,
+      nextCursor,
+      unread: heldNotifications.filter((entry) => entry.readAt === null).length,
+      revision: heldNotifications.reduce(
+        (max, entry) => Math.max(max, Date.parse(entry.readAt ?? entry.createdAt)),
+        0,
+      ),
+    };
+  };
+  const itemPage = (workspaceId: string, parentId: string | null) => ({
+    items: known.filter(
+      (entry) => entry.workspaceId === workspaceId && entry.parentId === parentId,
+    ),
+    nextCursor: null,
+  });
+  const workspaceOpen = (workspace: StubWorkspace) => ({
+    workspace,
+    roots: itemPage(workspace.id, null),
+    templates: templatesFail || templateCatalogGate ? null : catalog(),
+    templatesDeferred: templateCatalogGate !== undefined,
+    petRunsDisabled: options.petRunsDisabled ?? true,
+  });
+
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -992,6 +1055,113 @@ export function stubCoreApi(options: StubOptions = {}): StubWrites {
             observedAt: '2026-09-01T09:00:00+00:00',
           }),
         );
+      }
+
+      if (parsedUrl.pathname === '/api/v1/me/bootstrap' && method === 'GET') {
+        if (profileFails) return json({ code: 'identity.principal_not_found' }, 404);
+        if (workspacesFail) return json({ code: 'workspaces.unavailable' }, 500);
+        if (notificationsFail) return json({ code: 'notifications.unavailable' }, 500);
+        const selection = parsedUrl.searchParams.get('workspaceId');
+        const page = workspacesPartial ? knownWorkspaces.slice(0, 1) : knownWorkspaces;
+        const initial = page.find(
+          (entry) =>
+            entry.id === selection &&
+            (!entry.passwordProtected || entry.unlockedUntil) &&
+            entry.pendingInvitationId === null &&
+            entry.lifecycleState === 'active',
+        );
+        return json({
+          principal,
+          workspaces: { items: page, nextCursor: workspacesPartial ? 'next-page' : null },
+          uiSettings: { settings: heldUiSettings, revision: uiSettingsRevision },
+          petSettings,
+          arrangement: heldArrangement,
+          bookmarks:
+            !bookmarksFail && kept.length <= 128 ? { items: kept, hidden: bookmarksHidden } : null,
+          inbox: inbox(),
+          initialWorkspace: initial && !treeFails ? workspaceOpen(initial) : null,
+        });
+      }
+      if (parsedUrl.pathname === '/api/v1/me/changes/stream' && method === 'POST') {
+        return idleChanges(init?.signal ?? request?.signal);
+      }
+      const openingWorkspace = /^\/api\/v1\/workspaces\/([0-9a-f-]{36})\/open$/.exec(
+        parsedUrl.pathname,
+      );
+      if (openingWorkspace && method === 'GET') {
+        if (treeFails) return json({ detail: 'The tree could not be loaded.' }, 500);
+        const workspace = knownWorkspaces.find((entry) => entry.id === openingWorkspace[1]);
+        return workspace
+          ? json(workspaceOpen(workspace))
+          : json({ code: 'workspaces.not_found' }, 404);
+      }
+      const openingItem = /^\/api\/v1\/items\/([0-9a-f-]{36})\/(open|path|thread)$/.exec(
+        parsedUrl.pathname,
+      );
+      if (openingItem && method === 'GET') {
+        const target = known.find((entry) => entry.id === openingItem[1]);
+        if (!target) return json({ code: 'items.not_found' }, 404);
+        if (target.parentId && !isOpen(target.parentId)) return json({ code: 'items.locked' }, 423);
+        const { id, workspaceId } = target;
+        if (openingItem[2] === 'path') {
+          const path = itemPath(known, target);
+          return path ? json(path) : json({ code: 'items.not_found' }, 404);
+        }
+        if (openingItem[2] === 'thread') {
+          const root = target.parentId
+            ? (known.find(
+                (entry) =>
+                  entry.id === target.parentId &&
+                  (entry.type === 'message' || entry.type === 'chat'),
+              ) ?? target)
+            : target;
+          return json({
+            selectedId: id,
+            root,
+            older: false,
+            turns: [],
+            replies: itemPage(workspaceId, root.id).items.map((entry) => ({
+              id: entry.id,
+              createdAt: entry.createdAt,
+              message: entry.properties.$message,
+            })),
+          });
+        }
+        const open = isOpen(id);
+        const count =
+          backlinks[id]?.filter((source) => known.some((entry) => entry.id === source)).length ?? 0;
+        return json({
+          item: target,
+          lock: itemLock(id),
+          children: open ? itemPage(workspaceId, id) : null,
+          schema: open
+            ? (stored.schema[id] ?? { properties: [], declared: [], inherit: true })
+            : null,
+          views: open
+            ? { views: [], default: 'document', unrenderable: [], ...stored.views[id] }
+            : null,
+          backlinks: open ? { count: Math.min(25, count), truncated: count > 25 } : null,
+          comments:
+            open && target.type === 'note'
+              ? {
+                  revision: 0,
+                  canComment: true,
+                  enabled: target.settings?.comments ?? true,
+                  threads: [],
+                }
+              : null,
+          commentsDeferred: false,
+        });
+      }
+      if (parsedUrl.pathname.endsWith('/hidden-item-titles') && method === 'GET') {
+        const ids = parsedUrl.searchParams.get('ids')?.split(',') ?? [];
+        return json({
+          entries: ids.map((id) => {
+            const row = known.find((entry) => entry.id === id);
+            const retryable = Boolean(row && !isOpen(id));
+            return { id, title: retryable ? null : (row?.title ?? null), retryable };
+          }),
+        });
       }
 
       if (parsedUrl.pathname === '/api/v1/workspaces' && method === 'GET') {
@@ -1423,74 +1593,21 @@ export function stubCoreApi(options: StubOptions = {}): StubWrites {
         );
         return Promise.resolve(json({ unread: 0 }));
       }
-      const commentsRoute = /^\/api\/v1\/items\/[0-9a-f-]{36}\/comments(\/watch)?$/.exec(
-        parsedUrl.pathname,
-      );
-      if (commentsRoute !== null && method === 'GET') {
-        const empty = { revision: 0, threads: [], canComment: true };
-        if (commentsRoute[1] === undefined) {
-          return Promise.resolve(json(empty));
-        }
-        // A long-poll: like the real one it answers only when something changes, so it stays open
-        // until the caller aborts (a loop re-asking at once would spin).
-        return new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => {
-            reject(new DOMException('Aborted', 'AbortError'));
-          });
-        });
-      }
-      if (parsedUrl.pathname === '/api/v1/me/notifications/watch') {
-        if (notificationsWatchThrottled) {
-          return Promise.resolve(
-            json(
-              {
-                code: 'notifications.too_many_watches',
-                detail: 'Close another tab and try again.',
-              },
-              429,
-            ),
-          );
-        }
-        if (notificationsFail) {
-          return Promise.resolve(json({ code: 'notifications.unavailable' }, 500));
-        }
-        const revision = heldNotifications.reduce(
-          (max, entry) => Math.max(max, Date.parse(entry.readAt ?? entry.createdAt)),
-          0,
-        );
-        return Promise.resolve(
-          json({
-            items: heldNotifications,
-            nextCursor: null,
-            unread: heldNotifications.filter((entry) => entry.readAt === null).length,
-            revision,
-          }),
-        );
+      if (
+        method === 'GET' &&
+        /^\/api\/v1\/items\/[0-9a-f-]{36}\/comments$/.test(parsedUrl.pathname)
+      ) {
+        return Promise.resolve(json({ revision: 0, threads: [], canComment: true }));
       }
       if (parsedUrl.pathname === '/api/v1/me/notifications' && method === 'GET') {
         if (notificationsFail) {
           return Promise.resolve(json({ code: 'notifications.unavailable' }, 500));
         }
-        const unreadOnly = parsedUrl.searchParams.get('unreadOnly') === 'true';
-        const cursor = parsedUrl.searchParams.get('cursor');
-        const pageSize = 20;
-        const source = unreadOnly
-          ? heldNotifications.filter((entry) => entry.readAt === null)
-          : heldNotifications;
-        const startIndex =
-          cursor === null ? 0 : Math.max(0, source.findIndex((entry) => entry.id === cursor) + 1);
-        const page = source.slice(startIndex, startIndex + pageSize);
-        const nextCursor = startIndex + pageSize < source.length ? (page.at(-1)?.id ?? null) : null;
-        return Promise.resolve(
-          json({
-            items: page,
-            nextCursor,
-            unread: heldNotifications.filter((entry) => entry.readAt === null).length,
-            revision: heldNotifications.reduce(
-              (max, entry) => Math.max(max, Date.parse(entry.readAt ?? entry.createdAt)),
-              0,
-            ),
-          }),
+        return json(
+          inbox(
+            parsedUrl.searchParams.get('unreadOnly') === 'true',
+            parsedUrl.searchParams.get('cursor'),
+          ),
         );
       }
 
@@ -1590,17 +1707,7 @@ export function stubCoreApi(options: StubOptions = {}): StubWrites {
       if (lockRead !== null) {
         const itemId = lockRead[1] ?? '';
         if (lockRead[2] === 'lock' && method === 'GET') {
-          const covering = coveringLocks(itemId);
-          const closed = covering.filter((lockId) => !unlocked.has(lockId));
-          return Promise.resolve(
-            json({
-              locked: covering.length > 0,
-              unlockedUntil:
-                covering.length > 0 && closed.length === 0 ? '2099-01-01T00:00:00+00:00' : null,
-              lockItemId: closed[0] ?? covering[0] ?? null,
-              selfLocked: lockedItems.includes(itemId),
-            }),
-          );
+          return json(itemLock(itemId));
         }
         if (lockRead[2] === 'unlock' && method === 'POST') {
           const body: unknown = typeof requestBody === 'string' ? JSON.parse(requestBody) : {};
@@ -1751,32 +1858,18 @@ export function stubCoreApi(options: StubOptions = {}): StubWrites {
         );
       }
 
-      if (url.includes('/api/v1/me')) {
+      if (parsedUrl.pathname === '/api/v1/me/pets/settings' && method === 'GET')
+        return json(petSettings);
+      if (parsedUrl.pathname === '/api/v1/me') {
         return Promise.resolve(
-          profileFails
-            ? json({ code: 'identity.principal_not_found' }, 404)
-            : json({
-                id: '1b1b1b1b-1111-4111-8111-1b1b1b1b1b1b',
-                tenantId: '11111111-1111-4111-8111-111111111111',
-                displayName,
-                email,
-                isTenantAdministrator,
-                features: { sites: siteFeature, mcpUrl, publicLinks, operator, siteApprover },
-              }),
+          profileFails ? json({ code: 'identity.principal_not_found' }, 404) : json(principal),
         );
       }
 
       if (/\/api\/v1\/workspaces\/[0-9a-f-]{36}\/templates$/.test(url) && method === 'GET') {
         const response = templatesFail
           ? json({ detail: 'The template library could not be loaded.' }, 500)
-          : json({
-              templates: knownTemplates.map((template) => {
-                const summary: { root?: Readonly<Record<string, unknown>> } = { ...template };
-                Reflect.deleteProperty(summary, 'root');
-                return summary;
-              }),
-              capabilities: { canManage: canManageTemplates },
-            });
+          : json(catalog());
         return templateCatalogGate === undefined
           ? Promise.resolve(response)
           : templateCatalogGate.then(() => response);

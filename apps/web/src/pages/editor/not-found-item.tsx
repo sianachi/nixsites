@@ -47,11 +47,8 @@ function LockedPane({
 }
 
 /**
- * Four different things, said differently. The tree loads roots and then children on expansion,
- * so anything nested is absent until a reveal walks up to it - and that walk is several requests,
- * during which "not in this workspace" is simply untrue. It is also the wrong sentence for an
- * item somebody may not read, which is theirs to ask about rather than absent, and the wrong
- * sentence again when it is the tree itself that failed.
+ * A nested item can be absent while its path is still loading. Distinguish
+ * that wait from access denial, a missing item and a failed request.
  */
 export function NotFoundItem({ tree, pane, onClose }: NotFoundItemProps): ReactNode {
   const reveal = tree.revealOf(pane.itemId);

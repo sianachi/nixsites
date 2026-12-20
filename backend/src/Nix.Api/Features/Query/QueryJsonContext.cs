@@ -13,6 +13,7 @@ namespace Nix.Serialization;
 [JsonSerializable(typeof(QueryResultsResponse))]
 [JsonSerializable(typeof(WorkspaceQueryRequest))]
 [JsonSerializable(typeof(WorkspaceQueryResponse))]
+[JsonSerializable(typeof(MyDayResponse))]
 [JsonSerializable(typeof(WorkspaceAggregateRequest))]
 [JsonSerializable(typeof(WorkspaceAggregateResponse))]
 internal sealed partial class QueryJsonContext : JsonSerializerContext;

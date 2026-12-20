@@ -53,6 +53,15 @@ const PET_HUMAN_ONLY: readonly HumanOnlyRule[] = [
 ];
 
 export const HUMAN_ONLY: readonly HumanOnlyRule[] = [
+  [/^\/api\/v1\/workspaces\/[^/]+\/my-day$/, 'any'],
+  [/^\/api\/v1\/me\/changes\/stream$/, 'any'],
+  [/^\/api\/v1\/workspaces\/[^/]+\/hidden-item-titles$/, 'any'],
+  [/^\/api\/v1\/workspaces\/[^/]+\/habits$/, 'any'],
+  [/^\/api\/v1\/items\/[^/]+\/path$/, 'any'],
+  [/^\/api\/v1\/items\/[^/]+\/thread$/, 'any'],
+  [/^\/api\/v1\/me\/bootstrap$/, 'any'],
+  [/^\/api\/v1\/workspaces\/[^/]+\/open$/, 'any'],
+  [/^\/api\/v1\/items\/[^/]+\/open$/, 'any'],
   [/^\/api\/v1\/me\/tokens(\/|$)/, 'any'],
   [/^\/api\/v1\/me\/pets(\/|$)/, 'any'],
   [/^\/api\/v1\/me\/push-subscriptions(\/|$)/, 'any'],

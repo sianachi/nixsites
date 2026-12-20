@@ -15,11 +15,10 @@ import { ERRORS, Composer, ThreadCard, useCommentWrites } from './comment-thread
  * suggestions made in suggestion mode. Comments and suggestions are read and decided at the text
  * (see `inline-comment-card.tsx`); choosing one here scrolls to its text and opens its card there.
  *
- * **The comments store holds the live state.** The pane joins the note's list/watch loop itself
- * (`useCommentFeed`, shared with the editor), so threads load even when no editor is mounted - a
- * note showing a view, or a locked one; anchored threads then appear by their quote. Suggestions
- * and the editor handle arrive only from a mounted editor. A viewer without permission sees Core's
- * refusal in words rather than a control that quietly does nothing.
+ * The pane and editor share one comment feed through `useCommentFeed`. The pane can load threads
+ * on its own when a note shows a view or is locked. In that case, anchored threads appear by their
+ * quote. Suggestions and the editor handle come from a mounted editor. When access is denied, the
+ * pane shows Core's explanation.
  */
 
 const KIND_LABELS: Readonly<Record<SuggestionEntry['kind'], string>> = {

@@ -55,6 +55,37 @@ public sealed class MessagePetTurnStore(NixSqlExecutor sql, INixSessionContextAc
         return rows;
     }
 
+    // Only messages already authorized and returned in this thread may be requested.
+    internal async Task<ILookup<Guid, MessagePetTurnRow>> ForThreadAsync(
+        Guid[] ids, CancellationToken cancellationToken)
+    {
+        var rows = new List<(Guid Id, MessagePetTurnRow State)>();
+        await foreach (var row in sql.QueryAsync<(Guid, MessagePetTurnRow), ThreadMapper>("""
+            SELECT pet_id,
+                   CASE WHEN status = 'pending' AND expires_at <= now() THEN 'expired'
+                        WHEN status = 'working' AND started_at <= now() - @running THEN 'failed' ELSE status END,
+                   CASE WHEN status = 'working' AND started_at <= now() - @running THEN 'The turn did not finish.' ELSE reason END,
+                   expires_at, token_id, token_name, memory_text, reason_code, message_id
+              FROM message_pet_turn
+             WHERE tenant_id = @tenant AND principal_id = @principal AND message_id = ANY(@messages)
+             ORDER BY message_id, created_at, pet_id
+            """, default, [Uuid("tenant", Caller.TenantId.Value), Uuid("principal", Caller.PrincipalId.Value),
+                UuidArray("messages", ids),
+                new NpgsqlParameter("running", NpgsqlTypes.NpgsqlDbType.Interval) { Value = MaxRunning }], cancellationToken)
+            .ConfigureAwait(false))
+        {
+            rows.Add(row);
+        }
+
+        return rows.ToLookup(row => row.Id, row => row.State);
+    }
+
+    private readonly struct ThreadMapper : INixRowMapper<(Guid, MessagePetTurnRow)>
+    {
+        public (Guid, MessagePetTurnRow) Map(NpgsqlDataReader reader) =>
+            (reader.GetGuid(8), default(Mapper).Map(reader));
+    }
+
     /// <summary>Takes a waiting, unexpired turn, or one that failed under the retired sharing review (consent is implied now), to start it. Null when there is none.</summary>
     public async Task<MessagePetTurnRow?> ClaimAsync(Guid messageId, Guid petId, CancellationToken cancellationToken) =>
         await OneAsync("""

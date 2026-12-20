@@ -9,6 +9,7 @@ public sealed record MessageAuthor(Guid Id, string Kind, string Name, string? Vi
 public sealed record MessageRecipient(Guid Id, string Kind, string Name);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(MessageThreadResponse))]
 [JsonSerializable(typeof(MessageAuthor))]
 [JsonSerializable(typeof(IReadOnlyList<MessageRecipient>))]
 [JsonSerializable(typeof(PostMessageRequest))]

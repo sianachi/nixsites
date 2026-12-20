@@ -40,6 +40,19 @@ internal static class MeEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        endpoints.MapGet("/api/v1/me/bootstrap", GetAppBootstrapEndpoint.Handle)
+            .WithTags("Me")
+            .WithName("GetAppBootstrap")
+            .WithSummary("Start an authenticated app session")
+            .WithDescription(
+                "After sign-in, read the principal, preferences, first workspace and inbox pages and up to 128 "
+                + "bookmarks. A null shelf requires GetBookmarks. The optional workspace is included only if "
+                + "listed, active and unlocked. Interactive sessions only.")
+            .Produces<AppBootstrapResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return endpoints;
     }
 

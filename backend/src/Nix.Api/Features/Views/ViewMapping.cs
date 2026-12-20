@@ -7,6 +7,9 @@ namespace Nix.Features.Views;
 /// <summary>Maps between the view contract and the domain.</summary>
 internal static class ViewMapping
 {
+    internal static ContainerViewsResponse ToResponse(ContainerViewSet views) =>
+        new([.. views.Views.Select(ToResponse)], views.Unrenderable, views.Default, views.HideDocument, views.Version);
+
     /// <summary>Maps one view onto the published shape.</summary>
     /// <param name="view">The domain view.</param>
     /// <returns>The published shape.</returns>

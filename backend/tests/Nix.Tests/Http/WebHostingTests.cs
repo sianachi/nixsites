@@ -198,6 +198,10 @@ public sealed class WebHostingTests : IAsyncLifetime
         using var document = JsonDocument.Parse(await config.Content.ReadAsStringAsync(Cancellation));
         Assert.True(document.RootElement.GetProperty("demo").GetBoolean());
         Assert.Equal("test-commit", document.RootElement.GetProperty("release").GetProperty("commit").GetString());
+        Assert.Collection(document.RootElement.EnumerateObject().Select(field => field.Name).Order(StringComparer.Ordinal),
+            field => Assert.Equal("demo", field),
+            field => Assert.Equal("landing", field),
+            field => Assert.Equal("release", field));
     }
 
     public async ValueTask DisposeAsync()

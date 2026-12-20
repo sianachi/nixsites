@@ -1,4 +1,5 @@
 import { createNixClient, type NixClient, type NotificationDto } from '@nix/api-client';
+import { idleChanges } from '@nix/web-foundation/testing/api-stub';
 import { StatusLine, UndoProvider } from '@nix/ui';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -107,8 +108,8 @@ function setup(
     const method = init?.method ?? 'GET';
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined;
     const key = `${method} ${url.pathname}`;
-    if (url.pathname === '/api/v1/me/notifications/watch')
-      return new Promise<Response>(() => undefined);
+    if (url.pathname === '/api/v1/me/changes/stream')
+      return Promise.resolve(idleChanges(init?.signal));
     calls.push({ method, path: url.pathname, body });
     const snooze = /notifications\/([^/]+)\/snooze$/.exec(url.pathname);
     if (snooze !== null && !routes[key]) {

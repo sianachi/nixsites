@@ -1,9 +1,17 @@
+import { loadItemPath, replacePath } from './item-path';
+import { useWorkspaceOpening } from '@nix/web-platform/api/workspace-opening';
 import {
   itemSubtreeIds,
   notifyItemChildrenChanged,
   onItemChildrenChanged,
 } from '@nix/web-foundation/lib/item-children-changed';
-import { isCanceledError, isNixApiError, items as coreItems, type Item } from '@nix/api-client';
+import {
+  isCanceledError,
+  isNixApiError,
+  navigation,
+  items as coreItems,
+  type Item,
+} from '@nix/api-client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
@@ -11,20 +19,10 @@ import { toViewRequest, type PropertyDefinition, type View } from '../core/conta
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 
 /**
- * The workspace tree: the items, their shape, and the writes the shell performs on them.
- *
- * Talks to Core directly with `fetch` rather than through `@nix/api-client`'s cache layer, because
- * the client's descriptor execution wants a configured `NixClient` and this needs one thing: a
- * bearer token on each request. When the app-wide client is wired, this hook is the only place
- * that changes.
- *
- * **Every state the interface can be in is represented separately**, because the interface renders
- * them separately: loading is not empty, and a failed load is not an empty workspace. Collapsing
- * them is how a person ends up staring at "no items" when the request returned a 500.
- *
- * **Children are fetched per folder, on expansion.** The alternative - one request for the whole
- * workspace - is simpler and wrong at the size this is built for: a workspace with ten thousand
- * items would make opening the application a ten-thousand-row download to render twelve.
+ * The workspace opening supplies the first root page. Expanding a folder loads
+ * its children. Revealing a deep link requests its path and sibling pages together.
+ * Keep loading, empty and failed states distinct so an error never looks like an
+ * empty workspace.
  */
 
 export interface TreeItem {
@@ -113,7 +111,7 @@ export interface MutationOutcome {
 /**
  * Where a reveal got to.
  *
- * `revealing` while the ancestor walk is in flight; then one of the things it can have found. `locked` is an item inside a lock the caller has not opened.
+ * `revealing` while the path is loading; then one of the things it can have found. `locked` is an item inside a lock the caller has not opened.
  *
  * Each is a different sentence to a reader, which is the whole reason they are not one word.
  * `missing` says a document may be gone, so it is reserved for a server that actually said 404 -
@@ -163,17 +161,10 @@ export interface WorkspaceTree {
    */
   readonly reveal: (itemId: string) => Promise<void>;
 
-  /**
-   * What became of a {@link reveal} for one item, or null if none was ever asked for.
-   *
-   * A screen that opens an item the tree has not loaded has to say something while the walk up
-   * its ancestors is in flight, and something different if the walk found nothing. Without this
-   * the only honest thing available was "not in this workspace", which is a flat denial that is
-   * wrong during the wait and wrong again for an item somebody simply may not see.
-   */
+  /** The latest path lookup outcome, or null before the first attempt. */
   readonly revealOf: (itemId: string) => RevealOutcome | null;
 
-  /** Forgets a settled reveal and walks again. For the one outcome worth another go. */
+  /** Request the path again after a failed reveal. */
   readonly retryReveal: (itemId: string) => Promise<void>;
 
   readonly isCreating: boolean;
@@ -259,6 +250,9 @@ function isLockedListing(reason: unknown): boolean {
 export function useWorkspaceTree(): WorkspaceTree {
   const client = useApiClient();
   const { workspaceId } = useWorkspace();
+  const opening = useWorkspaceOpening(workspaceId);
+  const pathRequests = useRef(new Map<string, AbortController>());
+  const initial = useRef<typeof opening>(null);
   const activeRequests = useRef(new Set<AbortController>());
   const activeLoad = useRef<AbortController | null>(null);
   const activeRefresh = useRef<AbortController | null>(null);
@@ -362,7 +356,25 @@ export function useWorkspaceTree(): WorkspaceTree {
     setError(null);
 
     try {
-      const roots = await fetchChildren(null, controller.signal);
+      const shouldOpen = opening !== null && initial.current !== opening;
+      initial.current = opening;
+      let roots: readonly TreeItem[];
+      if (shouldOpen) {
+        const { roots: first } = await opening.read(controller.signal);
+        const loaded = first.items.map(toItem);
+        let cursor = first.nextCursor;
+        const seen = new Set<string>();
+        while (cursor) {
+          if (seen.has(cursor)) throw new Error('Repeated workspace cursor.');
+          seen.add(cursor);
+          const next = await client.query(navigation.itemPage(workspaceId, null, cursor), {
+            signal: controller.signal,
+          });
+          loaded.push(...next.items.map(toItem));
+          cursor = next.nextCursor;
+        }
+        roots = loaded;
+      } else roots = await fetchChildren(null, controller.signal);
       if (controller.signal.aborted || !mounted.current || revision !== readRevision.current)
         return;
 
@@ -383,7 +395,7 @@ export function useWorkspaceTree(): WorkspaceTree {
       activeRequests.current.delete(controller);
       if (activeLoad.current === controller) activeLoad.current = null;
     }
-  }, [fetchChildren]);
+  }, [client, fetchChildren, opening, workspaceId]);
 
   const refresh = useCallback(async (): Promise<void> => {
     activeRefresh.current?.abort();
@@ -480,10 +492,12 @@ export function useWorkspaceTree(): WorkspaceTree {
     const pendingRequests = activeRequests.current;
     // queueMicrotask so the first setState lands after the effect returns rather than during it,
     // which is what stops the initial render cascading.
+    let disposed = false;
     queueMicrotask(() => {
-      if (mounted.current) void load();
+      if (!disposed && mounted.current) void load();
     });
     return () => {
+      disposed = true;
       mounted.current = false;
       for (const controller of pendingRequests) controller.abort();
       pendingRequests.clear();
@@ -546,6 +560,15 @@ export function useWorkspaceTree(): WorkspaceTree {
     () =>
       onItemChildrenChanged((detail) => {
         if (detail.workspaceId !== workspaceId) return;
+        // A topology event can invalidate pages already in flight for either parent.
+        if (pathRequests.current.size) {
+          for (const [id, pending] of pathRequests.current) {
+            pending.abort();
+            revealsRef.current.delete(id);
+          }
+          pathRequests.current.clear();
+          bumpReveals();
+        }
         if (detail.removedItemIds.length > 0) {
           readRevision.current += 1;
           const root = detail.removedItemIds[0];
@@ -597,23 +620,12 @@ export function useWorkspaceTree(): WorkspaceTree {
   const reveal = useCallback(
     async (itemId: string): Promise<void> => {
       const revision = readRevision.current;
-      // Once per identifier, ever. Without this, an item that cannot be revealed - deleted, or
-      // not this caller's to see - is retried by every render that asks, because `find` keeps
-      // answering null and nothing remembers having tried. That is a thirty-two request walk per
-      // render, and it arrives exactly when somebody opens a stale link.
-      // Once per identifier - except after a failure, which is worth another go. Without the
-      // first half, an item that cannot be revealed is retried by every render, because `find`
-      // keeps answering null and nothing remembers having tried; without the second, one dropped
-      // request would leave that item unreachable for the rest of the session.
-      const already = revealsRef.current.get(itemId);
-      if (already !== undefined && already !== 'failed') {
-        return;
-      }
+      // A stale link can be requested on every render. Only an explicit retry
+      // or a tree invalidation should repeat a completed lookup.
+      if (revealsRef.current.has(itemId)) return;
       revealsRef.current.set(itemId, 'revealing');
       bumpReveals();
 
-      const found: TreeItem[] = [];
-      const expand = new Set<string>();
       const controller = new AbortController();
       activeRequests.current.add(controller);
 
@@ -625,124 +637,47 @@ export function useWorkspaceTree(): WorkspaceTree {
       };
 
       try {
-        await walk();
+        pathRequests.current.set(itemId, controller);
+        const result = await loadItemPath(client, workspaceId, itemId, controller.signal);
+        if (
+          !requestCanCommit(controller.signal, mounted.current) ||
+          revision !== readRevision.current
+        )
+          return;
+        setItems((current) => replacePath(current, result));
+        setExpanded((current) => new Set([...current, ...result.parents]));
+        setLockedFolders(
+          (current) => new Set([...current].filter((id) => !result.parents.has(id))),
+        );
+        settle('found');
       } catch (reason) {
         // A dropped connection, a token refresh that failed, anything that rejected rather than
         // answered. Left unhandled this would keep the entry on `revealing` for the rest of the
         // session, and the screen reading from it would say "Finding this item…" forever with no
         // control on it - a dead end reached by a different road than the one this replaced.
         if (!controller.signal.aborted && !isCanceledError(reason) && mounted.current) {
-          settle('failed');
+          const status = isNixApiError(reason) ? reason.status : undefined;
+          settle(
+            status === 403
+              ? 'forbidden'
+              : status === 404
+                ? 'missing'
+                : status === 423
+                  ? 'locked'
+                  : 'failed',
+          );
         }
       } finally {
+        if (pathRequests.current.get(itemId) === controller) pathRequests.current.delete(itemId);
         activeRequests.current.delete(controller);
       }
-
-      return;
-
-      // Walk up from the item, fetching each ancestor. Bounded rather than trusting the chain to
-      // terminate: the database forbids cycles, and a client that looped anyway would hang the tab.
-      async function walk(): Promise<void> {
-        let cursor: string | null = itemId;
-        let guard = 32;
-        let refusal: RevealOutcome | null = null;
-
-        while (cursor !== null && guard > 0) {
-          let loaded: TreeItem;
-          try {
-            loaded = toItem(
-              await client.query(coreItems.itemById(cursor), { signal: controller.signal }),
-            );
-          } catch (reason) {
-            if (isNixApiError(reason)) {
-              refusal =
-                reason.status === 403
-                  ? 'forbidden'
-                  : reason.status === 404
-                    ? 'missing'
-                    : reason.status === 423
-                      ? 'locked'
-                      : 'failed';
-              break;
-            }
-            throw reason;
-          }
-          if (controller.signal.aborted || !mounted.current || revision !== readRevision.current)
-            return;
-          found.push(loaded);
-
-          if (loaded.parentId !== null) {
-            expand.add(loaded.parentId);
-          }
-
-          cursor = loaded.parentId;
-          guard -= 1;
-        }
-
-        if (found.length === 0) {
-          settle(refusal ?? 'missing');
-          return;
-        }
-
-        if (controller.signal.aborted || !mounted.current || revision !== readRevision.current)
-          return;
-
-        setItems((current) => {
-          const known = new Set(current.map((entry) => entry.id));
-          return [...current, ...found.filter((entry) => !known.has(entry.id))];
-        });
-
-        setExpanded((current) => new Set([...current, ...expand]));
-
-        // The ancestors are now present but their other children are not, so a revealed note would
-        // appear as its parent's only child. Fetching each level puts its siblings back.
-        // The levels are independent reads, so at most four run at once, as in `refresh`.
-        const levels = [...expand];
-        await Promise.all(
-          Array.from({ length: Math.min(4, levels.length) }, async () => {
-            while (levels.length > 0) {
-              const parentId = levels.shift();
-              if (parentId === undefined) return;
-              let siblings: readonly TreeItem[];
-              try {
-                siblings = await fetchChildren(parentId, controller.signal);
-              } catch (reason) {
-                if (
-                  !requestCanCommit(controller.signal, mounted.current) ||
-                  revision !== readRevision.current
-                )
-                  return;
-                // A locked ancestor withholds its other children. The path to the revealed item
-                // is already known, so it is shown on its own rather than the reveal failing.
-                if (isLockedListing(reason)) {
-                  markLocked(parentId, true);
-                  continue;
-                }
-                throw reason;
-              }
-              if (
-                !requestCanCommit(controller.signal, mounted.current) ||
-                revision !== readRevision.current
-              )
-                return;
-              absorb(parentId, siblings, revision);
-            }
-          }),
-        );
-        if (
-          !requestCanCommit(controller.signal, mounted.current) ||
-          revision !== readRevision.current
-        )
-          return;
-
-        settle('found');
-      }
     },
-    [absorb, bumpReveals, client, fetchChildren, markLocked],
+    [bumpReveals, client, workspaceId],
   );
 
   const retryReveal = useCallback(
     async (itemId: string): Promise<void> => {
+      pathRequests.current.get(itemId)?.abort();
       revealsRef.current.delete(itemId);
       bumpReveals();
       await reveal(itemId);

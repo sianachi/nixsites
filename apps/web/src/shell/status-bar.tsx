@@ -4,7 +4,7 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useActiveEditor, useActiveSyncState } from '@nix/web-editor/editor/active-editor';
 import { useNoteStats } from '@nix/web-editor/editor/note-stats';
 import type { Editor } from '@tiptap/core';
-import { useBacklinks } from '../links/use-backlinks';
+import { useBacklinkCount } from '../links/use-backlinks';
 import type { ShellContext } from './shell-context';
 
 const SYNC_LABEL = {
@@ -49,8 +49,8 @@ export function StatusBar({ tree, itemId }: StatusBarProps): ReactNode {
     () => navigator.onLine,
     () => true,
   );
-  const { backlinks } = useBacklinks(itemId);
   const item = itemId === null ? null : tree.find(itemId);
+  const backlinkCount = useBacklinkCount(itemId, item !== null);
   const note = editor !== null && item?.type === 'note';
   const children = itemId === null ? 0 : tree.childrenOf(itemId).length;
 
@@ -77,7 +77,7 @@ export function StatusBar({ tree, itemId }: StatusBarProps): ReactNode {
     >
       <Text as="span" variant="caption" tone="muted" className="flex items-center gap-3">
         {itemId === null ? null : (
-          <span>{`${String(backlinks.length)} ${backlinks.length === 1 ? 'backlink' : 'backlinks'}`}</span>
+          <span>{`${String(backlinkCount)} ${backlinkCount === 1 ? 'backlink' : 'backlinks'}`}</span>
         )}
         {note ? (
           <Words editor={editor} />

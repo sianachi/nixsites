@@ -1,3 +1,4 @@
+import { demoThread, type DemoItem } from './demo-navigation';
 // The demo's group chat: a message thread the person started with three pets, and scripted replies
 // when a visitor writes in it. Items are what the real message view reads: type `message`, with
 // the text, author and addressees in the server-owned `$message` property.
@@ -13,6 +14,8 @@ const MESSAGE_SCRIPTED_REPLY =
   'This is the demo, so our replies are scripted. On your own Nix, add a Claude or OpenRouter key and we answer for real.';
 
 export interface DemoMessagesEnv {
+  readonly items: () => readonly DemoItem[];
+  readonly toItem: (item: DemoItem) => Json;
   readonly principal: { readonly id: string; readonly name: string };
   readonly json: (value: unknown, status?: number) => Response;
   /** Adds a message item under `parentId`; null when that is not a message in the demo. */
@@ -83,7 +86,22 @@ type Route = [
 export function createDemoMessages(env: DemoMessagesEnv): Route[] {
   // Pet turns still running, by message id.
   const working = new Map<string, { petId: string; name: string }[]>();
+  const turnsFor = (id: string) =>
+    (working.get(id) ?? []).map((turn) => ({
+      ...turn,
+      status: 'working',
+      reason: null,
+      expiresAt: null,
+    }));
   return [
+    [
+      'GET',
+      /^\/api\/v1\/items\/([^/]+)\/thread$/,
+      (_, [, id]) => {
+        const result = demoThread(env.items(), id ?? '', env.toItem, turnsFor);
+        return result ? env.json(result) : null;
+      },
+    ],
     [
       'POST',
       /^\/api\/v1\/items\/([^/]+)\/messages$/,
@@ -123,12 +141,7 @@ export function createDemoMessages(env: DemoMessagesEnv): Route[] {
         return env.json(
           {
             message: posted,
-            pets: turns.map((turn) => ({
-              ...turn,
-              status: 'working',
-              reason: null,
-              expiresAt: null,
-            })),
+            pets: turnsFor(messageId),
             budget: null,
           },
           201,
@@ -140,12 +153,7 @@ export function createDemoMessages(env: DemoMessagesEnv): Route[] {
       /^\/api\/v1\/items\/([^/]+)\/pet-turns$/,
       (_, [, messageId]) =>
         env.json({
-          pets: (working.get(messageId ?? '') ?? []).map((turn) => ({
-            ...turn,
-            status: 'working',
-            reason: null,
-            expiresAt: null,
-          })),
+          pets: turnsFor(messageId ?? ''),
         }),
     ],
   ];

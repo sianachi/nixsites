@@ -101,9 +101,10 @@ internal static class GetShelfEndpoint
             .QueryAsync<GetShelf, Result<ShelfResults>>(new GetShelf(), httpContext.RequestAborted)
             .ConfigureAwait(false);
 
-        var shelf = result.Value;
-        return TypedResults.Ok(new ShelfResponse(ToResponses(shelf.Items), shelf.Hidden));
+        return TypedResults.Ok(ToResponse(result.Value));
     }
+
+    internal static ShelfResponse ToResponse(ShelfResults shelf) => new(ToResponses(shelf.Items), shelf.Hidden);
 
     private static KeptItemResponse[] ToResponses(IReadOnlyList<KeptItem> items)
     {

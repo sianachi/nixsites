@@ -15,6 +15,7 @@ function TaskList({
   const { workspaceId } = useWorkspace();
   return (
     <DayData
+      followsTasks
       label={label}
       load={(client, signal) => queryRows(client, workspaceId, query(dateText(new Date())), signal)}
     >

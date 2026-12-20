@@ -16,6 +16,7 @@ namespace Nix.Persistence.Locks;
 /// </remarks>
 public sealed class WorkspaceLockStore(
     NixSqlExecutor sql,
+    NixDbContext db,
     INixSessionContextAccessor session,
     CredentialSessionContext credential,
     TimeProvider clock)
@@ -74,10 +75,17 @@ public sealed class WorkspaceLockStore(
     public async ValueTask<bool> LockAsync(WorkspaceId workspaceId, string verifier, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(verifier);
-        return await sql.ExecuteAsync(
+        var written = await sql.ExecuteAsync(
             WorkspaceLockSql.Lock,
             [Tenant(), Workspace(workspaceId), Verifier(verifier), Principal(), Now()],
-            cancellationToken).ConfigureAwait(false) > 0;
+            cancellationToken).ConfigureAwait(false);
+
+        if (written > 0)
+        {
+            db.MarkBrowserChange();
+        }
+
+        return written > 0;
     }
 
     /// <inheritdoc />
@@ -108,6 +116,7 @@ public sealed class WorkspaceLockStore(
 
         await sql.ExecuteAsync(WorkspaceLockSql.RevokeAll, [Tenant(), Workspace(workspaceId)], cancellationToken)
             .ConfigureAwait(false);
+        db.MarkBrowserChange();
         return true;
     }
 
@@ -161,10 +170,14 @@ public sealed class WorkspaceLockStore(
             return;
         }
 
-        await sql.ExecuteAsync(
+        var removed = await sql.ExecuteAsync(
             WorkspaceLockSql.Revoke,
             [Tenant(), Workspace(workspaceId), Credential()],
             cancellationToken).ConfigureAwait(false);
+        if (removed > 0)
+        {
+            db.MarkBrowserChange();
+        }
     }
 
     /// <inheritdoc />

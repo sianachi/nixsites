@@ -26,6 +26,7 @@ import {
   DayRecentFiles,
   DaySavedView,
 } from '../../productivity/day-more-widgets';
+import { DayReadsContext, useWorkspaceDay } from '../../productivity/day-reads';
 import { clockOf } from '../../productivity/day-widget-parts';
 
 const W = '00000000-0000-4000-8000-000000000001';
@@ -140,13 +141,16 @@ const cases: Case[] = [
     widget: DayNextMeeting,
     label: 'Next meeting',
     rows: {
-      'workspaceCalendar.get': {
-        entries: [{ itemId: ITEM, title: 'Standup', kind: 'timestamp', value: soon }],
+      'navigation.myDay': {
+        unavailable: [],
+        schedule: {
+          entries: [{ itemId: ITEM, title: 'Standup', kind: 'timestamp', value: soon }],
+        },
       },
       'items.get': { properties: { meeting_url: 'https://meet.example/standup' } },
     },
     shows: 'Standup',
-    empty: { 'workspaceCalendar.get': { entries: [] } },
+    empty: { 'navigation.myDay': { unavailable: [], schedule: { entries: [] } } },
     emptyText: 'No more meetings today.',
     opens: 'Standup',
   },
@@ -218,11 +222,19 @@ const cases: Case[] = [
     widget: DayHabitStreaks,
     label: 'Habit streaks',
     rows: {
-      'workspaceQuery.run': query(row('Read')),
-      'habits.read': { progress: { currentStreak: 4, bestStreak: 9 } },
+      'navigation.myDay': { unavailable: [], habits: query(row('Read')) },
+      'navigation.habitTrackers': {
+        entries: [
+          {
+            habitId: ITEM,
+            tracker: { progress: { currentStreak: 4, bestStreak: 9 } },
+            error: null,
+          },
+        ],
+      },
     },
     shows: '4 days in a row · best 9',
-    empty: { 'workspaceQuery.run': query() },
+    empty: { 'navigation.myDay': { unavailable: [], habits: query() } },
     emptyText: 'No habits yet.',
     opens: 'Read',
   },
@@ -349,9 +361,17 @@ const cases: Case[] = [
 ];
 
 function mount(Widget: () => ReactNode) {
+  function Page(): ReactNode {
+    const { reads } = useWorkspaceDay(W);
+    return (
+      <DayReadsContext value={reads}>
+        <Widget />
+      </DayReadsContext>
+    );
+  }
   return render(
     <MemoryRouter>
-      <Widget />
+      <Page />
     </MemoryRouter>,
   );
 }
@@ -383,6 +403,7 @@ describe.each(cases)('$name widget', (entry) => {
 
   it('reports a failed load and retries', async () => {
     answers.byOperation = {
+      'navigation.myDay': new Error('Core is down.'),
       'workspaceCalendar.get': new Error('Core is down.'),
       'workspaceCalendar.freeSlots': new Error('Core is down.'),
       'workspaceQuery.run': new Error('Core is down.'),

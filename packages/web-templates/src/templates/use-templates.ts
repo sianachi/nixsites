@@ -1,3 +1,4 @@
+import { useWorkspaceOpening } from '@nix/web-platform/api/workspace-opening';
 import {
   cacheKeyToString,
   isCanceledError,
@@ -36,6 +37,7 @@ export interface TemplateLibrary {
 export function useTemplates(): TemplateLibrary {
   const client = useApiClient();
   const { workspaceId } = useWorkspace();
+  const opening = useWorkspaceOpening(workspaceId);
   // These identities are dependencies of the cache subscription and load effect. Recreating them
   // on every render resubscribes and issues another GET even when the workspace did not change.
   const templateLibraryKey = useMemo(
@@ -67,29 +69,51 @@ export function useTemplates(): TemplateLibrary {
   const cached = useSyncExternalStore(subscribe, getSnapshot, noCachedTemplateLibrary);
 
   useEffect(() => {
+    const first = handledReload.current < 0;
     const explicitReload = handledReload.current !== reloadKey;
     handledReload.current = reloadKey;
     if (!explicitReload && cached !== undefined && !cached.stale) return;
 
     const controller = new AbortController();
 
-    void client
-      .query(templateLibraryEndpoint, {
-        signal: controller.signal,
-        forceRefresh: explicitReload || cached?.stale === true,
-      })
+    const signal = controller.signal;
+    const request =
+      first && opening
+        ? client.cache.read(
+            templateLibraryKey,
+            async (shared) => {
+              const response = await opening.read(shared);
+              if (response.templates) return response.templates;
+              if (!response.templatesDeferred) throw new Error('Template catalog unavailable.');
+              return client.query(
+                { ...templateLibraryEndpoint, cacheKey: undefined, retain: false },
+                { signal: shared, forceRefresh: true },
+              );
+            },
+            { signal, forceRefresh: true },
+          )
+        : client.query(templateLibraryEndpoint, {
+            signal,
+            forceRefresh: explicitReload || cached?.stale === true,
+          });
+    void request
       .then(() => {
         setError(null);
       })
       .catch((reason: unknown) => {
         if (isCanceledError(reason)) return;
-        setError(templateFailure(reason, 'Templates could not be loaded. Check the connection.'));
+        setError(
+          templateFailure(
+            reason,
+            'The template library could not be loaded. Check the connection.',
+          ),
+        );
       });
 
     return () => {
       controller.abort();
     };
-  }, [cached, client, reloadKey, templateLibraryEndpoint]);
+  }, [cached, client, opening, reloadKey, templateLibraryEndpoint, templateLibraryKey]);
 
   // Stable because consumers may use reload as an effect or event dependency.
   const reload = useCallback(() => {

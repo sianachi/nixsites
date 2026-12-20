@@ -1,3 +1,4 @@
+import { useDayReads } from './day-reads';
 import { workspaceQuery } from '@nix/api-client';
 import { Button, Text, focusRing } from '@nix/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -31,23 +32,38 @@ export const dayLink = `inline-flex min-h-(--control-lg) items-center text-accen
 /** Loads once per mount (a workspace change remounts the page) and shows loading and error states. */
 export function DayData<T>({
   label,
+  followsTasks = false,
   load,
   children,
 }: {
   readonly label: string;
+  readonly followsTasks?: boolean;
   readonly load: (client: DayClient, signal: AbortSignal) => Promise<T>;
   readonly children: (data: T) => ReactNode;
 }): ReactNode {
   const client = useApiClient();
-  const first = useRef(load);
+  const shared = useDayReads();
+  const first = useRef({ load, shared });
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ data: T } | { error: string } | null>(null);
+  useEffect(
+    () =>
+      followsTasks
+        ? shared.followTasks(() => {
+            setAttempt((value) => value + 1);
+          })
+        : undefined,
+    [followsTasks, shared],
+  );
+  useEffect(() => {
+    if (first.current.shared !== shared) first.current = { load, shared };
+  }, [load, shared]);
   useEffect(() => {
     const controller = new AbortController();
     queueMicrotask(() => {
       setState(null);
-      first
-        .current(client, controller.signal)
+      first.current
+        .load(client, controller.signal)
         .then((data) => {
           if (!controller.signal.aborted) setState({ data });
         })
@@ -61,7 +77,7 @@ export function DayData<T>({
     return () => {
       controller.abort();
     };
-  }, [client, attempt, label]);
+  }, [client, attempt, label, shared]);
   if (state === null) return <LoadingPanel label={label.toLowerCase()} />;
   if ('error' in state)
     return (
