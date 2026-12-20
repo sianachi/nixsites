@@ -242,14 +242,14 @@ internal static class DataImports
                     loss.Add($"Cells beyond {MaxNotebookCells} were not imported.");
                     break;
                 }
-                var source = Joined(cell, "source");
+                var cellSource = Joined(cell, "source");
                 switch (cell.TryGetProperty("cell_type", out var type) ? type.GetString() : null)
                 {
                     case "markdown":
-                        markdown.Append(source.TrimEnd()).Append("\n\n");
+                        markdown.Append(cellSource.TrimEnd()).Append("\n\n");
                         break;
                     case "code":
-                        Fence(markdown, language, source);
+                        Fence(markdown, language, cellSource);
                         if (cell.TryGetProperty("outputs", out var outputs) && outputs.ValueKind == JsonValueKind.Array)
                         {
                             foreach (var output in outputs.EnumerateArray())
@@ -259,7 +259,7 @@ internal static class DataImports
                         }
                         break;
                     case "raw":
-                        Fence(markdown, string.Empty, source);
+                        Fence(markdown, string.Empty, cellSource);
                         break;
                 }
                 if (markdown.Length > limits.MaxBodyBytes)
