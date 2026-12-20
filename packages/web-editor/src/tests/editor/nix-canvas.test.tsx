@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CanvasElement } from '../../editor/canvas-binding';
 import { NixCanvas, type NixCanvasProps } from '../../editor/nix-canvas';
+import type * as ApiClient from '@nix/api-client';
 
 type SceneUpdate = Parameters<ExcalidrawImperativeAPI['updateScene']>[0];
 
@@ -158,7 +159,8 @@ vi.mock('@excalidraw/excalidraw', async () => {
   };
 });
 
-vi.mock('@nix/api-client', () => ({
+vi.mock('@nix/api-client', async (original) => ({
+  isUuid: (await original<typeof ApiClient>()).isUuid,
   files: {
     beginUpload: fileHarness.beginUpload,
     uploadAndCompleteFile: fileHarness.uploadAndCompleteFile,
