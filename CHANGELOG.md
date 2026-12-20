@@ -10,6 +10,8 @@ follows semantic versioning (`0.x` pre-1.0).
 - Filesystem storage is available with `NIX_STORAGE_PROVIDER=local` on first install. S3 remains the default. The offline storage copier verifies every object, including prior file versions, and can resume after an interruption.
 - Compose backups now include local files, published output, signing keys, Companion data and TLS state. The local restore command targets a new installation.
 - The demo has a group chat: a "Hosting decision" thread addressed to three pets (Pip, Fox and Octo) who answer each other. A message you send there gets a scripted reply from each of them.
+- Remote MCP has `edit_note`, which changes part of a note and leaves the rest as it is: replace one passage, replace the section under a heading, or append. It uses the same edit code as the pet.
+- `update_view` over MCP takes a checked `patch` that changes only what it names. Pets and MCP can now add or remove a single column or filter, make a view open first, and hide or show the note body.
 - A first visit to the demo opens on "Make Nix yours", where you pick a layout, a theme and what the sidebar shows. The browser remembers it was shown, so later visits open on the board.
 
 ### Changed

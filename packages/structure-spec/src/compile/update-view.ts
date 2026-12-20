@@ -36,11 +36,25 @@ export function compileUpdateView(spec: UpdateViewSpec, context: UpdateViewConte
   const target = context.existing.views.find((view) => view.id === parsed.viewId);
   if (target === undefined) throw new Error(`View '${parsed.viewId}' does not exist on this item.`);
   const updated = applyViewPatch(target, parsed);
-  return viewSetStep(
+  const [step] = viewSetStep(
     context,
     target.id,
     placeView(context.existing.views, target.id, updated, parsed.patch.position),
   );
+  if (step?.kind !== 'replaceViewSetup') return [];
+  const hideDocument = parsed.patch.hideDocument ?? step.hideDocument ?? false;
+  const defaultViewId = parsed.patch.makeDefault ? target.id : (step.defaultViewId ?? null);
+  return [
+    {
+      ...step,
+      hideDocument,
+      // As Core does when asked to hide the body: a body that opened first gives way to a view.
+      defaultViewId:
+        parsed.patch.hideDocument === true && defaultViewId === 'document'
+          ? (step.views[0]?.id ?? null)
+          : defaultViewId,
+    },
+  ];
 }
 
 function viewSetStep(context: UpdateViewContext, viewId: string, views: StructureView[]): Step[] {

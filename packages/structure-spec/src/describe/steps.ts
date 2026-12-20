@@ -19,6 +19,8 @@ export interface DescribeContext {
     declared: readonly StructureProperty[];
     effective: readonly StructureProperty[];
     views: readonly StructureView[];
+    defaultViewId?: string | null;
+    hideDocument?: boolean;
   };
   problems: Problem[];
   warnings: Problem[];

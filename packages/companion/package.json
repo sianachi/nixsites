@@ -22,6 +22,14 @@
       "types": "./dist/auto-apply.d.ts",
       "default": "./dist/auto-apply.js"
     },
+    "./bodies": {
+      "types": "./dist/bodies.d.ts",
+      "default": "./dist/bodies.js"
+    },
+    "./update-view": {
+      "types": "./dist/structure/update-view.d.ts",
+      "default": "./dist/structure/update-view.js"
+    },
     "./canvas-plan": {
       "types": "./dist/canvas-plan.d.ts",
       "default": "./dist/canvas-plan.js"

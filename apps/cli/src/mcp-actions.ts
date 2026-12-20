@@ -24,6 +24,7 @@ export const CORE_TOOLS: ReadonlySet<string> = new Set([
   'get_item',
   'read_note',
   'write_note',
+  'edit_note',
   'create_item',
   'set_item_properties',
   'move_item',

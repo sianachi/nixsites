@@ -2,7 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { items, search, structure } from '@nix/api-client';
 import { requireAccessToken } from './commands/shared.ts';
-import { readBodyMarkdown, writeBodyMarkdown } from './body.ts';
+import { appendNoteDocument, editNoteDocument, rawNote } from '@nix/companion/bodies';
+import { editBody, readBodyMarkdown, writeBodyMarkdown } from './body.ts';
 import { identifier, jsonObjectInput, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
@@ -112,7 +113,7 @@ export function registerItemTools(server: McpServer, { session }: McpToolDeps): 
     'write_note',
     {
       description:
-        'Replace a note body with Markdown (up to 200,000 characters). The Markdown must parse into a valid note.',
+        'Replace a whole note body with Markdown (up to 200,000 characters). The Markdown must parse into a valid note. To change part of a note, use edit_note.',
       inputSchema: { itemId: identifier, markdown: z.string().max(200_000) },
     },
     ({ itemId, markdown }) =>
@@ -125,6 +126,65 @@ export function registerItemTools(server: McpServer, { session }: McpToolDeps): 
           token,
           markdown,
         });
+      }),
+  );
+  server.registerTool(
+    'edit_note',
+    {
+      description:
+        'Change part of a note and leave the rest as it is. passage: replace text that occurs exactly once inside one ' +
+        'paragraph, heading, list item or code block (copy it from read_note, without list markers). section: replace ' +
+        'the blocks under one heading (start the Markdown with a heading to rename it). append: add Markdown at the end.',
+      inputSchema: {
+        itemId: identifier,
+        edit: z.discriminatedUnion('kind', [
+          z.object({
+            kind: z.literal('passage'),
+            find: z.string().min(1).max(240),
+            replace: z.string().max(16_000),
+          }),
+          z.object({
+            kind: z.literal('section'),
+            heading: z.string().min(1).max(240),
+            markdown: z.string().min(1).max(16_000),
+          }),
+          z.object({ kind: z.literal('append'), markdown: z.string().min(1).max(16_000) }),
+        ]),
+      },
+    },
+    ({ itemId, edit }) =>
+      toolResult(async () => {
+        const current = await session();
+        const token = await requireAccessToken(current);
+        try {
+          const { seq, result } = await editBody({
+            collabUrl: current.endpoints.collabUrl,
+            itemId,
+            token,
+            change: (doc) => {
+              if (edit.kind === 'append') return rawNote(appendNoteDocument(doc, edit.markdown));
+              const plan = editNoteDocument(doc, edit);
+              return {
+                scope: plan.scope,
+                before: plan.before,
+                after: plan.after,
+                // What the replaced blocks carried that Markdown cannot, now gone.
+                losses: plan.losses,
+                ...rawNote(plan.markdownChanges),
+              };
+            },
+          });
+          return { seq, ...result };
+        } catch (error) {
+          // The shared edit code words its refusals for the pet; these are the names here.
+          if (error instanceof Error)
+            error.message = error.message
+              .replaceAll('nix_replace_passage', 'edit_note with kind passage')
+              .replaceAll('nix_replace_section', 'edit_note with kind section')
+              .replaceAll('nix_append_note', 'edit_note with kind append')
+              .replaceAll('nix_read_note', 'read_note');
+          throw error;
+        }
       }),
   );
 
