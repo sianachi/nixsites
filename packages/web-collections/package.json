@@ -93,6 +93,10 @@
       "types": "./src/properties/property-value-display.tsx",
       "default": "./src/properties/property-value-display.tsx"
     },
+    "./properties/due-signal": {
+      "types": "./src/properties/due-signal.ts",
+      "default": "./src/properties/due-signal.ts"
+    },
     "./properties/copy-value": {
       "types": "./src/properties/copy-value.tsx",
       "default": "./src/properties/copy-value.tsx"
