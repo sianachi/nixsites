@@ -6,6 +6,7 @@ import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aView, item, property, schemaOf } from '@nix/web-collections/testing/view-fixture';
 import { aContainer } from '@nix/web-collections/testing/container-fixture';
 import { ItemSelectionContext } from '@nix/web-collections/core/item-selection-context';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { PropertiesView } from '../../../properties-view/properties-view';
 
 const SCHEMA = schemaOf(property('done', 'Done', 'checkbox'), property('owner', 'Owner', 'text'));
@@ -83,5 +84,77 @@ describe('PropertiesView', () => {
     expect(screen.getByRole('checkbox', { name: 'Select Bravo' })).toBeChecked();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select Alpha' }));
     expect(toggle).toHaveBeenCalledWith('a', [], false);
+  });
+});
+
+function nth(list: readonly HTMLElement[], index: number): HTMLElement {
+  const found = list[index];
+  if (!found) throw new Error(`No element at ${String(index)}.`);
+  return found;
+}
+
+describe('PropertiesView enrichments', () => {
+  const kids = [
+    { ...item('a', 'Alpha', 1), properties: { owner: 'Ada' } },
+    { ...item('b', 'Bravo', 2), properties: {} },
+  ];
+  const mount = (setProperties = vi.fn(() => Promise.resolve(null))) =>
+    renderAt(
+      <UndoProvider>
+        <StatusLine />
+        <PropertiesView
+          container={aContainer({ schema: SCHEMA, children: kids, setProperties })}
+          view={aView({ kind: 'properties', id: 'pv-test' })}
+          onOpen={vi.fn()}
+        />
+      </UndoProvider>,
+    );
+
+  it('shows how filled in each card is', () => {
+    mount();
+    expect(screen.getByText('1 of 2 filled')).toBeVisible();
+    expect(screen.getByText('0 of 2 filled')).toBeVisible();
+  });
+
+  it('hides empty fields behind chips that bring one back and focus it, and remembers the switch', async () => {
+    window.localStorage.clear();
+    const { unmount } = mount();
+    await userEvent.click(screen.getByRole('button', { name: 'Hide empty fields' }));
+    expect(screen.queryByRole('checkbox', { name: 'Done' })).toBeNull();
+    await userEvent.click(nth(screen.getAllByRole('button', { name: '+ Done' }), 0));
+    expect(screen.getAllByRole('checkbox', { name: 'Done' })).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: 'Done' })).toHaveFocus();
+    unmount();
+    mount();
+    expect(screen.getByRole('button', { name: 'Hide empty fields' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('walks one card at a time', async () => {
+    window.localStorage.clear();
+    mount();
+    await userEvent.click(screen.getByRole('button', { name: 'One at a time' }));
+    expect(screen.getByText('1 of 2')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Bravo' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('2 of 2')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Bravo' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+  });
+
+  it('puts a field edit on the undo history that restores only that field', async () => {
+    window.localStorage.clear();
+    const setProperties = vi.fn(() => Promise.resolve(null));
+    mount(setProperties);
+    await userEvent.click(nth(screen.getAllByRole('checkbox', { name: 'Done' }), 1));
+    await waitFor(() => {
+      expect(setProperties).toHaveBeenCalledWith('b', { done: true });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => {
+      expect(setProperties).toHaveBeenLastCalledWith('b', { done: null });
+    });
   });
 });
