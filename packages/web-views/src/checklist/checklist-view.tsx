@@ -12,7 +12,7 @@ import {
   useFlash,
   useUndo,
 } from '@nix/ui';
-import { ArrowUpRight, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpRight, GripVertical, Pencil, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { useOptionalItemCommands } from '@nix/web-collections/items/item-commands-context';
@@ -36,6 +36,8 @@ import { useItemContextActions } from '@nix/web-collections/core/use-item-contex
 import { drawable, undrawable, useViewChrome } from '../core/view-chrome';
 import type { ViewConfigurationEditorProps } from '../core/view-kinds';
 import { useViewState } from '@nix/web-collections/core/view-state';
+import { useHideDone } from './checklist-prefs';
+import { DueChip, LineButton } from './line-controls';
 
 /**
  * The checklist (plan 3.4): one line per child - a box and the title, either of which ticks it, then one optional property and a trailing button that opens the item -
@@ -116,7 +118,8 @@ function describeDone(
 export function ChecklistView(props: ChecklistViewProps): ReactNode {
   const { container, view, onOpen } = props;
   const viewState = useViewState();
-  const [hideDone, setHideDone] = useState(false);
+  const [hideDone, setHideDone] = useHideDone(view.id);
+  const [dragged, setDragged] = useState<string | null>(null);
   const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(() => new Map());
   const undo = useUndo();
   const commands = useOptionalItemCommands();
@@ -184,9 +187,14 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
   const items = chrome.kind === 'items' ? chrome.items : [];
   const notice = chrome.kind === 'items' ? chrome.notice : null;
   const isDone = (item: Item): boolean => item.properties[doneProperty.key] === true;
-  const secondary = secondaryProperty(view, properties, doneProperty.key);
+  const dueProperty = properties.find((candidate) => candidate.type === 'due_date') ?? null;
+  const secondaryChoice = secondaryProperty(view, properties, doneProperty.key);
+  // The due chip already says the date; do not say it twice.
+  const secondary = secondaryChoice?.key === dueProperty?.key ? null : secondaryChoice;
   const doneCount = items.filter(isDone).length;
   const shown = hideDone ? items.filter((item) => !isDone(item)) : items;
+  // Order is the container's own sibling order; a sort overrides it, so there is nothing to write.
+  const reorderable = (viewState.sortBy ?? view.sortBy) === null;
 
   function tick(item: Item, checked: boolean): void {
     if (hideDone && checked) {
@@ -196,12 +204,65 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
     setRefusals((current) => withoutKey(current, item.id));
     void container.setProperties(item.id, { [doneProperty.key]: checked }).then((refusal) => {
       if (refusal !== null) {
-        setRefusals((current) => new Map(current).set(item.id, refusal));
+        setRefusals((current) =>
+          new Map(current).set(item.id, `${refusal} The box is back as it was.`),
+        );
         return;
       }
       const name = item.title.length > 0 ? item.title : 'Untitled';
       undo.push(`${checked ? 'Ticked' : 'Unticked'} ${name}`, async () => {
         await container.setProperties(item.id, { [doneProperty.key]: !checked });
+      });
+    });
+  }
+
+  /** Puts a line straight after `afterId` (null: first) in the container's order, with Undo. */
+  async function place(item: Item, afterId: string | null): Promise<void> {
+    const all = container.children;
+    const before = all[all.findIndex((child) => child.id === item.id) - 1]?.id ?? null;
+    if (before === afterId) return;
+    const failure = await container.placeAfter(item.id, afterId);
+    if (failure !== null) {
+      setRefusals((current) =>
+        new Map(current).set(item.id, `${failure} The line stayed where it was.`),
+      );
+      return;
+    }
+    undo.push(`Moved ${item.title.length > 0 ? item.title : 'Untitled'}`, async () => {
+      await container.placeAfter(item.id, before);
+    });
+  }
+
+  function moveBy(item: Item, delta: -1 | 1): void {
+    const at = shown.findIndex((candidate) => candidate.id === item.id);
+    if (at + delta < 0 || at + delta >= shown.length) return;
+    void place(item, delta < 0 ? (shown[at - 2]?.id ?? null) : (shown[at + 1]?.id ?? null));
+  }
+
+  /** A drop on a line puts the dragged one just before it. */
+  function dropBefore(targetId: string): void {
+    const moving = shown.find((candidate) => candidate.id === dragged);
+    setDragged(null);
+    if (moving === undefined || moving.id === targetId) return;
+    const rest = shown.filter((candidate) => candidate.id !== moving.id);
+    const at = rest.findIndex((candidate) => candidate.id === targetId);
+    void place(moving, rest[at - 1]?.id ?? null);
+  }
+
+  function setDue(item: Item, day: string | null): void {
+    const key = dueProperty?.key;
+    if (key === undefined) return;
+    const was = item.properties[key] ?? null;
+    const name = item.title.length > 0 ? item.title : 'Untitled';
+    void container.setProperties(item.id, { [key]: day }).then((refusal) => {
+      if (refusal !== null) {
+        setRefusals((current) =>
+          new Map(current).set(item.id, `${refusal} The date is back as it was.`),
+        );
+        return;
+      }
+      undo.push(`${day === null ? 'Cleared the date on' : 'Set the date on'} ${name}`, async () => {
+        await container.setProperties(item.id, { [key]: was });
       });
     });
   }
@@ -311,25 +372,40 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
           Nothing on this checklist yet.
         </Text>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Text variant="bodySmall" tone="muted" as="p" role="status" aria-live="polite">
-            {`${String(doneCount)} of ${String(items.length)} done`}
-          </Text>
-          <div className="flex flex-wrap items-center gap-1">
-            {commands !== null && doneCount > 0 ? (
-              <Button variant="subtle" onClick={clearDone}>
-                Remove completed items
+        <div className="flex flex-col gap-2">
+          <div
+            role="progressbar"
+            aria-label="Progress"
+            aria-valuemin={0}
+            aria-valuemax={items.length}
+            aria-valuenow={doneCount}
+            className="h-1.5 w-full overflow-hidden rounded-full bg-divider"
+          >
+            <div
+              className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none"
+              style={{ width: `${String((doneCount / items.length) * 100)}%` }}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Text variant="bodySmall" tone="muted" as="p" role="status" aria-live="polite">
+              {`${String(doneCount)} of ${String(items.length)} done`}
+            </Text>
+            <div className="flex flex-wrap items-center gap-1">
+              {commands !== null && doneCount > 0 ? (
+                <Button variant="subtle" onClick={clearDone}>
+                  Remove completed items
+                </Button>
+              ) : null}
+              <Button
+                variant="subtle"
+                aria-pressed={hideDone}
+                onClick={() => {
+                  setHideDone(!hideDone);
+                }}
+              >
+                Hide done
               </Button>
-            ) : null}
-            <Button
-              variant="subtle"
-              aria-pressed={hideDone}
-              onClick={() => {
-                setHideDone((current) => !current);
-              }}
-            >
-              Hide done
-            </Button>
+            </div>
           </div>
         </div>
       )}
@@ -369,6 +445,32 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
               tick(item, checked);
             }}
             onOpen={onOpen}
+            dueProperty={dueProperty}
+            onDue={(day) => {
+              setDue(item, day);
+            }}
+            reorder={
+              reorderable
+                ? {
+                    canUp: shown[0]?.id !== item.id,
+                    canDown: shown[shown.length - 1]?.id !== item.id,
+                    onMove: (delta) => {
+                      moveBy(item, delta);
+                    },
+                    dragging: dragged === item.id,
+                    onDragStart: () => {
+                      setDragged(item.id);
+                    },
+                    onDragEnd: () => {
+                      setDragged(null);
+                    },
+                    onDropHere: () => {
+                      dropBefore(item.id);
+                    },
+                    dropTarget: dragged !== null,
+                  }
+                : null
+            }
           />
         ))}
         <AddLine onAdd={addLines} />
@@ -415,6 +517,19 @@ interface ChecklistLineProps {
   readonly onCancel: () => void;
   readonly onTick: (checked: boolean) => void;
   readonly onOpen: (itemId: string) => void;
+  readonly dueProperty: PropertyDefinition | null;
+  readonly onDue: (day: string | null) => void;
+  /** Null when a sort decides the order and there is none to change. */
+  readonly reorder: {
+    readonly canUp: boolean;
+    readonly canDown: boolean;
+    readonly onMove: (delta: -1 | 1) => void;
+    readonly dragging: boolean;
+    readonly onDragStart: () => void;
+    readonly onDragEnd: () => void;
+    readonly onDropHere: () => void;
+    readonly dropTarget: boolean;
+  } | null;
 }
 
 function ChecklistLine(props: ChecklistLineProps): ReactNode {
@@ -432,6 +547,9 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
     onCancel,
     onTick,
     onOpen,
+    dueProperty,
+    onDue,
+    reorder,
   } = props;
   const flash = useFlash(item.updatedAt);
   const commands = useOptionalItemCommands();
@@ -443,6 +561,8 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
   const selecting = selection !== null && selection.selected.size > 0;
   const title = item.title.length > 0 ? item.title : 'Untitled';
   const detail = secondary === null ? '' : readPropertyText(item, secondary.key);
+  const dueValue = dueProperty === null ? null : item.properties[dueProperty.key];
+  const dueDay = typeof dueValue === 'string' && dueValue.length > 0 ? dueValue.slice(0, 10) : null;
 
   return (
     <ContextMenu
@@ -472,7 +592,26 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
           {...flash}
           data-enter={entering ? '' : undefined}
           data-leave={leaving ? '' : undefined}
-          className={cn('group flex flex-col', isSelected && 'bg-accent/10')}
+          className={cn(
+            'group flex flex-col',
+            isSelected && 'bg-accent/10',
+            reorder?.dragging === true && 'opacity-45',
+          )}
+          onDragOver={
+            reorder?.dropTarget === true
+              ? (event) => {
+                  event.preventDefault();
+                }
+              : undefined
+          }
+          onDrop={
+            reorder?.dropTarget === true
+              ? (event) => {
+                  event.preventDefault();
+                  reorder.onDropHere();
+                }
+              : undefined
+          }
         >
           {editing ? (
             <EditLine
@@ -484,6 +623,22 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
             />
           ) : (
             <div className="flex min-w-0 items-center gap-2">
+              {reorder === null ? null : (
+                <span
+                  aria-hidden="true"
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = 'move';
+                    // Firefox refuses to start a drag that carries no data.
+                    event.dataTransfer.setData('text/plain', item.id);
+                    reorder.onDragStart();
+                  }}
+                  onDragEnd={reorder.onDragEnd}
+                  className="hidden shrink-0 cursor-grab text-muted pointer-fine:inline-flex"
+                >
+                  <Icon icon={GripVertical} size="sm" />
+                </span>
+              )}
               {selecting ? <SelectCheckbox item={item} /> : null}
               {/* Named by the line's title: "Buy milk, checkbox, not checked" is the sentence a screen
                 reader should say. The text beside it ticks too, with a click handler and not a
@@ -501,7 +656,9 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
                 {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Justification: a pointer shortcut for the checkbox beside it, which stays the keyboard and screen-reader control. */}
                 <span
                   className="flex min-w-0 flex-1 cursor-default items-center py-0.5 any-pointer-coarse:min-h-(--control-lg)"
-                  onClick={() => {
+                  onClick={(event) => {
+                    // The second click of a double-click would untick what the first ticked.
+                    if (event.detail > 1) return;
                     onTick(!done);
                   }}
                 >
@@ -527,6 +684,38 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
                   {detail}
                 </Text>
               )}
+              {dueProperty === null ? null : (
+                <DueChip
+                  title={title}
+                  day={dueDay}
+                  done={done}
+                  editable={typeof dueValue !== 'string' || /^\d{4}-\d{2}-\d{2}$/.test(dueValue)}
+                  onChange={onDue}
+                />
+              )}
+              {commands === null ? null : (
+                <LineButton label={`Rename ${title}`} icon={Pencil} onClick={onEdit} />
+              )}
+              {reorder === null ? null : (
+                <>
+                  <LineButton
+                    label={`Move ${title} up`}
+                    icon={ArrowUp}
+                    disabled={!reorder.canUp}
+                    onClick={() => {
+                      reorder.onMove(-1);
+                    }}
+                  />
+                  <LineButton
+                    label={`Move ${title} down`}
+                    icon={ArrowDown}
+                    disabled={!reorder.canDown}
+                    onClick={() => {
+                      reorder.onMove(1);
+                    }}
+                  />
+                </>
+              )}
               <button
                 type="button"
                 aria-label={`Open ${title}`}
@@ -542,7 +731,7 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
           )}
           {refusal === null ? null : (
             <Text as="p" variant="caption" tone="accent" role="alert">
-              {refusal} The box is back as it was.
+              {refusal}
             </Text>
           )}
         </li>
