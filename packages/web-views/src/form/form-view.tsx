@@ -4,6 +4,7 @@ import { Button, Checkbox, Field, Input, Text, useUndo } from '@nix/ui';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { PropertyInput, isKnownPropertyType } from '@nix/web-collections/properties/property-input';
+import { PropertyValueDisplay } from '@nix/web-collections/properties/property-value-display';
 import { resolveConfiguredColumns } from '@nix/web-collections/core/columns';
 import { isComputedType } from '@nix/web-collections/core/property-types';
 import {
@@ -24,6 +25,7 @@ import { valueText } from '../suggest/value-text';
 import { useViewSuggestionPreference } from '@nix/web-foundation/lib/suggestion-preferences';
 import { UsualValueHint, UsualValuesSummary } from './usual-value-hint';
 import { FormResults } from './form-results';
+import { readKept, writeKept } from './form-keep';
 import { reportFormValidity } from './form-validity';
 
 const FORM_LAYOUT = 'grid min-w-0 gap-6 md:grid-cols-[minmax(0,36rem)_minmax(0,18rem)] md:gap-8'; // design-token-exempt: the form's reading measure beside the added-entries column.
@@ -152,9 +154,16 @@ function EntryForm({
   const undo = useUndo();
   const client = useOptionalApiClient();
   // Entries added in this sitting, shown beside the form so each add is confirmed where it happened.
-  const [added, setAdded] = useState<readonly { id: string; title: string; leaving: boolean }[]>(
-    [],
-  );
+  const [added, setAdded] = useState<
+    readonly {
+      id: string;
+      title: string;
+      values: Readonly<Record<string, PropertyValue>>;
+      leaving: boolean;
+    }[]
+  >([]);
+  // Fields held for the next entry; remembered on this device so a batch session survives a reload.
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => readKept(view.id));
   const titleRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const fieldsRef = useRef<HTMLDivElement>(null);
@@ -222,6 +231,35 @@ function EntryForm({
       titleRef.current?.focus();
     }
   }, [submissions]);
+
+  function toggleKept(key: string): void {
+    const next = new Set(kept);
+    if (!next.delete(key)) next.add(key);
+    setKept(next);
+    writeKept(view.id, next);
+  }
+
+  /** Replaces the draft, and gives it back through Undo: a prefill or a clear must never cost typing. */
+  function replaceDraft(
+    label: string,
+    nextTitle: string,
+    nextBag: Record<string, PropertyValue>,
+  ): void {
+    const before = { title, bag };
+    setTitle(nextTitle);
+    setBag(nextBag);
+    setFieldErrors({});
+    setOutcome(null);
+    setSubmissions((current) => current + 1);
+    undo.push(label, () => {
+      setTitle(before.title);
+      setBag(before.bag);
+      setSubmissions((current) => current + 1);
+    });
+  }
+
+  const hasDraft = title.length > 0 || Object.keys(bag).length > 0;
+  const shortcutHint = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘↵' : 'Ctrl+↵';
 
   function setValue(key: string, value: PropertyValue): void {
     setBag((current) => {
@@ -319,12 +357,12 @@ function EntryForm({
       const label = title.trim();
 
       setTitle('');
-      setBag({});
+      setBag(Object.fromEntries(Object.entries(sent).filter(([field]) => kept.has(field))));
       setSubmissions((current) => current + 1);
       setOutcome({ kind: 'saved', text: 'Entry added.' });
       const id = receipt.id;
       if (id !== undefined) {
-        setAdded((current) => [{ id, title: label, leaving: false }, ...current]);
+        setAdded((current) => [{ id, title: label, values: sent, leaving: false }, ...current]);
         if (client !== null && workspace !== null) {
           const { workspaceId } = workspace;
           undo.push(`Added ${label}`, async () => {
@@ -351,6 +389,23 @@ function EntryForm({
       setSending(false);
     }
   }
+
+  // A platform reflex for data entry: the note box takes Enter for a new line, so it cannot submit.
+  // A listener rather than a JSX handler: the form element itself is not interactive. Re-attached
+  // each render so it always calls the current submit.
+  useEffect(() => {
+    const form = formRef.current;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        void submit();
+      }
+    };
+    form?.addEventListener('keydown', onKeyDown);
+    return () => {
+      form?.removeEventListener('keydown', onKeyDown);
+    };
+  });
 
   return (
     <div className={FORM_LAYOUT}>
@@ -448,6 +503,20 @@ function EntryForm({
                         setValue(definition.key, value);
                       }}
                     />
+                    {saveResponse ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        aria-pressed={kept.has(definition.key)}
+                        aria-label={`Keep ${definition.label} for the next entry`}
+                        className="self-start pointer-coarse:min-h-(--control-lg)"
+                        onClick={() => {
+                          toggleKept(definition.key);
+                        }}
+                      >
+                        {kept.has(definition.key) ? 'Kept' : 'Keep'}
+                      </Button>
+                    ) : null}
                     {habit === undefined ? null : (
                       <UsualValueHint
                         fieldLabel={definition.label}
@@ -526,9 +595,27 @@ function EntryForm({
           body, and each outcome decides where focus goes instead. The double-submit guard is the
           early return in submit(). */}
         <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 bg-background py-2 md:static md:py-0">
-          <Button type="submit" aria-disabled={sending}>
+          <Button
+            type="submit"
+            aria-disabled={sending}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+          >
             {saveResponse ? 'Add entry' : 'Calculate'}
+            <span aria-hidden="true" className="ms-2 text-xs opacity-70 pointer-coarse:hidden">
+              {shortcutHint}
+            </span>
           </Button>
+          {saveResponse && hasDraft ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                replaceDraft('Cleared the form', '', {});
+              }}
+            >
+              Clear form
+            </Button>
+          ) : null}
           {!saveResponse ? (
             <Button
               type="button"
@@ -580,6 +667,31 @@ function EntryForm({
                 className="rounded-md border border-divider px-3 py-2"
               >
                 <Text variant="bodySmall">{entry.title}</Text>
+                {offered
+                  .filter((definition) => entry.values[definition.key] !== undefined)
+                  .slice(0, 3)
+                  .map((definition) => (
+                    <PropertyValueDisplay
+                      key={definition.key}
+                      item={{
+                        title: entry.title,
+                        properties: entry.values,
+                        parentId: container.itemId,
+                      }}
+                      property={definition}
+                    />
+                  ))}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label={`Add another like ${entry.title}`}
+                  className="pointer-coarse:min-h-(--control-lg)"
+                  onClick={() => {
+                    replaceDraft(`Prefilled from ${entry.title}`, entry.title, { ...entry.values });
+                  }}
+                >
+                  Add another like this
+                </Button>
               </li>
             ))}
           </ul>

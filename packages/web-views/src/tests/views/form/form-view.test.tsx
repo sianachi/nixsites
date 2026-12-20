@@ -212,12 +212,12 @@ describe('submitting', () => {
 
     await user.type(screen.getByLabelText(/Title/), 'Tuesday');
     await user.click(screen.getByRole('button', { name: 'Add entry' }));
-    expect(screen.getByLabelText(/Mood/)).toHaveFocus();
+    expect(screen.getAllByLabelText(/Mood/)[0]).toHaveFocus();
 
     // The second identical submit changes no text, so no live region re-announces - the focus
     // move is the feedback that works every time.
     await user.click(screen.getByRole('button', { name: 'Add entry' }));
-    expect(screen.getByLabelText(/Mood/)).toHaveFocus();
+    expect(screen.getAllByLabelText(/Mood/)[0]).toHaveFocus();
   });
 });
 
