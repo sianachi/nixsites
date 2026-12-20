@@ -1,4 +1,4 @@
-import { cn, focusRing, type TableColumn } from '@nix/ui';
+import { Text, cn, focusRing, type TableColumn } from '@nix/ui';
 import type { ReactNode } from 'react';
 
 import {
@@ -16,6 +16,8 @@ import {
 } from '@nix/web-collections/core/container-model';
 import type { rowGestures } from '@nix/web-collections/core/use-item-selection';
 import { PropertyValueDisplay } from '@nix/web-collections/properties/property-value-display';
+import { dueSignal } from '@nix/web-collections/properties/due-signal';
+import { readerToday } from '@nix/web-collections/core/timestamps';
 import { WithCopy } from '@nix/web-collections/properties/copy-value';
 import { ListCell } from './list-cell';
 
@@ -51,6 +53,7 @@ export function buildColumns(
   write: (itemId: string, key: string, value: PropertyValue) => Promise<string | null>,
   refusals: CellRefusalStore,
   compact = false,
+  isDoneItem: (item: Item) => boolean = (item) => item.properties.completion === true,
 ): readonly ListColumn[] {
   const { keys, definitions } = resolveConfiguredColumns(view, schema);
 
@@ -97,7 +100,7 @@ export function buildColumns(
           readOnly && refusals.read(item.id, key) === null ? (
             <PropertyValueDisplay item={item} property={definition} density="cell" />
           ) : (
-            renderProperty(item, key, definition, write, refusals)
+            renderProperty(item, key, definition, write, refusals, undefined, isDoneItem(item))
           ),
         ...(!readOnly && definition !== undefined && isKnownPropertyType(definition.type)
           ? {
@@ -134,6 +137,7 @@ function renderProperty(
   write: (itemId: string, key: string, value: PropertyValue) => Promise<string | null>,
   refusals: CellRefusalStore,
   density?: PropertyInputDensity,
+  done = false,
 ): ReactNode {
   if (definition === undefined || !isKnownPropertyType(definition.type)) {
     return readPropertyText(item, key);
@@ -152,12 +156,32 @@ function renderProperty(
     />
   );
   // A table cell carries its own Copy; at card density the popover around it already does.
-  return density === undefined ? (
+  if (density !== undefined) return cell;
+  const copyable = (
     <WithCopy item={item} property={definition}>
       {cell}
     </WithCopy>
+  );
+  const raw = item.properties[key];
+  // The signal sits under the live control, so editing the date is untouched.
+  const signal =
+    definition.type === 'due_date' && typeof raw === 'string'
+      ? dueSignal(raw.slice(0, 10), readerToday(), done)
+      : null;
+  return signal === null ? (
+    copyable
   ) : (
-    cell
+    <div>
+      {copyable}
+      <Text
+        as="span"
+        variant="caption"
+        tone={signal.kind === 'overdue' ? 'accent' : 'muted'}
+        className="block px-2"
+      >
+        {signal.label}
+      </Text>
+    </div>
   );
 }
 

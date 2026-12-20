@@ -67,10 +67,21 @@ export interface CreateItemControlProps {
    * the control is exactly the plain button and field it always was.
    */
   readonly suggest?: CreateSuggestSource;
+
+  /**
+   * Reads fields out of the typed title ("Call dentist !high due:tomorrow"). When it answers, the
+   * field previews what will be set and the item is made with that title and those values; null
+   * leaves the typed text exactly as it is.
+   */
+  readonly quickParse?: (text: string) => {
+    title: string;
+    properties: Record<string, PropertyValue>;
+    chips: readonly string[];
+  } | null;
 }
 
 export function CreateItemControl(props: CreateItemControlProps): ReactNode {
-  const { label, properties, onCreate, className, compact = false, suggest } = props;
+  const { label, properties, onCreate, className, compact = false, suggest, quickParse } = props;
 
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -115,7 +126,8 @@ export function CreateItemControl(props: CreateItemControlProps): ReactNode {
   async function submit(event: { preventDefault: () => void }): Promise<void> {
     event.preventDefault();
 
-    const named = title.trim();
+    const parsed = quickParse?.(title.trim()) ?? null;
+    const named = parsed?.title ?? title.trim();
     if (named.length === 0) {
       return;
     }
@@ -128,7 +140,9 @@ export function CreateItemControl(props: CreateItemControlProps): ReactNode {
     // column a card was created in can never be overruled by a guess.
     const reason = await onCreate(
       named,
-      Object.keys(accepted).length === 0 ? properties : { ...accepted, ...properties },
+      parsed === null && Object.keys(accepted).length === 0
+        ? properties
+        : { ...parsed?.properties, ...accepted, ...properties },
     );
 
     setSaving(false);
@@ -144,6 +158,8 @@ export function CreateItemControl(props: CreateItemControlProps): ReactNode {
     setTitle('');
     setAccepted({});
   }
+
+  const preview = open ? (quickParse?.(title.trim()) ?? null) : null;
 
   if (!open) {
     return (
@@ -205,6 +221,17 @@ export function CreateItemControl(props: CreateItemControlProps): ReactNode {
         }}
         className="text-sm"
       />
+
+      {preview === null ? null : (
+        <p aria-live="polite" className="flex flex-wrap items-center gap-1 px-1 text-xs text-muted">
+          <span>Will set:</span>
+          {preview.chips.map((chip) => (
+            <span key={chip} className="rounded-full bg-foreground/7 px-2 py-0.5 text-foreground">
+              {chip}
+            </span>
+          ))}
+        </p>
+      )}
 
       {suggest === undefined || viewSuggestions === 'off' ? null : (
         <Suspense fallback={null}>
