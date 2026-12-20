@@ -7,7 +7,7 @@ import {
   type GraphNode,
   type ItemGraph,
 } from '@nix/api-client';
-import { useUndo } from '@nix/ui';
+import { Button, useUndo } from '@nix/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import {
@@ -27,6 +27,7 @@ import { CreateItemControl } from '@nix/web-views/core/create-item-control';
 import type { ViewRendererProps } from '@nix/web-views/core/view-kinds';
 import type { GraphOptions } from '@nix/web-collections/core/container-model';
 
+import { GraphScopeBar } from './graph-scope-bar';
 import { GraphView } from './graph-view';
 
 /** The most positions a view may keep (Core refuses more). */
@@ -144,21 +145,26 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
   });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const save = useCallback((): void => {
-    timer.current = null;
-    const { container: current, view: shown, pins: next } = latest.current;
+  // Merges `patch` into this view's saved graph options, on the views as last saved.
+  const writeGraph = useCallback((patch: Partial<GraphOptions>): void => {
+    const { container: current, view: shown } = latest.current;
     const stored = current.views?.views ?? [];
     const target = stored.find((candidate) => candidate.id === shown.id);
     if (target === undefined) return;
-    const graph: GraphOptions = {
-      ...(target.graph ?? EMPTY_GRAPH_OPTIONS),
-      positions: next.size === 0 ? null : [...next].map(([id, p]) => ({ itemId: id, ...p })),
-    };
+    const graph: GraphOptions = { ...(target.graph ?? EMPTY_GRAPH_OPTIONS), ...patch };
     // A refusal (a member who cannot edit the views) is dropped on purpose: see the component note.
     void current.setViews(
       stored.map((candidate) => (candidate.id === shown.id ? { ...candidate, graph } : candidate)),
     );
   }, []);
+
+  const save = useCallback((): void => {
+    timer.current = null;
+    const next = latest.current.pins;
+    writeGraph({
+      positions: next.size === 0 ? null : [...next].map(([id, p]) => ({ itemId: id, ...p })),
+    });
+  }, [writeGraph]);
 
   const setPins = (next: Pins): void => {
     setLocal({ of: savedPositions, pins: next });
@@ -178,16 +184,17 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
   );
 
   // Read from `latest` so a pin made after an await (a note just created) builds on the newest map.
-  const pin = (id: string, x: number, y: number): void => {
+  const pin = (id: string, x: number, y: number): boolean => {
     const current = latest.current.pins;
     if (!current.has(id) && current.size >= MAXIMUM_PINS) {
       publishNotice({
         key: `graph-pins-full:${view.id}`,
-        message: `This graph keeps at most ${String(MAXIMUM_PINS)} pinned items. Unpin one, or reset the layout in the view's settings, to pin another.`,
+        message: `This graph keeps at most ${String(MAXIMUM_PINS)} pinned items. Unpin one, or use Reset layout, to pin another.`,
       });
-      return;
+      return false;
     }
     setPins(new Map(current).set(id, { x: Math.round(x), y: Math.round(y) }));
+    return true;
   };
   const unpin = (id: string): void => {
     const next = new Map(latest.current.pins);
@@ -196,6 +203,44 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
   };
 
   const graph = loaded.status === 'ready' ? loaded.graph : null;
+  const name = (id: string): string => (graph === null ? 'item' : titleOf(graph, id));
+
+  // Pin, unpin and reset made by the person (a drag, Unpin, Reset layout) can be taken back.
+  const putBack = (id: string, before: { x: number; y: number } | undefined): void => {
+    if (before === undefined) unpin(id);
+    else void pin(id, before.x, before.y);
+  };
+  const dragPin = (id: string, x: number, y: number): void => {
+    const before = latest.current.pins.get(id);
+    if (!pin(id, x, y)) return;
+    undo.push(`Pinned "${name(id)}"`, () => {
+      putBack(id, before);
+    });
+  };
+  const releasePin = (id: string): void => {
+    const before = latest.current.pins.get(id);
+    unpin(id);
+    undo.push(`Unpinned "${name(id)}"`, () => {
+      putBack(id, before);
+    });
+  };
+  const resetLayout = (): void => {
+    const before = latest.current.pins;
+    setPins(new Map());
+    undo.push('Reset the layout', () => {
+      setPins(before);
+    });
+  };
+  const changeScope = (patch: Partial<GraphOptions>): void => {
+    const saved = latest.current.view.graph ?? EMPTY_GRAPH_OPTIONS;
+    const before: Partial<GraphOptions> = Object.fromEntries(
+      Object.keys(patch).map((key) => [key, saved[key as keyof GraphOptions] ?? null]),
+    );
+    writeGraph(patch);
+    undo.push('Changed what the graph shows', () => {
+      writeGraph(before);
+    });
+  };
 
   // Notes made here this session. Shown at once, before the read that follows the create returns
   // them, and kept past a type filter that would hide them: a note added here must not vanish.
@@ -381,18 +426,50 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
   if (loaded.status === 'error') {
     return <ErrorPanel title="This graph could not be drawn" detail={loaded.message} />;
   }
+  const scopeBar = (
+    <GraphScopeBar
+      options={options ?? EMPTY_GRAPH_OPTIONS}
+      shown={nodes.filter((node) => node.id !== itemId).length}
+      pinned={pins.size}
+      onChange={changeScope}
+      onReset={resetLayout}
+    />
+  );
   if (nodes.every((node) => node.id === itemId)) {
+    const hidden =
+      (options?.types ?? []).length > 0 && loaded.graph.nodes.some((n) => n.id !== itemId);
     return (
-      <EmptyPanel
-        title="Nothing in here to graph yet"
-        detail="Items added inside this one, and the links between them, are drawn here."
-        action={<CreateItemControl label="Add a note" onCreate={container.create} />}
-      />
+      <div className="flex min-w-0 flex-col gap-3">
+        {scopeBar}
+        {hidden ? (
+          <EmptyPanel
+            title="The kind filter hides every item"
+            detail="Items exist in here, but none is of a kind you chose."
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  changeScope({ types: null });
+                }}
+              >
+                Show all kinds
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyPanel
+            title="Nothing in here to graph yet"
+            detail="Items added inside this one, and the links between them, are drawn here."
+            action={<CreateItemControl label="Add a note" onCreate={container.create} />}
+          />
+        )}
+      </div>
     );
   }
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
+      {scopeBar}
       {loaded.graph.nodesTruncated && (
         <PartialNotice
           pending={`Showing the first ${String(loaded.graph.nodeLimit)} items. Some items, and any links to them, are not drawn.`}
@@ -409,8 +486,10 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
         onOpen={onOpen}
         partial={loaded.graph.nodesTruncated || loaded.graph.linksTruncated}
         pins={pins}
-        onPin={pin}
-        onUnpin={unpin}
+        onPin={dragPin}
+        onUnpin={releasePin}
+        kindColours
+        connections
         quietIds={quietIds}
         anyItemLinks
         onLink={(sourceId, targetId) => {
