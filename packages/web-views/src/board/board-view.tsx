@@ -3,6 +3,8 @@ import { Button, Field, Menu, Segmented, Select, Icon, Text, cn, useUndo } from 
 import { CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { readerToday } from '@nix/web-collections/core/timestamps';
+
 import { PartialNotice } from '@nix/web-foundation/components/states/status-panels';
 import {
   ShownItems,
@@ -14,6 +16,7 @@ import {
   readSelectValue,
   type Item,
   type PropertyDefinition,
+  type PropertyValue,
   type View,
 } from '@nix/web-collections/core/container-model';
 import { CreateItemControl } from '../core/create-item-control';
@@ -25,6 +28,16 @@ import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { drawable, undrawable, useViewChrome } from '../core/view-chrome';
 import { useViewState } from '@nix/web-collections/core/view-state';
 import { BoardColumnPanel } from './board-column';
+import {
+  boardFields,
+  canFilterHigh,
+  doneColumnValue,
+  isDueThisWeek,
+  isHighPriority,
+  readBoardPrefs,
+  writeBoardPrefs,
+} from './board-fields';
+import { BoardQuickFilters, type QuickFilter } from './board-quick-filters';
 import {
   NO_STALE,
   columnAges,
@@ -80,6 +93,33 @@ export function BoardView(props: BoardViewProps): ReactNode {
   useEffect(() => {
     latest.current = container;
   });
+
+  // Quick filters are this person's reading of the board, kept in this browser. Folded columns go
+  // to the view's saved `collapsedGroups`; they stay on this device only when the save is refused.
+  const [prefs, setPrefs] = useState(() => readBoardPrefs(view.id));
+  const collapsed = new Set(prefs.collapsed ?? view.collapsedGroups ?? []);
+  const quick = new Set(prefs.quick);
+  function setQuick(next: ReadonlySet<string>): void {
+    const merged = { ...prefs, quick: [...next] };
+    setPrefs(merged);
+    writeBoardPrefs(view.id, merged);
+  }
+  async function toggleFold(id: string): Promise<void> {
+    const next = collapsed.has(id) ? [...collapsed].filter((c) => c !== id) : [...collapsed, id];
+    const stored = container.views?.views ?? [];
+    const refusal = stored.some((candidate) => candidate.id === view.id)
+      ? await container.setViews(
+          stored.map((candidate) =>
+            candidate.id === view.id ? { ...candidate, collapsedGroups: next } : candidate,
+          ),
+        )
+      : 'This view is not saved.';
+    const merged = { ...prefs, collapsed: next };
+    setPrefs(merged);
+    writeBoardPrefs(view.id, refusal === null ? { ...merged, collapsed: null } : merged);
+  }
+  // Where a completed card came from, so reopening can send it back there.
+  const cameFrom = useRef(new Map<string, string | null>());
 
   // The banner below is specifically about a column move, so its sentence has to be true only of
   // one: `container.writeError` is set by every failed `setProperties` call, including a field
@@ -138,8 +178,27 @@ export function BoardView(props: BoardViewProps): ReactNode {
   const property = chrome.drawable;
   const key = property.key;
 
+  const schemaProps = container.schema?.properties ?? [];
+  const fields = boardFields(schemaProps, key);
+  const chosen = [...new Set(view.groupOrder.length > 0 ? view.groupOrder : property.options)];
+  const doneValue = doneColumnValue(chosen.map((value) => ({ value, label: value, items: [] })));
+  const isDone = (item: Item): boolean =>
+    (fields.completion !== null && item.properties[fields.completion.key] === true) ||
+    (doneValue !== null && readSelectValue(item, key) === doneValue);
+
+  const filters: QuickFilter[] = [
+    ...(fields.due === null ? [] : [{ id: 'week', label: 'Due this week' }]),
+    ...(canFilterHigh(fields) ? [{ id: 'high', label: 'High priority' }] : []),
+  ];
+  const today = readerToday();
+  const shownCards = chrome.items.filter(
+    (item) =>
+      (!quick.has('week') || isDueThisWeek(item, fields, today, isDone(item))) &&
+      (!quick.has('high') || isHighPriority(item, fields)),
+  );
+
   const buckets = new Map<string | null, Item[]>();
-  for (const item of chrome.items) {
+  for (const item of shownCards) {
     const value = readSelectValue(item, key);
     const bucket = buckets.get(value);
     if (bucket === undefined) {
@@ -148,8 +207,6 @@ export function BoardView(props: BoardViewProps): ReactNode {
       bucket.push(item);
     }
   }
-
-  const chosen = [...new Set(view.groupOrder.length > 0 ? view.groupOrder : property.options)];
 
   const columns: readonly BoardColumn[] = [
     ...chosen.map((value) => ({ value, label: value, items: buckets.get(value) ?? [] })),
@@ -165,6 +222,8 @@ export function BoardView(props: BoardViewProps): ReactNode {
     column.value === null ? 'unset' : `value:${column.value}`;
   const selectedColumn = columns.find((column) => columnId(column) === mobileColumn) ?? columns[0];
   const visibleColumns = narrow && selectedColumn ? [selectedColumn] : columns;
+  const foldKey = (column: BoardColumn): string => column.value ?? UNSET_VALUE;
+  const isFolded = (column: BoardColumn): boolean => !narrow && collapsed.has(foldKey(column));
 
   // Cards untouched far longer than their column's usual, by `updatedAt` - see `StaleCardHint` for
   // why that is the only clock available and why no "move it to" suggestion comes with it. The
@@ -275,9 +334,65 @@ export function BoardView(props: BoardViewProps): ReactNode {
     if (at >= 0) void place([item], readSelectValue(item, key), afterId);
   }
 
+  /** Ticks the completion property and moves the card to the done column, each only where the board has one. */
+  async function toggleDone(item: Item): Promise<void> {
+    const reopening = isDone(item);
+    const was: Record<string, PropertyValue> = {};
+    const next: Record<string, PropertyValue> = {};
+    if (fields.completion !== null) {
+      was[fields.completion.key] = (item.properties[fields.completion.key] ??
+        null) as PropertyValue;
+      next[fields.completion.key] = !reopening;
+    }
+    const current = readSelectValue(item, key);
+    if (doneValue !== null) {
+      const back =
+        cameFrom.current.get(item.id) ?? chosen.find((value) => value !== doneValue) ?? null;
+      const target = reopening ? (current === doneValue ? back : current) : doneValue;
+      if (target !== current) {
+        was[key] = current;
+        next[key] = target;
+      }
+    }
+    setMoveError(null);
+    const failure = await container.setProperties(item.id, next);
+    setMoveError(failure);
+    if (failure !== null) return;
+    if (!reopening) cameFrom.current.set(item.id, current);
+    const what = titleOf(item);
+    undo.push(
+      `${reopening ? 'Reopened' : 'Completed'} ${what}${doneValue === null && !reopening ? ' (no Done column to move it to)' : ''}`,
+      async () => {
+        await latest.current.setProperties(item.id, was);
+      },
+    );
+  }
+
+  /** A field edit made on a card, with the same Undo a move has. */
+  async function writeField(
+    itemId: string,
+    propertyKey: string,
+    value: PropertyValue,
+  ): Promise<string | null> {
+    const row = container.children.find((child) => child.id === itemId);
+    const before = (row?.properties[propertyKey] ?? null) as PropertyValue;
+    const refusal = await container.setProperties(itemId, { [propertyKey]: value });
+    if (refusal === null && row !== undefined) {
+      const label = schemaProps.find((p) => p.key === propertyKey)?.label ?? propertyKey;
+      undo.push(`Changed ${label.toLowerCase()} of ${titleOf(row)}`, async () => {
+        await latest.current.setProperties(itemId, { [propertyKey]: before });
+      });
+    }
+    return refusal;
+  }
+
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
-      <ShownItems ids={visibleColumns.flatMap((column) => column.items.map((card) => card.id))} />
+      <ShownItems
+        ids={visibleColumns.flatMap((column) =>
+          isFolded(column) ? [] : column.items.map((card) => card.id),
+        )}
+      />
       <MoveSelectedTray
         columns={columns}
         onMove={(ids, value) => {
@@ -305,6 +420,19 @@ export function BoardView(props: BoardViewProps): ReactNode {
           pending={`${String(hidden.length)} ${hidden.length === 1 ? 'item is' : 'items are'} not on this board: their ${property.label} is not one of its columns. They are still here.`}
         />
       )}
+
+      <BoardQuickFilters
+        filters={filters}
+        active={quick}
+        shown={shownCards.length}
+        total={chrome.items.length}
+        onToggle={(id) => {
+          setQuick(new Set(quick.has(id) ? [...quick].filter((q) => q !== id) : [...quick, id]));
+        }}
+        onClear={() => {
+          setQuick(new Set());
+        }}
+      />
 
       {narrow && selectedColumn ? (
         <div className="sticky top-0 z-10 bg-background">
@@ -364,9 +492,23 @@ export function BoardView(props: BoardViewProps): ReactNode {
             onDropCards={dropCards}
             setDragged={setDragged}
             onMove={move}
-            onWrite={(itemId, propertyKey, value) =>
-              container.setProperties(itemId, { [propertyKey]: value })
+            onWrite={writeField}
+            fields={fields}
+            completion={
+              fields.completion === null && doneValue === null
+                ? null
+                : {
+                    isDone,
+                    toggle: (item) => {
+                      void toggleDone(item);
+                    },
+                  }
             }
+            collapsed={isFolded(column)}
+            onToggleCollapse={() => {
+              const id = foldKey(column);
+              void toggleFold(id);
+            }}
             onOpen={onOpen}
             stale={stale}
             dismissedStale={dismissedStale}

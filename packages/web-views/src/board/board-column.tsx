@@ -1,4 +1,5 @@
-import { Text, cn } from '@nix/ui';
+import { ChevronsLeft } from 'lucide-react';
+import { Button, Icon, Text, cn, focusRing } from '@nix/ui';
 import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 
 import { CreateItemControl } from '../core/create-item-control';
@@ -28,7 +29,12 @@ interface BoardColumnPanelProps extends Pick<
   | 'stale'
   | 'dismissedStale'
   | 'onDismissStale'
+  | 'fields'
+  | 'completion'
 > {
+  /** Folded to a slim rail that still takes drops. Never on the phone's single column. */
+  readonly collapsed: boolean;
+  readonly onToggleCollapse: () => void;
   readonly compact: boolean;
   /** A drop: the dragged cards go to this column's value, after the given card (null: first). */
   readonly onDropCards: (value: string | null, afterId: string | null) => void;
@@ -66,6 +72,10 @@ export function BoardColumnPanel(props: BoardColumnPanelProps): ReactNode {
     stale,
     dismissedStale,
     onDismissStale,
+    fields,
+    completion,
+    collapsed,
+    onToggleCollapse,
   } = props;
 
   const [dropTarget, setDropTarget] = useState(false);
@@ -120,22 +130,54 @@ export function BoardColumnPanel(props: BoardColumnPanelProps): ReactNode {
         // had drifted, and cards inside it sat visibly closer to the frame than the same shape does
         // everywhere else it appears.
         'flex w-full min-w-0 shrink-0 flex-col gap-2 rounded-md border border-divider p-3',
-        compact ? '' : 'sm:w-80',
+        collapsed ? 'items-center sm:w-12 sm:p-1' : compact ? '' : 'sm:w-80',
         dropTarget && dragged !== null ? 'outline-2 -outline-offset-2 outline-accent' : '',
       )}
     >
-      <div className={cn('flex items-baseline justify-between gap-2', compact && 'sr-only')}>
-        {/* `break-words` is `Text`'s default now; `min-w-0` is what lets a flex child actually
-            shrink and wrap instead of pushing the count beside it out of the fixed-width column. */}
-        <Text variant="h6" as="h3" className="min-w-0">
-          {column.label}
-        </Text>
-        <Text variant="caption" tone="muted" as="span">
-          {column.items.length}
-        </Text>
-      </div>
+      {collapsed ? (
+        <button
+          type="button"
+          aria-expanded={false}
+          aria-label={`Expand ${column.label}, ${String(column.items.length)} cards`}
+          onClick={onToggleCollapse}
+          className={cn(
+            focusRing,
+            'flex w-full flex-col items-center gap-2 rounded-sm py-1 hover:bg-foreground/7 pointer-coarse:min-h-(--control-lg)',
+          )}
+        >
+          <Text variant="caption" tone="muted" as="span">
+            {column.items.length}
+          </Text>
+          <Text variant="h6" as="span" className="[writing-mode:vertical-rl]">
+            {column.label}
+          </Text>
+        </button>
+      ) : (
+        <div className={cn('flex items-baseline justify-between gap-2', compact && 'sr-only')}>
+          {/* `break-words` is `Text`'s default now; `min-w-0` is what lets a flex child actually
+              shrink and wrap instead of pushing the count beside it out of the fixed-width column. */}
+          <Text variant="h6" as="h3" className="min-w-0">
+            {column.label}
+          </Text>
+          <span className="flex items-center gap-1">
+            <Text variant="caption" tone="muted" as="span">
+              {column.items.length}
+            </Text>
+            {compact ? null : (
+              <Button
+                variant="subtle"
+                aria-expanded
+                aria-label={`Collapse ${column.label}`}
+                onClick={onToggleCollapse}
+              >
+                <Icon icon={ChevronsLeft} size="sm" />
+              </Button>
+            )}
+          </span>
+        </div>
+      )}
 
-      {column.items.length === 0 ? (
+      {collapsed ? null : column.items.length === 0 ? (
         <Text variant="caption" tone="muted" as="p">
           {column.value === null ? `Nothing without a ${property.label.toLowerCase()}.` : 'Empty.'}
         </Text>
@@ -159,23 +201,27 @@ export function BoardColumnPanel(props: BoardColumnPanelProps): ReactNode {
           stale={stale}
           dismissedStale={dismissedStale}
           onDismissStale={onDismissStale}
+          fields={fields}
+          completion={completion}
         />
       )}
 
       {/* Created already in this column, rather than created loose and then dragged. The value the
           column stands for is the value the item gets, which is the same write a drag makes - see
           `move` above. */}
-      <CreateItemControl
-        label={
-          column.value === null
-            ? `Add an item without a ${property.label.toLowerCase()}`
-            : `Add an item to ${column.label}`
-        }
-        properties={{ [groupKey]: column.value }}
-        onCreate={onCreate}
-        suggest={suggest}
-        className="mt-1 self-start"
-      />
+      {collapsed ? null : (
+        <CreateItemControl
+          label={
+            column.value === null
+              ? `Add an item without a ${property.label.toLowerCase()}`
+              : `Add an item to ${column.label}`
+          }
+          properties={{ [groupKey]: column.value }}
+          onCreate={onCreate}
+          suggest={suggest}
+          className="mt-1 self-start"
+        />
+      )}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { ArrowRightLeft, GripVertical } from 'lucide-react';
+import { ArrowRightLeft, Circle, CircleCheck, GripVertical } from 'lucide-react';
 import { Button, ContextMenu, Blueprint, Icon, Menu, Text, cn, focusRing, useFlash } from '@nix/ui';
 import { useContext, useRef, type ReactNode } from 'react';
 
@@ -17,6 +17,8 @@ import { useItemContextActions } from '@nix/web-collections/core/use-item-contex
 import { CardFields } from '../core/card-property-summary';
 import { staleDismissalKey, type BoardColumn } from './board-grouping';
 import { StaleCardHint } from './stale-card-hint';
+import { BoardFaces } from './board-faces';
+import type { BoardFields } from './board-fields';
 
 export interface BoardCardListProps {
   readonly items: readonly Item[];
@@ -44,6 +46,13 @@ export interface BoardCardListProps {
   readonly stale: ReadonlyMap<string, StaleMember>;
   readonly dismissedStale: ReadonlySet<string>;
   readonly onDismissStale: (item: Item) => void;
+  /** The fields behind the card's cues. */
+  readonly fields: BoardFields;
+  /** Null when the board can neither tick a completion nor name a done column. */
+  readonly completion: {
+    readonly isDone: (item: Item) => boolean;
+    readonly toggle: (item: Item) => void;
+  } | null;
 }
 
 export function boardCard(
@@ -79,6 +88,8 @@ export function boardCard(
         props.dismissedStale.has(staleDismissalKey(item)) ? undefined : props.stale.get(item.id)
       }
       onDismissStale={props.onDismissStale}
+      fields={props.fields}
+      completion={props.completion}
       position={index + 1}
       setSize={props.items.length}
       {...(virtualIndex === undefined ? {} : { virtualIndex })}
@@ -98,6 +109,8 @@ interface BoardCardProps extends Pick<
   | 'onOpen'
   | 'onDismissStale'
   | 'onReorder'
+  | 'fields'
+  | 'completion'
 > {
   readonly reorderable: boolean;
   readonly marker: 'before' | 'after' | undefined;
@@ -135,6 +148,8 @@ function BoardCard(props: BoardCardProps): ReactNode {
     reorderable,
     onReorder,
     marker,
+    fields: boardFields,
+    completion,
   } = props;
   const presentation = useContext(ZenPresentationContext);
   const compact = presentation?.collectionTools === false;
@@ -287,6 +302,26 @@ function BoardCard(props: BoardCardProps): ReactNode {
                   </Text>
                 </button>
               </div>
+              <BoardFaces item={item} fields={boardFields} />
+              {completion === null ? null : (
+                <Button
+                  variant="subtle"
+                  aria-pressed={completion.isDone(item)}
+                  aria-label={`Mark ${item.title || 'Untitled'} done`}
+                  onClick={() => {
+                    completion.toggle(item);
+                    requestAnimationFrame(() => {
+                      document
+                        .querySelector<HTMLElement>(
+                          `[data-board-card="${CSS.escape(item.id)}"] button[aria-pressed]`,
+                        )
+                        ?.focus();
+                    });
+                  }}
+                >
+                  <Icon icon={completion.isDone(item) ? CircleCheck : Circle} size="sm" />
+                </Button>
+              )}
               {menuItems.length === 0 ? null : (
                 <Menu label={`Move ${item.title || 'Untitled'} to column`} items={menuItems}>
                   {(trigger) => (
