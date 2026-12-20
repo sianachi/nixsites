@@ -277,14 +277,16 @@ export function ColumnChart({
               const top = Math.min(
                 ...geometry.rects.filter((rect) => rect.bucket === index).map((rect) => rect.y),
               );
+              // design-token-exempt: a label sits where its column ends - a position taken from the data, not a size anybody chose.
+              const labelStyle = {
+                left: `${String(((index + 0.5) / labels.length) * 100)}%`,
+                bottom: `calc(${String(((HEIGHT - top) / HEIGHT) * 100)}% + 2px)`,
+              };
               return Number.isFinite(top) ? (
                 <span
                   key={index}
                   className="pointer-events-none absolute flex -translate-x-1/2 flex-col items-center text-center"
-                  style={{
-                    left: `${String(((index + 0.5) / labels.length) * 100)}%`,
-                    bottom: `calc(${String(((HEIGHT - top) / HEIGHT) * 100)}% + 2px)`,
-                  }} // design-token-exempt: a label sits where its column ends - a position taken from the data, not a size anybody chose.
+                  style={labelStyle}
                 >
                   <Text as="span" variant="caption" className="font-semibold">
                     {label.value}
@@ -511,15 +513,17 @@ export function PieChart({
       {marks.map(({ index, share, middle }) => {
         const slice = slices[index];
         // A sliver cannot hold a number; the legend and the table still name it.
+        // design-token-exempt: a label sits at the middle of its slice - a position taken from the data.
+        const markStyle = {
+          left: `${String(50 + 32 * Math.cos(middle))}%`,
+          top: `${String(50 + 32 * Math.sin(middle))}%`,
+        };
         return slice === undefined || share < 0.08 ? null : (
           <span
             key={slice.key}
             aria-hidden="true"
             className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-sm bg-background/85 px-1 text-center"
-            style={{
-              left: `${String(50 + 32 * Math.cos(middle))}%`,
-              top: `${String(50 + 32 * Math.sin(middle))}%`,
-            }} // design-token-exempt: a label sits at the middle of its slice - a position taken from the data.
+            style={markStyle}
           >
             <Text as="span" variant="caption" className="font-semibold">
               {formatMeasure(slice.value)}

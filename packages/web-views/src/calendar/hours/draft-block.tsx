@@ -22,6 +22,11 @@ export function DraftBlock(props: {
   }, [draft.drawn]);
 
   const length = draft.end - draft.start;
+  // Where the block sits and how long it runs are read off the drag, not picked from a scale.
+  const blockStyle = {
+    top: `${String(minutesToPx(draft.start))}px`,
+    minHeight: `${String(Math.max(minutesToPx(length), MIN_SPAN_HEIGHT_PX))}px`,
+  };
 
   return (
     <form
@@ -31,11 +36,7 @@ export function DraftBlock(props: {
         void onSubmit(title);
       }}
       className="absolute inset-x-0.5 z-10 flex flex-col gap-1 rounded-sm border-2 border-dashed border-accent bg-accent/25 px-1.5 py-0.5"
-      // design-token-exempt: where the block sits and how long it runs are read off the drag
-      style={{
-        top: `${String(minutesToPx(draft.start))}px`,
-        minHeight: `${String(Math.max(minutesToPx(length), MIN_SPAN_HEIGHT_PX))}px`,
-      }}
+      style={blockStyle}
     >
       <Text variant="caption" as="span" className="font-medium">
         {`${clockAt(draft.start)} - ${clockAt(draft.end)} · ${durationLabel(length)}`}

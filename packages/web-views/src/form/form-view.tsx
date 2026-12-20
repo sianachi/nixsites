@@ -601,8 +601,10 @@ function EntryForm({
             aria-keyshortcuts="Control+Enter Meta+Enter"
           >
             {saveResponse ? 'Add entry' : 'Calculate'}
-            <span aria-hidden="true" className="ms-2 text-xs opacity-70 pointer-coarse:hidden">
-              {shortcutHint}
+            <span aria-hidden="true" className="ms-2 opacity-70 pointer-coarse:hidden">
+              <Text as="span" variant="caption">
+                {shortcutHint}
+              </Text>
             </span>
           </Button>
           {saveResponse && hasDraft ? (

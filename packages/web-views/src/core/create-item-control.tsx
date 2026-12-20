@@ -223,14 +223,20 @@ export function CreateItemControl(props: CreateItemControlProps): ReactNode {
       />
 
       {preview === null ? null : (
-        <p aria-live="polite" className="flex flex-wrap items-center gap-1 px-1 text-xs text-muted">
+        <Text
+          as="p"
+          variant="caption"
+          tone="muted"
+          aria-live="polite"
+          className="flex flex-wrap items-center gap-1 px-1"
+        >
           <span>Will set:</span>
           {preview.chips.map((chip) => (
             <span key={chip} className="rounded-full bg-foreground/7 px-2 py-0.5 text-foreground">
               {chip}
             </span>
           ))}
-        </p>
+        </Text>
       )}
 
       {suggest === undefined || viewSuggestions === 'off' ? null : (

@@ -7,6 +7,26 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Added
 
+- Due dates say when they are late, due today or due in the next three days, in every view that shows one. Done items show nothing.
+- List: quick filter chips with counts, a totals line, typed quick add (`!high @Ada #work due:tomorrow`, with a preview of what it will set), and Set priority, Set due date and Mark done for the selection.
+- Board: a priority dot and owner initials on cards, quick filters, columns that fold to a rail and stay folded, and a check on the card that marks it done.
+- Calendar: colour by a field with a legend that hides and shows kinds, drag across empty time to create, a month picker on the heading, and a line at the current time.
+- Timeline: a today line, late bars with a late count that jumps to the earliest, status and owner on bars, grouped rows, and Schedule on unscheduled items.
+- Gallery: a card size switch, quick look with next and previous, grouping, and arrow-key movement between cards.
+- Spreadsheet view: drag to select a range, sum, average, minimum, maximum and count of the selection, row numbers that select the row, and a column menu to sort, select, filter and hide.
+- Quick form: keep a field's value for the next entry, submit with Ctrl/Cmd+Enter, "Add another like this", and Clear form.
+- Interactive form: a review step before sending, a Responses tab with Copy as CSV, option pickers and a page flow strip for rules, and reordering and duplicating blocks and pages in the builder.
+- Smart list: the rules shown in words with a live count and in-place editing, a done tick and reschedule on each row, and a tray of the rows you hid.
+- Chart: Group by, Measure, order and Show values in the chart, plus Copy data and Download CSV.
+- Checklist: a progress bar, Rename and Move up and down on each line, and a due-date chip.
+- Matrix: counts and totals on rows and columns, named axes with Swap, and Move to cell for the selection.
+- Outline: zoom into a branch, tick lines done with progress on branches, Expand all and Collapse all, and find.
+- Properties view: undo for field edits, a filled count with Hide empty fields, and one card at a time.
+- Chat view: find in conversation, day dividers, Copy and Edit and resend on your own messages, and follow-up suggestions that fill the box.
+- Custom view: a header with Refresh, Ask AI to change the view, and "How this view is made".
+- Graph view: depth, outside links and kinds set above the drawing, a list of what the selected item links to and from, colour by kind, and pinned marks with Reset layout.
+- Habit tracker: streaks and a weekly count on each habit, a Month screen, quick add, and catch-up for yesterday.
+- Drive: a path with Up, Kind and Size columns, layout and sort in the toolbar, and quick look.
 - Text, long text and link fields have a Copy button: in list cells, in the editor that opens from a field on a card, and in an item's properties. It appears when you point at the field and is always shown on touch screens.
 - Filesystem storage is available with `NIX_STORAGE_PROVIDER=local` on first install. S3 remains the default. The offline storage copier verifies every object, including prior file versions, and can resume after an interruption.
 - Compose backups now include local files, published output, signing keys, Companion data and TLS state. The local restore command targets a new installation.
@@ -17,6 +37,9 @@ follows semantic versioning (`0.x` pre-1.0).
 
 - The Companion is now called AI across the web app and in server messages: Settings > AI, Ask AI, AI conversations. Pets keep their name.
 - AI controls are hidden until you turn AI on and choose a pet in Settings > AI: the Ask buttons on notes, the AI options when creating items and chats, and the pet widgets on My Day. Writing with AI in notes and the template library's pet button now also need an active pet.
+- Filling an interactive form inside the app now goes page by page, as the public link does.
+- In the spreadsheet view a click selects a cell; a second click, Enter or typing edits it.
+- The graph view's depth, outside links and kinds moved from the view settings into the view.
 - The web app loads a note in one foreground request and starts opening spreadsheets and workspaces as soon as you select them. It also groups reads for conversations, deep links, habits, hidden titles and My Day.
 - Each signed-in tab shares a live connection for notifications and comments. The API releases the database transaction while it waits for changes.
 - **Breaking:** The .NET 10 API serves the web app. Compose runs four containers by default, including the Versity S3 gateway. External S3 and filesystem installs each run three. Before upgrading, back up the installation and retain its settings and volumes. Remove old `compose.legacy.yml` overrides and route custom app ingress to the .NET public listener. Route published site hostnames to the isolated Sites reader. Keep port 8080 private. Clients using a private Caddy CA need to trust the replacement certificate or use an operator-supplied chain. See [the deployment guide](deploy/README.md).
@@ -26,6 +49,12 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- Moving items from the selection bar or by dragging can be undone. So can field edits on board cards, date edits in the timeline's reschedule panel, and adding a line in the outline.
+- The smart list's match preview counted nothing for an "assigned to me" rule.
+- View settings that reset on reload are now kept: the checklist's Hide done, the matrix's Show empty, open outline branches, the chart type, and folded board columns.
+- A double-click on a checklist line no longer ticks it twice, and the outline's new-line field no longer jumps to the top under a childless row.
+- Custom views can be moved and removed in the view editor, and a continue button drawn by a custom view opens the chat.
+- A graph kind filter that hides every item says so and offers to clear it.
 - Compose upgrades keep the saved S3 bucket, endpoint and credentials when the shell has different storage settings.
 - The Explorer now shows sharing and publishing actions when the server enables them and the item supports them.
 - The demo's Graph page showed "The graph could not be loaded".

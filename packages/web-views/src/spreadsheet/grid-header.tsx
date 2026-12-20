@@ -65,6 +65,13 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
   // cannot reach. That placement is also why the sorted state is named in the label rather
   // than as aria-sort: there is no columnheader role here for aria-sort to sit on.
 
+  // design-token-exempt: the corner is the gutter's width and a row tall, grid geometry
+  const cornerStyle = {
+    width: `${String(GUTTER_WIDTH)}px`,
+    height: `${String(rowHeight)}px`,
+    transform: `translateX(${String(pinShift)}px)`,
+  };
+
   return (
     <div className="overflow-hidden border-b border-divider bg-surface">
       <div className="relative" style={headerStripStyle}>
@@ -78,12 +85,7 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
             'absolute left-0 top-0 z-[2] border-r border-divider bg-surface text-muted hover:bg-hover',
             focusRing,
           )}
-          // design-token-exempt: the corner is the gutter's width and a row tall, grid geometry
-          style={{
-            width: `${String(GUTTER_WIDTH)}px`,
-            height: `${String(rowHeight)}px`,
-            transform: `translateX(${String(pinShift)}px)`,
-          }}
+          style={cornerStyle}
         >
           <span aria-hidden="true">#</span>
         </button>
@@ -106,6 +108,14 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
           const filterValue = valueOf(column);
           const shortValue = filterValue.length > 18 ? `${filterValue.slice(0, 18)}…` : filterValue;
           // design-token-exempt: the handle sits on the column's right edge, grid geometry
+          // design-token-exempt: the menu button sits on the column's right edge, grid geometry
+          const menuStyle = {
+            left: `${String((offsets[col] ?? 0) + width - (coarse ? 44 : 28))}px`,
+            height: `${String(rowHeight)}px`,
+            ...(col === 0 && column.key === TITLE_COLUMN_KEY
+              ? { transform: `translateX(${String(pinShift)}px)` }
+              : {}),
+          };
           const handleStyle = { left: `${String((offsets[col] ?? 0) + width)}px` };
           return (
             <Fragment key={column.key}>
@@ -187,14 +197,7 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
                       'absolute top-0 z-[1] flex w-7 items-center justify-center text-muted hover:bg-hover any-pointer-coarse:w-11',
                       focusRing,
                     )}
-                    // design-token-exempt: the button sits on the column's right edge, grid geometry
-                    style={{
-                      left: `${String((offsets[col] ?? 0) + width - (coarse ? 44 : 28))}px`,
-                      height: `${String(rowHeight)}px`,
-                      ...(col === 0 && column.key === TITLE_COLUMN_KEY
-                        ? { transform: `translateX(${String(pinShift)}px)` }
-                        : {}),
-                    }}
+                    style={menuStyle}
                   >
                     <Icon icon={ChevronDown} size="sm" />
                   </button>

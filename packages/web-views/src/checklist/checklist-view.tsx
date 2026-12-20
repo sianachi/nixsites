@@ -383,7 +383,7 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
           >
             <div
               className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none"
-              style={{ width: `${String((doneCount / items.length) * 100)}%` }}
+              style={{ width: `${String((doneCount / items.length) * 100)}%` }} // design-token-exempt: a progress bar's fill is a runtime ratio, not a design-scale value.
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">

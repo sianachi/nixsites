@@ -24,7 +24,10 @@ export function LoadLine({
         }`}
       </Text>
       <span aria-hidden="true" className="block h-1 rounded-full bg-divider">
-        <span className="block h-1 rounded-full bg-accent" style={{ width: `${String(share)}%` }} />
+        <span
+          className="block h-1 rounded-full bg-accent"
+          style={{ width: `${String(share)}%` }} // design-token-exempt: a progress bar's fill is a runtime ratio, not a design-scale value.
+        />
       </span>
     </span>
   );

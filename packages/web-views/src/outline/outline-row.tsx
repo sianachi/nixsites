@@ -91,6 +91,11 @@ export function OutlineRowView(props: OutlineRowViewProps): ReactNode {
   const tickKey = tree.tickKey;
   const done = tickKey !== null && row.item.properties[tickKey] === true;
   const progress = row.item.hasChildren ? tree.progressOf(id) : null;
+  // design-token-exempt: a bar's fill is a data-driven percentage
+  const barStyle =
+    progress === null
+      ? undefined
+      : { width: `${String(Math.round((100 * progress.done) / progress.total))}%` };
   const count = row.item.hasChildren && !isOpen ? tree.countOf(id) : null;
   const zoomAction = {
     kind: 'action',
@@ -332,27 +337,27 @@ export function OutlineRowView(props: OutlineRowViewProps): ReactNode {
             </Text>
           )}
           {progress !== null && progress.total > 0 && tickKey !== null ? (
-            <span className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted">
+            <Text
+              as="span"
+              variant="note"
+              tone="muted"
+              className="inline-flex shrink-0 items-center gap-1.5"
+            >
               <span
                 aria-hidden="true"
                 className="h-1 w-9 overflow-hidden rounded-sm bg-foreground/15"
               >
-                <span
-                  className="block h-full bg-accent"
-                  style={{
-                    width: `${String(Math.round((100 * progress.done) / progress.total))}%`,
-                  }} // design-token-exempt: a bar's fill is a data-driven percentage
-                />
+                <span className="block h-full bg-accent" style={barStyle} />
               </span>
               <span aria-hidden="true">{`${String(progress.done)}/${String(progress.total)}`}</span>
               <span className="sr-only">{`Done ${String(progress.done)} of ${String(progress.total)} inside`}</span>
-            </span>
+            </Text>
           ) : null}
           {count !== null && count > 0 ? (
-            <span className="shrink-0 text-sm text-muted">
+            <Text as="span" variant="note" tone="muted" className="shrink-0">
               <span aria-hidden="true">{count}</span>
               <span className="sr-only">{`Contains ${String(count)} lines`}</span>
-            </span>
+            </Text>
           ) : null}
           <Button
             variant="icon"

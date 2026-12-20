@@ -107,7 +107,7 @@ export function PropertiesCard(props: PropertiesCardProps): ReactNode {
           <span aria-hidden className="h-1 w-20 overflow-hidden rounded-full bg-divider">
             <span
               className="block h-full bg-accent"
-              style={{ width: `${String((filled / fillable.length) * 100)}%` }}
+              style={{ width: `${String((filled / fillable.length) * 100)}%` }} // design-token-exempt: a progress bar's fill is a runtime ratio, not a design-scale value.
             />
           </span>
         </div>
