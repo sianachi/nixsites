@@ -16,6 +16,19 @@ export function rowDetail(item: Item, info: DriveFileInfo | undefined): string {
   return `${kind}${size} · ${formatWhen(item.updatedAt)}`;
 }
 
+/** What a row says about itself under its name: kind, size, a folder's item count, and when. */
+export function rowFacts(item: Item, info: DriveFileInfo | undefined, childCount: number): string {
+  const size =
+    item.type === 'file' && info?.status === 'ready'
+      ? formatBytes(info.record.current.byteLength)
+      : null;
+  const count =
+    childCount > 0 ? `${String(childCount)} ${childCount === 1 ? 'item' : 'items'}` : null;
+  return [kindOf(item, info), size, count, formatWhen(item.updatedAt)]
+    .filter((part) => part !== null)
+    .join(' · ');
+}
+
 /** A file whose picture is a real thumbnail (an image), rather than a type icon. */
 export function isImageRow(item: Item, info: DriveFileInfo | undefined): boolean {
   return (
@@ -28,6 +41,10 @@ export function isImageRow(item: Item, info: DriveFileInfo | undefined): boolean
 
 export interface RowsProps {
   readonly rows: readonly Item[];
+  /** Loaded item counts by folder id; a folder not loaded yet is absent. */
+  readonly childCounts: ReadonlyMap<string, number>;
+  /** Opens the quick look on a file; absent where there is nothing to preview. */
+  readonly onPreview: (itemId: string) => void;
   readonly fileInfo: ReadonlyMap<string, DriveFileInfo>;
   readonly dropTargetRow: string | null;
   readonly onOpen: (itemId: string) => void;

@@ -4,7 +4,7 @@ import { StatusLine, UndoProvider } from '@nix/ui';
 import { createNixClient, type NixClient } from '@nix/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { aContainer } from '@nix/web-collections/testing/container-fixture';
+import { aContainer, views } from '@nix/web-collections/testing/container-fixture';
 import { renderAt as render } from '@nix/web-editor/testing/render-with-router';
 import { aView } from '@nix/web-collections/testing/view-fixture';
 import type { Item } from '@nix/web-collections/core/container-model';
@@ -83,35 +83,44 @@ function fileRecordFor(itemId: string, fileName: string, byteLength: number) {
   return { itemId, workspaceId: WORKSPACE, current: version, versions: [version] };
 }
 
-const { moveMock, reloadMock, fetchFileContentMock, beginUploadMock, uploadAndCompleteFileMock } =
-  vi.hoisted(() => ({
-    moveMock: vi.fn<(itemId: string) => Promise<{ refusal: string | null }>>(() =>
-      Promise.resolve({ refusal: null }),
-    ),
-    reloadMock: vi.fn(() => Promise.resolve()),
-    fetchFileContentMock: vi.fn(() => Promise.resolve({ blob: new Blob(['x']) })),
-    beginUploadMock: vi.fn((input: unknown) => ({ operation: 'files.upload.begin', body: input })),
-    uploadAndCompleteFileMock: vi.fn(() =>
-      Promise.resolve({
-        itemId: 'new',
-        workspaceId: 'a1000000-0000-4000-8000-000000000001',
-        current: {
-          id: 'new-v1',
-          version: 1,
-          fileName: 'new.txt',
-          mediaType: 'text/plain',
-          byteLength: 3,
-          sha256: '1'.repeat(64),
-          previewable: false,
-          pixelWidth: null,
-          pixelHeight: null,
-          createdAt: '2026-02-01T00:00:00Z',
-          current: true,
-        },
-        versions: [],
-      }),
-    ),
-  }));
+const {
+  breadcrumbsMock,
+  childrenMock,
+  moveMock,
+  reloadMock,
+  fetchFileContentMock,
+  beginUploadMock,
+  uploadAndCompleteFileMock,
+} = vi.hoisted(() => ({
+  breadcrumbsMock: vi.fn<(id: string) => unknown[]>(() => []),
+  childrenMock: vi.fn<(id: string | null) => unknown[]>(() => []),
+  moveMock: vi.fn<(itemId: string) => Promise<{ refusal: string | null }>>(() =>
+    Promise.resolve({ refusal: null }),
+  ),
+  reloadMock: vi.fn(() => Promise.resolve()),
+  fetchFileContentMock: vi.fn(() => Promise.resolve({ blob: new Blob(['x']) })),
+  beginUploadMock: vi.fn((input: unknown) => ({ operation: 'files.upload.begin', body: input })),
+  uploadAndCompleteFileMock: vi.fn(() =>
+    Promise.resolve({
+      itemId: 'new',
+      workspaceId: 'a1000000-0000-4000-8000-000000000001',
+      current: {
+        id: 'new-v1',
+        version: 1,
+        fileName: 'new.txt',
+        mediaType: 'text/plain',
+        byteLength: 3,
+        sha256: '1'.repeat(64),
+        previewable: false,
+        pixelWidth: null,
+        pixelHeight: null,
+        createdAt: '2026-02-01T00:00:00Z',
+        current: true,
+      },
+      versions: [],
+    }),
+  ),
+}));
 
 vi.mock('@nix/web-workspaces/workspaces/workspace-context', () => ({
   useWorkspace: () => ({ workspaceId: WORKSPACE }),
@@ -123,11 +132,11 @@ vi.mock('@nix/web-collections/items/use-workspace-tree', () => ({
     status: 'ready',
     error: null,
     items: [],
-    childrenOf: () => [],
+    childrenOf: (id: string | null) => childrenMock(id),
     isExpanded: () => false,
     isLoadingChildren: () => false,
     isLocked: () => false,
-    breadcrumbs: () => [],
+    breadcrumbs: (id: string) => breadcrumbsMock(id),
     find: () => null,
     reveal: () => Promise.resolve(),
     revealOf: () => null,
@@ -215,6 +224,14 @@ function driveOf(options: {
   );
 }
 
+function driveProps(items: readonly Item[], onOpen: (id: string) => void) {
+  return {
+    container: aContainer({ itemId: null, children: [...items] }),
+    view: aView({ kind: 'drive', layout: 'list' }),
+    onOpen,
+  };
+}
+
 function selectableDriveOf(options: {
   readonly items: readonly Item[];
   readonly onOpen?: (id: string) => void;
@@ -233,6 +250,10 @@ function selectableDriveOf(options: {
 
 beforeEach(() => {
   client = fakeClient();
+  breadcrumbsMock.mockReset();
+  breadcrumbsMock.mockImplementation(() => []);
+  childrenMock.mockReset();
+  childrenMock.mockImplementation(() => []);
   moveMock.mockReset();
   moveMock.mockImplementation(() => Promise.resolve({ refusal: null }));
   reloadMock.mockClear();
@@ -299,7 +320,7 @@ describe('the drive view', () => {
     });
   });
 
-  it('picks a file icon from the file type and shows details only on request', async () => {
+  it('picks a file icon from the file type and shows the size in its row', async () => {
     render(driveOf({ items: [FILE_A, FILE_B] }));
 
     const rowOf = (name: string): HTMLElement => {
@@ -311,7 +332,8 @@ describe('the drive view', () => {
       expect(rowOf('Charlie file').querySelector('.lucide-file-text')).not.toBeNull();
     });
     expect(rowOf('Delta file').querySelector('.lucide-sheet')).not.toBeNull();
-    expect(within(rowOf('Charlie file')).queryByText('128 B')).toBeNull();
+    // Size is a column now, not something to ask for.
+    expect(within(rowOf('Charlie file')).getAllByText('128 B').length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: `Actions for ${FILE_A.title}` }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Details' }));
@@ -553,5 +575,121 @@ describe('the drive view', () => {
     await vi.waitFor(() => {
       expect(moveMock).toHaveBeenCalledWith(NOTE.id, CONTAINER, null);
     });
+  });
+
+  it('shows Kind and Size columns that sort from the header, and kind and size on tiles', async () => {
+    render(driveOf({ items: [FILE_B, FILE_A] }));
+    await vi.waitFor(() => {
+      expect(screen.getAllByText('4.0 KiB').length).toBeGreaterThan(0);
+    });
+    const names = () =>
+      screen.getAllByRole('button', { name: /^\w+ file$/i }).map((b) => b.textContent);
+    expect(screen.getByRole('button', { name: /^Kind/ })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /^Size/ }));
+    expect(names()).toEqual(['Charlie file', 'Delta file']);
+    fireEvent.click(screen.getByRole('button', { name: /^Size/ }));
+    expect(names()).toEqual(['Delta file', 'Charlie file']);
+  });
+
+  it('puts kind, size and a folder item count on grid tiles', async () => {
+    childrenMock.mockImplementation((id) => (id === FOLDER.id ? [{ id: 'a' }, { id: 'b' }] : []));
+    render(driveOf({ items: [FOLDER, FILE_A], layout: 'grid' }));
+    await vi.waitFor(() => {
+      expect(screen.getByText(/TXT · 128 B/)).toBeVisible();
+    });
+    expect(screen.getByText(/Note · 2 items/)).toBeVisible();
+  });
+
+  it('shows the path with Up and opens a step', () => {
+    const onOpen = vi.fn();
+    breadcrumbsMock.mockImplementation(() => [
+      { id: 'top', title: 'Photos' },
+      { id: 'mid', title: 'Trips' },
+      { id: CONTAINER, title: 'Lisbon' },
+    ]);
+    render(
+      <DriveView
+        {...driveProps([NOTE], onOpen)}
+        container={aContainer({ itemId: CONTAINER, children: [NOTE] })}
+      />,
+    );
+    const path = screen.getByRole('navigation', { name: 'Folder path' });
+    fireEvent.click(within(path).getByRole('button', { name: 'Photos' }));
+    expect(onOpen).toHaveBeenLastCalledWith('top');
+    fireEvent.click(within(path).getByRole('button', { name: 'Up one level' }));
+    expect(onOpen).toHaveBeenLastCalledWith('mid');
+    expect(within(path).getByText('Lisbon').parentElement).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('saves the layout, and the sort with its reverse, on the view', async () => {
+    const setViews = vi.fn(() => Promise.resolve(null));
+    const saved = aView({ kind: 'drive', layout: 'list' });
+    render(
+      <DriveView
+        container={aContainer({
+          itemId: null,
+          children: [FILE_A, FILE_B],
+          views: views([saved]),
+          setViews,
+        })}
+        view={saved}
+        onOpen={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Grid' }));
+    await vi.waitFor(() => {
+      expect(setViews).toHaveBeenCalledWith([expect.objectContaining({ layout: 'grid' })]);
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), {
+      target: { value: 'size' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /reverse/ }));
+    await vi.waitFor(() => {
+      expect(setViews).toHaveBeenLastCalledWith([
+        expect.objectContaining({ sortBy: 'size', sortDescending: true }),
+      ]);
+    });
+  });
+
+  it('keeps a hidden column out of the order: a compact page still names the sort', () => {
+    render(driveOf({ items: [FILE_B, FILE_A] }));
+    expect(screen.getByRole('combobox', { name: 'Sort by' })).toHaveValue('name');
+  });
+
+  it.each(['list', 'grid'])(
+    'previews a file from its button in %s, steps and returns focus',
+    async (layout) => {
+      const onOpen = vi.fn();
+      render(driveOf({ items: [NOTE, FILE_A, FILE_B], layout, onOpen }));
+      expect(screen.queryByRole('button', { name: `Preview ${NOTE.title}` })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: `Preview ${FILE_A.title}` }));
+      const dialog = await screen.findByRole('dialog', { name: FILE_A.title });
+      expect(within(dialog).getByText('1 of 2')).toBeVisible();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Next file' }));
+      expect(await screen.findByRole('dialog', { name: FILE_B.title })).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: 'Previous file' }));
+      expect(await screen.findByRole('dialog', { name: FILE_A.title })).toBeVisible();
+      fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+      await vi.waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.getByRole('button', { name: FILE_A.title })).toHaveFocus();
+      });
+    },
+  );
+
+  it('opens the quick look with Space on a focused file and not on a note', async () => {
+    render(driveOf({ items: [NOTE, FILE_A] }));
+    fireEvent.keyDown(screen.getByRole('button', { name: NOTE.title }), { key: ' ' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.keyDown(screen.getByRole('button', { name: FILE_A.title }), { key: ' ' });
+    expect(await screen.findByRole('dialog', { name: FILE_A.title })).toBeVisible();
+  });
+
+  it('selects every row from the header checkbox and clears it again', () => {
+    render(selectableDriveOf({ items: [NOTE, FILE_A, FILE_B] }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    expect(screen.getByRole('toolbar', { name: 'Selected items' })).toHaveTextContent('3 selected');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    expect(screen.queryByRole('toolbar', { name: 'Selected items' })).toBeNull();
   });
 });

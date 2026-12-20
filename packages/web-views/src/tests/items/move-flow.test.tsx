@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { expect, it, vi } from 'vitest';
 
@@ -68,7 +69,10 @@ function renderHarness(): void {
                   workspaceRemoved: () => undefined,
                 }}
               >
-                <Harness />
+                <UndoProvider>
+                  <StatusLine />
+                  <Harness />
+                </UndoProvider>
               </WorkspaceProvider>
             }
           />
@@ -97,4 +101,32 @@ it('drops a row from the list it left when Move to... finishes, without a reload
     expect(screen.queryByRole('checkbox', { name: 'Select Alpha' })).not.toBeInTheDocument();
   });
   expect(screen.getByRole('checkbox', { name: 'Select Beta' })).toBeInTheDocument();
+});
+
+it('puts a finished Move to... on the undo history and moves the item back', async () => {
+  const user = userEvent.setup();
+  stubCoreApi({ items: [FOLDER, MOVING, STAYING, DESTINATION] });
+  renderHarness();
+
+  await user.click(await screen.findByRole('checkbox', { name: 'Select Alpha' }));
+  await user.click(
+    within(await screen.findByRole('toolbar', { name: 'Selected items' })).getByRole('button', {
+      name: 'Move to…',
+    }),
+  );
+  const dialog = await screen.findByRole('dialog', { name: 'Move item' });
+  await user.click(within(dialog).getByRole('button', { name: 'Gamma' }));
+  await user.click(within(dialog).getByRole('button', { name: 'Move here' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('checkbox', { name: 'Select Alpha' })).not.toBeInTheDocument();
+  });
+
+  await user.click(await screen.findByRole('button', { name: /Undo/ }));
+  await waitFor(() => {
+    const calls = vi.mocked(fetch).mock.calls as unknown as [string, { body: string }][];
+    const moves = calls
+      .filter(([url]) => url.endsWith(`/items/${MOVING.id}/move`))
+      .map(([, init]) => JSON.parse(init.body) as { parentId: string | null });
+    expect(moves.map((body) => body.parentId)).toEqual([DESTINATION.id, FOLDER.id]);
+  });
 });

@@ -7,11 +7,13 @@ import { rowGestures } from '@nix/web-collections/core/use-item-selection';
 import { driveKindIcon } from './drive-icons';
 import { DriveFileThumbnail } from './drive-file-thumbnail';
 import { DriveRowActions } from './drive-row-actions';
-import { isImageRow, type RowsProps } from './drive-rows';
+import { isImageRow, rowFacts, type RowsProps } from './drive-rows';
 
 export function DriveGrid(props: RowsProps): ReactNode {
   const {
     rows,
+    childCounts,
+    onPreview,
     fileInfo,
     dropTargetRow,
     onOpen,
@@ -78,7 +80,11 @@ export function DriveGrid(props: RowsProps): ReactNode {
               >
                 <div className="flex w-full items-center justify-between">
                   <SelectCheckbox item={item} />
-                  <DriveRowActions item={item} rowContextMenu={rowContextMenu} />
+                  <DriveRowActions
+                    item={item}
+                    rowContextMenu={rowContextMenu}
+                    onPreview={item.type === 'file' ? onPreview : undefined}
+                  />
                 </div>
                 {isImageRow(item, info) ? (
                   <DriveFileThumbnail
@@ -93,6 +99,7 @@ export function DriveGrid(props: RowsProps): ReactNode {
                 <button
                   type="button"
                   {...openProps}
+                  data-drive-open={item.id}
                   className={cn(
                     'min-h-(--control-sm) w-full min-w-0 text-center pointer-coarse:min-h-(--control-lg)',
                     focusRing,
@@ -107,6 +114,9 @@ export function DriveGrid(props: RowsProps): ReactNode {
                     {item.title || 'Untitled'}
                   </Text>
                 </button>
+                <Text variant="caption" as="span" tone="muted" className="text-center">
+                  {rowFacts(item, info, childCounts.get(item.id) ?? 0)}
+                </Text>
               </li>
             )}
           </ContextMenu>

@@ -1,9 +1,16 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { useUndo } from '@nix/ui';
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 
 import { announce } from '@nix/web-foundation/a11y/announcer';
 import { planBulkDelete, type BulkDeletePlan } from './bulk-delete';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
-import { describeBulkMove, dropRefusal, executeBulkMove, planBulkMove } from './bulk-move';
+import {
+  describeBulkMove,
+  dropRefusal,
+  executeBulkMove,
+  planBulkMove,
+  type BulkMoveOutcome,
+} from './bulk-move';
 import { DeleteItemsDialog } from './delete-items-dialog';
 import { MoveItemsDialog } from './move-items-dialog';
 import { RenameItemDialog } from './rename-item-dialog';
@@ -14,10 +21,19 @@ import type { TreeItem, WorkspaceTree } from './use-workspace-tree';
  * shell's one workspace tree so a view does not have to own a second copy of it. Provided by the
  * shell; a view drawn outside it (a story, a dialog preview) sees null and offers none of them.
  */
+/** A destination's name for the undo notice; an untitled or unloaded one still reads as a place. */
+function nameOf(title: string | undefined): string {
+  return title !== undefined && title.length > 0 ? title : 'Untitled';
+}
+
 export interface ItemCommands {
   readonly tree: WorkspaceTree;
   /** Opens the destination picker for these ids and moves them; refusals are reported, not hidden. */
-  readonly moveItems: (ids: readonly string[]) => void;
+  readonly moveItems: (
+    ids: readonly string[],
+    /** Where each id sits now, for a view that knows it when the tree has not loaded it: it feeds Undo. */
+    parents?: ReadonlyMap<string, string | null>,
+  ) => void;
   /**
    * Moves these ids into `targetId` after a drag and says what happened in a notice. Settles with
    * the ids that moved (or were carried along), so the view they left can reload.
@@ -54,6 +70,8 @@ export function ItemCommandsProvider({
   readonly onMoved?: ((ids: readonly string[]) => void) | undefined;
   readonly children: ReactNode;
 }): ReactNode {
+  const undo = useUndo();
+  const knownParents = useRef<ReadonlyMap<string, string | null> | undefined>(undefined);
   const [moving, setMoving] = useState<readonly string[] | null>(null);
   const [deleting, setDeleting] = useState<{
     readonly plan: BulkDeletePlan;
@@ -62,12 +80,37 @@ export function ItemCommandsProvider({
   const [renaming, setRenaming] = useState<string | null>(null);
   const renamed = renaming === null ? null : tree.find(renaming);
 
+  /** A bulk move that lands on the shared undo history, putting each moved item back under its parent. */
+  async function moveWithUndo(
+    ids: readonly string[],
+    targetParentId: string | null,
+    where: string,
+  ): Promise<BulkMoveOutcome> {
+    const known = knownParents.current;
+    knownParents.current = undefined;
+    const from = new Map(
+      ids.map((id) => [id, known?.has(id) === true ? known.get(id) : tree.find(id)?.parentId]),
+    );
+    const outcome = await executeBulkMove(tree, ids, targetParentId);
+    // An item whose old parent is unknown stays out of Undo: guessing the top would misplace it.
+    const back = outcome.moved.filter((id) => from.get(id) !== undefined);
+    if (back.length > 0) {
+      const what = back.length === 1 ? 'item' : 'items';
+      undo.push(`Moved ${String(back.length)} ${what} to ${where}`, async () => {
+        for (const id of back) await tree.move(id, from.get(id) ?? null, null);
+      });
+    }
+    return outcome;
+  }
+
   const commands: ItemCommands = {
     tree,
-    moveItems: (ids) => {
+    moveItems: (ids, parents) => {
+      knownParents.current = parents;
       if (ids.length > 0) setMoving(ids);
     },
     dropItems: async (ids, targetId) => {
+      knownParents.current = undefined;
       const name = (tree.find(targetId)?.title ?? '') || 'Untitled';
       const refusal = dropRefusal(ids, targetId, tree.find);
       if (refusal !== null) {
@@ -75,7 +118,7 @@ export function ItemCommandsProvider({
         return [];
       }
       const plan = planBulkMove(ids, tree.find);
-      const outcome = await executeBulkMove(tree, plan.ids, targetId);
+      const outcome = await moveWithUndo(plan.ids, targetId, name);
       const total = outcome.moved.length + outcome.refused.length;
       // A clean move names where the items went, so a row leaving the list is not a mystery.
       publishNotice({
@@ -118,7 +161,11 @@ export function ItemCommandsProvider({
           }}
           onMove={async (targetParentId) => {
             const plan = planBulkMove(moving, tree.find);
-            const outcome = await executeBulkMove(tree, plan.ids, targetParentId);
+            const outcome = await moveWithUndo(
+              plan.ids,
+              targetParentId,
+              targetParentId === null ? 'the top' : nameOf(tree.find(targetParentId)?.title),
+            );
             const sentence = describeBulkMove(outcome, plan.carried.length, tree.find);
             announce(sentence);
             onMoved?.([...outcome.moved, ...plan.carried]);
