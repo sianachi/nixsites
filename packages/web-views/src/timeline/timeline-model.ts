@@ -7,6 +7,7 @@ import {
 } from '@nix/web-collections/core/container-model';
 import { propertyTypeWord, isDateShaped } from '@nix/web-collections/core/property-types';
 import { readDayValue } from '@nix/web-collections/core/day-math';
+import type { BarCue } from './timeline-fields';
 import { placeSpan, type TimelinePlacement, type TimelineWindow } from './timeline-scale';
 
 export const NO_START_PROPERTY =
@@ -197,6 +198,22 @@ export interface AsideContext {
 
   /** Columns are weeks at the quarter grain, so a drag snaps to this many days. */
   readonly daysPerColumn: number;
+
+  /** Puts an unscheduled item on a day, with a length from its estimate when it has one. */
+  readonly schedule: (placed: Placed, day: string) => void;
+
+  /** The unscheduled item whose day is being picked on the axis, or null. */
+  readonly placing: string | null;
+
+  /** Today as `yyyy-MM-dd`. */
+  readonly todayText: string;
+  readonly setPlacing: (itemId: string | null) => void;
+
+  /** The item scheduled last; its new bar flashes once. */
+  readonly fresh: string | null;
+
+  /** The status, lateness and owner cues for one bar. */
+  readonly cueOf: (placed: Placed) => BarCue;
   readonly setProperties: (
     itemId: string,
     properties: Record<string, unknown>,

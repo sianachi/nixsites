@@ -41,11 +41,57 @@ function plural(days: number): string {
 export function useMoveDates(
   axis: TimelineWindow,
   zone: string,
-  base: Pick<AsideContext, 'startKey' | 'endKey' | 'setProperties'>,
-): { readonly move: AsideContext['move']; readonly status: string } {
+  base: Pick<AsideContext, 'startKey' | 'endKey' | 'setProperties'> & {
+    /** The estimate property, in days, that gives a newly scheduled item its length. */
+    readonly estimateKey?: string | null;
+  },
+): {
+  readonly move: AsideContext['move'];
+  readonly schedule: AsideContext['schedule'];
+  /** The item scheduled last, so its new bar can flash once. */
+  readonly fresh: string | null;
+  readonly status: string;
+} {
   const undo = useUndo();
   const [status, setStatus] = useState('');
-  const { startKey, endKey, setProperties } = base;
+  const [fresh, setFresh] = useState<string | null>(null);
+  const { startKey, endKey, setProperties, estimateKey = null } = base;
+
+  const schedule = useCallback(
+    (placed: Placed, day: string): void => {
+      const { item } = placed;
+      const title = titleOf(item);
+      const changes: Record<string, string> = { [startKey]: day };
+      const estimate = estimateKey === null ? null : item.properties[estimateKey];
+      if (endKey !== null && typeof estimate === 'number' && estimate >= 1) {
+        // The estimate is a count of days; one day is a bar that starts and ends on the same day.
+        const end = shiftDay(day, Math.min(Math.round(estimate), 366) - 1);
+        if (end !== null) changes[endKey] = end;
+      }
+      const previous: Record<string, string | null> = {};
+      for (const key of Object.keys(changes)) {
+        const was = item.properties[key];
+        previous[key] = typeof was === 'string' && was !== '' ? was : null;
+      }
+      void setProperties(item.id, changes).then((refusal) => {
+        if (refusal !== null) {
+          setStatus(`Could not schedule "${title}": ${refusal}`);
+          return;
+        }
+        setFresh(item.id);
+        setStatus(`Scheduled "${title}" on ${spoken(day)}.`);
+        undo.push(`Scheduled ${title} on ${spoken(day)}`, async () => {
+          const again = await setProperties(item.id, previous);
+          setStatus(
+            again === null
+              ? `Took "${title}" off the timeline.`
+              : `Could not undo scheduling "${title}": ${again}`,
+          );
+        });
+      });
+    },
+    [endKey, estimateKey, setProperties, startKey, undo],
+  );
 
   const move = useCallback(
     (placed: Placed, edge: MoveEdge, days: number): void => {
@@ -106,5 +152,5 @@ export function useMoveDates(
     [axis, endKey, setProperties, startKey, undo, zone],
   );
 
-  return { move, status };
+  return { move, schedule, fresh, status };
 }
