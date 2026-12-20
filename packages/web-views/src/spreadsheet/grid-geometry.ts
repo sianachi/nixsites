@@ -9,6 +9,9 @@ export function pickRowHeight(): number {
   return isPointerCoarse() ? 44 : 32;
 }
 
+/** The row-number gutter's width: the cells and header start this far in from the left edge. */
+export const GUTTER_WIDTH = 44;
+
 /**
  * The scroller's own viewport. The pane scrolls vertically, so the grid needs a bounded height for
  * windowing to have something to window against; the `min()` keeps it inside a short window or a

@@ -31,6 +31,8 @@ interface GridToolbarProps {
   readonly onFillDown: () => void;
   /** "3 × 2 selected" while more than one cell is selected. */
   readonly selectionLabel: string | null;
+  /** What the selection adds up to ("4 filled · Sum 12 …"), quietly beside the label. */
+  readonly selectionSummary: string | null;
 
   readonly onEdit: () => void;
 }
@@ -130,6 +132,12 @@ export function GridToolbar(props: GridToolbarProps): ReactNode {
         {props.selectionLabel === null ? null : (
           <Text as="span" variant="note" tone="muted" className="self-center">
             {props.selectionLabel}
+          </Text>
+        )}
+
+        {props.selectionSummary === null ? null : (
+          <Text as="span" variant="note" tone="muted" className="self-center" aria-live="polite">
+            {props.selectionSummary}
           </Text>
         )}
 

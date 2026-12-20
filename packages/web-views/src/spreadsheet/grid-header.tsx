@@ -1,6 +1,6 @@
 import { TITLE_COLUMN_KEY } from '@nix/web-collections/core/columns';
-import { Icon, cn, focusRing, focusRingInset } from '@nix/ui';
-import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
+import { Icon, Menu, cn, focusRing, focusRingInset } from '@nix/ui';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
 import { Fragment, useRef, type CSSProperties, type ReactNode } from 'react';
 
 import {
@@ -10,6 +10,7 @@ import {
   setColumnWidth,
 } from '@nix/web-collections/core/column-widths';
 import { type SortDirection } from '@nix/web-collections/core/view-state';
+import { GUTTER_WIDTH } from './grid-geometry';
 import { type SpreadsheetColumn } from './grid-model';
 
 interface GridHeaderProps {
@@ -26,6 +27,13 @@ interface GridHeaderProps {
 
   /** The sideways scroll, cancelled on the first (title) column so it stays pinned. */
   readonly pinShift: number;
+
+  /** The active row's value in each column, what "Filter to" in the column menu would keep. */
+  readonly valueOf: (column: SpreadsheetColumn) => string;
+  readonly onSelectAll: () => void;
+  readonly onSelectColumn: (col: number) => void;
+  readonly onFilterTo: (column: SpreadsheetColumn, value: string) => void;
+  readonly onHide: (column: SpreadsheetColumn) => void;
 }
 
 export function GridHeader(props: GridHeaderProps): ReactNode {
@@ -41,7 +49,14 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
     onSort,
     viewId,
     rowHeight,
+    valueOf,
+    onSelectAll,
+    onSelectColumn,
+    onFilterTo,
+    onHide,
   } = props;
+  // Same choice the grid makes once per mount: a touch screen gets the 44px target.
+  const coarse = rowHeight > 32;
   const resizeDrag = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
 
   // The header: sort controls, pinned above the scroller and following its horizontal
@@ -53,6 +68,25 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
   return (
     <div className="overflow-hidden border-b border-divider bg-surface">
       <div className="relative" style={headerStripStyle}>
+        {/* The corner above the row numbers: selects every cell. Pinned like the title column. */}
+        <button
+          type="button"
+          aria-label="Select all cells"
+          title="Select all"
+          onClick={onSelectAll}
+          className={cn(
+            'absolute left-0 top-0 z-[2] border-r border-divider bg-surface text-muted hover:bg-hover',
+            focusRing,
+          )}
+          // design-token-exempt: the corner is the gutter's width and a row tall, grid geometry
+          style={{
+            width: `${String(GUTTER_WIDTH)}px`,
+            height: `${String(rowHeight)}px`,
+            transform: `translateX(${String(pinShift)}px)`,
+          }}
+        >
+          <span aria-hidden="true">#</span>
+        </button>
         {visibleCols.map((col) => {
           const column = columns[col];
           if (column === undefined) {
@@ -69,6 +103,8 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
               : {}),
           };
           const width = widths[col] ?? 0;
+          const filterValue = valueOf(column);
+          const shortValue = filterValue.length > 18 ? `${filterValue.slice(0, 18)}…` : filterValue;
           // design-token-exempt: the handle sits on the column's right edge, grid geometry
           const handleStyle = { left: `${String((offsets[col] ?? 0) + width)}px` };
           return (
@@ -84,7 +120,7 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
                 }}
                 className={cn(
                   col === 0 && column.key === TITLE_COLUMN_KEY ? 'z-[1] bg-surface' : '',
-                  'absolute top-0 flex cursor-default items-center gap-1 truncate border-r border-divider px-2 text-left text-sm font-semibold',
+                  'absolute top-0 flex cursor-default items-center gap-1 truncate border-r border-divider pl-2 pr-8 any-pointer-coarse:pr-11 text-left text-sm font-semibold',
                   sorted ? 'text-accent-text' : 'text-foreground',
                   focusRing,
                 )}
@@ -102,6 +138,68 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
                   />
                 </span>
               </button>
+              {/* The column's own actions, beside its sort button: a sibling, not a child, so the two
+                  stay separate buttons. */}
+              <Menu
+                label={`${column.label} column`}
+                items={[
+                  {
+                    label: 'Sort ascending',
+                    onSelect: () => {
+                      onSort(column.key, 'ascending');
+                    },
+                  },
+                  {
+                    label: 'Sort descending',
+                    onSelect: () => {
+                      onSort(column.key, 'descending');
+                    },
+                  },
+                  {
+                    label: 'Select column',
+                    onSelect: () => {
+                      onSelectColumn(col);
+                    },
+                  },
+                  {
+                    label:
+                      filterValue === '' ? 'Filter to the active row' : `Filter to “${shortValue}”`,
+                    disabled: filterValue === '' || column.key === TITLE_COLUMN_KEY,
+                    onSelect: () => {
+                      onFilterTo(column, filterValue);
+                    },
+                  },
+                  {
+                    label: `Hide ${column.label}`,
+                    disabled: column.key === TITLE_COLUMN_KEY,
+                    onSelect: () => {
+                      onHide(column);
+                    },
+                  },
+                ]}
+              >
+                {(trigger) => (
+                  <button
+                    {...trigger}
+                    type="button"
+                    aria-label={`Column menu for ${column.label}`}
+                    className={cn(
+                      'absolute top-0 z-[1] flex w-7 items-center justify-center text-muted hover:bg-hover any-pointer-coarse:w-11',
+                      focusRing,
+                    )}
+                    // design-token-exempt: the button sits on the column's right edge, grid geometry
+                    style={{
+                      left: `${String((offsets[col] ?? 0) + width - (coarse ? 44 : 28))}px`,
+                      height: `${String(rowHeight)}px`,
+                      ...(col === 0 && column.key === TITLE_COLUMN_KEY
+                        ? { transform: `translateX(${String(pinShift)}px)` }
+                        : {}),
+                    }}
+                  >
+                    <Icon icon={ChevronDown} size="sm" />
+                  </button>
+                )}
+              </Menu>
               {/* A focusable window-splitter on the column's edge (requirement 2): drag it, or
                 focus it and use the arrows; Home forgets the dragged width. The drag never
                 reaches the sort button behind it. */}
