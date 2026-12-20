@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PropertyDefinition } from '../../core/container-model';
@@ -126,6 +126,31 @@ describe('a property value, read rather than edited', () => {
     const { container } = show('due_date', '2999-01-01');
     expect(screen.queryByText('(overdue)', { exact: false })).not.toBeInTheDocument();
     expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('shows Today and In 2d quietly, and nothing for a finished item', () => {
+    const day = (offset: number): string => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    show('due_date', day(0));
+    expect(screen.getByText('Today')).toBeInTheDocument();
+    cleanup();
+    show('due_date', day(2));
+    expect(screen.getByText('In 2d')).toBeInTheDocument();
+    cleanup();
+    show('due_date', day(-3));
+    expect(screen.getByText('Overdue 3d')).toBeInTheDocument();
+    cleanup();
+    render(
+      <PropertyValueDisplay
+        item={{ title: 'Item', properties: { field: day(-3), completion: true } }}
+        property={property('field', 'due_date')}
+      />,
+    );
+    expect(screen.queryByText('Overdue 3d')).not.toBeInTheDocument();
+    expect(screen.queryByText('(overdue)', { exact: false })).not.toBeInTheDocument();
   });
 
   it('does not call an assignee unknown when no directory has been asked', () => {

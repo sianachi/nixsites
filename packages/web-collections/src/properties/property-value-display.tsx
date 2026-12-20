@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { firstLine, type PropertyDefinition, type PropertyOwner } from '../core/container-model';
 import { isComputedType, valueShapeOf } from '../core/property-types';
 import { readTimestampValue, readerToday, readerZone } from '../core/timestamps';
+import { dueSignal } from './due-signal';
 import { useMember } from './member-directory';
 import { priorityLabel } from './priority-levels';
 
@@ -28,6 +29,8 @@ export interface PropertyValueDisplayProps {
   readonly property: PropertyDefinition;
   /** `chip` wraps freely, for a card; `cell` stays on one line and truncates, for a grid. */
   readonly density?: ValueDensity;
+  /** A finished item shows no due signal. Defaults to the item's `completion` property. */
+  readonly done?: boolean;
 }
 
 const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -53,6 +56,7 @@ const momentFormat = new Intl.DateTimeFormat(undefined, {
 
 export function PropertyValueDisplay(props: PropertyValueDisplayProps): ReactNode {
   const { item, property, density = 'chip' } = props;
+  const done = props.done ?? item.properties.completion === true;
   const value = item.properties[property.key];
 
   if (value === null || value === undefined || value === '') {
@@ -114,7 +118,7 @@ export function PropertyValueDisplay(props: PropertyValueDisplayProps): ReactNod
     case 'date':
     case 'timestamp':
     case 'datetime':
-      return <DateDisplay value={value} property={property} item={item} />;
+      return <DateDisplay value={value} property={property} item={item} done={done} />;
     default:
       return (
         <Text
@@ -234,8 +238,9 @@ function DateDisplay(props: {
   readonly value: unknown;
   readonly property: PropertyDefinition;
   readonly item: PropertyOwner;
+  readonly done: boolean;
 }): ReactNode {
-  const { value, property, item } = props;
+  const { value, property, item, done } = props;
   if (typeof value !== 'string') return null;
 
   const stamp = readTimestampValue(item.properties, property.key);
@@ -249,7 +254,8 @@ function DateDisplay(props: {
   // Overdue is a fact about a due date, not about every date: a start date in the past is simply a
   // start. Never colour alone: a glyph before the date says it to the eye, the hidden word says it
   // to a screen reader, and the tone is the third cue rather than the only one.
-  const overdue = property.type === 'due_date' && day < readerToday();
+  const signal = property.type === 'due_date' ? dueSignal(day, readerToday(), done) : null;
+  const overdue = signal?.kind === 'overdue';
 
   return (
     <Text
@@ -260,7 +266,16 @@ function DateDisplay(props: {
     >
       {overdue ? <Icon icon={AlarmClock} size="sm" /> : null}
       {shown}
-      {overdue ? <span className="sr-only"> (overdue)</span> : null}
+      {signal === null ? null : (
+        <>
+          <span aria-hidden="true" className={overdue ? undefined : 'text-muted'}>
+            {signal.label}
+          </span>
+          <span className="sr-only">
+            {overdue ? ' (overdue)' : ` (${signal.label.toLowerCase()})`}
+          </span>
+        </>
+      )}
     </Text>
   );
 }
