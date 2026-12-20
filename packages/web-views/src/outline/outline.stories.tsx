@@ -95,6 +95,20 @@ function Example({
       commit(latest.current.map((item) => (item.id === itemId ? { ...item, title } : item)));
       return Promise.resolve();
     },
+    setProperties: (itemId, _parent, properties) => {
+      commit(
+        latest.current.map((item) =>
+          item.id === itemId
+            ? { ...item, properties: { ...item.properties, ...properties } }
+            : item,
+        ),
+      );
+      return Promise.resolve();
+    },
+    trash: (itemId) => {
+      commit(latest.current.filter((item) => item.id !== itemId));
+      return Promise.resolve();
+    },
     move: (itemId, _from, parentId, afterId) => {
       if (refuseMoves) {
         return Promise.reject(

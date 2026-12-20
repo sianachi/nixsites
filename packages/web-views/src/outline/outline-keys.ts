@@ -5,7 +5,8 @@ import type { OutlineTreeState } from './use-outline-tree';
 
 /**
  * The tree's keyboard: Up/Down/Home/End move, Right/Left open and close, Tab and Shift+Tab
- * reparent, Ctrl/Cmd+Up/Down reorder, F2 renames, Enter adds a sibling. Escape releases the next Tab.
+ * reparent, Ctrl/Cmd+Up/Down reorder, F2 renames, Enter adds a sibling, Ctrl/Cmd+Shift+Enter ticks,
+ * Alt+Shift+Right/Left zooms in and out. Escape releases the next Tab.
  */
 export function onRowKeyDown(
   event: KeyboardEvent<HTMLDivElement>,
@@ -29,6 +30,22 @@ export function onRowKeyDown(
     return;
   }
   releaseTab.current = false;
+
+  if (event.altKey && event.shiftKey && !modifier && event.key.startsWith('Arrow')) {
+    // Zoom in on the row, or back out a step; the visible controls do the same.
+    const out = event.key === 'ArrowLeft';
+    if (out || event.key === 'ArrowRight') {
+      event.preventDefault();
+      if (out) void tree.zoomTo(tree.trail[tree.trail.length - 2] ?? null);
+      else void tree.zoomTo(row.item);
+      return;
+    }
+  }
+  if (modifier && event.shiftKey && event.key === 'Enter' && tree.tickKey !== null) {
+    event.preventDefault();
+    if (!busy) void tree.tick(row, row.item.properties[tree.tickKey] !== true);
+    return;
+  }
 
   // The sidebar tree's bindings work here too, so the hands that move rows there move them here.
   if (event.altKey && !modifier) {

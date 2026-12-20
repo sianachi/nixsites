@@ -2,6 +2,8 @@ import { Button, Icon, Text } from '@nix/ui';
 import {
   ArrowDown,
   ArrowUp,
+  ChevronsDownUp,
+  ChevronsUpDown,
   ExternalLink,
   IndentDecrease,
   IndentIncrease,
@@ -22,6 +24,10 @@ interface OutlineToolbarProps {
   readonly onOutdent: () => void;
   readonly onUp: () => void;
   readonly onDown: () => void;
+  readonly onExpandAll: () => void;
+  readonly onCollapseAll: () => void;
+  /** Whether there is a branch to fold or unfold. */
+  readonly folds: boolean;
 }
 
 // On a phone the main ways to act carry a short word beside the glyph.
@@ -33,7 +39,20 @@ const labelled =
  * Tab key. Each is named for the row it acts on, so no caption has to say which row that is.
  */
 export function OutlineToolbar(props: OutlineToolbarProps): ReactNode {
-  const { row, busy, onOpen, onAdd, onRename, onIndent, onOutdent, onUp, onDown } = props;
+  const {
+    row,
+    busy,
+    onOpen,
+    onAdd,
+    onRename,
+    onIndent,
+    onOutdent,
+    onUp,
+    onDown,
+    onExpandAll,
+    onCollapseAll,
+    folds,
+  } = props;
   const name = row === null ? '' : ` "${titleOf(row.item)}"`;
   const disabled = row === null || busy;
   return (
@@ -118,6 +137,40 @@ export function OutlineToolbar(props: OutlineToolbarProps): ReactNode {
           className="hidden whitespace-nowrap any-pointer-coarse:inline"
         >
           Down
+        </Text>
+      </Button>
+      <Button
+        variant="icon"
+        className={labelled}
+        aria-label="Expand all"
+        onClick={onExpandAll}
+        disabled={busy || !folds}
+      >
+        <Icon icon={ChevronsUpDown} size="sm" />
+        <Text
+          as="span"
+          variant="caption"
+          aria-hidden="true"
+          className="hidden whitespace-nowrap any-pointer-coarse:inline"
+        >
+          Expand
+        </Text>
+      </Button>
+      <Button
+        variant="icon"
+        className={labelled}
+        aria-label="Collapse all"
+        onClick={onCollapseAll}
+        disabled={busy || !folds}
+      >
+        <Icon icon={ChevronsDownUp} size="sm" />
+        <Text
+          as="span"
+          variant="caption"
+          aria-hidden="true"
+          className="hidden whitespace-nowrap any-pointer-coarse:inline"
+        >
+          Collapse
         </Text>
       </Button>
     </div>

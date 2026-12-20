@@ -2,7 +2,7 @@ import { NixApiError } from '@nix/api-client';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState, type ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UndoProvider, useUndo } from '@nix/ui';
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
@@ -30,6 +30,7 @@ interface Node {
   parentId: string;
   seq: number;
   noChildren?: boolean;
+  properties?: Record<string, unknown>;
 }
 
 function toItem(node: Node, all: readonly Node[]): Item {
@@ -42,7 +43,7 @@ function toItem(node: Node, all: readonly Node[]): Item {
     hasChildren: all.some((candidate) => candidate.parentId === node.id),
     seq: node.seq,
     lifecycleState: 'active',
-    properties: {},
+    properties: node.properties ?? {},
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     noChildren: node.noChildren ?? false,
@@ -65,11 +66,16 @@ interface HarnessOptions {
   readonly onOpen?: (itemId: string) => void;
   readonly truncated?: boolean;
   readonly selecting?: boolean;
+  readonly completion?: boolean;
+  readonly extraNodes?: readonly Node[];
   readonly onMove?: (itemId: string, parentId: string | null, afterId: string | null) => void;
 }
 
 function Harness(options: HarnessOptions): ReactNode {
-  const [nodes, setNodes] = useState<Node[]>(initialTree);
+  const [nodes, setNodes] = useState<Node[]>(() => [
+    ...initialTree(),
+    ...(options.extraNodes ?? []),
+  ]);
   const selection = useItemSelection();
   const [shown, setShown] = useState<readonly string[]>([]);
   // The source reads the latest tree between renders, as Core would, so it is held in a ref.
@@ -110,6 +116,20 @@ function Harness(options: HarnessOptions): ReactNode {
       commit(latest.current.map((node) => (node.id === itemId ? { ...node, title } : node)));
       return Promise.resolve();
     },
+    setProperties: (itemId, _parent, properties) => {
+      commit(
+        latest.current.map((node) =>
+          node.id === itemId
+            ? { ...node, properties: { ...node.properties, ...properties } }
+            : node,
+        ),
+      );
+      return Promise.resolve();
+    },
+    trash: (itemId) => {
+      commit(latest.current.filter((node) => node.id !== itemId && node.parentId !== itemId));
+      return Promise.resolve();
+    },
     move: (itemId, _from, parentId, afterId) => {
       options.onMove?.(itemId, parentId, afterId);
       if (options.refuseMove !== undefined) return Promise.reject(options.refuseMove);
@@ -136,6 +156,15 @@ function Harness(options: HarnessOptions): ReactNode {
     itemId: ROOT,
     children: childrenOf(ROOT, nodes),
     truncated: options.truncated ?? false,
+    schema: options.completion
+      ? {
+          properties: [
+            { key: 'done', label: 'Done', type: 'completion', options: [], required: false },
+          ],
+          declared: [],
+          inherit: false,
+        }
+      : null,
     reload: () => Promise.resolve(),
   });
 
@@ -181,7 +210,7 @@ function treeTitles(): string[] {
  */
 function row(title: string): HTMLElement {
   const escaped = title.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-  return screen.getByRole('treeitem', { name: new RegExp(`^${escaped}(?:$|,| [A-Z"])`, 'u') });
+  return screen.getByRole('treeitem', { name: new RegExp(`^${escaped}(?:$|\\s*,| [A-Z"])`, 'u') });
 }
 
 function UndoButton(): ReactNode {
@@ -199,6 +228,11 @@ function UndoButton(): ReactNode {
 }
 
 describe('OutlineTree', () => {
+  // Open branches and the zoom are kept per device, so each test starts from nothing kept.
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
   it('selects a tree row from its checkbox and shows the shared tray', async () => {
     const user = userEvent.setup();
     renderAt(<Harness selecting />);
@@ -543,6 +577,166 @@ describe('OutlineTree', () => {
     fireEvent.drop(row('Delta'), { clientY: 9999 });
     await waitFor(() => {
       expect(onMove).toHaveBeenCalledWith('a', ROOT, 'd');
+    });
+  });
+
+  it('puts the new-item field under a childless row when Tab tucks it in', async () => {
+    const user = userEvent.setup();
+    renderAt(<Harness />);
+
+    row('Alpha').focus();
+    await user.keyboard('{Enter}');
+    await user.type(await screen.findByRole('textbox', { name: 'New item' }), 'Sub');
+    await user.keyboard('{Tab}');
+
+    await waitFor(() => {
+      expect(screen.getByRole('treeitem', { name: 'New item' })).toHaveAttribute('aria-level', '2');
+    });
+    const order = screen.getAllByRole('treeitem').map((node) => node.getAttribute('aria-level'));
+    // Alpha, then its new child's field, then Bravo: not drawn above the whole tree.
+    expect(order.slice(0, 3)).toEqual(['1', '2', '1']);
+  });
+
+  it('adds a line with an undo that trashes it', async () => {
+    const user = userEvent.setup();
+    renderAt(
+      <UndoProvider>
+        <Harness />
+        <UndoButton />
+      </UndoProvider>,
+    );
+
+    row('Alpha').focus();
+    await user.keyboard('{Enter}');
+    await user.type(await screen.findByRole('textbox', { name: 'New item' }), 'Alpha two{Enter}');
+    await waitFor(() => {
+      expect(treeTitles()).toContain('Alpha two');
+    });
+    await user.click(screen.getByRole('button', { name: 'Undo it' }));
+    await waitFor(() => {
+      expect(treeTitles()).not.toContain('Alpha two');
+    });
+  });
+
+  it('does nothing on ArrowLeft at the top level, keeping the active row', async () => {
+    const user = userEvent.setup();
+    renderAt(<Harness />);
+
+    row('Bravo').focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(row('Bravo')).toHaveFocus();
+    expect(row('Bravo')).toHaveAttribute('tabindex', '0');
+  });
+
+  it('keeps open branches across a reload', async () => {
+    const user = userEvent.setup();
+    const first = renderAt(<Harness />);
+    row('Bravo').focus();
+    await user.keyboard('{ArrowRight}');
+    await screen.findByRole('treeitem', { name: /^Bravo one/u });
+    first.unmount();
+
+    renderAt(<Harness />);
+    expect(await screen.findByRole('treeitem', { name: /^Bravo one/u })).toBeInTheDocument();
+  });
+
+  it('zooms into a branch, shows the path and steps back out to it', async () => {
+    const user = userEvent.setup();
+    renderAt(<Harness />);
+
+    await user.click(screen.getByRole('button', { name: 'Zoom into "Bravo"' }));
+    await waitFor(() => {
+      expect(treeTitles()).toEqual(['Bravo one']);
+    });
+    const path = screen.getByRole('navigation', { name: 'Zoom path' });
+    expect(path).toHaveTextContent('Bravo');
+    expect(row('Bravo one')).toHaveAttribute('aria-level', '1');
+
+    await user.click(screen.getByRole('button', { name: 'Outline' }));
+    await waitFor(() => {
+      expect(treeTitles()).toEqual(['Alpha', 'Bravo', 'Bravo one', 'Charlie', 'Delta']);
+    });
+    expect(row('Bravo')).toHaveFocus();
+  });
+
+  it('zooms from the row menu and stays zoomed after a reload', async () => {
+    const user = userEvent.setup();
+    const first = renderAt(<Harness />);
+    fireEvent.contextMenu(row('Bravo'), { clientX: 10, clientY: 10 });
+    await user.click(screen.getByRole('menuitem', { name: 'Zoom in' }));
+    await screen.findByRole('navigation', { name: 'Zoom path' });
+    first.unmount();
+
+    renderAt(<Harness />);
+    expect(await screen.findByRole('navigation', { name: 'Zoom path' })).toBeInTheDocument();
+    expect(treeTitles()).toEqual(['Bravo one']);
+  });
+
+  it('ticks a line, strikes it, shows branch progress and undoes', async () => {
+    const user = userEvent.setup();
+    renderAt(
+      <UndoProvider>
+        <Harness
+          completion
+          extraNodes={[{ id: 'b2', title: 'Bravo two', parentId: 'b', seq: 2 }]}
+        />
+        <UndoButton />
+      </UndoProvider>,
+    );
+
+    await user.click(screen.getByRole('treeitem', { name: /Bravo/u }));
+    await user.keyboard('{ArrowRight}');
+    await screen.findByRole('treeitem', { name: /Bravo one/u });
+    await user.click(screen.getByRole('checkbox', { name: 'Done: Bravo one' }));
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: 'Done: Bravo one' })).toBeChecked();
+    });
+    expect(screen.getByText('Done 1 of 2 inside')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Undo it' }));
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: 'Done: Bravo one' })).not.toBeChecked();
+    });
+  });
+
+  it('expands and collapses every branch, with counts and undo', async () => {
+    const user = userEvent.setup();
+    renderAt(
+      <UndoProvider>
+        <Harness />
+        <UndoButton />
+      </UndoProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Expand all' }));
+    await screen.findByRole('treeitem', { name: /^Bravo one/u });
+    await user.click(screen.getByRole('button', { name: 'Collapse all' }));
+    await waitFor(() => {
+      expect(treeTitles()).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta']);
+    });
+    expect(screen.getByText('Contains 1 lines')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Undo it' }));
+    await screen.findByRole('treeitem', { name: /^Bravo one/u });
+  });
+
+  it('finds lines with their parents, highlights and counts them', async () => {
+    const user = userEvent.setup();
+    renderAt(<Harness />);
+
+    await user.click(screen.getByRole('button', { name: 'Expand all' }));
+    await screen.findByRole('treeitem', { name: /^Bravo one/u });
+    await user.type(screen.getByRole('searchbox', { name: 'Find in outline' }), 'one');
+
+    await waitFor(() => {
+      expect(treeTitles()).toEqual(['Bravo', 'Bravo one']);
+    });
+    expect(screen.getByText('1 match')).toBeInTheDocument();
+    expect(document.querySelector('mark')).toHaveTextContent('one');
+
+    await user.click(screen.getByRole('button', { name: 'Clear find' }));
+    await waitFor(() => {
+      expect(treeTitles()).toHaveLength(5);
     });
   });
 });

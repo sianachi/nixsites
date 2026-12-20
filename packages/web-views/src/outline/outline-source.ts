@@ -28,6 +28,16 @@ export interface OutlineSource {
   /** Renames an item: the title is a property like any other, written through the same call. */
   readonly rename: (itemId: string, parentId: string | null, title: string) => Promise<void>;
 
+  /** Writes properties on one item (the done tick), telling the sidebar like every other edit. */
+  readonly setProperties: (
+    itemId: string,
+    parentId: string | null,
+    properties: Record<string, unknown>,
+  ) => Promise<void>;
+
+  /** Removes an item to the trash; `restore` of the same id is how the rest of the app undoes it. */
+  readonly trash: (itemId: string, parentId: string | null) => Promise<void>;
+
   /** Moves an item under `parentId`, after `afterId` or first when it is null. */
   readonly move: (
     itemId: string,
@@ -65,6 +75,14 @@ export function useOutlineSource(): OutlineSource {
       },
       rename: async (itemId, parentId, title) => {
         await client.execute(coreStructure.setItemProperties(itemId, { title }));
+        notifyItemChildrenChanged(workspaceId, parentId);
+      },
+      setProperties: async (itemId, parentId, properties) => {
+        await client.execute(coreStructure.setItemProperties(itemId, properties));
+        notifyItemChildrenChanged(workspaceId, parentId);
+      },
+      trash: async (itemId, parentId) => {
+        await client.execute(coreItems.deleteItem(workspaceId, itemId));
         notifyItemChildrenChanged(workspaceId, parentId);
       },
       move: async (itemId, fromParentId, parentId, afterId) => {
