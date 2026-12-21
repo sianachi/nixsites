@@ -739,6 +739,14 @@ public static class WorkspaceAdministrationSql
         """;
 
     /// <summary>
+    /// Takes the workspace row lock in its own statement, so the next statement's snapshot is
+    /// taken after any concurrent owner change has committed and its last-owner check sees it.
+    /// </summary>
+    public const string LockWorkspaceForOwnership = """
+        SELECT 1 FROM workspace WHERE tenant_id = @tenant_id AND workspace_id = @workspace_id FOR UPDATE
+        """;
+
+    /// <summary>
     /// Changes one direct member under a workspace row lock. The predicate protects the personal
     /// owner and requires another recoverable owner before a shared owner is demoted.
     /// </summary>

@@ -250,6 +250,62 @@ public sealed class WorkspaceAdministrationTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Two_owners_demoting_or_removing_each_other_at_once_leave_one_owner(bool remove)
+    {
+        var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, null, $"""
+                INSERT INTO workspace_member
+                    (workspace_id, subject_type, subject_id, tenant_id, role, granted_by, granted_at)
+                VALUES ('{Visible:D}', 'principal', '{Bob:D}', '{M0SchemaSeed.Alpha.TenantId:D}',
+                        'owner', '{Alice:D}', now());
+                """);
+
+            async Task<bool> ChangeAsync(NixUnitOfWork work, Guid target) => remove
+                ? await work.Resolve<WorkspaceAdministrationStore>().RemoveMemberAsync(
+                    WorkspaceId.From(Visible), PrincipalId.From(target), false, Cancellation)
+                : await work.Resolve<WorkspaceAdministrationStore>().ChangeMemberRoleAsync(
+                    WorkspaceId.From(Visible), PrincipalId.From(target), "editor", DateTimeOffset.UtcNow, Cancellation);
+
+            var first = await _fixture.Application.BeginUnitOfWorkAsync(Context(Alice), Cancellation);
+            await using (first.ConfigureAwait(false))
+            {
+                var second = await _fixture.Application.BeginUnitOfWorkAsync(Context(Bob), Cancellation);
+                await using (second.ConfigureAwait(false))
+                {
+                    var firstResult = await ChangeAsync(first, Bob);
+                    var secondTask = Task.Run(() => ChangeAsync(second, Alice), Cancellation);
+                    // The second request is now queued behind the first one's lock; commit only then.
+                    while (await RawSql.CountAsync(connection, null,
+                               "SELECT count(*) FROM pg_locks WHERE NOT granted") == 0)
+                    {
+                        if (secondTask.IsCompleted)
+                        {
+                            Assert.Fail($"second finished without waiting: {await secondTask}");
+                        }
+
+                        await Task.Delay(10, Cancellation);
+                    }
+                    await first.CommitAsync(Cancellation);
+                    var secondResult = await secondTask;
+                    await second.CommitAsync(Cancellation);
+
+                    Assert.True(firstResult);
+                    Assert.False(secondResult);
+                }
+            }
+
+            Assert.Equal(1, await RawSql.CountAsync(connection, null, $"""
+                SELECT count(*) FROM workspace_member
+                 WHERE workspace_id = '{Visible:D}' AND role = 'owner'
+                """));
+        }
+    }
+
     [Fact]
     public async Task Personal_owner_is_protected_and_collaborators_cannot_be_assigned_owner()
     {
