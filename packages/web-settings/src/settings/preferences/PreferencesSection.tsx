@@ -1,5 +1,6 @@
 import { type ReactElement } from 'react';
-import { Button } from '@nix/ui';
+import { Button, Icon } from '@nix/ui';
+import { Palette, PanelLeft } from 'lucide-react';
 import { ThemeButton } from '@nix/web-foundation/theme/theme-choice';
 
 import { useCapabilities } from '@nix/web-platform/session/capabilities-context';
@@ -9,9 +10,9 @@ import { ScopeNote } from '../shared/saved-mark';
 import { SettingsSection } from '../shared/settings-section';
 
 export function PreferencesSection({
-  onOpenLayout,
+  onOpenPreferences,
 }: {
-  readonly onOpenLayout?: (() => void) | undefined;
+  readonly onOpenPreferences?: ((section: 'theme' | 'sidebar') => void) | undefined;
 } = {}): ReactElement {
   const sites = useCapabilities().sites;
   const publishing = usePublishingPreference((state) => state.enabled);
@@ -21,12 +22,28 @@ export function PreferencesSection({
     <>
       <SettingsSection title="Appearance">
         <div className="flex flex-wrap items-center gap-2">
-          <ThemeButton />
-          {onOpenLayout ? (
-            <Button variant="ghost" onClick={onOpenLayout}>
-              Layout and sidebar
-            </Button>
-          ) : null}
+          {onOpenPreferences ? (
+            <>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  onOpenPreferences('theme');
+                }}
+              >
+                <Icon icon={Palette} size="sm" /> Theme
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  onOpenPreferences('sidebar');
+                }}
+              >
+                <Icon icon={PanelLeft} size="sm" /> Sidebar and tools
+              </Button>
+            </>
+          ) : (
+            <ThemeButton />
+          )}
         </div>
       </SettingsSection>
       {sites ? (

@@ -1,5 +1,6 @@
 import {
   uiSettings,
+  pets,
   workspaceLayoutSchema,
   sidebarDestinationSchema,
   type WorkspaceLayout,
@@ -7,53 +8,24 @@ import {
   type SidebarDestination,
   type SidebarOverrides,
 } from '@nix/api-client';
-import { ThemeFields } from '@nix/web-foundation/theme/theme-choice';
 import { useTheme, type ThemeSelection, type Theme } from '@nix/web-foundation/theme/use-theme';
 import { browserStorage } from '@nix/web-foundation/lib/browser-storage';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { writeStored } from '@nix/web-foundation/lib/stored-setting';
 import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
 import { readAccountSetting } from '@nix/web-platform/api/account-settings';
-import { Button, Checkbox, Icon, Popover, Segmented, Select, Text, useUndo } from '@nix/ui';
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { sidebarChoices } from './nav-rail';
+import { useUndo } from '@nix/ui';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { AiChange } from './ai-preferences';
+import { PreferencesDialog } from './preferences-dialog';
 
-const settings = {
-  explorer: 'Pinned Explorer',
-  navigation: 'Navigation rail',
-  status: 'Status bar',
-  insert: 'Note insert tools',
-  advanced: 'Advanced note tools',
-  view: 'Collection controls',
-} as const;
-type Setting = keyof typeof settings;
-const settingKeys = [
-  'explorer',
-  'navigation',
-  'status',
-  'view',
-  'insert',
-  'advanced',
-] as const satisfies readonly Setting[];
+export type PreferenceSection = 'theme' | 'sidebar' | 'tools' | 'ai';
+type Setting = keyof WorkspaceLayout['overrides'];
+const settingKeys = ['explorer', 'navigation', 'status', 'view', 'insert', 'advanced'] as const;
+const tools = ['status', 'view', 'insert', 'advanced'] as const;
+export type Tool = (typeof tools)[number];
 
-const presets = [
-  {
-    id: 'essentials',
-    label: 'Essentials',
-    detail: 'A clear workspace with one view picker and basic writing tools.',
-  },
-  {
-    id: 'workspace',
-    label: 'Workspace',
-    detail:
-      'Planning and writing tools. The sidebar starts with Daily notes and Bookmarks, and there is no status bar.',
-  },
-  {
-    id: 'full',
-    label: 'Full toolkit',
-    detail: 'Show the full sidebar and status bar, plus Markdown and advanced writing tools.',
-  },
-] as const;
+// Existing account settings keep their original defaults. New choices are individual overrides.
 type Preset = WorkspaceLayout['preset'];
 const DEFAULT_LAYOUT: WorkspaceLayout = { preset: 'workspace', overrides: {} };
 // What someone who saved a sidebar choice before layouts existed was looking at.
@@ -89,12 +61,8 @@ function sameLayout(left: WorkspaceLayout | null, right: WorkspaceLayout | null)
   );
 }
 
-function presetLabel(preset: Preset): string {
-  return presets.find((entry) => entry.id === preset)?.label ?? preset;
-}
-
 // What the Workspace layout's sidebar shows until the person adds more in Preferences > Sidebar.
-const workspaceDestinations = new Set<SidebarDestination>(['daily', 'bookmarks']);
+const workspaceDestinations = new Set<SidebarDestination>(['my-day', 'daily', 'bookmarks']);
 
 function hiddenByDefault(preset: Preset, id: SidebarDestination): boolean {
   return preset === 'essentials' || (preset === 'workspace' && !workspaceDestinations.has(id));
@@ -118,7 +86,13 @@ function hasSeenPrompt(key: string): boolean {
 
 type PreferencesPatch = Pick<UiSettingsPatch, 'shell.layout' | 'shell.sidebarHidden'>;
 
-interface Preview {
+export interface PreferencesPreview {
+  readonly setTrigger: (button: HTMLButtonElement | null) => void;
+  readonly section: PreferenceSection;
+  readonly selectSection: (section: PreferenceSection) => void;
+  readonly setTool: (tool: Tool, enabled: boolean) => void;
+  readonly restoreSidebar: () => void;
+  readonly resetTools: (shown: readonly Tool[]) => void;
   readonly active: boolean;
   readonly welcome: boolean;
   readonly theme: ThemeSelection & Pick<Theme, 'ground'>;
@@ -128,19 +102,19 @@ interface Preview {
   readonly canResetSidebar: boolean;
   readonly resetSidebar: () => void;
   readonly draft: WorkspaceLayout | null;
-  readonly setDraft: (layout: WorkspaceLayout) => void;
   readonly changed: boolean;
   readonly saving: boolean;
   readonly saveFailed: boolean;
   readonly visible: (setting: Setting) => boolean;
   readonly explorer: boolean;
   readonly toggleExplorer: () => void;
-  readonly open: () => void;
+  readonly open: (section?: PreferenceSection) => void;
   readonly cancel: () => void;
-  readonly apply: (close: () => void) => Promise<void>;
+  readonly apply: (close: () => void, aiChange?: AiChange) => Promise<void>;
 }
 
 interface LayoutSession {
+  readonly section: PreferenceSection;
   readonly key: string | null;
   readonly applied: WorkspaceLayout | null;
   readonly hidden: SidebarOverrides;
@@ -156,6 +130,7 @@ interface LayoutSession {
 function startSession(key: string | null): LayoutSession {
   return {
     key,
+    section: 'theme',
     applied: readLayout(key),
     hidden: {},
     draftHidden: null,
@@ -168,8 +143,9 @@ function startSession(key: string | null): LayoutSession {
   };
 }
 
-export function useZenLayoutPreview(subject: string | null): Preview {
+export function useZenLayoutPreview(subject: string | null): PreferencesPreview {
   const key = subject === null ? null : `nix.layout.${subject}`;
+  const trigger = useRef<HTMLButtonElement>(null);
   const client = useOptionalApiClient();
   const [session, setSession] = useState(() => startSession(key));
   const connection = useRef<{ signal: AbortSignal; pending: boolean } | null>(null);
@@ -199,14 +175,20 @@ export function useZenLayoutPreview(subject: string | null): Preview {
           setSession((value) => {
             if (value.key !== key || value.revision >= revision) return value;
             const firstPrompt =
-              value.revision < 0 && value.applied === null && layout === null && !seen;
+              value.revision < 0 &&
+              value.applied === null &&
+              value.draft === null &&
+              layout === null &&
+              !seen;
             return {
               ...value,
               applied: layout,
               hidden: saved['shell.sidebarHidden'] ?? {},
               explorerPeek: sameLayout(value.applied, layout) ? value.explorerPeek : null,
               revision,
-              ...(firstPrompt ? { draft: value.draft ?? 'open', welcome: true } : {}),
+              ...(firstPrompt
+                ? { draft: 'open' as const, section: 'theme' as const, welcome: true }
+                : {}),
             };
           });
         },
@@ -368,6 +350,9 @@ export function useZenLayoutPreview(subject: string | null): Preview {
   return {
     // Always on: with nothing chosen the default layout above is the one in force.
     active: true,
+    setTrigger(button) {
+      trigger.current = button;
+    },
     welcome,
     theme: {
       mode: themeDraft === null ? theme.mode : themeDraft.mode,
@@ -389,8 +374,44 @@ export function useZenLayoutPreview(subject: string | null): Preview {
       setSession((value) => ({ ...value, draftHidden: {} }));
     },
     draft,
-    setDraft(next) {
-      setSession((value) => ({ ...value, draft: next }));
+    section: currentSession.section,
+    selectSection(section) {
+      setSession((value) => ({ ...value, section }));
+    },
+    setTool(tool, enabled) {
+      const { [tool]: previous, ...rest } = current.overrides;
+      if (previous === enabled) return;
+      const overrides =
+        enabled === defaultVisible(current.preset, tool) ? rest : { ...rest, [tool]: enabled };
+      setSession((value) => ({ ...value, draft: { ...current, overrides } }));
+    },
+    resetTools(shown) {
+      const reset = new Set<Setting>(shown);
+      const overrides: WorkspaceLayout['overrides'] = {};
+      for (const key of settingKeys) {
+        const value = current.overrides[key];
+        if (value !== undefined && !reset.has(key)) overrides[key] = value;
+      }
+      setSession((value) => ({ ...value, draft: { ...current, overrides } }));
+    },
+    restoreSidebar() {
+      if (current.preset !== 'essentials') {
+        const overrides = { ...current.overrides };
+        delete overrides.navigation;
+        setSession((value) => ({ ...value, draft: { ...current, overrides } }));
+        return;
+      }
+      // An older minimal preset can hide every link. Restore the joined sidebar only on
+      // request and carry over the actual editor and status choices from that preset.
+      const overrides: WorkspaceLayout['overrides'] = {};
+      for (const tool of tools) {
+        const enabled = visible(current, tool);
+        if (enabled !== visible(DEFAULT_LAYOUT, tool)) overrides[tool] = enabled;
+      }
+      setSession((value) => ({
+        ...value,
+        draft: { ...DEFAULT_LAYOUT, overrides },
+      }));
     },
     changed,
     saving,
@@ -417,9 +438,9 @@ export function useZenLayoutPreview(subject: string | null): Preview {
         return { ...value, explorerPeek: !(value.explorerPeek ?? visible(current, 'explorer')) };
       });
     },
-    open() {
+    open(section = 'sidebar') {
       if (connection.current?.pending === true) return;
-      setSession((value) => ({ ...value, draft: 'open' }));
+      setSession((value) => ({ ...value, draft: 'open', section }));
     },
     cancel() {
       if (connection.current?.pending === true) return;
@@ -431,9 +452,15 @@ export function useZenLayoutPreview(subject: string | null): Preview {
         welcome: false,
         saveFailed: false,
       }));
+      if (!welcome) trigger.current?.focus({ preventScroll: true });
     },
-    async apply(close) {
-      if (draft === null || !changed) return;
+    async apply(close, aiChange) {
+      if (draft === null) return;
+      if (!changed && !aiChange?.restore) {
+        if (aiChange?.keySaved) undo.notify('Provider key saved');
+        close();
+        return;
+      }
       const scope = connection.current;
       const next: PreferencesPatch = {
         // A sidebar choice is saved with the layout it was made on, so a later default cannot move it.
@@ -447,291 +474,47 @@ export function useZenLayoutPreview(subject: string | null): Preview {
       };
       const accountChanged = layoutChanged || sidebarChanged;
       const result = accountChanged ? await save(next) : { previous: {} };
-      if (result === null || connection.current !== scope) return;
-      if (themeChanged) theme.setTheme(themeDraft.mode, themeDraft.palette);
-      close();
-      const message =
-        layoutChanged && !themeChanged && !sidebarChanged
-          ? `Applied ${presetLabel(draft.preset)} layout`
-          : 'Preferences applied';
-      undo.push(message, async () => {
+      if (connection.current !== scope) return;
+      if (result !== null) {
+        if (themeChanged) theme.setTheme(themeDraft.mode, themeDraft.palette);
+        close();
+      } else if (!aiChange?.restore) return;
+
+      // Only the confirmed AI revision can be restored. Provider keys are shared across pets.
+      const label = result !== null && changed ? 'Preferences applied' : 'AI settings saved';
+      undo.push(aiChange?.keySaved ? label + '. Undo keeps the API key.' : label, async () => {
         if (connection.current !== scope) return;
-        if (accountChanged) await save(result.previous, next);
-        if (themeChanged) theme.setTheme(theme.mode, theme.palette);
+        if (result && accountChanged) await save(result.previous, next);
+        if (result && themeChanged) theme.setTheme(theme.mode, theme.palette);
+        if (client && aiChange?.restore && scope && connection.current === scope) {
+          const { revision, previous } = aiChange.restore;
+          try {
+            await client.execute(pets.saveSettings(revision, previous), { signal: scope.signal });
+            if (!scope.signal.aborted) window.dispatchEvent(new Event('nix-pet-settings-changed'));
+          } catch {
+            if (!scope.signal.aborted)
+              undo.notify('Could not undo AI settings. Check your current preferences.');
+          }
+        }
       });
     },
   };
 }
 
 export interface ZenLayoutPreferences {
-  readonly preview: Preview;
+  readonly preview: PreferencesPreview;
   readonly narrow: boolean;
+  readonly showPet?: boolean | undefined;
 }
 
-export function ZenLayoutPreview({
-  preview,
-  narrow,
-  anchor,
-}: ZenLayoutPreferences & {
-  readonly anchor: (ref: RefObject<HTMLButtonElement | null>) => ReactNode;
-}): ReactNode {
+export function ZenLayoutPreview({ preview, narrow, showPet }: ZenLayoutPreferences): ReactNode {
+  if (preview.draft === null) return null;
   return (
-    <Popover
-      label="Preferences"
-      open={preview.draft !== null}
-      onOpenChange={(open) => {
-        if (open) preview.open();
-        else preview.cancel();
-      }}
-      dismissOnOutside={false}
-      className="w-96"
-      trigger={({ ref }) => anchor(ref)}
-    >
-      {({ close }) =>
-        preview.draft === null ? null : (
-          <LayoutPanel layout={preview.draft} preview={preview} narrow={narrow} close={close} />
-        )
-      }
-    </Popover>
-  );
-}
-
-function LayoutPanel({
-  layout,
-  preview,
-  narrow,
-  close,
-}: {
-  readonly layout: WorkspaceLayout;
-  readonly preview: Preview;
-  readonly narrow: boolean;
-  readonly close: () => void;
-}): ReactNode {
-  const id = useId();
-  const [selectedSection, setSection] = useState<'layout' | 'theme' | 'sidebar'>('layout');
-  const showSidebar = layout.preset !== 'essentials';
-  const section = !showSidebar && selectedSection === 'sidebar' ? 'layout' : selectedSection;
-  const [custom, setCustom] = useState(false);
-  const customizeButton = useRef<HTMLButtonElement>(null);
-  return (
-    <fieldset disabled={preview.saving} aria-busy={preview.saving} className="contents">
-      <div className="flex items-baseline justify-between gap-2">
-        <Text as="h2" variant="body" className="font-bold">
-          {preview.welcome ? 'Make Nix yours' : 'Preferences'}
-        </Text>
-        <Text as="span" variant="caption" tone="muted" role="status">
-          {preview.changed ? 'Live preview' : null}
-        </Text>
-      </div>
-      {preview.welcome ? (
-        <Text variant="bodySmall" tone="muted">
-          Choose how Nix looks and which tools it shows. You can change these later in Preferences.
-        </Text>
-      ) : null}
-      <Segmented
-        label="Preference sections"
-        value={section}
-        onChange={setSection}
-        options={[
-          { value: 'layout', label: 'Layout' },
-          { value: 'theme', label: 'Theme' },
-          ...(showSidebar ? [{ value: 'sidebar', label: 'Sidebar' } as const] : []),
-        ]}
-      />
-      {section === 'theme' ? (
-        <ThemeFields
-          ground={preview.theme.ground}
-          palette={preview.theme.palette}
-          onMode={(mode) => {
-            preview.setThemeDraft({ mode, palette: preview.theme.palette });
-          }}
-          onPalette={(palette) => {
-            preview.setThemeDraft({ mode: preview.theme.mode, palette });
-          }}
-        />
-      ) : section === 'sidebar' ? (
-        <div className="flex flex-col gap-2">
-          <Text variant="caption" tone="muted">
-            Choose what appears in the sidebar. Homebase, Trash, and Settings are always shown.
-          </Text>
-          <div className="grid grid-cols-2 gap-2">
-            {sidebarChoices.map(({ id, label, icon }) => (
-              <div key={label} className="flex min-w-0 items-center gap-1.5">
-                <Icon icon={icon} size="sm" className="shrink-0 text-muted" />
-                <Checkbox
-                  label={label}
-                  checked={id === null || !preview.hiddenDestinations.includes(id)}
-                  disabled={id === null}
-                  onChange={() => {
-                    if (id !== null) preview.toggleDestination(id);
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-          {preview.canResetSidebar ? (
-            <Button variant="subtle" className="self-start" onClick={preview.resetSidebar}>
-              Use layout defaults
-            </Button>
-          ) : null}
-        </div>
-      ) : custom ? (
-        <div className="grid grid-cols-2 gap-2">
-          {settingKeys
-            .filter(
-              (key) => !narrow || (key !== 'explorer' && key !== 'navigation' && key !== 'status'),
-            )
-            .map((key) => {
-              const explicit = layout.overrides[key];
-              return (
-                <label key={key} className="grid min-w-0 content-start gap-1">
-                  <Text as="span" variant="caption">
-                    {settings[key]}
-                  </Text>
-                  <Select
-                    aria-label={settings[key]}
-                    value={explicit === undefined ? 'default' : explicit ? 'show' : 'hide'}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      const overrides =
-                        value === 'default'
-                          ? Object.fromEntries(
-                              Object.entries(layout.overrides).filter(
-                                ([setting]) => setting !== key,
-                              ),
-                            )
-                          : { ...layout.overrides, [key]: value === 'show' };
-                      preview.setDraft({ ...layout, overrides });
-                    }}
-                  >
-                    <option value="default">
-                      Default · {defaultVisible(layout.preset, key) ? 'Show' : 'Hide'}
-                    </option>
-                    <option value="show">Always show</option>
-                    <option value="hide">Always hide</option>
-                  </Select>
-                </label>
-              );
-            })}
-          {Object.keys(layout.overrides).length === 0 ? null : (
-            <Button
-              variant="subtle"
-              className="col-span-full justify-self-start"
-              onClick={() => {
-                preview.setDraft({ ...layout, overrides: {} });
-                customizeButton.current?.focus();
-              }}
-            >
-              Reset custom settings
-            </Button>
-          )}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Layout presets">
-            {presets.map(({ id: preset, label, detail }) => (
-              <Button
-                key={preset}
-                variant="subtle"
-                aria-label={label}
-                aria-pressed={layout.preset === preset}
-                aria-describedby={`${id}-${preset}`}
-                className="h-auto min-w-0 flex-col gap-1.5 border border-transparent px-1 py-2 whitespace-normal aria-pressed:border-accent aria-pressed:bg-accent/12 aria-pressed:text-foreground"
-                onClick={() => {
-                  preview.setDraft({ ...layout, preset });
-                }}
-              >
-                <LayoutSymbol preset={preset} narrow={narrow} />
-                <Text as="span" variant="caption">
-                  {label}
-                </Text>
-                <span className="sr-only" id={`${id}-${preset}`}>
-                  {detail}
-                </span>
-              </Button>
-            ))}
-          </div>
-          <Text variant="caption" tone="muted">
-            {presets.find((preset) => preset.id === layout.preset)?.detail}
-          </Text>
-        </div>
-      )}
-      {section === 'layout' && custom ? (
-        <Text variant="caption" tone="muted">
-          Your saved layout follows you across devices.
-        </Text>
-      ) : null}
-      {preview.saveFailed ? (
-        <Text variant="caption" role="alert">
-          Could not save your preferences. Try again.
-        </Text>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-1 border-t border-divider pt-2">
-        {section === 'layout' ? (
-          <Button
-            ref={customizeButton}
-            variant="subtle"
-            onClick={() => {
-              setCustom(!custom);
-            }}
-          >
-            {custom ? 'Back' : 'Customize'}
-          </Button>
-        ) : (
-          <span />
-        )}
-        <div className="flex items-center gap-2">
-          <Button variant="subtle" onClick={close}>
-            {preview.welcome && !preview.changed ? 'Keep current' : 'Cancel'}
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!preview.changed}
-            onClick={() => {
-              void preview.apply(close);
-            }}
-          >
-            {preview.saving ? 'Saving…' : 'Apply preferences'}
-          </Button>
-        </div>
-      </div>
-    </fieldset>
-  );
-}
-
-function LayoutSymbol({
-  preset,
-  narrow,
-}: {
-  readonly preset: Preset;
-  readonly narrow: boolean;
-}): ReactNode {
-  const sidebar = !narrow && defaultVisible(preset, 'explorer');
-  const left = sidebar ? '20' : '8';
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 64 44"
-      className="h-12 w-full max-w-20 text-accent-text"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="2" y="2" width="60" height="40" rx="4" className="fill-background" />
-      <path d="M2 10h60" />
-      {sidebar ? (
-        <path
-          d={preset === 'full' ? 'M15 10v32M6 16h4m-4 5h4m-4 5h4' : 'M15 10v32M6 16h4m-4 5h4'}
-        />
-      ) : null}
-      {defaultVisible(preset, 'status') ? <path d="M2 36h60" /> : null}
-      <path d={`M${left} 23h29m-29 6h20`} className="opacity-55" />
-      {preset === 'essentials' ? null : (
-        <path d={`M${left} 16h4m3 0h4m3 0h4${preset === 'full' ? 'm3 0h4m3 0h4m3 0h4' : ''}`} />
-      )}
-      {preset === 'full' ? <path d="M49 22l3 2-3 2m6-4-2 4" /> : null}
-    </svg>
+    <PreferencesDialog
+      preview={preview}
+      narrow={narrow}
+      showPet={showPet}
+      onClose={preview.cancel}
+    />
   );
 }

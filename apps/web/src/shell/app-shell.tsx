@@ -91,7 +91,7 @@ import { KeyboardShortcutsDialog } from '@nix/web-foundation/keyboard/keyboard-s
 import { useRevealOpenPanes, useShellShortcuts, useZenEscape } from './shell-effects';
 import { ZenExit } from './zen-exit';
 import { ProfileMenu } from './profile-menu';
-import { useZenLayoutPreview } from './zen-layout-preview';
+import { useZenLayoutPreview, ZenLayoutPreview } from './zen-layout-preview';
 import { StatusBar } from './status-bar';
 import { useStatusBarPreference } from '@nix/web-foundation/lib/status-bar-preference';
 import { NotificationInboxPanel } from './notifications/notification-inbox-panel';
@@ -751,7 +751,6 @@ function WorkspaceShell({
     setWorkspaceImportOpen(true);
   }
 
-  const layoutPreferences = { preview: zenLayout, narrow };
   const compactDestinations =
     !phone && !showRail ? (
       <NavRail
@@ -828,7 +827,7 @@ function WorkspaceShell({
           content for it to skip. */}
       {zen ? (
         <ZenExit>
-          <ProfileMenu principal={principal} compactTrigger layoutPreferences={layoutPreferences} />
+          <ProfileMenu principal={principal} compactTrigger preferences={zenLayout} />
         </ZenExit>
       ) : (
         <a
@@ -881,7 +880,7 @@ function WorkspaceShell({
                   profile={
                     <ProfileMenu
                       principal={principal}
-                      layoutPreferences={layoutPreferences}
+                      preferences={zenLayout}
                       showWorkspaceMenu={false}
                     />
                   }
@@ -907,7 +906,7 @@ function WorkspaceShell({
                       ? { to: homePath, current: homeCurrent, onActivate: focusWorkspaceContent }
                       : undefined
                   }
-                  layoutPreferences={layoutPreferences}
+                  preferences={zenLayout}
                   sidebarVisible={sidebar.visible}
                   sidebarToggleRef={sidebarToggleRef}
                   onToggleSidebar={sidebar.toggle}
@@ -998,9 +997,9 @@ function WorkspaceShell({
                             <SettingsNavigationContext.Provider
                               value={{
                                 close: closeSettings,
-                                openLayout: () => {
+                                openPreferences: (section) => {
                                   closeSettings?.();
-                                  zenLayout.open();
+                                  zenLayout.open(section);
                                 },
                               }}
                             >
@@ -1362,6 +1361,8 @@ function WorkspaceShell({
         }}
       />
 
+      {/* The header switches on rotation and hides behind the keyboard. Keep the draft mounted. */}
+      <ZenLayoutPreview preview={zenLayout} narrow={narrow} showPet={petEntry !== null} />
       <KeyboardShortcutsDialog
         open={shortcutsOpen}
         onClose={() => {

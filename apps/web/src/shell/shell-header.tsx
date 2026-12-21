@@ -11,12 +11,12 @@ import { WorkspaceMenuButton } from './workspace-menu-button';
 import { NotificationBell } from './notifications/notification-bell';
 import { ProfileMenu } from './profile-menu';
 import { WorkspaceHomeLink, type WorkspaceHomeLinkProps } from './workspace-home-link';
-import type { ZenLayoutPreferences } from './zen-layout-preview';
+import type { PreferencesPreview } from './zen-layout-preview';
 
 export interface ShellHeaderProps {
   readonly sidebarVisible: boolean;
   readonly homeCurrent?: boolean;
-  readonly layoutPreferences: ZenLayoutPreferences;
+  readonly preferences: PreferencesPreview;
   readonly compactDestinations?: ReactNode;
   readonly companion?: ReactNode;
   readonly home?: Omit<WorkspaceHomeLinkProps, 'className'> | undefined;
@@ -72,7 +72,7 @@ export function ShellHeader({
   onToggleSidebar,
   explorerWidth,
   account,
-  layoutPreferences,
+  preferences,
   compactDestinations,
   companion,
   home,
@@ -166,8 +166,8 @@ export function ShellHeader({
         <NotificationBell unread={account.unreadNotifications} onClick={account.onOpenInbox} />
         <ProfileMenu
           principal={account.principal}
-          layoutPreferences={layoutPreferences}
-          showWorkspaceMenu={!layoutPreferences.preview.active}
+          preferences={preferences}
+          showWorkspaceMenu={!preferences.active}
         />
       </div>
     </header>
