@@ -25,6 +25,7 @@ const MESSAGE_PERSISTENCE_BARRIER = 3;
 class FakeSocket implements ProviderSocket {
   binaryType = 'blob';
   readyState = 0;
+  bufferedAmount = 0;
   readonly sent: (string | Uint8Array)[] = [];
   closedWith: number | null = null;
   onopen: (() => void) | null = null;
@@ -720,6 +721,22 @@ describe('the websocket provider', () => {
     const socket = h.latest();
     socket.open();
     ready(socket, 'write', { heartbeat: true });
+
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect(h.sockets).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(h.sockets).toHaveLength(2);
+  });
+
+  it('gives an edit still uploading longer than a quiet connection', async () => {
+    const h = harness();
+    active = h.sync;
+    await settled();
+    const socket = h.latest();
+    socket.open();
+    ready(socket, 'write', { heartbeat: true });
+    synced(socket);
+    socket.bufferedAmount = 500_000;
 
     await vi.advanceTimersByTimeAsync(80_000);
     expect(h.sockets).toHaveLength(1);

@@ -69,8 +69,8 @@ const PING = '{"type":"ping"}';
 const HEARTBEAT_MS = 30_000;
 /** How long a ping may go without anything at all arriving before the connection counts as dead. */
 const HEARTBEAT_TIMEOUT_MS = 10_000;
-/** The same while the first copy downloads: a large one shows no progress until all of it is here. */
-const DOWNLOAD_TIMEOUT_MS = 60_000;
+/** The same during a large transfer: the first copy arriving, or an edit the ping queues behind. */
+const TRANSFER_TIMEOUT_MS = 60_000;
 /** From opening the socket to `ready`. The server gives up on its half of this after ten seconds. */
 const CONNECT_TIMEOUT_MS = 15_000;
 /**
@@ -118,6 +118,8 @@ const ACCESS_REFUSED = new Set([CLOSE_REVOKED, CLOSE_NOT_FOUND, CLOSE_BODY_LOCKE
 export interface ProviderSocket {
   binaryType: string;
   readonly readyState: number;
+  /** Bytes sent but not yet on the network. */
+  readonly bufferedAmount?: number;
   send(data: string | Uint8Array): void;
   close(code?: number, reason?: string): void;
   onopen: (() => void) | null;
@@ -468,6 +470,7 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
   function probe(): void {
     const current = socket;
     if (!heartbeats || silenceTimer !== undefined || !ready || current?.readyState !== 1) return;
+    const transferring = !initialSynced || (current.bufferedAmount ?? 0) > 0;
     current.send(PING);
     silenceTimer = setTimeout(
       () => {
@@ -475,7 +478,7 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
         dropped(current, CLOSE_ABNORMAL);
         current.close(1000, 'The server did not respond.');
       },
-      initialSynced ? HEARTBEAT_TIMEOUT_MS : DOWNLOAD_TIMEOUT_MS,
+      transferring ? TRANSFER_TIMEOUT_MS : HEARTBEAT_TIMEOUT_MS,
     );
   }
 
