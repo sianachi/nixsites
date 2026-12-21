@@ -721,6 +721,10 @@ public sealed partial class WorkspaceAdministrationStore(
             cancellationToken);
     }
 
+    private ValueTask<int> LockWorkspaceForOwnershipAsync(WorkspaceId workspaceId, CancellationToken cancellationToken) =>
+        _sql.ExecuteAsync(WorkspaceAdministrationSql.LockWorkspaceForOwnership,
+            [Uuid("tenant_id", Session.TenantId.Value), Uuid("workspace_id", workspaceId.Value)], cancellationToken);
+
     /// <summary>Changes a direct member role if every ownership invariant remains true.</summary>
     public async ValueTask<bool> ChangeMemberRoleAsync(
         WorkspaceId workspaceId,
@@ -730,6 +734,7 @@ public sealed partial class WorkspaceAdministrationStore(
         CancellationToken cancellationToken)
     {
         var context = Session;
+        await LockWorkspaceForOwnershipAsync(workspaceId, cancellationToken).ConfigureAwait(false);
         var id = await _sql.ScalarAsync<Guid>(WorkspaceAdministrationSql.ChangeMemberRole,
             [Uuid("tenant_id", context.TenantId.Value), Uuid("principal_id", context.PrincipalId.Value),
              Uuid("workspace_id", workspaceId.Value), Uuid("target_principal_id", target.Value),
@@ -745,6 +750,7 @@ public sealed partial class WorkspaceAdministrationStore(
         CancellationToken cancellationToken)
     {
         var context = Session;
+        await LockWorkspaceForOwnershipAsync(workspaceId, cancellationToken).ConfigureAwait(false);
         var id = await _sql.ScalarAsync<Guid>(WorkspaceAdministrationSql.RemoveMember,
             [Uuid("tenant_id", context.TenantId.Value), Uuid("principal_id", context.PrincipalId.Value),
              Uuid("workspace_id", workspaceId.Value), Uuid("target_principal_id", target.Value),
