@@ -230,6 +230,21 @@ describe('Clean up titles', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('1 item was skipped');
   });
 
+  it('offers nothing for a container under a closed lock, even for a selected child', () => {
+    // Core refuses the listing (423 items.locked) so the children never arrive; the flag is the guard.
+    render(
+      <UndoProvider>
+        <CleanUpTitles
+          container={{ ...container([row('a', 'secret plan')]), locked: true }}
+          shown={['a']}
+          selected={new Set(['a'])}
+        />
+      </UndoProvider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Clean up titles' })).toBeNull();
+    expect(stream).not.toHaveBeenCalled();
+  });
+
   it('leaves alone a title that changed while the review was open, and says so', async () => {
     const user = userEvent.setup();
     stream.mockResolvedValue({ text: '1. The plan\n2. Budget' });
