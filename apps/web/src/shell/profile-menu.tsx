@@ -1,6 +1,6 @@
-import { Icon, Menu, Text, focusRing, type MenuEntry } from '@nix/ui';
-import { ChevronDown, KeyRound, LogOut, Settings, SlidersHorizontal, User } from 'lucide-react';
-import { type ReactNode, type RefObject } from 'react';
+import { Avatar, Menu, Text, focusRing, type MenuEntry } from '@nix/ui';
+import { KeyRound, LogOut, Settings, SlidersHorizontal } from 'lucide-react';
+import { type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { useAuth } from '@nix/web-platform/auth/auth-provider';
@@ -8,7 +8,7 @@ import { useAuthMode } from '@nix/web-platform/auth/use-auth-mode';
 import type { CurrentPrincipalState } from '@nix/web-platform/session/use-current-principal';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { useWorkspaceMenuEntries } from '@nix/web-workspaces/workspaces/workspace-switcher';
-import { ZenLayoutPreview, type ZenLayoutPreferences } from './zen-layout-preview';
+import type { PreferencesPreview } from './zen-layout-preview';
 import { usePendingSignOut } from './use-pending-sign-out';
 import { useHiddenItemsEntry } from '../items/hidden-items-panel';
 
@@ -25,14 +25,14 @@ export interface ProfileMenuProps {
 
   /** An icon-only trigger, for the rail: the name stays as the accessible label. */
   readonly compactTrigger?: boolean;
-  readonly layoutPreferences: ZenLayoutPreferences;
+  readonly preferences: PreferencesPreview;
   readonly showWorkspaceMenu?: boolean;
 }
 
 export function ProfileMenu({
   principal,
   compactTrigger = false,
-  layoutPreferences,
+  preferences,
   showWorkspaceMenu = true,
 }: ProfileMenuProps): ReactNode {
   const { accountUrl } = useAuth();
@@ -77,7 +77,7 @@ export function ProfileMenu({
       label: 'Preferences',
       icon: SlidersHorizontal,
       onSelect: () => {
-        if (layoutPreferences.preview.draft === null) layoutPreferences.preview.open();
+        if (preferences.draft === null) preferences.open();
       },
     },
     // Kept here as well as on the nav rail. The rail makes workspace administration findable from
@@ -116,51 +116,40 @@ export function ProfileMenu({
     },
   ];
 
-  const accountMenu = (anchor?: RefObject<HTMLButtonElement | null>): ReactNode => (
-    <Menu
-      label="Account"
-      items={items}
-      renderLink={({ href, children, ...rest }) => (
-        <Link to={href} {...rest}>
-          {children}
-        </Link>
-      )}
-    >
-      {(trigger) => (
-        <button
-          {...trigger}
-          onClick={() => {
-            if (layoutPreferences.preview.draft) layoutPreferences.preview.cancel();
-            trigger.onClick();
-          }}
-          ref={(element) => {
-            trigger.ref.current = element;
-            if (anchor !== undefined) anchor.current = element;
-          }}
-          title={compactTrigger ? name : undefined}
-          className={
-            compactTrigger
-              ? `flex size-(--rail-control) items-center justify-center rounded-md text-muted any-pointer-coarse:min-h-(--control-lg) any-pointer-coarse:min-w-(--control-lg) hover:bg-foreground/7 hover:text-foreground ${focusRing}`
-              : [
-                  'flex items-center gap-1.5 border border-transparent px-2 py-1',
-                  'text-xs text-muted pointer-coarse:min-h-(--control-lg) pointer-coarse:min-w-(--control-lg)',
-                  `hover:bg-foreground/7 ${focusRing}`,
-                ].join(' ')
-          }
-        >
-          <Icon icon={User} size={compactTrigger ? 'md' : 'sm'} />
-          <span className={compactTrigger ? 'sr-only' : 'max-w-[16ch] truncate max-lg:sr-only'}>
-            {name}
-          </span>
-          {compactTrigger ? null : <Icon icon={ChevronDown} size="sm" className="max-lg:hidden" />}
-        </button>
-      )}
-    </Menu>
-  );
-
   return (
     <>
-      <ZenLayoutPreview {...layoutPreferences} anchor={accountMenu} />
+      <Menu
+        label="Account"
+        items={items}
+        renderLink={({ href, children, ...rest }) => (
+          <Link to={href} {...rest}>
+            {children}
+          </Link>
+        )}
+      >
+        {(trigger) => (
+          <button
+            {...trigger}
+            onClick={() => {
+              if (preferences.draft) preferences.cancel();
+              trigger.onClick();
+            }}
+            ref={(element) => {
+              trigger.ref.current = element;
+              preferences.setTrigger(element);
+            }}
+            title={name}
+            aria-label={name}
+            className={`flex shrink-0 items-center justify-center rounded-full text-muted hover:bg-foreground/7 active:bg-foreground/10 any-pointer-coarse:min-h-(--control-lg) any-pointer-coarse:min-w-(--control-lg) ${compactTrigger ? 'size-(--rail-control)' : 'size-(--control-md)'} ${focusRing}`}
+          >
+            <Avatar
+              name={name}
+              size="md"
+              className="rounded-full border-0 bg-accent/10 font-semibold text-accent-text"
+            />
+          </button>
+        )}
+      </Menu>
       {pendingSignOut.error ? (
         <Text as="p" variant="note" role="alert">
           {pendingSignOut.error}

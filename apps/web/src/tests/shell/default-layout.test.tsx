@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -12,7 +12,7 @@ import { App } from '../../app';
 const NOTE = item({ id: '1e1e1e1e-1111-4111-8111-1e1e1e1e1e1e', title: 'Acquisition memo' });
 const storageKey = 'nix.layout.test-subject';
 const route = `/w/${STUB_WORKSPACE_ID}?item=${NOTE.id}`;
-const OTHERS = ['Calendar', 'Habits', 'My Day', 'Chats', 'Graph'];
+const OTHERS = ['Calendar', 'Habits', 'Chats', 'Graph'];
 
 function rail(): HTMLElement {
   return screen.getByRole('navigation', { name: 'Destinations' });
@@ -21,11 +21,15 @@ function rail(): HTMLElement {
 beforeEach(() => {
   signedIn();
   stubViewport(1280);
+  localStorage.removeItem('nix.theme');
+  localStorage.removeItem('nix.palette');
   localStorage.removeItem(storageKey);
   localStorage.removeItem(`${storageKey}.preferences-seen`);
 });
 
 afterEach(() => {
+  localStorage.removeItem('nix.theme');
+  localStorage.removeItem('nix.palette');
   localStorage.removeItem(storageKey);
   localStorage.removeItem(`${storageKey}.preferences-seen`);
 });
@@ -36,6 +40,8 @@ describe('the default layout', () => {
     renderAt(<App />, route);
     await screen.findByRole('textbox', { name: 'Note title' });
 
+    expect(within(rail()).getByRole('link', { name: 'My Day' })).toBeVisible();
+    expect(within(rail()).getByRole('button', { name: /^Inbox/ })).toBeVisible();
     expect(within(rail()).getByRole('link', { name: 'Daily notes' })).toBeVisible();
     expect(within(rail()).getByRole('link', { name: 'Bookmarks' })).toBeVisible();
     for (const name of OTHERS) {
@@ -58,17 +64,79 @@ describe('the default layout', () => {
     expect(within(rail()).queryByRole('link', { name: 'Habits' })).not.toBeInTheDocument();
   });
 
-  it('is what the welcome panel opens on', async () => {
+  it('offers just theme and shortcuts on first visit, and keeps both drafts on Back', async () => {
     stubCoreApi({ items: [NOTE], uiSettings: { 'shell.preferencesSeen': false } });
     renderAt(<App />, route);
-
-    const dialog = within(await screen.findByRole('dialog', { name: 'Preferences' }));
-    expect(dialog.getByText('Make Nix yours')).toBeVisible();
-    expect(dialog.getByRole('button', { name: 'Workspace' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    const user = userEvent.setup();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Make Nix yours' }));
+    expect(dialog.getByRole('radio', { name: 'System' })).toBeChecked();
+    expect(dialog.getAllByRole('radio')).toHaveLength(9);
+    expect(dialog.queryByRole('button', { name: 'Workspace' })).not.toBeInTheDocument();
+    expect(dialog.queryByRole('group', { name: 'Layout presets' })).not.toBeInTheDocument();
+    await user.click(dialog.getByRole('radio', { name: 'Dark' }));
+    await user.click(dialog.getByRole('radio', { name: 'Pine' }));
+    expect(document.documentElement).toHaveAttribute('data-palette', 'pine');
+    expect(localStorage.getItem('nix.palette')).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Continue' }));
+    expect(dialog.getByRole('checkbox', { name: 'My Day' })).toBeChecked();
+    expect(dialog.getByRole('checkbox', { name: 'Calendar' })).not.toBeChecked();
+    await user.click(dialog.getByRole('checkbox', { name: 'Calendar' }));
+    await user.click(dialog.getByRole('button', { name: 'Back' }));
+    expect(dialog.getByRole('radio', { name: 'Pine' })).toBeChecked();
+    expect(dialog.getByRole('radio', { name: 'Dark' })).toBeChecked();
+    await user.click(dialog.getByRole('button', { name: 'Continue' }));
+    expect(dialog.getByRole('checkbox', { name: 'Calendar' })).toBeChecked();
+    await user.click(dialog.getByRole('button', { name: 'Finish setup' }));
+    await screen.findByText('Preferences applied');
+    expect(screen.queryByRole('dialog', { name: 'Make Nix yours' })).not.toBeInTheDocument();
+    expect(localStorage.getItem('nix.palette')).toBe('pine');
+    expect(within(rail()).getByRole('link', { name: 'Calendar' })).toBeVisible();
+    const saved: unknown = await (await fetch('/api/v1/me/ui-settings')).json();
+    expect(saved).toHaveProperty(['settings', 'shell.preferencesSeen'], true);
+    expect(saved).toHaveProperty(['settings', 'shell.sidebarHidden'], { calendar: false });
+    await user.click(screen.getByText('Undo', { exact: true }));
+    await waitFor(() => {
+      expect(within(rail()).queryByRole('link', { name: 'Calendar' })).toBeNull();
+    });
+    expect(document.documentElement).not.toHaveAttribute('data-palette');
   });
+
+  it.each(['skip', 'finish', 'escape'])(
+    'keeps the default sidebar without writing a layout on %s',
+    async (exit) => {
+      stubViewport(false);
+      stubCoreApi({ items: [NOTE], uiSettings: { 'shell.preferencesSeen': false } });
+      renderAt(<App />, route);
+      const user = userEvent.setup();
+      const dialog = within(await screen.findByRole('dialog', { name: 'Make Nix yours' }));
+      if (exit === 'finish') {
+        await user.click(dialog.getByRole('button', { name: 'Continue' }));
+        await user.click(dialog.getByRole('button', { name: 'Finish setup' }));
+      } else {
+        await user.click(dialog.getByRole('radio', { name: 'Rose' }));
+        if (exit === 'skip') await user.click(dialog.getByRole('button', { name: 'Skip for now' }));
+        else
+          fireEvent(
+            screen.getByRole('dialog', { name: 'Make Nix yours' }),
+            new Event('cancel', { cancelable: true }),
+          );
+      }
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Make Nix yours' })).toBeNull();
+      });
+      expect(localStorage.getItem('nix.palette')).toBeNull();
+      expect(document.documentElement).not.toHaveAttribute('data-palette');
+      const saved: unknown = await (await fetch('/api/v1/me/ui-settings')).json();
+      expect(saved).toHaveProperty(['settings', 'shell.preferencesSeen'], true);
+      expect(saved).not.toHaveProperty(['settings', 'shell.sidebarHidden']);
+      expect(saved).not.toHaveProperty(['settings', 'shell.layout']);
+      await user.click(screen.getByRole('button', { name: 'Test Person' }));
+      await user.click(screen.getByText('Preferences', { exact: true }));
+      const preferences = within(await screen.findByRole('dialog', { name: 'Preferences' }));
+      expect(preferences.getByRole('button', { name: 'Sidebar' })).toBeVisible();
+      expect(preferences.queryByRole('button', { name: 'Layout' })).toBeNull();
+    },
+  );
 
   it('is replaced by a saved Full toolkit layout: every destination and the status bar', async () => {
     stubCoreApi({

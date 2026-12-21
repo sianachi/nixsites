@@ -85,7 +85,8 @@ const settingsSections: readonly {
     id: 'preferences',
     label: 'General',
     group: 'You',
-    keywords: 'appearance theme light dark palette layout sidebar publishing',
+    keywords:
+      'appearance theme light dark palette accent layout sidebar shortcuts tools status bar publishing',
   },
   { id: 'editor', label: 'Editor', group: 'You', keywords: 'writing keyboard formatting' },
   { id: 'daily-notes', label: 'Daily notes', group: 'You' },
@@ -156,7 +157,7 @@ function SectionBody(props: { readonly id: SettingsTab }): ReactElement | null {
     case 'editor':
       return <EditorPreferencesSection />;
     case 'preferences':
-      return <PreferencesSection onOpenLayout={navigation?.openLayout} />;
+      return <PreferencesSection onOpenPreferences={navigation?.openPreferences} />;
     case 'notifications':
       return <NotificationsSection />;
     case 'daily-notes':

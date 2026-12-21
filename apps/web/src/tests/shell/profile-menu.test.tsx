@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CurrentPrincipalState } from '@nix/web-platform/session/use-current-principal';
 import { ProfileMenu } from '../../shell/profile-menu';
-import { useZenLayoutPreview } from '../../shell/zen-layout-preview';
+import { useZenLayoutPreview, ZenLayoutPreview } from '../../shell/zen-layout-preview';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import * as bodies from '@nix/web-foundation/lib/body-cache';
 import * as collaboration from '@nix/web-editor/editor/collab-sync';
@@ -81,7 +81,12 @@ const principal: CurrentPrincipalState = {
 
 function TestProfile() {
   const preview = useZenLayoutPreview(null);
-  return <ProfileMenu principal={principal} layoutPreferences={{ preview, narrow: false }} />;
+  return (
+    <>
+      <ProfileMenu principal={principal} preferences={preview} />
+      <ZenLayoutPreview preview={preview} narrow={false} />
+    </>
+  );
 }
 
 async function openMenu(): Promise<void> {
@@ -118,7 +123,7 @@ describe('ProfileMenu', () => {
     expect(screen.queryByRole('dialog', { name: 'Account' })).not.toBeInTheDocument();
     const picker = within(screen.getByRole('dialog', { name: 'Preferences' }));
     await user.click(picker.getByRole('button', { name: 'Theme' }));
-    expect(picker.getByRole('combobox', { name: 'Palette' })).toBeVisible();
+    expect(picker.getByRole('radio', { name: 'Pine' })).toBeVisible();
     await user.click(picker.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog', { name: 'Preferences' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Ada Person/ })).toHaveFocus();

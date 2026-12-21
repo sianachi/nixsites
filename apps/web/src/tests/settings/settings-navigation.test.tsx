@@ -76,17 +76,19 @@ describe('reaching the settings screen', () => {
     expect(screen.queryByRole('link', { name: 'Editor' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'General' }));
     await user.click(await screen.findByRole('button', { name: 'Theme' }));
-    expect(await screen.findByRole('dialog', { name: 'Theme' })).toBeVisible();
+    const preferences = await screen.findByRole('dialog', { name: 'Preferences' });
+    expect(within(preferences).getByRole('radio', { name: 'System' })).toBeVisible();
+    expect(within(preferences).getByRole('radio', { name: 'Pine' })).toBeVisible();
   });
 
-  it('opens the layout and sidebar preferences directly from General', async () => {
+  it('opens sidebar preferences directly from General', async () => {
     stubViewport(true);
     const user = userEvent.setup();
     renderAt(<App />, '/settings?tab=preferences');
 
-    await user.click(await screen.findByRole('button', { name: 'Layout and sidebar' }));
+    await user.click(await screen.findByRole('button', { name: 'Sidebar and tools' }));
     const preferences = await screen.findByRole('dialog', { name: 'Preferences' });
-    expect(within(preferences).getByRole('group', { name: 'Layout presets' })).toBeVisible();
+    expect(within(preferences).getByRole('group', { name: 'Sidebar shortcuts' })).toBeVisible();
     expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument();
   });
 

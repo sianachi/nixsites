@@ -87,7 +87,7 @@ describe('the status bar', () => {
     vi.restoreAllMocks();
   });
 
-  it('previews hiding the status bar from layout preferences and restores it on cancel', async () => {
+  it('previews hiding the status bar from tool preferences and restores it on cancel', async () => {
     const user = userEvent.setup();
     stubCoreApi({
       items: [FOLDER],
@@ -99,8 +99,8 @@ describe('the status bar', () => {
     await user.click(screen.getByRole('button', { name: 'Test Person' }));
     await user.click(screen.getByText('Preferences', { exact: true }));
     const preferences = within(await screen.findByRole('dialog', { name: 'Preferences' }));
-    await user.click(preferences.getByRole('button', { name: 'Customize' }));
-    await user.selectOptions(preferences.getByRole('combobox', { name: 'Status bar' }), 'hide');
+    await user.click(preferences.getByRole('button', { name: 'Tools' }));
+    await user.click(preferences.getByRole('checkbox', { name: 'Status bar' }));
 
     expect(screen.queryByRole('group', { name: 'Status bar' })).not.toBeInTheDocument();
     await user.click(preferences.getByRole('button', { name: 'Cancel' }));

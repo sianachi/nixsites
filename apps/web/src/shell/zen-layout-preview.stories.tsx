@@ -1,41 +1,106 @@
-import { Button, Text, UndoProvider } from '@nix/ui';
+import { createNixClient, type NixClient } from '@nix/api-client';
+import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
+import { Button, UndoProvider } from '@nix/ui';
+import { within } from '@testing-library/dom';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
-import { useZenLayoutPreview, ZenLayoutPreview } from './zen-layout-preview';
+import {
+  useZenLayoutPreview,
+  ZenLayoutPreview,
+  type PreferenceSection,
+} from './zen-layout-preview';
 
 export default { title: 'Nix/Shell/Preferences' };
 
-function Example({ narrow }: { readonly narrow: boolean }): ReactNode {
+const client: NixClient = {
+  ...createNixClient({
+    baseUrl: 'http://nix.invalid',
+    tokens: {
+      getAccessToken: () => Promise.resolve(null),
+      refreshAccessToken: () => Promise.resolve(null),
+    },
+  }),
+  execute: (endpoint) =>
+    Promise.resolve(
+      endpoint.schema.parse({
+        models: [
+          { id: 'sample/fast', name: 'Fast', default: true, supportsTools: true },
+          { id: 'sample/strong', name: 'Strong', default: false, supportsTools: true },
+        ],
+      }),
+    ),
+  query: (endpoint) =>
+    Promise.resolve(
+      endpoint.schema.parse(
+        endpoint.operation === 'pets.settings'
+          ? { revision: 0, settings: { enabled: false, activePetId: null, profiles: [] } }
+          : { keys: [] },
+      ),
+    ),
+};
+
+function Example({
+  welcome = false,
+  narrow = false,
+  section = 'sidebar',
+}: {
+  readonly welcome?: boolean;
+  readonly narrow?: boolean;
+  readonly section?: PreferenceSection;
+}): ReactNode {
   const preview = useZenLayoutPreview(null);
   return (
-    <div className="flex justify-between gap-4">
-      <Text as="p">{preview.explorer ? 'Explorer and collection' : 'Collection'}</Text>
-      <ZenLayoutPreview
-        preview={preview}
-        narrow={narrow}
-        anchor={(ref) => (
-          <Button ref={ref} variant="secondary" onClick={preview.open}>
-            Preferences
-          </Button>
-        )}
-      />
-    </div>
+    <>
+      <Button
+        ref={(button) => {
+          preview.setTrigger(button);
+        }}
+        variant="secondary"
+        onClick={() => {
+          preview.open(welcome ? 'theme' : section);
+        }}
+      >
+        Open preferences
+      </Button>
+      <ZenLayoutPreview preview={{ ...preview, welcome }} narrow={narrow} />
+    </>
   );
 }
 
-function sample(narrow: boolean): ReactNode {
+function sample(options: Parameters<typeof Example>[0]): ReactNode {
   return (
-    <UndoProvider>
-      <Example narrow={narrow} />
-    </UndoProvider>
+    <ApiClientOverrideProvider client={client}>
+      <UndoProvider>
+        <Example {...options} />
+      </UndoProvider>
+    </ApiClientOverrideProvider>
   );
 }
 
-function openPreferences({ canvasElement }: { readonly canvasElement: HTMLElement }): void {
-  const button = canvasElement.querySelector('button');
-  if (button === null) throw new Error('The Preferences trigger was not rendered.');
-  button.click();
+async function openPreferences({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> {
+  await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open preferences' }));
 }
 
-export const Layouts = { render: (): ReactNode => sample(false), play: openPreferences };
-export const PhoneLayouts = { render: (): ReactNode => sample(true), play: openPreferences };
+export const FirstVisit = {
+  render: (): ReactNode => sample({ welcome: true }),
+  play: openPreferences,
+};
+export const ChooseShortcuts = {
+  render: (): ReactNode => sample({ welcome: true }),
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
+    await openPreferences({ canvasElement });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Continue' }));
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Calendar' }));
+  },
+};
+export const Sidebar = { render: (): ReactNode => sample({}), play: openPreferences };
+export const Tools = {
+  render: (): ReactNode => sample({ section: 'tools' }),
+  play: openPreferences,
+};
+export const PhoneTheme = {
+  render: (): ReactNode => sample({ narrow: true, section: 'theme' }),
+  play: openPreferences,
+};
