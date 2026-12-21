@@ -2499,6 +2499,18 @@
 
 <p>Responses: <code>204</code>, <code>404</code>.</p>
 </article>
+<article id="listpetprovidermodels" data-search="post /api/v1/me/pets/providers/{provider}/models listpetprovidermodels list models for a saved or unsaved pet provider key uses the signed-in person's saved key when key is omitted. a supplied key is used only for this lookup. no key or pet is saved. pets">
+<h3><span class="verb">POST</span> <code>/api/v1/me/pets/providers/{provider}/models</code></h3>
+<p>List models for a saved or unsaved pet provider key</p>
+<p class="id">Operation id: <code>ListPetProviderModels</code></p>
+<p><strong>Can.</strong> List models using a supplied key or the signed-in person’s saved key.</p>
+<p><strong>Cannot.</strong> Save or replace a key, change a pet or send a chat message.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+<p>Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or pet is saved.</p>
+<ul><li><code>provider</code> in path (required, string)</li></ul>
+<p>Request body: <code>ListPetProviderModelsRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>422</code>, <code>503</code>.</p>
+</article>
 <article id="petruntime" data-search="post /api/v1/me/pets/runtime petruntime   pets">
 <h3><span class="verb">POST</span> <code>/api/v1/me/pets/runtime</code></h3>
 <p></p>

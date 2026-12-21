@@ -61,6 +61,10 @@
   },
   {
     "method": "POST",
+    "path": "/api/v1/me/pets/providers/anthropic/models"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/me/push-subscriptions"
   },
   {

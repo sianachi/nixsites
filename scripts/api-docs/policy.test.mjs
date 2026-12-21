@@ -54,6 +54,14 @@ test('pet connection setup, registration, and revocation require a browser sessi
   assert.equal(classify('DELETE', `${connections}/{connectionId}`), 'interactive');
 });
 
+test('previewing provider models is interactive and does not save credentials', () => {
+  const path = '/api/v1/me/pets/providers/{provider}/models';
+  assert.equal(tokenScope('POST', path), 'interactive');
+  const effect = capability('POST', path);
+  assert.match(effect.can, /List models/);
+  assert.match(effect.cannot, /Save or replace a key/);
+});
+
 test('renaming an item does not edit a note body', () => {
   const effect = capability('PATCH', '/api/v1/items/{itemId}');
   assert.match(effect.can, /title/);

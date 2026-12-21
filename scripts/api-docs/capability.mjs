@@ -54,6 +54,13 @@ export function capability(method, path) {
  * @returns {{ can: string, cannot: string } | null}
  */
 function specificCapability(verb, path) {
+  if (path === '/api/v1/me/pets/providers/{provider}/models' && verb === 'POST') {
+    return {
+      can: 'List models using a supplied key or the signed-in person’s saved key.',
+      cannot: 'Save or replace a key, change a pet or send a chat message.',
+    };
+  }
+
   if (path === '/public/v1/auth/token' && verb === 'POST') {
     return {
       can: 'Exchange a personal access token for a short-lived bearer JWT.',

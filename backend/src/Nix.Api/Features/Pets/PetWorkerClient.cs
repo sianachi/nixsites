@@ -41,9 +41,8 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
     /// crosses to the worker over the internal channel only and is held there in memory; Core never
     /// logs it. A key provider without a stored key is refused here with the fix, before the worker.
     /// </summary>
-    private async Task<Result<(string Provider, string? ApiKey)>> ProviderFor(PetProfile? pet, NixSessionContext context, CancellationToken cancellationToken)
+    private async Task<Result<(string Provider, string? ApiKey)>> ProviderFor(string provider, NixSessionContext context, CancellationToken cancellationToken)
     {
-        var provider = pet?.Provider ?? PetProviders.Anthropic;
         var credential = await credentials.FindAsync(context.TenantId, context.PrincipalId, provider, cancellationToken).ConfigureAwait(false);
         if (credential is null)
         {
@@ -103,6 +102,23 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         };
     }
 
+    /// <summary>List a provider's models without creating a pet or changing its stored credentials.</summary>
+    internal Task<Result<PetConnectionResponse>> ListProviderModelsAsync(string provider, ListPetProviderModelsRequest request, CancellationToken cancellationToken)
+    {
+        if (!PetProviders.IsValid(provider))
+        {
+            return Task.FromResult(Result.Failure<PetConnectionResponse>(new("pets.unknown_provider", "Choose Claude or OpenRouter.")));
+        }
+
+        var key = request.Key?.Trim();
+        if (key is not null && !PetProviders.IsPlausibleKey(key))
+        {
+            return Task.FromResult(Result.Failure<PetConnectionResponse>(new("pets.invalid_key", "Paste the whole API key, with no spaces.")));
+        }
+
+        return ExecuteCoreAsync(new("models", Model: request.Model ?? ""), 0, cancellationToken, modelLookup: (provider, key));
+    }
+
     /// <summary>Validates the caller's scope before forwarding a bounded companion operation.
     /// POST /runtime never accepts "watch": only <see cref="ExecuteWatchAsync"/> reaches the
     /// worker with that operation, through the same permission and identity checks below.</summary>
@@ -155,7 +171,8 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             conversationItemId, sourceWorkspaceIds, earlierMessages, usageLabel: usageLabel);
 
     private async Task<Result<PetConnectionResponse>> ExecuteCoreAsync(PetRuntimeRequest request, long after, CancellationToken cancellationToken,
-        Guid? conversationItemId = null, IReadOnlyList<Guid>? sourceWorkspaceIds = null, IReadOnlyList<PetMessage>? earlierMessages = null, StreamSlot? slot = null, string? usageLabel = null)
+        Guid? conversationItemId = null, IReadOnlyList<Guid>? sourceWorkspaceIds = null, IReadOnlyList<PetMessage>? earlierMessages = null, StreamSlot? slot = null, string? usageLabel = null,
+        (string Provider, string? Key)? modelLookup = null)
     {
         var context = session.Current ?? throw new InvalidOperationException("A session is required.");
         if (request.Operation is not ("status" or "models" or "read" or "watch" or "watch_stream" or "send" or "interrupt" or "reset" or "tool_claim" or "tool_result" or "tool_approve" or "history" or "read_history" or "delete_history" or "rename" or "resume_history")
@@ -357,9 +374,15 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             }
         }
 
-        var resolved = await ProviderFor(pet, context, cancellationToken).ConfigureAwait(false);
+        var resolved = modelLookup is { Key: not null } preview
+            ? Result.Success<(string Provider, string? ApiKey)>((preview.Provider, preview.Key))
+            : await ProviderFor(modelLookup?.Provider ?? pet?.Provider ?? PetProviders.Anthropic, context, cancellationToken).ConfigureAwait(false);
         if (resolved.IsFailure)
         {
+            if (modelLookup is not null)
+            {
+                return Result.Failure<PetConnectionResponse>(resolved.Error);
+            }
             // A missing key is a settings state, not a worker failure: shown as a connection the
             // person can fix rather than a 4xx that reads as a broken pet.
             return request.Operation is "status" or "models" or "read" or "watch" or "watch_stream"
@@ -672,7 +695,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             return Result.Failure<PetInlineWorkerRequest>(new("pets.unavailable", "AI could not verify this request. Try again."));
         }
         var context = session.Current ?? throw new InvalidOperationException("A session is required.");
-        var resolved = await ProviderFor(pet, context, cancellationToken).ConfigureAwait(false);
+        var resolved = await ProviderFor(pet.Provider, context, cancellationToken).ConfigureAwait(false);
         if (resolved.IsFailure)
         {
             return Result.Failure<PetInlineWorkerRequest>(resolved.Error);

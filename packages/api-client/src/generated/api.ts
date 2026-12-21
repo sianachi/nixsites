@@ -2171,6 +2171,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/me/pets/providers/{provider}/models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * List models for a saved or unsaved pet provider key
+     * @description Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or pet is saved.
+     */
+    post: operations['ListPetProviderModels'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/me/pets/providers/{provider}/key': {
     parameters: {
       query?: never;
@@ -6401,6 +6421,10 @@ export interface components {
       type: string;
       title: null | string;
     };
+    ListPetProviderModelsRequest: {
+      key?: null | string;
+      model?: null | string;
+    };
     LivenessResponse: {
       status: string;
     };
@@ -6961,6 +6985,9 @@ export interface components {
       keyHint: string;
       /** Format: date-time */
       savedAt: string;
+    };
+    PetProviderModelsResponse: {
+      models: components['schemas']['PetModel'][];
     };
     PetProvidersResponse: {
       keys: components['schemas']['PetProviderKeyResponse'][];
@@ -14346,6 +14373,50 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PetProvidersResponse'];
+        };
+      };
+    };
+  };
+  ListPetProviderModels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        provider: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ListPetProviderModelsRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PetProviderModelsResponse'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
         };
       };
     };
