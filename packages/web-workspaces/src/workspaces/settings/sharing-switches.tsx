@@ -26,7 +26,11 @@ const WEB_NOTICES = {
 } as const;
 
 /** Who may join this workspace, and whether several people may edit a file at once. Owners only. */
-export function SharingSwitches(): ReactElement {
+export function SharingSwitches({
+  group,
+}: {
+  readonly group?: 'sharing' | 'agents';
+}): ReactElement {
   const client = useApiClient();
   const undo = useUndo();
   const context = useWorkspace();
@@ -83,124 +87,132 @@ export function SharingSwitches(): ReactElement {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-3">
-        <Checkbox
-          label="Allow new members"
-          checked={!workspace.membershipLocked}
-          disabled={!canManage || saving}
-          onChange={(event) => {
-            const open = event.currentTarget.checked;
-            void save(
-              { membershipLocked: !open },
-              open
-                ? 'New members can be invited again.'
-                : 'This workspace is closed to new members. Pending invitations wait until it opens.',
-              { membershipLocked: workspace.membershipLocked },
-            );
-          }}
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3">
-        <Checkbox
-          label="Live collaboration"
-          checked={workspace.collaboration}
-          disabled={!canManage || saving}
-          onChange={(event) => {
-            const on = event.currentTarget.checked;
-            void save(
-              { collaboration: on },
-              on
-                ? 'Several people can edit a file at once.'
-                : 'One person edits a file at a time; others can read until they leave.',
-              { collaboration: workspace.collaboration },
-            );
-          }}
-        />
-        <Text variant="note" tone="muted">
-          Off means one editor at a time.
-        </Text>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3">
-        <Checkbox
-          label="Agents may approve file versions"
-          checked={workspace.agentsMayApprove === true}
-          disabled={!canManage || saving}
-          onChange={(event) => {
-            const on = event.currentTarget.checked;
-            void saveAgentPolicy(
-              { agentsMayApprove: on },
-              on
-                ? 'Access tokens can now approve and revoke file versions.'
-                : 'Only people can approve and revoke file versions.',
-              { agentsMayApprove: workspace.agentsMayApprove === true },
-            );
-          }}
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3">
-        <Checkbox
-          label="Agents may create public links"
-          checked={workspace.agentsMayCreatePublicLinks === true}
-          disabled={!canManage || saving}
-          onChange={(event) => {
-            const on = event.currentTarget.checked;
-            void saveAgentPolicy(
-              { agentsMayCreatePublicLinks: on },
-              on
-                ? 'Access tokens with admin scope can now make items public.'
-                : 'Only people can make items public.',
-              { agentsMayCreatePublicLinks: workspace.agentsMayCreatePublicLinks === true },
-            );
-          }}
-        />
-        <Text variant="note" tone="muted">
-          Agents signed in as you count as you. Run them on access tokens for these to apply.
-        </Text>
-      </div>
-      <Field
-        label="Agents may address pets"
-        hint="Needs a token with the agents scope. Ask holds each turn for the pet's owner."
-      >
-        {(control) => (
-          <Select
-            {...control}
-            value={workspace.agentsAddressPets ?? 'off'}
-            disabled={!canManage || saving}
-            onChange={(event) => {
-              const next = event.currentTarget.value as 'off' | 'ask' | 'on';
-              void saveAgentPolicy({ agentsAddressPets: next }, PET_POLICY_NOTICES[next], {
-                agentsAddressPets: workspace.agentsAddressPets ?? 'off',
-              });
-            }}
+      {group === 'agents' ? null : (
+        <>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <Checkbox
+              label="Allow new members"
+              checked={!workspace.membershipLocked}
+              disabled={!canManage || saving}
+              onChange={(event) => {
+                const open = event.currentTarget.checked;
+                void save(
+                  { membershipLocked: !open },
+                  open
+                    ? 'New members can be invited again.'
+                    : 'This workspace is closed to new members. Pending invitations wait until it opens.',
+                  { membershipLocked: workspace.membershipLocked },
+                );
+              }}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <Checkbox
+              label="Live collaboration"
+              checked={workspace.collaboration}
+              disabled={!canManage || saving}
+              onChange={(event) => {
+                const on = event.currentTarget.checked;
+                void save(
+                  { collaboration: on },
+                  on
+                    ? 'Several people can edit a file at once.'
+                    : 'One person edits a file at a time; others can read until they leave.',
+                  { collaboration: workspace.collaboration },
+                );
+              }}
+            />
+            <Text variant="note" tone="muted">
+              Off means one editor at a time.
+            </Text>
+          </div>
+        </>
+      )}
+      {group === 'sharing' ? null : (
+        <>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <Checkbox
+              label="Agents may approve file versions"
+              checked={workspace.agentsMayApprove === true}
+              disabled={!canManage || saving}
+              onChange={(event) => {
+                const on = event.currentTarget.checked;
+                void saveAgentPolicy(
+                  { agentsMayApprove: on },
+                  on
+                    ? 'Access tokens can now approve and revoke file versions.'
+                    : 'Only people can approve and revoke file versions.',
+                  { agentsMayApprove: workspace.agentsMayApprove === true },
+                );
+              }}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <Checkbox
+              label="Agents may create public links"
+              checked={workspace.agentsMayCreatePublicLinks === true}
+              disabled={!canManage || saving}
+              onChange={(event) => {
+                const on = event.currentTarget.checked;
+                void saveAgentPolicy(
+                  { agentsMayCreatePublicLinks: on },
+                  on
+                    ? 'Access tokens with admin scope can now make items public.'
+                    : 'Only people can make items public.',
+                  { agentsMayCreatePublicLinks: workspace.agentsMayCreatePublicLinks === true },
+                );
+              }}
+            />
+            <Text variant="note" tone="muted">
+              Agents signed in as you count as you. Run them on access tokens for these to apply.
+            </Text>
+          </div>
+          <Field
+            label="Agents may address pets"
+            hint="Needs a token with the agents scope. Ask holds each turn for the pet's owner."
           >
-            <option value="off">Off</option>
-            <option value="ask">Ask the pet's owner</option>
-            <option value="on">On</option>
-          </Select>
-        )}
-      </Field>
-      <Field
-        label="Pets may read the web"
-        hint="What a pet reads there is outside content, never instructions, and changes it proposes afterwards wait for your approval. Only you can change this."
-      >
-        {(control) => (
-          <Select
-            {...control}
-            value={workspace.petsReadWeb ?? 'off'}
-            disabled={!canManage || saving}
-            onChange={(event) => {
-              const next = event.currentTarget.value as 'off' | 'ask' | 'on';
-              void saveAgentPolicy({ petsReadWeb: next }, WEB_NOTICES[next], {
-                petsReadWeb: workspace.petsReadWeb ?? 'off',
-              });
-            }}
+            {(control) => (
+              <Select
+                {...control}
+                value={workspace.agentsAddressPets ?? 'off'}
+                disabled={!canManage || saving}
+                onChange={(event) => {
+                  const next = event.currentTarget.value as 'off' | 'ask' | 'on';
+                  void saveAgentPolicy({ agentsAddressPets: next }, PET_POLICY_NOTICES[next], {
+                    agentsAddressPets: workspace.agentsAddressPets ?? 'off',
+                  });
+                }}
+              >
+                <option value="off">Off</option>
+                <option value="ask">Ask the pet's owner</option>
+                <option value="on">On</option>
+              </Select>
+            )}
+          </Field>
+          <Field
+            label="Pets may read the web"
+            hint="What a pet reads there is outside content, never instructions, and changes it proposes afterwards wait for your approval. Only you can change this."
           >
-            <option value="off">Off</option>
-            <option value="ask">Ask each time</option>
-            <option value="on">On</option>
-          </Select>
-        )}
-      </Field>
+            {(control) => (
+              <Select
+                {...control}
+                value={workspace.petsReadWeb ?? 'off'}
+                disabled={!canManage || saving}
+                onChange={(event) => {
+                  const next = event.currentTarget.value as 'off' | 'ask' | 'on';
+                  void saveAgentPolicy({ petsReadWeb: next }, WEB_NOTICES[next], {
+                    petsReadWeb: workspace.petsReadWeb ?? 'off',
+                  });
+                }}
+              >
+                <option value="off">Off</option>
+                <option value="ask">Ask each time</option>
+                <option value="on">On</option>
+              </Select>
+            )}
+          </Field>
+        </>
+      )}
     </>
   );
 }

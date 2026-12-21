@@ -1,10 +1,10 @@
-import { Button, Select, Tag, Text, useFlash } from '@nix/ui';
+import { Avatar, Button, Select, Text, useFlash } from '@nix/ui';
 import type { ReactNode } from 'react';
 
 import { ErrorPanel, LoadingPanel } from '@nix/web-foundation/components/states/status-panels';
 import type { Administration, AssignableRole, Confirmation } from './shared';
 
-const ROW = 'flex flex-wrap items-center gap-2 py-1.5';
+const ROW = 'flex min-h-14 flex-wrap items-center gap-2 px-3 py-2';
 
 /** Members, then pending invitations marked "Invited"; accepted and revoked ones are history. */
 export function PeopleList(props: {
@@ -21,7 +21,7 @@ export function PeopleList(props: {
     </Button>
   );
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col divide-y divide-divider rounded-card border border-divider bg-background">
       {administration.membersStatus === 'loading' ? (
         <LoadingPanel label="workspace members" />
       ) : administration.membersStatus === 'error' ? (
@@ -53,7 +53,16 @@ export function PeopleList(props: {
       <ul aria-label="People" className="flex flex-col divide-y divide-divider">
         {administration.members.map((member) => (
           <MemberRow key={`${member.subjectType}:${member.subjectId}`} member={member}>
-            <Text className="min-w-0 flex-1 basis-40 break-words">{member.subjectDisplayName}</Text>
+            <div className="flex min-w-0 flex-1 basis-32 items-center gap-2">
+              <Avatar
+                name={member.subjectDisplayName}
+                size="md"
+                className="rounded-full border-0 bg-accent/10 text-accent-text"
+              />
+              <Text variant="bodySmall" className="min-w-0 wrap-anywhere font-medium">
+                {member.subjectDisplayName}
+              </Text>
+            </div>
             <Select
               aria-label={`Role for ${member.subjectDisplayName}`}
               value={member.role}
@@ -64,7 +73,7 @@ export function PeopleList(props: {
                   event.target.value as AssignableRole,
                 )
               }
-              className="w-auto"
+              className="w-auto max-w-full text-base any-pointer-coarse:text-md disabled:appearance-none disabled:cursor-default disabled:border-transparent disabled:bg-transparent disabled:text-muted disabled:opacity-100"
             >
               {member.assignableRoles.includes('owner') || member.role === 'owner' ? (
                 <option value="owner" disabled={!member.assignableRoles.includes('owner')}>
@@ -105,24 +114,52 @@ export function PeopleList(props: {
             ) : null}
           </MemberRow>
         ))}
-        {pending.map((invitation) => (
-          <li key={invitation.id} className={ROW}>
-            <Text className="min-w-0 flex-1 basis-40 break-all">{invitation.emailNormalized}</Text>
-            <Tag tone="muted">Invited</Tag>
-            <Text tone="muted" className="capitalize">
-              {invitation.role}
-            </Text>
-            <Button
-              variant="secondary"
-              aria-label={`Revoke invitation for ${invitation.emailNormalized}`}
-              disabled={administration.working}
-              onClick={() => void administration.revokeInvitation(invitation.id)}
-            >
-              Revoke
-            </Button>
-          </li>
-        ))}
       </ul>
+      {administration.invitationsStatus === 'loading' ? (
+        <LoadingPanel label="workspace invitations" />
+      ) : null}
+      {pending.length > 0 ? (
+        <section aria-labelledby="workspace-pending-heading">
+          <Text
+            as="h4"
+            variant="note"
+            id="workspace-pending-heading"
+            tone="muted"
+            className="px-3 pt-3 font-medium"
+          >
+            Pending invitations
+          </Text>
+          <ul aria-labelledby="workspace-pending-heading" className="divide-y divide-divider">
+            {pending.map((invitation) => (
+              <li key={invitation.id} className={ROW}>
+                <div className="flex min-w-0 flex-1 basis-40 items-center gap-2">
+                  <Avatar
+                    name={invitation.emailNormalized}
+                    size="md"
+                    className="rounded-full border-0 bg-accent/10 text-accent-text"
+                  />
+                  <div className="min-w-0">
+                    <Text variant="bodySmall" className="wrap-anywhere">
+                      {invitation.emailNormalized}
+                    </Text>
+                    <Text variant="note" tone="muted">
+                      <span>Invited</span> · <span className="capitalize">{invitation.role}</span>
+                    </Text>
+                  </div>
+                </div>
+                <Button
+                  variant="secondary"
+                  aria-label={`Revoke invitation for ${invitation.emailNormalized}`}
+                  disabled={administration.working}
+                  onClick={() => void administration.revokeInvitation(invitation.id)}
+                >
+                  Revoke
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
