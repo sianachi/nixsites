@@ -55,6 +55,15 @@ export async function petSessionForMcp(
   return session;
 }
 
+/**
+ * The item's page in the web app, for a result a person may want to open.
+ * shortcut: takes the app to be served from the API's origin, as every packaged install does; a
+ * split-origin dev stack gets a wrong link. Add an app URL setting when that matters.
+ */
+export function itemUrl(session: Session, workspaceId: string, itemId: string): string {
+  return `${new URL(session.endpoints.apiUrl).origin}/w/${workspaceId}?item=${itemId}`;
+}
+
 export async function toolResult(action: () => Promise<unknown>): Promise<CallToolResult> {
   try {
     const result = await action();

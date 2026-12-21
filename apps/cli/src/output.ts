@@ -122,7 +122,11 @@ const SCOPE_HINT =
  */
 export function toFailure(error: unknown): Failure {
   if (isNixApiError(error)) {
-    const detail = error.detail ?? error.title ?? error.message;
+    // Core names the offending fields beside its summary; without them a refusal cannot be fixed.
+    const fields = Object.entries(error.validationErrors).map(
+      ([field, reasons]) => `${field}: ${reasons.join(' ')}`,
+    );
+    const detail = [error.detail ?? error.title ?? error.message, ...fields].join('\n');
     if (error.kind === NixErrorKind.Problem || error.kind === NixErrorKind.Http) {
       if (error.status === 404) {
         return { message: detail, code: ExitCode.NotFound };

@@ -35,6 +35,17 @@ describe('toFailure', () => {
     });
   });
 
+  it('names the fields Core refused', () => {
+    const error = NixApiError.fromProblemDetails(400, {
+      code: 'validation.failed',
+      detail: 'Invalid argument.',
+      errors: { 'properties.due': ['Not a date.'], title: ['Too long.'] },
+    });
+    expect(toFailure(error).message).toBe(
+      'Invalid argument.\nproperties.due: Not a date.\ntitle: Too long.',
+    );
+  });
+
   it('maps a 403 to the refused code', () => {
     const error = NixApiError.fromProblemDetails(403, {
       code: 'auth.insufficient_scope',
