@@ -217,10 +217,6 @@
       "types": "./src/drive/drive-grid.tsx",
       "default": "./src/drive/drive-grid.tsx"
     },
-    "./drive/drive-move-dialog": {
-      "types": "./src/drive/drive-move-dialog.tsx",
-      "default": "./src/drive/drive-move-dialog.tsx"
-    },
     "./drive/drive-row-actions": {
       "types": "./src/drive/drive-row-actions.tsx",
       "default": "./src/drive/drive-row-actions.tsx"
