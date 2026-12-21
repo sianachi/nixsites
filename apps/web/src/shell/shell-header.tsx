@@ -96,7 +96,7 @@ export function ShellHeader({
   return (
     <header
       aria-label="Workspace controls"
-      className={`flex min-w-0 shrink-0 items-end bg-surface px-2 pt-1.5 max-lg:items-center max-lg:pb-1.5 pointer-coarse:items-center pointer-coarse:pb-1.5 ${chromeSurface} ${TITLE_BAR_OVERLAY}`}
+      className={`flex min-w-0 shrink-0 items-end border-b border-divider bg-surface px-2 pt-1.5 max-lg:items-center max-lg:pb-1.5 pointer-coarse:items-center pointer-coarse:pb-1.5 ${chromeSurface} ${TITLE_BAR_OVERLAY}`}
     >
       <div
         id={TITLE_ROW_LEAD_ID}

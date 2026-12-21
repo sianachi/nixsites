@@ -158,11 +158,9 @@ describe('ProfileMenu', () => {
       finishSave?.();
       return Promise.resolve();
     });
-    expect(
-      await screen.findByRole('dialog', { name: 'Sign out with pending changes?' }),
-    ).toBeVisible();
+    expect(await screen.findByRole('dialog', { name: 'Sign out?' })).toBeVisible();
     expect(collaboration.flushLocalDraftsForAccount).toHaveBeenCalledWith(profile.subject);
-    await user.click(screen.getByRole('button', { name: 'Sign out and remove local notes' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sign out' }));
     expect(auth.signOut).toHaveBeenCalledOnce();
   });
 
@@ -216,29 +214,27 @@ describe('ProfileMenu', () => {
       vi.mocked(drafts.listDraftScopes).mockResolvedValue(['pending-scope']);
       await openMenu();
       await userEvent.setup().click(screen.getByRole('button', { name: 'Sign out' }));
-      expect(
-        await screen.findByRole('dialog', { name: 'Sign out with pending changes?' }),
-      ).toBeVisible();
+      expect(await screen.findByRole('dialog', { name: 'Sign out?' })).toBeVisible();
       vi.mocked(bodies.bodyCacheAccountEpoch).mockReturnValue('replacement-epoch');
       if (changed === 'another account')
         useSessionStore.setState({ profile: { ...profile, subject: 'another-person' } });
       await userEvent
         .setup()
-        .click(screen.getByRole('button', { name: 'Sign out and remove local notes' }));
+        .click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sign out' }));
       expect(await screen.findByRole('alert')).toHaveTextContent('account changed');
       expect(auth.signOut).not.toHaveBeenCalled();
     },
   );
 
-  it('confirms device-wide removal even when this tab found no pending edits', async () => {
+  it('asks plainly before signing out when nothing is pending', async () => {
     await openMenu();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
-    expect(
-      await screen.findByRole('dialog', { name: 'Sign out and remove local notes?' }),
-    ).toHaveTextContent('including changes in other tabs');
+    expect(await screen.findByRole('dialog', { name: 'Sign out?' })).toHaveTextContent(
+      'sign in again',
+    );
     expect(auth.signOut).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Sign out and remove local notes' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sign out' }));
     expect(auth.signOut).toHaveBeenCalledOnce();
   });
 });

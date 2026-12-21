@@ -53,6 +53,8 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- Signing out asks a plain "Sign out?" and no longer talks about removing local notes; it warns only when changes on the device have not synced.
+- The line under the tabs now runs the full width of the title row, under the search box too.
 - `nixctl` and the MCP server give up after 30 seconds when Core takes the access-token exchange but never answers, instead of hanging.
 - Signing out now clears the export dialog's remembered format and page setup, so the next person on that browser starts fresh.
 - Signing out now also clears the smart-list titles the sidebar remembered, so the next person on that browser does not see them.

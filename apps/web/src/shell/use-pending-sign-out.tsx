@@ -59,7 +59,6 @@ export function usePendingSignOut(beforeCheck?: () => Promise<void>): {
       const scopes = await listDraftScopes(intent.subject);
       assertCurrent(intent);
       setHasPending(scopes.length > 0);
-      // Other tabs can keep writing after this inventory. Removal always needs an explicit choice.
       setPhase('confirming');
     } catch (cause) {
       intentRef.current = null;
@@ -110,9 +109,7 @@ export function usePendingSignOut(beforeCheck?: () => Promise<void>): {
         open={phase !== 'idle'}
         title={
           confirming
-            ? hasPending
-              ? 'Sign out with pending changes?'
-              : 'Sign out and remove local notes?'
+            ? 'Sign out?'
             : phase === 'signing-out'
               ? 'Signing out'
               : 'Checking saved edits'
@@ -122,10 +119,10 @@ export function usePendingSignOut(beforeCheck?: () => Promise<void>): {
           confirming ? (
             <>
               <Button variant="secondary" onClick={cancel}>
-                Keep editing
+                Cancel
               </Button>
-              <Button variant="danger" onClick={() => void confirm()}>
-                Sign out and remove local notes
+              <Button variant={hasPending ? 'danger' : 'primary'} onClick={() => void confirm()}>
+                Sign out
               </Button>
             </>
           ) : undefined
@@ -134,11 +131,11 @@ export function usePendingSignOut(beforeCheck?: () => Promise<void>): {
         <Text as="p" variant="body">
           {confirming
             ? hasPending
-              ? 'Signing out removes notes and pending changes from this device. Reconnect and sync first to keep your unsynced writing.'
-              : 'Signing out removes this account’s notes saved on this device, including changes in other tabs. Sync your writing first to keep it.'
+              ? 'Some changes on this device have not synced yet. Signing out discards them.'
+              : 'You will need to sign in again to use Nix on this device.'
             : phase === 'checking'
-              ? 'Saving your latest edits on this device and checking for changes that still need to sync.'
-              : 'Removing this account’s notes from this device.'}
+              ? 'Checking for changes that still need to sync.'
+              : 'Signing you out.'}
         </Text>
       </Dialog>
     ),

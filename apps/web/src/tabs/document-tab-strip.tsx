@@ -356,9 +356,9 @@ export function DocumentTabStrip({
       onDrop={onDrop}
       className={cn(
         'relative flex min-w-0',
-        orientation === 'vertical'
-          ? 'flex-col'
-          : 'flex-row items-end border-b border-divider bg-surface',
+        orientation === 'vertical' ? 'flex-col' : 'flex-row items-end bg-surface',
+        // In the title row the header draws the line, so it also runs under the controls beside the tabs.
+        orientation !== 'vertical' && !inTitleRow && 'border-b border-divider',
         inTitleRow && 'flex-1 max-lg:items-center pointer-coarse:items-center',
         dropTarget === draggedTab &&
           canReceive &&
