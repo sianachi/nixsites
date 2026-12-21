@@ -3,6 +3,7 @@ import type { Duplex } from 'node:stream';
 
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 
+import { markedToken } from '../auth/plan-dispatch.ts';
 import type { CollabMetrics } from '../metrics.ts';
 import { CLOSE_CODES, encodeNotice, parseAuthFrame } from './protocol.ts';
 import type { SessionAuthenticator, SessionAuthorization } from './session-auth.ts';
@@ -261,6 +262,12 @@ function handleConnection(
     const frame = parseAuthFrame(isBinary ? null : rawDataToString(data));
     if (frame === null) {
       close(CLOSE_CODES.unauthenticated, 'The first frame must be the auth frame.');
+      return;
+    }
+
+    // A plan-dispatch token is bound to one saved request by the HTTP hooks, which a socket skips.
+    if (markedToken(frame.token)) {
+      close(CLOSE_CODES.unauthenticated, 'The token could not be validated.');
       return;
     }
 
