@@ -1,19 +1,10 @@
 import { Icon, Menu, Text, focusRing, type MenuEntry } from '@nix/ui';
-import {
-  ChevronDown,
-  Download,
-  KeyRound,
-  LogOut,
-  Settings,
-  SlidersHorizontal,
-  User,
-} from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, Settings, SlidersHorizontal, User } from 'lucide-react';
 import { type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 
 import { useAuth } from '@nix/web-platform/auth/auth-provider';
 import { useAuthMode } from '@nix/web-platform/auth/use-auth-mode';
-import { useInstallNix } from '@nix/web-platform/pwa/install-nix';
 import type { CurrentPrincipalState } from '@nix/web-platform/session/use-current-principal';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { useWorkspaceMenuEntries } from '@nix/web-workspaces/workspaces/workspace-switcher';
@@ -48,7 +39,6 @@ export function ProfileMenu({
   const local = useAuthMode() === 'local';
   const pendingSignOut = usePendingSignOut();
   const { workspaceId } = useWorkspace();
-  const install = useInstallNix();
   const workspaceMenu = useWorkspaceMenuEntries();
   const hiddenItems = useHiddenItemsEntry();
 
@@ -116,16 +106,6 @@ export function ProfileMenu({
               external: true,
             } satisfies MenuEntry,
           ]),
-    ...(install.offer
-      ? [
-          {
-            kind: 'action',
-            label: 'Install Nix',
-            icon: Download,
-            onSelect: install.install,
-          } satisfies MenuEntry,
-        ]
-      : []),
     {
       kind: 'action',
       label: 'Sign out',
@@ -187,7 +167,6 @@ export function ProfileMenu({
         </Text>
       ) : null}
       {pendingSignOut.dialog}
-      {install.dialog}
       {workspaceMenu.dialogs}
       {hiddenItems.dialog}
     </>
