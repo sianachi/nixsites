@@ -274,6 +274,41 @@ public sealed class PersonalAccessTokenStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Minting_revoking_and_rotating_each_write_one_audit_row_and_refusals_write_none()
+    {
+        var minted = await MintAsync(OwnerContext, "audited", [AccessTokenScopes.Read], days: 30);
+        var id = minted.Row.Id.Value;
+        Assert.Equal(1, await AuditCountAsync("token.created", id));
+
+        Assert.True((await RotateAsync(OwnerContext, minted.Row.Id)).IsSuccess);
+        Assert.False((await RotateAsync(NeighbourContext, minted.Row.Id)).IsSuccess);
+        Assert.Equal(1, await AuditCountAsync("token.rotated", id));
+
+        var work = await _fixture.Application.BeginUnitOfWorkAsync(OwnerContext, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var tokens = work.Resolve<IPersonalAccessTokens>();
+            Assert.True(await tokens.RevokeOwnAsync(minted.Row.Id, DateTimeOffset.UtcNow, Cancellation));
+            Assert.False(await tokens.RevokeOwnAsync(minted.Row.Id, DateTimeOffset.UtcNow, Cancellation));
+            await work.CommitAsync(Cancellation);
+        }
+
+        Assert.Equal(1, await AuditCountAsync("token.revoked", id));
+        Assert.False((await RotateAsync(OwnerContext, minted.Row.Id)).IsSuccess);
+        Assert.Equal(1, await AuditCountAsync("token.rotated", id));
+    }
+
+    private async Task<long> AuditCountAsync(string action, Guid subject)
+    {
+        var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            return await RawSql.CountAsync(connection, null,
+                $"SELECT count(*) FROM audit_event WHERE action = '{action}' AND subject_id = '{subject:D}' AND actor_id = '{M0SchemaSeed.Alpha.PrincipalId:D}'");
+        }
+    }
+
+    [Fact]
     public async Task Rotation_refuses_a_revoked_token_and_another_principal_s_token()
     {
         var minted = await MintAsync(OwnerContext, "rotation-refused", [AccessTokenScopes.Read], days: 30);

@@ -215,19 +215,30 @@ public static class WorkspaceAdministrationSql
 
     /// <summary>Sets the sharing switches named, only for an owner.</summary>
     public const string SetSharing = """
-        UPDATE workspace w
-        SET membership_locked = COALESCE(@membership_locked, w.membership_locked),
-            collaboration = COALESCE(@collaboration, w.collaboration)
-        WHERE w.tenant_id = @tenant_id AND w.workspace_id = @workspace_id
-          AND (EXISTS (SELECT 1 FROM workspace_member wm
-                       WHERE wm.tenant_id = w.tenant_id AND wm.workspace_id = w.workspace_id
-                         AND wm.role = 'owner'
-                         AND ((wm.subject_type = 'principal' AND wm.subject_id = @principal_id)
-                           OR (wm.subject_type = 'group' AND EXISTS (
-                               SELECT 1 FROM group_membership gm
-                               WHERE gm.tenant_id = wm.tenant_id AND gm.group_id = wm.subject_id
-                                 AND gm.principal_id = @principal_id)))))
-        RETURNING workspace_id
+        WITH updated AS (
+            UPDATE workspace w
+            SET membership_locked = COALESCE(@membership_locked, w.membership_locked),
+                collaboration = COALESCE(@collaboration, w.collaboration)
+            WHERE w.tenant_id = @tenant_id AND w.workspace_id = @workspace_id
+              AND (EXISTS (SELECT 1 FROM workspace_member wm
+                           WHERE wm.tenant_id = w.tenant_id AND wm.workspace_id = w.workspace_id
+                             AND wm.role = 'owner'
+                             AND ((wm.subject_type = 'principal' AND wm.subject_id = @principal_id)
+                               OR (wm.subject_type = 'group' AND EXISTS (
+                                   SELECT 1 FROM group_membership gm
+                                   WHERE gm.tenant_id = wm.tenant_id AND gm.group_id = wm.subject_id
+                                     AND gm.principal_id = @principal_id)))))
+            RETURNING w.workspace_id, w.membership_locked, w.collaboration
+        ), audited AS (
+            INSERT INTO audit_event
+                (event_id, tenant_id, workspace_id, actor_id, action, subject_id, subject_type, after, occurred_at)
+            SELECT gen_random_uuid(), @tenant_id, workspace_id, @principal_id, 'workspace.sharing_changed',
+                   workspace_id, 'workspace',
+                   jsonb_build_object('membershipLocked', membership_locked, 'collaboration', collaboration),
+                   now()
+            FROM updated
+        )
+        SELECT workspace_id FROM updated
         """;
 
     /// <summary>Sets the agent policy switches named, only for an owner.</summary>
@@ -651,6 +662,14 @@ public static class WorkspaceAdministrationSql
             RETURNING invitation_id, email_normalized, target_principal_id, role, status,
                       invited_by_principal_id, invited_at, accepted_at,
                       accepted_by_principal_id, revoked_at
+        ), audited AS (
+            INSERT INTO audit_event
+                (event_id, tenant_id, workspace_id, actor_id, action, subject_id, subject_type, after, occurred_at)
+            SELECT gen_random_uuid(), @tenant_id, @workspace_id, @principal_id, 'invitation.created',
+                   target_principal_id, 'principal',
+                   jsonb_build_object('invitationId', invitation_id, 'role', role),
+                   now()
+            FROM inserted
         )
         SELECT 'ok', invitation_id, email_normalized, target_principal_id,
                role, status, invited_by_principal_id,
@@ -681,12 +700,19 @@ public static class WorkspaceAdministrationSql
                                WHERE gm.tenant_id = caller.tenant_id AND gm.group_id = caller.subject_id
                                  AND gm.principal_id = @principal_id)))))
             FOR UPDATE
+        ), revoked AS (
+            UPDATE workspace_invitation invitation
+            SET status = 'revoked', revoked_at = @now
+            FROM target
+            WHERE invitation.tenant_id = @tenant_id AND invitation.workspace_id = @workspace_id
+              AND invitation.invitation_id = @invitation_id AND invitation.status = 'pending'
+            RETURNING invitation.invitation_id, invitation.target_principal_id
         )
-        UPDATE workspace_invitation invitation
-        SET status = 'revoked', revoked_at = @now
-        FROM target
-        WHERE invitation.tenant_id = @tenant_id AND invitation.workspace_id = @workspace_id
-          AND invitation.invitation_id = @invitation_id AND invitation.status = 'pending'
+        INSERT INTO audit_event
+            (event_id, tenant_id, workspace_id, actor_id, action, subject_id, subject_type, after, occurred_at)
+        SELECT gen_random_uuid(), @tenant_id, @workspace_id, @principal_id, 'invitation.revoked',
+               target_principal_id, 'principal', jsonb_build_object('invitationId', invitation_id), now()
+        FROM revoked
         """;
 
     /// <summary>
@@ -721,6 +747,13 @@ public static class WorkspaceAdministrationSql
                    > array_position(ARRAY['viewer', 'commenter', 'editor', 'owner'], workspace_member.role)
                 THEN EXCLUDED.role ELSE workspace_member.role END
             RETURNING workspace_id
+        ), audited AS (
+            INSERT INTO audit_event
+                (event_id, tenant_id, workspace_id, actor_id, action, subject_id, subject_type, after, occurred_at)
+            SELECT gen_random_uuid(), @tenant_id, @workspace_id, @principal_id, 'invitation.accepted',
+                   @principal_id, 'principal',
+                   jsonb_build_object('invitationId', invitation_id, 'role', role), now()
+            FROM accepted
         )
         SELECT invitation_id FROM accepted CROSS JOIN membership
         """;
@@ -734,6 +767,12 @@ public static class WorkspaceAdministrationSql
               AND invitation.invitation_id = @invitation_id AND invitation.status = 'pending'
               AND invitation.target_principal_id = @principal_id
             RETURNING invitation.invitation_id
+        ), audited AS (
+            INSERT INTO audit_event
+                (event_id, tenant_id, workspace_id, actor_id, action, subject_id, subject_type, after, occurred_at)
+            SELECT gen_random_uuid(), @tenant_id, @workspace_id, @principal_id, 'invitation.declined',
+                   @principal_id, 'principal', jsonb_build_object('invitationId', invitation_id), now()
+            FROM declined
         )
         SELECT invitation_id FROM declined
         """;
@@ -764,7 +803,7 @@ public static class WorkspaceAdministrationSql
                                    WHERE gm.tenant_id = caller.tenant_id AND gm.group_id = caller.subject_id
                                      AND gm.principal_id = @principal_id)))))
             FOR UPDATE
-        )
+        ), changed AS (
         UPDATE workspace_member target SET role = @role, granted_by = @principal_id, granted_at = @now
         FROM locked_workspace w
         WHERE target.tenant_id = @tenant_id AND target.workspace_id = @workspace_id
@@ -787,6 +826,14 @@ public static class WorkspaceAdministrationSql
                 AND other.subject_type = 'principal' AND other.role = 'owner'
                 AND other.subject_id <> target.subject_id AND p.kind = 'user' AND p.status = 'active'))
         RETURNING target.subject_id
+        ), audited AS (
+            INSERT INTO audit_event
+                (event_id, tenant_id, workspace_id, actor_id, action, subject_id, subject_type, after, occurred_at)
+            SELECT gen_random_uuid(), @tenant_id, @workspace_id, @principal_id, 'member.role_changed',
+                   subject_id, 'principal', jsonb_build_object('role', @role::text), now()
+            FROM changed
+        )
+        SELECT subject_id FROM changed
         """;
 
     /// <summary>Removes a direct member with the same protected-owner and last-owner rules.</summary>
@@ -829,6 +876,12 @@ public static class WorkspaceAdministrationSql
             DELETE FROM workspace_unlock opened USING removed
             WHERE opened.tenant_id = @tenant_id AND opened.workspace_id = removed.workspace_id
               AND opened.principal_id = removed.subject_id
+        ), audited AS (
+            INSERT INTO audit_event
+                (event_id, tenant_id, workspace_id, actor_id, action, subject_id, subject_type, after, occurred_at)
+            SELECT gen_random_uuid(), @tenant_id, workspace_id, @principal_id, 'member.removed',
+                   subject_id, 'principal', NULL, now()
+            FROM removed
         )
         SELECT subject_id FROM removed
         """;
@@ -870,6 +923,12 @@ public static class WorkspaceAdministrationSql
             FROM converted c CROSS JOIN replacement r
             ON CONFLICT (workspace_id, subject_type, subject_id)
             DO UPDATE SET role = 'owner', granted_by = EXCLUDED.granted_by, granted_at = EXCLUDED.granted_at
+        ), audited AS (
+            INSERT INTO audit_event
+                (event_id, tenant_id, workspace_id, actor_id, action, subject_id, subject_type, after, occurred_at)
+            SELECT gen_random_uuid(), @tenant_id, c.workspace_id, @principal_id, 'workspace.recovered',
+                   r.principal_id, 'principal', jsonb_build_object('newOwnerId', r.principal_id), now()
+            FROM converted c CROSS JOIN replacement r
         )
         SELECT workspace_id FROM converted
         """;
