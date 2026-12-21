@@ -3,9 +3,11 @@ import { PaneViewport } from '@nix/web-foundation/layout/pane-viewport';
 import type { DraftState } from '@nix/web-foundation/lib/draft-journal';
 import {
   DesktopNoteToolbar,
+  WritingSurface,
   MobileNoteToolbar,
   type MobileNoteDetails,
 } from './mobile-note-toolbar';
+import { useToolbarPosition } from './mobile-toolbar-preference';
 import { useDrawerNavigation } from '@nix/web-foundation/layout/viewport';
 import { nixEditingExtensions, readWidth } from '@nix/editor-schema';
 import {
@@ -524,6 +526,9 @@ export function NoteEditor({
   fullWidth = false,
 }: NoteEditorProps): ReactNode {
   const narrow = useDrawerNavigation();
+  const vertical = useToolbarPosition(
+    ({ position }) => position === 'left' || position === 'right',
+  );
   const statusBar = useStatusBarPreference((state) => state.enabled);
   const { getAccessToken } = useAuth();
   const client = useApiClient();
@@ -1336,7 +1341,7 @@ export function NoteEditor({
                 />
               </span>
               {narrow ? reviewControls(closeTools) : null}
-              {narrow && writingMode !== 'collaboration' ? (
+              {(narrow || vertical) && writingMode !== 'collaboration' ? (
                 <PresenceList awareness={awareness} />
               ) : null}
             </>
@@ -1379,7 +1384,9 @@ export function NoteEditor({
             }
           }}
         />
-        {narrow || writingMode === 'collaboration' ? null : <PresenceList awareness={awareness} />}
+        {narrow || vertical || writingMode === 'collaboration' ? null : (
+          <PresenceList awareness={awareness} />
+        )}
       </div>
     );
   return (
@@ -1417,49 +1424,51 @@ export function NoteEditor({
                 <PresenceList awareness={awareness} />
               </div>
             ) : null}
-            <PaneViewport
-              scrollKey={`${workspaceId ?? ''}:${itemId}:${documentPath ?? 'body'}`}
-              className={`min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain px-5 pt-4 sm:px-8 sm:pt-6 ${
-                narrow && !hideToolbar ? 'pb-4' : 'pb-24 lg:pb-6'
-              }`}
-            >
-              {dropActive ? (
-                <Text
-                  variant="note"
-                  tone="accent"
-                  role="status"
-                  aria-live="polite"
-                  aria-atomic="true"
-                  className="mb-4 rounded-md border border-accent/40 bg-accent/10 px-3 py-2"
-                >
-                  Drop to add files to this note. Images will appear here; other files become links.
-                </Text>
-              ) : null}
-              {/* Mounted before it has words, so the first upload is announced too. */}
-              <div aria-live="polite" aria-atomic="true">
-                {uploadingFiles > 0 ? (
-                  <Text variant="note" tone="muted" className="mb-4">
-                    Adding {uploadingFileName ?? 'file'} ({String(uploadingFileIndex)} of{' '}
-                    {String(uploadingFiles)})…
+            <WritingSurface hideToolbar={hideToolbar || bodyUnavailable}>
+              <PaneViewport
+                scrollKey={`${workspaceId ?? ''}:${itemId}:${documentPath ?? 'body'}`}
+                className={`min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain px-5 pt-4 sm:px-8 sm:pt-6 ${
+                  narrow && !hideToolbar ? 'pb-4' : 'pb-24 lg:pb-6'
+                }`}
+              >
+                {dropActive ? (
+                  <Text
+                    variant="note"
+                    tone="accent"
+                    role="status"
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className="mb-4 rounded-md border border-accent/40 bg-accent/10 px-3 py-2"
+                  >
+                    Drop to add files to this note. Images will appear here; other files become
+                    links.
                   </Text>
                 ) : null}
-              </div>
-              {readOnly || stale ? null : (
-                <SlashMenu
-                  editor={editor}
-                  {...insertHandlers}
-                  onInlineAi={inlineAi.available ? inlineAi.start : undefined}
-                />
-              )}
-              {readOnly || stale ? null : (
-                <ReferenceMenu
-                  editor={editor}
-                  workspaceId={workspaceId}
-                  itemId={itemId}
-                  parentId={parentId}
-                />
-              )}
-              {/*
+                {/* Mounted before it has words, so the first upload is announced too. */}
+                <div aria-live="polite" aria-atomic="true">
+                  {uploadingFiles > 0 ? (
+                    <Text variant="note" tone="muted" className="mb-4">
+                      Adding {uploadingFileName ?? 'file'} ({String(uploadingFileIndex)} of{' '}
+                      {String(uploadingFiles)})…
+                    </Text>
+                  ) : null}
+                </div>
+                {readOnly || stale ? null : (
+                  <SlashMenu
+                    editor={editor}
+                    {...insertHandlers}
+                    onInlineAi={inlineAi.available ? inlineAi.start : undefined}
+                  />
+                )}
+                {readOnly || stale ? null : (
+                  <ReferenceMenu
+                    editor={editor}
+                    workspaceId={workspaceId}
+                    itemId={itemId}
+                    parentId={parentId}
+                  />
+                )}
+                {/*
             The block handle: hover a block and a grip appears in the margin; dragging it moves
             the block. The component registers the drag-handle plugin itself and portals this
             content into an element the plugin owns - so its position in this JSX is not its
@@ -1479,111 +1488,115 @@ export function NoteEditor({
             positions is a role-less, name-less div, so nothing here reaches the accessibility
             tree - which is the right outcome.
           */}
-              {readOnly || stale ? null : (
-                <DragHandle
-                  editor={editor}
-                  className="flex cursor-grab items-center justify-center rounded-sm p-1 text-muted hover:bg-foreground/7 hover:text-foreground data-[dragging=true]:cursor-grabbing"
-                >
-                  <Icon icon={GripVertical} size="sm" />
-                </DragHandle>
-              )}
-              {/*
+                {readOnly || stale ? null : (
+                  <DragHandle
+                    editor={editor}
+                    className="flex cursor-grab items-center justify-center rounded-sm p-1 text-muted hover:bg-foreground/7 hover:text-foreground data-[dragging=true]:cursor-grabbing"
+                  >
+                    <Icon icon={GripVertical} size="sm" />
+                  </DragHandle>
+                )}
+                {/*
             The positioned box the page guides are measured in. `h-full` keeps what
             `EditorContent` had: the editor fills the viewport, so a click below a short note
             still lands in it.
           */}
-              {markdownMode?.phase === 'open' ? (
-                <MarkdownModePanel
-                  doc={doc}
-                  fragment={fragment}
-                  snapshot={markdownMode.snapshot}
-                  onClose={() => {
-                    setMarkdownMode(null);
-                    awareness.setLocalStateField('markdownMode', false);
-                    // The panel held focus; hand it back to the text it replaced.
-                    editor.commands.focus(undefined, { scrollIntoView: false });
-                  }}
-                />
-              ) : null}
-              {markdownMode?.phase === 'confirming' ? (
-                <MarkdownLossesDialog
-                  snapshot={markdownMode.snapshot}
-                  onContinue={() => {
-                    setMarkdownMode({ phase: 'open', snapshot: markdownMode.snapshot });
-                    awareness.setLocalStateField('markdownMode', true);
-                  }}
-                  onCancel={() => {
-                    setMarkdownMode(null);
-                  }}
-                />
-              ) : null}
-              {/* Hidden, not unmounted, while the Markdown textarea is up: the sync binding,
-                    presence and undo history stay attached to the document underneath. */}
-              <div
-                ref={setSurface}
-                hidden={markdownMode?.phase === 'open'}
-                data-text-width={narrow ? 'reading' : textWidth}
-                className={`relative h-full min-w-0 ${noteColumn} ${
-                  !narrow && textWidth === 'full'
-                    ? 'max-w-none [&_.ProseMirror]:max-w-none'
-                    : WRITING_MODES[writingMode].measure
-                }`}
-              >
-                {bodyUnavailable ? (
-                  <Text variant="note" tone="muted" role="status">
-                    Nix can no longer show this note. Restore access and reopen it to continue.
-                  </Text>
-                ) : (
-                  <MermaidCaptureContext.Provider value={captureDiagram}>
-                    <EditorContent
-                      editor={editor}
-                      className="h-full"
-                      onDragEnterCapture={(event) => {
-                        if (hasFilePayload(event)) setDropActive(true);
-                      }}
-                      onDragOverCapture={(event) => {
-                        if (hasFilePayload(event)) {
-                          event.preventDefault();
-                          setDropActive(true);
-                        }
-                      }}
-                      onDragLeaveCapture={(event) => {
-                        if (
-                          hasFilePayload(event) &&
-                          !event.currentTarget.contains(event.relatedTarget as Node | null)
-                        ) {
-                          setDropActive(false);
-                        }
-                      }}
-                      onDropCapture={(event) => {
-                        setDropActive(false);
-                        if (handleFileDrop(editor.view, event.nativeEvent)) {
-                          event.stopPropagation();
-                        }
-                      }}
-                    />
-                  </MermaidCaptureContext.Provider>
-                )}
-                {/* Where the exported pages would break, drawn over the text as it is written. */}
-                {!bodyUnavailable && pageGuides === 'shown' ? (
-                  <PageGuides editor={editor} host={surface} />
+                {markdownMode?.phase === 'open' ? (
+                  <MarkdownModePanel
+                    doc={doc}
+                    fragment={fragment}
+                    snapshot={markdownMode.snapshot}
+                    onClose={() => {
+                      setMarkdownMode(null);
+                      awareness.setLocalStateField('markdownMode', false);
+                      // The panel held focus; hand it back to the text it replaced.
+                      editor.commands.focus(undefined, { scrollIntoView: false });
+                    }}
+                  />
                 ) : null}
-              </div>
-              {readOnly || stale ? null : <InlineAiPanel editor={editor} controller={inlineAi} />}
-              <MentionBubble editor={editor} />
-              {readOnly || stale ? null : <TableMenu editor={editor} />}
-            </PaneViewport>
-            {hideToolbar || bodyUnavailable ? null : narrow ? (
-              <MobileNoteToolbar
-                editor={editor}
-                formatting={formatting}
-                actions={mobileActions}
-                details={mobileDetails}
-              />
-            ) : (
-              <DesktopNoteToolbar editor={editor} formatting={formatting} showWords={!statusBar} />
-            )}
-
+                {markdownMode?.phase === 'confirming' ? (
+                  <MarkdownLossesDialog
+                    snapshot={markdownMode.snapshot}
+                    onContinue={() => {
+                      setMarkdownMode({ phase: 'open', snapshot: markdownMode.snapshot });
+                      awareness.setLocalStateField('markdownMode', true);
+                    }}
+                    onCancel={() => {
+                      setMarkdownMode(null);
+                    }}
+                  />
+                ) : null}
+                {/* Hidden, not unmounted, while the Markdown textarea is up: the sync binding,
+                    presence and undo history stay attached to the document underneath. */}
+                <div
+                  ref={setSurface}
+                  hidden={markdownMode?.phase === 'open'}
+                  data-text-width={narrow ? 'reading' : textWidth}
+                  className={`relative h-full min-w-0 ${noteColumn} ${
+                    !narrow && textWidth === 'full'
+                      ? 'max-w-none [&_.ProseMirror]:max-w-none'
+                      : WRITING_MODES[writingMode].measure
+                  }`}
+                >
+                  {bodyUnavailable ? (
+                    <Text variant="note" tone="muted" role="status">
+                      Nix can no longer show this note. Restore access and reopen it to continue.
+                    </Text>
+                  ) : (
+                    <MermaidCaptureContext.Provider value={captureDiagram}>
+                      <EditorContent
+                        editor={editor}
+                        className="h-full"
+                        onDragEnterCapture={(event) => {
+                          if (hasFilePayload(event)) setDropActive(true);
+                        }}
+                        onDragOverCapture={(event) => {
+                          if (hasFilePayload(event)) {
+                            event.preventDefault();
+                            setDropActive(true);
+                          }
+                        }}
+                        onDragLeaveCapture={(event) => {
+                          if (
+                            hasFilePayload(event) &&
+                            !event.currentTarget.contains(event.relatedTarget as Node | null)
+                          ) {
+                            setDropActive(false);
+                          }
+                        }}
+                        onDropCapture={(event) => {
+                          setDropActive(false);
+                          if (handleFileDrop(editor.view, event.nativeEvent)) {
+                            event.stopPropagation();
+                          }
+                        }}
+                      />
+                    </MermaidCaptureContext.Provider>
+                  )}
+                  {/* Where the exported pages would break, drawn over the text as it is written. */}
+                  {!bodyUnavailable && pageGuides === 'shown' ? (
+                    <PageGuides editor={editor} host={surface} />
+                  ) : null}
+                </div>
+                {readOnly || stale ? null : <InlineAiPanel editor={editor} controller={inlineAi} />}
+                <MentionBubble editor={editor} />
+                {readOnly || stale ? null : <TableMenu editor={editor} />}
+              </PaneViewport>
+              {hideToolbar || bodyUnavailable ? null : narrow ? (
+                <MobileNoteToolbar
+                  editor={editor}
+                  formatting={formatting}
+                  actions={mobileActions}
+                  details={mobileDetails}
+                />
+              ) : (
+                <DesktopNoteToolbar
+                  editor={editor}
+                  formatting={formatting}
+                  showWords={!statusBar}
+                />
+              )}
+            </WritingSurface>
             {itemRequest !== null && workspaceId !== undefined ? (
               <ItemInsertDialog
                 kind={itemRequest}

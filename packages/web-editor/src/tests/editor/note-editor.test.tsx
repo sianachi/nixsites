@@ -805,6 +805,34 @@ describe('collaborative history keys', () => {
     expect(within(body).getByText('Later paragraph', { exact: true })).toBeInTheDocument();
   });
 
+  it('moves the tools around the same note and follows the toolbar axis with arrow keys', async () => {
+    const user = userEvent.setup();
+    await open();
+    const body = screen.getByLabelText('Note body');
+    let current = 'Down';
+    for (const edge of ['Left', 'Right', 'Up', 'Down']) {
+      await user.click(screen.getByRole('button', { name: 'Toolbar position' }));
+      expect(screen.getByRole('menuitemradio', { name: current })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      await user.click(screen.getByRole('menuitemradio', { name: edge }));
+      expect(screen.getByLabelText('Note body')).toBe(body);
+      expect(body.closest('[data-toolbar-position]')).toHaveAttribute(
+        'data-toolbar-position',
+        edge.toLowerCase(),
+      );
+      const bar = screen.getByRole('toolbar', { name: 'Formatting' });
+      const vertical = edge === 'Left' || edge === 'Right';
+      expect(bar).toHaveAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal');
+      const controls = within(bar).getAllByRole('button');
+      controls[0]?.focus();
+      await user.keyboard(vertical ? '{ArrowDown}' : '{ArrowRight}');
+      expect(controls[1]).toHaveFocus();
+      current = edge;
+    }
+  });
+
   it('puts desktop formatting below the note and keeps the outline available while collapsed', async () => {
     const user = userEvent.setup();
     await open();

@@ -6,6 +6,8 @@ import { writeStored } from '@nix/web-foundation/lib/stored-setting';
 // Measure the dock, since a sidebar or a split pane can leave less space than the viewport.
 export const WritingDock = createContext<{
   readonly width?: number;
+  readonly vertical?: boolean;
+  readonly minimal?: boolean;
   readonly wide: boolean;
   readonly tight: boolean;
   readonly selected: boolean;
@@ -45,5 +47,29 @@ export const useMobileToolbarPreference = create<{
   },
   setVisibility: (visibility) => {
     set({ visibility, saved: writeStored(KEY, visibility) });
+  },
+}));
+
+const POSITION_KEY = 'nix.writing-toolbar-position';
+export type ToolbarPosition = 'up' | 'down' | 'left' | 'right';
+
+function readPosition(): ToolbarPosition {
+  try {
+    const value = browserStorage()?.getItem(POSITION_KEY);
+    if (value === 'left' || value === 'right' || value === 'up') return value;
+  } catch {
+    // Storage may be disabled.
+  }
+  return 'down';
+}
+
+export const useToolbarPosition = create<{
+  position: ToolbarPosition;
+  move: (position: ToolbarPosition) => void;
+}>((set) => ({
+  position: readPosition(),
+  move: (position) => {
+    writeStored(POSITION_KEY, position === 'down' ? null : position);
+    set({ position });
   },
 }));

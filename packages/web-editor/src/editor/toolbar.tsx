@@ -218,10 +218,11 @@ function onRovingKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
   const items = toolbarItems(event.currentTarget);
   const index = items.indexOf(event.target);
   if (index < 0) return;
+  const vertical = event.currentTarget.getAttribute('aria-orientation') === 'vertical';
   const next =
-    event.key === 'ArrowRight'
+    event.key === (vertical ? 'ArrowDown' : 'ArrowRight')
       ? (index + 1) % items.length
-      : event.key === 'ArrowLeft'
+      : event.key === (vertical ? 'ArrowUp' : 'ArrowLeft')
         ? (index - 1 + items.length) % items.length
         : event.key === 'Home'
           ? 0
@@ -257,7 +258,10 @@ export function EditorToolbar({
   const [moreOpen, setMoreOpen] = useState(false);
   const rovingRef = useRovingToolbar();
   const dock = useContext(WritingDock);
-  const compact = mobile || (dock.width !== undefined && dock.width > 0 && dock.width < 800);
+  const compact =
+    mobile ||
+    dock.vertical === true ||
+    (dock.width !== undefined && dock.width > 0 && dock.width < 800);
   const presentation = useContext(ZenPresentationContext);
   const showInsert = presentation?.noteInsert !== false;
   const showAdvanced = presentation?.noteAdvanced !== false;
@@ -688,6 +692,7 @@ export function EditorToolbar({
     },
   ];
 
+  const wideRow = dock.wide && !dock.vertical;
   const insertMenu = (
     <Popover
       label="Insert content"
@@ -704,7 +709,7 @@ export function EditorToolbar({
           title="Insert"
           className={
             compact
-              ? dock.wide
+              ? wideRow
                 ? 'h-(--control-lg) shrink-0 rounded-full px-3 text-accent-text'
                 : 'size-(--control-lg) shrink-0 rounded-full bg-accent/10 p-0 text-accent-text'
               : 'shrink-0 rounded-full text-accent-text'
@@ -716,7 +721,7 @@ export function EditorToolbar({
           }}
         >
           <Icon icon={Plus} size={compact ? 'md' : 'sm'} />
-          {!compact || dock.wide ? 'Insert' : null}
+          {!compact || wideRow ? 'Insert' : null}
         </Button>
       )}
     >
@@ -797,27 +802,27 @@ export function EditorToolbar({
   const blockChoices = [...blocks, ...lists];
 
   if (compact) {
-    const { wide, tight, selected } = dock;
+    const { wide, tight, selected, vertical, minimal } = dock;
     const [undo, redo] = history;
     const undoNote = { ...undo, label: 'Undo note edit' };
     const visibleMarks = marks.filter(
       ({ id }) =>
         (wide && ['bold', 'italic', 'underline'].includes(id)) ||
-        (selected && (id === 'link' || (!tight && id === 'highlight'))),
+        (selected && !minimal && (id === 'link' || (!tight && id === 'highlight'))),
     );
     const extraMarks = marks.filter(
       (mark) =>
         !visibleMarks.includes(mark) &&
         (showAdvanced || PRIMARY_MARKS.includes(mark.id) || mark.id === 'highlight'),
     );
-    const extraHistory = selected ? [undo, redo] : tight ? [redo] : [];
+    const extraHistory = selected || minimal ? [undo, redo] : tight ? [redo] : [];
     const quick = (
       <>
         {visibleMarks.map((control) => (
           <ToolbarButton compact key={control.id} control={control} />
         ))}
-        {wide && !selected ? <Separator /> : null}
-        {selected ? null : <ToolbarButton compact control={undoNote} />}
+        {wideRow && !selected ? <Separator /> : null}
+        {selected || minimal ? null : <ToolbarButton compact control={undoNote} />}
         {selected || tight ? null : <ToolbarButton compact control={redo} />}
       </>
     );
@@ -826,14 +831,15 @@ export function EditorToolbar({
         ref={rovingRef}
         role="toolbar"
         aria-label="Formatting"
+        aria-orientation={vertical ? 'vertical' : 'horizontal'}
         onKeyDown={onRovingKeyDown}
         onFocus={onRovingFocus}
-        className={`flex w-fit shrink-0 items-center ${chromeSurface}`}
+        className={`flex w-fit shrink-0 items-center ${vertical ? 'flex-col' : ''} ${chromeSurface}`}
       >
         {showInsert ? insertMenu : null}
-        {wide && showInsert ? <Separator /> : null}
+        {wideRow && showInsert ? <Separator /> : null}
         {wide ? quick : null}
-        {wide ? <Separator /> : null}
+        {wideRow ? <Separator /> : null}
         <ControlPopover
           label="Writing tools"
           triggerLabel="More"
