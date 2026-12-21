@@ -4,7 +4,8 @@ import * as encoding from 'lib0/encoding';
 /**
  * The socket's wire protocol, shared by this server and the web client's provider.
  *
- * One handshake frame of JSON text, then binary frames for everything that repeats. The
+ * JSON text frames for the connection itself - the handshake, a renewed token, a heartbeat - and
+ * binary frames for the document. The
  * handshake is text because it happens once and carries a credential - browsers cannot set
  * headers on a WebSocket, and a token in the URL's query string would land in every proxy
  * and ingress log between here and the client. Everything after it is lib0-framed binary:
@@ -68,7 +69,14 @@ export const CLOSE_CODES = {
   tooSlow: 1013,
 } as const;
 
-/** What the client's first frame must say. */
+/**
+ * The client's heartbeat and its answer. Browsers hide the protocol's own pings from the page, so
+ * without this a client cannot tell a quiet connection from a dead one.
+ */
+export const PING = '{"type":"ping"}';
+export const PONG = '{"type":"pong"}';
+
+/** What the client's first frame must say, and any later one that renews the token. */
 export interface AuthFrame {
   readonly token: string;
   readonly schemaVersion: number;
@@ -82,6 +90,13 @@ export interface ReadyFrame {
   readonly mode: 'write' | 'read';
   readonly bodyKind: string;
   readonly schemaVersion: number;
+  /** Says this server answers `PING`; a client must not expect it from one that does not say so. */
+  readonly heartbeat: true;
+  /**
+   * How long the token is still good for, absent when it does not expire. The client sends the auth
+   * frame again with a fresh token before then, answered by `{ type: 'renewed', expiresInMs }`.
+   */
+  readonly expiresInMs?: number;
 }
 
 /**

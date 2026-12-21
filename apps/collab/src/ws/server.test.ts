@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Authorizer, ItemAuthorization } from '../auth/authorize.ts';
 import type { TokenValidator } from '../auth/token.ts';
-import { MESSAGE_NOTICE, CLOSE_CODES } from './protocol.ts';
+import { MESSAGE_NOTICE, CLOSE_CODES, PING, PONG } from './protocol.ts';
 import {
   attachWebSocketServer,
   type JoinResult,
@@ -655,3 +655,156 @@ async function until(check: () => boolean): Promise<void> {
     await new Promise((settle) => setTimeout(settle, 10));
   }
 }
+
+describe('a standing session', () => {
+  const OTHER = 'c1000000-0000-4000-8000-000000000022';
+
+  /** Tokens named `<principal>:<lifetime ms>`, so a test says who and for how long. */
+  function lifetimes(): TokenValidator {
+    const expiries = new Map<string, number>();
+    return {
+      validate: (token) => {
+        if (token === 'forged') return Promise.resolve(null);
+        const expiresAt = expiries.get(token) ?? Date.now() + Number(token.split(':')[1]);
+        expiries.set(token, expiresAt);
+        return Promise.resolve({ subject: token, expiresAt });
+      },
+    };
+  }
+
+  async function stand(options: Parameters<typeof listen>[0], token: string): Promise<WebSocket> {
+    const { url } = await listen({ tokens: lifetimes(), ...options });
+    const socket = connect(url);
+    socket.on('open', () => {
+      socket.send(authFrame(token));
+    });
+    await nextMessage(socket);
+    return socket;
+  }
+
+  it('offers a heartbeat and answers it', async () => {
+    const { url } = await listen({});
+    const socket = connect(url);
+    socket.on('open', () => {
+      socket.send(authFrame('valid'));
+    });
+    expect(JSON.parse((await nextMessage(socket)).data.toString())).toMatchObject({
+      heartbeat: true,
+    });
+    socket.send(PING);
+    expect((await nextMessage(socket)).data.toString()).toBe(PONG);
+  });
+
+  it('outlives its first token once renewed, and holds the new one', async () => {
+    const hub = acceptingHub();
+    const socket = await stand({ hub, reauthMs: 50 }, 'me:200');
+    socket.send(authFrame('me:60000'));
+    const answer = JSON.parse((await nextMessage(socket)).data.toString()) as {
+      type: string;
+      expiresInMs: number;
+    };
+    expect(answer.type).toBe('renewed');
+    expect(answer.expiresInMs).toBeGreaterThan(50_000);
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+    expect(hub.joined).toHaveLength(1);
+    expect(hub.joined[0]?.token).toBe('me:60000');
+  });
+
+  it('still closes at expiry without a renewal', async () => {
+    const socket = await stand({ reauthMs: 50 }, 'me:200');
+    expect(await closedWith(socket)).toBe(CLOSE_CODES.unauthenticated);
+  });
+
+  it.each([
+    ['a token that does not validate', 'forged'],
+    ['a token of another principal', 'other:60000'],
+    [
+      'a plan-dispatch token',
+      `h.${Buffer.from(JSON.stringify({ nix_pet_plan_request: 'r' })).toString('base64url')}.s`,
+    ],
+  ])('closes on %s', async (_name, token) => {
+    const hub = acceptingHub();
+    const socket = await stand(
+      {
+        hub,
+        authorizer: {
+          authorize: (asked) =>
+            Promise.resolve(
+              asked.startsWith('other') ? { ...GRANTED, principalId: OTHER } : GRANTED,
+            ),
+        },
+      },
+      'me:60000',
+    );
+    socket.send(authFrame(token));
+    expect(await closedWith(socket)).toBe(CLOSE_CODES.unauthenticated);
+    expect(hub.joined[0]?.token).toBe('me:60000');
+  });
+
+  it('closes as revoked when Core refuses the renewed token', async () => {
+    const socket = await stand(
+      {
+        authorizer: {
+          authorize: (asked) => Promise.resolve(asked === 'me:60000' ? GRANTED : null),
+        },
+      },
+      'me:60000',
+    );
+    socket.send(authFrame('me:70000'));
+    expect(await closedWith(socket)).toBe(CLOSE_CODES.revoked);
+  });
+
+  it('keeps the old token and its expiry when Core cannot judge the new one', async () => {
+    const hub = acceptingHub();
+    const socket = await stand(
+      {
+        hub,
+        reauthMs: 300,
+        authorizer: {
+          authorize: (asked) => Promise.resolve(asked === 'me:200' ? GRANTED : 'unavailable'),
+        },
+      },
+      'me:200',
+    );
+    socket.send(authFrame('me:60000'));
+    expect(await closedWith(socket)).toBe(CLOSE_CODES.unauthenticated);
+    expect(hub.joined[0]?.token).toBe('me:200');
+  });
+
+  it('hears nothing more from a client it has cut off, whatever that client goes on sending', async () => {
+    const hub = acceptingHub();
+    let allowed = true;
+    const socket = await stand(
+      {
+        hub,
+        reauthMs: 50,
+        authorizer: { authorize: () => Promise.resolve(allowed ? GRANTED : null) },
+      },
+      'me:60000',
+    );
+    socket.send(new Uint8Array([1]));
+    await vi.waitFor(() => {
+      expect(hub.messages).toHaveLength(1);
+    });
+
+    // A client that ignores the close frame: the transport stays open and keeps writing.
+    const raw = (socket as unknown as { _socket: { write: (bytes: Uint8Array) => void } })._socket;
+    const refused = new Promise<void>((resolve) => {
+      const poll = setInterval(() => {
+        if (hub.joined[0]?.socket.readyState === WebSocket.CLOSING) {
+          clearInterval(poll);
+          resolve();
+        }
+      }, 1);
+    });
+    Object.assign(socket, { close: () => undefined });
+    allowed = false;
+    await refused;
+    // One masked binary frame holding a single byte, with an all-zero mask.
+    raw.write(new Uint8Array([0x82, 0x81, 0, 0, 0, 0, 2]));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(hub.messages).toHaveLength(1);
+  });
+});
