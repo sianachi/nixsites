@@ -358,7 +358,7 @@ function Companion({
     'bottom-[max(var(--mobile-nav-height,calc(3.5rem+env(safe-area-inset-bottom))),var(--mobile-note-toolbar-clearance,0%),var(--message-composer-clearance,0%))]'; // design-token-exempt: navigation and composer clearance are measured at runtime.
   // Above the status bar when it is showing, where it has always been when it is not.
   const wideOffset =
-    'lg:bottom-[max(calc(var(--status-bar-height,0px)+1rem),var(--message-composer-clearance,0%))]'; // design-token-exempt: status bar and composer clearance are measured at runtime.
+    'lg:bottom-[max(calc(var(--status-bar-height,0px)+1rem),var(--message-composer-clearance,0%),var(--desktop-note-toolbar-clearance,0%))]'; // design-token-exempt: status bar and composer clearance are measured at runtime.
   const launcherButton = (
     <Button
       ref={launcher}

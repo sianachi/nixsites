@@ -47,7 +47,7 @@ export function PhoneNavbar({
       id="phone-navigation"
       hidden={hidden}
       aria-label="Mobile navigation"
-      className="px-3 pb-[max(env(safe-area-inset-bottom),var(--spacing)*2)] pt-1"
+      className="group-has-[[data-writing-tools=expanded]]/workspace:hidden px-3 pb-[max(env(safe-area-inset-bottom),var(--spacing)*2)] pt-1"
     >
       <div className="mx-auto flex max-w-[520px] items-center justify-between rounded-full border border-divider bg-background/75 px-2 shadow-lg backdrop-blur-md">
         <button

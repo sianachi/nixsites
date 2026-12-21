@@ -781,7 +781,7 @@ function WorkspaceShell({
     // design-token-exempt: device safe-area insets protect content in portrait and landscape.
     <div
       style={visibleHeight === null ? undefined : { height: visibleHeight }} // design-token-exempt: the keyboard-reduced visual viewport height is measured at runtime.
-      className="flex h-dvh flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] font-body text-foreground data-[zen-insert=hide]:[&_[data-zen-tool=insert]]:hidden data-[zen-advanced=hide]:[&_[data-zen-tool=advanced]]:hidden data-[zen-view=hide]:[&_[data-zen-tool=view]]:hidden"
+      className="group/workspace has-[[data-desktop-writing-tools]]:[--desktop-note-toolbar-clearance:calc(var(--spacing)*20)] flex h-dvh flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] font-body text-foreground data-[zen-insert=hide]:[&_[data-zen-tool=insert]]:hidden data-[zen-advanced=hide]:[&_[data-zen-tool=advanced]]:hidden data-[zen-view=hide]:[&_[data-zen-tool=view]]:hidden"
       data-zen-insert={presentation?.noteInsert === false ? 'hide' : undefined}
       data-zen-advanced={presentation?.noteAdvanced === false ? 'hide' : undefined}
       data-zen-view={presentation?.collectionTools === false ? 'hide' : undefined}
@@ -1374,7 +1374,7 @@ function WorkspaceShell({
           The frame lets taps through to the page; only the line itself takes them. */}
       <div
         id="nix-status-line"
-        className="pointer-events-none fixed inset-x-0 bottom-[var(--mobile-nav-height,0%)] z-[25] flex justify-center p-3 *:pointer-events-auto"
+        className="pointer-events-none fixed inset-x-0 bottom-[max(var(--mobile-nav-height,0%),var(--mobile-note-toolbar-clearance,0%),var(--desktop-note-toolbar-clearance,0%))] z-[25] flex justify-center p-3 *:pointer-events-auto"
       >
         <StatusLine />
       </div>
