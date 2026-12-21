@@ -77,6 +77,10 @@ follows semantic versioning (`0.x` pre-1.0).
 - **Breaking:** The Zitadel account import is removed: `install.sh --migrate-local-auth`, `NIX_IMPORT_ZITADEL`, `deploy/compose/import-zitadel.sh` and the migrator's `account import-zitadel`. An install that still signs people in through the old bundled Zitadel must move with release 0.8.1 before it upgrades; the installer and `deploy/k8s/deploy.sh` stop without changing anything until it has. Installs that have already moved, and their migrated passwords and passkeys, are unaffected.
 - **Breaking:** `nixctl pet eval` is no longer part of `nixctl`. It is a tool for working on Nix itself and now runs from a checkout, with the same options: `node --experimental-strip-types apps/cli/src/dev.ts pet eval ...`. `nixctl stress` and the load-test scripts are removed.
 
+### Security
+
+- Two unused database functions that read search index rows, `nix_read_search_index_metadata` and `nix_read_search_index_body`, are dropped. They were reachable by the application role and could read any tenant's rows.
+
 ## 0.8.1 - 2026-12-06
 
 ### Fixed
