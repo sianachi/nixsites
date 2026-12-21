@@ -9,7 +9,6 @@ import {
 } from '@nix/web-collections/core/story-container';
 import { ContainerView } from '../core/container-view';
 import { RecordViewStory, STORY_FILE } from '../list/record-view-story';
-import { DriveMoveDialog } from './drive-move-dialog';
 
 export default { title: 'Nix/Views/Drive', parameters: { layout: 'padded' } };
 function Example({
@@ -64,18 +63,6 @@ export const NarrowLongGrid = {
     <div className="max-w-xs">
       <Example layout="grid" longNames />
     </div>
-  ),
-};
-export const LongMoveDestination = {
-  render: (): ReactNode => (
-    <DriveMoveDialog
-      open
-      onClose={() => undefined}
-      selectedCount={3}
-      destinations={[{ id: 'destination', title: 'ProjectArchive'.repeat(12) }]}
-      parent={undefined}
-      onMove={() => undefined}
-    />
   ),
 };
 /** Exercises the shared selection tray so the browser story's axe pass sees its controls. */

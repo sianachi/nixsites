@@ -62,7 +62,6 @@
   },
   "dependencies": {
     "@nix/api-client": "workspace:*",
-    "@nix/structure-spec": "workspace:*",
     "@nix/ui": "workspace:*",
     "@nix/web-foundation": "workspace:*",
     "react-router": "^7.18.5",
