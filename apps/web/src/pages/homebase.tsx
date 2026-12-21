@@ -1,4 +1,4 @@
-import { Blueprint, Button, Icon, Text, cn, focusRing, useUndo } from '@nix/ui';
+import { Icon, Text, cn, focusRing, inkWashStates, useUndo } from '@nix/ui';
 import {
   CalendarClock,
   CalendarDays,
@@ -7,18 +7,19 @@ import {
   MessagesSquare,
   Columns2,
   FilePlus,
-  FileText,
   FolderInput,
-  FolderTree,
-  Grid3x3,
+  ChevronRight,
   LayoutTemplate,
   Settings,
-  Shapes,
   type LucideIcon,
 } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 
+import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
+import { useSessionStore } from '@nix/web-foundation/lib/session-store';
+import { itemPresentation } from '../items/item-presentation';
+import { HomebaseContinuation } from './homebase-continuation';
 import type { WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { recentItems } from '@nix/web-foundation/lib/recent-items';
@@ -39,10 +40,19 @@ function greeting(hour: number): string {
   return 'Good evening';
 }
 
-function iconForType(type: string | undefined): LucideIcon {
-  if (type === 'canvas') return Shapes;
-  if (type === 'spreadsheet') return Grid3x3;
-  return FileText;
+function useLocalTime(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const next = new Date(now);
+    next.setHours(now.getHours() + 1, 0, 0, 0);
+    const timeout = window.setTimeout(() => {
+      setNow(new Date());
+    }, next.getTime() - Date.now());
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [now]);
+  return now;
 }
 
 interface Action {
@@ -62,20 +72,21 @@ export function Homebase({
   tree,
   onImport,
   onOpenStructured,
-  onExplore,
 }: {
   readonly tree: WorkspaceTree;
   readonly onOpenStructured: () => void;
   readonly onImport: () => void;
-  readonly onExplore: () => void;
 }): ReactNode {
   const { workspaceId, workspace } = useWorkspace();
   const { openPreview } = useOpenItem();
   const navigate = useNavigate();
   const undo = useUndo();
-  const recents = useMemo(() => recentItems(workspaceId), [workspaceId]);
-
-  const now = new Date();
+  const name = useSessionStore((state) => state.profile?.name.trim() ?? '');
+  const firstName = name.includes('@') ? '' : name.split(/\s+/)[0];
+  const { hiddenSet } = useHiddenItems();
+  const [history] = useState(() => recentItems(workspaceId));
+  const [latest, ...earlier] = history.filter((entry) => !hiddenSet.has(entry.itemId));
+  const now = useLocalTime();
   const home = `/w/${workspaceId}`;
 
   function createNote(): void {
@@ -100,7 +111,7 @@ export function Homebase({
     {
       key: 'my-day',
       label: 'My Day',
-      detail: 'Your widgets, habits and plan for today',
+      detail: 'Plan your day',
       icon: LayoutDashboard,
       to: `${home}/my-day`,
     },
@@ -108,7 +119,7 @@ export function Homebase({
     {
       key: 'note',
       label: tree.isCreating ? 'Creating…' : 'New note',
-      detail: 'A blank page, opened at once',
+      detail: 'Start writing',
       icon: FilePlus,
       onSelect: createNote,
     },
@@ -117,7 +128,9 @@ export function Homebase({
           {
             key: 'daily',
             label: "Today's note",
-            detail: `The page for ${new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long' }).format(now)}`,
+            detail: new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long' }).format(
+              now,
+            ),
             icon: CalendarClock,
             to: `${home}/daily`,
           },
@@ -140,18 +153,18 @@ export function Homebase({
       to: `${home}/habits`,
     },
     {
-      key: 'structured',
-      label: 'New list, board or tracker',
-      detail: 'Choose a layout for tasks, habits or forms',
-      icon: Columns2,
-      onSelect: onOpenStructured,
-    },
-    {
       key: 'calendar',
       label: 'Calendar',
       detail: 'Events and dated items',
       icon: CalendarDays,
       to: `${home}/calendar`,
+    },
+    {
+      key: 'structured',
+      label: 'New list, board or tracker',
+      detail: 'Choose a layout for tasks, habits or forms',
+      icon: Columns2,
+      onSelect: onOpenStructured,
     },
     {
       key: 'templates',
@@ -176,239 +189,204 @@ export function Homebase({
     },
   ];
 
-  const [latest, ...earlier] = recents;
-  const latestItem = latest === undefined ? undefined : tree.find(latest.itemId);
-  const latestParent = latestItem?.parentId == null ? null : tree.find(latestItem.parentId);
-
-  const start = (
-    <section aria-labelledby="homebase-start" className="flex min-w-0 flex-col gap-3">
-      <Text as="h2" variant="h6" tone="muted" id="homebase-start" className="sr-only">
-        Start something
-      </Text>
-      <ul
-        className={cn(
-          'grid grid-cols-2 gap-3',
-          latest === undefined ? 'md:grid-cols-2' : 'md:grid-cols-[2fr_1fr_1fr]',
-        )}
-      >
-        {latest === undefined ? null : (
-          <li className="col-span-2 md:col-span-1">
-            <button
-              type="button"
-              className={cn(
-                'flex h-full min-h-24 w-full min-w-0 flex-col justify-between gap-2 rounded-md border border-divider bg-surface p-3 text-left',
-                'hover:bg-divider active:scale-[0.97] motion-reduce:active:scale-100',
-                focusRing,
-              )}
-              onClick={() => {
-                openPreview(latest.itemId);
-              }}
-            >
-              <Text as="span" variant="kicker" className="text-accent-text">
-                Continue
-              </Text>
-              <Text
-                as="span"
-                variant="h5"
-                className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]"
-              >
-                {(latestItem?.title ?? latest.title) || 'Untitled'}
-              </Text>
-              <Text as="span" variant="note" tone="muted" truncate>
-                {latestParent == null ? 'Last opened' : latestParent.title || 'Untitled'}
-              </Text>
-            </button>
-          </li>
-        )}
-        {quick.map((action, index) => (
-          <li
-            key={action.key}
-            className={index === 0 && quick.length === 1 ? 'col-span-2 md:col-span-1' : undefined}
-          >
-            <ActionTile
-              action={action}
-              primary={index === 0}
-              disabled={action.key === 'note' && (tree.status !== 'ready' || tree.isCreating)}
-            />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-
-  const moreActions = (
-    <section aria-labelledby="homebase-more" className="flex min-w-0 flex-col gap-3">
-      <Text as="h2" variant="h6" tone="muted" id="homebase-more">
-        More
-      </Text>
-      <ul className="grid grid-cols-2 gap-2 md:grid-cols-1">
-        {more.map((action) => (
-          <li key={action.key}>
-            <ActionTile action={action} primary={false} disabled={false} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-
-  const recent = (
-    <section aria-labelledby="homebase-recent" className="flex min-w-0 flex-col gap-3">
-      <Text as="h2" variant="h6" tone="muted" id="homebase-recent">
-        Recently viewed
-      </Text>
-      {latest === undefined ? (
-        <Blueprint className="flex flex-col gap-1 p-4">
-          <Text as="p" variant="body">
-            Notes you open show up here.
-          </Text>
-          <Text as="p" variant="note" tone="muted">
-            Start with a new note, or pick one in the Explorer.
-          </Text>
-        </Blueprint>
-      ) : (
-        <ul className="border-t border-divider">
-          {earlier.slice(0, 8).map((entry) => {
-            const item = tree.find(entry.itemId);
-            const parent = item?.parentId == null ? null : tree.find(item.parentId);
-            const title = (item?.title ?? entry.title) || 'Untitled';
-            return (
-              <li key={entry.itemId} className="border-b border-divider">
-                <button
-                  type="button"
-                  className={cn(
-                    'flex min-h-(--control-lg) w-full min-w-0 items-center gap-3 rounded-sm px-2 py-1 text-left hover:bg-surface',
-                    'active:scale-[0.97] motion-reduce:active:scale-100',
-                    focusRing,
-                  )}
-                  onClick={() => {
-                    openPreview(entry.itemId);
-                  }}
-                >
-                  <Icon icon={iconForType(item?.type)} size="sm" className="shrink-0 text-muted" />
-                  <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
-                    <Text as="span" variant="body" truncate className="min-w-0 flex-1">
-                      {title}
-                    </Text>
-                    {parent == null ? null : (
-                      <Text
-                        as="span"
-                        variant="note"
-                        tone="muted"
-                        truncate
-                        className="min-w-0 sm:max-w-40 sm:shrink-0"
-                      >
-                        {parent.title || 'Untitled'}
-                      </Text>
-                    )}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-10 px-4 py-8 sm:px-8 sm:py-14">
+    <div className="@container mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-7 px-5 pt-7 pb-10 sm:px-7 sm:pt-9 lg:px-10 lg:pt-11">
       <header className="flex min-w-0 flex-col gap-2">
-        <div className="flex min-w-0 items-center justify-between gap-3">
-          <Text variant="kicker" tone="muted" truncate>
-            {workspace.name}
-          </Text>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button variant="secondary" onClick={onExplore}>
-              <Icon icon={FolderTree} size="sm" />
-              Explore
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                void navigate(`${home}/workspaces`);
-              }}
-            >
-              Workspaces
-            </Button>
-          </div>
-        </div>
-        <Text as="h1" variant="h1" className="min-w-0">
+        <Text as="h1" variant="h1" className="min-w-0 wrap-anywhere @max-xl:text-2xl">
           {greeting(now.getHours())}
+          {firstName ? `, ${firstName}` : ''}
         </Text>
-        {/* The date as a notebook page's header rule, the week number where a page number sits. */}
-        <div className="flex min-w-0 items-center gap-3">
-          <Text as="p" variant="body" tone="muted" className="shrink-0">
+        <div className="flex min-w-0 items-center gap-2 @xl:gap-3">
+          <Text as="p" variant="body" tone="muted" className="text-base @xl:text-md">
             {new Intl.DateTimeFormat(undefined, {
               weekday: 'long',
               day: 'numeric',
               month: 'long',
             }).format(now)}
           </Text>
-          <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-divider" />
-          <Text as="p" variant="kicker" tone="muted" className="shrink-0">
+          <span aria-hidden="true" className="h-px min-w-3 flex-1 bg-divider" />
+          <Text as="p" variant="kicker" tone="muted" className="shrink-0 font-semibold">
             Week {isoWeek(now)}
           </Text>
         </div>
       </header>
 
-      {start}
-
-      <div className="grid min-w-0 gap-10 md:grid-cols-[2fr_1fr]">
-        {earlier.length > 0 || latest === undefined ? (
-          <div className="min-w-0">{recent}</div>
+      <section aria-labelledby="homebase-start" className="flex min-w-0 flex-col gap-3 @xl:gap-4">
+        <Text as="h2" variant="h6" id="homebase-start" className="sr-only">
+          Start something
+        </Text>
+        {latest ? (
+          <HomebaseContinuation
+            key={latest.itemId}
+            recent={latest}
+            tree={tree}
+            hidden={hiddenSet}
+            onOpen={() => {
+              openPreview(latest.itemId, latest.viewId);
+            }}
+          />
         ) : null}
-        <div className="min-w-0 md:col-start-2">{moreActions}</div>
+        <ul
+          className={cn('grid gap-2 @xl:gap-4', quick.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}
+        >
+          {quick.map((action, index) => (
+            <li key={action.key} className="min-w-0">
+              <HomeAction
+                action={action}
+                kind={index === 0 ? 'primary' : 'quick'}
+                disabled={action.key === 'note' && (tree.status !== 'ready' || tree.isCreating)}
+              />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <div className="grid min-w-0 gap-7 @xl:mt-2 @xl:grid-cols-5 @xl:gap-8 @3xl:gap-12">
+        <section aria-labelledby="homebase-recent" className="min-w-0 @xl:col-span-3">
+          <Text as="h2" variant="h4" id="homebase-recent" className="border-b border-divider pb-3">
+            Recently viewed
+          </Text>
+          {earlier.length === 0 ? (
+            <div className="flex flex-col gap-1 py-4">
+              <Text variant="bodySmall">
+                {latest ? 'Your last item is above.' : 'Notes you open show up here.'}
+              </Text>
+              <Text variant="note" tone="muted">
+                Start with a new note, or pick one in the Explorer.
+              </Text>
+            </div>
+          ) : (
+            <ul>
+              {earlier.map((entry) => {
+                const item = tree.find(entry.itemId);
+                const title = (item?.title ?? entry.title) || 'Untitled';
+                const parent =
+                  item?.parentId == null || hiddenSet.has(item.parentId)
+                    ? null
+                    : tree.find(item.parentId);
+                return (
+                  <li key={entry.itemId} className="border-b border-divider">
+                    <button
+                      type="button"
+                      className={cn(
+                        'flex min-h-14 w-full min-w-0 items-center gap-3 rounded-sm py-2 text-left',
+                        inkWashStates,
+                        focusRing,
+                      )}
+                      onClick={() => {
+                        openPreview(entry.itemId, entry.viewId);
+                      }}
+                    >
+                      <Icon
+                        icon={itemPresentation(item, entry.viewKind ?? entry.viewId).icon}
+                        size="sm"
+                        className="shrink-0 text-accent-text"
+                      />
+                      <Text
+                        as="span"
+                        variant="bodySmall"
+                        truncate
+                        className="min-w-0 flex-1 font-medium"
+                      >
+                        {title}
+                      </Text>
+                      {parent && parent.id !== latest?.itemId ? (
+                        <Text as="span" variant="note" tone="muted" truncate className="max-w-1/3">
+                          {parent.title || 'Untitled'}
+                        </Text>
+                      ) : null}
+                      <Icon icon={ChevronRight} size="sm" className="shrink-0 text-muted" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+        <section aria-labelledby="homebase-more" className="min-w-0 @xl:col-span-2">
+          <Text as="h2" variant="h4" id="homebase-more" className="border-b border-divider pb-3">
+            More
+          </Text>
+          <ul className="pt-1">
+            {more.map((action) => (
+              <li key={action.key}>
+                <HomeAction action={action} kind="more" />
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </div>
   );
 }
 
-function ActionTile({
+function HomeAction({
   action,
-  primary,
-  disabled,
+  kind,
+  disabled = false,
 }: {
   readonly action: Action;
-  readonly primary: boolean;
-  readonly disabled: boolean;
+  readonly kind: 'primary' | 'quick' | 'more';
+  readonly disabled?: boolean;
 }): ReactNode {
+  const primary = kind === 'primary';
+  const small = kind === 'more';
   const className = cn(
-    'flex h-full min-h-24 w-full min-w-0 flex-col gap-2 rounded-md border p-3 text-left',
-    'md:min-h-0 md:flex-row md:items-center md:gap-4 md:px-4',
-    primary
-      ? 'max-sm:min-h-0 max-sm:flex-row max-sm:items-center border-accent-fill bg-accent-fill hover:bg-accent-fill-hover disabled:opacity-45'
-      : 'border-divider hover:bg-surface',
-    'active:scale-[0.97] motion-reduce:active:scale-100',
+    'flex w-full min-w-0 items-center gap-2 rounded-lg no-underline disabled:opacity-45 motion-safe:transition-colors',
+    small
+      ? ['min-h-(--control-lg) gap-3 py-1 text-left', inkWashStates]
+      : [
+          'h-full min-h-24 flex-col justify-center rounded-card border px-1.5 py-3 text-center @xl:flex-row @xl:justify-start @xl:gap-3 @xl:px-4 @xl:text-left',
+          primary
+            ? 'border-accent-fill bg-accent-fill hover:bg-accent-fill-hover active:bg-accent-fill-hover'
+            : 'border-divider bg-background hover:bg-surface active:bg-accent/10',
+        ],
     focusRing,
   );
   const body = (
     <>
-      <Icon
-        icon={action.icon}
-        size="md"
-        className={cn('shrink-0', primary ? 'text-background' : 'text-accent-text')}
-      />
+      <span
+        className={cn(
+          'flex shrink-0 items-center justify-center text-accent-text',
+          !small && '@xl:size-10 @xl:rounded-lg @xl:bg-accent/10',
+          primary && 'text-background @xl:bg-background/10',
+        )}
+      >
+        <Icon icon={action.icon} size={small ? 'sm' : 'md'} />
+      </span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <Text as="span" variant="h5" className={primary ? 'text-background' : ''}>
-          {action.label}
-        </Text>
         <Text
           as="span"
-          variant="note"
-          tone={primary ? 'default' : 'muted'}
-          className={primary ? 'text-background' : ''}
+          variant={small ? 'bodySmall' : 'h5'}
+          className={cn(!small && 'text-base @xl:text-md', primary && 'text-background')}
         >
-          {action.detail}
+          {action.label}
         </Text>
+        {small ? null : (
+          <Text
+            as="span"
+            variant="note"
+            tone={primary ? 'default' : 'muted'}
+            className={cn('hidden @xl:block', primary && 'text-background')}
+          >
+            {action.detail}
+          </Text>
+        )}
       </span>
     </>
   );
   return action.to === undefined ? (
-    <button type="button" className={className} disabled={disabled} onClick={action.onSelect}>
+    <button
+      type="button"
+      className={className}
+      disabled={disabled}
+      onClick={action.onSelect}
+      title={small ? action.detail : undefined}
+    >
       {body}
     </button>
   ) : (
-    <Link to={action.to} className={className}>
+    <Link to={action.to} className={className} title={small ? action.detail : undefined}>
       {body}
     </Link>
   );
