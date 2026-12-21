@@ -34,9 +34,20 @@ export function absolute(model: SiteModel, path: string): string {
   return `${model.manifest.canonicalOrigin}${path}`;
 }
 
+// Every page repeats the same feed list; scan the nodes once per model, not once per page.
+const collectionsByModel = new WeakMap<SiteModel, readonly SiteNode[]>();
+
+function collectionsOf(model: SiteModel): readonly SiteNode[] {
+  let found = collectionsByModel.get(model);
+  if (found === undefined) {
+    found = model.nodes.filter((node) => node.collection !== null);
+    collectionsByModel.set(model, found);
+  }
+  return found;
+}
+
 function feedLinks(model: SiteModel): string {
-  return model.nodes
-    .filter((node) => node.collection !== null)
+  return collectionsOf(model)
     .map(
       (node) =>
         `<link rel="alternate" type="application/atom+xml" title="${escapeHtml(`${model.manifest.settings.name}: ${node.page.title}`)}" href="${escapeHtml(`${node.page.path}feed.xml`)}">`,
@@ -165,8 +176,7 @@ export function renderShell(model: SiteModel, page: ShellPage): string {
 
   const footer = [
     settings.footerText.length > 0 ? `<p>${escapeHtml(settings.footerText)}</p>` : '',
-    `<ul><li><a href="#top">Back to top</a></li>${model.nodes
-      .filter((node) => node.collection !== null)
+    `<ul><li><a href="#top">Back to top</a></li>${collectionsOf(model)
       .map(
         (node) =>
           `<li><a href="${escapeHtml(`${node.page.path}feed.xml`)}">${escapeHtml(node.page.title)} feed</a></li>`,
