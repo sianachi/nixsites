@@ -8,6 +8,7 @@ import { useKnownSmartListsStore } from '@nix/web-views/query/known-smart-lists'
 import { WorkspaceProvider } from '@nix/web-workspaces/workspaces/workspace-context';
 import { WorkspaceStory } from '../pages/workspace-story';
 import { WorkspaceMenuButton } from './workspace-menu-button';
+import { ArrangeSidebar, SidebarOrderProvider } from './sidebar-order';
 import { NavRail } from './nav-rail';
 
 export default { title: 'Nix/Shell/Navigation rail', parameters: { layout: 'fullscreen' } };
@@ -134,5 +135,19 @@ export const ExpandedExplorer = {
         </NavRail>
       </div>
     </WorkspaceStory>
+  ),
+};
+
+export const ArrangeSections = {
+  render: (): ReactNode => (
+    <SidebarOrderProvider workspaceId={WORKSPACE}>
+      <ArrangeSidebar
+        onClose={noop}
+        shortcuts={['Homebase', 'My Day', 'Daily notes', 'Bookmarks', 'Inbox'].map((label) => ({
+          label,
+          id: label,
+        }))}
+      />
+    </SidebarOrderProvider>
   ),
 };
