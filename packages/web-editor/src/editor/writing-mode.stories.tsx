@@ -20,7 +20,8 @@ import {
   type WritingMode,
 } from './writing-mode';
 import { WritingModeControl } from './writing-mode-control';
-import { DesktopNoteToolbar, MobileNoteToolbar } from './mobile-note-toolbar';
+import { WritingSurface, DesktopNoteToolbar, MobileNoteToolbar } from './mobile-note-toolbar';
+import { useToolbarPosition, type ToolbarPosition } from './mobile-toolbar-preference';
 import { TextWidthControl } from './text-width-control';
 import { useTextWidthPreference } from './text-width-preference';
 
@@ -28,11 +29,13 @@ export default { title: 'Nix/Editor/Writing modes', parameters: { layout: 'padde
 
 function Writing({
   initialMode = 'prose',
+  position = 'down',
   compact = false,
   tablet = false,
   content = '<p>At the edge of morning<br>the quiet holds its breath.</p><p>A new day begins.</p>',
 }: {
   readonly initialMode?: WritingMode;
+  readonly position?: ToolbarPosition;
   readonly compact?: boolean;
   readonly tablet?: boolean;
   readonly content?: string;
@@ -42,7 +45,8 @@ function Writing({
   useEffect(() => {
     useWritingModePreference.setState({ mode: initialMode, saved: true });
     useTextWidthPreference.setState({ width: 'reading', saved: true });
-  }, [initialMode]);
+    useToolbarPosition.setState({ position });
+  }, [initialMode, position]);
   const editor = useEditor({
     extensions: [
       ...readingExtensions,
@@ -90,30 +94,33 @@ function Writing({
           : 'relative flex h-96 w-full flex-col gap-4'
       }
     >
-      <div
-        data-text-width={width}
-        className={`min-h-0 min-w-0 w-full flex-1 overflow-y-auto ${
-          !compact && width === 'full'
-            ? 'max-w-none [&_.ProseMirror]:max-w-none'
-            : WRITING_MODES[mode].measure
-        }`}
-      >
-        <EditorContent editor={editor} />
-      </div>
-      {compact ? (
-        <MobileNoteToolbar
-          formatting={formatting}
-          editor={editor}
-          actions={<Button variant="ghost">Children</Button>}
-        />
-      ) : (
-        <DesktopNoteToolbar editor={editor} formatting={formatting} showWords />
-      )}
+      <WritingSurface>
+        <div
+          data-text-width={width}
+          className={`min-h-0 min-w-0 w-full flex-1 overflow-y-auto ${
+            !compact && width === 'full'
+              ? 'max-w-none [&_.ProseMirror]:max-w-none'
+              : WRITING_MODES[mode].measure
+          }`}
+        >
+          <EditorContent editor={editor} />
+        </div>
+        {compact ? (
+          <MobileNoteToolbar
+            formatting={formatting}
+            editor={editor}
+            actions={<Button variant="ghost">Children</Button>}
+          />
+        ) : (
+          <DesktopNoteToolbar editor={editor} formatting={formatting} showWords />
+        )}
+      </WritingSurface>
     </div>
   );
 }
 
 export const Prose = { render: (): ReactElement => <Writing /> };
+export const SideToolbar = { render: (): ReactElement => <Writing position="left" /> };
 export const Poetry = { render: (): ReactElement => <Writing initialMode="poetry" /> };
 async function showTools(canvasElement: HTMLElement): Promise<void> {
   const canvas = within(canvasElement);

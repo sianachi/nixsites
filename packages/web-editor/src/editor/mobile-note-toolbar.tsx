@@ -1,11 +1,29 @@
-import { Button, Dialog, Icon, cn } from '@nix/ui';
-import { ChevronDown, FileCog, KeyboardOff, MoreHorizontal, PenLine } from 'lucide-react';
+import { Button, Dialog, Icon, Menu, cn, useUndo } from '@nix/ui';
+import {
+  ChevronDown,
+  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  FileCog,
+  KeyboardOff,
+  MoreHorizontal,
+  Move,
+  PanelBottom,
+  PanelLeft,
+  PanelRight,
+  PanelTop,
+  PenLine,
+} from 'lucide-react';
 import { flushSync } from 'react-dom';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/core';
 import { NoteStatsFooter } from './note-stats';
 import { useMobileKeyboard } from '@nix/web-foundation/layout/use-mobile-keyboard';
-import { useMobileToolbarPreference, WritingDock } from './mobile-toolbar-preference';
+import {
+  useMobileToolbarPreference,
+  useToolbarPosition,
+  WritingDock,
+} from './mobile-toolbar-preference';
 
 /**
  * The item's own controls when they live in the dock rather than in a row under the title: the
@@ -16,6 +34,75 @@ export interface MobileNoteDetails {
   readonly onToggle: () => void;
 }
 
+const edges = {
+  up: { label: 'Up', icon: PanelTop, collapse: ChevronUp, direction: 'flex-col-reverse' },
+  down: { label: 'Down', icon: PanelBottom, collapse: ChevronDown, direction: 'flex-col' },
+  left: { label: 'Left', icon: PanelLeft, collapse: ChevronLeft, direction: 'flex-row-reverse' },
+  right: { label: 'Right', icon: PanelRight, collapse: ChevronRight, direction: 'flex-row' },
+};
+
+/** Change the flex direction so moving the toolbar never remounts the editor. */
+export function WritingSurface({
+  children,
+  hideToolbar = false,
+}: {
+  readonly children: ReactNode;
+  readonly hideToolbar?: boolean;
+}): ReactNode {
+  const position = useToolbarPosition((state) => state.position);
+  return (
+    <div
+      data-toolbar-position={hideToolbar ? undefined : position}
+      className={cn(
+        'relative flex min-h-0 min-w-0 flex-1',
+        hideToolbar ? 'flex-col' : edges[position].direction,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+function PositionMenu(): ReactNode {
+  const { position, move } = useToolbarPosition();
+  const undo = useUndo();
+  return (
+    <Menu
+      label="Toolbar position"
+      items={(['up', 'down', 'left', 'right'] as const).map((edge) => ({
+        label: edges[edge].label,
+        icon: edges[edge].icon,
+        role: 'menuitemradio' as const,
+        checked: edge === position,
+        onSelect: () => {
+          if (edge === position) return;
+          move(edge);
+          undo.push('Moved writing toolbar', () => {
+            move(position);
+          });
+        },
+      }))}
+    >
+      {(trigger) => (
+        <Button
+          {...trigger}
+          variant="subtle"
+          title="Toolbar position"
+          aria-label="Toolbar position"
+          onMouseDown={(event) => {
+            // WebKit can blur the editor to the page before the portalled menu opens.
+            event.preventDefault();
+            event.currentTarget.focus({ preventScroll: true });
+          }}
+          className="size-(--control-lg) shrink-0 rounded-full p-0 text-muted hover:text-foreground active:bg-accent/10 aria-expanded:bg-accent/10"
+        >
+          <Icon icon={Move} size="md" />
+        </Button>
+      )}
+    </Menu>
+  );
+}
+
 function WritingBar({
   collapsed,
   children,
@@ -23,11 +110,14 @@ function WritingBar({
   readonly collapsed: boolean;
   readonly children: ReactNode;
 }): ReactNode {
+  const position = useToolbarPosition((state) => state.position);
+  const vertical = position === 'left' || position === 'right';
   return (
     <div
       className={cn(
-        'flex w-fit max-w-full items-center overflow-x-auto rounded-full border border-divider bg-background/90 p-1 shadow-lg backdrop-blur-md',
-        collapsed ? 'ml-auto' : 'mx-auto',
+        'flex w-fit max-w-full items-center rounded-full border border-divider bg-background/90 p-1 shadow-lg backdrop-blur-md',
+        vertical ? 'max-h-full flex-col overflow-y-auto' : 'overflow-x-auto',
+        !vertical && (collapsed ? 'ml-auto' : 'mx-auto'),
       )}
     >
       {children}
@@ -42,6 +132,7 @@ function ToggleWritingTools({
   readonly collapsed: boolean;
   readonly onToggle: () => void;
 }): ReactNode {
+  const position = useToolbarPosition((state) => state.position);
   const toggle = collapsed ? 'Show writing tools' : 'Hide writing tools';
   return (
     <Button
@@ -58,7 +149,7 @@ function ToggleWritingTools({
       aria-expanded={!collapsed}
       onClick={onToggle}
     >
-      <Icon icon={collapsed ? PenLine : ChevronDown} size="md" />
+      <Icon icon={collapsed ? PenLine : edges[position].collapse} size="md" />
     </Button>
   );
 }
@@ -74,32 +165,41 @@ export function DesktopNoteToolbar({
   readonly showWords: boolean;
 }): ReactNode {
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const position = useToolbarPosition((state) => state.position);
+  const vertical = position === 'left' || position === 'right';
+  const [length, setLength] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
     if (!ref.current || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width);
+      if (entry) setLength(vertical ? entry.contentRect.height : entry.contentRect.width);
     });
     observer.observe(ref.current);
     return () => {
       observer.disconnect();
     };
-  }, []);
+  }, [vertical]);
+  const room = length - 44;
   return (
     <div
       ref={ref}
-      data-desktop-writing-tools=""
+      data-desktop-writing-tools={position === 'down' ? '' : undefined}
       data-writing-tools={collapsed ? 'collapsed' : 'expanded'}
-      className="mx-3 mb-3 min-w-0 shrink-0"
+      className={cn(
+        'min-h-0 min-w-0 shrink-0',
+        vertical ? 'my-3 flex items-center' : 'mx-3',
+        { up: 'mt-3', down: 'mb-3', left: 'ml-3', right: 'mr-3' }[position],
+      )}
     >
       <WritingBar collapsed={collapsed}>
         {!collapsed && formatting ? (
           <WritingDock
             value={{
-              width,
-              wide: width >= 536,
-              tight: width > 0 && width < 280,
+              vertical,
+              width: length ? room : 0,
+              wide: room >= (vertical ? 410 : 536),
+              tight: length > 0 && room < 280,
+              minimal: length > 0 && room < 236,
               selected: !editor.state.selection.empty,
             }}
           >
@@ -107,6 +207,7 @@ export function DesktopNoteToolbar({
           </WritingDock>
         ) : null}
         <NoteStatsFooter compact className="" editor={editor} showWords={showWords} />
+        {formatting && !collapsed ? <PositionMenu /> : null}
         {formatting ? (
           <ToggleWritingTools
             collapsed={collapsed}
@@ -136,7 +237,9 @@ export function MobileNoteToolbar({
   const manual = useMobileToolbarPreference((state) => state.collapsed);
   const setManual = useMobileToolbarPreference((state) => state.setCollapsed);
   const keyboard = useMobileKeyboard(!!editor) && editor?.isFocused === true;
-  const [width, setWidth] = useState(0);
+  const position = useToolbarPosition((state) => state.position);
+  const vertical = position === 'left' || position === 'right';
+  const [length, setLength] = useState(0);
   const [selected, setSelected] = useState(() => !!editor && !editor.state.selection.empty);
   const [hidden, setHidden] = useState<'automatic' | 'reading' | null>(() =>
     editor && !editor.isFocused && !selected ? 'reading' : null,
@@ -202,8 +305,8 @@ export function MobileNoteToolbar({
           `${String(Math.max(0, bounds.right - ((viewport?.offsetLeft ?? 0) + (viewport?.width ?? window.innerWidth))))}px`,
         );
         const rect = dock.getBoundingClientRect();
-        setWidth(rect.width);
-        const next = Math.max(0, window.innerHeight - rect.top);
+        setLength(vertical ? rect.height : rect.width);
+        const next = Math.max(0, window.innerHeight - (position === 'down' ? rect.top : bottom));
         const grew = clearance !== null && next > clearance;
         clearance = next;
         document.documentElement.style.setProperty(
@@ -232,15 +335,16 @@ export function MobileNoteToolbar({
       document.documentElement.style.removeProperty('--mobile-note-toolbar-clearance');
       window.dispatchEvent(new Event('nix-mobile-note-toolbar-resized'));
     };
-  }, [editor]);
+  }, [editor, position, vertical]);
   const collapsed =
     manual || hidden === 'reading' || (visibility === 'while-writing' && hidden === 'automatic');
   const [actionsOpen, setActionsOpen] = useState(false);
   // Reserve a 44px target for each trailing control. The full row also has a labelled
   // Insert button and dividers. Move Redo into the sheet before squeezing a target.
-  const room = width - (keyboard ? 44 : 0);
-  const wide = room >= 536;
-  const tight = width > 0 && room < 280;
+  const room = length - 44 - (keyboard ? 44 : 0);
+  const wide = room >= (vertical ? 456 : 536);
+  const tight = length > 0 && room < 280;
+  const minimal = length > 0 && room < 236;
   const itemMenu = Boolean(actions) || details !== undefined;
   const iconButton = 'size-(--control-lg) shrink-0 rounded-full p-0 active:bg-accent/10';
   return (
@@ -248,7 +352,15 @@ export function MobileNoteToolbar({
     <div
       ref={dockRef}
       data-writing-tools={collapsed ? 'collapsed' : 'expanded'}
-      className="relative shrink-0 min-w-0 ml-[calc(var(--spacing)*3+var(--viewport-inset-left,0%))] mr-[calc(var(--spacing)*3+var(--viewport-inset-right,0%))] mb-[max(calc(var(--keyboard-inset,0%)+var(--spacing)*3),env(safe-area-inset-bottom))]"
+      className={cn(
+        'relative min-h-0 min-w-0 shrink-0',
+        position !== 'right' && 'ml-[calc(var(--spacing)*3+var(--viewport-inset-left,0%))]',
+        position !== 'left' && 'mr-[calc(var(--spacing)*3+var(--viewport-inset-right,0%))]',
+        position !== 'up' &&
+          'mb-[max(calc(var(--keyboard-inset,0%)+var(--spacing)*3),env(safe-area-inset-bottom))]',
+        position !== 'down' && 'mt-3',
+        vertical && 'flex items-center',
+      )}
     >
       <WritingBar collapsed={collapsed}>
         {collapsed ? null : (
@@ -268,7 +380,9 @@ export function MobileNoteToolbar({
                 event.preventDefault();
             }}
           >
-            <WritingDock value={{ wide, tight, selected }}>{formatting}</WritingDock>
+            <WritingDock value={{ wide, tight, minimal, selected, vertical }}>
+              {formatting}
+            </WritingDock>
           </div>
         )}
         {editor && (wide || !itemMenu || !formatting) && (!collapsed || !formatting) ? (
@@ -288,6 +402,7 @@ export function MobileNoteToolbar({
             <Icon icon={wide && !collapsed ? FileCog : MoreHorizontal} size="md" />
           </Button>
         ) : null}
+        {!collapsed && formatting ? <PositionMenu /> : null}
         {editor && keyboard ? (
           <Button
             variant="subtle"
