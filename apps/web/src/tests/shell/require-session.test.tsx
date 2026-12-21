@@ -35,7 +35,9 @@ describe('the session gate', () => {
       </WebConfigContext>,
     );
 
-    expect(screen.getByRole('heading', { level: 1, name: /Welcome to Nixsites/i })).toBeVisible();
+    expect(
+      screen.getByRole('heading', { level: 1, name: /Your workspace, self-hosted/i }),
+    ).toBeVisible();
     expect(screen.getByRole('link', { name: 'Try the demo' })).toBeVisible();
   });
 
@@ -56,7 +58,9 @@ describe('the session gate', () => {
         <App />
       </WebConfigContext>,
     );
-    expect(screen.getByRole('heading', { level: 1, name: /Welcome to Nixsites/i })).toBeVisible();
+    expect(
+      screen.getByRole('heading', { level: 1, name: /Your workspace, self-hosted/i }),
+    ).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Try the demo' })).not.toBeInTheDocument();
   });
 

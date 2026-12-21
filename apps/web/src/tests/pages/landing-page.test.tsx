@@ -6,15 +6,12 @@ import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 
 import { LandingPage } from '../../pages/landing-page';
 
-const sources = (): (string | null)[] =>
-  [...document.querySelectorAll('#work-screen img.screen')].map((image) =>
-    image.getAttribute('src'),
-  );
-
-function stubAppearance(wants: { dark?: boolean; lessMotion?: boolean }): void {
+function stubAppearance(wants: { dark?: boolean; lessMotion?: boolean; phone?: boolean }): void {
   vi.stubGlobal('matchMedia', (query: string) =>
     Object.assign(new EventTarget(), {
-      matches: (query.includes('dark') ? wants.dark : wants.lessMotion) ?? false,
+      matches: query.includes('min-width')
+        ? !wants.phone
+        : ((query.includes('dark') ? wants.dark : wants.lessMotion) ?? false),
     }),
   );
 }
@@ -30,70 +27,96 @@ afterEach(() => {
 });
 
 describe('the landing page', () => {
-  it('starts in the device appearance and switches between light and dark', async () => {
+  it('starts on Homebase in the device appearance and switches the preview with the theme', async () => {
     stubAppearance({ dark: true });
     render(<LandingPage onSignIn={() => undefined} demo />);
     expect(document.documentElement).not.toHaveAttribute('data-theme');
+    const home = screen.getByRole('img', { name: 'Homebase in the desktop workspace' });
+    expect(home).toHaveAttribute('src', '/landing/view-homebase-dark.avif');
 
     await userEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }));
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(home).toHaveAttribute('src', '/landing/view-homebase.avif');
     await userEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
   });
 
-  it('offers the demo only where the install has one', () => {
-    const { unmount } = render(<LandingPage onSignIn={() => undefined} demo />);
+  it('offers the demo only where the install has one and always delegates sign-in', async () => {
+    const onSignIn = vi.fn();
+    const { unmount } = render(<LandingPage onSignIn={onSignIn} demo />);
     expect(screen.getByRole('link', { name: 'Try the demo' })).toHaveAttribute('href', '/demo');
     unmount();
 
-    render(<LandingPage onSignIn={() => undefined} demo={false} />);
+    render(<LandingPage onSignIn={onSignIn} demo={false} />);
     expect(screen.queryByRole('link', { name: 'Try the demo' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Install Nix' })).toBeInTheDocument();
-  });
-
-  it('opens on the pet chat, playing, and switches view on both devices', async () => {
-    stubAppearance({});
-    render(<LandingPage onSignIn={() => undefined} demo />);
-
-    expect(screen.getByRole('button', { name: 'Pet chat' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
+    expect(screen.getByRole('link', { name: 'Install Nix' })).toHaveAttribute(
+      'href',
+      'https://github.com/sianachi/nixsites#install',
     );
-    expect(sources()).toEqual(['/landing/pet.gif', '/landing/pet-phone.gif']);
-
-    await userEvent.click(screen.getByRole('button', { name: 'Chart' }));
-    expect(sources()).toEqual(['/landing/chart.gif', '/landing/chart-phone.gif']);
-    expect(screen.getByText('Count the launch tasks by status.')).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Stop GIFs' }));
-    expect(sources()).toEqual(['/landing/chart-still.webp', '/landing/chart-phone-still.webp']);
-    expect(screen.getByRole('button', { name: 'Play GIFs' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(onSignIn).toHaveBeenCalledOnce();
   });
 
-  it('shows stills to a device that asks for less motion, until Play', async () => {
-    stubAppearance({ lessMotion: true });
+  it('keeps the example checklist and Pip’s advice in sync when checking and undoing tasks', async () => {
+    const user = userEvent.setup();
     render(<LandingPage onSignIn={() => undefined} demo />);
-
-    expect(sources()).toEqual(['/landing/pet-still.webp', '/landing/pet-phone-still.webp']);
-    await userEvent.click(screen.getByRole('button', { name: 'Play GIFs' }));
-    expect(sources()).toEqual(['/landing/pet.gif', '/landing/pet-phone.gif']);
+    const pressKit = screen.getByRole('checkbox', { name: 'Prepare the press kit' });
+    expect(pressKit).not.toBeChecked();
+    expect(screen.getByText('2 of 4')).toBeVisible();
+    await user.click(pressKit);
+    expect(pressKit).toBeChecked();
+    expect(screen.getByRole('status')).toHaveTextContent('Ready to send the news?');
+    await user.click(screen.getByRole('checkbox', { name: 'Send the launch email' }));
+    expect(screen.getByText('4 of 4')).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('Happy launch day!');
+    await user.click(pressKit);
+    expect(screen.getByRole('status')).toHaveTextContent('The press kit is next.');
   });
 
-  it('shows another view on both devices from the list', async () => {
+  it('changes views and devices without losing the choice to stop animations', async () => {
     stubAppearance({});
     render(<LandingPage onSignIn={() => undefined} demo />);
-
+    await userEvent.click(screen.getByRole('button', { name: 'Pet chat' }));
+    expect(screen.getByRole('img', { name: 'Pet chat in the desktop workspace' })).toHaveAttribute(
+      'src',
+      '/landing/pet.gif',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Mobile' }));
+    expect(screen.getByRole('img', { name: 'Pet chat in the mobile workspace' })).toHaveAttribute(
+      'src',
+      '/landing/pet-phone.gif',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Stop animation' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Chart' }));
+    expect(screen.getByRole('button', { name: 'Chart' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('img', { name: 'Chart in the mobile workspace' })).toHaveAttribute(
+      'src',
+      '/landing/chart-phone-still.webp',
+    );
     await userEvent.selectOptions(
       screen.getByRole('combobox', { name: 'Workspace view' }),
       'Timeline',
     );
-    expect(screen.getByAltText('Timeline in the desktop workspace')).toHaveAttribute(
-      'src',
-      '/landing/view-timeline.avif',
-    );
-    expect(screen.getByAltText('Timeline in the mobile workspace')).toHaveAttribute(
+    expect(screen.getByRole('img', { name: 'Timeline in the mobile workspace' })).toHaveAttribute(
       'src',
       '/landing/view-timeline-phone.avif',
     );
+    expect(screen.queryByRole('button', { name: 'Play animation' })).toBeNull();
+  });
+
+  it('offers every view in the phone picker and respects reduced motion until Play', async () => {
+    stubAppearance({ phone: true, lessMotion: true });
+    render(<LandingPage onSignIn={() => undefined} demo />);
+    expect(screen.getByRole('button', { name: 'Mobile' })).toHaveAttribute('aria-pressed', 'true');
+    const picker = screen.getByRole('combobox', { name: 'Workspace view' });
+    await userEvent.selectOptions(picker, 'Write');
+    const note = screen.getByRole('img', { name: 'Write in the mobile workspace' });
+    expect(note).toHaveAttribute('src', '/landing/note-phone-still.webp');
+    await userEvent.click(screen.getByRole('button', { name: 'Play animation' }));
+    expect(note).toHaveAttribute('src', '/landing/note-phone.gif');
+    await userEvent.selectOptions(picker, 'Habit tracker');
+    expect(
+      screen.getByRole('img', { name: 'Habit tracker in the mobile workspace' }),
+    ).toHaveAttribute('src', '/landing/view-habits-phone.avif');
   });
 });

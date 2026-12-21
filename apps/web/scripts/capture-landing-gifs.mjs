@@ -3,8 +3,8 @@
 // Records the homepage's looping GIFs from the server-free demo, so they show the real interface
 // and can be retaken whenever it changes. Each recording is a handful of screenshots taken while
 // the script uses the demo, joined by ffmpeg; the still is written by cwebp (both must be on PATH):
-//   <name>.gif and <name>-still.webp on a desktop (760x570, the page without the sidebar), and
-//   <name>-phone.gif and <name>-phone-still.webp on a phone (340x736),
+//   <name>.gif and <name>-still.webp on a desktop (1200x760, including Explorer), and
+//   <name>-phone.gif and <name>-phone-still.webp on a phone (390x844),
 // each in the light and the dark colour scheme (<name>-dark.gif, <name>-phone-dark.gif, ...).
 //
 // Usage: pnpm --filter @nix/web capture:landing-gifs [names] [baseUrl]
@@ -45,10 +45,9 @@ async function startServer() {
 }
 const baseUrl = process.argv[3] ?? (await startServer());
 
-// The desktop window is sized so the page beside the sidebar is exactly the 760x570 frame.
 const DEVICES = {
-  desktop: { suffix: '', viewport: { width: 1074, height: 633 } },
-  phone: { suffix: '-phone', viewport: { width: 340, height: 736 }, touch: true },
+  desktop: { suffix: '', viewport: { width: 1200, height: 760 } },
+  phone: { suffix: '-phone', viewport: { width: 390, height: 844 }, touch: true },
 };
 
 const browser = await chromium.launch();
@@ -79,34 +78,25 @@ async function record(name, deviceName, scheme, scene) {
   await page.goto(`${baseUrl}/demo`);
   await page.waitForSelector('text=Press kit');
   await page.addStyleTag({
-    content: 'aside[aria-label="Demo"], [data-toast] { display: none !important; }',
+    content:
+      'aside[aria-label="Demo"], #nix-status-line, [data-toast] { display: none !important; }',
   });
-  const clip = phone
-    ? undefined
-    : await page.evaluate(() => {
-        const box = document.querySelector('#main').getBoundingClientRect();
-        return { x: Math.round(box.x), y: Math.round(box.y), width: 760, height: 570 };
-      });
   const label = `${name}${device.suffix}${scheme === 'dark' ? '-dark' : ''}`;
   const frames = [];
   const shoot = async (seconds) => {
     await page.waitForTimeout(350);
     const path = join(scratch, `${label}-${String(frames.length)}.png`);
-    await page.screenshot({ path, clip });
+    await page.screenshot({ path });
     frames.push({ path, seconds: seconds * PACE });
   };
   const tools = {
     page,
     phone,
     shoot,
-    // The phone keeps the Explorer in a drawer and the pages in the bottom bar's menu.
-    openInSidebar: async (title) => {
-      if (phone) await page.getByRole('button', { name: 'Explorer' }).first().click();
-      await page.getByText(title, { exact: true }).first().click();
-    },
-    openPage: async (title) => {
-      if (phone) await page.getByRole('button', { name: 'Menu' }).click();
-      await page.getByRole(phone ? 'menuitem' : 'link', { name: title, exact: true }).click();
+    openInSidebar: async (name) => {
+      if (phone) await page.getByRole('button', { name: 'Show the Explorer' }).click();
+      await page.getByRole('button', { name, exact: true }).first().click();
+      await page.mouse.move(0, 0);
     },
     // Types into a field a few characters at a time, with a frame after each burst.
     typeInto: async (field, text, bursts = 3) => {
@@ -151,31 +141,31 @@ const SCENES = {
     await goal.waitFor();
     await shoot(1.8);
     await goal.click();
-    await page.keyboard.press('End');
+    // End stops at the first line break on a phone. Append after the entire goal.
+    await goal.evaluate((element) => {
+      const selection = document.getSelection();
+      selection.selectAllChildren(element);
+      selection.collapseToEnd();
+    });
     await page.keyboard.press('Enter');
-    await typeInto(
-      page.locator('#main [contenteditable="true"]').first(),
-      'Send the launch email on Friday',
-      5,
-    );
+    const message = 'Send the launch email on Friday';
+    await typeInto(page.locator('#main [contenteditable="true"]').first(), message, 5);
+    await page.getByText(message, { exact: true }).waitFor();
     await shoot(2.4);
   },
 
-  // The pet panel beside its chat note: an answer with sources, a table it drew, a change it made.
+  // Scroll through the example conversation in its chat note.
   pet: async ({ page, shoot, openInSidebar }) => {
     await openInSidebar('Plan launch week with Pip');
-    await page.waitForSelector('text=Sources: Northwind Studio');
-    await page.getByRole('button', { name: 'Talk with Pip' }).click();
-    await page.waitForSelector('text=Remembered: Prefers Friday launches');
-    const panel = page.locator('aside, [role="dialog"], [role="complementary"]').filter({
-      has: page.getByPlaceholder('Message Pip'),
-    });
-    await bringUp(panel.getByText('What is most likely to slip before launch?').last());
-    await shoot(2.2);
-    await bringUp(panel.getByText('Lay out launch week as a table.').last());
-    await shoot(2.4);
-    await bringUp(panel.getByText('Start the beta outreach now').last());
-    await shoot(2.4);
+    const chat = page.locator('#main');
+    for (const prompt of [
+      'What is most likely to slip before launch?',
+      'Lay out launch week as a table.',
+      'Start the beta outreach now',
+    ]) {
+      await bringUp(chat.getByText(prompt).last());
+      await shoot(3);
+    }
   },
 
   // The budget artifact: change two amounts and the totals and chart follow.
@@ -198,12 +188,14 @@ const SCENES = {
   // The chart view of the launch tasks: bars, columns, a pie, then the items behind one bar.
   chart: async ({ page, phone, shoot }) => {
     await (phone
-      ? page.locator('select').first().selectOption({ value: 'chart' })
+      ? page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ value: 'chart' })
       : page.getByRole('button', { name: 'chart', exact: true }).click());
-    await page.waitForSelector('text=How many items by status');
+    await page.getByLabel('Chart type', { exact: true }).first().waitFor();
     await shoot(1.6);
     for (const kind of ['Columns', 'Pie', 'Bars']) {
-      await page.locator('#main').getByRole('button', { name: kind, exact: true }).click();
+      const select = page.getByRole('combobox', { name: 'Chart type' });
+      if (await select.isVisible()) await select.selectOption({ label: kind });
+      else await page.locator('#main').getByRole('button', { name: kind, exact: true }).click();
       await shoot(1.5);
     }
     await page
@@ -213,8 +205,16 @@ const SCENES = {
     await shoot(2.4);
   },
   // The workspace graph: every note and the links between them, then one note picked out.
-  graph: async ({ page, phone, shoot, openPage }) => {
-    await openPage('Graph');
+  graph: async ({ page, phone, shoot }) => {
+    // Graph is an optional shortcut in the new Explorer.
+    await page.getByRole('button', { name: 'Ada Demo' }).click();
+    await page.getByRole('button', { name: 'Preferences', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Preferences' });
+    await dialog.getByRole('button', { name: 'Sidebar', exact: true }).click();
+    await dialog.getByRole('checkbox', { name: 'Graph' }).check();
+    await dialog.getByRole('button', { name: 'Apply preferences' }).click();
+    if (phone) await page.getByRole('button', { name: 'Show the Explorer' }).click();
+    await page.getByRole('link', { name: 'Graph', exact: true }).click();
     // A phone opens on the list of connections; the recording is of the drawing.
     await page.getByRole('button', { name: 'Spatial graph' }).click();
     await page.waitForSelector('#main svg text');
