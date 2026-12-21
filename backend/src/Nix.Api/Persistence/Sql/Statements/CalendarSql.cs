@@ -116,7 +116,7 @@ public static class CalendarSql
               AND container.workspace_id = ANY(@workspace_ids)
               AND container.lifecycle_state = 'active'
               AND container.template_id IS NULL
-              AND {ItemVisibilitySql.NoHiddenStoredAncestor("container.id")}
+              AND {ItemVisibilitySql.NoHiddenStoredAncestor("container.id")}{PetWithholdSql.AndNotWithheld(petTurn, "container.id")}
               AND container.views IS NOT NULL
               AND entry.value ->> 'kind' = 'calendar'
               AND {ItemLockSql.ContainerIsOpen}

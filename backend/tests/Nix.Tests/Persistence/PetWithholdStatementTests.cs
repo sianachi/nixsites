@@ -49,6 +49,7 @@ public sealed class PetWithholdStatementTests
         { GraphSql.WorkspaceGraph, GraphSql.WorkspaceGraphForPetTurn, "item.id" },
         { CalendarSql.WorkspaceCalendar, CalendarSql.WorkspaceCalendarForPetTurn, "child.id" },
         { CalendarSql.WorkspaceCalendar, CalendarSql.WorkspaceCalendarForPetTurn, "note.id" },
+        { CalendarSql.WorkspaceCalendar, CalendarSql.WorkspaceCalendarForPetTurn, "container.id" },
         { RecurrenceSql.WorkspaceRecurrenceCandidates, RecurrenceSql.WorkspaceRecurrenceCandidatesForPetTurn, "child.id" },
         { RollupSql.AggregateChildProperties, RollupSql.AggregateChildPropertiesForPetTurn, "c.id" },
         { RollupSql.BucketChildrenByProperty, RollupSql.BucketChildrenByPropertyForPetTurn, "c.id" },
