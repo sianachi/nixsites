@@ -90,6 +90,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - Collab's HTTP routes no longer accept a plan-dispatch token sent with a lowercase `bearer` scheme to skip the check that binds it to its saved request.
 - A companion turn reading a workspace calendar no longer sees the name of a calendar folder withheld from companions in the list of calendars that place nothing.
 - A companion turn listing a site's pages no longer sees the title or id of a page withheld from companions, or of one under a withheld item.
+- A companion turn listing the calendar folders with a calendar linked into a workspace no longer sees the name of a folder withheld from companions, or of one under a withheld item.
 
 ## 0.8.1 - 2026-12-06
 

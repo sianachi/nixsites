@@ -6,6 +6,7 @@ using Nix.Domain.Identity;
 using Nix.Domain.Items;
 using Nix.Domain.Tenancy;
 using Nix.Persistence.Sql;
+using Nix.Persistence.Sql.Statements;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -16,7 +17,7 @@ namespace Nix.Persistence.Calendar;
 /// writes. Every call runs in a session scoped to the owner, so the owner policy alone decides
 /// what is visible; tenant and principal written into new rows come from that same session.
 /// </summary>
-public sealed class CalendarSyncStore(NixDbContext database, INixSessionContextAccessor session) : ICalendarSyncStore
+public sealed class CalendarSyncStore(NixDbContext database, INixSessionContextAccessor session, AccessTokenSessionContext scope) : ICalendarSyncStore
 {
     /// <summary>
     /// One push page's candidates (C3), in one pass over each side: the container's active
@@ -378,7 +379,10 @@ public sealed class CalendarSyncStore(NixDbContext database, INixSessionContextA
     public async Task<IReadOnlyList<Item>> ListLinkedContainersAsync(WorkspaceId workspaceId, CancellationToken cancellationToken)
     {
         var tenantId = Context.TenantId;
-        return await database.Items.AsNoTracking()
+        var items = scope.IsPetTurn
+            ? database.Items.FromSqlRaw(PetWithholdSql.PetVisibleItems, NixParameter.Uuid("tenant_id", tenantId.Value))
+            : database.Items;
+        return await items.AsNoTracking()
             .Where(item => item.TenantId == tenantId
                 && item.WorkspaceId == workspaceId
                 && item.ManagedBy == ItemManagers.CalendarContainer
