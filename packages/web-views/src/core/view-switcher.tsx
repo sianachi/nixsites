@@ -1,5 +1,11 @@
 import { Button, Icon, Menu, Select, cn, focusRing, focusRingInset, type MenuEntry } from '@nix/ui';
-import { FileText, List as ListIcon, MoreHorizontal, TriangleAlert } from 'lucide-react';
+import {
+  ChevronDown,
+  FileText,
+  List as ListIcon,
+  MoreHorizontal,
+  TriangleAlert,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
   createContext,
@@ -145,29 +151,36 @@ function ViewSelect(props: ViewSwitcherProps & { readonly compactDesktop: boolea
     <div
       className={`flex items-center gap-1 py-1.5 ${props.compactDesktop ? 'w-fit min-w-40 px-8' : 'min-w-0'}`}
     >
-      <Select
-        aria-label="View"
-        className="min-w-0 flex-1"
-        value={activeViewId ?? ''}
-        onChange={(event) => {
-          onSelect(event.target.value);
-        }}
-      >
-        {!selected ? (
-          <option value={activeViewId ?? ''} hidden disabled>
-            {activeViewId === DOCUMENT_VIEW ? documentLabel : 'Choose view'}
-          </option>
-        ) : null}
-        {documentLabel === undefined || documentHidden === true ? null : (
-          <option value={DOCUMENT_VIEW}>{mark(documentLabel, DOCUMENT_VIEW)}</option>
-        )}
-        {context ? <option value={context.id}>{mark(context.label, context.id)}</option> : null}
-        {views.map((view) => (
-          <option key={view.id} value={view.id}>
-            {mark(view.name, view.id)}
-          </option>
-        ))}
-      </Select>
+      <div className="relative flex min-w-0 flex-1 items-center">
+        <Select
+          aria-label="View"
+          className="appearance-none truncate pr-10 forced-colors:appearance-auto forced-colors:pr-3"
+          value={activeViewId ?? ''}
+          onChange={(event) => {
+            onSelect(event.target.value);
+          }}
+        >
+          {!selected ? (
+            <option value={activeViewId ?? ''} hidden disabled>
+              {activeViewId === DOCUMENT_VIEW ? documentLabel : 'Choose view'}
+            </option>
+          ) : null}
+          {documentLabel === undefined || documentHidden === true ? null : (
+            <option value={DOCUMENT_VIEW}>{mark(documentLabel, DOCUMENT_VIEW)}</option>
+          )}
+          {context ? <option value={context.id}>{mark(context.label, context.id)}</option> : null}
+          {views.map((view) => (
+            <option key={view.id} value={view.id}>
+              {mark(view.name, view.id)}
+            </option>
+          ))}
+        </Select>
+        <Icon
+          icon={ChevronDown}
+          size="sm"
+          className="pointer-events-none absolute right-3 text-muted forced-colors:hidden"
+        />
+      </div>
       {props.addView}
       <ViewActions label="View settings" items={props.viewActions?.(activeViewId ?? '')} />
     </div>
