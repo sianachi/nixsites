@@ -64,6 +64,9 @@ follows semantic versioning (`0.x` pre-1.0).
 - The compact View picker keeps its arrow centred vertically and clear of long view names.
 - The New note button in the phone toolbar has a smaller circle and the same tap area as the other controls.
 - The demo banner steps aside while a message or Undo is on screen.
+- Open notes, canvases and sheets no longer disconnect about every ten minutes when the sign-in token expires. The editor renews it on the open connection.
+- The editor notices a connection that died silently, or one that never finishes opening, and reconnects. Before, it could keep saying "Synced".
+- A connection drop shorter than three seconds no longer shows as offline or clears other people's cursors. Your own cursor returns to them right after a reconnect.
 - Signing out asks a plain "Sign out?" and no longer talks about removing local notes; it warns only when changes on the device have not synced.
 - The line under the tabs now runs the full width of the title row, under the search box too.
 - `nixctl` and the MCP server give up after 30 seconds when Core takes the access-token exchange but never answers, instead of hanging.
