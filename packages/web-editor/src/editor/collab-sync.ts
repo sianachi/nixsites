@@ -69,11 +69,17 @@ const PING = '{"type":"ping"}';
 const HEARTBEAT_MS = 30_000;
 /** How long a ping may go without anything at all arriving before the connection counts as dead. */
 const HEARTBEAT_TIMEOUT_MS = 10_000;
+/** The same while the first copy downloads: a large one shows no progress until all of it is here. */
+const DOWNLOAD_TIMEOUT_MS = 60_000;
 /** From opening the socket to `ready`. The server gives up on its half of this after ten seconds. */
 const CONNECT_TIMEOUT_MS = 15_000;
-/** How long before its token expires a connection presents a new one, and how soon it asks again. */
-const RENEW_BEFORE_MS = 60_000;
-const RENEW_RETRY_MS = 15_000;
+/**
+ * How long before its token expires a connection presents a new one, and how soon it asks again.
+ * Inside the last thirty seconds, when `getAccessToken` renews by itself and every open document
+ * shares the result. Forcing it earlier would let a passing outage end a session still valid.
+ */
+const RENEW_BEFORE_MS = 25_000;
+const RENEW_RETRY_MS = 10_000;
 /** A drop shorter than this is not reported as offline and leaves colleagues' cursors in place. */
 const DROP_GRACE_MS = 3_000;
 /** The longest delay `setTimeout` takes before it wraps round and fires at once. */
@@ -312,10 +318,6 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
   let ready = false;
   let retryMs = minRetryMs;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
-  /** The token this connection stands on, compared against to tell a renewed one from the same. */
-  let socketToken: string | null = null;
-  /** A renewed token sent but not yet accepted. */
-  let offeredToken: string | null = null;
   let heartbeats = false;
   let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
   let silenceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -467,18 +469,21 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
     const current = socket;
     if (!heartbeats || silenceTimer !== undefined || !ready || current?.readyState !== 1) return;
     current.send(PING);
-    silenceTimer = setTimeout(() => {
-      silenceTimer = undefined;
-      dropped(current, CLOSE_ABNORMAL);
-      current.close(1000, 'The server did not respond.');
-    }, HEARTBEAT_TIMEOUT_MS);
+    silenceTimer = setTimeout(
+      () => {
+        silenceTimer = undefined;
+        dropped(current, CLOSE_ABNORMAL);
+        current.close(1000, 'The server did not respond.');
+      },
+      initialSynced ? HEARTBEAT_TIMEOUT_MS : DOWNLOAD_TIMEOUT_MS,
+    );
   }
 
   function scheduleRenewal(expiresInMs: unknown): void {
     clearTimeout(renewTimer);
     if (typeof expiresInMs !== 'number') return;
-    // Half the lifetime for a token shorter than the margin, so it is not renewed in a loop.
-    const delay = Math.max(expiresInMs - RENEW_BEFORE_MS, expiresInMs / 2, 1_000);
+    // Never sooner than a retry, so a token shorter than the margin is not renewed in a loop.
+    const delay = Math.max(expiresInMs - RENEW_BEFORE_MS, RENEW_RETRY_MS);
     renewTimer = setTimeout(() => void renewToken(), Math.min(delay, MAX_TIMER_MS));
   }
 
@@ -487,12 +492,8 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
     const current = socket;
     if (current === null || !ready) return;
     renewTimer = setTimeout(() => void renewToken(), RENEW_RETRY_MS);
-    // Another open document may have renewed the shared token already; force it only if not.
-    let token = await getAccessToken().catch(() => null);
-    if (token !== null && token === socketToken)
-      token = await getAccessToken(true).catch(() => null);
+    const token = await getAccessToken().catch(() => null);
     if (token === null || socket !== current || current.readyState !== 1 || !ensureAccess()) return;
-    offeredToken = token;
     current.send(JSON.stringify({ type: 'auth', token, schemaVersion: SCHEMA_VERSION }));
   }
 
@@ -784,7 +785,6 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
     next.binaryType = 'arraybuffer';
     socket = next;
     ready = false;
-    socketToken = token;
     setTimeout(() => {
       if (socket !== next || ready) return;
       dropped(next, CLOSE_ABNORMAL);
@@ -895,10 +895,7 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
         heartbeat?: unknown;
         expiresInMs?: unknown;
       };
-      if (frame.type === 'renewed') {
-        socketToken = offeredToken;
-        scheduleRenewal(frame.expiresInMs);
-      }
+      if (frame.type === 'renewed') scheduleRenewal(frame.expiresInMs);
       if (frame.type === 'ready') {
         const joined = typeof frame.docId === 'string' ? frame.docId : null;
         const draftIdentities = restoredDrafts.map((record) => record.docId);

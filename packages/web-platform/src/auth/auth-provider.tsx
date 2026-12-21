@@ -161,9 +161,9 @@ function networkCause(): 'offline' | 'server' {
   return typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'server';
 }
 
-/** How long to wait before each automatic retry while Core is unreachable. */
 /** How long a token renewal may wait for Core to start answering. */
 const RENEWAL_TIMEOUT_MS = 15_000;
+/** How long to wait before each automatic retry while Core is unreachable. */
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000] as const;
 
 function toProfile(profile: z.infer<typeof browserProfileSchema>): SessionProfile {

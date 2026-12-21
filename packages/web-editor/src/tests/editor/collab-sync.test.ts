@@ -151,6 +151,14 @@ function ready(
   });
 }
 
+/** Answers as the server does once it has sent everything it holds. */
+function synced(socket: FakeSocket): void {
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, MESSAGE_SYNC);
+  syncProtocol.writeSyncStep2(encoder, new Y.Doc());
+  socket.receiveBinary(encoding.toUint8Array(encoder));
+}
+
 function textFrames(socket: FakeSocket): { type: string; token?: string }[] {
   return socket.sent
     .filter((frame): frame is string => typeof frame === 'string')
@@ -641,6 +649,7 @@ describe('the websocket provider', () => {
     const socket = h.latest();
     socket.open();
     ready(socket, 'write', { heartbeat: true });
+    synced(socket);
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     document.dispatchEvent(new Event('visibilitychange'));
 
@@ -660,40 +669,19 @@ describe('the websocket provider', () => {
     socket.open();
     ready(socket, 'write', { expiresInMs: 600_000 });
 
-    await vi.advanceTimersByTimeAsync(539_000);
+    await vi.advanceTimersByTimeAsync(574_000);
     expect(textFrames(socket)).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(textFrames(socket)[1]).toMatchObject({ type: 'auth', token: 'token-1' });
 
     socket.receiveText({ type: 'renewed', expiresInMs: 600_000 });
-    await vi.advanceTimersByTimeAsync(539_000);
+    await vi.advanceTimersByTimeAsync(574_000);
     expect(textFrames(socket)).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(textFrames(socket)).toHaveLength(3);
     expect(h.sockets).toHaveLength(1);
-  });
-
-  it('forces a new token only while the shared one is still the one in use', async () => {
-    const refreshes: boolean[] = [];
-    const socket = new FakeSocket('');
-    active = startCollabSync({
-      itemId: 'item-1',
-      doc: new Y.Doc(),
-      fragmentName: 'default',
-      getAccessToken: (force = false) => {
-        refreshes.push(force);
-        return Promise.resolve(force ? 'new' : 'old');
-      },
-      onState: () => undefined,
-      createSocket: () => socket,
-    });
-    await settled();
-    socket.open();
-    ready(socket, 'write', { expiresInMs: 600_000 });
-    await vi.advanceTimersByTimeAsync(540_000);
-
-    expect(refreshes).toEqual([false, false, true]);
-    expect(textFrames(socket)[1]).toMatchObject({ token: 'new' });
+    // Never forced: a forced renewal that fails ends the whole session, not one connection.
+    expect(h.tokenRefreshes).toEqual([false, false, false]);
   });
 
   it('presents the token again when the server does not acknowledge it', async () => {
@@ -703,9 +691,9 @@ describe('the websocket provider', () => {
     const socket = h.latest();
     socket.open();
     ready(socket, 'write', { expiresInMs: 600_000 });
-    await vi.advanceTimersByTimeAsync(540_000);
+    await vi.advanceTimersByTimeAsync(575_000);
     expect(textFrames(socket)).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(textFrames(socket)).toHaveLength(3);
   });
 
@@ -716,11 +704,26 @@ describe('the websocket provider', () => {
     const socket = h.latest();
     socket.open();
     ready(socket, 'write', { heartbeat: true });
+    synced(socket);
 
     await vi.advanceTimersByTimeAsync(30_000);
     expect(textFrames(socket)[1]).toEqual({ type: 'ping' });
     await vi.advanceTimersByTimeAsync(10_100);
     expect(socket.closedWith).toBe(1000);
+    expect(h.sockets).toHaveLength(2);
+  });
+
+  it('gives a slow first download longer than a quiet connection', async () => {
+    const h = harness();
+    active = h.sync;
+    await settled();
+    const socket = h.latest();
+    socket.open();
+    ready(socket, 'write', { heartbeat: true });
+
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect(h.sockets).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10_100);
     expect(h.sockets).toHaveLength(2);
   });
 

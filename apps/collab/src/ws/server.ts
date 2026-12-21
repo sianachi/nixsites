@@ -206,6 +206,12 @@ function handleConnection(
   });
 
   socket.on('message', (data: RawData, isBinary: boolean) => {
+    if (socket.readyState !== WebSocket.OPEN) {
+      // Closed from this side, for a revocation as much as anything. `ws` still delivers what a
+      // peer that ignores the close frame goes on sending, and none of it may count any more.
+      return;
+    }
+
     if (session === null) {
       if (establishing) {
         // Nothing is interpreted before the session stands. Sync after `ready` reconciles
@@ -400,8 +406,8 @@ function handleConnection(
       return;
     }
     if (renewed === undefined && current.token !== token) {
-      // The token was renewed meanwhile, and the renewal asked Core itself. This answer is about
-      // a credential the session no longer holds.
+      // The token was renewed meanwhile, so this answer is about a credential the session no longer
+      // holds. The next tick judges the new one, whose cached answer has expired by then.
       return;
     }
     if (renewed !== undefined && !rechecked.ok && rechecked.reason === 'unavailable') {
