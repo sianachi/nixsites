@@ -2127,6 +2127,9 @@ export async function petEvalChat(
         (comparison.regressions.length > 0
           ? ` Regressed: ${comparison.regressions.join(', ')}.`
           : '') +
+        (comparison.fell.length > 0
+          ? ` Pass rate fell (warning): ${comparison.fell.map((c) => `${c.id}: ${c.before} → ${c.after}`).join(', ')}.`
+          : '') +
         (comparison.unrecorded.length > 0
           ? ` Not in the baseline: ${comparison.unrecorded.join(', ')}.`
           : '') +

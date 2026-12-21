@@ -81,4 +81,33 @@ describe('chat eval baseline', () => {
     expect(compareToBaseline([result('new-case', 1, false)], 1, baseline).regressed).toBe(true);
     expect(compareToBaseline([result('new-case', 1, true)], 1, baseline).regressed).toBe(false);
   });
+
+  it('warns when a case passes less often but still passes, without gating', () => {
+    const comparison = compareToBaseline(
+      [result('steady', 1, true), result('steady', 2, false)],
+      2,
+      baseline,
+    );
+    expect(comparison.fell).toEqual([{ id: 'steady', before: '2/2', after: '1/2' }]);
+    expect(comparison.regressed).toBe(false);
+  });
+
+  it('lists a case that went to zero as a regression only', () => {
+    const comparison = compareToBaseline(
+      [result('steady', 1, false), result('steady', 2, false)],
+      2,
+      baseline,
+    );
+    expect(comparison.regressions).toEqual(['steady']);
+    expect(comparison.fell).toEqual([]);
+  });
+
+  it('does not warn on unchanged, improved or same-rate cases with other run counts', () => {
+    const comparison = compareToBaseline(
+      [result('steady', 1, true), result('flaky', 1, true), result('broken', 1, true)],
+      1,
+      baseline,
+    );
+    expect(comparison.fell).toEqual([]);
+  });
 });
