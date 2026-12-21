@@ -369,7 +369,7 @@ type MirrorItem = NonNullable<Awaited<ReturnType<ViewSource['item']>>>;
  */
 export function createDemoFetch(): typeof fetch {
   const items = new Map(sampleItems().map((entry) => [entry.id, entry]));
-  // No 'shell.preferencesSeen': a first visit opens on "Make Nix yours" (layout and theme), and the
+  // No 'shell.preferencesSeen': a first visit opens on "Make Nix yours" (theme and sidebar shortcuts), and the
   // browser remembers it was shown, so later visits go straight to the board.
   let uiSettings: Json = { 'editor.viewSuggestions': 'off' };
   let uiSettingsRevision = 0;
@@ -760,6 +760,12 @@ export function createDemoFetch(): typeof fetch {
       'POST',
       /^\/api\/v1\/me\/changes\/stream$/,
       ({ body, signal }) => demoChanges(body, signal, () => commentRevision),
+    ],
+    // The first visit starts the companion beside setup. Scripted replies use its watch fallback.
+    [
+      'POST',
+      /^\/api\/v1\/me\/pets\/runtime(?:\/note)?\/stream$/,
+      () => problem(501, 'demo.unsupported', 'Streaming is unavailable in the demo'),
     ],
     ['GET', /^\/api\/v1\/workspaces\/[^/]+\/open$/, () => json(openWorkspace())],
     [

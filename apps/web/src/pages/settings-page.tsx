@@ -54,6 +54,7 @@ import {
 } from './settings-tab';
 import { useInRouteDialog } from '@nix/web-foundation/layout/route-dialog-context';
 import { EmptyPanel } from '@nix/web-foundation/components/states/status-panels';
+import { DemoContext } from '../demo/demo-context';
 import { SettingsNavigationContext } from './settings-navigation-context';
 
 const fromState = z.object({ from: z.string() });
@@ -148,6 +149,7 @@ const sectionIcons: Record<SettingsTab, LucideIcon> = {
 
 function SectionBody(props: { readonly id: SettingsTab }): ReactElement | null {
   const navigation = useContext(SettingsNavigationContext);
+  const demo = useContext(DemoContext);
   switch (props.id) {
     case 'workspace':
       return <WorkspaceDetails />;
@@ -162,7 +164,7 @@ function SectionBody(props: { readonly id: SettingsTab }): ReactElement | null {
     case 'pets':
       return (
         <>
-          <PetSettingsSection />
+          <PetSettingsSection scripted={demo} />
           <SkillLibrary scope="personal" />
         </>
       );
