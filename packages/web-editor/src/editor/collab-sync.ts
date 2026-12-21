@@ -64,6 +64,26 @@ const MESSAGE_AWARENESS = 1;
 const MESSAGE_NOTICE = 2;
 const MESSAGE_PERSISTENCE_BARRIER = 3;
 const BARRIER_TIMEOUT_MS = 15_000;
+/** The heartbeat the collaboration service answers, when its ready frame says it does. */
+const PING = '{"type":"ping"}';
+const HEARTBEAT_MS = 30_000;
+/** How long a ping may go without anything at all arriving before the connection counts as dead. */
+const HEARTBEAT_TIMEOUT_MS = 10_000;
+/** The same during a large transfer: the first copy arriving, or an edit the ping queues behind. */
+const TRANSFER_TIMEOUT_MS = 60_000;
+/** From opening the socket to `ready`. The server gives up on its half of this after ten seconds. */
+const CONNECT_TIMEOUT_MS = 15_000;
+/**
+ * How long before its token expires a connection presents a new one, and how soon it asks again.
+ * Inside the last thirty seconds, when `getAccessToken` renews by itself and every open document
+ * shares the result. Forcing it earlier would let a passing outage end a session still valid.
+ */
+const RENEW_BEFORE_MS = 25_000;
+const RENEW_RETRY_MS = 10_000;
+/** A drop shorter than this is not reported as offline and leaves colleagues' cursors in place. */
+const DROP_GRACE_MS = 3_000;
+/** The longest delay `setTimeout` takes before it wraps round and fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 /**
  * How the local copy is refreshed: once changes stop arriving for `SNAPSHOT_QUIET_MS`, and at
  * least every `SNAPSHOT_MAX_WAIT_MS` while they keep coming. Encoding a large document is tens of
@@ -86,6 +106,10 @@ const CLOSE_SCHEMA_MISMATCH = 4409;
 const CLOSE_AT_CAPACITY = 4413;
 const CLOSE_OWNED_ELSEWHERE = 4423;
 const CLOSE_DRAINING = 1012;
+/** What a browser reports for a connection that ended without a close frame. */
+const CLOSE_ABNORMAL = 1006;
+/** The closes after which this device may no longer show the body, and does not reconnect. */
+const ACCESS_REFUSED = new Set([CLOSE_REVOKED, CLOSE_NOT_FOUND, CLOSE_BODY_LOCKED]);
 
 /**
  * The socket surface this module needs - the browser's WebSocket satisfies it, and a test
@@ -94,6 +118,8 @@ const CLOSE_DRAINING = 1012;
 export interface ProviderSocket {
   binaryType: string;
   readonly readyState: number;
+  /** Bytes sent but not yet on the network. */
+  readonly bufferedAmount?: number;
   send(data: string | Uint8Array): void;
   close(code?: number, reason?: string): void;
   onopen: (() => void) | null;
@@ -294,6 +320,12 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
   let ready = false;
   let retryMs = minRetryMs;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let heartbeats = false;
+  let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
+  let renewTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Running while a dropped connection may still come back before anybody is told. */
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Whether local edits exist the server has not seen - the honest half of "saved". */
   let unsynced = false;
@@ -422,6 +454,52 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
     return false;
   }
 
+  function stopConnectionTimers(): void {
+    clearInterval(heartbeatTimer);
+    clearTimeout(silenceTimer);
+    clearTimeout(renewTimer);
+    silenceTimer = undefined;
+  }
+
+  function endGrace(): void {
+    clearTimeout(graceTimer);
+    graceTimer = undefined;
+  }
+
+  /** Asks the server for any sign of life, and drops the connection when none comes. */
+  function probe(): void {
+    const current = socket;
+    if (!heartbeats || silenceTimer !== undefined || !ready || current?.readyState !== 1) return;
+    const transferring = !initialSynced || (current.bufferedAmount ?? 0) > 0;
+    current.send(PING);
+    silenceTimer = setTimeout(
+      () => {
+        silenceTimer = undefined;
+        dropped(current, CLOSE_ABNORMAL);
+        current.close(1000, 'The server did not respond.');
+      },
+      transferring ? TRANSFER_TIMEOUT_MS : HEARTBEAT_TIMEOUT_MS,
+    );
+  }
+
+  function scheduleRenewal(expiresInMs: unknown): void {
+    clearTimeout(renewTimer);
+    if (typeof expiresInMs !== 'number') return;
+    // Never sooner than a retry, so a token shorter than the margin is not renewed in a loop.
+    const delay = Math.max(expiresInMs - RENEW_BEFORE_MS, RENEW_RETRY_MS);
+    renewTimer = setTimeout(() => void renewToken(), Math.min(delay, MAX_TIMER_MS));
+  }
+
+  /** Presents a fresh token on the open connection, again until the server says it took it. */
+  async function renewToken(): Promise<void> {
+    const current = socket;
+    if (current === null || !ready) return;
+    renewTimer = setTimeout(() => void renewToken(), RENEW_RETRY_MS);
+    const token = await getAccessToken().catch(() => null);
+    if (token === null || socket !== current || current.readyState !== 1 || !ensureAccess()) return;
+    current.send(JSON.stringify({ type: 'auth', token, schemaVersion: SCHEMA_VERSION }));
+  }
+
   function sendFrame(bytes: Uint8Array): void {
     if (ensureAccess() && ready && socket?.readyState === 1) {
       socket.send(bytes);
@@ -472,6 +550,8 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
       const timer = setTimeout(() => {
         barriers.delete(barrierId);
         reject(new Error('The document changes were not confirmed in time.'));
+        // Either the server could not save, or nobody is there. The probe tells which.
+        probe();
       }, BARRIER_TIMEOUT_MS);
       barriers.set(barrierId, { resolve, reject, timer });
       const encoder = encoding.createEncoder();
@@ -698,7 +778,7 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
       return;
     }
     if (token === null) {
-      onState('offline');
+      if (graceTimer === undefined) onState('offline');
       scheduleReconnect(retryMs);
       retryMs = Math.min(retryMs * 2, maxRetryMs);
       return;
@@ -708,6 +788,11 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
     next.binaryType = 'arraybuffer';
     socket = next;
     ready = false;
+    setTimeout(() => {
+      if (socket !== next || ready) return;
+      dropped(next, CLOSE_ABNORMAL);
+      next.close(1000, 'The connection took too long to open.');
+    }, CONNECT_TIMEOUT_MS);
 
     next.onopen = () => {
       next.send(JSON.stringify({ type: 'auth', token, schemaVersion: SCHEMA_VERSION }));
@@ -722,67 +807,98 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
     };
 
     next.onclose = (event) => {
-      if (socket !== next) {
-        return;
-      }
-      socket = null;
-      ready = false;
-      initialSynced = false;
-      rejectBarriers('The document disconnected before its changes were confirmed.');
-      failInitial('The document disconnected before its download was confirmed.');
-
-      if (destroyed || halted) {
-        return;
-      }
-
-      // Everyone else's presence is stale the moment the wire is gone; keeping their
-      // cursors on screen would be showing people who may have left.
-      awarenessProtocol.removeAwarenessStates(
-        awareness,
-        [...awareness.getStates().keys()].filter((id) => id !== doc.clientID),
-        REMOTE_ORIGIN,
-      );
-
-      const verdict = classifyClose(event.code);
-      if (event.code === CLOSE_UNAUTHENTICATED) forceTokenRefresh = true;
-      onState(verdict.state);
-      if (event.code === CLOSE_SCHEMA_MISMATCH) {
-        onNotice?.({
-          code: 'schema_version_mismatch',
-          detail:
-            'This document requires a newer version of Nix. Reload to update before making more changes.',
-        });
-      }
-      if (
-        event.code === CLOSE_REVOKED ||
-        event.code === CLOSE_NOT_FOUND ||
-        event.code === CLOSE_BODY_LOCKED
-      ) {
-        // No body this device may no longer read stays readable from it.
-        cacheInvalid = true;
-        discardCache(true, event.code === CLOSE_BODY_LOCKED ? 'locked' : 'refused');
-        halted = true;
-        mode = 'read';
-        onState('readonly');
-        onNotice?.({
-          code: event.code === CLOSE_REVOKED ? 'access_revoked' : 'body_access_unavailable',
-          detail:
-            event.code === CLOSE_BODY_LOCKED
-              ? 'This note is locked. Pending edits remain on this device.'
-              : 'Access to this note is unavailable. Pending edits remain on this device.',
-        });
-      }
-      scheduleReconnect(verdict.delayMs ?? retryMs);
-      if (verdict.delayMs === undefined) {
-        retryMs = Math.min(retryMs * 2, maxRetryMs);
-      }
+      dropped(next, event.code);
     };
+  }
+
+  /** The connection is gone: closed by either side, or given up on because it stopped answering. */
+  function dropped(from: ProviderSocket, code: number): void {
+    if (socket !== from) {
+      return;
+    }
+    const wasReady = ready;
+    stopConnectionTimers();
+    socket = null;
+    ready = false;
+    initialSynced = false;
+    rejectBarriers('The document disconnected before its changes were confirmed.');
+    failInitial('The document disconnected before its download was confirmed.');
+
+    if (destroyed || halted) {
+      return;
+    }
+
+    const verdict = classifyClose(code);
+    if (code === CLOSE_UNAUTHENTICATED) forceTokenRefresh = true;
+    if (verdict.state === 'offline' && !ACCESS_REFUSED.has(code)) {
+      if (wasReady) {
+        // Most drops mend within a second. `connecting` still keeps a body without offline drafts
+        // from being edited meanwhile; only the alarm waits.
+        onState('connecting');
+        graceTimer ??= setTimeout(() => {
+          graceTimer = undefined;
+          if (isDestroyed() || isHalted()) return;
+          forgetPeers();
+          onState(unsynced ? 'pending' : 'offline');
+        }, DROP_GRACE_MS);
+      } else if (graceTimer === undefined) {
+        onState(verdict.state);
+      }
+    } else {
+      endGrace();
+      forgetPeers();
+      onState(verdict.state);
+    }
+    if (code === CLOSE_SCHEMA_MISMATCH) {
+      onNotice?.({
+        code: 'schema_version_mismatch',
+        detail:
+          'This document requires a newer version of Nix. Reload to update before making more changes.',
+      });
+    }
+    if (ACCESS_REFUSED.has(code)) {
+      // No body this device may no longer read stays readable from it.
+      cacheInvalid = true;
+      discardCache(true, code === CLOSE_BODY_LOCKED ? 'locked' : 'refused');
+      halted = true;
+      mode = 'read';
+      onState('readonly');
+      onNotice?.({
+        code: code === CLOSE_REVOKED ? 'access_revoked' : 'body_access_unavailable',
+        detail:
+          code === CLOSE_BODY_LOCKED
+            ? 'This note is locked. Pending edits remain on this device.'
+            : 'Access to this note is unavailable. Pending edits remain on this device.',
+      });
+    }
+    scheduleReconnect(verdict.delayMs ?? retryMs);
+    if (verdict.delayMs === undefined) {
+      retryMs = Math.min(retryMs * 2, maxRetryMs);
+    }
+  }
+
+  /** Everyone else's presence: kept any longer, it would show people who may have left. */
+  function forgetPeers(): void {
+    awarenessProtocol.removeAwarenessStates(
+      awareness,
+      [...awareness.getStates().keys()].filter((id) => id !== doc.clientID),
+      REMOTE_ORIGIN,
+    );
   }
 
   function handleMessage(from: ProviderSocket, data: unknown): void {
     if (destroyed || halted || from !== socket || !ensureAccess()) return;
+    clearTimeout(silenceTimer);
+    silenceTimer = undefined;
     if (typeof data === 'string') {
-      const frame = JSON.parse(data) as { type?: string; mode?: string; docId?: unknown };
+      const frame = JSON.parse(data) as {
+        type?: string;
+        mode?: string;
+        docId?: unknown;
+        heartbeat?: unknown;
+        expiresInMs?: unknown;
+      };
+      if (frame.type === 'renewed') scheduleRenewal(frame.expiresInMs);
       if (frame.type === 'ready') {
         const joined = typeof frame.docId === 'string' ? frame.docId : null;
         const draftIdentities = restoredDrafts.map((record) => record.docId);
@@ -822,6 +938,11 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
         writeRefused = false;
         retryMs = minRetryMs;
         mode = frame.mode === 'read' ? 'read' : 'write';
+        endGrace();
+        stopConnectionTimers();
+        heartbeats = frame.heartbeat === true;
+        heartbeatTimer = setInterval(probe, HEARTBEAT_MS);
+        scheduleRenewal(frame.expiresInMs);
 
         // Both sides open with sync step 1: the server's pulls this document's offline
         // edits, and this one pulls everything the server holds.
@@ -837,17 +958,10 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
           flushTimer ??= setTimeout(flushPending, FLUSH_MS);
         }
 
-        // Presence resumes with the connection.
+        // Presence resumes with the connection. Set again rather than only re-sent: the server
+        // dropped it with the old socket and ignores a state it has already seen the clock of.
         const state = awareness.getLocalState();
-        if (state !== null) {
-          const awarenessEncoder = encoding.createEncoder();
-          encoding.writeVarUint(awarenessEncoder, MESSAGE_AWARENESS);
-          encoding.writeVarUint8Array(
-            awarenessEncoder,
-            awarenessProtocol.encodeAwarenessUpdate(awareness, [doc.clientID]),
-          );
-          from.send(encoding.toUint8Array(awarenessEncoder));
-        }
+        if (state !== null) awareness.setLocalState(state);
 
         unsynced = false;
         report();
@@ -992,6 +1106,8 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
       if (retryTimer !== null) {
         clearTimeout(retryTimer);
       }
+      stopConnectionTimers();
+      endGrace();
       socket?.close(1000, 'The editor closed.');
       socket = null;
     },
@@ -1041,22 +1157,10 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
   const confirmationTimer = setInterval(() => {
     void confirm().catch(() => undefined);
   }, 2_000);
-  let checkingConnection = false;
   const resume = (): void => {
     if (destroyed || halted || connecting) return;
     if (socket?.readyState === 1 && ready) {
-      if (checkingConnection) return;
-      checkingConnection = true;
-      const current = socket;
-      void persistenceBarrier()
-        .catch(() => {
-          if (socket !== current || destroyed || halted) return;
-          current.close(1000, 'The editor did not respond.');
-          resume();
-        })
-        .finally(() => {
-          checkingConnection = false;
-        });
+      probe();
       return;
     }
     if (retryTimer !== null) {
@@ -1064,6 +1168,7 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
       retryTimer = null;
     }
     const previous = socket;
+    stopConnectionTimers();
     socket = null;
     ready = false;
     rejectBarriers('Reconnecting to confirm pending edits.');
