@@ -60,6 +60,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- The compact View picker keeps its arrow centred vertically and clear of long view names.
 - The New note button in the phone toolbar has a smaller circle and the same tap area as the other controls.
 - The demo banner steps aside while a message or Undo is on screen.
 - Signing out asks a plain "Sign out?" and no longer talks about removing local notes; it warns only when changes on the device have not synced.
