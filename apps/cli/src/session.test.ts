@@ -32,6 +32,15 @@ describe('the PAT token provider', () => {
     );
   });
 
+  it('bounds the exchange with a timeout signal', async () => {
+    const fetchImpl = vi.fn((_url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return Promise.resolve(exchangeResponse('jwt-1'));
+    });
+    await createPatTokenProvider({ profile, fetchImpl }).getAccessToken();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('serves the cached JWT until it nears expiry, then re-exchanges', async () => {
     let clock = 0;
     const fetchImpl = vi
