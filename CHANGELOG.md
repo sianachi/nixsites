@@ -86,6 +86,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - Two unused database functions that read search index rows, `nix_read_search_index_metadata` and `nix_read_search_index_body`, are dropped. They were reachable by the application role and could read any tenant's rows.
 - Collab's WebSocket now refuses a plan-dispatch token, which is bound to its saved request only on the HTTP routes.
 - Sharing changes, invitations, member role changes and removals, access token create, rotate and revoke, and workspace recovery now each write an audit row naming who did it and to whom.
+- Importing an EPUB or ODT that points many image references at one oversized or unusable image no longer makes the server re-read that image for every reference.
 
 ## 0.8.1 - 2026-12-06
 

@@ -280,6 +280,38 @@ public sealed class ImportFormatsTests
         Assert.Contains(plan.Loss, entry => entry.Contains("not imported", StringComparison.Ordinal));
     }
 
+    // Two random bits per byte: under the 100:1 ratio limit, and not an image.
+    private static byte[] LowEntropy(int length)
+    {
+        var body = new byte[length];
+        var state = 2463534242u;
+        for (var i = 0; i < body.Length; i++)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            body[i] = (byte)(state >> 24 & 3);
+        }
+        return body;
+    }
+
+    [Fact]
+    public async Task Epub_reads_an_unusable_image_once_however_often_it_is_referenced()
+    {
+        var page = Utf8("<html><body>" + string.Concat(Enumerable.Range(0, 3000).Select(i => $"<img src=\"img/big.bin\" alt=\"{i * 7919}\"/>")) + "<p>text</p></body></html>");
+        var source = Zip("a.epub", "epub",
+            ("META-INF/container.xml", Utf8("""<container xmlns="c"><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>""")),
+            ("content.opf", Utf8("""<package xmlns="p"><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>""")),
+            ("c.xhtml", page),
+            ("img/big.bin", LowEntropy(8 << 20)));
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+
+        var plan = await ImportPlanner.ParseAsync(source, Limits, Token);
+
+        Assert.NotEmpty(plan.Items);
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"took {timer.Elapsed}");
+    }
+
     [Fact]
     public async Task Epub_with_drm_is_refused_but_font_obfuscation_is_fine()
     {

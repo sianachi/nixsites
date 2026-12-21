@@ -115,7 +115,7 @@ internal static class ImportBuild
 /// </summary>
 internal sealed class ImageSet(List<byte[]>? inlineBytes = null)
 {
-    private readonly Dictionary<string, (string SourceId, ImportFile File)> _byPath = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string SourceId, ImportFile File)?> _byPath = new(StringComparer.Ordinal);
     private long _bytes;
 
     public List<(string SourceId, ImportFile File)> Used { get; } = [];
@@ -150,19 +150,17 @@ internal sealed class ImageSet(List<byte[]>? inlineBytes = null)
 
     public (string SourceId, ImportFile File)? FromEntry(ZipArchive archive, string path, CancellationToken cancellationToken)
     {
+        // A refused image is remembered too, so repeated references do not hash the member again.
         if (_byPath.TryGetValue(path, out var known))
         {
             return known;
         }
-        if (ImportArchive.Find(archive, path) is not { } entry || DocxImport.InspectAsset(entry, path[(path.LastIndexOf('/') + 1)..], cancellationToken) is not { } file)
+        (string SourceId, ImportFile File)? asset = null;
+        if (ImportArchive.Find(archive, path) is { } entry && DocxImport.InspectAsset(entry, path[(path.LastIndexOf('/') + 1)..], cancellationToken) is { } file
+            && file.MediaType != "image/svg+xml" && Usable(new FileMetadata(file.MediaType, file.Previewable, file.PixelWidth, file.PixelHeight), file.ByteLength))
         {
-            return null;
+            asset = Track(NextId(), file);
         }
-        if (file.MediaType == "image/svg+xml" || !Usable(new FileMetadata(file.MediaType, file.Previewable, file.PixelWidth, file.PixelHeight), file.ByteLength))
-        {
-            return null;
-        }
-        var asset = Track(NextId(), file);
         _byPath[path] = asset;
         return asset;
     }
