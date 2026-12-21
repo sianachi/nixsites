@@ -136,8 +136,25 @@ async function settled(): Promise<void> {
   for (let index = 0; index < 12; index += 1) await Promise.resolve();
 }
 
-function ready(socket: FakeSocket, mode: 'write' | 'read' = 'write'): void {
-  socket.receiveText({ type: 'ready', docId: 'doc-1', mode, bodyKind: 'note', schemaVersion: 1 });
+function ready(
+  socket: FakeSocket,
+  mode: 'write' | 'read' = 'write',
+  extra: { heartbeat?: boolean; expiresInMs?: number } = {},
+): void {
+  socket.receiveText({
+    type: 'ready',
+    docId: 'doc-1',
+    mode,
+    bodyKind: 'note',
+    schemaVersion: 1,
+    ...extra,
+  });
+}
+
+function textFrames(socket: FakeSocket): { type: string; token?: string }[] {
+  return socket.sent
+    .filter((frame): frame is string => typeof frame === 'string')
+    .map((frame) => JSON.parse(frame) as { type: string; token?: string });
 }
 
 function typeParagraph(doc: Y.Doc, text: string): void {
@@ -573,16 +590,13 @@ describe('the websocket provider', () => {
       await settled();
       const socket = h.latest();
       socket.open();
-      ready(socket);
+      ready(socket, 'write', { heartbeat: true });
       vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
       const target = eventName === 'visibilitychange' ? document : window;
       target.dispatchEvent(new Event(eventName));
       target.dispatchEvent(new Event(eventName));
-      const probes = socket.binaryFramesSent().filter((frame) => frame[0] === 3);
-      expect(probes).toHaveLength(1);
-      const probe = probes[0];
-      if (probe === undefined) throw new Error('No connection probe was sent.');
-      socket.receiveBinary(probe);
+      expect(textFrames(socket).filter((frame) => frame.type === 'ping')).toHaveLength(1);
+      socket.receiveText({ type: 'pong' });
       await settled();
       await vi.advanceTimersByTimeAsync(15_000);
 
@@ -626,16 +640,173 @@ describe('the websocket provider', () => {
     await settled();
     const socket = h.latest();
     socket.open();
-    ready(socket);
+    ready(socket, 'write', { heartbeat: true });
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     document.dispatchEvent(new Event('visibilitychange'));
 
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(10_100);
     await settled();
 
     expect(socket.closedWith).toBe(1000);
     expect(h.sockets).toHaveLength(2);
     expect(h.tokens).toEqual(['token-0', 'token-1']);
+  });
+
+  it('renews its token on the open socket before it expires, and again after that', async () => {
+    const h = harness();
+    active = h.sync;
+    await settled();
+    const socket = h.latest();
+    socket.open();
+    ready(socket, 'write', { expiresInMs: 600_000 });
+
+    await vi.advanceTimersByTimeAsync(539_000);
+    expect(textFrames(socket)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(textFrames(socket)[1]).toMatchObject({ type: 'auth', token: 'token-1' });
+
+    socket.receiveText({ type: 'renewed', expiresInMs: 600_000 });
+    await vi.advanceTimersByTimeAsync(539_000);
+    expect(textFrames(socket)).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(textFrames(socket)).toHaveLength(3);
+    expect(h.sockets).toHaveLength(1);
+  });
+
+  it('forces a new token only while the shared one is still the one in use', async () => {
+    const refreshes: boolean[] = [];
+    const socket = new FakeSocket('');
+    active = startCollabSync({
+      itemId: 'item-1',
+      doc: new Y.Doc(),
+      fragmentName: 'default',
+      getAccessToken: (force = false) => {
+        refreshes.push(force);
+        return Promise.resolve(force ? 'new' : 'old');
+      },
+      onState: () => undefined,
+      createSocket: () => socket,
+    });
+    await settled();
+    socket.open();
+    ready(socket, 'write', { expiresInMs: 600_000 });
+    await vi.advanceTimersByTimeAsync(540_000);
+
+    expect(refreshes).toEqual([false, false, true]);
+    expect(textFrames(socket)[1]).toMatchObject({ token: 'new' });
+  });
+
+  it('presents the token again when the server does not acknowledge it', async () => {
+    const h = harness();
+    active = h.sync;
+    await settled();
+    const socket = h.latest();
+    socket.open();
+    ready(socket, 'write', { expiresInMs: 600_000 });
+    await vi.advanceTimersByTimeAsync(540_000);
+    expect(textFrames(socket)).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(textFrames(socket)).toHaveLength(3);
+  });
+
+  it('reconnects an idle socket that went silent', async () => {
+    const h = harness();
+    active = h.sync;
+    await settled();
+    const socket = h.latest();
+    socket.open();
+    ready(socket, 'write', { heartbeat: true });
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(textFrames(socket)[1]).toEqual({ type: 'ping' });
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(socket.closedWith).toBe(1000);
+    expect(h.sockets).toHaveLength(2);
+  });
+
+  it('keeps an idle socket that answers its heartbeat', async () => {
+    const h = harness();
+    active = h.sync;
+    await settled();
+    const socket = h.latest();
+    socket.open();
+    ready(socket, 'write', { heartbeat: true });
+    for (let beat = 0; beat < 3; beat += 1) {
+      await vi.advanceTimersByTimeAsync(30_000);
+      socket.receiveText({ type: 'pong' });
+    }
+    expect(h.sockets).toHaveLength(1);
+  });
+
+  it('expects no heartbeat from a server that does not offer one', async () => {
+    const h = harness();
+    active = h.sync;
+    await settled();
+    h.latest().open();
+    ready(h.latest());
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(textFrames(h.latest())).toHaveLength(1);
+    expect(h.sockets).toHaveLength(1);
+  });
+
+  it('gives up on a connection that never becomes ready, opened or not', async () => {
+    const h = harness();
+    active = h.sync;
+    await settled();
+    await vi.advanceTimersByTimeAsync(15_100);
+    expect(h.sockets).toHaveLength(2);
+    expect(h.states.at(-1)).toBe('offline');
+    h.latest().open();
+    await vi.advanceTimersByTimeAsync(15_100);
+    expect(h.sockets).toHaveLength(3);
+  });
+
+  it('does not report a drop that mends within the grace, and keeps peers', async () => {
+    const h = harness();
+    active = h.sync;
+    await settled();
+    h.latest().open();
+    ready(h.latest());
+    h.sync.awareness.states.set(99, { user: 'Ada' });
+    h.latest().drop(1006);
+    expect(h.states.at(-1)).toBe('connecting');
+    await vi.advanceTimersByTimeAsync(100);
+    h.latest().open();
+    ready(h.latest());
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(h.states).not.toContain('offline');
+    expect(h.states.at(-1)).toBe('live');
+    expect(h.sync.awareness.getStates().has(99)).toBe(true);
+  });
+
+  it('reports offline and clears peers once a drop outlasts the grace', async () => {
+    const h = harness();
+    active = h.sync;
+    await settled();
+    h.latest().open();
+    ready(h.latest());
+    h.sync.awareness.states.set(99, { user: 'Ada' });
+    h.latest().drop(1006);
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    expect(h.states.at(-1)).toBe('offline');
+    expect(h.sync.awareness.getStates().has(99)).toBe(false);
+  });
+
+  it('announces presence with a newer clock after reconnecting', async () => {
+    const h = harness();
+    active = h.sync;
+    await settled();
+    h.latest().open();
+    ready(h.latest());
+    const clock = (): number | undefined => h.sync.awareness.meta.get(h.doc.clientID)?.clock;
+    const before = clock() ?? 0;
+    h.latest().drop(1006);
+    await vi.advanceTimersByTimeAsync(100);
+    h.latest().open();
+    ready(h.latest());
+    expect(clock()).toBeGreaterThan(before);
   });
 
   it('stops entirely on destroy: socket closed, no reconnect', async () => {

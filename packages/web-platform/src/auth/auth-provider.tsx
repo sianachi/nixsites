@@ -162,6 +162,8 @@ function networkCause(): 'offline' | 'server' {
 }
 
 /** How long to wait before each automatic retry while Core is unreachable. */
+/** How long a token renewal may wait for Core to start answering. */
+const RENEWAL_TIMEOUT_MS = 15_000;
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000] as const;
 
 function toProfile(profile: z.infer<typeof browserProfileSchema>): SessionProfile {
@@ -550,12 +552,22 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
         }
 
         // Renew token and identity together: another tab may have changed the shared BFF cookie.
+        // Every caller shares this request, so one that never answers would hold them all. The
+        // deadline covers the answer's arrival only: a body cut short reads as a refused session.
+        const deadline = new AbortController();
+        const deadlineTimer = setTimeout(() => {
+          deadline.abort();
+        }, RENEWAL_TIMEOUT_MS);
         const refresh = fetch('/auth/session', {
           method: 'GET',
           credentials: 'include',
           cache: 'no-store',
           headers: { Accept: 'application/json' },
+          signal: deadline.signal,
         })
+          .finally(() => {
+            clearTimeout(deadlineTimer);
+          })
           .catch(() => {
             throw new CoreUnreachable(networkCause());
           })

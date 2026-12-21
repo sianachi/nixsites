@@ -5,7 +5,7 @@ import { WebSocket, WebSocketServer, type RawData } from 'ws';
 
 import { markedToken } from '../auth/plan-dispatch.ts';
 import type { CollabMetrics } from '../metrics.ts';
-import { CLOSE_CODES, encodeNotice, parseAuthFrame } from './protocol.ts';
+import { CLOSE_CODES, encodeNotice, parseAuthFrame, PING, PONG } from './protocol.ts';
 import type { SessionAuthenticator, SessionAuthorization } from './session-auth.ts';
 
 /**
@@ -24,8 +24,9 @@ export interface SocketSession {
   /**
    * The user's own bearer token, held for the session's service-to-service calls - the
    * touched notification forwards it so Core acts as this principal, never as a service.
+   * Replaced when the client renews it, only ever by another token of the same principal.
    */
-  readonly token: string;
+  token: string;
   authorization: SessionAuthorization;
   mode: 'write' | 'read';
 }
@@ -157,8 +158,8 @@ function handleConnection(
   const { sessions, hub, metrics } = options;
 
   let session: SocketSession | null = null;
-  let token: string | null = null;
   let alive = true;
+  let renewing = false;
 
   // The handshake spans awaits, and the client can act during them: send its auth frame again, or
   // go away. `establishing` keeps a second frame from starting a second join; `closed` tells the
@@ -232,8 +233,7 @@ function handleConnection(
     }
 
     if (!isBinary) {
-      // After the handshake the protocol is binary; a stray text frame is a client bug,
-      // ignored rather than fatal so a logging line gone astray cannot end a session.
+      handleText(rawDataToString(data));
       return;
     }
 
@@ -324,7 +324,6 @@ function handleConnection(
     }
 
     clearTimeout(authTimer);
-    token = frame.token;
     session = candidate;
     metrics?.connectionsTotal.inc({ outcome: 'accepted' });
 
@@ -335,23 +334,61 @@ function handleConnection(
         mode: candidate.mode,
         bodyKind: authorization.bodyKind,
         schemaVersion: joined.schemaVersion,
+        heartbeat: true,
+        ...tokenLifetime(authorization),
       }),
     );
 
     hub.ready?.(candidate);
   }
 
-  async function recheck(): Promise<void> {
-    const current = session;
-    if (current === null || token === null) {
+  /**
+   * The two text frames a standing session may send: a heartbeat, and the auth frame again with a
+   * renewed token. Anything else is a client bug, ignored rather than fatal so a logging line gone
+   * astray cannot end a session.
+   */
+  function handleText(text: string | null): void {
+    if (text === PING) {
+      // With frames still queued the client is about to hear from this socket anyway, and one that
+      // reads nothing must not be able to queue answers without limit.
+      if (socket.bufferedAmount === 0) socket.send(PONG);
       return;
     }
+    const frame = parseAuthFrame(text);
+    if (frame === null || renewing) {
+      return;
+    }
+    if (markedToken(frame.token)) {
+      close(CLOSE_CODES.unauthenticated, 'The token could not be validated.');
+      return;
+    }
+    renewing = true;
+    recheck(frame.token)
+      .catch((cause: unknown) => {
+        options.log?.(`A token renewal failed on the server's side: ${describe(cause)}`);
+      })
+      .finally(() => {
+        renewing = false;
+      });
+  }
+
+  /**
+   * Judges the session again, with the token it holds or with the `renewed` one the client just
+   * presented. A renewed token passes the same authentication and authorization as a first one and
+   * takes over only when it speaks for the same principal.
+   */
+  async function recheck(renewed?: string): Promise<void> {
+    const current = session;
+    if (current === null) {
+      return;
+    }
+    const token = renewed ?? current.token;
 
     // The token's own lifetime is a hard bound. The client is told to reconnect - with the
     // fresh token it has long since acquired - rather than being allowed to ride a session
     // whose credential no longer exists.
     const expiry = current.authorization.tokenExpiresAt;
-    if (expiry !== null && expiry <= Date.now()) {
+    if (renewed === undefined && expiry !== null && expiry <= Date.now()) {
       close(CLOSE_CODES.unauthenticated, 'The session token has expired. Reconnect.');
       return;
     }
@@ -360,6 +397,16 @@ function handleConnection(
     if (socket.readyState !== WebSocket.OPEN) {
       // The socket closed while the re-check was in flight; there is nothing left to
       // downgrade or revoke.
+      return;
+    }
+    if (renewed === undefined && current.token !== token) {
+      // The token was renewed meanwhile, and the renewal asked Core itself. This answer is about
+      // a credential the session no longer holds.
+      return;
+    }
+    if (renewed !== undefined && !rechecked.ok && rechecked.reason === 'unavailable') {
+      // Nothing is granted: the session keeps its old token and that token's expiry, and the
+      // client, hearing no answer, presents the new one again.
       return;
     }
 
@@ -383,6 +430,13 @@ function handleConnection(
     }
 
     const fresh = rechecked.value;
+    if (
+      fresh.principalId !== current.authorization.principalId ||
+      fresh.tenantId !== current.authorization.tenantId
+    ) {
+      close(CLOSE_CODES.unauthenticated, 'The token belongs to another account. Reconnect.');
+      return;
+    }
     if (fresh.resolvedItemId !== undefined && fresh.resolvedItemId !== current.itemId) {
       close(
         CLOSE_CODES.revoked,
@@ -397,6 +451,7 @@ function handleConnection(
       );
       return;
     }
+    current.token = token;
     current.authorization = fresh;
 
     if (!fresh.canWrite && current.mode === 'write') {
@@ -413,6 +468,9 @@ function handleConnection(
     } else if (fresh.canWrite && current.mode === 'read') {
       current.mode = 'write';
     }
+    if (renewed !== undefined) {
+      socket.send(JSON.stringify({ type: 'renewed', ...tokenLifetime(fresh) }));
+    }
   }
 
   function close(code: number, reason: string): void {
@@ -422,6 +480,12 @@ function handleConnection(
     }
     socket.close(code, reason);
   }
+}
+
+/** A duration rather than a time, so the client's clock being wrong does not matter. */
+function tokenLifetime(authorization: SessionAuthorization): { expiresInMs?: number } {
+  const expiry = authorization.tokenExpiresAt;
+  return expiry === null ? {} : { expiresInMs: expiry - Date.now() };
 }
 
 function describe(cause: unknown): string {
