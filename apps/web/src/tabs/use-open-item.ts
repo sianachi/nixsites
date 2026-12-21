@@ -30,7 +30,7 @@ import { withViewTransition } from '@nix/web-foundation/lib/view-transition';
 
 export interface OpenItemControl {
   /** A light-touch open - a sidebar click, a breadcrumb, an in-document link. Previews. */
-  readonly openPreview: (itemId: string) => void;
+  readonly openPreview: (itemId: string, viewId?: string) => void;
 
   /** A committed open - a double-click, or promoting an existing tab. Pins. */
   readonly openPinned: (itemId: string) => void;
@@ -64,9 +64,10 @@ function openAsOnlyPane(
   editorPath: string,
   navigate: NavigateFunction,
   itemOpenedAlone: (itemId: string, pinned: boolean) => void,
+  viewId?: string,
 ): number {
   const next = new URLSearchParams();
-  writeSelectedItem(next, 0, itemId);
+  writeSelectedItem(next, 0, itemId, viewId);
   itemOpenedAlone(itemId, pinned);
   void navigate(`${editorPath}?${next.toString()}`);
   focusPane(0);
@@ -116,14 +117,14 @@ export function useOpenItem(): OpenItemControl {
 
   /** Makes an already-open document the pane's active tab and moves focus there. */
   const focusExisting = useCallback(
-    (foundPane: number, itemId: string): void => {
+    (foundPane: number, itemId: string, viewId?: string): void => {
       const alreadyActive = paneControl.panes.some(
         (candidate) => candidate.index === foundPane && candidate.itemId === itemId,
       );
 
-      if (!alreadyActive) {
+      if (!alreadyActive || viewId !== undefined) {
         const next = new URLSearchParams(searchParams);
-        writeSelectedItem(next, foundPane, itemId);
+        writeSelectedItem(next, foundPane, itemId, viewId);
         setSearchParams(next);
       }
 
@@ -148,24 +149,24 @@ export function useOpenItem(): OpenItemControl {
   );
 
   const openPreview = useCallback(
-    (itemId: string): void => {
+    (itemId: string, viewId?: string): void => {
       if (!isEditorRoute) {
-        openAsOnlyPane(itemId, false, editorPath, navigate, itemOpenedAlone);
+        openAsOnlyPane(itemId, false, editorPath, navigate, itemOpenedAlone, viewId);
         return;
       }
 
       const found = locate(itemId);
       if (found !== null) {
         if (!paneControl.panes.some((candidate) => candidate.index === found)) {
-          openAsOnlyPane(itemId, false, editorPath, navigate, itemOpenedAlone);
+          openAsOnlyPane(itemId, false, editorPath, navigate, itemOpenedAlone, viewId);
           return;
         }
-        focusExisting(found, itemId);
+        focusExisting(found, itemId, viewId);
         return;
       }
 
       claimRestoredActiveTab(searchParams, byPane, pane, tabActivated);
-      select(itemId);
+      select(itemId, viewId);
       tabPreviewed(pane, itemId);
     },
     [
@@ -265,9 +266,9 @@ export function useOpenItem(): OpenItemControl {
   // cuts (`withViewTransition` explains how, and when it steps aside). Memoized like the callbacks
   // they wrap: consumers hold these in effect dependencies and in props of memoized rows.
   const openPreviewTransition = useCallback(
-    (itemId: string): void => {
+    (itemId: string, viewId?: string): void => {
       withViewTransition(() => {
-        openPreview(itemId);
+        openPreview(itemId, viewId);
       });
     },
     [openPreview],

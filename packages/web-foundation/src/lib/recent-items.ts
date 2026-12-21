@@ -23,6 +23,9 @@ const entrySchema = z.object({
   workspaceId: z.string().min(1).max(64),
   itemId: z.string().min(1).max(64),
   title: z.string().max(500),
+  // Only the view on this item. Filters and searches may contain private text.
+  viewId: z.string().min(1).max(128).optional(),
+  viewKind: z.string().min(1).max(64).optional(),
 });
 const storeSchema = z.array(entrySchema).max(MAXIMUM_ENTRIES);
 
@@ -41,8 +44,20 @@ export function recentItems(workspaceId: string): RecentItem[] {
 }
 
 /** Makes an item the most recently viewed in its workspace. Best-effort. */
-export function recordRecentItem(workspaceId: string, itemId: string, title: string): void {
-  const entry = { workspaceId, itemId, title: title.slice(0, 500) };
+export function recordRecentItem(
+  workspaceId: string,
+  itemId: string,
+  title: string,
+  viewId?: string,
+  viewKind?: string,
+): void {
+  const entry = {
+    workspaceId,
+    itemId,
+    title: title.slice(0, 500),
+    ...(viewId && viewId.length <= 128 ? { viewId } : {}),
+    ...(viewKind && viewKind.length <= 64 ? { viewKind } : {}),
+  };
   if (!entrySchema.safeParse(entry).success) return;
   const others = read().filter(
     (other) => other.workspaceId !== workspaceId || other.itemId !== itemId,
