@@ -77,7 +77,11 @@ export function compareToBaseline(
     baselineRate += recorded / baseline.runs;
     if (recorded === baseline.runs && passes === 0) regressions.push(id);
     else if (passes / runs < recorded / baseline.runs)
-      fell.push({ id, before: `${recorded}/${baseline.runs}`, after: `${passes}/${runs}` });
+      fell.push({
+        id,
+        before: `${String(recorded)}/${String(baseline.runs)}`,
+        after: `${String(passes)}/${String(runs)}`,
+      });
   }
   const drop = baselineRate - rate;
   return {

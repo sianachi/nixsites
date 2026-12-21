@@ -100,7 +100,7 @@ async function readBounded(response: Response): Promise<string> {
   const chunks: Uint8Array[] = [];
   let total = 0;
   if (response.body !== null) {
-    for await (const chunk of response.body) {
+    for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
       total += chunk.byteLength;
       if (total > MAX_RESPONSE_BYTES) {
         throw new Error('Core answered with more bytes than the worker accepts.');
