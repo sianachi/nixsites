@@ -28,7 +28,11 @@ type Busy = 'set' | 'change' | 'remove' | 'lock' | null;
  * The password hides the workspace from members who have not entered it. It is not encryption, and
  * the copy says so where somebody decides to rely on it.
  */
-export function WorkspacePasswordSection(): ReactNode {
+export function WorkspacePasswordSection({
+  embedded = false,
+}: {
+  readonly embedded?: boolean;
+}): ReactNode {
   const client = useApiClient();
   const context = useWorkspace();
   const { workspace } = context;
@@ -170,7 +174,12 @@ export function WorkspacePasswordSection(): ReactNode {
 
   return (
     <section aria-labelledby="workspace-password-heading" className="flex flex-col gap-3">
-      <Text id="workspace-password-heading" variant="h4" as="h3">
+      <Text
+        id="workspace-password-heading"
+        variant="h4"
+        as="h3"
+        className={embedded ? 'sr-only' : ''}
+      >
         Password
       </Text>
 

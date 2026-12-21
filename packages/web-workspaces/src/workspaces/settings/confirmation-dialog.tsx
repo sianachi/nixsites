@@ -13,7 +13,12 @@ export function ConfirmationDialog(props: {
   const { confirmation, administration, onClose } = props;
   const navigate = useNavigate();
   const context = useWorkspace();
-  const { workspace } = context;
+  const { workspace, directoryWorkspaceId } = context;
+  function depart(fallback: string): void {
+    onClose();
+    if (directoryWorkspaceId === undefined) void navigate(fallback);
+    else void navigate(`/w/${directoryWorkspaceId}/workspaces`, { replace: true });
+  }
 
   return (
     <Dialog
@@ -46,16 +51,14 @@ export function ConfirmationDialog(props: {
                 void administration.leave().then((left) => {
                   if (!left) return;
                   context.workspaceRemoved(workspace.id);
-                  onClose();
-                  void navigate('/');
+                  depart('/');
                 });
                 return;
               }
               if (confirmation?.kind === 'archive') {
                 void administration.archive().then((archived) => {
                   if (!archived) return;
-                  onClose();
-                  void navigate('/workspaces/archived');
+                  depart('/workspaces/archived');
                 });
               }
             }}

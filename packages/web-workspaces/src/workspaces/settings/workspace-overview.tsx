@@ -1,4 +1,4 @@
-import { Button, Icon, Input, Menu, Text, type MenuEntry } from '@nix/ui';
+import { Avatar, Button, Icon, Input, Menu, Text, type MenuEntry } from '@nix/ui';
 import { Eye, EyeOff, MoreHorizontal, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useHiddenWorkspacePreviewIds, useSetWorkspacePreviewHidden } from '../last-workspace';
@@ -73,84 +73,110 @@ export function WorkspaceOverview(props: {
   ];
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2">
-        {editing ? (
-          <form
-            className="flex min-w-0 flex-1 items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const next = name.trim();
-              if (next.length === 0 || next === workspace.name) {
-                stopEditing();
-                return;
-              }
-              void administration.rename(next).then((saved) => {
-                if (saved) stopEditing();
-              });
-            }}
-          >
-            <Input
-              ref={input}
-              aria-label="Workspace name"
-              className="min-w-0 flex-1"
-              value={name}
-              disabled={administration.working}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') stopEditing();
-              }}
-            />
-            <Button type="submit" variant="secondary" disabled={administration.working}>
-              Save
-            </Button>
-          </form>
-        ) : (
-          <>
-            <Text
-              id="workspace-management-heading"
-              variant="h3"
-              as="h2"
-              className="min-w-0 break-words"
-            >
+    <div className="flex items-start gap-3">
+      {editing ? null : (
+        <Avatar
+          name={workspace.name}
+          size="md"
+          className="mt-1 size-(--control-lg) rounded-card border-0 bg-accent-fill text-background"
+        />
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1">
+          {editing ? (
+            <Text id="workspace-management-heading" as="h2" variant="h3" className="sr-only">
               {workspace.name}
             </Text>
-            {workspace.canRename ? (
-              <Button
-                ref={editButton}
-                variant="icon"
-                aria-label="Rename workspace"
-                onClick={() => {
-                  setName(workspace.name);
-                  setEditing(true);
+          ) : null}
+          {editing ? (
+            <form
+              className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const next = name.trim();
+                if (next.length === 0 || next === workspace.name) {
+                  stopEditing();
+                  return;
+                }
+                void administration.rename(next).then((saved) => {
+                  if (saved) stopEditing();
+                });
+              }}
+            >
+              <Input
+                ref={input}
+                aria-label="Workspace name"
+                className="min-w-0 flex-1 basis-32"
+                value={name}
+                disabled={administration.working}
+                onChange={(event) => {
+                  setName(event.target.value);
                 }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    stopEditing();
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={administration.working}
+                onClick={stopEditing}
               >
-                <Icon icon={Pencil} size="sm" />
+                Cancel
               </Button>
-            ) : null}
-          </>
-        )}
-        <div className="ml-auto">
-          <Menu label="Workspace actions" items={actions}>
-            {(trigger) => (
-              <Button {...trigger} variant="icon" aria-label="Workspace actions">
-                <Icon icon={MoreHorizontal} size="sm" />
+              <Button type="submit" variant="secondary" disabled={administration.working}>
+                Save
               </Button>
-            )}
-          </Menu>
+            </form>
+          ) : (
+            <>
+              <Text
+                id="workspace-management-heading"
+                variant="h3"
+                as="h2"
+                className="min-w-0 wrap-anywhere"
+              >
+                {workspace.name}
+              </Text>
+              {workspace.canRename ? (
+                <Button
+                  ref={editButton}
+                  variant="icon"
+                  aria-label="Rename workspace"
+                  onClick={() => {
+                    setName(workspace.name);
+                    setEditing(true);
+                  }}
+                >
+                  <Icon icon={Pencil} size="sm" />
+                </Button>
+              ) : null}
+            </>
+          )}
+          <div className="ml-auto">
+            <Menu label="Workspace actions" items={actions}>
+              {(trigger) => (
+                <Button {...trigger} variant="icon" aria-label="Workspace actions">
+                  <Icon icon={MoreHorizontal} size="sm" />
+                </Button>
+              )}
+            </Menu>
+          </div>
         </div>
+        <Text variant="note" tone="muted">
+          {workspace.kind === 'shared' ? 'Shared' : 'Personal'}
+          {' · '}
+          {workspace.versionRetentionDays} days history
+          {' · '}
+          {formatBytes(workspace.storageUsedBytes)} of files
+          {' · '}
+          created {new Date(workspace.createdAt).toLocaleDateString()}
+        </Text>
       </div>
-      <Text variant="note" tone="muted">
-        {workspace.kind === 'shared' ? 'Shared' : 'Personal'}
-        {' · '}
-        {workspace.versionRetentionDays} days history
-        {' · '}
-        {formatBytes(workspace.storageUsedBytes)} of files
-        {' · '}
-        created {new Date(workspace.createdAt).toLocaleDateString()}
-      </Text>
     </div>
   );
 }
