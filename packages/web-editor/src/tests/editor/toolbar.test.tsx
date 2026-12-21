@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { WritingDock } from '../../editor/mobile-toolbar-preference';
 import { EditorToolbar, type ToolbarProps } from '../../editor/toolbar';
 import { Editor, EditorContent } from '@tiptap/react';
 import { nixEditingExtensions } from '@nix/editor-schema';
@@ -89,7 +90,8 @@ function editorStub(
 
 function renderToolbar(
   options: Parameters<typeof editorStub>[0] = {},
-  props: Pick<ToolbarProps, 'compact' | 'writingMode'> = {},
+  props: Pick<ToolbarProps, 'compact' | 'writingMode' | 'canRedo'> = {},
+  layout = { wide: false, selected: false, tight: false },
 ): {
   ran: string[];
   onInsertImage: ReturnType<typeof vi.fn>;
@@ -104,19 +106,49 @@ function renderToolbar(
   const onRedo = vi.fn();
 
   render(
-    <EditorToolbar
-      editor={editor}
-      {...props}
-      onInsertImage={onInsertImage}
-      onInsertLink={onInsertLink}
-      onUndo={onUndo}
-      onRedo={onRedo}
-    />,
+    <WritingDock value={layout}>
+      <EditorToolbar
+        editor={editor}
+        {...props}
+        onInsertImage={onInsertImage}
+        onInsertLink={onInsertLink}
+        onUndo={onUndo}
+        onRedo={onRedo}
+      />
+    </WritingDock>,
   );
   return { ran, onInsertImage, onInsertLink, onUndo, onRedo };
 }
 
 describe('what the toolbar offers', () => {
+  it('uses the tablet row for common marks and gives a selection direct link and highlight actions', async () => {
+    const { ran, onUndo } = renderToolbar(
+      { active: ['bold'] },
+      { compact: true },
+      { wide: true, selected: true, tight: false },
+    );
+    const bar = within(screen.getByRole('toolbar', { name: 'Formatting' }));
+    expect(bar.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true');
+    expect(bar.getByRole('button', { name: 'Add link' })).toBeVisible();
+    await userEvent.click(bar.getByRole('button', { name: 'Highlight' }));
+    expect(ran).toContain('toggleHighlight');
+    await userEvent.click(bar.getByRole('button', { name: 'More' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(onUndo).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Redo in the sheet when the keyboard leaves room for only five other controls', async () => {
+    renderToolbar(
+      {},
+      { compact: true, canRedo: false },
+      { wide: false, selected: false, tight: true },
+    );
+    expect(screen.getByRole('button', { name: 'Undo note edit' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Redo' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('button', { name: 'Redo' })).toBeDisabled();
+  });
+
   it('keeps poetry line and stanza actions reachable on a phone', async () => {
     const { ran } = renderToolbar(
       { active: ['paragraph'] },

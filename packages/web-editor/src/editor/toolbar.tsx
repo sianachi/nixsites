@@ -2,6 +2,7 @@ import { TEXT_ALIGNMENTS, type TextColor } from '@nix/editor-schema';
 import { Button, Popover, Text, chromeSurface } from '@nix/ui';
 import type { ItemInsertKind } from './item-insert-dialog';
 import { TableSizePicker } from './table-size-picker';
+import { WritingDock } from './mobile-toolbar-preference';
 import type { WritingMode } from './writing-mode';
 import { suggestionIdsAt } from './suggesting';
 import { Icon } from '@nix/ui';
@@ -16,6 +17,9 @@ import {
   ArrowUp,
   Bold,
   ChevronDown,
+  CaseSensitive,
+  Ellipsis,
+  Plus,
   Code,
   Columns2,
   Columns3,
@@ -120,6 +124,7 @@ const visibleModifier = applePlatform ? 'Command' : 'Ctrl';
 export interface ToolbarProps {
   readonly editor: Editor;
   readonly compact?: boolean | undefined;
+  readonly noteStats?: ReactNode;
   readonly writingMode?: WritingMode;
   readonly writingModeControl?: (closeTools?: () => void) => ReactNode;
   readonly textWidthControl?: ReactNode;
@@ -141,6 +146,8 @@ export interface ToolbarProps {
    * ProseMirror's default history would revert whichever edit came last, including a colleague's.
    * Keeping that knowledge outside the toolbar is what stops the wrong one being wired here later.
    */
+  readonly canUndo?: boolean;
+  readonly canRedo?: boolean;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
 
@@ -228,7 +235,8 @@ function onRovingKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
 
 export function EditorToolbar({
   editor,
-  compact = false,
+  compact: mobile = false,
+  noteStats,
   writingMode = 'prose',
   writingModeControl,
   textWidthControl,
@@ -239,6 +247,8 @@ export function EditorToolbar({
     edit();
   },
   onInsertLink,
+  canUndo = true,
+  canRedo = true,
   onUndo,
   onRedo,
   onComment,
@@ -246,6 +256,8 @@ export function EditorToolbar({
 }: ToolbarProps): ReactNode {
   const [moreOpen, setMoreOpen] = useState(false);
   const rovingRef = useRovingToolbar();
+  const dock = useContext(WritingDock);
+  const compact = mobile || (dock.width !== undefined && dock.width > 0 && dock.width < 800);
   const presentation = useContext(ZenPresentationContext);
   const showInsert = presentation?.noteInsert !== false;
   const showAdvanced = presentation?.noteAdvanced !== false;
@@ -542,6 +554,7 @@ export function EditorToolbar({
       shortcut: `${visibleModifier}+Z`,
       ariaShortcut: `${ariaModifier}+Z`,
       run: onUndo,
+      enabled: canUndo,
     },
     {
       id: 'redo',
@@ -550,6 +563,7 @@ export function EditorToolbar({
       shortcut: `${visibleModifier}+Shift+Z or ${visibleModifier}+Y`,
       ariaShortcut: `${ariaModifier}+Shift+Z ${ariaModifier}+Y`,
       run: onRedo,
+      enabled: canRedo,
     },
   ] satisfies readonly [Control, Control];
 
@@ -686,14 +700,23 @@ export function EditorToolbar({
         <Button
           variant="subtle"
           data-zen-tool="insert"
+          aria-label="Insert"
+          title="Insert"
+          className={
+            compact
+              ? dock.wide
+                ? 'h-(--control-lg) shrink-0 rounded-full px-3 text-accent-text'
+                : 'size-(--control-lg) shrink-0 rounded-full bg-accent/10 p-0 text-accent-text'
+              : 'shrink-0 rounded-full text-accent-text'
+          }
           {...trigger}
           ref={(element) => {
             trigger.ref.current = element;
             insertTriggerRef.current = element;
           }}
         >
-          Insert
-          {compact ? null : <Icon icon={ChevronDown} size="sm" />}
+          <Icon icon={Plus} size={compact ? 'md' : 'sm'} />
+          {!compact || dock.wide ? 'Insert' : null}
         </Button>
       )}
     >
@@ -774,7 +797,30 @@ export function EditorToolbar({
   const blockChoices = [...blocks, ...lists];
 
   if (compact) {
+    const { wide, tight, selected } = dock;
     const [undo, redo] = history;
+    const undoNote = { ...undo, label: 'Undo note edit' };
+    const visibleMarks = marks.filter(
+      ({ id }) =>
+        (wide && ['bold', 'italic', 'underline'].includes(id)) ||
+        (selected && (id === 'link' || (!tight && id === 'highlight'))),
+    );
+    const extraMarks = marks.filter(
+      (mark) =>
+        !visibleMarks.includes(mark) &&
+        (showAdvanced || PRIMARY_MARKS.includes(mark.id) || mark.id === 'highlight'),
+    );
+    const extraHistory = selected ? [undo, redo] : tight ? [redo] : [];
+    const quick = (
+      <>
+        {visibleMarks.map((control) => (
+          <ToolbarButton compact key={control.id} control={control} />
+        ))}
+        {wide && !selected ? <Separator /> : null}
+        {selected ? null : <ToolbarButton compact control={undoNote} />}
+        {selected || tight ? null : <ToolbarButton compact control={redo} />}
+      </>
+    );
     return (
       <div
         ref={rovingRef}
@@ -782,42 +828,31 @@ export function EditorToolbar({
         aria-label="Formatting"
         onKeyDown={onRovingKeyDown}
         onFocus={onRovingFocus}
-        className={`flex min-w-0 flex-wrap items-center gap-1 ${chromeSurface}`}
+        className={`flex w-fit shrink-0 items-center ${chromeSurface}`}
       >
         {showInsert ? insertMenu : null}
-        <Button
-          variant="subtle"
-          aria-label="Undo note edit"
-          aria-keyshortcuts={undo.ariaShortcut}
-          title={`Undo (${undo.shortcut})`}
-          onClick={undo.run}
-        >
-          Undo
-        </Button>
+        {wide && showInsert ? <Separator /> : null}
+        {wide ? quick : null}
+        {wide ? <Separator /> : null}
         <ControlPopover
           label="Writing tools"
           triggerLabel="More"
+          triggerIcon={wide ? Ellipsis : CaseSensitive}
+          summary={noteStats}
           compact
           open={moreOpen}
           onOpenChange={setMoreOpen}
           sections={[
+            ...(extraMarks.length ? [{ label: 'Text formatting', controls: extraMarks }] : []),
             { label: 'Block type', controls: blockChoices },
             ...(writingMode === 'poetry' ? [{ label: 'Poetry', controls: poetry }] : []),
-            {
-              label: 'Text formatting',
-              controls: showAdvanced ? marks : marks.filter(({ id }) => PRIMARY_MARKS.includes(id)),
-            },
             ...(review.length > 0 ? [{ label: 'Comment and AI', controls: review }] : []),
-            ...(showAdvanced
-              ? [
-                  { label: 'Colour', controls: colours },
-                  { label: 'Text alignment', controls: alignment },
-                  { label: 'Move block', controls: move },
-                ]
-              : []),
+            { label: 'Colour', controls: colours },
+            { label: 'Text alignment', controls: alignment },
+            ...(showAdvanced ? [{ label: 'Move block', controls: move }] : []),
             ...(inColumns ? [{ label: 'Columns', controls: columns }] : []),
             ...(inTable ? [{ label: 'Table', controls: table }] : []),
-            { label: 'History', controls: [redo] },
+            ...(extraHistory.length ? [{ label: 'History', controls: extraHistory }] : []),
           ]}
         >
           {writingModeControl
@@ -830,11 +865,15 @@ export function EditorToolbar({
                   <Text variant="caption" tone="muted">
                     Writing mode and review
                   </Text>
-                  <div className="flex flex-wrap gap-1">{writingModeControl(close)}</div>
+                  <div className="flex flex-wrap gap-1">
+                    {writingModeControl(close)}
+                    {textWidthControl}
+                  </div>
                 </div>
               )
             : undefined}
         </ControlPopover>
+        {wide ? null : quick}
       </div>
     );
   }
@@ -852,8 +891,9 @@ export function EditorToolbar({
       aria-orientation="horizontal"
       onKeyDown={onRovingKeyDown}
       onFocus={onRovingFocus}
-      className={`flex w-full flex-wrap items-center gap-1 py-1.5 ${chromeSurface}`}
+      className={`flex w-fit shrink-0 items-center gap-1 ${chromeSurface}`}
     >
+      {showInsert ? insertMenu : null}
       <ControlPopover
         label="Block type"
         triggerLabel={currentBlock?.label ?? 'Text'}
@@ -873,8 +913,8 @@ export function EditorToolbar({
       ) : null}
       {writingMode === 'poetry' ? <Group controls={poetry} label="Poetry tools" /> : null}
       {writingModeControl?.()}
-      {insertMenu}
       <ControlPopover
+        triggerIcon={Ellipsis}
         label="More writing tools"
         triggerLabel="More tools"
         advanced
@@ -902,6 +942,8 @@ export function EditorToolbar({
 function ControlPopover({
   label,
   triggerLabel = label,
+  triggerIcon,
+  summary,
   controls,
   sections,
   advanced,
@@ -913,6 +955,8 @@ function ControlPopover({
   readonly label: string;
   readonly advanced?: boolean;
   readonly triggerLabel?: string;
+  readonly triggerIcon?: LucideIcon;
+  readonly summary?: ReactNode;
   readonly controls?: readonly Control[];
   readonly sections?: readonly { readonly label: string; readonly controls: readonly Control[] }[];
   readonly compact?: boolean;
@@ -935,11 +979,17 @@ function ControlPopover({
         <Button
           variant="subtle"
           aria-label={label === 'Block type' ? `${label}: ${triggerLabel}` : triggerLabel}
+          title={triggerIcon ? label : undefined}
+          className={
+            compact
+              ? 'size-(--control-lg) shrink-0 rounded-full p-0 aria-expanded:bg-accent/10'
+              : ''
+          }
           data-zen-tool={advanced === true ? 'advanced' : undefined}
           {...trigger}
         >
-          {triggerLabel}
-          {compact ? null : <Icon icon={ChevronDown} size="sm" />}
+          {triggerIcon ? <Icon icon={triggerIcon} size="md" /> : triggerLabel}
+          {triggerIcon ? null : <Icon icon={ChevronDown} size="sm" />}
         </Button>
       )}
     >
@@ -947,9 +997,12 @@ function ControlPopover({
         <>
           {compact ? (
             <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-background">
-              <Text variant="h4" as="h2">
-                {label}
-              </Text>
+              <div>
+                <Text variant="h4" as="h2">
+                  {label}
+                </Text>
+                {summary}
+              </div>
               <Button
                 variant="subtle"
                 aria-label="Close writing tools"
@@ -1044,13 +1097,17 @@ function Group({
 
 function ToolbarButton({
   control,
+  compact = false,
   expanded,
 }: {
   readonly control: Control;
+  readonly compact?: boolean;
   /** Only for a control that opens a layer, which has an open and a closed. */
   readonly expanded?: boolean;
 }): ReactNode {
   const disabled = control.enabled === false;
+  // Desktop history stays in the arrow-key sequence when the last change is undone.
+  const focusableHistory = !compact && (control.id === 'undo' || control.id === 'redo');
 
   return (
     <button
@@ -1065,10 +1122,13 @@ function ToolbarButton({
       // aria-pressed="false" on one would tell a screen reader it is a toggle that is currently
       // off - which is a different and untrue thing.
       aria-pressed={control.active}
-      disabled={disabled}
-      onClick={control.run}
+      disabled={disabled && !focusableHistory}
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? undefined : control.run}
       className={[
-        'flex size-7 max-xl:min-h-(--control-lg) max-xl:min-w-(--control-lg) any-pointer-coarse:min-h-(--control-lg) any-pointer-coarse:min-w-(--control-lg) items-center justify-center rounded-sm',
+        compact
+          ? 'flex size-(--control-lg) shrink-0 items-center justify-center rounded-full active:bg-accent/10'
+          : 'flex size-7 max-xl:min-h-(--control-lg) max-xl:min-w-(--control-lg) any-pointer-coarse:min-h-(--control-lg) any-pointer-coarse:min-w-(--control-lg) items-center justify-center rounded-sm',
         'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
         disabled
           ? 'cursor-not-allowed text-muted opacity-40'
@@ -1077,7 +1137,7 @@ function ToolbarButton({
             : 'text-muted hover:bg-foreground/7 hover:text-foreground',
       ].join(' ')}
     >
-      <Icon icon={control.icon} size="sm" />
+      <Icon icon={control.icon} size={compact ? 'md' : 'sm'} />
     </button>
   );
 }

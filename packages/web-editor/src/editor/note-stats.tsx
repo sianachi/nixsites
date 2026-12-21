@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Button, Popover, Text } from '@nix/ui';
+import { ListTree } from 'lucide-react';
+import { Button, Icon, Popover, Text } from '@nix/ui';
 import { ZenPresentationContext } from '@nix/web-foundation/layout/zen-presentation';
 import { useContext, useEffect, useState, type ReactNode } from 'react';
 
@@ -87,13 +88,28 @@ export function useNoteStats(editor: Editor): NoteStats {
   return stats;
 }
 
+function Count({ stats }: { readonly stats: NoteStats }): ReactNode {
+  if (stats.words === 0) return null;
+  return (
+    <Text variant="caption" tone="muted">
+      {stats.words} {stats.words === 1 ? 'word' : 'words'} · {stats.minutes} min read
+    </Text>
+  );
+}
+
+export function NoteWordCount({ editor }: { readonly editor: Editor }): ReactNode {
+  return <Count stats={useNoteStats(editor)} />;
+}
+
 export function NoteStatsFooter({
   editor,
-  className = 'px-5 py-1 sm:px-8',
+  className = 'justify-between border-t border-divider px-5 py-1 sm:px-8',
+  compact = false,
   showWords = true,
 }: {
   readonly editor: Editor;
   readonly className?: string;
+  readonly compact?: boolean;
   /** False while the status bar already shows the word count. */
   readonly showWords?: boolean;
 }): ReactNode {
@@ -105,46 +121,54 @@ export function NoteStatsFooter({
 
   return (
     <div className={`flex shrink-0 items-center gap-3 ${className}`}>
-      {showStats ? (
-        <Text variant="caption" tone="muted">
-          {stats.words} {stats.words === 1 ? 'word' : 'words'} · {stats.minutes} min read
-        </Text>
-      ) : null}
+      {!compact && showStats ? <Count stats={stats} /> : null}
       <Popover
         open={outlineOpen}
         onOpenChange={setOutlineOpen}
         label="Outline"
         trigger={(trigger) => (
-          <Button variant="subtle" className="shrink-0 whitespace-nowrap" {...trigger}>
-            Outline
+          <Button
+            variant="subtle"
+            aria-label="Outline"
+            title="Outline"
+            className={
+              compact ? 'size-(--control-lg) rounded-full' : 'ml-auto shrink-0 whitespace-nowrap'
+            }
+            {...trigger}
+          >
+            <Icon icon={ListTree} size={compact ? 'md' : 'sm'} />
+            {compact ? null : 'Outline'}
           </Button>
         )}
       >
-        {() =>
-          stats.outline.length === 0 ? (
-            <Text variant="caption" tone="muted">
-              No headings yet.
-            </Text>
-          ) : (
-            <ul className="flex max-h-72 flex-col overflow-y-auto">
-              {stats.outline.map((entry, index) => (
-                <li key={entry.pos} className={OUTLINE_INDENT[entry.level - 1] ?? 'pl-15'}>
-                  <Button
-                    variant="subtle"
-                    className="w-full justify-start"
-                    onClick={() => {
-                      // Controlled close: Popover.close would return focus to the trigger after the jump.
-                      setOutlineOpen(false);
-                      jumpToHeading(editor, index, entry.pos);
-                    }}
-                  >
-                    {entry.text || 'Untitled heading'}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )
-        }
+        {() => (
+          <>
+            {compact && showStats ? <Count stats={stats} /> : null}
+            {stats.outline.length === 0 ? (
+              <Text variant="caption" tone="muted">
+                No headings yet.
+              </Text>
+            ) : (
+              <ul className="flex max-h-72 flex-col overflow-y-auto">
+                {stats.outline.map((entry, index) => (
+                  <li key={entry.pos} className={OUTLINE_INDENT[entry.level - 1] ?? 'pl-15'}>
+                    <Button
+                      variant="subtle"
+                      className="w-full justify-start"
+                      onClick={() => {
+                        // Controlled close: Popover.close would return focus to the trigger after the jump.
+                        setOutlineOpen(false);
+                        jumpToHeading(editor, index, entry.pos);
+                      }}
+                    >
+                      {entry.text || 'Untitled heading'}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
       </Popover>
     </div>
   );
