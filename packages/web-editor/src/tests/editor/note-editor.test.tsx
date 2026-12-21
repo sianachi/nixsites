@@ -793,7 +793,7 @@ describe('collaborative history keys', () => {
     window.getSelection()?.collapse(text, 'Write here'.length);
     document.dispatchEvent(new Event('selectionchange'));
 
-    await user.click(screen.getByRole('button', { name: 'Insert' }));
+    await user.click(await screen.findByRole('button', { name: 'Insert' }));
     await user.click(screen.getByRole('button', { name: 'Divider' }));
     expect(within(body).getByRole('separator')).toBeInTheDocument();
     await waitFor(() => {
@@ -805,6 +805,20 @@ describe('collaborative history keys', () => {
     expect(within(body).getByText('Later paragraph', { exact: true })).toBeInTheDocument();
   });
 
+  it('puts desktop formatting below the note and keeps the outline available while collapsed', async () => {
+    const user = userEvent.setup();
+    await open();
+    const body = screen.getByLabelText('Note body');
+    const bar = screen.getByRole('toolbar', { name: 'Formatting' });
+    expect(body.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Hide writing tools' }));
+    expect(screen.queryByRole('toolbar', { name: 'Formatting' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Outline' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Show writing tools' }));
+    expect(screen.getByRole('button', { name: 'Bold' })).toBeVisible();
+    expect(screen.getByLabelText('Note body')).toBe(body);
+  });
+
   it('keeps focus on an unavailable history action', async () => {
     const user = userEvent.setup();
     await open();
@@ -812,6 +826,7 @@ describe('collaborative history keys', () => {
 
     await user.click(undoButton);
 
+    expect(undoButton).toHaveAttribute('aria-disabled', 'true');
     expect(undoButton).toHaveFocus();
   });
 

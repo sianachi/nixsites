@@ -1,7 +1,11 @@
 import { noteColumn } from '@nix/web-foundation/layout/regions';
 import { PaneViewport } from '@nix/web-foundation/layout/pane-viewport';
 import type { DraftState } from '@nix/web-foundation/lib/draft-journal';
-import { MobileNoteToolbar, type MobileNoteDetails } from './mobile-note-toolbar';
+import {
+  DesktopNoteToolbar,
+  MobileNoteToolbar,
+  type MobileNoteDetails,
+} from './mobile-note-toolbar';
 import { useDrawerNavigation } from '@nix/web-foundation/layout/viewport';
 import { nixEditingExtensions, readWidth } from '@nix/editor-schema';
 import {
@@ -112,7 +116,7 @@ import {
 } from './writing-mode';
 import { WritingModeControl } from './writing-mode-control';
 import { TextWidthControl } from './text-width-control';
-import { NoteStatsFooter } from './note-stats';
+import { NoteWordCount } from './note-stats';
 import { useTextWidthPreference } from './text-width-preference';
 
 /**
@@ -852,6 +856,26 @@ export function NoteEditor({
   const [surface, setSurface] = useState<HTMLDivElement | null>(null);
   const inlineAi = useInlineAi({ editor, itemId, workspaceId });
 
+  const writingTools = useEditorState({
+    editor,
+    selector: ({ editor: current }) => {
+      if (current.isDestroyed) return null;
+      const history = yUndoPluginKey.getState(current.state)?.undoManager;
+      const { $from, empty } = current.state.selection;
+      return {
+        selected: !empty,
+        // Follow the block and its enclosing lists or tables without re-rendering on each keystroke.
+        block: Array.from({ length: $from.depth }, (_, index) => $from.node(index + 1).type.name),
+        level: typeof $from.parent.attrs.level === 'number' ? $from.parent.attrs.level : null,
+        canUndo: history?.canUndo() ?? false,
+        canRedo: history?.canRedo() ?? false,
+        // Stored marks can change without changing the document or moving the caret.
+        marks: ['bold', 'italic', 'underline', 'link', 'highlight'].map((mark) =>
+          current.isActive(mark),
+        ),
+      };
+    },
+  });
   const activeVim = useEditorState({
     editor,
     selector: ({ editor: current }) => vimStatus(current.state),
@@ -1278,7 +1302,7 @@ export function NoteEditor({
       : undefined;
   const readOnlyTools =
     readOnly && !stale && commentHere !== undefined ? (
-      <div className={narrow ? 'min-w-0' : `${noteColumn} min-w-0 px-8`}>
+      <div className="shrink-0">
         <Button variant="subtle" onClick={commentHere}>
           Comment
         </Button>
@@ -1288,78 +1312,74 @@ export function NoteEditor({
     readOnly || stale ? (
       readOnlyTools
     ) : (
-      <div className={narrow ? 'min-w-0' : 'min-w-0 shrink-0 px-8'}>
-        <div
-          className={
-            narrow
-              ? 'flex min-w-0 flex-wrap items-center gap-2'
-              : `${noteColumn} flex min-w-0 flex-wrap items-center justify-between gap-2`
+      <div className="flex w-fit shrink-0 items-center">
+        <EditorToolbar
+          compact={narrow}
+          noteStats={narrow || !statusBar ? <NoteWordCount editor={editor} /> : null}
+          canUndo={writingTools?.canUndo ?? true}
+          canRedo={writingTools?.canRedo ?? true}
+          editor={editor}
+          writingMode={writingMode}
+          writingModeControl={(closeTools) => (
+            <>
+              <span
+                className="contents"
+                data-zen-tool={
+                  writingMode === 'prose' && activeEditingMode === undefined && !suggestionsPending
+                    ? 'insert'
+                    : undefined
+                }
+              >
+                <WritingModeControl
+                  activeLabel={activeEditingMode}
+                  reviewControls={narrow ? undefined : reviewControls}
+                />
+              </span>
+              {narrow ? reviewControls(closeTools) : null}
+              {narrow && writingMode !== 'collaboration' ? (
+                <PresenceList awareness={awareness} />
+              ) : null}
+            </>
+          )}
+          textWidthControl={
+            narrow ? undefined : (
+              <span className="contents" data-zen-tool="advanced">
+                <TextWidthControl />
+              </span>
+            )
           }
-        >
-          <EditorToolbar
-            compact={narrow}
-            editor={editor}
-            writingMode={writingMode}
-            writingModeControl={(closeTools) => (
-              <>
-                <span
-                  className="contents"
-                  data-zen-tool={
-                    writingMode === 'prose' &&
-                    activeEditingMode === undefined &&
-                    !suggestionsPending
-                      ? 'insert'
-                      : undefined
-                  }
-                >
-                  <WritingModeControl
-                    activeLabel={activeEditingMode}
-                    reviewControls={narrow ? undefined : reviewControls}
-                  />
-                </span>
-                {narrow ? reviewControls(closeTools) : null}
-              </>
-            )}
-            textWidthControl={
-              narrow ? undefined : (
-                <span className="contents" data-zen-tool="advanced">
-                  <TextWidthControl />
-                </span>
-              )
+          {...insertHandlers}
+          onComment={commentHere}
+          onInlineAi={
+            inlineAi.available
+              ? () => {
+                  inlineAi.start(null);
+                }
+              : undefined
+          }
+          runSeparateEdit={(edit) => {
+            runSeparateEdit(editor.view, edit);
+          }}
+          onInsertLink={() => {
+            insertionRef.current = editor.state.selection.from;
+            setAddressRequest('link');
+          }}
+          // The Yjs history, so undo reverts your own edits and never a colleague's. Passed in
+          // rather than imported by the toolbar, which has no business knowing the document is a
+          // CRDT.
+          onUndo={() => {
+            if (undoWithSelection(editor.view)) {
+              editor.view.focus();
+              editor.commands.scrollIntoView();
             }
-            {...insertHandlers}
-            onComment={commentHere}
-            onInlineAi={
-              inlineAi.available
-                ? () => {
-                    inlineAi.start(null);
-                  }
-                : undefined
+          }}
+          onRedo={() => {
+            if (redo(editor.state)) {
+              editor.view.focus();
             }
-            runSeparateEdit={(edit) => {
-              runSeparateEdit(editor.view, edit);
-            }}
-            onInsertLink={() => {
-              insertionRef.current = editor.state.selection.from;
-              setAddressRequest('link');
-            }}
-            // The Yjs history, so undo reverts your own edits and never a colleague's. Passed in
-            // rather than imported by the toolbar, which has no business knowing the document is a
-            // CRDT.
-            onUndo={() => {
-              if (undoWithSelection(editor.view)) {
-                editor.view.focus();
-                editor.commands.scrollIntoView();
-              }
-            }}
-            onRedo={() => {
-              if (redo(editor.state)) {
-                editor.view.focus();
-              }
-            }}
-          />
-          {writingMode === 'collaboration' ? null : <PresenceList awareness={awareness} />}
-        </div>
+          }}
+        />
+        {narrow || writingMode === 'collaboration' ? null : <PresenceList awareness={awareness} />}
       </div>
     );
   return (
@@ -1378,7 +1398,6 @@ export function NoteEditor({
               Vim basics starts in Normal mode. Press i to insert text, Escape to return to Normal,
               and v or V for Visual mode.
             </Text>
-            {hideToolbar || narrow ? null : formatting}
 
             <PendingReferenceNotice itemId={itemId} editor={editor} />
             {writingMode === 'collaboration' && !hideToolbar ? (
@@ -1554,16 +1573,15 @@ export function NoteEditor({
               <MentionBubble editor={editor} />
               {readOnly || stale ? null : <TableMenu editor={editor} />}
             </PaneViewport>
-            {hideToolbar || !narrow ? null : (
+            {hideToolbar || bodyUnavailable ? null : narrow ? (
               <MobileNoteToolbar
                 editor={editor}
                 formatting={formatting}
                 actions={mobileActions}
                 details={mobileDetails}
               />
-            )}
-            {hideToolbar || narrow || bodyUnavailable ? null : (
-              <NoteStatsFooter editor={editor} showWords={!statusBar} />
+            ) : (
+              <DesktopNoteToolbar editor={editor} formatting={formatting} showWords={!statusBar} />
             )}
 
             {itemRequest !== null && workspaceId !== undefined ? (

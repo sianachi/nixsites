@@ -20,7 +20,7 @@ import {
   type WritingMode,
 } from './writing-mode';
 import { WritingModeControl } from './writing-mode-control';
-import { MobileNoteToolbar } from './mobile-note-toolbar';
+import { DesktopNoteToolbar, MobileNoteToolbar } from './mobile-note-toolbar';
 import { TextWidthControl } from './text-width-control';
 import { useTextWidthPreference } from './text-width-preference';
 
@@ -29,10 +29,12 @@ export default { title: 'Nix/Editor/Writing modes', parameters: { layout: 'padde
 function Writing({
   initialMode = 'prose',
   compact = false,
+  tablet = false,
   content = '<p>At the edge of morning<br>the quiet holds its breath.</p><p>A new day begins.</p>',
 }: {
   readonly initialMode?: WritingMode;
   readonly compact?: boolean;
+  readonly tablet?: boolean;
   readonly content?: string;
 }): ReactElement {
   const mode = useWritingModePreference((state) => state.mode);
@@ -82,12 +84,15 @@ function Writing({
   );
   return (
     <div
-      className={compact ? 'relative flex h-96 w-80 max-w-full flex-col gap-4' : 'w-full space-y-4'}
+      className={
+        compact
+          ? `relative flex h-96 ${tablet ? 'w-full' : 'w-80'} max-w-full flex-col gap-4`
+          : 'relative flex h-96 w-full flex-col gap-4'
+      }
     >
-      {compact ? null : formatting}
       <div
         data-text-width={width}
-        className={`min-w-0 w-full ${compact ? 'min-h-0 flex-1 overflow-y-auto' : ''} ${
+        className={`min-h-0 min-w-0 w-full flex-1 overflow-y-auto ${
           !compact && width === 'full'
             ? 'max-w-none [&_.ProseMirror]:max-w-none'
             : WRITING_MODES[mode].measure
@@ -101,18 +106,33 @@ function Writing({
           editor={editor}
           actions={<Button variant="ghost">Children</Button>}
         />
-      ) : null}
+      ) : (
+        <DesktopNoteToolbar editor={editor} formatting={formatting} showWords />
+      )}
     </div>
   );
 }
 
 export const Prose = { render: (): ReactElement => <Writing /> };
 export const Poetry = { render: (): ReactElement => <Writing initialMode="poetry" /> };
+async function showTools(canvasElement: HTMLElement): Promise<void> {
+  const canvas = within(canvasElement);
+  await userEvent.click(await canvas.findByRole('button', { name: 'Show writing tools' }));
+}
+
+export const TabletWriting = {
+  render: (): ReactElement => <Writing compact tablet />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
+    await showTools(canvasElement);
+  },
+};
+
 export const PhonePoetry = {
   render: (): ReactElement => <Writing initialMode="poetry" compact />,
   play: async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
     const canvas = within(canvasElement);
     const user = userEvent.setup();
+    await showTools(canvasElement);
     await user.click(await canvas.findByRole('button', { name: 'Hide writing tools' }));
     if (canvas.queryByRole('group', { name: 'Formatting actions' }) !== null)
       throw new Error('The writing controls should be hidden.');
@@ -130,6 +150,7 @@ export const PhonePlanning = {
 export const PhoneWritingTools = {
   render: (): ReactElement => <Writing compact />,
   play: async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
+    await showTools(canvasElement);
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'More' }));
   },
 };
@@ -145,6 +166,7 @@ export const ModeChoices = {
 export const PhoneModeChoices = {
   render: (): ReactElement => <Writing initialMode="collaboration" compact />,
   play: async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
+    await showTools(canvasElement);
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'More' }));
     await userEvent.click(
       within(canvasElement).getByRole('button', { name: 'Writing mode: Collaboration' }),

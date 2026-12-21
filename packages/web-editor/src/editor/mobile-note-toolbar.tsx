@@ -1,10 +1,11 @@
-import { Button, Dialog, Icon } from '@nix/ui';
-import { ChevronDown, MoreHorizontal } from 'lucide-react';
+import { Button, Dialog, Icon, cn } from '@nix/ui';
+import { ChevronDown, FileCog, KeyboardOff, MoreHorizontal, PenLine } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/core';
 import { NoteStatsFooter } from './note-stats';
-import { useMobileToolbarPreference } from './mobile-toolbar-preference';
+import { useMobileKeyboard } from '@nix/web-foundation/layout/use-mobile-keyboard';
+import { useMobileToolbarPreference, WritingDock } from './mobile-toolbar-preference';
 
 /**
  * The item's own controls when they live in the dock rather than in a row under the title: the
@@ -13,6 +14,110 @@ import { useMobileToolbarPreference } from './mobile-toolbar-preference';
 export interface MobileNoteDetails {
   readonly open: boolean;
   readonly onToggle: () => void;
+}
+
+function WritingBar({
+  collapsed,
+  children,
+}: {
+  readonly collapsed: boolean;
+  readonly children: ReactNode;
+}): ReactNode {
+  return (
+    <div
+      className={cn(
+        'flex w-fit max-w-full items-center overflow-x-auto rounded-full border border-divider bg-background/90 p-1 shadow-lg backdrop-blur-md',
+        collapsed ? 'ml-auto' : 'mx-auto',
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+function ToggleWritingTools({
+  collapsed,
+  onToggle,
+}: {
+  readonly collapsed: boolean;
+  readonly onToggle: () => void;
+}): ReactNode {
+  const toggle = collapsed ? 'Show writing tools' : 'Hide writing tools';
+  return (
+    <Button
+      variant="subtle"
+      className={cn(
+        'size-(--control-lg) shrink-0 rounded-full p-0 active:bg-accent/10',
+        collapsed && 'bg-accent/10 text-accent-text',
+      )}
+      onMouseDown={(event) => {
+        event.preventDefault();
+      }}
+      aria-label={toggle}
+      title={toggle}
+      aria-expanded={!collapsed}
+      onClick={onToggle}
+    >
+      <Icon icon={collapsed ? PenLine : ChevronDown} size="md" />
+    </Button>
+  );
+}
+
+/** A desktop pane can shrink independently of the window when another item opens beside it. */
+export function DesktopNoteToolbar({
+  editor,
+  formatting,
+  showWords,
+}: {
+  readonly editor: Editor;
+  readonly formatting: ReactNode;
+  readonly showWords: boolean;
+}): ReactNode {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    if (!ref.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.observe(ref.current);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  return (
+    <div
+      ref={ref}
+      data-desktop-writing-tools=""
+      data-writing-tools={collapsed ? 'collapsed' : 'expanded'}
+      className="mx-3 mb-3 min-w-0 shrink-0"
+    >
+      <WritingBar collapsed={collapsed}>
+        {!collapsed && formatting ? (
+          <WritingDock
+            value={{
+              width,
+              wide: width >= 536,
+              tight: width > 0 && width < 280,
+              selected: !editor.state.selection.empty,
+            }}
+          >
+            {formatting}
+          </WritingDock>
+        ) : null}
+        <NoteStatsFooter compact className="" editor={editor} showWords={showWords} />
+        {formatting ? (
+          <ToggleWritingTools
+            collapsed={collapsed}
+            onToggle={() => {
+              setCollapsed(!collapsed);
+            }}
+          />
+        ) : null}
+      </WritingBar>
+    </div>
+  );
 }
 
 /** The note actions stay within the dock, even when the visual viewport narrows. */
@@ -28,23 +133,46 @@ export function MobileNoteToolbar({
   readonly details?: MobileNoteDetails | undefined;
 }): ReactNode {
   const visibility = useMobileToolbarPreference((state) => state.visibility);
-  const [hidden, setHidden] = useState<'automatic' | 'manual' | null>(null);
+  const manual = useMobileToolbarPreference((state) => state.collapsed);
+  const setManual = useMobileToolbarPreference((state) => state.setCollapsed);
+  const keyboard = useMobileKeyboard(!!editor) && editor?.isFocused === true;
+  const [width, setWidth] = useState(0);
+  const [selected, setSelected] = useState(() => !!editor && !editor.state.selection.empty);
+  const [hidden, setHidden] = useState<'automatic' | 'reading' | null>(() =>
+    editor && !editor.isFocused && !selected ? 'reading' : null,
+  );
   const dockRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!editor || visibility !== 'while-writing') return;
+    if (!editor) return;
+    const focus = (): void => {
+      setHidden(null);
+    };
+    const blur = ({ event }: { event: FocusEvent }): void => {
+      // Keep the selection and its controls mounted while a tool or its dialog has focus.
+      const next = event.relatedTarget;
+      if (
+        next instanceof Element &&
+        (dockRef.current?.contains(next) || next.closest('[role="dialog"], dialog'))
+      )
+        return;
+      setHidden('reading');
+    };
     const writing = (): void => {
-      if (editor.isFocused && editor.state.selection.empty) {
-        setHidden((current) => (current === 'manual' ? current : 'automatic'));
+      if (visibility === 'while-writing' && editor.isFocused && editor.state.selection.empty) {
+        setHidden('automatic');
       }
     };
     const selection = (): void => {
-      if (!editor.state.selection.empty) {
-        setHidden((current) => (current === 'automatic' ? null : current));
-      }
+      setSelected(!editor.state.selection.empty);
+      if (!editor.state.selection.empty) setHidden(null);
     };
+    editor.on('focus', focus);
+    editor.on('blur', blur);
     editor.on('update', writing);
     editor.on('selectionUpdate', selection);
     return () => {
+      editor.off('focus', focus);
+      editor.off('blur', blur);
       editor.off('update', writing);
       editor.off('selectionUpdate', selection);
     };
@@ -73,7 +201,9 @@ export function MobileNoteToolbar({
           '--viewport-inset-right',
           `${String(Math.max(0, bounds.right - ((viewport?.offsetLeft ?? 0) + (viewport?.width ?? window.innerWidth))))}px`,
         );
-        const next = Math.max(0, window.innerHeight - dock.getBoundingClientRect().top);
+        const rect = dock.getBoundingClientRect();
+        setWidth(rect.width);
+        const next = Math.max(0, window.innerHeight - rect.top);
         const grew = clearance !== null && next > clearance;
         clearance = next;
         document.documentElement.style.setProperty(
@@ -104,78 +234,84 @@ export function MobileNoteToolbar({
     };
   }, [editor]);
   const collapsed =
-    hidden === 'manual' || (visibility === 'while-writing' && hidden === 'automatic');
+    manual || hidden === 'reading' || (visibility === 'while-writing' && hidden === 'automatic');
   const [actionsOpen, setActionsOpen] = useState(false);
+  // Reserve a 44px target for each trailing control. The full row also has a labelled
+  // Insert button and dividers. Move Redo into the sheet before squeezing a target.
+  const room = width - (keyboard ? 44 : 0);
+  const wide = room >= 536;
+  const tight = width > 0 && room < 280;
+  const itemMenu = Boolean(actions) || details !== undefined;
+  const iconButton = 'size-(--control-lg) shrink-0 rounded-full p-0 active:bg-accent/10';
   return (
     // design-token-exempt: insets follow the runtime visual viewport and the device safe area.
     <div
       ref={dockRef}
-      className={`relative shrink-0 min-w-0 ml-[calc(var(--spacing)*3+var(--viewport-inset-left,0%))] mr-[calc(var(--spacing)*3+var(--viewport-inset-right,0%))] mb-[max(calc(var(--keyboard-inset,0%)+var(--spacing)*3),env(safe-area-inset-bottom))] rounded-2xl bg-surface p-1 shadow-lg ${collapsed ? 'self-end' : ''}`}
+      data-writing-tools={collapsed ? 'collapsed' : 'expanded'}
+      className="relative shrink-0 min-w-0 ml-[calc(var(--spacing)*3+var(--viewport-inset-left,0%))] mr-[calc(var(--spacing)*3+var(--viewport-inset-right,0%))] mb-[max(calc(var(--keyboard-inset,0%)+var(--spacing)*3),env(safe-area-inset-bottom))]"
     >
-      {collapsed || !editor ? null : <NoteStatsFooter editor={editor} className="px-2 pb-1" />}
-      <div className="flex min-w-0 items-center gap-1">
+      <WritingBar collapsed={collapsed}>
         {collapsed ? null : (
-          <>
-            <div
-              className="min-w-0 flex-1"
-              role="group"
-              aria-label="Formatting actions"
-              onMouseDownCapture={(event) => {
-                // Portal dialogs need their own focus; dock buttons keep the text selection.
-                if (
-                  event.target instanceof Element &&
-                  event.target.closest('button') !== null &&
-                  event.currentTarget.contains(event.target)
-                ) {
-                  event.preventDefault();
-                }
-              }}
-            >
-              {formatting}
-            </div>
-            {actions || details ? (
-              <Button
-                variant="subtle"
-                className="shrink-0 px-2"
-                aria-label="Item actions"
-                aria-haspopup="dialog"
-                onClick={() => {
-                  setActionsOpen(true);
-                }}
-              >
-                <Icon icon={MoreHorizontal} size="sm" />
-              </Button>
-            ) : null}
-            {editor ? (
-              <Button
-                variant="ghost"
-                className="shrink-0 px-2"
-                aria-label="Done"
-                onClick={() => {
-                  editor.commands.blur();
-                }}
-              >
-                <Icon icon={ChevronDown} size="sm" />
-              </Button>
-            ) : null}
-          </>
+          <div
+            className="shrink-0"
+            role="group"
+            aria-label="Formatting actions"
+            onMouseDownCapture={(event) => {
+              // Keep the caret on a command. Popovers and dialogs manage their own focus.
+              const target = event.target;
+              if (
+                target instanceof Element &&
+                target.closest('button') &&
+                event.currentTarget.contains(target) &&
+                !target.closest('[popover], dialog')
+              )
+                event.preventDefault();
+            }}
+          >
+            <WritingDock value={{ wide, tight, selected }}>{formatting}</WritingDock>
+          </div>
         )}
-        <Button
-          variant="subtle"
-          className="min-h-(--control-lg) min-w-(--control-lg) shrink-0"
-          aria-label={collapsed ? 'Show writing tools' : 'Hide writing tools'}
-          title={collapsed ? 'Show writing tools' : 'Hide writing tools'}
-          aria-expanded={!collapsed}
-          onMouseDown={(event) => {
-            event.preventDefault();
+        {editor && (wide || !itemMenu || !formatting) && (!collapsed || !formatting) ? (
+          <NoteStatsFooter compact className="" editor={editor} />
+        ) : null}
+        {itemMenu ? (
+          <Button
+            variant="subtle"
+            className={iconButton}
+            aria-label="Item actions"
+            title="Item actions"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setActionsOpen(true);
+            }}
+          >
+            <Icon icon={wide && !collapsed ? FileCog : MoreHorizontal} size="md" />
+          </Button>
+        ) : null}
+        {editor && keyboard ? (
+          <Button
+            variant="subtle"
+            className={iconButton}
+            aria-label="Dismiss keyboard"
+            title="Dismiss keyboard"
+            onMouseDown={(event) => {
+              event.preventDefault();
+            }}
+            onClick={() => {
+              editor.commands.blur();
+            }}
+          >
+            <Icon icon={KeyboardOff} size="md" />
+          </Button>
+        ) : null}
+        <ToggleWritingTools
+          collapsed={collapsed}
+          onToggle={() => {
+            setHidden(null);
+            setManual(!collapsed);
           }}
-          onClick={() => {
-            setHidden(collapsed ? null : 'manual');
-          }}
-        >
-          {collapsed ? 'Show writing tools' : 'Hide'}
-        </Button>
-      </div>
+        />
+      </WritingBar>
       {actionsOpen ? (
         <Dialog
           open
@@ -185,6 +321,9 @@ export function MobileNoteToolbar({
             setActionsOpen(false);
           }}
         >
+          {editor && !wide && formatting ? (
+            <NoteStatsFooter editor={editor} className="justify-between" />
+          ) : null}
           {details ? (
             <Button
               variant="subtle"
