@@ -21,13 +21,13 @@
  */
 
 /**
- * The roles a converter draws with.
+ * The roles a print render draws with.
  *
- * Declared here rather than imported from `@nix/export`, whose `DocumentConverter` seam names the
- * same shape. Neither package depends on the other - a token sheet that imported an export format's
- * types, or an export format that imported a stylesheet, would both be the wrong direction - and
- * structural typing makes the import unnecessary. What keeps the two honest is that every converter
- * imports both, so a field added on one side and not the other stops compiling where they meet.
+ * Declared here rather than imported from `@nix/export`, which names the same shape. Neither
+ * package depends on the other - a token sheet that imported an export format's types, or an export
+ * format that imported a stylesheet, would both be the wrong direction - and structural typing makes
+ * the import unnecessary. What keeps the two honest is that the renderers import both, so a field
+ * added on one side and not the other stops compiling where they meet.
  */
 export interface PrintPalette {
   readonly ink: string;

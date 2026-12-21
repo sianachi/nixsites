@@ -6,17 +6,11 @@
  * this package is its only writer.
  *
  * The shared item bundle, document visitor and loss vocabulary also support Markdown mapping
- * and view previews. PDF and DOCX conversion belongs to the Go export worker.
+ * and view previews.
  */
 
 export { exportFileName, writeArchive } from './archive.js';
-export {
-  type ConvertRequest,
-  type DocumentConverter,
-  type ExportFormat,
-  type LossNotice,
-  type PrintPalette,
-} from './converter.js';
+export { type PrintPalette } from './print-palette.js';
 export {
   LOSS_KINDS,
   createLossReport,
