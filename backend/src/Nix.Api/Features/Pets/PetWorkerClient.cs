@@ -539,8 +539,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
     public const int MaxSharedItems = 5;
 
     /// <summary>The worker accepts titles of 240 UTF-16 units at most; longer ones are cut, never split mid-pair.</summary>
-    internal static string ClipTitle(string title) =>
-        title.Length <= 240 ? title : title[..(char.IsHighSurrogate(title[239]) ? 239 : 240)];
+    internal static string ClipTitle(string title) => TextCut.Cut(title, 240);
 
     /// <summary>The attached items: <c>ItemId</c> first, then <c>ItemIds</c>, de-duplicated. False when
     /// there are more than <see cref="MaxSharedItems"/>, one is empty, or a note-scoped conversation
