@@ -95,6 +95,26 @@ export const ChooseShortcuts = {
     await userEvent.click(canvas.getByRole('checkbox', { name: 'Calendar' }));
   },
 };
+export const OptionalAI = {
+  render: (): ReactNode => sample({ welcome: true }),
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
+    await openPreferences({ canvasElement });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Continue' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Set up AI' }));
+    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Use AI in my workspaces' }));
+    await userEvent.click(canvas.getByText('Fox'));
+    await userEvent.click(canvas.getByRole('radio', { name: 'OpenRouter' }));
+    await userEvent.type(await canvas.findByLabelText('OpenRouter API key'), 'example-only');
+    await userEvent.click(canvas.getByRole('button', { name: 'Load models' }));
+    await canvas.findByRole('option', { name: 'Strong' });
+    await userEvent.selectOptions(
+      canvas.getByRole('combobox', { name: 'Chat model' }),
+      'sample/strong',
+    );
+  },
+};
+export const AI = { render: (): ReactNode => sample({ section: 'ai' }), play: openPreferences };
 export const Sidebar = { render: (): ReactNode => sample({}), play: openPreferences };
 export const Tools = {
   render: (): ReactNode => sample({ section: 'tools' }),

@@ -19,10 +19,11 @@ import {
 } from 'lucide-react';
 import { useId, useRef, type ReactNode } from 'react';
 
+import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
 import { PetAvatar } from '@nix/web-pets/pets/pet-avatar';
 import { ThemePaletteSchema } from '@nix/web-foundation/theme/theme-store';
 import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
-import { AiControls, type AiSetup } from './ai-preferences';
+import { AiControls, useAiPreferences, type AiSetup } from './ai-preferences';
 import { sidebarChoices } from './nav-rail';
 import type { PreferencesPreview, Tool, ZenLayoutPreferences } from './zen-layout-preview';
 
@@ -465,7 +466,13 @@ const sections = {
 type DialogProps = ZenLayoutPreferences & { readonly onClose: () => void };
 
 export function PreferencesDialog(props: DialogProps): ReactNode {
-  return <PreferencesForm {...props} />;
+  const client = useOptionalApiClient();
+  return client ? <AccountPreferences {...props} /> : <PreferencesForm {...props} />;
+}
+
+function AccountPreferences(props: DialogProps): ReactNode {
+  const ai = useAiPreferences(props.preview.section === 'ai');
+  return <PreferencesForm {...props} ai={ai} />;
 }
 
 function PreferencesForm({

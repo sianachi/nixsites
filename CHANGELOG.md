@@ -7,6 +7,8 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Added
 
+- Choose a chat model for your pet during setup or in Preferences. Load models with a new key before saving it, or use an existing connection. The demo shows sample models.
+- Set up AI during your first visit or in Preferences. Pick a pet by its portrait, choose Claude or OpenRouter and decide whether to use AI while writing. New pets require an explicit provider choice. This step is optional.
 - Due dates say when they are late, due today or due in the next three days, in every view that shows one. Done items show nothing.
 - List: quick filter chips with counts, a totals line, typed quick add (`!high @Ada #work due:tomorrow`, with a preview of what it will set), and Set priority, Set due date and Mark done for the selection.
 - Board: a priority dot and owner initials on cards, quick filters, columns that fold to a rail and stay folded, and a check on the card that marks it done.
@@ -34,7 +36,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - Remote MCP has `edit_note`, which changes part of a note and leaves the rest as it is: replace one passage, replace the section under a heading, or append. It uses the same edit code as the pet.
 - `update_view` over MCP takes a checked `patch` that changes only what it names. Pets and MCP can now add or remove a single column or filter, make a view open first, and hide or show the note body.
 - Over MCP, creating an item or saving a note returns a `url` that opens it in the web app.
-- A first visit to the demo opens on "Make Nix yours", where you pick a layout, a theme and what the sidebar shows. The browser remembers it was shown, so later visits open on the board.
+- A first visit to the demo opens on "Make Nix yours" to choose a theme and sidebar shortcuts. You can also try the sample AI pets with scripted replies. Later visits open on the board.
 
 ### Changed
 
@@ -43,7 +45,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - Homebase brings your last item, daily actions and recent work together. Explorer combines navigation, pinned items and the workspace tree in a phone drawer, a tablet panel or a resizable desktop sidebar. The workspace header stays aligned with the sidebar as you resize it.
 - Preferences replaces layout presets with direct controls for theme, sidebar shortcuts and tools. Existing saved layouts still apply. New accounts start with My Day, Daily notes, Bookmarks and Inbox in the sidebar and the status bar hidden. Daily notes are on in the demo.
 - The Companion is now called AI across the web app and in server messages: Settings > AI, Ask AI, AI conversations. Pets keep their name.
-- AI controls are hidden until you turn AI on and choose a pet in Settings > AI: the Ask buttons on notes, the AI options when creating items and chats, and the pet widgets on My Day. Writing with AI in notes and the template library's pet button now also need an active pet.
+- Enable AI and choose a pet during setup, in Preferences or in Settings > AI to see Ask buttons on notes, AI options when creating items and chats, and pet widgets on My Day. Writing with AI in notes and the template library's pet button also need an active pet.
 - Filling an interactive form inside the app now goes page by page, as the public link does.
 - In the spreadsheet view a click selects a cell; a second click, Enter or typing edits it.
 - The graph view's depth, outside links and kinds moved from the view settings into the view.
