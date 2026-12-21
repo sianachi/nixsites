@@ -11,6 +11,8 @@ import {
   type StubWorkspace,
 } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
+import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
+import { readLastWorkspaceId } from '@nix/web-workspaces/workspaces/last-workspace';
 import { requestUrl } from '@nix/web-foundation/testing/request-url';
 import { openWorkspaceMenu, openWorkspacePanel, profileTrigger } from './workspace-menu';
 
@@ -81,6 +83,7 @@ const PENDING_INVITATION: StubInvitation = {
 };
 
 beforeEach(() => {
+  stubViewport(true);
   signedIn();
 });
 
@@ -103,18 +106,9 @@ async function chooseAction(user: UserEvent, name: string): Promise<void> {
   await user.click(screen.getByRole('menuitem', { name }));
 }
 
-function suggestions(): string[] {
-  return [...document.querySelectorAll('datalist option')].map(
-    (option) => option.getAttribute('value') ?? '',
-  );
-}
-
-/** Types into the one person box and picks the matching suggestion by its full text. */
-async function pickPerson(user: UserEvent, label: string): Promise<void> {
-  const box = await screen.findByRole('combobox', { name: 'Person' });
-  await user.clear(box);
-  await user.click(box);
-  await user.paste(label);
+async function showInvite(user: UserEvent): Promise<HTMLElement> {
+  await user.click(await screen.findByRole('button', { name: 'Invite' }));
+  return screen.findByRole('dialog', { name: /^Invite to / });
 }
 
 async function switchWorkspace(user: UserEvent, to: string): Promise<void> {
@@ -132,6 +126,87 @@ async function renameTo(user: UserEvent, name: string): Promise<void> {
 }
 
 describe('workspace management', () => {
+  it.each([820, 1440])(
+    'manages a second workspace beside the directory without visiting it at %i',
+    async (width) => {
+      stubViewport(width, { touch: width === 820 });
+      const user = userEvent.setup();
+      stubCoreApi({ workspaces: [STUB_WORKSPACE, SHARED], members });
+      renderAt(<App />, `/w/${STUB_WORKSPACE.id}/workspaces`);
+      const search = await screen.findByRole('searchbox', { name: 'Search workspaces' });
+      if (width === 820) expect(search).not.toHaveFocus();
+      await user.click(await screen.findByRole('button', { name: 'Rename workspace' }));
+      await user.type(screen.getByRole('textbox', { name: 'Workspace name' }), ' draft');
+      await user.click(screen.getByRole('link', { name: `Manage ${SHARED.name}` }));
+      expect(await screen.findByRole('heading', { name: SHARED.name })).toBeVisible();
+      expect(screen.queryByRole('textbox', { name: 'Workspace name' })).not.toBeInTheDocument();
+      expect(search).toBeVisible();
+      expect(screen.getByRole('link', { name: STUB_WORKSPACE.name })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      expect(screen.getByRole('link', { name: `Manage ${SHARED.name}` })).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+      expect(await screen.findByText('Working editor')).toBeVisible();
+      expect(fetchCalls().some((call) => call.url.includes(`/${SHARED.id}/members`))).toBe(true);
+      expect(fetchCalls().some((call) => call.url.includes('/invitees'))).toBe(false);
+      const invitation = within(await showInvite(user));
+      expect(await invitation.findByRole('option', { name: 'Owner' })).toBeEnabled();
+      await invitation.findByRole('button', { name: /New Person/ });
+      expect(fetchCalls().some((call) => call.url.includes(`/${SHARED.id}/invitees`))).toBe(true);
+      expect(readLastWorkspaceId()).toBe(STUB_WORKSPACE.id);
+    },
+  );
+
+  it('cancels an inline rename with Escape before dismissing the workspace directory', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ members });
+    renderAt(<App />, `/w/${STUB_WORKSPACE.id}/workspaces`);
+    await user.click(await screen.findByRole('button', { name: 'Rename workspace' }));
+    const name = screen.getByRole('textbox', { name: 'Workspace name' });
+    await user.type(name, ' draft{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Workspace name' })).toBeNull();
+    expect(screen.getByRole('heading', { name: STUB_WORKSPACE.name })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Rename workspace' })).toHaveFocus();
+  });
+
+  it('keeps the phone search and returns focus to Manage without opening the keyboard', async () => {
+    stubViewport(390, { touch: true });
+    const user = userEvent.setup();
+    stubCoreApi({ workspaces: [STUB_WORKSPACE, SHARED], members });
+    renderAt(<App />, `/w/${STUB_WORKSPACE.id}/workspaces`);
+    const search = await screen.findByRole('searchbox', { name: 'Search workspaces' });
+    expect(search).not.toHaveFocus();
+    expect(fetchCalls().some((call) => call.url.includes('/members'))).toBe(false);
+    await user.type(search, 'research');
+    const manage = screen.getByRole('link', { name: `Manage ${SHARED.name}` });
+    await user.click(manage);
+    expect(await screen.findByRole('heading', { name: SHARED.name })).toBeVisible();
+    expect(search).not.toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Workspaces' }));
+    expect(search).toHaveValue('research');
+    expect(manage).toHaveFocus();
+  });
+
+  it.each(['locked', 'invited', 'missing'] as const)(
+    'does not request details behind a %s workspace link',
+    async (state) => {
+      const entry =
+        state === 'invited' ? PENDING : { ...SHARED, passwordProtected: true, unlockedUntil: null };
+      stubCoreApi({ workspaces: state === 'missing' ? [STUB_WORKSPACE] : [STUB_WORKSPACE, entry] });
+      renderAt(<App />, `/w/${STUB_WORKSPACE.id}/workspaces?manage=${SHARED.id}`);
+      expect(
+        await screen.findByRole('heading', {
+          name: state === 'locked' ? /is locked/ : 'Workspace unavailable',
+        }),
+      ).toBeVisible();
+      expect(fetchCalls().some((call) => call.url.includes(`/${SHARED.id}/`))).toBe(false);
+      expect(screen.queryByRole('button', { name: 'Invite' })).not.toBeInTheDocument();
+    },
+  );
+
   it('uses server-decided row capabilities for protected owner controls', async () => {
     stubCoreApi({ members });
     renderAt(<App />, '/settings');
@@ -182,15 +257,17 @@ describe('workspace management', () => {
       ],
     });
     renderAt(<App />, '/settings');
-    await screen.findByRole('combobox', { name: 'Person' });
-    expect(suggestions()).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Invite' })).toBeDisabled();
+    const dialog = within(await showInvite(userEvent.setup()));
+    expect(await dialog.findByText(/No people are available/)).toBeVisible();
+    expect(dialog.queryByRole('list', { name: 'Available people' })).not.toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Send invitation' })).toBeDisabled();
   });
 
   it('does not offer owner for a personal-workspace invitation', async () => {
     stubCoreApi();
     renderAt(<App />, '/settings');
 
+    await showInvite(userEvent.setup());
     const role = await screen.findByRole('combobox', { name: 'Role' });
     expect(within(role).queryByRole('option', { name: 'Owner' })).not.toBeInTheDocument();
     expect(within(role).getByRole('option', { name: 'Editor' })).toBeInTheDocument();
@@ -299,7 +376,7 @@ describe('workspace management', () => {
 
     expect(await screen.findByText(/cannot manage its members/i)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Rename workspace' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Person' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Invite' })).not.toBeInTheDocument();
   });
 
   it('shows pending invitations as Invited rows and replaces the invite row when closed to new members', async () => {
@@ -313,7 +390,7 @@ describe('workspace management', () => {
     renderAt(<App />, '/settings');
 
     expect(await screen.findByText('Closed to new members')).toBeVisible();
-    expect(screen.queryByRole('combobox', { name: 'Person' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Invite' })).not.toBeInTheDocument();
     expect(await screen.findAllByText('Invited')).toHaveLength(1);
   });
 
@@ -346,7 +423,7 @@ describe('workspace management', () => {
 
     const role = await screen.findByRole('combobox', { name: 'Role for Legacy commenter' });
     expect(within(role).getByRole('option', { name: 'Commenter' })).toBeEnabled();
-    // The invite form renders from its own request, so it can arrive after the member list.
+    await showInvite(userEvent.setup());
     expect(await screen.findByRole('combobox', { name: 'Role' })).toContainHTML('commenter');
   });
 
@@ -357,8 +434,11 @@ describe('workspace management', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Rename workspace' }));
     await user.type(screen.getByRole('textbox', { name: 'Workspace name' }), ' unsaved');
-    await pickPerson(user, 'New Person (new.person@example.com)');
-    await user.click(screen.getByRole('button', { name: 'Invite' }));
+    const invitation = within(await showInvite(user));
+    await user.click(
+      await invitation.findByRole('button', { name: /New Person.*new.person@example.com/ }),
+    );
+    await user.click(invitation.getByRole('button', { name: 'Send invitation' }));
     expect(await screen.findAllByText(/New Person was invited/i)).not.toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Remove Working editor' }));
     expect(await screen.findByRole('dialog', { name: 'Remove Working editor?' })).toBeVisible();
@@ -371,11 +451,19 @@ describe('workspace management', () => {
     expect(
       screen.queryByRole('dialog', { name: 'Remove Working editor?' }),
     ).not.toBeInTheDocument();
-    await user.click(screen.getByRole('link', { name: 'Settings' }));
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Destinations' })).getByRole('link', {
+        name: 'Settings',
+      }),
+    );
     expect(await screen.findByRole('heading', { name: SHARED.name })).toBeVisible();
     expect(screen.queryByRole('textbox', { name: 'Workspace name' })).not.toBeInTheDocument();
-    expect(await screen.findByRole('combobox', { name: 'Person' })).toHaveValue('');
-    expect(suggestions()).not.toContain('New Person (new.person@example.com)');
+    const next = within(await showInvite(user));
+    expect(next.getByRole('searchbox', { name: 'Person' })).toHaveValue('');
+    expect(
+      next.queryByRole('button', { name: /New Person/, pressed: true }),
+    ).not.toBeInTheDocument();
+    expect(next.getByRole('button', { name: 'Send invitation' })).toBeDisabled();
   });
 
   it('undoes a role change from the Undo bar and counts members', async () => {
@@ -497,7 +585,11 @@ describe('workspace management', () => {
     });
 
     await switchWorkspace(user, SHARED.name);
-    await user.click(await screen.findByRole('link', { name: 'Settings' }));
+    await user.click(
+      within(await screen.findByRole('navigation', { name: 'Destinations' })).getByRole('link', {
+        name: 'Settings',
+      }),
+    );
     await chooseAction(user, 'Leave workspace');
     await user.click(
       within(await screen.findByRole('dialog', { name: 'Leave workspace?' })).getByRole('button', {
@@ -527,7 +619,11 @@ describe('workspace management', () => {
     await waitFor(() => {
       expect(workspaceButton('Authoritative workspace')).toBeVisible();
     });
-    await user.click(screen.getByRole('link', { name: 'Settings' }));
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Destinations' })).getByRole('link', {
+        name: 'Settings',
+      }),
+    );
     expect(await screen.findByText(/cannot manage its members/i)).toBeVisible();
     expect(screen.queryByRole('textbox', { name: 'Workspace name' })).not.toBeInTheDocument();
   });
