@@ -95,6 +95,22 @@ export interface Execution {
 
 const MAX_RESPONSE_BYTES = 16 << 20;
 
+/** Reads the body but stops at the cap, so an oversized answer is never held whole in memory. */
+async function readBounded(response: Response): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  if (response.body !== null) {
+    for await (const chunk of response.body) {
+      total += chunk.byteLength;
+      if (total > MAX_RESPONSE_BYTES) {
+        throw new Error('Core answered with more bytes than the worker accepts.');
+      }
+      chunks.push(chunk);
+    }
+  }
+  return Buffer.concat(chunks, total).toString('utf8');
+}
+
 export class CoreClient {
   private readonly doFetch: typeof globalThis.fetch;
   private readonly timeoutMs: number;
@@ -136,10 +152,7 @@ export class CoreClient {
       redirect: 'manual',
       signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
     });
-    const text = await response.text();
-    if (text.length > MAX_RESPONSE_BYTES) {
-      throw new Error('Core answered with more bytes than the worker accepts.');
-    }
+    const text = await readBounded(response);
     let json: unknown = null;
     if (text !== '') {
       try {
