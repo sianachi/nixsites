@@ -110,6 +110,24 @@ describe('pet configuration', () => {
     client.execute.mockReset().mockResolvedValue(savedClaudeKey);
   });
 
+  it('leaves provider credentials out of the scripted demo', async () => {
+    render(
+      <PetSettingsEditor
+        scripted
+        initial={savedPet('anthropic')}
+        saving={false}
+        onSave={vi.fn().mockResolvedValue(true)}
+      />,
+    );
+    expect(await screen.findByText(/scripted replies/)).toBeVisible();
+    expect(screen.queryByRole('combobox', { name: 'Provider' })).toBeNull();
+    expect(screen.queryByLabelText('Claude API key')).toBeNull();
+    expect(client.query).not.toHaveBeenCalledWith(
+      expect.objectContaining({ operation: 'pets.providers' }),
+      expect.anything(),
+    );
+  });
+
   it('renames a companion inline and saves personal instructions', async () => {
     const save = vi.fn().mockResolvedValue(true);
     const user = userEvent.setup();
