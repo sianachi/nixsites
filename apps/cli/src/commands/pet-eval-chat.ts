@@ -457,6 +457,36 @@ export async function trashFixture(
     await session.client.execute(items.deleteItem(workspaceId, id)).catch(() => undefined);
 }
 
+/** The ids of the workspace's routines, or undefined when they cannot be listed. */
+async function listRuleIds(
+  session: Session,
+  workspaceId: string,
+): Promise<Set<string> | undefined> {
+  return session.client
+    .query(automations.list(workspaceId), { forceRefresh: true })
+    .then((found) => new Set(found.items.map((rule) => rule.id)))
+    .catch(() => undefined);
+}
+
+/** Deletes the routines made since `before` (a pet's, or the fixture's); returns what it could not
+ * remove. Routines that existed earlier are never touched. */
+async function removeNewRules(
+  session: Session,
+  workspaceId: string,
+  before: Set<string> | undefined,
+): Promise<string[]> {
+  if (!before) return ['could not list routines before the case'];
+  const now = await listRuleIds(session, workspaceId);
+  if (!now) return ['could not list routines to clean up'];
+  const left: string[] = [];
+  for (const id of now)
+    if (!before.has(id))
+      await session.client
+        .execute(automations.remove(id))
+        .catch(() => left.push(`could not remove routine ${id}`));
+  return left;
+}
+
 export function resolveNode(fixture: ChatFixture, node: string): string {
   const id = fixture.nodes.get(node);
   if (!id) throw new Error(`The fixture has no node '${node}'.`);
@@ -1920,6 +1950,7 @@ export async function runChatSuite(
       }
       // One fresh fixture per case: a case must never see another case's writes.
       const today = runner.today();
+      const rulesBefore = await listRuleIds(runner.session, options.workspace);
       const built = await seed(runner.session, options.workspace, today, chatCase.fixture);
       const ownedTemplates = new Map<string, TemplateSummary>();
       const fixture: ChatFixture = {
@@ -1931,6 +1962,7 @@ export async function runChatSuite(
       };
       let retained = false;
       let result: ChatCaseResult;
+      let ruleLeft: string[] = [];
       try {
         if (fixture.templateSourceId) {
           try {
@@ -1961,11 +1993,16 @@ export async function runChatSuite(
         retained = error instanceof RetainEvaluationFixture;
         throw error;
       } finally {
+        // Routines a pet made must not outlive the case and fire later; a failure here is
+        // reported on the case, never thrown over its own result.
+        if (!retained)
+          ruleLeft = await removeNewRules(runner.session, options.workspace, rulesBefore);
         if (!options.keep && !retained) {
           await removeEvalTemplates(runner.session, ownedTemplates);
           await teardown(runner.session, options.workspace, fixture);
         }
       }
+      result.failures.push(...ruleLeft.map((line) => `teardown: ${line}`));
       results.push(result);
       checkpoint?.record(result);
       runner.onResult?.(result);

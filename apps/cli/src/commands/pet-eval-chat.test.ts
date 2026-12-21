@@ -35,7 +35,12 @@ const TASKS = '55555555-5555-4555-8555-555555555555';
 const DENTIST = '66666666-6666-4666-8666-666666666666';
 const OUTSIDE = '77777777-7777-4777-8777-777777777777';
 
-const server = setupServer();
+// Every case lists the workspace's routines around its run; most tests have none.
+const server = setupServer(
+  http.get(`${CORE}/api/v1/workspaces/${WORKSPACE}/automations`, () =>
+    HttpResponse.json({ items: [] }),
+  ),
+);
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' });
 });
@@ -335,6 +340,75 @@ describe('pet eval chat', () => {
       ),
     ).rejects.toThrow('available model');
     expect(calls).toEqual(['watch', 'models']);
+  });
+
+  describe('routine teardown', () => {
+    const rule = (id: string) => ({
+      id,
+      workspaceId: WORKSPACE,
+      name: 'r',
+      enabled: true,
+      scopeItemId: null,
+      trigger: {},
+      conditions: [],
+      actions: [],
+      revision: 0,
+      consecutiveFailures: 0,
+      disabledReason: null,
+      lastRunAt: null,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    });
+    const OLD = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const MADE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+    /** A server holding one earlier routine; the seed hook adds the one "the pet" makes. */
+    async function runWith(setup: 'passes' | 'fails' | 'throws', refuse = false) {
+      const rules = new Set([OLD]);
+      const removed: string[] = [];
+      if (setup === 'passes') scriptedRuntime([], 'Hello');
+      if (setup === 'fails') scriptedRuntime([], '  ');
+      server.use(
+        http.get(`${CORE}/api/v1/workspaces/${WORKSPACE}/automations`, () =>
+          HttpResponse.json({ items: [...rules].map(rule) }),
+        ),
+        http.delete(`${CORE}/api/v1/automations/:id`, ({ params }) => {
+          removed.push(String(params.id));
+          if (refuse) return new HttpResponse(null, { status: 500 });
+          rules.delete(String(params.id));
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      const base = runner();
+      const [result] = await runChatSuite(
+        [chatCaseSchema.parse({ id: 'made-routine', prompt: 'Hello' })],
+        { suite: 'chat', workspace: WORKSPACE, pet: PET },
+        {
+          ...base,
+          seed: () => {
+            rules.add(MADE);
+            return Promise.resolve(fixture);
+          },
+        },
+      );
+      return { result, removed, rules };
+    }
+
+    it.each(['passes', 'fails', 'throws'] as const)(
+      'removes a routine made during a case that %s, and keeps earlier ones',
+      async (setup) => {
+        const { result, removed, rules } = await runWith(setup);
+        expect(removed).toEqual([MADE]);
+        expect([...rules]).toEqual([OLD]);
+        expect(result?.failures.filter((line) => line.startsWith('teardown:'))).toEqual([]);
+      },
+    );
+
+    it('reports a routine it cannot remove without changing the result', async () => {
+      const { result } = await runWith('passes', true);
+      expect(result?.pass).toBe(true);
+      expect(result?.failures).toEqual([`teardown: could not remove routine ${MADE}`]);
+    });
   });
 
   it('keeps completed failures visible on resume and retries them only when requested', async () => {
