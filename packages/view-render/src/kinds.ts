@@ -663,7 +663,8 @@ export function drawMatrix(request: RenderRequest): Drawing {
   });
 
   for (const band of bands) {
-    const cells = columns.map((column) => column.rows.filter((row) => band.rows.includes(row)));
+    const inBand = new Set(band.rows);
+    const cells = columns.map((column) => column.rows.filter((row) => inBand.has(row)));
     const tallest = Math.min(perCell, Math.max(1, ...cells.map((cell) => cell.length)));
     const bandHeight = tallest * (cardHeight + 4) + GAP;
 
