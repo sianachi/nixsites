@@ -214,6 +214,8 @@ internal sealed record PetInlineWorkerRequest(string TenantId, string PrincipalI
 [JsonSerializable(typeof(SavePetSettingsRequest))]
 [JsonSerializable(typeof(PetConnectionResponse))]
 [JsonSerializable(typeof(PetProvidersResponse))]
+[JsonSerializable(typeof(ListPetProviderModelsRequest))]
+[JsonSerializable(typeof(PetProviderModelsResponse))]
 [JsonSerializable(typeof(PetProviderKeyResponse))]
 [JsonSerializable(typeof(SavePetProviderKeyRequest))]
 [JsonSerializable(typeof(PetRuntimeRequest))]

@@ -965,6 +965,11 @@
     "method": "GET",
     "path": "/api/v1/me/pets/providers"
   },
+  "ListPetProviderModels": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/me/pets/providers/{provider}/models"
+  },
   "ListReferencedBy": {
     "mode": "read",
     "method": "GET",

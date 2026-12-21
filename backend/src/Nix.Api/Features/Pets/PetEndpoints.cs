@@ -19,6 +19,13 @@ internal static class PetEndpoints
         // (AccessTokenScopePolicy): a personal access token must not be able to swap the key a
         // person's pets bill to.
         group.MapGet("/providers", ListProviderKeys).WithName("ListPetProviderKeys");
+        group.MapPost("/providers/{provider}/models", ListProviderModels).WithName("ListPetProviderModels")
+            .WithSummary("List models for a saved or unsaved pet provider key")
+            .WithDescription("Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or pet is saved.")
+            .WithRequestBodyLimit(4096)
+            .RequireRateLimiting(RateLimitRefusal.WritesPolicyName)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapPut("/providers/{provider}/key", SaveProviderKey).WithName("SavePetProviderKey")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
@@ -209,6 +216,26 @@ internal static class PetEndpoints
 
     private static async Task<Ok<PetProvidersResponse>> ListProviderKeys(HttpContext context, [FromServices] NixDispatcher dispatcher) =>
         TypedResults.Ok(await dispatcher.QueryAsync<ListPetProviderKeys, PetProvidersResponse>(new(), context.RequestAborted).ConfigureAwait(false));
+
+    private static async Task<Results<Ok<PetProviderModelsResponse>, ProblemHttpResult>> ListProviderModels(
+        string provider, ListPetProviderModelsRequest request, HttpContext context, [FromServices] PetWorkerClient worker)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var result = await worker.ListProviderModelsAsync(provider, request, context.RequestAborted).ConfigureAwait(false);
+        if (result.IsFailure)
+        {
+            var error = result.Error;
+            var status = error.Code is "pets.unknown_provider" or "pets.invalid_key" or "pets.no_provider_key" or "pets.invalid_request" or "pets.provider_authentication"
+                ? StatusCodes.Status422UnprocessableEntity : StatusCodes.Status503ServiceUnavailable;
+            return TypedResults.Problem(ApiProblem.Create(context, status, error.Code, "Models could not be loaded", error.Message));
+        }
+        if (result.Value.Status == "unavailable" || result.Value.Provider != provider)
+        {
+            return TypedResults.Problem(ApiProblem.Create(context, StatusCodes.Status503ServiceUnavailable,
+                "pets.unavailable", "Models could not be loaded", "The AI service is unavailable."));
+        }
+        return TypedResults.Ok(new PetProviderModelsResponse(result.Value.Models ?? []));
+    }
 
     private static async Task<Results<Ok<PetProviderKeyResponse>, ProblemHttpResult>> SaveProviderKey(
         string provider, SavePetProviderKeyRequest request, HttpContext context, [FromServices] NixDispatcher dispatcher)

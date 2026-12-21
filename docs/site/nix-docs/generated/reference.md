@@ -4364,6 +4364,30 @@ Parameters:
 
 Responses: `204`, `404`.
 
+### POST /api/v1/me/pets/providers/{provider}/models
+
+<a id="listpetprovidermodels"></a>
+
+List models for a saved or unsaved pet provider key
+
+Operation id: `ListPetProviderModels`.
+
+**Can.** List models using a supplied key or the signed-in person’s saved key.
+
+**Cannot.** Save or replace a key, change a pet or send a chat message.
+
+**Token.** A personal access token cannot call this. Only an interactive browser session can.
+
+Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or pet is saved.
+
+Parameters:
+
+- `provider` in path (required, string)
+
+Request body: `ListPetProviderModelsRequest`.
+
+Responses: `200`, `422`, `503`.
+
 ### POST /api/v1/me/pets/runtime
 
 <a id="petruntime"></a>

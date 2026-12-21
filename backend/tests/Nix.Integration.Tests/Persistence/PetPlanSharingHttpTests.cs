@@ -27,6 +27,50 @@ public sealed partial class PetPlanSharingHttpTests(NixPostgresFixture fixture) 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
+    public async Task Model_lookup_is_interactive_and_can_preview_a_key_without_changing_the_saved_connection()
+    {
+        const string path = "/api/v1/me/pets/providers/openrouter/models";
+        const string draft = "fixture-unsaved-provider-key";
+        const string saved = "fixture-stored-provider-key";
+        using var worker = new RecordingWorker
+        {
+            Response = new("openrouter", "connected", "", false, Models: [new("provider/model", "Model", true)]),
+        };
+        await using var host = CreateHost(worker);
+        var token = await host.TokenAsync(TestTenants.AlphaContext);
+        using var denied = await host.SendAsync(HttpMethod.Post, path, token, new { key = draft });
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        var browser = await SignIn(host);
+        using var missing = await host.SendAsync(HttpMethod.Post, path, browser, new { });
+        Assert.Equal("pets.no_provider_key", await SiteHttpHost.ProblemCodeAsync(missing));
+        using var invalid = await host.SendAsync(HttpMethod.Post, path, browser, new { key = "bad" });
+        Assert.Equal("pets.invalid_key", await SiteHttpHost.ProblemCodeAsync(invalid));
+        using var unknown = await host.SendAsync(HttpMethod.Post, "/api/v1/me/pets/providers/unknown/models", browser, new { key = draft });
+        Assert.Equal("pets.unknown_provider", await SiteHttpHost.ProblemCodeAsync(unknown));
+        Assert.Equal(0, worker.Calls);
+
+        using var stored = await host.SendAsync(HttpMethod.Put, "/api/v1/me/pets/providers/openrouter/key", browser, new { key = saved });
+        stored.EnsureSuccessStatusCode();
+        using var preview = await host.SendAsync(HttpMethod.Post, path, browser, new { key = draft, model = "provider/model" });
+        preview.EnsureSuccessStatusCode();
+        Assert.True(preview.Headers.CacheControl?.NoStore);
+        using var catalog = await SiteHttpHost.JsonAsync(preview);
+        Assert.Single(catalog.RootElement.EnumerateObject());
+        Assert.Equal("provider/model", catalog.RootElement.GetProperty("models")[0].GetProperty("id").GetString());
+        using var forwarded = JsonDocument.Parse(worker.Body);
+        Assert.Equal("models", forwarded.RootElement.GetProperty("operation").GetString());
+        Assert.Equal("openrouter", forwarded.RootElement.GetProperty("provider").GetString());
+        Assert.Equal(draft, forwarded.RootElement.GetProperty("apiKey").GetString());
+        Assert.Equal("provider/model", forwarded.RootElement.GetProperty("model").GetString());
+
+        using var reused = await host.SendAsync(HttpMethod.Post, path, browser, new { });
+        reused.EnsureSuccessStatusCode();
+        using var second = JsonDocument.Parse(worker.Body);
+        Assert.Equal(saved, second.RootElement.GetProperty("apiKey").GetString());
+        Assert.Equal(2, worker.Calls);
+    }
+
+    [Fact]
     public async Task A_saved_key_is_the_only_consent_a_turn_needs_and_no_key_sends_nothing()
     {
         using var worker = new RecordingWorker();
@@ -320,13 +364,14 @@ public sealed partial class PetPlanSharingHttpTests(NixPostgresFixture fixture) 
 
     private sealed class RecordingWorker : HttpMessageHandler
     {
+        internal PetConnectionResponse Response { get; init; } = new("anthropic", "connected", "", false);
         internal int Calls { get; private set; }
         internal string Body { get; private set; } = "";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new PetConnectionResponse("anthropic", "connected", "", false)) };
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(Response) };
         }
     }
 }

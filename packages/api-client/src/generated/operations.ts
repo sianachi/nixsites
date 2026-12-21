@@ -2775,6 +2775,21 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     queryParams: [],
   },
   {
+    id: 'ListPetProviderModels',
+    method: 'POST',
+    path: '/api/v1/me/pets/providers/{provider}/models',
+    area: 'Pets',
+    summary: 'List models for a saved or unsaved pet provider key',
+    detail: "Uses the signed-in person's saved key when key is omitted.",
+    pathParams: ['provider'],
+    uuidParams: [],
+    queryParams: [],
+    body: {
+      type: 'object',
+      properties: { key: { type: ['null', 'string'] }, model: { type: ['null', 'string'] } },
+    },
+  },
+  {
     id: 'ListReferencedBy',
     method: 'GET',
     path: '/api/v1/items/{itemId}/referenced-by',

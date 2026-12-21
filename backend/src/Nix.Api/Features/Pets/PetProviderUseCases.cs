@@ -28,6 +28,12 @@ public static class PetProviders
         key is { Length: >= 20 and <= 512 } && key.All(character => character > ' ' && character < 127);
 }
 
+/// <summary>Preview the available models. Omit Key to use the caller's saved connection.</summary>
+public sealed record ListPetProviderModelsRequest(string? Key = null, string? Model = null);
+
+/// <summary>Only the model catalog, without conversation data or credentials.</summary>
+public sealed record PetProviderModelsResponse(IReadOnlyList<PetModel> Models);
+
 /// <summary>One stored key as the owner may see it: which provider, a hint, when it was saved.</summary>
 public sealed record PetProviderKeyResponse(string Provider, string KeyHint, DateTimeOffset SavedAt);
 

@@ -7793,6 +7793,68 @@
         }
       }
     },
+    "/api/v1/me/pets/providers/{provider}/models": {
+      "post": {
+        "tags": [
+          "Pets"
+        ],
+        "summary": "List models for a saved or unsaved pet provider key",
+        "description": "Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or pet is saved.",
+        "operationId": "ListPetProviderModels",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListPetProviderModelsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PetProviderModelsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/pets/providers/{provider}/key": {
       "put": {
         "tags": [
@@ -24027,6 +24089,23 @@
           }
         }
       },
+      "ListPetProviderModelsRequest": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "LivenessResponse": {
         "required": [
           "status"
@@ -26295,6 +26374,20 @@
           "savedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PetProviderModelsResponse": {
+        "required": [
+          "models"
+        ],
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PetModel"
+            }
           }
         }
       },
