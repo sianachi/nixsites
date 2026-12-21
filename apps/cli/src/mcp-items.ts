@@ -4,7 +4,7 @@ import { items, search, structure } from '@nix/api-client';
 import { requireAccessToken } from './commands/shared.ts';
 import { appendNoteDocument, editNoteDocument, rawNote } from '@nix/companion/bodies';
 import { editBody, readBodyMarkdown, writeBodyMarkdown } from './body.ts';
-import { identifier, jsonObjectInput, toolResult } from './mcp-support.ts';
+import { identifier, itemUrl, jsonObjectInput, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
 export function registerItemTools(server: McpServer, { session }: McpToolDeps): void {
@@ -71,8 +71,9 @@ export function registerItemTools(server: McpServer, { session }: McpToolDeps): 
       },
     },
     ({ workspaceId, title, type, parentId, properties, idempotencyKey, strict }) =>
-      toolResult(async () =>
-        (await session()).client.execute(
+      toolResult(async () => {
+        const current = await session();
+        const item = await current.client.execute(
           items.createItem(workspaceId, {
             type: type ?? 'note',
             title,
@@ -81,8 +82,9 @@ export function registerItemTools(server: McpServer, { session }: McpToolDeps): 
             ...(properties === undefined ? {} : { properties }),
             ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
           }),
-        ),
-      ),
+        );
+        return { ...item, url: itemUrl(current, item.workspaceId, item.id) };
+      }),
   );
   server.registerTool(
     'search_items',
@@ -120,12 +122,14 @@ export function registerItemTools(server: McpServer, { session }: McpToolDeps): 
       toolResult(async () => {
         const current = await session();
         const token = await requireAccessToken(current);
-        return writeBodyMarkdown({
+        const { workspaceId } = await current.client.query(items.itemById(itemId));
+        const written = await writeBodyMarkdown({
           collabUrl: current.endpoints.collabUrl,
           itemId,
           token,
           markdown,
         });
+        return { ...written, url: itemUrl(current, workspaceId, itemId) };
       }),
   );
   server.registerTool(
@@ -156,6 +160,7 @@ export function registerItemTools(server: McpServer, { session }: McpToolDeps): 
       toolResult(async () => {
         const current = await session();
         const token = await requireAccessToken(current);
+        const { workspaceId } = await current.client.query(items.itemById(itemId));
         try {
           const { seq, result } = await editBody({
             collabUrl: current.endpoints.collabUrl,
@@ -174,7 +179,7 @@ export function registerItemTools(server: McpServer, { session }: McpToolDeps): 
               };
             },
           });
-          return { seq, ...result };
+          return { seq, ...result, url: itemUrl(current, workspaceId, itemId) };
         } catch (error) {
           // The shared edit code words its refusals for the pet; these are the names here.
           if (error instanceof Error)

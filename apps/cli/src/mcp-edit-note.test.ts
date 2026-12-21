@@ -8,6 +8,7 @@ import { createWorkspaceMcpServer } from './mcp.ts';
 import { openSession, type FetchImpl } from './session.ts';
 
 const ITEM = '11111111-1111-4111-8111-111111111111';
+const WORKSPACE = '33333333-3333-4333-8333-333333333333';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -27,6 +28,22 @@ it('edit_note changes a passage, appends, and refuses in its own tool names with
     if (url.endsWith('/public/v1/auth/token'))
       return Promise.resolve(
         Response.json({ accessToken: 'jwt-owner', tokenType: 'Bearer', expiresInSeconds: 600 }),
+      );
+    if (url.includes('/api/v1/items/'))
+      return Promise.resolve(
+        Response.json({
+          id: ITEM,
+          workspaceId: WORKSPACE,
+          parentId: null,
+          type: 'note',
+          title: 'Shopping',
+          hasChildren: false,
+          seq: 1,
+          lifecycleState: 'active',
+          properties: {},
+          createdAt: '2026-10-09T09:00:00.000Z',
+          updatedAt: '2026-10-09T09:00:00.000Z',
+        }),
       );
     if (init?.method === 'POST') {
       const { update } = JSON.parse(init.body as string) as { update: string };
@@ -60,6 +77,7 @@ it('edit_note changes a passage, appends, and refuses in its own tool names with
   const passage = await edit({ kind: 'passage', find: 'milk', replace: 'oat milk' });
   expect(passage.isError).toBeFalsy();
   expect(JSON.stringify(passage.content)).toContain('Buy oat milk');
+  expect(JSON.stringify(passage.content)).toContain(`http://nix.test/w/${WORKSPACE}?item=${ITEM}`);
   expect((await edit({ kind: 'append', markdown: 'Call Sam' })).isError).toBeFalsy();
   expect(note.getXmlFragment('default').toJSON()).toBe(
     '<paragraph>Buy oat milk</paragraph><paragraph>Call Sam</paragraph>',

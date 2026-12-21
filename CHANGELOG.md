@@ -33,6 +33,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - The demo has a group chat: a "Hosting decision" thread addressed to three pets (Pip, Fox and Octo) who answer each other. A message you send there gets a scripted reply from each of them.
 - Remote MCP has `edit_note`, which changes part of a note and leaves the rest as it is: replace one passage, replace the section under a heading, or append. It uses the same edit code as the pet.
 - `update_view` over MCP takes a checked `patch` that changes only what it names. Pets and MCP can now add or remove a single column or filter, make a view open first, and hide or show the note body.
+- Over MCP, creating an item or saving a note returns a `url` that opens it in the web app.
 - A first visit to the demo opens on "Make Nix yours", where you pick a layout, a theme and what the sidebar shows. The browser remembers it was shown, so later visits open on the board.
 
 ### Changed
@@ -52,6 +53,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- A refused request over MCP or `nixctl` now names the fields Core refused, not only "Invalid argument".
 - Moving items from the selection bar or by dragging can be undone. So can field edits on board cards, date edits in the timeline's reschedule panel, and adding a line in the outline.
 - The smart list's match preview counted nothing for an "assigned to me" rule.
 - View settings that reset on reload are now kept: the checklist's Hide done, the matrix's Show empty, open outline branches, the chart type, and folded board columns.
