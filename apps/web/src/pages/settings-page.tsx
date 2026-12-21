@@ -39,11 +39,10 @@ import { ApiSection } from '@nix/web-settings/settings/api/api-section';
 import { McpSection } from '@nix/web-settings/settings/mcp/mcp-section';
 import { CalendarsSection } from '@nix/web-settings/settings/calendars/calendars-section';
 import { DailyNotesSection } from '@nix/web-settings/settings/daily-notes/daily-notes-section';
-import { DailyNotesSwitch } from '@nix/web-settings/settings/daily-notes/daily-notes-switch';
+import { WorkspaceDetails } from './workspace-details';
 import { EditorPreferencesSection } from '@nix/web-settings/settings/editor/editor-preferences-section';
 import { PreferencesSection } from '@nix/web-settings/settings/preferences/PreferencesSection';
 import { NotificationsSection } from '@nix/web-settings/settings/notifications/notifications-section';
-import { WorkspaceManagementSection } from '@nix/web-workspaces/workspaces/workspace-management-section';
 import { PetSettingsSection } from '@nix/web-pets/pets/pet-settings-section';
 import { SkillLibrary } from '@nix/web-settings/settings/skills/skill-library';
 import { useCapabilities, type Capabilities } from '@nix/web-platform/session/capabilities-context';
@@ -151,12 +150,7 @@ function SectionBody(props: { readonly id: SettingsTab }): ReactElement | null {
   const navigation = useContext(SettingsNavigationContext);
   switch (props.id) {
     case 'workspace':
-      return (
-        <>
-          <WorkspaceManagementSection dailyNotesSwitch={<DailyNotesSwitch />} />
-          <SkillLibrary scope="workspace" />
-        </>
-      );
+      return <WorkspaceDetails />;
     case 'editor':
       return <EditorPreferencesSection />;
     case 'preferences':
