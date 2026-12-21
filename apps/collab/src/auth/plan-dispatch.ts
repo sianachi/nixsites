@@ -33,7 +33,8 @@ export function markedToken(token: string): boolean {
 }
 const tokenOf = (request: FastifyRequest) => {
   const header = request.headers.authorization;
-  return typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7) : '';
+  // Case-insensitive like the routes' own bearer parsing, so a lowercase scheme cannot skip the gate.
+  return typeof header === 'string' && /^bearer /i.test(header) ? header.slice(7).trim() : '';
 };
 const planned = (request: FastifyRequest) =>
   request.headers['x-nix-pet-plan-request'] !== undefined || markedToken(tokenOf(request));

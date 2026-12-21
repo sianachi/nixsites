@@ -87,6 +87,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - Collab's WebSocket now refuses a plan-dispatch token, which is bound to its saved request only on the HTTP routes.
 - Sharing changes, invitations, member role changes and removals, access token create, rotate and revoke, and workspace recovery now each write an audit row naming who did it and to whom.
 - Importing an EPUB or ODT that points many image references at one oversized or unusable image no longer makes the server re-read that image for every reference.
+- Collab's HTTP routes no longer accept a plan-dispatch token sent with a lowercase `bearer` scheme to skip the check that binds it to its saved request.
 
 ## 0.8.1 - 2026-12-06
 
