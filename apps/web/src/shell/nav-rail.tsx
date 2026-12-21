@@ -35,7 +35,7 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { toggleZenMode } from '@nix/web-foundation/lib/zen-mode';
 
@@ -335,6 +335,17 @@ export function NavRail({
   const controlRefs = useRef<(HTMLAnchorElement | HTMLButtonElement | null)[]>([]);
 
   const currentIndex = items.findIndex(isCurrent);
+  const shortcuts = useRef<HTMLUListElement>(null);
+  // Reveal a destination opened outside the sidebar without scrolling the Explorer or moving focus.
+  useEffect(() => {
+    const list = shortcuts.current;
+    const current = controlRefs.current[currentIndex];
+    if (!list || !current || !list.contains(current)) return;
+    const row = current.getBoundingClientRect();
+    const bounds = list.getBoundingClientRect();
+    if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
+    else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
+  }, [currentIndex, expanded]);
   const entryIndex =
     focusedIndex === null ? Math.max(currentIndex, 0) : Math.min(focusedIndex, items.length - 1);
 
@@ -606,7 +617,12 @@ export function NavRail({
   return expanded ? (
     <nav aria-label="Destinations" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <ul className="flex min-w-0 flex-col gap-0.5 px-3 pb-3">
+        {/* Four shortcut rows and the three half-spacing gaps between them. */}
+        <ul
+          ref={shortcuts}
+          aria-label="Workspace shortcuts"
+          className="mb-3 flex max-h-[calc(var(--control-md)*4+var(--spacing)*1.5)] min-w-0 snap-y snap-mandatory flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 *:shrink-0 *:snap-start pointer-coarse:max-h-[calc(var(--control-lg)*4+var(--spacing)*1.5)]"
+        >
           {footerAt < 0 ? controls : controls.slice(0, footerAt)}
         </ul>
         {children}

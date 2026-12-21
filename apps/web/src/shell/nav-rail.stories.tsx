@@ -1,4 +1,5 @@
 import { createNixClient, type NixClient, type Workspace } from '@nix/api-client';
+import { within } from '@testing-library/dom';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
@@ -108,6 +109,22 @@ export const DarkWithQueries = { ...WithQueries, globals: { ground: 'dark' } };
 export const DarkCompactWithQueries = { ...CompactWithQueries, globals: { ground: 'dark' } };
 
 export const ExpandedExplorer = {
+  play: ({ canvasElement }: { canvasElement: HTMLElement }): void => {
+    const list = within(canvasElement).getByRole('list', { name: 'Workspace shortcuts' });
+    const rows = within(list).getAllByRole('listitem');
+    const fourth = rows[3];
+    const fifth = rows[4];
+    if (!fourth || !fifth) throw new Error('Expected more than four workspace shortcuts.');
+    const bottom = list.getBoundingClientRect().bottom;
+    if (
+      fourth.getBoundingClientRect().bottom > bottom + 1 ||
+      fifth.getBoundingClientRect().top < bottom - 1
+    ) {
+      throw new Error('The sidebar should display exactly four complete shortcuts.');
+    }
+    if (list.scrollHeight <= list.clientHeight)
+      throw new Error('Further shortcuts must be scrollable.');
+  },
   render: (): ReactNode => (
     <WorkspaceStory>
       <div className="flex h-dvh max-w-sm flex-col border-r border-divider bg-surface">
