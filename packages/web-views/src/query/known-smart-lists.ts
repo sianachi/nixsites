@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { create } from 'zustand';
 
 import { browserStorage } from '@nix/web-foundation/lib/browser-storage';
+import { KNOWN_SMART_LISTS_KEY as KEY } from '@nix/web-foundation/lib/known-smart-lists-storage';
 import { onItemChildrenChanged } from '@nix/web-foundation/lib/item-children-changed';
 import type { ContainerViews } from '@nix/web-collections/core/container-model';
 
@@ -29,7 +30,6 @@ export interface KnownSmartList {
   readonly pinned: boolean;
 }
 
-const KEY = 'nix.known-smart-lists';
 const MAXIMUM_REMEMBERED = 50;
 
 const storedSchema = z.record(
