@@ -13,7 +13,7 @@ import { announce } from '@nix/web-foundation/a11y/announcer';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { ExplorerHeading, ExplorerPin, PinnedHeading, useExplorerPins } from './explorer-pins';
-import { ExplorerSearch } from './explorer-search';
+import { ExplorerSearch, type RenderNavigation } from './explorer-search';
 import { type OpenBesideRefusal } from '../tabs/use-open-item';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import { TreeRow } from './tree-row';
@@ -60,7 +60,7 @@ const noRows = (): void => undefined;
  */
 
 export interface WorkspaceSidebarProps {
-  readonly renderNavigation?: ((content: ReactNode) => ReactNode) | undefined;
+  readonly renderNavigation?: RenderNavigation | undefined;
   readonly drawerHeader?: ReactNode;
   readonly tree: WorkspaceTree;
   readonly selectedId: string | null;
@@ -171,6 +171,7 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps): ReactNode {
   const client = useApiClient();
   const { workspaceId } = useWorkspace();
   const landmarks = useItemLandmarks();
+  const { roots, shortcuts } = useExplorerPins(tree);
   const iconReturnFocus = useRef<HTMLElement | null>(null);
   const [iconItem, setIconItem] = useState<{
     readonly scope: string | null;
@@ -251,6 +252,27 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps): ReactNode {
         landmarks={landmarks.landmarks}
         onOpen={onSelect}
         searchRef={props.searchRef}
+        pinned={
+          tree.status === 'ready' && shortcuts.length ? (
+            <div className="px-2">
+              <PinnedHeading />
+              <ul aria-label="Pinned" className="pb-3">
+                {shortcuts.map((pin) => (
+                  <li key={pin.itemId}>
+                    <ExplorerPin
+                      pin={pin}
+                      tree={tree}
+                      landmarks={landmarks.landmarks}
+                      selected={selectedId === pin.itemId}
+                      className="pl-1"
+                      onOpen={onSelect}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null
+        }
         renderNavigation={props.renderNavigation}
       >
         {progress === null ? null : (
@@ -316,6 +338,8 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps): ReactNode {
         >
           <ItemSelectionContext value={selectionValue}>
             <TreeBody
+              roots={roots}
+              hasPins={shortcuts.length > 0}
               onAdd={props.onAdd}
               tree={tree}
               selectedId={selectedId}
@@ -439,9 +463,13 @@ interface TreeBodyProps {
 /** A loading tree's rows: ragged, like titles, rather than a ruled table of equal bars. */
 const TREE_SKELETON_WIDTHS = ['w-3/4', 'w-1/2', 'w-2/3', 'w-5/12', 'w-3/5'] as const;
 
-function TreeBody(props: TreeBodyProps): ReactNode {
+function TreeBody({
+  roots,
+  hasPins,
+  ...props
+}: TreeBodyProps & { readonly roots: readonly TreeItem[]; readonly hasPins: boolean }): ReactNode {
   const { tree, dragged, setDragged } = props;
-  const { roots, shortcuts } = useExplorerPins(tree);
+
   const move = useUndoableMove(tree, props.onFlash);
   const [overTop, setOverTop] = useState(false);
 
@@ -476,7 +504,7 @@ function TreeBody(props: TreeBodyProps): ReactNode {
     );
   }
 
-  if (roots.length === 0 && shortcuts.length === 0) {
+  if (roots.length === 0 && !hasPins) {
     return (
       <div className="px-2">
         <ExplorerHeading tree={tree} onAdd={props.onAdd} />
@@ -491,25 +519,6 @@ function TreeBody(props: TreeBodyProps): ReactNode {
 
   return (
     <div className="px-2 pb-3">
-      {shortcuts.length ? (
-        <>
-          <PinnedHeading />
-          <ul aria-label="Pinned" className="pb-3">
-            {shortcuts.map((pin) => (
-              <li key={pin.itemId}>
-                <ExplorerPin
-                  pin={pin}
-                  tree={tree}
-                  landmarks={props.landmarks}
-                  selected={props.selectedId === pin.itemId}
-                  className="pl-1"
-                  onOpen={props.onSelect}
-                />
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
       <ExplorerHeading tree={tree} onAdd={props.onAdd} />
       <ul aria-label="Items">
         {roots.map((item) => (

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,6 +47,77 @@ async function fullRailOnCalendar(): Promise<HTMLElement> {
 }
 
 describe('the navigation rail', () => {
+  it('drags shortcuts directly and lets Pinned move above them without moving the note', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({
+      items: [NOTE],
+      bookmarks: [
+        {
+          itemId: '2e2e2e2e-2222-4222-8222-2e2e2e2e2e2e',
+          title: 'Nested note',
+          type: 'note',
+          workspaceId: STUB_WORKSPACE.id,
+          keptAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+    renderAt(<App />, '/');
+    const pinned = await screen.findByRole('list', { name: 'Pinned' });
+    const shortcuts = screen.getByRole('list', { name: 'Workspace shortcuts' });
+    const home = within(shortcuts).getByRole('link', { name: 'Homebase' });
+    const day = within(shortcuts).getByRole('link', { name: 'My Day' });
+    const dataTransfer = { setData: vi.fn(), types: ['application/x-nix-shortcut'] };
+    fireEvent.dragStart(home, { dataTransfer });
+    fireEvent.dragOver(day, { dataTransfer });
+    fireEvent.drop(day, { dataTransfer });
+    expect(within(shortcuts).getAllByRole('link')[0]).toBe(day);
+    await user.click(screen.getByRole('button', { name: 'Arrange sidebar' }));
+    await user.click(screen.getByRole('button', { name: 'Move Pinned up' }));
+    await user.click(screen.getByRole('button', { name: 'Save order' }));
+    expect(
+      pinned.compareDocumentPosition(shortcuts) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(pinned).getByRole('button', { name: 'Nested note' })).toBeVisible();
+    expect(within(shortcuts).getAllByRole('link')[0]).toBe(day);
+  });
+
+  it('saves section and shortcut order for this workspace, supports cancelling changes and restores defaults', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ items: [NOTE] });
+    const first = renderAt(<App />, '/');
+    const click = async (name: string): Promise<void> => {
+      await user.click(await screen.findByRole('button', { name }));
+    };
+    const list = (): HTMLElement => screen.getByRole('list', { name: 'Workspace shortcuts' });
+    const firstLink = (): HTMLElement | undefined => within(list()).getAllByRole('link')[0];
+    await click('Arrange sidebar');
+    await click('Move Explorer up');
+    await click('Move Explorer up');
+    await click('Move My Day up');
+    await click('Save order');
+    expect(firstLink()).toHaveTextContent('My Day');
+    expect(
+      screen.getByRole('list', { name: 'Items' }).compareDocumentPosition(list()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    first.unmount();
+    renderAt(<App />, '/');
+    await screen.findByRole('list', { name: 'Workspace shortcuts' });
+    expect(firstLink()).toHaveTextContent('My Day');
+    await click('Arrange sidebar');
+    await click('Reset order');
+    await click('Cancel');
+    expect(firstLink()).toHaveTextContent('My Day');
+    await click('Arrange sidebar');
+    await click('Reset order');
+    await click('Save order');
+    expect(firstLink()).toHaveTextContent('Homebase');
+    expect(
+      list().compareDocumentPosition(screen.getByRole('list', { name: 'Items' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('keeps Calendar current and roves through the filtered rail without Daily notes', async () => {
     const user = userEvent.setup();
     const shared: StubWorkspace = {
@@ -111,6 +182,8 @@ describe('the navigation rail', () => {
 
     // In an expanded sidebar, the destination group is between search and the tree.
     screen.getByRole('searchbox', { name: 'Search Explorer' }).focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Arrange sidebar' })).toHaveFocus();
     await user.tab();
     expect(calendar).toHaveFocus();
     await user.tab();

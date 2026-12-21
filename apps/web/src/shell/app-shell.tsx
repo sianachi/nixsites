@@ -69,6 +69,8 @@ import { useTabStore } from '@nix/web-foundation/lib/tab-store';
 import { CapabilitiesProvider } from '@nix/web-platform/session/capabilities-context';
 import { useCurrentPrincipal } from '@nix/web-platform/session/use-current-principal';
 import { paneClip } from '@nix/web-foundation/layout/regions';
+import { SidebarOrderProvider } from './sidebar-order';
+import type { RenderNavigation } from '../items/explorer-search';
 import { NavRail } from './nav-rail';
 import { useIconStripPreference } from '@nix/web-foundation/lib/icon-strip-preference';
 import { useDrawerNavigation, useLayoutKind } from '@nix/web-foundation/layout/viewport';
@@ -192,7 +194,13 @@ function WorkspaceReads({ children }: { readonly children: ReactNode }): ReactNo
     () => (available ? createWorkspaceOpening(client, workspaceId, launch) : null),
     [available, client, launch, workspaceId],
   );
-  return <WorkspaceOpeningContext value={opening}>{children}</WorkspaceOpeningContext>;
+  return (
+    <WorkspaceOpeningContext value={opening}>
+      <SidebarOrderProvider key={workspaceId} workspaceId={workspaceId}>
+        {children}
+      </SidebarOrderProvider>
+    </WorkspaceOpeningContext>
+  );
 }
 
 function WorkspaceShell({
@@ -703,8 +711,10 @@ function WorkspaceShell({
     unreadNotifications: notificationsInbox.unread,
     onOpenInbox: openBottomInbox,
   };
-  const renderNavigation = (content: ReactNode): ReactNode => (
+  const renderNavigation: RenderNavigation = (content, pinned, closeArrangement) => (
     <NavRail
+      pinned={pinned}
+      closeArrangement={closeArrangement}
       hiddenDestinations={zenLayout.hiddenDestinations}
       onImport={openWorkspaceImport}
       onNavigate={narrow ? focusWorkspaceContent : undefined}

@@ -1,5 +1,5 @@
 import { search, type SearchResults } from '@nix/api-client';
-import { Search } from 'lucide-react';
+import { ListOrdered, Search } from 'lucide-react';
 import { Button, Icon, Input, Text } from '@nix/ui';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import type { WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
@@ -9,7 +9,14 @@ import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { ItemLandmarkIcon } from './item-landmark-dialog';
 
+export type RenderNavigation = (
+  content: ReactNode,
+  pinned: ReactNode,
+  closeArrangement?: () => void,
+) => ReactNode;
+
 export function ExplorerSearch({
+  pinned,
   tree,
   landmarks,
   onOpen,
@@ -21,12 +28,14 @@ export function ExplorerSearch({
   readonly landmarks: ItemLandmarks;
   readonly onOpen: (id: string) => void;
   readonly searchRef?: RefObject<HTMLInputElement | null> | undefined;
-  readonly renderNavigation?: ((content: ReactNode) => ReactNode) | undefined;
+  readonly pinned?: ReactNode;
+  readonly renderNavigation?: RenderNavigation | undefined;
   readonly children: ReactNode;
 }): ReactNode {
   const { workspaceId } = useWorkspace();
   const client = useApiClient();
   const { hiddenSet } = useHiddenItems();
+  const [arranging, setArranging] = useState(false);
   const [query, setQuery] = useState('');
   const [answer, setAnswer] = useState<{
     readonly query: string;
@@ -93,9 +102,37 @@ export function ExplorerSearch({
             setQuery(next);
           }}
         />
+        {renderNavigation && !needle ? (
+          <Button
+            variant="icon"
+            title="Arrange sidebar"
+            aria-label="Arrange sidebar"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setArranging(true);
+            }}
+          >
+            <Icon icon={ListOrdered} size="md" />
+          </Button>
+        ) : null}
       </div>
       <div className={needle === '' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-        {renderNavigation ? renderNavigation(children) : children}
+        {renderNavigation ? (
+          renderNavigation(
+            children,
+            pinned,
+            arranging
+              ? () => {
+                  setArranging(false);
+                }
+              : undefined,
+          )
+        ) : (
+          <>
+            {pinned}
+            {children}
+          </>
+        )}
       </div>
       {needle === '' ? null : (
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
