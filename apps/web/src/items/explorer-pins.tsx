@@ -1,5 +1,6 @@
 import type { KeptItem } from '@nix/api-client';
-import { Button, Text, cn } from '@nix/ui';
+import { Plus } from 'lucide-react';
+import { Button, Icon, Text, cn } from '@nix/ui';
 import { useBookmarksStore } from '@nix/web-collections/items/use-bookmarks';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import type { TreeItem, WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
@@ -29,6 +30,41 @@ export function useExplorerPins(tree: WorkspaceTree): {
         !rootIds.has(item.itemId),
     ),
   };
+}
+
+export function ExplorerHeading({
+  onAdd,
+  tree,
+}: {
+  readonly tree: WorkspaceTree;
+  readonly onAdd?: (() => void) | undefined;
+}): ReactNode {
+  return (
+    <div className="flex min-h-(--control-md) items-center justify-between pl-3 pr-1">
+      <Text as="h2" variant="kicker" tone="muted" className="font-semibold">
+        Explorer
+      </Text>
+      {onAdd ? (
+        <Button
+          variant="icon"
+          title="New note"
+          aria-label="New note in Explorer"
+          disabled={tree.status !== 'ready' || tree.isCreating}
+          onClick={onAdd}
+        >
+          <Icon icon={Plus} size="sm" />
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+export function PinnedHeading(): ReactNode {
+  return (
+    <Text as="h2" variant="kicker" tone="muted" className="px-3 pt-2 pb-1 font-semibold">
+      Pinned
+    </Text>
+  );
 }
 
 export function ExplorerPin({
@@ -66,7 +102,7 @@ export function ExplorerPin({
         }}
       >
         <ItemLandmarkIcon item={item} landmark={landmarks[pin.itemId]} />
-        <Text as="span" variant="body" truncate>
+        <Text as="span" variant="bodySmall" truncate className="font-medium">
           {item.title || 'Untitled'}
         </Text>
       </Button>

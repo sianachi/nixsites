@@ -1,15 +1,4 @@
-import {
-  Button,
-  ContextMenu,
-  Icon,
-  Skeleton,
-  chromeSurface,
-  Text,
-  cn,
-  useFlash,
-  useUndo,
-} from '@nix/ui';
-import { CirclePlus } from 'lucide-react';
+import { Button, ContextMenu, Skeleton, chromeSurface, Text, cn, useFlash, useUndo } from '@nix/ui';
 import {
   collectDropped,
   progressText,
@@ -23,7 +12,7 @@ import { shortcutFor } from '@nix/web-foundation/keyboard/shortcut-registry';
 import { announce } from '@nix/web-foundation/a11y/announcer';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
-import { ExplorerPin, useExplorerPins } from './explorer-pins';
+import { ExplorerHeading, ExplorerPin, PinnedHeading, useExplorerPins } from './explorer-pins';
 import { ExplorerSearch } from './explorer-search';
 import { type OpenBesideRefusal } from '../tabs/use-open-item';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
@@ -71,6 +60,8 @@ const noRows = (): void => undefined;
  */
 
 export interface WorkspaceSidebarProps {
+  readonly renderNavigation?: ((content: ReactNode) => ReactNode) | undefined;
+  readonly drawerHeader?: ReactNode;
   readonly tree: WorkspaceTree;
   readonly selectedId: string | null;
   readonly onSelect: (itemId: string) => void;
@@ -248,26 +239,19 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps): ReactNode {
         event.preventDefault();
         void uploadFiles(collectDropped(event.dataTransfer), null);
       }}
-      className={cn('@container flex w-full flex-col overflow-hidden bg-surface', chromeSurface)}
+      className={cn(
+        '@container flex min-h-0 w-full flex-1 flex-col overflow-hidden',
+        props.drawerHeader ? 'bg-background' : 'bg-surface',
+        chromeSurface,
+      )}
     >
+      {props.drawerHeader}
       <ExplorerSearch
         tree={tree}
         landmarks={landmarks.landmarks}
         onOpen={onSelect}
         searchRef={props.searchRef}
-        action={
-          props.onAdd ? (
-            <Button
-              variant="icon"
-              aria-label="New note in Explorer"
-              title="New note"
-              disabled={tree.status !== 'ready' || tree.isCreating}
-              onClick={props.onAdd}
-            >
-              <Icon icon={CirclePlus} size="md" />
-            </Button>
-          ) : null
-        }
+        renderNavigation={props.renderNavigation}
       >
         {progress === null ? null : (
           <Text
@@ -325,9 +309,14 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps): ReactNode {
             />
           </div>
         )}
-        <div ref={treeRegionRef} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          ref={treeRegionRef}
+          tabIndex={-1}
+          className={props.renderNavigation ? 'min-w-0' : 'min-h-0 flex-1 overflow-y-auto'}
+        >
           <ItemSelectionContext value={selectionValue}>
             <TreeBody
+              onAdd={props.onAdd}
               tree={tree}
               selectedId={selectedId}
               onSelect={onSelect}
@@ -420,6 +409,7 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps): ReactNode {
 }
 
 interface TreeBodyProps {
+  readonly onAdd?: (() => void) | undefined;
   readonly tree: WorkspaceTree;
   readonly selectedId: string | null;
   readonly onSelect: (itemId: string) => void;
@@ -488,60 +478,73 @@ function TreeBody(props: TreeBodyProps): ReactNode {
 
   if (roots.length === 0 && shortcuts.length === 0) {
     return (
-      <Text variant="note" tone="muted" className="px-3 py-2">
-        {tree.childrenOf(null).length > 0
-          ? 'Items here are hidden for you. Open Hidden items to show them.'
-          : 'Nothing here yet. Select new to create a note.'}
-      </Text>
+      <div className="px-2">
+        <ExplorerHeading tree={tree} onAdd={props.onAdd} />
+        <Text variant="note" tone="muted" className="px-3 py-2">
+          {tree.childrenOf(null).length > 0
+            ? 'Items here are hidden for you. Open Hidden items to show them.'
+            : 'Nothing here yet. Select New note to start.'}
+        </Text>
+      </div>
     );
   }
 
   return (
-    <ul aria-label="Items" className="px-2 pb-3">
-      {shortcuts.map((pin) => (
-        <li key={pin.itemId}>
-          <ExplorerPin
-            pin={pin}
-            tree={tree}
-            landmarks={props.landmarks}
-            selected={props.selectedId === pin.itemId}
-            className="pl-6"
-            onOpen={props.onSelect}
-          />
-        </li>
-      ))}
-      {roots.map((item) => (
-        <TreeNode key={item.id} item={item} depth={0} {...props} />
-      ))}
-      {/* Only while an item is being dragged: the way to the top level without a sibling to aim at. */}
-      {dragged === null ? null : (
-        <li
-          role="presentation"
-          onDragOver={(event) => {
-            event.preventDefault();
-            setOverTop(true);
-          }}
-          onDragLeave={() => {
-            setOverTop(false);
-          }}
-          onDrop={(event) => {
-            event.preventDefault();
-            setOverTop(false);
-            const last = tree.childrenOf(null).filter((item) => item.id !== dragged);
-            void move(dragged, null, last.at(-1)?.id ?? null);
-            setDragged(null);
-          }}
-          className={cn(
-            'mx-1 mt-3 rounded-md border border-dashed border-divider px-3 py-3 text-center',
-            overTop && 'border-accent bg-accent/10',
-          )}
-        >
-          <Text variant="caption" tone="muted">
-            Drop here to move to the top level
-          </Text>
-        </li>
-      )}
-    </ul>
+    <div className="px-2 pb-3">
+      {shortcuts.length ? (
+        <>
+          <PinnedHeading />
+          <ul aria-label="Pinned" className="pb-3">
+            {shortcuts.map((pin) => (
+              <li key={pin.itemId}>
+                <ExplorerPin
+                  pin={pin}
+                  tree={tree}
+                  landmarks={props.landmarks}
+                  selected={props.selectedId === pin.itemId}
+                  className="pl-1"
+                  onOpen={props.onSelect}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <ExplorerHeading tree={tree} onAdd={props.onAdd} />
+      <ul aria-label="Items">
+        {roots.map((item) => (
+          <TreeNode key={item.id} item={item} depth={0} {...props} />
+        ))}
+        {/* Only while an item is being dragged: the way to the top level without a sibling to aim at. */}
+        {dragged === null ? null : (
+          <li
+            role="presentation"
+            onDragOver={(event) => {
+              event.preventDefault();
+              setOverTop(true);
+            }}
+            onDragLeave={() => {
+              setOverTop(false);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setOverTop(false);
+              const last = tree.childrenOf(null).filter((item) => item.id !== dragged);
+              void move(dragged, null, last.at(-1)?.id ?? null);
+              setDragged(null);
+            }}
+            className={cn(
+              'mx-1 mt-3 rounded-md border border-dashed border-divider px-3 py-3 text-center',
+              overTop && 'border-accent bg-accent/10',
+            )}
+          >
+            <Text variant="caption" tone="muted">
+              Drop here to move to the top level
+            </Text>
+          </li>
+        )}
+      </ul>
+    </div>
   );
 }
 

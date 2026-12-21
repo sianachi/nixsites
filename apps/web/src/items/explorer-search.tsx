@@ -1,5 +1,6 @@
 import { search, type SearchResults } from '@nix/api-client';
-import { Button, Input, Text } from '@nix/ui';
+import { Search } from 'lucide-react';
+import { Button, Icon, Input, Text } from '@nix/ui';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import type { WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
 import type { ItemLandmarks } from '@nix/web-foundation/lib/item-landmarks';
@@ -13,14 +14,14 @@ export function ExplorerSearch({
   landmarks,
   onOpen,
   searchRef,
-  action,
+  renderNavigation,
   children,
 }: {
   readonly tree: WorkspaceTree;
   readonly landmarks: ItemLandmarks;
   readonly onOpen: (id: string) => void;
   readonly searchRef?: RefObject<HTMLInputElement | null> | undefined;
-  readonly action?: ReactNode;
+  readonly renderNavigation?: ((content: ReactNode) => ReactNode) | undefined;
   readonly children: ReactNode;
 }): ReactNode {
   const { workspaceId } = useWorkspace();
@@ -70,23 +71,32 @@ export function ExplorerSearch({
 
   return (
     <>
-      <div className="flex shrink-0 items-center gap-2 px-3 py-1">
+      <div className="relative flex shrink-0 items-center gap-2 px-4 py-3">
+        <Icon icon={Search} size="sm" className="pointer-events-none absolute left-7 text-muted" />
         <Input
           ref={searchRef}
           type="search"
           aria-label="Search Explorer"
           placeholder="Search Explorer"
           value={query}
-          className="min-w-0 flex-1 pointer-coarse:min-h-(--control-lg)"
+          className="min-w-0 flex-1 rounded-md border-divider bg-background pl-10 text-base placeholder:text-muted any-pointer-coarse:text-md pointer-coarse:min-h-(--control-lg)"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || query === '') return;
+            event.preventDefault();
+            event.stopPropagation();
+            setQuery('');
+            setAnswer(null);
+          }}
           onChange={(event) => {
             const next = event.currentTarget.value;
             if (next.trim() !== needle) setAnswer(null);
             setQuery(next);
           }}
         />
-        {action}
       </div>
-      <div className={needle === '' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>{children}</div>
+      <div className={needle === '' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+        {renderNavigation ? renderNavigation(children) : children}
+      </div>
       {needle === '' ? null : (
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {status === null ? null : (
