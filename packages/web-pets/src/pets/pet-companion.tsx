@@ -480,7 +480,7 @@ function Companion({
     <aside
       ref={aside}
       aria-label={`${pet.name} pet`}
-      className={`fixed z-40 max-w-full flex-col gap-2 p-2 ${floats && (!docked || open) ? 'flex' : 'hidden'} ${floatingPosition ? '' : `${narrowOffset} ${wideOffset} ${!drawer && placement === 'left' ? 'left-0 items-start sm:left-4' : 'right-0 items-end sm:right-4'}`}`}
+      className={`fixed z-40 max-w-full flex-col gap-2 p-2 ${floats && (!docked || open) ? 'flex' : 'hidden'} ${floatingPosition ? '' : `${narrowOffset} ${wideOffset} ${!drawer && placement === 'left' ? 'left-0 items-start sm:left-4 group-has-[[data-toolbar-position=left]]/workspace:left-20' : 'right-0 items-end sm:right-4 group-has-[[data-toolbar-position=right]]/workspace:right-20'}`}`}
       style={
         floatingPosition
           ? open && panelPosition && !narrow
