@@ -15,6 +15,7 @@ import {
   openBodyCache,
 } from '@nix/web-foundation/lib/body-cache';
 import { installDemoCollab } from './demo-collab';
+import { DemoContext } from './demo-context';
 import { createDemoFetch, DEMO_ENTRY, DEMO_NOTES, DEMO_PROFILE } from './demo-core';
 
 const leave = (): Promise<void> => {
@@ -65,17 +66,20 @@ export function DemoPage(): ReactNode {
   });
 
   return (
-    <div className="min-h-dvh bg-background font-body text-foreground">
+    <div className="group/demo min-h-dvh bg-background font-body text-foreground">
       <AppErrorBoundary>
         <AuthOverrideProvider value={DEMO_AUTH}>
           <ApiClientOverrideProvider client={client}>
             <MemoryRouter initialEntries={[DEMO_ENTRY]}>
-              <AppRoutes />
+              <DemoContext value={true}>
+                <AppRoutes />
+              </DemoContext>
             </MemoryRouter>
+            {/* Share the bottom edge with the shell. Give Undo and other notices priority. */}
             {bannerVisible ? (
               <aside
                 aria-label="Demo"
-                className="fixed bottom-[calc(var(--mobile-nav-height,0%)+var(--spacing)*2)] left-1/2 z-50 flex w-max max-w-[calc(100%-var(--spacing)*6)] -translate-x-1/2 items-center gap-2 rounded-lg border border-divider bg-background px-3 py-1"
+                className="fixed bottom-[calc(var(--mobile-nav-height,0%)+var(--spacing)*2)] left-1/2 z-50 flex w-max max-w-[calc(100%-var(--spacing)*6)] -translate-x-1/2 items-center gap-2 rounded-lg border border-divider bg-background px-3 py-1 group-has-[#nix-status-line_[role=status]:not(:empty)]/demo:hidden"
               >
                 <Text variant="note" as="p" tone="muted">
                   Demo · nothing is saved

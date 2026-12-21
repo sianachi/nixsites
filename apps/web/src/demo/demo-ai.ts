@@ -266,6 +266,33 @@ export function createDemoAi(env: DemoAiEnv): { routes: Route[]; readSettings: (
       },
     ],
     [
+      'POST',
+      /^\/api\/v1\/me\/pets\/providers\/(anthropic|openrouter)\/models$/,
+      (_, match) =>
+        env.json({
+          models:
+            match[1] === 'openrouter'
+              ? [
+                  { id: 'openai/gpt-4o', name: 'GPT-4o', default: true, supportsTools: true },
+                  {
+                    id: 'anthropic/claude-sonnet',
+                    name: 'Claude Sonnet',
+                    default: false,
+                    supportsTools: true,
+                  },
+                ]
+              : [
+                  { id: 'claude-haiku', name: 'Claude Haiku', default: true, supportsTools: true },
+                  {
+                    id: 'claude-sonnet',
+                    name: 'Claude Sonnet',
+                    default: false,
+                    supportsTools: true,
+                  },
+                ],
+        }),
+    ],
+    [
       'GET',
       /^\/api\/v1\/me\/pets\/providers$/,
       () => env.json({ keys: [{ provider: 'anthropic', keyHint: 'demo', savedAt: SEEDED_AT }] }),
