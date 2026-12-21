@@ -1,4 +1,13 @@
-import { Text } from '@nix/ui';
+import { Button, Dialog, Icon, Text, cn, focusRingInset, inkWashStates } from '@nix/ui';
+import {
+  Bot,
+  ChevronRight,
+  FilePlus2,
+  Link2,
+  LockKeyhole,
+  Plus,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { PartialNotice } from '@nix/web-foundation/components/states/status-panels';
@@ -14,20 +23,65 @@ import { WorkspaceOverview } from './settings/workspace-overview';
 import { useWorkspace } from './workspace-context';
 import { useWorkspaceAdministration } from './use-workspace-administration';
 
-// The daily-notes switch belongs to settings/, which sits above workspaces/, so the page passes it in.
+/** Load settings on first expansion and keep drafts when the section folds again. */
+function SettingsGroup({
+  label,
+  icon,
+  children,
+}: {
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly children: ReactNode;
+}): ReactNode {
+  const [visited, setVisited] = useState(false);
+  return (
+    <details
+      className="group"
+      onToggle={(event) => {
+        if (event.currentTarget.open) setVisited(true);
+      }}
+    >
+      <summary
+        className={cn(
+          'flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-lg px-3 py-2',
+          inkWashStates,
+          focusRingInset,
+        )}
+      >
+        <Icon icon={icon} size="sm" className="text-muted" />
+        <Text as="span" variant="body" className="flex-1 font-medium">
+          {label}
+        </Text>
+        <Icon
+          icon={ChevronRight}
+          size="sm"
+          className="text-muted group-open:rotate-90 motion-safe:transition-transform"
+        />
+      </summary>
+      {visited ? <div className="flex min-w-0 flex-col gap-3 px-3 pb-4">{children}</div> : null}
+    </details>
+  );
+}
+
+// The page supplies controls from web-settings, which sits above workspaces.
 export function WorkspaceManagementSection({
   dailyNotesSwitch,
+  skills,
 }: {
   readonly dailyNotesSwitch: ReactNode;
+  readonly skills?: ReactNode;
 }): ReactNode {
   const { workspace } = useWorkspace();
-  const [inviteeQuery, setInviteeQuery] = useState('');
+  const [inviteeQuery, setInviteeQuery] = useState<string | null>(null);
   const administration = useWorkspaceAdministration(inviteeQuery);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
-  const { mutationNotice, mutationError } = administration;
+  const { mutationNotice, mutationError, membersStatus, invitationsStatus } = administration;
   const pendingCount = administration.invitations.filter((i) => i.status === 'pending').length;
+  const canInvite = workspace.canManageMembers && !workspace.membershipLocked;
+  const closeInvite = (): void => {
+    setInviteeQuery(null);
+  };
 
-  // Saves and refusals are said once, by the shell's status line, not kept in the page.
   useEffect(() => {
     if (mutationNotice !== null) publishNotice({ key: 'workspace-saved', message: mutationNotice });
   }, [mutationNotice]);
@@ -47,62 +101,90 @@ export function WorkspaceManagementSection({
         onConfirm={setConfirmation}
       />
 
-      <section aria-labelledby="workspace-options-heading" className="flex flex-col gap-1">
-        <Text id="workspace-options-heading" variant="h4" as="h3">
-          Options
-        </Text>
-        {dailyNotesSwitch}
-        <SharingSwitches />
-        {workspace.canRename ? null : (
-          <Text variant="note">Only a workspace owner or an administrator can change these.</Text>
-        )}
-      </section>
-
-      <section aria-labelledby="workspace-item-defaults-heading" className="flex flex-col gap-1">
-        <Text id="workspace-item-defaults-heading" variant="h4" as="h3">
-          New items
-        </Text>
-        <ItemDefaultsSwitches />
-      </section>
-
-      <WorkspacePasswordSection />
-
       {!workspace.canManageMembers ? (
         <Text tone="muted">You can see this workspace, but you cannot manage its members.</Text>
       ) : (
-        <section aria-labelledby="workspace-people-heading" className="flex flex-col gap-2">
-          <Text id="workspace-people-heading" variant="h4" as="h3">
-            People
-            {administration.membersStatus === 'ready' ? (
-              <Text as="span" variant="note" tone="muted">
-                {' · '}
-                {String(administration.members.length)}{' '}
-                {administration.members.length === 1 ? 'member' : 'members'}
-                {pendingCount > 0 ? `, ${String(pendingCount)} invited` : ''}
+        <section aria-labelledby="workspace-people-heading" className="flex min-w-0 flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <Text id="workspace-people-heading" variant="h4" as="h3">
+                People
               </Text>
+              {membersStatus === 'ready' ? (
+                <Text variant="note" tone="muted">
+                  {administration.members.length}{' '}
+                  {administration.members.length === 1 ? 'member' : 'members'}
+                  {invitationsStatus === 'ready' && pendingCount > 0
+                    ? ` · ${String(pendingCount)} pending`
+                    : ''}
+                </Text>
+              ) : null}
+            </div>
+            {canInvite ? (
+              <Button
+                aria-haspopup="dialog"
+                disabled={administration.working}
+                onClick={() => {
+                  setInviteeQuery('');
+                }}
+              >
+                <Icon icon={Plus} size="sm" /> Invite
+              </Button>
             ) : null}
-          </Text>
-          {administration.membersStatus === 'error' ||
-          administration.membersStatus === 'partial' ||
-          administration.invitationsStatus === 'error' ||
-          administration.invitationsStatus === 'partial' ||
-          administration.inviteesStatus === 'error' ||
-          administration.inviteesStatus === 'partial' ? (
+          </div>
+          {[membersStatus, invitationsStatus].some(
+            (status) => status === 'error' || status === 'partial',
+          ) ? (
             <PartialNotice pending="Some workspace access information is unavailable. The available section remains usable." />
           ) : null}
-          {workspace.membershipLocked ? (
-            <Text tone="muted">Closed to new members</Text>
-          ) : (
-            <InviteSection
-              workspace={workspace}
-              administration={administration}
-              onInviteeQueryChange={setInviteeQuery}
-            />
-          )}
+          {workspace.membershipLocked ? <Text tone="muted">Closed to new members</Text> : null}
           <PeopleList administration={administration} onConfirm={setConfirmation} />
         </section>
       )}
 
+      <section aria-labelledby="workspace-options-heading" className="flex min-w-0 flex-col gap-2">
+        <Text id="workspace-options-heading" variant="h4" as="h3">
+          Settings
+        </Text>
+        {workspace.canRename ? null : (
+          <Text variant="note">Only a workspace owner or an administrator can change these.</Text>
+        )}
+        <div className="divide-y divide-divider rounded-card border border-divider bg-background">
+          <SettingsGroup icon={Link2} label="Sharing">
+            <SharingSwitches group="sharing" />
+          </SettingsGroup>
+          <SettingsGroup icon={FilePlus2} label="New item defaults">
+            {dailyNotesSwitch}
+            <ItemDefaultsSwitches />
+          </SettingsGroup>
+          {workspace.canManageMembers || workspace.passwordProtected ? (
+            <SettingsGroup icon={LockKeyhole} label="Workspace password">
+              <WorkspacePasswordSection embedded />
+            </SettingsGroup>
+          ) : null}
+          <SettingsGroup icon={Bot} label="Agents and pets">
+            <SharingSwitches group="agents" />
+            {skills}
+          </SettingsGroup>
+        </div>
+      </section>
+      {canInvite && inviteeQuery !== null ? (
+        <Dialog
+          open
+          title={`Invite to ${workspace.name}`}
+          onClose={() => {
+            if (!administration.working) closeInvite();
+          }}
+        >
+          <InviteSection
+            workspace={workspace}
+            administration={administration}
+            query={inviteeQuery}
+            onInviteeQueryChange={setInviteeQuery}
+            onInvited={closeInvite}
+          />
+        </Dialog>
+      ) : null}
       <ConfirmationDialog
         confirmation={confirmation}
         administration={administration}

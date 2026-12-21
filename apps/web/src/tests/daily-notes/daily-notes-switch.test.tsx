@@ -215,6 +215,7 @@ describe('switching daily notes on and off', () => {
     const writes = stubCoreApi({ items: [NOTE] });
     renderAt(<App />, `/w/${STUB_WORKSPACE.id}/settings`);
 
+    await user.click(await screen.findByText('New item defaults'));
     const enabled = await screen.findByRole('checkbox', { name: 'Daily notes' });
     expect(enabled).toBeChecked();
     expect(screen.getByRole('link', { name: /Daily notes settings/ })).toHaveAttribute(
@@ -251,12 +252,14 @@ describe('switching daily notes on and off', () => {
   });
 
   it('shows the switch read-only to someone who may not change it', async () => {
+    const user = userEvent.setup();
     const writes = stubCoreApi({
       workspaces: [{ ...STUB_WORKSPACE, canRename: false, canManageMembers: false }],
       items: [NOTE],
     });
     renderAt(<App />, `/w/${STUB_WORKSPACE.id}/settings`);
 
+    await user.click(await screen.findByText('New item defaults'));
     const enabled = await screen.findByRole('checkbox', { name: 'Daily notes' });
     expect(enabled).toBeDisabled();
     expect(

@@ -42,7 +42,7 @@ export interface WorkspaceAdministration {
   readonly archive: () => Promise<boolean>;
 }
 
-export function useWorkspaceAdministration(inviteeQuery = ''): WorkspaceAdministration {
+export function useWorkspaceAdministration(inviteeQuery: string | null): WorkspaceAdministration {
   const client = useApiClient();
   const undo = useUndo();
   const { workspaceId, workspace, reload: reloadWorkspaces, workspaceUpdated } = useWorkspace();
@@ -141,7 +141,7 @@ export function useWorkspaceAdministration(inviteeQuery = ''): WorkspaceAdminist
   }, [client, reloadKey, workspace.canManageMembers, workspaceId]);
 
   useEffect(() => {
-    if (!workspace.canManageMembers) return;
+    if (!workspace.canManageMembers || workspace.membershipLocked || inviteeQuery === null) return;
     const controller = new AbortController();
     queueMicrotask(() => {
       if (controller.signal.aborted) return;
@@ -178,7 +178,14 @@ export function useWorkspaceAdministration(inviteeQuery = ''): WorkspaceAdminist
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [client, inviteeQuery, reloadKey, workspace.canManageMembers, workspaceId]);
+  }, [
+    client,
+    inviteeQuery,
+    reloadKey,
+    workspace.canManageMembers,
+    workspace.membershipLocked,
+    workspaceId,
+  ]);
 
   const reload = useCallback(() => {
     setReloadKey((value) => value + 1);
