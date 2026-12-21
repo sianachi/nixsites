@@ -177,6 +177,10 @@
       "types": "./src/pets/pet-provider-keys.tsx",
       "default": "./src/pets/pet-provider-keys.tsx"
     },
+    "./pets/pet-portrait-choice": {
+      "types": "./src/pets/pet-portrait-choice.tsx",
+      "default": "./src/pets/pet-portrait-choice.tsx"
+    },
     "./pets/pet-settings-section": {
       "types": "./src/pets/pet-settings-section.tsx",
       "default": "./src/pets/pet-settings-section.tsx"

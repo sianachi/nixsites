@@ -18,7 +18,7 @@ import {
   StatusLine,
   useUndo,
 } from '@nix/ui';
-import { Check, Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import { newPet, petCatalog } from './catalog';
 
@@ -26,6 +26,7 @@ const maxPets = 5;
 import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
 import { useInRouteDialog } from '@nix/web-foundation/layout/route-dialog-context';
 import { PetAvatar } from './pet-avatar';
+import { PetPortraitChoice } from './pet-portrait-choice';
 import { PetProviderKeys } from './pet-provider-keys';
 import { PetDeviceSettings } from './pet-device-settings';
 import { PetMemorySection } from './pet-memory-section';
@@ -42,7 +43,9 @@ function parseBudget(text: string): number | null | undefined {
   return amount > 0 && amount <= 100_000 ? amount : undefined;
 }
 
-export function PetSettingsSection(): ReactElement {
+export function PetSettingsSection({
+  scripted = false,
+}: { readonly scripted?: boolean } = {}): ReactElement {
   const state = usePetSettings();
   const inDialog = useInRouteDialog();
   return (
@@ -60,7 +63,8 @@ export function PetSettingsSection(): ReactElement {
         <PetSettingsEditor
           initial={state.saved}
           saving={state.saving || state.loading}
-          onSave={state.save}
+          scripted={scripted}
+          onSave={async (settings) => (await state.save(settings)) !== null}
         />
       ) : null}
       {inDialog ? <StatusLine /> : null}
@@ -69,12 +73,18 @@ export function PetSettingsSection(): ReactElement {
 }
 
 interface EditorProps {
+  readonly scripted?: boolean;
   readonly initial: PetSettingsResponse;
   readonly saving: boolean;
   readonly onSave: (settings: PetSettings) => Promise<boolean>;
 }
 
-export function PetSettingsEditor({ initial, saving, onSave }: EditorProps): ReactElement {
+export function PetSettingsEditor({
+  initial,
+  saving,
+  onSave,
+  scripted = false,
+}: EditorProps): ReactElement {
   const [previousInitial, setPreviousInitial] = useState(initial);
   const [draft, setDraft] = useState(initial.settings);
   const [message, setMessage] = useState<string | null>(null);
@@ -394,50 +404,56 @@ export function PetSettingsEditor({ initial, saving, onSave }: EditorProps): Rea
         )}
         {pet ? (
           <>
-            <div className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2">
-              <Field label="Provider">
-                {(control) => (
-                  <Select
-                    {...control}
-                    value={pet.provider}
-                    onChange={(event) => {
-                      updatePet({
-                        provider: petProviderSchema.parse(event.currentTarget.value),
-                        model: '',
-                      });
-                    }}
-                  >
-                    <option value="anthropic">Claude</option>
-                    <option value="openrouter">OpenRouter</option>
-                  </Select>
-                )}
-              </Field>
-              <Field
-                label="Chat model"
-                hint={
-                  pet.provider === 'anthropic'
-                    ? 'Leave empty for the fast default. Plans, tasks and "Think harder" use a larger model.'
-                    : 'The OpenRouter model id. Leave empty for the first model your key lists.'
-                }
-              >
-                {(control) => (
-                  <Input
-                    {...control}
-                    value={pet.model}
-                    maxLength={160}
-                    onChange={(event) => {
-                      updatePet({ model: event.currentTarget.value.trim() });
-                    }}
-                  />
-                )}
-              </Field>
-              <PetProviderKeys
-                key={pet.provider}
-                collapsible
-                provider={pet.provider}
-                onSaveSettings={saveSettings}
-              />
-            </div>
+            {scripted ? (
+              <Text variant="note" tone="muted">
+                The demo uses scripted replies. No API key is needed.
+              </Text>
+            ) : (
+              <div className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2">
+                <Field label="Provider">
+                  {(control) => (
+                    <Select
+                      {...control}
+                      value={pet.provider}
+                      onChange={(event) => {
+                        updatePet({
+                          provider: petProviderSchema.parse(event.currentTarget.value),
+                          model: '',
+                        });
+                      }}
+                    >
+                      <option value="anthropic">Claude</option>
+                      <option value="openrouter">OpenRouter</option>
+                    </Select>
+                  )}
+                </Field>
+                <Field
+                  label="Chat model"
+                  hint={
+                    pet.provider === 'anthropic'
+                      ? 'Leave empty for the fast default. Plans, tasks and "Think harder" use a larger model.'
+                      : 'The OpenRouter model id. Leave empty for the first model your key lists.'
+                  }
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      value={pet.model}
+                      maxLength={160}
+                      onChange={(event) => {
+                        updatePet({ model: event.currentTarget.value.trim() });
+                      }}
+                    />
+                  )}
+                </Field>
+                <PetProviderKeys
+                  key={pet.provider}
+                  collapsible
+                  provider={pet.provider}
+                  onSaveSettings={saveSettings}
+                />
+              </div>
+            )}
             <PetInstructions
               key={pet.id}
               value={pet.instructions}
@@ -608,39 +624,18 @@ function PetAppearancePicker({
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         <fieldset className="grid min-w-0 grid-cols-3 content-start gap-2 lg:grid-cols-4">
           <legend className="sr-only">Available pets</legend>
-          {petCatalog.map((entry, index) => {
-            // gallery.webp holds one idle frame per catalog entry, in catalog order.
-            const portraitStyle = {
-              backgroundImage: 'url(/pets/gallery.webp)',
-              backgroundSize: `${String(petCatalog.length * 100)}% 100%`,
-              backgroundPosition: `${String((index * 100) / (petCatalog.length - 1))}% 0`,
-            };
-            return (
-              <label
-                key={entry.appearance}
-                className="relative flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-md border border-divider bg-surface p-1 text-center hover:border-accent has-checked:border-accent has-checked:bg-accent/10 has-focus-visible:outline-2 has-focus-visible:outline-accent"
-              >
-                <input
-                  type="radio"
-                  className="sr-only"
-                  name={radioName}
-                  checked={appearance === entry.appearance}
-                  onChange={() => {
-                    setAppearance(entry.appearance);
-                  }}
-                />
-                <span aria-hidden className="size-14 shrink-0 bg-no-repeat" style={portraitStyle} />
-                <Text as="span" variant="caption" className="wrap-anywhere">
-                  {entry.name}
-                </Text>
-                {appearance === entry.appearance ? (
-                  <span className="absolute right-1 top-1 text-accent-text" aria-hidden>
-                    <Icon icon={Check} size="sm" />
-                  </span>
-                ) : null}
-              </label>
-            );
-          })}
+          {petCatalog.map((entry) => (
+            <PetPortraitChoice
+              key={entry.appearance}
+              group={radioName}
+              name={entry.name}
+              appearance={entry.appearance}
+              checked={appearance === entry.appearance}
+              onSelect={() => {
+                setAppearance(entry.appearance);
+              }}
+            />
+          ))}
         </fieldset>
         <div className="order-first flex flex-col gap-2 rounded-md border border-divider bg-surface p-3 sm:order-none">
           <div className="flex justify-center">
