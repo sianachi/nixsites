@@ -801,3 +801,68 @@ describe('view order and removal', () => {
     expect(missing.problems[0]?.code).toBe('unknown-view');
   });
 });
+
+describe('one-entry view changes', () => {
+  const extra = { property: 'amount', operator: 'greater-than', value: '5' };
+  it('adds and removes single columns and filters, keeping the rest', () => {
+    const { selected } = updated(
+      {
+        viewId: 'list',
+        patch: {
+          addColumns: ['amount', 'status'],
+          removeColumns: ['title'],
+          addFilters: [extra, { property: 'status', operator: 'equals', value: 'New' }],
+        },
+      },
+      [view()],
+    );
+    expect(selected.columns).toEqual(['status', 'amount']);
+    expect(selected.filters).toEqual([
+      { property: 'status', operator: 'equals', value: 'New' },
+      extra,
+    ]);
+    const after = updated({ viewId: 'list', patch: { removeFilters: [extra] } }, [selected]);
+    expect(after.selected.filters).toEqual([
+      { property: 'status', operator: 'equals', value: 'New' },
+    ]);
+  });
+  it.each([
+    [{ removeColumns: ['amount'] }, 'not-found'],
+    [{ removeFilters: [{ property: 'status', operator: 'equals', value: 'Done' }] }, 'not-found'],
+    [{ columns: ['title'], addColumns: ['amount'] }, 'conflict'],
+    [{ addColumns: ['missing'] }, 'unknown-field'],
+  ])('refuses %j', (patch, code) => {
+    const report = validateSpec('update_view', { viewId: 'list', patch }, validation([view()]));
+    expect(report.problems.map((problem) => problem.code)).toContain(code);
+  });
+  it('refuses filters on a view kind that has none', () => {
+    const report = validateSpec(
+      'update_view',
+      { viewId: 'c', patch: { addFilters: [extra] } },
+      validation([view({ id: 'c', kind: 'chart' })]),
+    );
+    expect(report.ok).toBe(false);
+  });
+  it('makes a view the default and hides the note body, and shows both for approval', () => {
+    const views = [view(), view({ id: 'second', name: 'Second' })];
+    const spec = { viewId: 'second', patch: { makeDefault: true, hideDocument: true } };
+    const { step, selected } = updated(spec, views);
+    expect(step.defaultViewId).toBe('second');
+    expect(step.hideDocument).toBe(true);
+    expect(selected).toEqual(views[1]);
+    const labels = describeSteps([step], {
+      destination: { title: 'Work', path: [] },
+      existing: { ...context(views).existing, declared: [], hideDocument: false },
+      problems: [],
+      warnings: [],
+    }).tree[0]?.children.map((node) => node.label);
+    expect(labels).toEqual(['Opens first', 'Note body']);
+  });
+  it('moves a body default to a view when the body is hidden', () => {
+    const [step] = compileUpdateView(
+      { viewId: 'list', patch: { hideDocument: true } },
+      context([view()], 'document'),
+    );
+    expect(step).toMatchObject({ defaultViewId: 'list', hideDocument: true });
+  });
+});

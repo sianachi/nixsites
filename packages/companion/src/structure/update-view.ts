@@ -1,7 +1,9 @@
-import { views } from '@nix/api-client';
+import { structure, views, type NixClient } from '@nix/api-client';
 import {
   compileRemoveView,
   compileUpdateView,
+  updateViewSpecSchema,
+  validateSpec,
   type RemoveViewSpec,
   type UpdateViewSpec,
   type StructureProperty,
@@ -9,7 +11,10 @@ import {
   type Step,
 } from '@nix/structure-spec';
 import type { CompanionPorts } from '../ports.js';
+import { checkCustomProgram } from '../custom-program.js';
+import { WorkspaceToolRefusal } from '../tool-args.js';
 import { toViewRequest } from './create-structured.js';
+import { parseStructureView } from './view-configuration.js';
 
 export function compile(
   spec: UpdateViewSpec,
@@ -36,8 +41,49 @@ export function compileRemove(
   return compileRemoveView(spec, context);
 }
 
+/**
+ * Reads an item's fields and views, checks `spec` against them and writes the patched view set at
+ * the version read. For a caller with no approval step of its own (MCP): the pet goes through its
+ * preview instead.
+ *
+ * @throws WorkspaceToolRefusal with every reason the patch cannot be stored.
+ */
+export async function patchViewNow(
+  core: NixClient,
+  itemId: string,
+  spec: unknown,
+  signal: AbortSignal,
+): Promise<unknown> {
+  const options = { signal, forceRefresh: true };
+  const [schema, set] = await Promise.all([
+    core.query(structure.effectiveSchema(itemId), options),
+    core.query(views.containerViewConfigurations(itemId), options),
+  ]);
+  const declared = new Set(schema.declared.map((field) => field.key));
+  const existing = {
+    declared: schema.declared,
+    effective: schema.properties,
+    inherit: schema.inherit,
+    views: set.views.map((view) => parseStructureView(view)),
+    defaultViewId: set.default,
+    hideDocument: set.hideDocument,
+    ...(set.version === null ? {} : { version: set.version }),
+  };
+  const report = validateSpec('update_view', spec, {
+    inheritedFields: schema.properties.filter((field) => !declared.has(field.key)),
+    existing,
+    today: '',
+    checkProgram: checkCustomProgram,
+  });
+  if (!report.ok)
+    throw new WorkspaceToolRefusal(
+      report.problems.map((problem) => `${problem.path}: ${problem.message}`).join('\n'),
+    );
+  return execute({ core }, compile(updateViewSpecSchema.parse(spec), { itemId, existing }), signal);
+}
+
 export async function execute(
-  ports: CompanionPorts,
+  ports: Pick<CompanionPorts, 'core'>,
   steps: readonly Step[],
   signal: AbortSignal,
 ): Promise<unknown> {

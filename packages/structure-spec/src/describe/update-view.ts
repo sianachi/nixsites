@@ -134,6 +134,38 @@ export function describeUpdateView(step: UpdateStep, context: DescribeContext): 
       detail: [`Before: ${String(was)}`, `After: ${String(now)}`],
       children: [],
     });
+  const opens = (id: string | null | undefined, list: readonly StructureView[]) =>
+    id == null || id === 'document'
+      ? 'The note itself'
+      : (list.find((view) => view.id === id)?.name ?? id);
+  const existing = context.existing;
+  if (existing !== undefined) {
+    // A context that does not say what opens first cannot show a change to it.
+    if (
+      existing.defaultViewId !== undefined &&
+      (existing.defaultViewId ?? 'document') !== (step.defaultViewId ?? 'document')
+    )
+      changes.push({
+        label: 'Opens first',
+        detail: [
+          `Before: ${opens(existing.defaultViewId, existing.views)}`,
+          `After: ${opens(step.defaultViewId, step.views)}`,
+        ],
+        children: [],
+      });
+    if (
+      existing.hideDocument !== undefined &&
+      existing.hideDocument !== (step.hideDocument ?? false)
+    )
+      changes.push({
+        label: 'Note body',
+        detail: [
+          `Before: ${existing.hideDocument ? 'Hidden' : 'Shown'}`,
+          `After: ${step.hideDocument ? 'Hidden' : 'Shown'}`,
+        ],
+        children: [],
+      });
+  }
   if (before !== undefined && after !== undefined) {
     for (const key of Object.keys(labels) as (keyof typeof labels)[]) {
       if (JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null)) {

@@ -52,6 +52,15 @@ export const updateViewSpecSchema = z
         cardSize: z.enum(['small', 'medium', 'large']).nullable().optional(),
         layout: z.enum(['list', 'grid']).nullable().optional(),
         filters: z.array(filter).max(8).optional(),
+        // One-entry changes, so a caller need not resend the whole list.
+        addColumns: z.array(key).min(1).max(30).optional(),
+        removeColumns: z.array(key).min(1).max(30).optional(),
+        // Plain conditions only (the tool schema budget); an "any of" group changes through `filters`.
+        addFilters: z.array(condition).min(1).max(8).optional(),
+        removeFilters: z.array(condition).min(1).max(8).optional(),
+        // Item-level: which view opens first, and whether the item's own body shows.
+        makeDefault: z.literal(true).optional(),
+        hideDocument: z.boolean().optional(),
         measure: z.enum(['count', 'sum']).nullable().optional(),
         measureProperty: reference.optional(),
         chart: chartPatch.nullable().optional(),

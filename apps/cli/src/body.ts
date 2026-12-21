@@ -146,6 +146,34 @@ export async function writeBodyMarkdown(input: {
     updateYFragment(doc, doc.getXmlFragment(FRAGMENT), node, meta);
   });
 
+  return { ...(await postDelta(fetchImpl, input, doc, before, docId)), scan: parsed.scan };
+}
+
+/**
+ * Changes part of an item's body: catches up, lets `change` edit the document in place, and posts
+ * only what it changed. Nothing is posted when `change` throws.
+ */
+export async function editBody<T>(input: {
+  readonly collabUrl: string;
+  readonly itemId: string;
+  readonly token: string;
+  readonly change: (doc: Y.Doc) => T;
+  readonly fetchImpl?: FetchImpl;
+}): Promise<{ readonly seq: string; readonly bytes: number; readonly result: T }> {
+  const fetchImpl = input.fetchImpl ?? globalThis.fetch;
+  const { doc, docId } = await catchUpBody(fetchImpl, input.collabUrl, input.itemId, input.token);
+  const before = Y.encodeStateVector(doc);
+  const result = input.change(doc);
+  return { ...(await postDelta(fetchImpl, input, doc, before, docId)), result };
+}
+
+async function postDelta(
+  fetchImpl: FetchImpl,
+  input: { readonly collabUrl: string; readonly itemId: string; readonly token: string },
+  doc: Y.Doc,
+  before: Uint8Array,
+  docId: string | undefined,
+): Promise<{ seq: string; bytes: number }> {
   const delta = Y.encodeStateAsUpdate(doc, before);
   const response = await fetchImpl(`${input.collabUrl}/documents/${input.itemId}/updates`, {
     method: 'POST',
@@ -163,11 +191,7 @@ export async function writeBodyMarkdown(input: {
   }
 
   const body = (await response.json()) as { seq?: unknown };
-  return {
-    seq: typeof body.seq === 'string' ? body.seq : '',
-    bytes: delta.byteLength,
-    scan: parsed.scan,
-  };
+  return { seq: typeof body.seq === 'string' ? body.seq : '', bytes: delta.byteLength };
 }
 
 async function fetchUpdates(
