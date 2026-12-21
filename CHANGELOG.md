@@ -54,6 +54,7 @@ follows semantic versioning (`0.x` pre-1.0).
 ### Fixed
 
 - Signing out now clears the export dialog's remembered format and page setup, so the next person on that browser starts fresh.
+- Signing out now also clears the smart-list titles the sidebar remembered, so the next person on that browser does not see them.
 - A refused request over MCP or `nixctl` now names the fields Core refused, not only "Invalid argument".
 - Moving items from the selection bar or by dragging can be undone. So can field edits on board cards, date edits in the timeline's reschedule panel, and adding a line in the outline.
 - The smart list's match preview counted nothing for an "assigned to me" rule.

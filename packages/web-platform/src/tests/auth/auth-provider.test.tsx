@@ -1113,6 +1113,7 @@ describe('Core-mediated browser sessions', () => {
     await screen.findByText('authenticated');
     localStorage.setItem('nix.openui.state.block-1', '{"a":1}');
     localStorage.setItem('nix.export.choices', '{"format":"pdf"}');
+    localStorage.setItem('nix.known-smart-lists', '{"w1":[]}');
     localStorage.setItem('nix.unrelated', 'kept');
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
@@ -1120,6 +1121,7 @@ describe('Core-mediated browser sessions', () => {
     await screen.findByText('anonymous');
     expect(localStorage.getItem('nix.openui.state.block-1')).toBeNull();
     expect(localStorage.getItem('nix.export.choices')).toBeNull();
+    expect(localStorage.getItem('nix.known-smart-lists')).toBeNull();
     expect(localStorage.getItem('nix.unrelated')).toBe('kept');
     vi.unstubAllGlobals();
   });
@@ -1131,12 +1133,14 @@ describe('Core-mediated browser sessions', () => {
     await screen.findByText('authenticated');
     localStorage.setItem('nix.openui.state.block-1', '{"a":1}');
     localStorage.setItem('nix.export.choices', '{"format":"pdf"}');
+    localStorage.setItem('nix.known-smart-lists', '{"w1":[]}');
 
     window.dispatchEvent(new Event('nix:signed-out-elsewhere'));
 
     await screen.findByText('anonymous');
     expect(localStorage.getItem('nix.openui.state.block-1')).toBeNull();
     expect(localStorage.getItem('nix.export.choices')).toBeNull();
+    expect(localStorage.getItem('nix.known-smart-lists')).toBeNull();
     vi.unstubAllGlobals();
   });
 

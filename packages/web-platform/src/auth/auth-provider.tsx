@@ -1,5 +1,6 @@
 import { stop as stopAudio } from '@nix/web-foundation/audio/audio-store';
 import { clearAudioPositions } from '@nix/web-foundation/lib/audio-positions';
+import { clearKnownSmartLists } from '@nix/web-foundation/lib/known-smart-lists-storage';
 import { clearRecentItems } from '@nix/web-foundation/lib/recent-items';
 import { forgetThumbnails } from '@nix/web-foundation/lib/thumbnail-cache';
 import { clearPendingDailyTemplate } from '@nix/web-foundation/lib/pending-daily-template';
@@ -428,6 +429,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
       clearOpenUiState();
       clearPendingDailyTemplate();
       clearExportChoices();
+      clearKnownSmartLists();
       void forgetThumbnails();
       // The signing-out tab already cleared the shared store; clearing here as well stops this
       // tab's editors from writing a copy back after it did.
@@ -492,6 +494,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
         clearOpenUiState();
         clearPendingDailyTemplate();
         clearExportChoices();
+        clearKnownSmartLists();
         await forgetThumbnails();
         await unsubscribePushBeforeSignOut(pushToken);
         const draftsCleared = await localClearing;
