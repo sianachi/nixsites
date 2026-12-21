@@ -96,6 +96,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Security
 
+- `ws` is updated to 8.23.4 (GHSA-37g9-w4hg-h9qr). Before, one connection could exhaust the collaboration service's memory without signing in.
 - Once access to a note ends, the server ignores anything more sent on that connection. Before, a modified client could keep saving edits for up to 30 seconds.
 - Two owners who demote or remove each other at the same moment can no longer both succeed and leave a workspace with no owner.
 - Two unused database functions that read search index rows, `nix_read_search_index_metadata` and `nix_read_search_index_body`, are dropped. They were reachable by the application role and could read any tenant's rows.
