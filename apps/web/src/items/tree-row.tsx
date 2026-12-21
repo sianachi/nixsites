@@ -166,16 +166,7 @@ export function TreeRow(props: TreeRowProps): ReactNode {
           />
         ) : null}
 
-        {/* `max-sm:size-(--control-sm)` on both the button and its placeholder, narrow-scoped:
-            below `sm` this is a touch target and 20px (`size-5`) is under WCAG 2.5.8's 24px floor,
-            but the two have to grow together or a row without an expand control would sit at a
-            different gutter width than one with it.
-
-            `pointer-coarse:size-(--control-sm) in-data-[layout=touch]:size-(--control-md)!` rides alongside it: `group-hover:*` only applies
-            under `@media(hover:hover)` (Tailwind v4's `pointer-coarse:` variant maps to
-            `@media(pointer:coarse)`), so a touch-capable device *above* `sm` - an iPad in portrait,
-            say - would otherwise get neither the hover reveal nor the `max-sm:` override, leaving
-            it unreachable rather than merely small. */}
+        {/* A tablet uses the same trailing chevron as the phone drawer, with space for a finger. */}
         {expandable ? (
           <button
             type="button"
@@ -183,14 +174,14 @@ export function TreeRow(props: TreeRowProps): ReactNode {
             aria-label={`Expand ${item.title}`}
             aria-expanded={expanded}
             onClick={onToggleExpanded}
-            className="flex size-5 max-sm:size-(--control-sm) pointer-coarse:size-(--control-sm) in-data-[layout=touch]:size-(--control-md)! items-center justify-center text-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+            className="flex size-(--control-sm) shrink-0 items-center justify-center rounded-md text-muted hover:text-foreground active:bg-accent/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent any-pointer-coarse:order-last any-pointer-coarse:size-(--control-lg)"
           >
             <Icon icon={expanded ? ChevronDown : ChevronRight} size="sm" />
           </button>
         ) : (
           <span
             aria-hidden="true"
-            className="size-5 max-sm:size-(--control-sm) pointer-coarse:size-(--control-sm) in-data-[layout=touch]:size-(--control-md)!"
+            className="size-(--control-sm) shrink-0 any-pointer-coarse:hidden"
           />
         )}
 
@@ -209,7 +200,7 @@ export function TreeRow(props: TreeRowProps): ReactNode {
             aria-current={selected ? 'page' : undefined}
             onKeyUp={gestures.onKeyUp}
             aria-describedby={kept ? bookmarkDescriptionId : undefined}
-            className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+            className="flex min-h-(--control-md) min-w-0 flex-1 items-center gap-2 py-2 text-left any-pointer-coarse:min-h-(--control-lg) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
           >
             {kept ? (
               <>
@@ -221,7 +212,7 @@ export function TreeRow(props: TreeRowProps): ReactNode {
             ) : (
               <ItemLandmarkIcon landmark={landmark} item={item} />
             )}
-            <Text as="span" variant="body" truncate>
+            <Text as="span" variant="bodySmall" truncate>
               {item.title || 'Untitled'}
             </Text>
             {deleteProtected ? (
@@ -248,11 +239,10 @@ export function TreeRow(props: TreeRowProps): ReactNode {
           </div>
         )}
 
-        {/* The drag handle's picture: the whole row drags, this says so. Shown on hover and focus, and
-            always on touch where there is no hover; "Move to..." does the same without dragging. */}
+        {/* Touch rows keep Add inside and Move in the visible actions menu. */}
         <span
           aria-hidden="true"
-          className="pointer-events-none flex shrink-0 text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+          className="pointer-events-none hidden shrink-0 text-muted group-focus-within:flex group-hover:flex any-pointer-coarse:hidden!"
         >
           <Icon icon={GripVertical} size="sm" />
         </span>
@@ -264,7 +254,7 @@ export function TreeRow(props: TreeRowProps): ReactNode {
             onClick={onAddInside}
             aria-label={`Add inside ${title}`}
             title={`Add inside ${title}`}
-            className={`flex size-(--control-sm) shrink-0 items-center justify-center rounded-sm text-muted hover:text-foreground opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto max-sm:size-(--control-lg) max-sm:opacity-100 max-sm:pointer-events-auto any-pointer-coarse:size-(--control-lg) any-pointer-coarse:opacity-100 any-pointer-coarse:pointer-events-auto in-data-[layout=touch]:size-(--control-lg)! in-data-[layout=touch]:opacity-100 in-data-[layout=touch]:pointer-events-auto ${inkWashStates} ${focusRing}`}
+            className={`hidden size-(--control-sm) shrink-0 items-center justify-center rounded-sm text-muted hover:text-foreground group-hover:flex group-focus-within:flex any-pointer-coarse:hidden! ${inkWashStates} ${focusRing}`}
           >
             <Icon icon={Plus} size="sm" />
           </button>
@@ -277,7 +267,7 @@ export function TreeRow(props: TreeRowProps): ReactNode {
               data-context-menu-ignore
               aria-label={actionLabel}
               title={actionLabel}
-              className={`flex size-(--control-sm) shrink-0 items-center justify-center rounded-sm text-muted hover:text-foreground opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto aria-expanded:opacity-100 aria-expanded:pointer-events-auto max-sm:size-(--control-lg) max-sm:opacity-100 max-sm:pointer-events-auto any-pointer-coarse:size-(--control-lg) any-pointer-coarse:opacity-100 any-pointer-coarse:pointer-events-auto in-data-[layout=touch]:size-(--control-lg)! in-data-[layout=touch]:opacity-100 in-data-[layout=touch]:pointer-events-auto ${inkWashStates} ${focusRing}`}
+              className={`flex size-(--control-sm) shrink-0 items-center justify-center rounded-sm text-muted hover:text-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100 any-pointer-coarse:size-(--control-lg) any-pointer-coarse:opacity-100 ${inkWashStates} ${focusRing}`}
             >
               <Icon icon={MoreHorizontal} size="sm" />
             </button>
