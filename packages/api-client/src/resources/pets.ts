@@ -16,6 +16,8 @@ import {
   type PetConnection,
   petProvidersResponseSchema,
   petProviderKeySchema,
+  petProviderModelsSchema,
+  type PetProviderModels,
   type PetProvidersResponse,
   type PetProviderKey,
 } from '../schemas/pets.js';
@@ -71,6 +73,20 @@ export const providers = (): QueryEndpoint<PetProvidersResponse> =>
     path: '/api/v1/me/pets/providers',
     schema: petProvidersResponseSchema,
     cacheKey: providersKey,
+  });
+
+export const providerModels = (
+  provider: PetProviderKey['provider'],
+  key: string | null,
+  model: string,
+): CommandEndpoint<PetProviderModels> =>
+  defineCommand({
+    operation: 'pets.providerModels',
+    method: 'POST',
+    path: `/api/v1/me/pets/providers/${provider}/models`,
+    schema: petProviderModelsSchema,
+    body: { key, model } satisfies components['schemas']['ListPetProviderModelsRequest'],
+    invalidates: [],
   });
 
 /** Stores or replaces the owner's key for a provider; the key is never returned. */

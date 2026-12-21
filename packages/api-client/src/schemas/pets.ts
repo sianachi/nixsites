@@ -152,6 +152,21 @@ export const petMessageSchema = z.object({
   text: z.string().max(32000),
 });
 
+export const petProviderModelsSchema = z.object({
+  models: z
+    .array(
+      z.object({
+        id: z.string().max(160),
+        name: z.string().max(200),
+        default: z.boolean(),
+        /** False only for a provider model that cannot call tools; absent reads as true. */
+        supportsTools: z.boolean().default(true),
+      }),
+    )
+    .max(100),
+});
+export type PetProviderModels = z.infer<typeof petProviderModelsSchema>;
+
 export const petConnectionSchema = z.object({
   provider: z.enum(['anthropic', 'openrouter']).default('anthropic'),
   status: z.enum(['unavailable', 'disconnected', 'connecting', 'connected', 'error']),
@@ -164,19 +179,7 @@ export const petConnectionSchema = z.object({
     .max(32)
     .nullable()
     .default([]),
-  models: z
-    .array(
-      z.object({
-        id: z.string().max(160),
-        name: z.string().max(200),
-        default: z.boolean(),
-        /** False only for a provider model that cannot call tools; absent reads as true. */
-        supportsTools: z.boolean().default(true),
-      }),
-    )
-    .max(100)
-    .nullable()
-    .default([]),
+  models: petProviderModelsSchema.shape.models.nullable().default([]),
   tools: z
     .array(
       z.object({

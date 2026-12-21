@@ -1,13 +1,36 @@
 import { describe, expect, it } from 'vitest';
 
 import { petUsageResponseSchema } from '../schemas/pets.js';
-import { runtime, saveSettings, streamRuntimeRequest, usage, watchRuntime } from './pets.js';
+import {
+  providerModels,
+  runtime,
+  saveSettings,
+  streamRuntimeRequest,
+  usage,
+  watchRuntime,
+} from './pets.js';
 
 const WORKSPACE_ID = 'a1000000-0000-4000-8000-000000000001';
 const PET_ID = 'a2000000-0000-4000-8000-000000000002';
 const ROOT_ITEM_ID = 'a3000000-0000-4000-8000-000000000003';
 
 describe('the pets resource', () => {
+  it('lists provider models with the key only in the body and no settings writes', () => {
+    const request = providerModels('openrouter', 'test-only', 'lab/chat');
+    expect(request).toMatchObject({
+      method: 'POST',
+      path: '/api/v1/me/pets/providers/openrouter/models',
+      body: { key: 'test-only', model: 'lab/chat' },
+      invalidates: [],
+    });
+    expect(providerModels('anthropic', null, '').body).toEqual({ key: null, model: '' });
+    expect(
+      request.schema.parse({ models: [{ id: 'lab/chat', name: 'Lab', default: true }] }).models[0]
+        ?.supportsTools,
+    ).toBe(true);
+    expect(request.schema.safeParse({ models: [{ name: 'incomplete' }] }).success).toBe(false);
+  });
+
   it('opens the conversation stream on the chat or the note path', () => {
     expect(
       streamRuntimeRequest({ workspaceId: WORKSPACE_ID, petId: PET_ID, mode: 'chat' }),
