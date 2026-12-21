@@ -122,6 +122,23 @@ describe('exact Collab plan dispatch', () => {
     },
   );
 
+  it('gates a plan token sent with a lowercase bearer scheme', async () => {
+    const authorize = vi.fn<PlanDispatchAuthorizer>().mockResolvedValue(false);
+    const test = app(authorize);
+    try {
+      const response = await test.server.inject({
+        method: 'POST',
+        url: '/items/one/updates',
+        payload: '{}',
+        headers: { authorization: `bearer ${token}`, 'content-type': 'application/json' },
+      });
+      expect(response.statusCode).toBe(403);
+      expect(test.effects()).toBe(0);
+    } finally {
+      await test.server.close();
+    }
+  });
+
   it('keeps ordinary owner requests on their existing route', async () => {
     const authorize = vi.fn<PlanDispatchAuthorizer>().mockResolvedValue(false);
     const test = app(authorize);
