@@ -22,9 +22,8 @@ export interface PhoneTopRowProps {
   readonly companion?: ReactNode;
 }
 
-const surface = 'border border-divider bg-background/75 shadow-md backdrop-blur-md';
 const round = cn(
-  'flex size-(--control-lg) items-center justify-center rounded-full text-foreground',
+  'flex size-(--control-lg) shrink-0 items-center justify-center rounded-md text-muted hover:bg-foreground/7 active:bg-foreground/10',
   focusRing,
 );
 
@@ -48,25 +47,29 @@ export function PhoneTopRow({
     // design-token-exempt: device safe-area inset keeps the row below the status bar.
     <header
       aria-label="Workspace controls"
-      className="flex items-center justify-between gap-2 px-3 pb-1 pt-[max(env(safe-area-inset-top),var(--spacing)*2)]"
+      className="flex min-w-0 items-center justify-between border-b border-divider bg-background px-1 pb-1 pt-[max(env(safe-area-inset-top),var(--spacing))]"
     >
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center">
         <button
           ref={sidebarToggleRef}
           type="button"
           aria-label={sidebarVisible ? 'Hide the Explorer' : 'Show the Explorer'}
           aria-expanded={sidebarVisible}
           onClick={onToggleSidebar}
-          className={cn(round, surface)}
+          className={round}
         >
-          <Icon icon={PanelLeft} size="sm" />
+          <Icon icon={PanelLeft} size="md" />
         </button>
         <WorkspaceHomeLink
           to={homePath}
           current={homeCurrent}
           onActivate={onHome}
-          className={cn(round, surface, 'hover:bg-surface active:bg-foreground/10')}
+          className={round}
         />
+      </div>
+      {/* Takes the space left over and gives it up first: a long name truncates, the buttons never do. */}
+      <div className="flex min-w-0 flex-1 justify-center">{workspaceSwitch}</div>
+      <div className="flex shrink-0 items-center">
         <button
           type="button"
           aria-label={navigationLabel}
@@ -74,14 +77,10 @@ export function PhoneTopRow({
           aria-controls="phone-navigation"
           aria-expanded={!navigationHidden}
           onClick={onToggleNavigation}
-          className={cn(round, surface, 'hover:bg-surface active:bg-foreground/10')}
+          className={round}
         >
           <Icon icon={navigationHidden ? PanelBottomOpen : PanelBottomClose} size="sm" />
         </button>
-      </div>
-      {/* Takes the space left over and gives it up first: a long name truncates, the buttons never do. */}
-      <div className="flex min-w-0 flex-1 justify-center">{workspaceSwitch}</div>
-      <div className={cn('flex shrink-0 items-center rounded-full px-1', surface)}>
         {hasItem ? (
           <button
             type="button"

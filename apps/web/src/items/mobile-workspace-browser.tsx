@@ -11,9 +11,8 @@ import {
   Plus,
   Shapes,
   Trash2,
-  X,
 } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { PaneViewport } from '@nix/web-foundation/layout/pane-viewport';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import {
@@ -23,7 +22,7 @@ import {
 import { useItemLandmarks } from './use-item-landmarks';
 import { BookmarkButton } from '../bookmarks/bookmark-button';
 import { useBookmarksStore } from '@nix/web-collections/items/use-bookmarks';
-import { ExplorerPin, useExplorerPins } from './explorer-pins';
+import { ExplorerHeading, ExplorerPin, PinnedHeading, useExplorerPins } from './explorer-pins';
 import { ExplorerSearch } from './explorer-search';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { useOptionalItemCommands } from '@nix/web-collections/items/item-commands-context';
@@ -36,13 +35,19 @@ export function MobileWorkspaceBrowser({
   parentId,
   onParent,
   onOpen,
-  onClose,
+  onAdd,
+  renderNavigation,
+  searchRef,
+  drawerHeader,
 }: {
+  readonly drawerHeader?: ReactNode;
   readonly tree: WorkspaceTree;
   readonly parentId: string | null;
   readonly onParent: (id: string | null) => void;
   readonly onOpen: (id: string) => void;
-  readonly onClose: () => void;
+  readonly onAdd?: () => void;
+  readonly renderNavigation?: ((content: ReactNode) => ReactNode) | undefined;
+  readonly searchRef?: RefObject<HTMLInputElement | null>;
 }): ReactNode {
   const visibility = useHiddenItems();
   const commands = useOptionalItemCommands();
@@ -56,10 +61,19 @@ export function MobileWorkspaceBrowser({
     readonly id: string;
     readonly title: string;
   } | null>(null);
+  // The row that opened a level unmounts. Keep a single focus target in the next level,
+  // and take the reader back to that same row when they go up again.
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  const levelControl = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    levelControl.current?.focus();
+  }, [parentId]);
+
   const { roots, shortcuts } = useExplorerPins(tree);
   const keptIds = useBookmarksStore((state) => state.keptIds);
   const keep = useBookmarksStore((state) => state.keep);
   const parent = parentId === null ? null : tree.find(parentId);
+  const parentTitle = (parent?.title ?? '') || 'Untitled';
   const parentHidden = parent !== null && childrenHiddenInTree(parent);
   const visible =
     parentId === null
@@ -73,39 +87,43 @@ export function MobileWorkspaceBrowser({
     <aside
       aria-label="Explorer"
       tabIndex={-1}
-      className="flex min-h-0 min-w-0 w-full flex-col bg-background"
+      className="flex min-h-0 min-w-0 w-full flex-1 flex-col bg-background"
     >
-      <div className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-1">
-        {parentId !== null ? (
-          <Button
-            variant="ghost"
-            className="min-w-0 flex-1 justify-start"
-            aria-label="Up"
-            onClick={() => {
-              onParent(parent?.parentId ?? null);
-            }}
-          >
-            <Icon icon={ArrowLeft} size="sm" />
-            <span className="min-w-0 truncate">{parent?.title ?? 'Up'}</span>
-          </Button>
-        ) : (
-          <Text variant="h3" as="h2">
-            Explorer
-          </Text>
+      {drawerHeader}
+      <ExplorerSearch
+        tree={tree}
+        landmarks={landmarks.landmarks}
+        onOpen={onOpen}
+        searchRef={searchRef}
+        renderNavigation={parentId === null ? renderNavigation : undefined}
+      >
+        {parentId === null ? null : (
+          <div className="mx-3 mb-2 flex shrink-0 items-center gap-1 border-b border-divider pb-2">
+            <Button
+              variant="icon"
+              aria-label="Up one level"
+              ref={returnTo === null ? levelControl : undefined}
+              onClick={() => {
+                setReturnTo(parentId);
+                onParent(parent?.parentId ?? null);
+              }}
+            >
+              <Icon icon={ArrowLeft} size="md" />
+            </Button>
+            <Button
+              variant="ghost"
+              className="min-w-0 flex-1 justify-start"
+              aria-label={`Open ${parentTitle}`}
+              onClick={() => {
+                onOpen(parentId);
+              }}
+            >
+              <Text as="span" variant="h5" truncate>
+                {parentTitle}
+              </Text>
+            </Button>
+          </div>
         )}
-      </div>
-      <ExplorerSearch tree={tree} landmarks={landmarks.landmarks} onOpen={onOpen}>
-        {parent ? (
-          <Button
-            variant="ghost"
-            className="justify-start px-3"
-            onClick={() => {
-              onOpen(parent.id);
-            }}
-          >
-            Open {parent.title || 'Untitled'}
-          </Button>
-        ) : null}
         {loading ? (
           <Text variant="note" role="status" className="p-3">
             Loading items…
@@ -129,8 +147,13 @@ export function MobileWorkspaceBrowser({
         ) : null}
         <PaneViewport
           scrollKey={`mobile-workspace:${parentId ?? 'root'}`}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2"
+          className={
+            parentId === null && renderNavigation
+              ? 'px-3 pb-2'
+              : 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-2'
+          }
         >
+          {parentId === null && shortcuts.length > 0 ? <PinnedHeading /> : null}
           {parentId === null
             ? shortcuts.map((pin) => (
                 <ExplorerPin
@@ -142,6 +165,7 @@ export function MobileWorkspaceBrowser({
                 />
               ))
             : null}
+          {parentId === null ? <ExplorerHeading tree={tree} onAdd={onAdd} /> : null}
           {visible.map((item) => {
             const kept = keptIds.has(item.id);
             const actions: MenuEntry[] = [
@@ -269,12 +293,25 @@ export function MobileWorkspaceBrowser({
                       }}
                     >
                       <ItemLandmarkIcon landmark={landmarks.landmarks[item.id]} item={item} />
-                      <Text as="span" variant="body" className="min-w-0 truncate">
+                      <Text as="span" variant="bodySmall" className="min-w-0 truncate font-medium">
                         {item.title || 'Untitled'}
                       </Text>
                     </Button>
                   )}
                 </ContextMenu>
+                {item.hasChildren &&
+                !childrenHiddenInTree(item) &&
+                tree.isExpanded(item.id) &&
+                !tree.isLoadingChildren(item.id) &&
+                !tree.isLocked(item.id) ? (
+                  <Text as="span" variant="note" tone="muted">
+                    {
+                      tree
+                        .childrenOf(item.id)
+                        .filter((child) => !visibility.hiddenSet.has(child.id)).length
+                    }
+                  </Text>
+                ) : null}
                 {kept ? <BookmarkButton itemId={item.id} title={item.title} compact pin /> : null}
                 <Menu label={`Actions for ${item.title || 'Untitled'}`} items={actions}>
                   {(trigger) => (
@@ -301,17 +338,16 @@ export function MobileWorkspaceBrowser({
                     variant="subtle"
                     className="min-h-(--control-lg) min-w-(--control-lg)"
                     aria-label={`Browse children of ${item.title || 'Untitled'}`}
+                    ref={returnTo === item.id ? levelControl : undefined}
                     onClick={() => {
+                      setReturnTo(null);
                       onParent(item.id);
                       void tree.expand(item.id);
                     }}
                   >
                     <Icon icon={ChevronRight} size="sm" />
                   </Button>
-                ) : (
-                  // Holds the chevron's place, so every row's actions sit in one column.
-                  <span aria-hidden="true" className="w-(--control-lg) shrink-0" />
-                )}
+                ) : null}
               </div>
             );
           })}
@@ -329,27 +365,6 @@ export function MobileWorkspaceBrowser({
           ) : null}
         </PaneViewport>
       </ExplorerSearch>
-      <div className="flex shrink-0 items-center justify-center gap-1 px-3 pt-1 pb-[max(env(safe-area-inset-bottom),var(--spacing))]">
-        <Button
-          variant="subtle"
-          className="min-h-(--control-lg) min-w-(--control-lg) px-2"
-          aria-label="Up one level"
-          disabled={parentId === null}
-          onClick={() => {
-            onParent(parent?.parentId ?? null);
-          }}
-        >
-          <Icon icon={ArrowLeft} size="sm" />
-        </Button>
-        <Button
-          variant="subtle"
-          className="min-h-(--control-lg) min-w-(--control-lg) px-2"
-          aria-label="Close Explorer"
-          onClick={onClose}
-        >
-          <Icon icon={X} size="sm" />
-        </Button>
-      </div>
       {movingId === null ? null : (
         <MobileItemMove
           itemId={movingId}

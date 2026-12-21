@@ -163,24 +163,14 @@ export function SidebarDivider({ width, onPreview, onCommit }: SidebarDividerPro
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
       className={[
-        // The same hairline-in-a-band the pane divider draws: the visible rule is the divider
-        // colour, the band either side is hit area, and the pseudo-element widens the target to
-        // WCAG 2.2's 24px without widening what the eye sees.
-        // The Explorer's colour, so the page visibly starts where the tabs do.
-        'group relative shrink-0 touch-none bg-surface',
-        'w-2 cursor-col-resize before:absolute before:inset-y-0 before:-inset-x-2',
+        // Share the header's last pixel. The drag target overlaps both sides without
+        // adding a gutter to the width that the header and Explorer already share.
+        'relative z-10 -ml-px w-px shrink-0 cursor-col-resize touch-none bg-divider',
+        'before:absolute before:inset-y-0 before:left-1/2 before:w-(--control-sm) before:-translate-x-1/2',
+        'transition-colors hover:bg-accent focus-visible:bg-accent',
         focusRing,
       ].join(' ')}
-    >
-      <span
-        aria-hidden="true"
-        className={[
-          'pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2',
-          'bg-divider transition-colors',
-          'group-hover:bg-accent group-focus-visible:bg-accent',
-        ].join(' ')}
-      />
-    </div>
+    />
   );
   /* eslint-enable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */
 }

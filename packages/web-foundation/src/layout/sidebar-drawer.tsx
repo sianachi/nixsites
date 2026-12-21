@@ -262,7 +262,7 @@ export function SidebarDrawer({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
-        className={`${fixed ? 'fixed z-[61]' : 'absolute z-10'} inset-y-0 ${side === 'left' ? 'left-0' : 'right-0'} flex ${fill ? 'w-full' : 'w-[85%] sm:w-[min(85%,320px)]'} shrink-0 touch-pan-y overflow-hidden shadow-lg`}
+        className={`${fixed ? 'fixed z-[61]' : 'absolute z-10'} inset-y-0 ${side === 'left' ? 'left-0' : 'right-0'} flex ${fill ? 'w-full' : fixed && side === 'left' ? 'w-7/8 max-w-sm' : 'w-[85%] sm:w-[min(85%,320px)]'} shrink-0 touch-pan-y overflow-hidden shadow-lg`}
       >
         {children}
       </div>

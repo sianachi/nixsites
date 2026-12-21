@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../../app';
+import { TITLE_ROW_LEAD_ID } from '../../tabs/title-row-slot';
 import { item, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
@@ -157,6 +158,11 @@ describe('resizing the workspace tree', () => {
     // A drag has to survive a reload for the same reason collapsing does: somebody who moved the
     // edge has decided how much room the tree gets.
     expect(handle).toHaveAttribute('aria-valuenow', String(SIDEBAR_DEFAULT_WIDTH + 8));
+    const width = `${String(SIDEBAR_DEFAULT_WIDTH + 8)}px`;
+    expect(document.getElementById(TITLE_ROW_LEAD_ID)).toHaveStyle({ width });
+    expect(screen.getByRole('complementary', { name: 'Explorer' }).parentElement).toHaveStyle({
+      width,
+    });
     await waitFor(() => {
       expect(stored.get(WIDTH_STORAGE_KEY)).toBe(String(SIDEBAR_DEFAULT_WIDTH + 8));
     });

@@ -12,17 +12,24 @@ beforeEach(() => {
   stubCoreApi({ items: [note] });
 });
 
-it.each([768, 820, 912])(
-  'uses a dismissible workspace drawer at %ipx while keeping document tabs',
-  async (width) => {
-    stubViewport(width);
+it.each([
+  [768, true],
+  [820, true],
+  [912, true],
+  [820, false],
+] as const)(
+  'keeps the navigation rail, drawer toggle and document tabs at %ipx (touch %s)',
+  async (width, touch) => {
+    stubViewport(width, { touch });
     renderAt(<App />, `/?item=${note.id}`);
     await screen.findByRole('textbox', { name: 'Note title' });
     expect(screen.queryByRole('button', { name: 'Children' })).not.toBeInTheDocument();
     expect(screen.getByRole('tablist', { name: 'Open documents' })).toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: 'Explorer' })).not.toBeInTheDocument();
-    const navigation = screen.getByRole('navigation', { name: 'Mobile navigation' });
-    await userEvent.click(within(navigation).getByRole('button', { name: 'Explorer' }));
+    const navigation = screen.getByRole('navigation', { name: 'Destinations' });
+    expect(within(navigation).getByRole('link', { name: 'Homebase' })).toBeVisible();
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Show the Explorer' }));
     expect(await screen.findByRole('button', { name: 'Tablet document' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Close the Explorer' }));
     expect(screen.getByRole('textbox', { name: 'Note title' })).toBeVisible();
@@ -47,7 +54,7 @@ it.each([768, 1024, 1180])(
 );
 
 it('retains a fixed workspace and removes the bottom bar on landscape tablets', async () => {
-  stubViewport(1024);
+  stubViewport(1024, { touch: true, portrait: false });
   renderAt(<App />, `/?item=${note.id}`);
   expect(await screen.findByRole('complementary', { name: 'Explorer' })).toBeVisible();
   expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).not.toBeInTheDocument();
