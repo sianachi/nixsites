@@ -50,6 +50,7 @@ const config: StorybookConfig = {
     '../../../packages/web-sites/src/sites/*.stories.tsx',
   ],
   staticDirs: [
+    { from: '../../../apps/web/public/landing', to: '/landing' },
     { from: '../../../apps/web/public/pets', to: '/pets' },
     {
       from: '../../../apps/web/node_modules/@excalidraw/excalidraw/dist/prod/fonts',

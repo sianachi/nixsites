@@ -1,15 +1,9 @@
-/* global process, URL, localStorage, document, console */
+/* global process, URL, localStorage, console */
 /* eslint-disable no-console -- a command-line script reports each capture as it goes */
-// Captures the landing page's screenshots from the server-free demo, so they show the real
-// interface and can be retaken whenever it changes. Every shot is taken in the light and the dark
-// colour scheme, on a desktop (1280x800) and a phone (390x844):
-//   <name>.jpg, <name>-dark.jpg, <name>-phone.jpg and <name>-phone-dark.jpg.
-//
-// Usage: pnpm --filter @nix/web capture:landing [names] [baseUrl]
-// With no baseUrl it starts the web dev server on a free port and stops it when done.
-// `names` is an optional comma-separated list of shots to retake, leaving the rest as they are.
-// Writes apps/web/public/landing/. Everything, habits included, comes from the demo.
-import { spawn } from 'node:child_process';
+// Capture the server-free demo in both themes on desktop and phone. Requires avifenc.
+// Usage: pnpm --filter @nix/web capture:landing [comma-separated names] [baseUrl]
+// Without a baseUrl the script starts its own dev server.
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +37,7 @@ async function startServer() {
 const baseUrl = process.argv[3] ?? (await startServer());
 
 const DEVICES = {
-  desktop: { suffix: '', viewport: { width: 1280, height: 800 }, scale: 1.25 },
+  desktop: { suffix: '', viewport: { width: 1200, height: 760 }, scale: 1.5 },
   phone: { suffix: '-phone', viewport: { width: 390, height: 844 }, scale: 2, touch: true },
 };
 
@@ -57,6 +51,7 @@ async function demoPage(colorScheme, device) {
     hasTouch: device.touch === true,
     isMobile: device.touch === true,
     colorScheme,
+    reducedMotion: 'reduce',
   });
   await page.route('**/web-config.json', (route) =>
     route.fulfill({ json: { landing: true, demo: true } }),
@@ -83,88 +78,44 @@ async function capture(scheme, deviceName) {
   const shoot = async (name) => {
     if (only && !only.includes(name)) return;
     await page.mouse.move(0, 0);
-    await page.waitForTimeout(700);
-    await page.screenshot({ path: `${out}${name}${suffix}.jpg`, type: 'jpeg', quality: 85 });
-    console.log('captured', name + suffix);
+    await page.waitForTimeout(500);
+    const png = await page.screenshot();
+    const file = `view-${name}${suffix}.avif`;
+    execFileSync(
+      'avifenc',
+      ['-s', '7', '-q', '80', '--stdin', '--input-format', 'png', `${out}${file}`],
+      { input: png },
+    );
+    console.log('captured', file);
   };
-  // The phone keeps the Explorer in a drawer and the pages in the bottom bar's menu.
-  const openInSidebar = async (title) => {
-    if (phone) {
-      await page.getByRole('button', { name: 'Explorer' }).first().click();
-      await page.getByText(title, { exact: true }).first().click();
-      return;
-    }
-    // In the Explorer's list: the sidebar's page links carry some of the same names (Habits).
-    const explorer = page.getByRole('list', { name: 'Items' });
-    await explorer.getByText(title, { exact: true }).first().click();
-  };
-  const openPage = async (name) => {
-    if (phone) await page.getByRole('button', { name: 'Menu' }).click();
-    await page.getByRole(phone ? 'menuitem' : 'link', { name, exact: true }).click();
+  const openInSidebar = async (name) => {
+    if (phone) await page.getByRole('button', { name: 'Show the Explorer' }).click();
+    await page.getByRole('button', { name, exact: true }).first().click();
   };
   const showView = (id) =>
     phone
-      ? page.locator('select').first().selectOption({ value: id })
+      ? page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ value: id })
       : page.getByRole('button', { name: id, exact: true }).click();
 
-  // Homebase: the workspace with nothing open.
-  await openPage('Homebase');
-  await page.waitForSelector('text=New note');
-  await shoot('homebase');
-
+  // Give Homebase a recent note alongside the last board.
   await openInSidebar('Launch brief');
   await page.waitForSelector('text=500 beta sign-ups');
-  await shoot('note');
+  await openInSidebar('Product launch');
+  await page.getByText('Press kit', { exact: true }).first().waitFor();
+  await page.getByRole('link', { name: 'Homebase', exact: true }).click();
+  await page.getByRole('button', { name: /Continue Product launch Board/ }).waitFor();
+  await shoot('homebase');
 
-  // Search: the palette over the note, with the matches for "launch".
-  await page.getByRole('button', { name: 'Search' }).last().click();
-  await page.getByRole('combobox', { name: 'Search all workspaces' }).fill('launch');
-  await page.waitForSelector('[role="option"]:has-text("Launch video")');
-  await shoot('search');
-  await page.keyboard.press('Escape');
-
-  await openPage('Graph');
-  await page.waitForSelector('canvas, svg');
-  await page.waitForTimeout(1500);
-  // This build names a graph node only on hover or selection, so show the names of the launch
-  // work and Pip's chat for the picture, and leave the side branches as plain nodes. The brief and
-  // the chat sit side by side, so one label moves up and the other down to stay legible.
-  if (!phone) await page.getByRole('button', { name: 'Zoom in' }).click();
-  await page.waitForTimeout(800);
-  await page.evaluate(() => {
-    const hidden = new Set([
-      'Habits',
-      'Morning run',
-      'Read 20 pages',
-      'Drink water',
-      'Stretch before bed',
-      'Priorities',
-      'Fix the leaking tap',
-      'Plan the garden',
-      'Reply to the group chat',
-      'Sort old photos',
-    ]);
-    for (const text of document.querySelectorAll('svg text')) {
-      const name = text.textContent ?? '';
-      if (name.length < 2 || hidden.has(name)) continue;
-      text.style.opacity = '1';
-      if (name.startsWith('Plan launch week')) text.setAttribute('dy', '-1.1em');
-      if (name === 'Launch brief') text.setAttribute('dy', '1.6em');
-      if (name === 'Pricing page') text.setAttribute('dy', '1.5em');
-    }
-  });
-  // Scroll past the controls so the drawing fills the frame.
-  await page.evaluate(() => {
-    for (const element of document.querySelectorAll('#main, #main *')) {
-      if (element.scrollHeight > element.clientHeight + 100) element.scrollTop = 240;
-    }
-  });
-  await shoot('graph');
+  if (!only || only.includes('search')) {
+    await page.getByRole('button', { name: 'Search all workspaces' }).click();
+    await page.getByRole('combobox', { name: 'Search all workspaces' }).fill('launch');
+    await page.waitForSelector('[role="option"]:has-text("Launch video")');
+    await shoot('search');
+    await page.keyboard.press('Escape');
+  }
 
   await openInSidebar('Product launch');
   await page.waitForSelector('text=Press kit');
-  // Every view kind in the app: the first ten are the launch tasks, then a saved search, the
-  // file manager, a guided form and a custom view.
   for (const view of [
     'board',
     'list',
@@ -173,7 +124,6 @@ async function capture(scheme, deviceName) {
     'sheet',
     'gallery',
     'checklist',
-    'chart',
     'outline',
     'form',
     'smart',
@@ -181,38 +131,23 @@ async function capture(scheme, deviceName) {
     'guided',
     'custom',
   ]) {
+    if (only && !only.includes(view)) continue;
     await showView(view);
-    // Bring the work around today into frame, and show a nested branch.
-    if (view === 'timeline' && !phone) await page.getByText(/^quarter$/i).click();
-    if (view === 'outline') {
-      await page
-        .locator('#main')
-        .getByRole('treeitem', { name: /Launch video/ })
-        .focus();
-      await page.keyboard.press('ArrowRight');
-    }
     await shoot(view);
   }
 
-  await openInSidebar('Priorities');
-  await page.waitForSelector('text=Fix the leaking tap');
-  await shoot('matrix');
+  if (!only || only.includes('matrix')) {
+    await openInSidebar('Priorities');
+    await page.waitForSelector('text=Fix the leaking tap');
+    await shoot('matrix');
+  }
 
-  await openInSidebar('Habits');
-  await page.waitForSelector('text=Morning run');
-  await page.getByText('Week', { exact: true }).first().click();
-  await page.waitForSelector('text=Habit options');
-  await shoot('habits');
-
-  await openInSidebar('Launch budget');
-  await page.waitForSelector('text=Planned spend');
-  await shoot('artifact');
-
-  await openInSidebar('Plan launch week with Pip');
-  await page.waitForSelector('text=Sources: Northwind Studio');
-  await page.getByRole('button', { name: 'Talk with Pip' }).click();
-  await page.waitForSelector('text=Remembered: Prefers Friday launches');
-  await shoot('companion');
+  if (!only || only.includes('habits')) {
+    await openInSidebar('Habits');
+    await page.getByRole('button', { name: 'Show week' }).click();
+    await page.waitForSelector('text=Morning run');
+    await shoot('habits');
+  }
 
   await page.close();
 }
