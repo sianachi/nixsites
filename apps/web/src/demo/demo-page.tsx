@@ -79,7 +79,7 @@ export function DemoPage(): ReactNode {
             {bannerVisible ? (
               <aside
                 aria-label="Demo"
-                className="fixed bottom-[calc(var(--mobile-nav-height,0%)+var(--spacing)*2)] left-1/2 z-50 flex w-max max-w-[calc(100%-var(--spacing)*6)] -translate-x-1/2 items-center gap-2 rounded-lg border border-divider bg-background px-3 py-1 group-has-[#nix-status-line_[role=status]:not(:empty)]/demo:hidden"
+                className="fixed bottom-[calc(max(var(--mobile-nav-height,0%),var(--mobile-note-toolbar-clearance,0%))+var(--spacing)*2)] left-1/2 z-50 flex w-max max-w-[calc(100%-var(--spacing)*6)] -translate-x-1/2 items-center gap-2 rounded-lg border border-divider bg-background px-3 py-1 group-has-[[data-writing-tools=expanded]]/demo:hidden group-has-[#nix-status-line_[role=status]:not(:empty)]/demo:hidden"
               >
                 <Text variant="note" as="p" tone="muted">
                   Demo · nothing is saved
