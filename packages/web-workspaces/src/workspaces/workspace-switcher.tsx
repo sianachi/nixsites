@@ -1,6 +1,7 @@
 import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
 import { beginWorkspaceSelection } from '@nix/web-platform/api/workspace-opening';
 import {
+  Avatar,
   Dialog,
   Icon,
   Input,
@@ -29,8 +30,9 @@ import {
 } from 'lucide-react';
 import type { Workspace, WorkspaceArrangementInput } from '@nix/api-client';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
+import { useCoarsePointer } from '@nix/web-foundation/layout/viewport';
 import { arrangeWorkspaces, assignToGroup, togglePin } from './arrangement';
 import { CreateWorkspaceForm } from './settings/create-workspace-form';
 import {
@@ -40,7 +42,7 @@ import {
 } from './last-workspace';
 import { useWorkspaceArrangement } from './use-workspace-arrangement';
 import { useWorkspace } from './workspace-context';
-import { WorkspaceLockMark } from './workspace-lock-mark';
+import { workspaceClosed, WorkspaceLockMark } from './workspace-lock-mark';
 
 /**
  * The workspace switcher is also the workspace index: every accessible workspace has a direct
@@ -66,7 +68,7 @@ export function WorkspaceSwitcher(): ReactNode {
             {...trigger}
             // Starts with the visible name so voice control can say what it sees (WCAG 2.5.3).
             aria-label={`${workspace.name}, workspace menu`}
-            className={`flex min-w-0 items-center gap-2 rounded-md border border-transparent px-2 py-1 text-left text-xs text-muted hover:bg-foreground/7 hover:text-foreground pointer-coarse:min-h-11 ${focusRing}`}
+            className={`flex min-w-0 items-center gap-2 rounded-md border border-transparent px-2 py-1 text-left text-xs text-muted hover:bg-foreground/7 hover:text-foreground pointer-coarse:min-h-(--control-lg) ${focusRing}`}
           >
             <span className="truncate">{workspace.name}</span>
             <WorkspaceLockMark workspace={workspace} />
@@ -132,7 +134,10 @@ function useWorkspaceSelection(current: string): (workspace: Workspace) => void 
 }
 
 /** Quick access for the workspace switcher and account menu. */
-export function useWorkspaceMenuEntries(): { entries: MenuEntry[]; dialogs: ReactNode } {
+export function useWorkspaceMenuEntries(onNavigate?: () => void): {
+  entries: MenuEntry[];
+  dialogs: ReactNode;
+} {
   const { workspace, workspaces } = useWorkspace();
   const select = useWorkspaceSelection(workspace.id);
   const { arrangement, loading, saving, error, pin } = useWorkspaceArrangementActions();
@@ -181,12 +186,19 @@ export function useWorkspaceMenuEntries(): { entries: MenuEntry[]; dialogs: Reac
                 const pinLabel = `${pinned ? 'Unpin' : 'Pin'} ${entry.name}`;
                 const hideLabel = `Hide ${entry.name} from Quick previews in this browser`;
                 return (
-                  <li key={entry.id} className="flex min-w-0 items-center pr-1">
+                  <li
+                    key={entry.id}
+                    className={cn(
+                      'mx-2 flex min-w-0 items-center rounded-card pr-1',
+                      current && 'bg-accent/10',
+                    )}
+                  >
                     <button
                       type="button"
                       aria-current={current ? 'page' : undefined}
+                      aria-label={entry.name}
                       className={cn(
-                        'flex min-h-(--control-md) min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-foreground max-sm:min-h-(--control-lg) any-pointer-coarse:min-h-(--control-lg)',
+                        'flex min-h-(--control-lg) min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left text-foreground',
                         inkWashStates,
                         focusRingInset,
                       )}
@@ -194,14 +206,33 @@ export function useWorkspaceMenuEntries(): { entries: MenuEntry[]; dialogs: Reac
                         select(entry);
                         closeAndRestoreFocus();
                         void navigate(`/w/${entry.id}`);
+                        onNavigate?.();
                       }}
                     >
-                      <span aria-hidden="true" className={current ? undefined : 'invisible'}>
-                        <Icon icon={Check} size="sm" />
+                      <Avatar
+                        name={entry.name}
+                        size="md"
+                        className={cn(
+                          'rounded-md border-0',
+                          current && 'bg-accent-fill text-background',
+                        )}
+                      />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <Text as="span" variant="bodySmall" className="font-semibold" truncate>
+                          {entry.name}
+                        </Text>
+                        <Text as="span" variant="caption" tone="muted" truncate>
+                          {entry.pendingInvitationId !== null
+                            ? 'Invited'
+                            : entry.kind === 'shared'
+                              ? 'Shared'
+                              : 'Personal'}
+                        </Text>
                       </span>
-                      <Text as="span" variant="bodySmall" className="min-w-0" truncate>
-                        {entry.name}
-                      </Text>
+                      <WorkspaceLockMark workspace={entry} />
+                      {current ? (
+                        <Icon icon={Check} size="sm" className="shrink-0 text-accent-text" />
+                      ) : null}
                     </button>
                     <button
                       type="button"
@@ -241,12 +272,28 @@ export function useWorkspaceMenuEntries(): { entries: MenuEntry[]; dialogs: Reac
           </>
         ),
     },
+    ...(workspace.pendingInvitationId === null
+      ? [
+          {
+            kind: 'action' as const,
+            label: `Manage ${workspace.name}`,
+            icon: Settings,
+            onSelect: () => {
+              void navigate(`/w/${workspace.id}/workspaces?manage=${workspace.id}`);
+              onNavigate?.();
+            },
+          },
+        ]
+      : []),
     // The directory includes every active workspace, groups and per-workspace management.
     {
       kind: 'action',
       label: 'All workspaces…',
       icon: Layers,
-      onSelect: () => void navigate(`/w/${workspace.id}/workspaces`),
+      onSelect: () => {
+        void navigate(`/w/${workspace.id}/workspaces`);
+        onNavigate?.();
+      },
     },
     {
       kind: 'action',
@@ -261,13 +308,17 @@ export function useWorkspaceMenuEntries(): { entries: MenuEntry[]; dialogs: Reac
 }
 
 /** The switcher panel as a page: every workspace with search, pins, groups, Manage and New workspace. */
-export function WorkspacesPanel(): ReactNode {
+export function WorkspacesPanel({
+  managedId = null,
+}: {
+  readonly managedId?: string | null;
+}): ReactNode {
   const searchRef = useRef<HTMLInputElement>(null);
-  const { items, dialogs } = useWorkspacePanel(searchRef, true);
-  // Arriving here means "find a workspace", so the search takes focus as it did in the dialog.
+  const touch = useCoarsePointer();
+  const { items, dialogs } = useWorkspacePanel(searchRef, true, managedId);
   useEffect(() => {
-    searchRef.current?.focus();
-  }, []);
+    if (!touch) searchRef.current?.focus();
+  }, [touch]);
   const content = items[0];
   return (
     <>
@@ -282,6 +333,7 @@ export function WorkspacesPanel(): ReactNode {
 function useWorkspacePanel(
   searchRef?: RefObject<HTMLInputElement | null>,
   page = false,
+  managedId: string | null = null,
 ): {
   readonly workspace: Workspace;
   readonly items: MenuEntry[];
@@ -289,6 +341,18 @@ function useWorkspacePanel(
 } {
   const { workspace, workspaces, listStatus, listWarning, reload } = useWorkspace();
   const select = useWorkspaceSelection(workspace.id);
+  const location = useLocation();
+  // Changing the selected row in split view must still leave one Back step to the directory.
+  const replacing = page && new URLSearchParams(location.search).has('manage');
+  const directory = page
+    ? {
+        id: workspace.id,
+        replace: replacing,
+        fromDirectory:
+          !replacing ||
+          (location.state as { fromDirectory?: boolean } | null)?.fromDirectory === true,
+      }
+    : null;
   const activeWorkspaces = workspaces.filter((entry) => entry.lifecycleState === 'active');
   const archivedCount = workspaces.filter((entry) => entry.lifecycleState === 'archived').length;
   // The person's own groups and pins (requirements 4 and 5), laid over what they can see now.
@@ -322,6 +386,8 @@ function useWorkspacePanel(
       entry={entry}
       select={select}
       current={entry.id === workspace.id}
+      selected={managedId === entry.id}
+      directory={directory}
       pinned={pinnedIds.has(entry.id)}
       group={page && arrangement.groups.length > 0 ? (groupOf(entry.id) ?? null) : undefined}
       groups={arrangement.groups}
@@ -353,11 +419,11 @@ function useWorkspacePanel(
             inputRef={searchRef}
             listClass={listClass}
           >
-            <div className={page ? `${listClass} md:columns-2 md:gap-3` : listClass}>
+            <div className={listClass}>
               {arranged.pinned.length > 0 ? (
                 <section className="break-inside-avoid">
                   <Text
-                    as="h3"
+                    as="h2"
                     variant="kicker"
                     tone="muted"
                     className="px-3 pt-1"
@@ -430,7 +496,7 @@ function useWorkspacePanel(
               <section className="break-inside-avoid">
                 {arranged.groups.length > 0 && arranged.ungrouped.length > 0 ? (
                   <Text
-                    as="h3"
+                    as="h2"
                     variant="kicker"
                     tone="muted"
                     className="px-3 pt-1"
@@ -457,7 +523,7 @@ function useWorkspacePanel(
               <button
                 type="button"
                 onClick={reload}
-                className={`mt-1 text-xs text-accent-text underline pointer-coarse:min-h-11 ${focusRing}`}
+                className={`mt-1 text-xs text-accent-text underline pointer-coarse:min-h-(--control-lg) ${focusRing}`}
               >
                 Try again
               </button>
@@ -467,7 +533,7 @@ function useWorkspacePanel(
           <Link
             to="/workspaces/groups"
             onClick={close}
-            className={`flex items-center border-t border-divider px-3 py-2 text-sm text-foreground hover:bg-accent/10 pointer-coarse:min-h-11 ${focusRing}`}
+            className={`flex items-center border-t border-divider px-3 py-2 text-sm text-foreground hover:bg-accent/10 pointer-coarse:min-h-(--control-lg) ${focusRing}`}
           >
             <div>
               <Text as="span" variant="bodySmall">
@@ -483,7 +549,7 @@ function useWorkspacePanel(
             <Link
               to="/workspaces/archived"
               onClick={close}
-              className="flex items-center gap-2 border-t border-divider px-3 py-2 text-sm text-foreground no-underline pointer-coarse:min-h-11 hover:bg-accent/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+              className="flex items-center gap-2 border-t border-divider px-3 py-2 text-sm text-foreground no-underline pointer-coarse:min-h-(--control-lg) hover:bg-accent/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
             >
               <Icon icon={Archive} size="sm" />
               Archived workspaces ({archivedCount})
@@ -496,7 +562,7 @@ function useWorkspacePanel(
               close();
               setCreating(true);
             }}
-            className={`flex w-full items-center gap-2 border-t border-divider px-3 py-2 text-left pointer-coarse:min-h-11 text-sm text-foreground hover:bg-accent/10 ${focusRing}`}
+            className={`flex w-full items-center gap-2 border-t border-divider px-3 py-2 text-left pointer-coarse:min-h-(--control-lg) text-sm text-foreground hover:bg-accent/10 ${focusRing}`}
           >
             <Icon icon={Plus} size="sm" />
             New workspace…
@@ -541,6 +607,7 @@ function WorkspaceSearch({
   readonly children: ReactNode;
 }): ReactNode {
   const [query, setQuery] = useState('');
+  const touch = useCoarsePointer();
   const navigate = useNavigate();
   const needle = query.trim().toLocaleLowerCase();
   const matches =
@@ -555,8 +622,9 @@ function WorkspaceSearch({
           type="search"
           aria-label="Search workspaces"
           placeholder="Search workspaces"
+          className="border-divider text-base any-pointer-coarse:text-md"
           // Takes focus when the workspaces screen opens as a dialog (see `<Dialog>`).
-          data-autofocus
+          data-autofocus={touch ? undefined : true}
           ref={inputRef}
           value={query}
           onChange={(event) => {
@@ -600,6 +668,8 @@ function WorkspaceRow({
   select,
   entry,
   current,
+  selected,
+  directory,
   pinned,
   group,
   groups,
@@ -611,6 +681,12 @@ function WorkspaceRow({
   readonly select: (workspace: Workspace) => void;
   readonly entry: Workspace;
   readonly current: boolean;
+  readonly selected: boolean;
+  readonly directory: {
+    readonly id: string;
+    readonly replace: boolean;
+    readonly fromDirectory: boolean;
+  } | null;
   readonly pinned: boolean;
   /** The group it sits in; `undefined` hides the group controls (the menu variant). */
   readonly group: { readonly id: string; readonly name: string } | null | undefined;
@@ -626,7 +702,10 @@ function WorkspaceRow({
   return (
     <li
       {...flash}
-      className="flex flex-wrap items-center gap-1 px-1 pointer-coarse:min-h-(--control-lg)"
+      className={cn(
+        'flex items-center rounded-lg px-1 pointer-coarse:min-h-(--control-lg)',
+        selected && 'bg-accent/10',
+      )}
     >
       <Link
         to={`/w/${entry.id}`}
@@ -645,22 +724,30 @@ function WorkspaceRow({
         }}
         className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-3 text-md text-foreground no-underline hover:bg-accent/10 active:bg-foreground/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
-        <Icon icon={Check} size="sm" className={current ? 'text-accent-text' : 'invisible'} />
-        <span className="min-w-0 wrap-anywhere">{entry.name}</span>
-        <WorkspaceLockMark workspace={entry} />
-        {entry.pendingInvitationId === null ? null : (
-          <Text variant="caption" as="span" tone="muted" className="shrink-0">
-            Invited
+        <Avatar
+          name={entry.name}
+          size="md"
+          className="rounded-lg border-0 bg-surface text-accent-text"
+        />
+        <span className="min-w-0 flex-1 wrap-anywhere">
+          <Text as="span" variant="bodySmall" className="block font-medium">
+            {entry.name}
           </Text>
-        )}
-        {/* Visual hints only: the link's name stays the workspace's name. */}
-        {hit !== undefined && group ? (
-          <span aria-hidden="true" className="shrink-0">
+          {entry.pendingInvitationId !== null ? (
             <Text variant="caption" as="span" tone="muted">
-              {group.name}
+              Invited
             </Text>
-          </span>
-        ) : null}
+          ) : workspaceClosed(entry) ? null : (
+            <span aria-hidden="true">
+              <Text as="span" variant="caption" tone="muted" className="block">
+                {entry.kind === 'shared' ? 'Shared' : 'Personal'}
+                {current ? ' · Open' : ''}
+                {hit !== undefined && group ? ` · ${group.name}` : ''}
+              </Text>
+            </span>
+          )}
+        </span>
+        <WorkspaceLockMark workspace={entry} />
         {hit === 'first' ? (
           <span
             aria-hidden="true"
@@ -708,14 +795,35 @@ function WorkspaceRow({
           </Select>
         </div>
       )}
-      <Link
-        to={`/w/${entry.id}/settings`}
-        aria-label={`Manage ${entry.name}`}
-        onClick={close}
-        className={`${iconButton} no-underline ${focusRing}`}
-      >
-        <Icon icon={Settings} size="sm" />
-      </Link>
+      {entry.pendingInvitationId === null ? (
+        <Link
+          to={
+            directory === null
+              ? `/w/${entry.id}/settings?tab=workspace`
+              : `/w/${directory.id}/workspaces?manage=${entry.id}`
+          }
+          replace={directory?.replace ?? false}
+          state={directory?.fromDirectory ? { fromDirectory: true } : null}
+          aria-label={`Manage ${entry.name}`}
+          aria-current={selected ? 'true' : undefined}
+          onClick={close}
+          className={cn(
+            iconButton,
+            'no-underline',
+            focusRing,
+            directory !== null &&
+              'w-auto min-w-(--control-lg) px-1 text-accent-text pointer-coarse:w-auto',
+          )}
+        >
+          {directory === null ? (
+            <Icon icon={Settings} size="sm" />
+          ) : (
+            <Text as="span" variant="bodySmall" tone="accent">
+              Manage
+            </Text>
+          )}
+        </Link>
+      ) : null}
     </li>
   );
 }

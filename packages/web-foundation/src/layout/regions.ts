@@ -156,6 +156,12 @@ export const WIDE_ENOUGH_FOR_NON_PHONE_LAYOUT = '(min-width: 640px)';
 /** Portrait tablets use a drawer; landscape layouts can keep the workspace beside the page. */
 export const WIDE_ENOUGH_FOR_A_FIXED_SIDEBAR = '(min-width: 1024px)';
 
+/** Room for a searchable directory beside a settings form, including a portrait tablet. */
+export const WIDE_ENOUGH_FOR_WORKSPACE_DIRECTORY = '(min-width: 768px)';
+
+/** Leave at least 256px for the two-fifths directory when a resizable sidebar shares the page. */
+export const MINIMUM_DIRECTORY_CONTENT_WIDTH = 640;
+
 /** Details overlay the page until the sidebar, document and panel all have room. */
 export const WIDE_ENOUGH_FOR_INLINE_DETAILS = '(min-width: 1280px)';
 

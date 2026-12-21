@@ -163,7 +163,7 @@ const SCREENS: Record<
   attachments: { title: 'Attachments', width: 'sm:max-w-4xl', Screen: AttachmentsPage },
   settings: { title: 'Settings', width: 'sm:max-w-5xl', Screen: SettingsPage },
   trash: { title: 'Trash', width: 'sm:max-w-3xl', Screen: TrashPage },
-  workspaces: { title: 'Workspaces', width: 'sm:max-w-2xl', Screen: WorkspacesPage },
+  workspaces: { title: 'Workspaces', width: 'sm:max-w-6xl', Screen: WorkspacesPage },
 };
 
 /** The open screen, as a dialog. Rendered inside the shell, so it has the shell's providers. */
