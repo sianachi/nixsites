@@ -4,6 +4,7 @@ import { clearRecentItems } from '@nix/web-foundation/lib/recent-items';
 import { forgetThumbnails } from '@nix/web-foundation/lib/thumbnail-cache';
 import { clearPendingDailyTemplate } from '@nix/web-foundation/lib/pending-daily-template';
 import { clearPetDrafts } from '@nix/web-foundation/lib/pet-drafts';
+import { clearExportChoices } from '../export/page-setup';
 import { clearOpenUiState } from '@nix/web-foundation/lib/openui-state';
 import {
   bodyCacheAccountEpoch,
@@ -426,6 +427,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
       clearPetDrafts();
       clearOpenUiState();
       clearPendingDailyTemplate();
+      clearExportChoices();
       void forgetThumbnails();
       // The signing-out tab already cleared the shared store; clearing here as well stops this
       // tab's editors from writing a copy back after it did.
@@ -489,6 +491,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
         clearPetDrafts();
         clearOpenUiState();
         clearPendingDailyTemplate();
+        clearExportChoices();
         await forgetThumbnails();
         await unsubscribePushBeforeSignOut(pushToken);
         const draftsCleared = await localClearing;

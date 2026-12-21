@@ -148,6 +148,10 @@ export function readExportChoices(): ExportChoices {
   });
 }
 
+export function clearExportChoices(): void {
+  browserStorage()?.removeItem(CHOICES_KEY);
+}
+
 export function rememberExportChoices(choices: ExportChoices): void {
   try {
     browserStorage()?.setItem(CHOICES_KEY, JSON.stringify(choices));
