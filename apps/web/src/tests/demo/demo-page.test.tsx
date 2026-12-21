@@ -12,7 +12,8 @@ import {
   views,
   workspaces,
 } from '@nix/api-client';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createDemoFetch, DEMO_WORKSPACE, PRODUCT_LAUNCH } from '../../demo/demo-core';
@@ -50,6 +51,7 @@ const rootId = async (
 /** The demo's Core answers the real API client from memory, and the app never reaches a server. */
 describe('the demo', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -182,15 +184,37 @@ describe('the demo', () => {
   });
 
   it('greets a first visit with the preferences prompt, and only the first', async () => {
+    const warnings = vi.spyOn(console, 'warn');
     await prepareDemo();
     const first = render(<DemoPage />);
-    expect(await screen.findByText('Make Nix yours', {}, { timeout: 5000 })).toBeInTheDocument();
+    const user = userEvent.setup();
+    const wizard = within(
+      await screen.findByRole('dialog', { name: 'Make Nix yours' }, { timeout: 5000 }),
+    );
+    await user.click(wizard.getByRole('button', { name: 'Continue' }));
+    await user.click(wizard.getByRole('button', { name: 'Set up AI' }));
+    expect(await wizard.findByText(/scripted replies/)).toBeVisible();
+    expect(wizard.getByRole('radio', { name: 'Pip' })).toBeChecked();
+    await user.click(wizard.getByRole('radio', { name: 'Fox' }));
+    await user.click(wizard.getByRole('radio', { name: 'OpenRouter' }));
+    expect(wizard.getByRole('radio', { name: 'Fox' })).toBeChecked();
+    expect(wizard.getByRole('radio', { name: 'OpenRouter' })).toBeChecked();
+    expect(wizard.queryByLabelText(/API key/i)).toBeNull();
+    await wizard.findByRole('option', { name: 'GPT-4o' });
+    const model = wizard.getByRole('combobox', { name: 'Chat model' });
+    await user.selectOptions(model, 'openai/gpt-4o');
+    expect(model).toHaveValue('openai/gpt-4o');
     first.unmount();
 
     await prepareDemo();
     render(<DemoPage />);
     expect(await screen.findByText('Press kit', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText('Make Nix yours')).not.toBeInTheDocument();
+    expect(warnings).not.toHaveBeenCalledWith(
+      '[demo] unhandled',
+      expect.anything(),
+      expect.anything(),
+    );
   });
 
   it('shows a connected pet and a conversation that already happened', async () => {
