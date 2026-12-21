@@ -53,6 +53,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- `nixctl` and the MCP server give up after 30 seconds when Core takes the access-token exchange but never answers, instead of hanging.
 - Signing out now clears the export dialog's remembered format and page setup, so the next person on that browser starts fresh.
 - Signing out now also clears the smart-list titles the sidebar remembered, so the next person on that browser does not see them.
 - A refused request over MCP or `nixctl` now names the fields Core refused, not only "Invalid argument".

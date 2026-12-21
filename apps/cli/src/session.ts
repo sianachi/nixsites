@@ -19,6 +19,8 @@ import { cliAuthRequest, cliTokenSchema } from './cli-auth.ts';
 
 /** How close to expiry the JWT may drift before a read re-mints it, rather than risking a 401. */
 const REFRESH_SKEW_MS = 30_000;
+// A Core that accepts the connection and never answers must not hang the CLI or the MCP server.
+const REQUEST_TIMEOUT_MS = 30_000;
 
 /** The exchange response, `POST /public/v1/auth/token`. */
 interface ExchangeResponse {
@@ -57,6 +59,7 @@ export function createPatTokenProvider(options: SessionOptions): TokenProvider {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ token: profile.token }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     if (!response.ok) {
@@ -245,6 +248,7 @@ export async function whoami(
 
   const response = await fetchImpl(`${session.endpoints.apiUrl}/api/v1/me`, {
     headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
