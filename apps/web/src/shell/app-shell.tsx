@@ -71,11 +71,7 @@ import { useCurrentPrincipal } from '@nix/web-platform/session/use-current-princ
 import { paneClip } from '@nix/web-foundation/layout/regions';
 import { NavRail } from './nav-rail';
 import { useIconStripPreference } from '@nix/web-foundation/lib/icon-strip-preference';
-import {
-  useDrawerNavigation,
-  useLayoutKind,
-  useNarrowViewport,
-} from '@nix/web-foundation/layout/viewport';
+import { useDrawerNavigation, useLayoutKind } from '@nix/web-foundation/layout/viewport';
 import { useSidebar } from '@nix/web-foundation/layout/use-sidebar';
 import { ZenPresentationContext } from '@nix/web-foundation/layout/zen-presentation';
 import { useEdgeSwipeOpen } from '@nix/web-foundation/layout/use-edge-swipe';
@@ -85,7 +81,7 @@ import { TemplateLibraryProvider } from '@nix/web-templates/templates/template-l
 import { ShellHeader, type HeaderAccount } from './shell-header';
 import { PhoneNavbar } from './phone/phone-navbar';
 import { PhoneTopRow } from './phone/phone-top-row';
-import { PhoneWorkspaceSwitch } from './phone/phone-workspace-switch';
+import { WorkspaceMenuButton } from './workspace-menu-button';
 import { SettingsNavigationContext } from '../pages/settings-navigation-context';
 import { TabSwitcher } from './phone/tab-switcher';
 import { usePhoneTabs } from './phone/use-phone-tabs';
@@ -241,6 +237,7 @@ function WorkspaceShell({
           },
     [principal.principal],
   );
+  const location = useLocation();
   const { selectedId } = useSelectedItem();
   const selectedItem = selectedId === null ? undefined : tree.find(selectedId);
   const { panes } = usePanes();
@@ -301,7 +298,6 @@ function WorkspaceShell({
       : { ...nativeSidebar, visible: zenLayout.explorer, toggle: zenLayout.toggleExplorer };
   useEdgeSwipeOpen('left', narrow && !sidebar.visible, sidebar.toggle);
   const [searchOpen, setSearchOpen] = useState(false);
-  const location = useLocation();
   const homePath = `/w/${workspaceId}`;
   // The companion page owns a phone screen: chrome would otherwise squeeze the message list to a
   // sliver.
@@ -327,8 +323,9 @@ function WorkspaceShell({
   }, [launchState, location.pathname, location.search, navigate]);
   const [workspaceImportOpen, setWorkspaceImportOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
-  // The Obsidian-style phone chrome: phones, and portrait tablets (which add a tab strip).
-  const phone = useNarrowViewport();
+  const layout = useLayoutKind();
+  const phone = layout === 'phone';
+  const drawerOpen = narrow && sidebar.visible && !zen;
   const [phoneNavHidden, setPhoneNavHidden] = useState(false);
   const routeDialogOpen = useRouteDialog() !== null;
   const [tabsOpen, setTabsOpen] = useState(false);
@@ -360,7 +357,6 @@ function WorkspaceShell({
     };
   }, []);
   // Both tablet layouts take the phone's touch sizes through one root attribute (theme.css).
-  const layout = useLayoutKind();
   const [companionDock, setCompanionDock] = useState<HTMLDivElement | null>(null);
   const companionSlot =
     layout === 'desktop' ? undefined : (
@@ -377,6 +373,22 @@ function WorkspaceShell({
   }, [layout]);
   const phoneTabs = usePhoneTabs(selectedId);
   const petEntry = usePetNavEntry();
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+  const explorerSearchRef = useRef<HTMLInputElement>(null);
+
+  // Restore focus once the header is interactive, before a new keyboard action can take it.
+  const restoreExplorerFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (drawerOpen || !restoreExplorerFocus.current) return;
+    restoreExplorerFocus.current = false;
+    sidebarToggleRef.current?.focus({ preventScroll: true });
+  }, [drawerOpen]);
+
+  function dismissExplorer(): void {
+    restoreExplorerFocus.current = true;
+    sidebar.toggle();
+  }
+
   useBackDismiss(
     narrow &&
       (sidebar.visible || searchOpen || newTabOpen || workspaceImportOpen || inboxOpen || tabsOpen),
@@ -386,16 +398,9 @@ function WorkspaceShell({
       setWorkspaceImportOpen(false);
       setSearchOpen(false);
       setInboxOpen(false);
-      if (sidebar.visible) sidebar.toggle();
+      if (sidebar.visible) dismissExplorer();
     },
   );
-
-  // What Escape and a scrim tap - the two "never mind" exits from the drawer - focus afterwards.
-  // Unlike `closeDrawerAfter` above, these are not "there, that one": nothing was chosen, so focus
-  // belongs on the control that reopens the drawer, the same place it already was before the
-  // drawer took it.
-  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
-  const explorerSearchRef = useRef<HTMLInputElement>(null);
 
   function openFlow(path: string, parentId: string | null, creating = false): void {
     const search = parentId === null ? '' : `?parent=${encodeURIComponent(parentId)}`;
@@ -642,7 +647,10 @@ function WorkspaceShell({
   // keyboard covering it, or Zen having taken it away), so a leftover value from before a resize
   // never survives past the layout it was measured for.
   const bottomChromeRef = useRef<HTMLDivElement | null>(null);
-  const navRendered = narrow && !keyboardVisible && !zen;
+  const showRail = zenLayout.active ? zenLayout.visible('navigation') : iconStrip;
+  // A narrow desktop with its rail turned off still needs the compact navigation actions.
+  const bottomNavigation = phone || (narrow && layout === 'desktop' && !showRail);
+  const navRendered = bottomNavigation && !keyboardVisible && !zen;
   const statusBarShown =
     (zenLayout.active ? zenLayout.visible('status') : statusBarOn) &&
     !narrow &&
@@ -688,11 +696,24 @@ function WorkspaceShell({
     },
   };
 
-  const compactNavigation = zenLayout.active && !zenLayout.visible('navigation');
-  const showRail = zenLayout.active ? !compactNavigation : iconStrip;
   const homeCurrent =
     panes.length === 0 && (location.pathname === homePath || location.pathname === `${homePath}/`);
-  const homeInHeader = narrow || !showRail;
+  const homeInHeader = !showRail;
+  const sidebarInbox = {
+    unreadNotifications: notificationsInbox.unread,
+    onOpenInbox: openBottomInbox,
+  };
+  const renderNavigation = (content: ReactNode): ReactNode => (
+    <NavRail
+      hiddenDestinations={zenLayout.hiddenDestinations}
+      onImport={openWorkspaceImport}
+      onNavigate={narrow ? focusWorkspaceContent : undefined}
+      inbox={sidebarInbox}
+      phoneDrawer={phone}
+    >
+      {content}
+    </NavRail>
+  );
   function closeWorkspaceDrawer(): void {
     if (narrow && sidebar.visible) sidebar.toggle();
   }
@@ -732,7 +753,7 @@ function WorkspaceShell({
 
   const layoutPreferences = { preview: zenLayout, narrow };
   const compactDestinations =
-    !phone && (compactNavigation || narrow) ? (
+    !phone && !showRail ? (
       <NavRail
         compact
         hiddenDestinations={zenLayout.hiddenDestinations}
@@ -837,34 +858,26 @@ function WorkspaceShell({
         </a>
       )}
 
-      {/* The rail, then everything else. This row exists so the rail can run the full height of
-          the window at the very left edge - outboard of the workspace tree, alongside the header
-          rather than under it - which is the whole point of a rail: the destinations that are not
-          a document stay put while the tree scrolls, resizes, or slides away.
-
-          It sits *after* the skip link in the document, not before, because the skip link must
-          stay the first focusable thing on the page; and *outside* the pane row below, so the
-          drawer's scrim - which is `absolute inset-0` of that row - does not cover it. That is the
-          same call the header already makes for its own controls: the way out of the drawer must
-          not be the thing the drawer covers.
-
-          `min-h-0` so this row can shrink inside the `h-dvh` column, which is what gives the pane
-          row underneath a definite height to scroll against. */}
+      {/* A closed desktop sidebar and a portrait tablet retain one narrow strip of destinations.
+          The expanded panel owns the same links beside its tree. */}
       <div className="flex min-h-0 flex-1">
-        {!zen && !narrow && showRail ? (
-          <NavRail
-            hiddenDestinations={zenLayout.hiddenDestinations}
-            onImport={openWorkspaceImport}
-          />
+        {!zen && !phone && showRail && (!sidebar.visible || narrow) ? (
+          <div className="flex min-h-0 shrink-0" inert={drawerOpen}>
+            <NavRail
+              hiddenDestinations={zenLayout.hiddenDestinations}
+              onImport={openWorkspaceImport}
+              inbox={sidebarInbox}
+            />
+          </div>
         ) : null}
 
         <div className={`flex flex-1 flex-col ${paneClip}`}>
           {zen ? null : (
-            <div hidden={keyboardVisible}>
+            <div hidden={keyboardVisible} inert={drawerOpen}>
               {phone ? (
                 <PhoneTopRow
                   companion={companionSlot}
-                  workspaceSwitch={<PhoneWorkspaceSwitch />}
+                  workspaceSwitch={<WorkspaceMenuButton />}
                   profile={
                     <ProfileMenu
                       principal={principal}
@@ -888,6 +901,7 @@ function WorkspaceShell({
                 <ShellHeader
                   companion={companionSlot}
                   compactDestinations={compactDestinations}
+                  homeCurrent={homeCurrent}
                   home={
                     homeInHeader
                       ? { to: homePath, current: homeCurrent, onActivate: focusWorkspaceContent }
@@ -905,11 +919,6 @@ function WorkspaceShell({
           )}
           <WorkspaceInvitationNotice />
 
-          {/* `relative`, so the drawer's scrim and panel - `absolute inset-*` - anchor to this row
-              rather than to the viewport. That keeps the overlay below the header, over the pane
-              content only: a phone has no room to share the tree beside a document, but the header's
-              own toggle button is what closes the drawer, and covering it would take away the way
-              back. */}
           {/* Nothing of a workspace is shown before its invitation is accepted. */}
           {workspace.pendingInvitationId !== null ? null : (
             <div className={`relative flex flex-1 ${paneClip}`}>
@@ -927,6 +936,8 @@ function WorkspaceShell({
                     <ShellSidebar
                       key={workspaceId}
                       narrow={narrow}
+                      phone={phone}
+                      renderNavigation={showRail || phone ? renderNavigation : undefined}
                       sidebar={sidebar}
                       tree={tree}
                       selectedId={selectedId}
@@ -940,11 +951,9 @@ function WorkspaceShell({
                       onDeleteItem={(item) => {
                         void requestDelete(item);
                       }}
-                      onAdd={() => {
-                        setCaptureOpen(true);
-                      }}
+                      onAdd={openBottomCapture}
                       treeRegionRef={treeRegionRef}
-                      sidebarToggleRef={sidebarToggleRef}
+                      onDismiss={dismissExplorer}
                       searchRef={explorerSearchRef}
                     />
                   )}
@@ -1036,7 +1045,7 @@ function WorkspaceShell({
       {/* The region `bottomChromeRef` measures for `--mobile-nav-height`: the PWA banner sits
           above the nav in normal block flow, so a single ref around both is what lets the
           launcher clear whichever of them is actually showing above it. */}
-      <div ref={bottomChromeRef}>
+      <div ref={bottomChromeRef} inert={drawerOpen}>
         {/* In this region, not over content: it takes its own row, so the pet launcher, which
             clears this region's measured height, clears the player too. Hidden while the software
             keyboard is up, when the room is better spent on the text being typed. */}
@@ -1362,7 +1371,10 @@ function WorkspaceShell({
 
       {/* Above the bottom nav (measured by the shell; unset when there is none), never over it.
           The frame lets taps through to the page; only the line itself takes them. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[var(--mobile-nav-height,0%)] z-[25] flex justify-center p-3 *:pointer-events-auto">
+      <div
+        id="nix-status-line"
+        className="pointer-events-none fixed inset-x-0 bottom-[var(--mobile-nav-height,0%)] z-[25] flex justify-center p-3 *:pointer-events-auto"
+      >
         <StatusLine />
       </div>
     </div>

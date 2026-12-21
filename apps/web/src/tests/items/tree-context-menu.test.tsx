@@ -119,7 +119,6 @@ function renderSidebar(
                           parentId={null}
                           onParent={vi.fn()}
                           onOpen={callbacks.onSelect ?? vi.fn()}
-                          onClose={vi.fn()}
                         />
                       ) : (
                         <WorkspaceSidebar

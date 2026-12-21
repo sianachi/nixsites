@@ -22,19 +22,17 @@ beforeEach(() => {
   signedIn();
   stubViewport(false);
 });
-it('moves from the Explorer to Import through the mobile navigation without adding a Back step', async () => {
+it('moves from the Explorer to Import without adding a Back step', async () => {
   const user = userEvent.setup();
-  stubCoreApi({ items: [root] });
+  stubCoreApi({ items: [root], uiSettings: { 'shell.layout': { preset: 'full', overrides: {} } } });
   renderAt(<App />, `/?item=${root.id}`);
   await screen.findByRole('textbox', { name: 'Note title' });
   const workspace = screen.getByRole('button', { name: 'Show the Explorer' });
   await user.click(workspace);
   const explorer = screen.getByRole('complementary', { name: 'Explorer' });
-  expect(within(explorer).queryByRole('navigation', { name: 'Destinations' })).toBeNull();
-  const navigation = screen.getByRole('navigation', { name: 'Mobile navigation' });
-  await user.click(within(navigation).getByRole('button', { name: 'Menu' }));
+  const navigation = within(explorer).getByRole('navigation', { name: 'Destinations' });
   const back = vi.spyOn(window.history, 'back');
-  await user.click(screen.getByRole('menuitem', { name: 'Import' }));
+  await user.click(within(navigation).getByRole('button', { name: 'Import' }));
   const dialog = await screen.findByRole('dialog', { name: /^Import$/ });
   expect(back).not.toHaveBeenCalled();
   back.mockRestore();
@@ -127,6 +125,21 @@ it('provides one-level browsing, without the desktop tree and its actions', asyn
   expect(await screen.findByRole('button', { name: 'Plan' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Tree and actions' })).not.toBeInTheDocument();
   expect(screen.queryByRole('list', { name: 'Items' })).not.toBeInTheDocument();
+  const up = screen.getByRole('button', { name: 'Up one level' });
+  expect(up).toHaveFocus();
+  await userEvent.click(up);
+  expect(screen.getByRole('button', { name: 'Browse children of Project' })).toHaveFocus();
+});
+
+it('returns keyboard focus to the Explorer toggle on browser Back', async () => {
+  stubCoreApi({ items: [root] });
+  renderAt(<App />);
+  const trigger = await screen.findByRole('button', { name: 'Show the Explorer' });
+  await userEvent.click(trigger);
+  expect(screen.getByRole('button', { name: 'Close Explorer' })).toHaveFocus();
+  window.history.back();
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(screen.queryByRole('complementary', { name: 'Explorer' })).toBeNull();
 });
 
 it('keeps Hide behind item actions and provides an explicit close control', async () => {
@@ -144,7 +157,9 @@ it('keeps Hide behind item actions and provides an explicit close control', asyn
   expect(within(browser).getByRole('button', { name: 'Project' })).toBeVisible();
   await user.click(within(browser).getByRole('button', { name: 'Close Explorer' }));
   expect(screen.queryByRole('complementary', { name: 'Explorer' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Show the Explorer' })).toHaveFocus();
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Show the Explorer' })).toHaveFocus(),
+  );
 });
 
 it('opens the structured picker from mobile capture', async () => {

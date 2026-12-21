@@ -39,6 +39,13 @@ function rail(): HTMLElement {
   return screen.getByRole('navigation', { name: /destinations/i });
 }
 
+async function fullRailOnCalendar(): Promise<HTMLElement> {
+  // Calendar can render before the saved shortcuts arrive. Graph belongs to the full preset.
+  await screen.findByRole('heading', { name: 'Calendar' });
+  await screen.findByRole('link', { name: 'Graph' });
+  return within(rail()).getByRole('link', { name: 'Graph' });
+}
+
 describe('the navigation rail', () => {
   it('keeps Calendar current and roves through the filtered rail without Daily notes', async () => {
     const user = userEvent.setup();
@@ -56,10 +63,9 @@ describe('the navigation rail', () => {
     });
     renderAt(<App />, `/w/${shared.id}/calendar`);
 
-    await screen.findByRole('heading', { name: 'Calendar' });
+    const graph = await fullRailOnCalendar();
 
     const calendar = within(rail()).getByRole('link', { name: 'Calendar' });
-    const graph = within(rail()).getByRole('link', { name: 'Graph' });
     expect(calendar).toHaveAttribute('aria-current', 'page');
     expect(calendar).toHaveAttribute('tabindex', '0');
     expect(graph).not.toHaveAttribute('aria-current');
@@ -79,11 +85,10 @@ describe('the navigation rail', () => {
     });
     renderAt(<App />, '/calendar');
 
-    await screen.findByRole('heading', { name: 'Calendar' });
+    const graph = await fullRailOnCalendar();
 
     const notes = within(rail()).getByRole('link', { name: 'Homebase' });
     const calendar = within(rail()).getByRole('link', { name: 'Calendar' });
-    const graph = within(rail()).getByRole('link', { name: 'Graph' });
     const bookmarks = within(rail()).getByRole('link', { name: 'Bookmarks' });
     const templates = within(rail()).getByRole('link', { name: 'Templates' });
     const queries = within(rail()).getByRole('button', { name: 'Smart lists' });
@@ -104,13 +109,12 @@ describe('the navigation rail', () => {
     expect(importControl).toHaveAttribute('tabindex', '-1');
     expect(settings).toHaveAttribute('tabindex', '-1');
 
-    // Tab reaches the skip link, then the rail, then leaves it - every destination, one stop.
-    await user.tab();
+    // In an expanded sidebar, the destination group is between search and the tree.
+    screen.getByRole('searchbox', { name: 'Search Explorer' }).focus();
     await user.tab();
     expect(calendar).toHaveFocus();
-
     await user.tab();
-    expect(rail()).not.toContainElement(document.activeElement as HTMLElement | null);
+    expect(screen.getByRole('button', { name: 'New note in Explorer' })).toHaveFocus();
   });
 
   it('moves between destinations with the arrow keys, and stops at the ends', async () => {
@@ -121,12 +125,11 @@ describe('the navigation rail', () => {
     });
     renderAt(<App />, '/calendar');
 
-    await screen.findByRole('heading', { name: 'Calendar' });
+    const graph = await fullRailOnCalendar();
 
     const notes = within(rail()).getByRole('link', { name: 'Homebase' });
     const daily = within(rail()).getByRole('link', { name: 'Daily notes' });
     const calendar = within(rail()).getByRole('link', { name: 'Calendar' });
-    const graph = within(rail()).getByRole('link', { name: 'Graph' });
     const templates = within(rail()).getByRole('link', { name: 'Templates' });
     const queries = within(rail()).getByRole('button', { name: 'Smart lists' });
     const workspaces = within(rail()).getByRole('link', { name: 'Workspaces' });
@@ -169,7 +172,9 @@ describe('the navigation rail', () => {
     await user.keyboard('{ArrowDown}');
     expect(queries).toHaveFocus();
 
-    // The Smart lists menu's trigger is one of the rail's stops, not a trap: the arrows pass it by.
+    // The Smart lists menu participates in the same arrow-key order.
+    await user.keyboard('{ArrowDown}');
+    expect(within(rail()).getByRole('button', { name: /^Inbox/ })).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(workspaces).toHaveFocus();
 
@@ -177,10 +182,10 @@ describe('the navigation rail', () => {
     expect(attachments).toHaveFocus();
 
     await user.keyboard('{ArrowDown}');
-    expect(trash).toHaveFocus();
+    expect(importControl).toHaveFocus();
 
     await user.keyboard('{ArrowDown}');
-    expect(importControl).toHaveFocus();
+    expect(trash).toHaveFocus();
 
     await user.keyboard('{ArrowDown}');
     expect(settings).toHaveFocus();
@@ -203,9 +208,8 @@ describe('the navigation rail', () => {
     });
     renderAt(<App />, '/calendar');
 
-    await screen.findByRole('heading', { name: 'Calendar' });
+    const graph = await fullRailOnCalendar();
 
-    const graph = within(rail()).getByRole('link', { name: 'Graph' });
     within(rail()).getByRole('link', { name: 'Calendar' }).focus();
     await user.keyboard('{ArrowDown}');
     await user.keyboard('{ArrowDown}');

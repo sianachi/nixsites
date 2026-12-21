@@ -1,3 +1,6 @@
+import { Button, Icon } from '@nix/ui';
+import { X } from 'lucide-react';
+import { WorkspaceMenuButton } from './workspace-menu-button';
 import { MobileWorkspaceBrowser } from '../items/mobile-workspace-browser';
 import { focusPane } from '@nix/web-platform/panes/pane-params';
 import type { OpenItemControl } from '../tabs/use-open-item';
@@ -6,11 +9,13 @@ import { SidebarDrawer } from '@nix/web-foundation/layout/sidebar-drawer';
 import type { Sidebar } from '@nix/web-foundation/layout/use-sidebar';
 import { WorkspaceSidebar } from '../items/workspace-sidebar';
 import type { TreeItem, WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { TITLE_ROW_LEAD_ID } from '../tabs/title-row-slot';
 
 export interface ShellSidebarProps {
   readonly narrow: boolean;
+  readonly phone: boolean;
+  readonly renderNavigation?: ((content: ReactNode) => ReactNode) | undefined;
   readonly sidebar: Sidebar;
   readonly tree: WorkspaceTree;
   readonly selectedId: string | null;
@@ -21,7 +26,7 @@ export interface ShellSidebarProps {
   readonly onDeleteItem: (item: TreeItem) => void;
   readonly onAdd: () => void;
   readonly treeRegionRef: RefObject<HTMLDivElement | null>;
-  readonly sidebarToggleRef: RefObject<HTMLButtonElement | null>;
+  readonly onDismiss: () => void;
   readonly searchRef: RefObject<HTMLInputElement | null>;
 }
 
@@ -31,6 +36,8 @@ export interface ShellSidebarProps {
  */
 export function ShellSidebar({
   narrow,
+  phone,
+  renderNavigation,
   sidebar,
   tree,
   selectedId,
@@ -38,17 +45,19 @@ export function ShellSidebar({
   onDeleteItem,
   onAdd,
   treeRegionRef,
-  sidebarToggleRef,
+  onDismiss,
   searchRef,
 }: ShellSidebarProps): ReactNode {
   const [browseParent, setBrowseParent] = useState<string | null>(null);
   const sidebarRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (narrow && sidebar.visible) closeRef.current?.focus({ preventScroll: true });
+  }, [narrow, sidebar.visible]);
 
-  function closeDrawerAfter<Args extends readonly string[]>(
-    action: (...args: Args) => void,
-  ): (...args: Args) => void {
-    return (...args: Args) => {
-      action(...args);
+  function closeDrawerAfter(action: (id: string) => void): (id: string) => void {
+    return (id: string) => {
+      action(id);
       if (narrow) {
         sidebar.toggle();
         // `focusPane` defers until the pane has rendered and the drawer has removed `inert` from
@@ -58,18 +67,24 @@ export function ShellSidebar({
     };
   }
 
-  function closeDrawer(): void {
-    sidebar.toggle();
-    sidebarToggleRef.current?.focus();
-  }
+  const drawerHeader = narrow ? (
+    <div className="flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-divider px-3 py-2">
+      <WorkspaceMenuButton onNavigate={onDismiss} />
+      <Button ref={closeRef} variant="icon" aria-label="Close Explorer" onClick={onDismiss}>
+        <Icon icon={X} size="md" />
+      </Button>
+    </div>
+  ) : null;
 
   const workspaceTree = (
     <WorkspaceSidebar
       tree={tree}
       selectedId={selectedId}
-      onSelect={openItem.openPreview}
-      onOpenBeside={openItem.openBeside}
-      onOpenPinned={openItem.openPinned}
+      drawerHeader={drawerHeader}
+      renderNavigation={renderNavigation}
+      onSelect={closeDrawerAfter(openItem.openPreview)}
+      onOpenBeside={closeDrawerAfter(openItem.openBeside)}
+      onOpenPinned={closeDrawerAfter(openItem.openPinned)}
       canOpenBeside={openItem.canOpenBeside}
       besideRefusal={openItem.besideRefusal}
       onDeleteItem={onDeleteItem}
@@ -82,14 +97,24 @@ export function ShellSidebar({
   return (
     <>
       {!sidebar.visible ? null : narrow ? (
-        <SidebarDrawer fill onClose={closeDrawer}>
-          <MobileWorkspaceBrowser
-            tree={tree}
-            parentId={browseParent}
-            onParent={setBrowseParent}
-            onOpen={closeDrawerAfter(openItem.openPreview)}
-            onClose={closeDrawer}
-          />
+        <SidebarDrawer fixed onClose={onDismiss}>
+          {/* design-token-exempt: viewport safe areas keep the close and footer controls reachable. */}
+          <div className="flex min-h-0 min-w-0 w-full flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+            {phone ? (
+              <MobileWorkspaceBrowser
+                drawerHeader={drawerHeader}
+                tree={tree}
+                parentId={browseParent}
+                onParent={setBrowseParent}
+                onOpen={closeDrawerAfter(openItem.openPreview)}
+                onAdd={onAdd}
+                renderNavigation={renderNavigation}
+                searchRef={searchRef}
+              />
+            ) : (
+              workspaceTree
+            )}
+          </div>
         </SidebarDrawer>
       ) : (
         <>
