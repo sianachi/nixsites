@@ -363,6 +363,66 @@ public sealed class WorkspaceAdministrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Sharing_invitation_and_membership_changes_each_write_one_audit_row_and_refusals_write_none()
+    {
+        await InsertHumanAsync(Charlie, "charlie", "charlie@example.test", verified: true);
+        await InsertHumanAsync(Dana, "dana", "dana@example.test", verified: true);
+        var visible = WorkspaceId.From(Visible);
+        var accepted = Guid.CreateVersion7();
+        var revoked = Guid.CreateVersion7();
+        var declined = Guid.CreateVersion7();
+
+        async Task<T> AsAsync<T>(Guid who, Func<WorkspaceAdministrationStore, Task<T>> act)
+        {
+            var work = await _fixture.Application.BeginUnitOfWorkAsync(Context(who), Cancellation);
+            await using (work.ConfigureAwait(false))
+            {
+                var result = await act(work.Resolve<WorkspaceAdministrationStore>());
+                await work.CommitAsync(Cancellation);
+                return result;
+            }
+        }
+
+        Assert.True(await AsAsync(Alice, store => store.SetSharingAsync(visible, false, true, Cancellation).AsTask()));
+        Assert.Equal(1, await AuditCountAsync("workspace.sharing_changed", Alice, Visible));
+        Assert.False(await AsAsync(Charlie, store => store.SetSharingAsync(visible, true, null, Cancellation).AsTask()));
+        Assert.Equal(1, await AuditCountAsync("workspace.sharing_changed", Alice, Visible));
+
+        await AsAsync(Alice, store => store.CreateInvitationAsync(visible, accepted, PrincipalId.From(Charlie), "editor", DateTimeOffset.UtcNow, Cancellation).AsTask());
+        await AsAsync(Alice, store => store.CreateInvitationAsync(visible, revoked, PrincipalId.From(Dana), "viewer", DateTimeOffset.UtcNow, Cancellation).AsTask());
+        Assert.Equal(1, await AuditCountAsync("invitation.created", Alice, Charlie));
+        Assert.Equal(1, await AuditCountAsync("invitation.created", Alice, Dana));
+        var refused = await AsAsync(Alice, store => store.CreateInvitationAsync(visible, Guid.CreateVersion7(), PrincipalId.From(Charlie), "viewer", DateTimeOffset.UtcNow, Cancellation).AsTask());
+        Assert.Equal("conflict", refused.Outcome);
+        Assert.Equal(1, await AuditCountAsync("invitation.created", Alice, Charlie));
+
+        Assert.Equal(1, await AsAsync(Alice, store => store.RevokeInvitationAsync(visible, revoked, DateTimeOffset.UtcNow, Cancellation).AsTask()));
+        Assert.Equal(1, await AuditCountAsync("invitation.revoked", Alice, Dana));
+        Assert.Equal(0, await AsAsync(Alice, store => store.RevokeInvitationAsync(visible, revoked, DateTimeOffset.UtcNow, Cancellation).AsTask()));
+        Assert.Equal(1, await AuditCountAsync("invitation.revoked", Alice, Dana));
+
+        await AsAsync(Alice, store => store.CreateInvitationAsync(visible, declined, PrincipalId.From(Dana), "viewer", DateTimeOffset.UtcNow, Cancellation).AsTask());
+        Assert.True(await AsAsync(Dana, store => store.DeclineInvitationAsync(visible, declined, DateTimeOffset.UtcNow, Cancellation).AsTask()));
+        Assert.Equal(1, await AuditCountAsync("invitation.declined", Dana, Dana));
+        Assert.False(await AsAsync(Dana, store => store.DeclineInvitationAsync(visible, declined, DateTimeOffset.UtcNow, Cancellation).AsTask()));
+        Assert.Equal(1, await AuditCountAsync("invitation.declined", Dana, Dana));
+
+        Assert.True(await AsAsync(Charlie, store => store.AcceptInvitationAsync(visible, accepted, DateTimeOffset.UtcNow, Cancellation).AsTask()));
+        Assert.Equal(1, await AuditCountAsync("invitation.accepted", Charlie, Charlie));
+
+        Assert.True(await AsAsync(Alice, store => store.ChangeMemberRoleAsync(visible, PrincipalId.From(Charlie), "viewer", DateTimeOffset.UtcNow, Cancellation).AsTask()));
+        Assert.Equal(1, await AuditCountAsync("member.role_changed", Alice, Charlie));
+        Assert.False(await AsAsync(Alice, store => store.ChangeMemberRoleAsync(visible, PrincipalId.From(Alice), "editor", DateTimeOffset.UtcNow, Cancellation).AsTask()));
+        Assert.Equal(1, await AuditCountAsync("member.role_changed", Alice, Charlie));
+        Assert.Equal(0, await AuditCountAsync("member.role_changed", Alice, Alice));
+
+        Assert.True(await AsAsync(Alice, store => store.RemoveMemberAsync(visible, PrincipalId.From(Charlie), false, Cancellation).AsTask()));
+        Assert.Equal(1, await AuditCountAsync("member.removed", Alice, Charlie));
+        Assert.False(await AsAsync(Alice, store => store.RemoveMemberAsync(visible, PrincipalId.From(Alice), true, Cancellation).AsTask()));
+        Assert.Equal(0, await AuditCountAsync("member.removed", Alice, Alice));
+    }
+
+    [Fact]
     public async Task Pending_invitation_grants_nothing_until_the_target_accepts_it()
     {
         await InsertHumanAsync(Charlie, "charlie", "charlie@example.test", verified: true);
@@ -632,6 +692,7 @@ public sealed class WorkspaceAdministrationTests : IAsyncLifetime
         await SetPrincipalStatusAsync(Alice, "suspended");
         Assert.True(await RecoverAsync());
         Assert.False(await RecoverAsync());
+        Assert.Equal(1, await AuditCountAsync("workspace.recovered", Alice, Bob));
 
         var work = await _fixture.Application.BeginUnitOfWorkAsync(Context(Alice), Cancellation);
         await using (work.ConfigureAwait(false))
@@ -951,6 +1012,9 @@ public sealed class WorkspaceAdministrationTests : IAsyncLifetime
             UPDATE item SET lifecycle_state = 'purged' WHERE id = '{container:D}';
             """);
     }
+
+    private Task<int> AuditCountAsync(string action, Guid actor, Guid subject) => CountAsMigratorAsync(
+        $"SELECT count(*) FROM audit_event WHERE action = '{action}' AND actor_id = '{actor:D}' AND subject_id = '{subject:D}' AND workspace_id = '{Visible:D}'");
 
     private async Task<int> CountAsMigratorAsync(string sql)
     {

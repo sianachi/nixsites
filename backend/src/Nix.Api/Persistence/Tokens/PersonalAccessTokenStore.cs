@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Nix.Abstractions;
+using Nix.Domain.Audit;
 using Nix.Domain.Identity;
 using Nix.Domain.Tenancy;
 using Nix.Persistence.Sql;
@@ -41,6 +42,22 @@ public sealed class PersonalAccessTokenStore(
             "No session context has been established for this unit of work. Tokens belong to a "
             + "specific principal in a specific tenant; there is no anonymous path."))
         .PrincipalId;
+
+    // Ids only: the audit row names the token, never its secret, hash or lookup.
+    private void Audit(string action, PersonalAccessTokenId id, DateTimeOffset at)
+    {
+        var context = _session.Current ?? throw new InvalidOperationException("No session context.");
+        _context.AuditEvents.Add(new AuditEvent
+        {
+            Id = AuditEventId.Create(),
+            TenantId = context.TenantId,
+            ActorId = context.PrincipalId,
+            Action = action,
+            SubjectId = id.Value,
+            SubjectType = "access_token",
+            OccurredAt = at,
+        });
+    }
 
     /// <inheritdoc />
     public async ValueTask<AccessTokenExchangeCandidate?> FindForExchangeAsync(
@@ -115,6 +132,7 @@ public sealed class PersonalAccessTokenStore(
         ArgumentNullException.ThrowIfNull(token);
 
         _context.PersonalAccessTokens.Add(token);
+        Audit("token.created", token.Id, token.CreatedAt);
         await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -138,6 +156,12 @@ public sealed class PersonalAccessTokenStore(
                 setters => setters.SetProperty(token => token.RevokedAt, (DateTimeOffset?)at),
                 cancellationToken)
             .ConfigureAwait(false);
+
+        if (changed > 0)
+        {
+            Audit("token.revoked", id, at);
+            await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         return changed > 0;
     }
@@ -183,6 +207,12 @@ public sealed class PersonalAccessTokenStore(
                     .SetProperty(token => token.ExpiresAt, expiresAt),
                 cancellationToken)
             .ConfigureAwait(false);
+
+        if (changed > 0)
+        {
+            Audit("token.rotated", id, now);
+            await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         return changed > 0;
     }
