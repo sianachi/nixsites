@@ -17,7 +17,7 @@ interface PetSettingsState {
   readonly error: string | null;
   readonly loading: boolean;
   readonly saving: boolean;
-  readonly save: (settings: PetSettings) => Promise<boolean>;
+  readonly save: (settings: PetSettings) => Promise<PetSettingsResponse | null>;
   readonly reload: () => void;
 }
 
@@ -75,10 +75,10 @@ export function usePetSettings(): PetSettingsState {
     };
   }, [load, client]);
 
-  async function save(settings: PetSettings): Promise<boolean> {
+  async function save(settings: PetSettings): Promise<PetSettingsResponse | null> {
     const controller = lifetime.current;
     if (saved === null || savingRef.current || !controller || isAborted(controller.signal))
-      return false;
+      return null;
     savingRef.current = true;
     setSaving(true);
     setError(null);
@@ -86,20 +86,20 @@ export function usePetSettings(): PetSettingsState {
       const response = await client.execute(pets.saveSettings(saved.revision, settings), {
         signal: controller.signal,
       });
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return null;
       setSaved((current) =>
         current === null || response.revision >= current.revision ? response : current,
       );
       window.dispatchEvent(new Event('nix-pet-settings-changed'));
-      return true;
+      return response;
     } catch (cause) {
-      if (controller.signal.aborted || isCanceledError(cause)) return false;
+      if (controller.signal.aborted || isCanceledError(cause)) return null;
       setError(
         isNixApiError(cause) && cause.status === 409
           ? 'Your pets changed on another device. Reload saved settings before saving again.'
           : 'The save could not be confirmed. Reload saved settings before trying again.',
       );
-      return false;
+      return null;
     } finally {
       savingRef.current = false;
       if (!controller.signal.aborted) setSaving(false);
