@@ -20,7 +20,8 @@ namespace Nix.Persistence.Sites;
 /// who may do what: the handlers ask the permission resolver first, and this store answers the
 /// narrower question of what the rows say.
 /// </remarks>
-public sealed class SiteStore(NixDbContext database, NixSqlExecutor sql, INixSessionContextAccessor session) : ISiteStore
+public sealed class SiteStore(
+    NixDbContext database, NixSqlExecutor sql, INixSessionContextAccessor session, AccessTokenSessionContext scope) : ISiteStore
 {
     private const string Savepoint = "site_store_guard";
 
@@ -242,7 +243,7 @@ public sealed class SiteStore(NixDbContext database, NixSqlExecutor sql, INixSes
         if (pages.Count > 0)
         {
             var rows = sql.QueryAsync<(Guid Id, string? Title), TitleMapper>(
-                SiteEligibilitySql.Titles,
+                scope.IsPetTurn ? SiteEligibilitySql.TitlesForPetTurn : SiteEligibilitySql.Titles,
                 default,
                 [TenantParameter(), UuidArray("item_ids", pages.Select(page => page.ItemId.Value).ToArray())],
                 cancellationToken);
@@ -252,7 +253,7 @@ public sealed class SiteStore(NixDbContext database, NixSqlExecutor sql, INixSes
             }
         }
 
-        return [.. pages.Select(page => new SitePageRow(
+        return [.. pages.Where(page => !scope.IsPetTurn || titles.ContainsKey(page.ItemId.Value)).Select(page => new SitePageRow(
             page.ItemId, page.Path, page.Pinned, titles.GetValueOrDefault(page.ItemId.Value)))];
     }
 

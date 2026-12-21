@@ -61,6 +61,7 @@ public sealed class PetWithholdStatementTests
         { SearchSql.CoCitedItems, SearchSql.CoCitedItemsForPetTurn, "item.id" },
         { SearchSql.ItemsTitledAs, SearchSql.ItemsTitledAsForPetTurn, "item.id" },
         { BookmarkSql.ListShelf, BookmarkSql.ListShelfForPetTurn, "item.id" },
+        { SiteEligibilitySql.Titles, SiteEligibilitySql.TitlesForPetTurn, "item.id" },
     };
 
     [Theory]
