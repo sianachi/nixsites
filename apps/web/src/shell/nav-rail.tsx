@@ -1,5 +1,15 @@
 import { sidebarDestinationSchema, type SidebarDestination } from '@nix/api-client';
-import { Button, Icon, Menu, Text, chromeSurface, focusRing, type MenuEntry } from '@nix/ui';
+import {
+  Button,
+  Icon,
+  Menu,
+  Text,
+  chromeSurface,
+  cn,
+  focusRing,
+  inkWashStates,
+  type MenuEntry,
+} from '@nix/ui';
 import {
   Bell,
   Bookmark,
@@ -12,6 +22,7 @@ import {
   ChevronDown,
   FolderInput,
   House,
+  Inbox,
   Layers,
   LayoutTemplate,
   ListFilter,
@@ -126,7 +137,7 @@ interface RailAction extends RailItemBase {
    * `import` opens the import dialog; `queries` opens the Smart lists menu - the smart lists this
    * browser has opened, pin and unpin, and "New smart list" (plan 1.8).
    */
-  readonly action: 'import' | 'queries';
+  readonly action: 'import' | 'queries' | 'inbox';
 }
 
 type RailItem = RailDestination | RailAction;
@@ -216,6 +227,10 @@ export interface NavRailProps {
   /** Opens the workspace-level import flow. It is an action, so it does not change the address. */
   readonly onImport: () => void;
   readonly compact?: boolean;
+  /** In the expanded sidebar the Explorer scrolls with the labelled destinations. */
+  readonly children?: ReactNode;
+  readonly phoneDrawer?: boolean;
+  readonly inbox?: { readonly unreadNotifications: number; readonly onOpenInbox: () => void };
   readonly phoneMenu?:
     | {
         readonly unreadNotifications: number;
@@ -229,6 +244,9 @@ export function NavRail({
   onNavigate,
   onImport,
   compact = false,
+  children,
+  phoneDrawer = false,
+  inbox,
   phoneMenu,
   hiddenDestinations = [],
 }: NavRailProps): ReactNode {
@@ -284,7 +302,27 @@ export function NavRail({
       isCurrent(item)
     );
   });
-  const items = withPinnedQueries(destinations, smartLists);
+  const expanded = children !== undefined;
+  const isFooter = (item: RailItem): boolean =>
+    item.kind === 'destination' && (item.to === '/trash' || item.to === '/settings');
+  if (inbox && !phoneMenu && !compact) {
+    const firstTool = destinations.findIndex((item) => item.group === 'utility');
+    destinations.splice(firstTool < 0 ? destinations.length : firstTool, 0, {
+      kind: 'action',
+      action: 'inbox',
+      group: 'workspace',
+      icon: Inbox,
+      label: 'Inbox',
+      ...(inbox.unreadNotifications
+        ? { attention: `${String(inbox.unreadNotifications)} unread` }
+        : {}),
+    });
+  }
+  const ordered = withPinnedQueries(destinations, smartLists);
+  const items = expanded
+    ? [...ordered.filter((item) => !isFooter(item)), ...ordered.filter(isFooter)]
+    : ordered;
+  const footerAt = items.findIndex(isFooter);
 
   // Which control is the rail's single tab stop. Null until somebody has actually put focus in here,
   // so the entry point is the current destination by default - derived from the URL rather than
@@ -418,157 +456,182 @@ export function NavRail({
     return phoneMenu ? menu : <nav aria-label="Destinations">{menu}</nav>;
   }
 
-  return (
-    // `bg-surface`, the same ground the tree sits on: the rail stretches the full height of the
-    // shell, past the header above the tree as well as beside the tree itself, and one surface for
-    // that whole strip is what keeps it reading as one region rather than two stacked patches.
-    // Because that surface is the one the tree already sits on, the two would have no boundary at
-    // all where they meet - AGENTS.md's own case for `border-divider`, reached for "only where two
-    // regions of the same colour genuinely meet". The border runs the rail's full height rather
-    // than only alongside the tree, so it stays one continuous line rather than a border that
-    // starts partway down. Named, because a shell with a rail and a workspace tree has more than
-    // one way to move around and "navigation, navigation" is not a landmark list anybody can use.
+  const controls = items.map((item, index) => {
+    const current = index === currentIndex;
+    const startsUtilityGroup = item.group === 'utility' && items[index - 1]?.group !== 'utility';
+    const sharedProps = {
+      title: item.attention ? `${item.label} (${item.attention})` : item.label,
+      tabIndex: index === entryIndex ? 0 : -1,
+      onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+        onKeyDown(event, index);
+      },
+      onFocus: () => {
+        // Keeps the tab stop where focus really is, including after a pointer click,
+        // so tabbing out and back returns to where the person just was.
+        setFocusedIndex(index);
+      },
+    };
+    const className = cn(
+      'flex min-w-0 items-center gap-3 rounded-md no-underline motion-safe:transition-colors',
+      expanded
+        ? 'min-h-(--control-md) w-full justify-start px-3 py-1 text-left pointer-coarse:min-h-(--control-lg)'
+        : 'size-(--control-lg) justify-center',
+      current ? 'bg-accent/15 text-accent-text' : 'text-foreground',
+      phoneDrawer && isFooter(item) && 'justify-center',
+      inkWashStates,
+      focusRing,
+    );
+
+    return (
+      <li
+        key={item.kind === 'destination' ? item.to : item.action}
+        className={cn('min-w-0', !expanded && startsUtilityGroup && 'mt-auto')}
+      >
+        {item.kind === 'destination' ? (
+          <Link
+            ref={(node) => {
+              controlRefs.current[index] = node;
+            }}
+            to={`${workspaceRoot}${item.to}`}
+            aria-current={current ? 'page' : undefined}
+            onClick={onNavigate}
+            className={item.monogram === undefined ? className : `group relative ${className}`}
+            {...sharedProps}
+          >
+            <span className="relative shrink-0">
+              {item.monogram === undefined ? (
+                <Icon icon={item.icon} size="md" />
+              ) : (
+                // The list's initial in place of the shared glyph, so two pinned lists are
+                // told apart at a glance; the label below is what is announced.
+                <span
+                  aria-hidden="true"
+                  className="inline-flex size-4 items-center justify-center rounded-sm border border-current"
+                >
+                  <Text as="span" variant="kicker">
+                    {item.monogram}
+                  </Text>
+                </span>
+              )}
+              {item.attention ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -top-1 size-2 rounded-full bg-accent-fill"
+                />
+              ) : null}
+            </span>
+            <Text
+              as="span"
+              variant="bodySmall"
+              truncate
+              className={
+                expanded ? (current ? 'font-semibold text-accent-text' : 'font-medium') : 'sr-only'
+              }
+            >
+              {item.label}
+              {item.attention ? <span className="sr-only">, {item.attention}</span> : null}
+            </Text>
+          </Link>
+        ) : item.action === 'queries' ? (
+          <Menu
+            label="Smart lists"
+            items={queriesMenuEntries(workspaceId, workspaceRoot, smartLists, onNavigate)}
+            renderLink={({ href, ...props }) => <Link to={href} {...props} />}
+          >
+            {(trigger) => (
+              <button
+                {...trigger}
+                ref={(node) => {
+                  controlRefs.current[index] = node;
+                  trigger.ref.current = node;
+                }}
+                className={className}
+                {...sharedProps}
+                onKeyDown={(event) => {
+                  // The rail's arrows move between its controls; every other key - Enter,
+                  // Space - is the menu trigger's own.
+                  if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+                    onKeyDown(event, index);
+                  } else {
+                    trigger.onKeyDown(event);
+                  }
+                }}
+              >
+                <Icon icon={item.icon} size="md" className="shrink-0" />
+                <Text
+                  as="span"
+                  variant="body"
+                  truncate
+                  className={expanded ? 'font-medium' : 'sr-only'}
+                >
+                  {item.label}
+                </Text>
+              </button>
+            )}
+          </Menu>
+        ) : (
+          <button
+            ref={(node) => {
+              controlRefs.current[index] = node;
+            }}
+            type="button"
+            onClick={item.action === 'inbox' ? inbox?.onOpenInbox : onImport}
+            className={className}
+            {...sharedProps}
+          >
+            <span className="relative shrink-0">
+              <Icon icon={item.icon} size="md" />
+              {item.attention ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -top-1 size-2 rounded-full bg-accent-fill"
+                />
+              ) : null}
+            </span>
+            <Text
+              as="span"
+              variant="bodySmall"
+              truncate
+              className={expanded ? 'font-medium' : 'sr-only'}
+            >
+              {item.label}
+              {item.attention ? <span className="sr-only">, {item.attention}</span> : null}
+            </Text>
+          </button>
+        )}
+      </li>
+    );
+  });
+
+  return expanded ? (
+    <nav aria-label="Destinations" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <ul className="flex min-w-0 flex-col gap-0.5 px-3 pb-3">
+          {footerAt < 0 ? controls : controls.slice(0, footerAt)}
+        </ul>
+        {children}
+      </div>
+      {footerAt < 0 ? null : (
+        <ul
+          className={cn(
+            'mx-3 shrink-0 border-t border-divider py-2',
+            phoneDrawer && 'grid grid-cols-2',
+          )}
+        >
+          {controls.slice(footerAt)}
+        </ul>
+      )}
+    </nav>
+  ) : (
     <nav
       aria-label="Destinations"
-      className={`flex min-h-0 shrink-0 overflow-y-auto overscroll-contain border-r border-divider/60 bg-surface ${chromeSurface}`}
+      className={cn(
+        'flex min-h-0 shrink-0 overflow-y-auto overscroll-contain border-r border-divider bg-surface',
+        chromeSurface,
+      )}
     >
-      <ul className="flex min-h-0 flex-1 list-none flex-col items-center gap-1.5 px-1.5 py-2 max-lg:items-stretch max-lg:px-2">
-        {items.map((item, index) => {
-          const current = index === currentIndex;
-          const startsUtilityGroup =
-            item.group === 'utility' && items[index - 1]?.group !== 'utility';
-          const sharedProps = {
-            title: item.attention ? `${item.label} (${item.attention})` : item.label,
-            tabIndex: index === entryIndex ? 0 : -1,
-            onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-              onKeyDown(event, index);
-            },
-            onFocus: () => {
-              // Keeps the tab stop where focus really is, including after a pointer click,
-              // so tabbing out and back returns to where the person just was.
-              setFocusedIndex(index);
-            },
-          };
-          const className = `flex size-(--rail-control) items-center justify-center gap-3 rounded-md max-lg:h-(--control-lg) max-lg:w-full max-lg:justify-start max-lg:px-3 ${focusRing} ${
-            current
-              ? // The wash is a filled shape where the others have none, so the current
-                // destination is not told apart by hue alone even before `aria-current`.
-                'bg-accent/15 text-accent-text'
-              : 'text-muted hover:bg-foreground/7 hover:text-foreground'
-          }`;
-
-          return (
-            <li
-              key={item.kind === 'destination' ? item.to : item.action}
-              className={startsUtilityGroup ? 'mt-auto' : undefined}
-            >
-              {item.kind === 'destination' ? (
-                <Link
-                  ref={(node) => {
-                    controlRefs.current[index] = node;
-                  }}
-                  to={`${workspaceRoot}${item.to}`}
-                  aria-current={current ? 'page' : undefined}
-                  onClick={onNavigate}
-                  className={
-                    item.monogram === undefined ? className : `group relative ${className}`
-                  }
-                  {...sharedProps}
-                >
-                  <span className="relative shrink-0">
-                    {item.monogram === undefined ? (
-                      <Icon icon={item.icon} size="md" />
-                    ) : (
-                      // The list's initial in place of the shared glyph, so two pinned lists are
-                      // told apart at a glance; the label below is what is announced.
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex size-4 items-center justify-center rounded-sm border border-current"
-                      >
-                        <Text as="span" variant="kicker">
-                          {item.monogram}
-                        </Text>
-                      </span>
-                    )}
-                    {item.attention ? (
-                      <span
-                        aria-hidden="true"
-                        className="absolute -right-1 -top-1 size-2 rounded-full bg-accent-fill"
-                      />
-                    ) : null}
-                  </span>
-                  <Text
-                    as="span"
-                    variant="body"
-                    truncate
-                    className={
-                      item.monogram === undefined
-                        ? 'sr-only max-lg:not-sr-only'
-                        : // A pinned list's name appears beside the rail while it has keyboard
-                          // focus: a letter alone does not say which list it is.
-                          'sr-only group-focus-visible:not-sr-only group-focus-visible:absolute group-focus-visible:left-full group-focus-visible:z-10 group-focus-visible:ml-2 group-focus-visible:whitespace-nowrap group-focus-visible:rounded-md group-focus-visible:border group-focus-visible:border-divider group-focus-visible:bg-surface group-focus-visible:px-2 group-focus-visible:py-1 max-lg:not-sr-only max-lg:static'
-                    }
-                  >
-                    {item.label}
-                    {item.attention ? <span className="sr-only">, {item.attention}</span> : null}
-                  </Text>
-                </Link>
-              ) : item.action === 'queries' ? (
-                <Menu
-                  label="Smart lists"
-                  items={queriesMenuEntries(workspaceId, workspaceRoot, smartLists, onNavigate)}
-                  renderLink={({ href, ...props }) => <Link to={href} {...props} />}
-                >
-                  {(trigger) => (
-                    <button
-                      {...trigger}
-                      ref={(node) => {
-                        controlRefs.current[index] = node;
-                        trigger.ref.current = node;
-                      }}
-                      className={className}
-                      {...sharedProps}
-                      onKeyDown={(event) => {
-                        // The rail's arrows move between its controls; every other key - Enter,
-                        // Space - is the menu trigger's own.
-                        if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-                          onKeyDown(event, index);
-                        } else {
-                          trigger.onKeyDown(event);
-                        }
-                      }}
-                    >
-                      <Icon icon={item.icon} size="md" className="shrink-0" />
-                      <Text
-                        as="span"
-                        variant="body"
-                        truncate
-                        className="sr-only max-lg:not-sr-only"
-                      >
-                        {item.label}
-                      </Text>
-                    </button>
-                  )}
-                </Menu>
-              ) : (
-                <button
-                  ref={(node) => {
-                    controlRefs.current[index] = node;
-                  }}
-                  type="button"
-                  onClick={onImport}
-                  className={className}
-                  {...sharedProps}
-                >
-                  <Icon icon={item.icon} size="md" className="shrink-0" />
-                  <Text as="span" variant="body" truncate className="sr-only max-lg:not-sr-only">
-                    {item.label}
-                  </Text>
-                </button>
-              )}
-            </li>
-          );
-        })}
+      <ul className="flex min-h-0 flex-1 list-none flex-col items-center gap-1.5 px-2 py-3">
+        {controls}
       </ul>
     </nav>
   );

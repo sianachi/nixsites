@@ -5,6 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
 import { useKnownSmartListsStore } from '@nix/web-views/query/known-smart-lists';
 import { WorkspaceProvider } from '@nix/web-workspaces/workspaces/workspace-context';
+import { WorkspaceStory } from '../pages/workspace-story';
+import { WorkspaceMenuButton } from './workspace-menu-button';
 import { NavRail } from './nav-rail';
 
 export default { title: 'Nix/Shell/Navigation rail', parameters: { layout: 'fullscreen' } };
@@ -104,3 +106,16 @@ export const NoSmartListsYet = { render: (): ReactNode => <Example empty /> };
 export const DarkNoSmartListsYet = { ...NoSmartListsYet, globals: { ground: 'dark' } };
 export const DarkWithQueries = { ...WithQueries, globals: { ground: 'dark' } };
 export const DarkCompactWithQueries = { ...CompactWithQueries, globals: { ground: 'dark' } };
+
+export const ExpandedExplorer = {
+  render: (): ReactNode => (
+    <WorkspaceStory>
+      <div className="flex h-dvh max-w-sm flex-col border-r border-divider bg-surface">
+        <WorkspaceMenuButton />
+        <NavRail onImport={noop} inbox={{ unreadNotifications: 2, onOpenInbox: noop }}>
+          <div className="flex-1" />
+        </NavRail>
+      </div>
+    </WorkspaceStory>
+  ),
+};
