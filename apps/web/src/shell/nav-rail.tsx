@@ -35,7 +35,14 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  ArrangeSidebar,
+  SidebarOrder,
+  inOrder,
+  moveRow,
+  reorderedShortcuts,
+} from './sidebar-order';
+import { useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { toggleZenMode } from '@nix/web-foundation/lib/zen-mode';
 
@@ -229,6 +236,8 @@ export interface NavRailProps {
   readonly compact?: boolean;
   /** In the expanded sidebar the Explorer scrolls with the labelled destinations. */
   readonly children?: ReactNode;
+  readonly pinned?: ReactNode;
+  readonly closeArrangement?: (() => void) | undefined;
   readonly phoneDrawer?: boolean;
   readonly inbox?: { readonly unreadNotifications: number; readonly onOpenInbox: () => void };
   readonly phoneMenu?:
@@ -245,6 +254,8 @@ export function NavRail({
   onImport,
   compact = false,
   children,
+  pinned,
+  closeArrangement,
   phoneDrawer = false,
   inbox,
   phoneMenu,
@@ -318,10 +329,22 @@ export function NavRail({
         : {}),
     });
   }
+  const { layout, save } = useContext(SidebarOrder);
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
   const ordered = withPinnedQueries(destinations, smartLists);
-  const items = expanded
-    ? [...ordered.filter((item) => !isFooter(item)), ...ordered.filter(isFooter)]
-    : ordered;
+  const rows = ordered
+    .filter((item) => !isFooter(item))
+    .map((item) => ({
+      id: item.kind === 'destination' ? `page:${item.to}` : item.action,
+      label: item.label,
+      icon: item.icon,
+      item,
+    }));
+  const sorted = inOrder(rows, layout.shortcuts);
+  const items =
+    expanded || layout.shortcuts.length > 0
+      ? [...sorted.map((row) => row.item), ...ordered.filter(isFooter)]
+      : ordered;
   const footerAt = items.findIndex(isFooter);
 
   // Which control is the rail's single tab stop. Null until somebody has actually put focus in here,
@@ -345,7 +368,7 @@ export function NavRail({
     const bounds = list.getBoundingClientRect();
     if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
     else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
-  }, [currentIndex, expanded]);
+  }, [currentIndex, expanded, layout.sections]);
   const entryIndex =
     focusedIndex === null ? Math.max(currentIndex, 0) : Math.min(focusedIndex, items.length - 1);
 
@@ -469,7 +492,10 @@ export function NavRail({
 
   const controls = items.map((item, index) => {
     const current = index === currentIndex;
-    const startsUtilityGroup = item.group === 'utility' && items[index - 1]?.group !== 'utility';
+    const startsUtilityGroup =
+      layout.shortcuts.length > 0
+        ? index === footerAt
+        : item.group === 'utility' && items[index - 1]?.group !== 'utility';
     const sharedProps = {
       title: item.attention ? `${item.label} (${item.attention})` : item.label,
       tabIndex: index === entryIndex ? 0 : -1,
@@ -493,16 +519,65 @@ export function NavRail({
       focusRing,
     );
 
+    const movable = expanded && !isFooter(item);
     return (
       <li
         key={item.kind === 'destination' ? item.to : item.action}
-        className={cn('min-w-0', !expanded && startsUtilityGroup && 'mt-auto')}
+        draggable={movable || undefined}
+        onDragStart={
+          movable
+            ? (event) => {
+                event.dataTransfer.setData('application/x-nix-shortcut', String(index));
+                event.dataTransfer.effectAllowed = 'move';
+                setDrag({ from: index, to: index });
+              }
+            : undefined
+        }
+        onDragOver={
+          movable
+            ? (event) => {
+                if (!drag) return;
+                event.preventDefault();
+                if (drag.to !== index) setDrag({ ...drag, to: index });
+              }
+            : undefined
+        }
+        onDrop={
+          movable
+            ? (event) => {
+                if (!drag) return;
+                event.preventDefault();
+                if (drag.from !== index)
+                  save(
+                    reorderedShortcuts(
+                      layout,
+                      moveRow(sorted, drag.from, index).map((row) => row.id),
+                    ),
+                  );
+                setDrag(null);
+              }
+            : undefined
+        }
+        onDragEnd={() => {
+          setDrag(null);
+        }}
+        className={cn(
+          'min-w-0',
+          !expanded && startsUtilityGroup && 'mt-auto',
+          drag?.from === index && 'opacity-50',
+          drag?.to === index &&
+            drag.from !== index &&
+            (drag.from < index
+              ? 'shadow-[inset_0_-2px_0_var(--color-accent)]'
+              : 'shadow-[inset_0_2px_0_var(--color-accent)]'),
+        )}
       >
         {item.kind === 'destination' ? (
           <Link
             ref={(node) => {
               controlRefs.current[index] = node;
             }}
+            draggable={movable ? false : undefined}
             to={`${workspaceRoot}${item.to}`}
             aria-current={current ? 'page' : undefined}
             onClick={onNavigate}
@@ -617,15 +692,22 @@ export function NavRail({
   return expanded ? (
     <nav aria-label="Destinations" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {/* Four shortcut rows and the three half-spacing gaps between them. */}
-        <ul
-          ref={shortcuts}
-          aria-label="Workspace shortcuts"
-          className="mb-3 flex max-h-[calc(var(--control-md)*4+var(--spacing)*1.5)] min-w-0 snap-y snap-mandatory flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 *:shrink-0 *:snap-start pointer-coarse:max-h-[calc(var(--control-lg)*4+var(--spacing)*1.5)]"
-        >
-          {footerAt < 0 ? controls : controls.slice(0, footerAt)}
-        </ul>
-        {children}
+        {layout.sections.map((section) => {
+          if (section === 'Pinned') return pinned ? <div key={section}>{pinned}</div> : null;
+          if (section === 'Explorer') return <div key={section}>{children}</div>;
+          // Four shortcut rows and the three half-spacing gaps between them.
+          return (
+            <ul
+              key="Shortcuts"
+              ref={shortcuts}
+              aria-label="Workspace shortcuts"
+              className="mb-3 flex max-h-[calc(var(--control-md)*4+var(--spacing)*1.5)] min-w-0 snap-y snap-mandatory flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 *:shrink-0 *:snap-start pointer-coarse:max-h-[calc(var(--control-lg)*4+var(--spacing)*1.5)]"
+            >
+              {footerAt < 0 ? controls : controls.slice(0, footerAt)}
+            </ul>
+          );
+        })}
+        {closeArrangement ? <ArrangeSidebar shortcuts={rows} onClose={closeArrangement} /> : null}
       </div>
       {footerAt < 0 ? null : (
         <ul

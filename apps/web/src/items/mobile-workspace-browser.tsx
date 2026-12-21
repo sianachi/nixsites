@@ -23,7 +23,7 @@ import { useItemLandmarks } from './use-item-landmarks';
 import { BookmarkButton } from '../bookmarks/bookmark-button';
 import { useBookmarksStore } from '@nix/web-collections/items/use-bookmarks';
 import { ExplorerHeading, ExplorerPin, PinnedHeading, useExplorerPins } from './explorer-pins';
-import { ExplorerSearch } from './explorer-search';
+import { ExplorerSearch, type RenderNavigation } from './explorer-search';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { useOptionalItemCommands } from '@nix/web-collections/items/item-commands-context';
 import { ItemLandmarkDialog, ItemLandmarkIcon } from './item-landmark-dialog';
@@ -46,7 +46,7 @@ export function MobileWorkspaceBrowser({
   readonly onParent: (id: string | null) => void;
   readonly onOpen: (id: string) => void;
   readonly onAdd?: () => void;
-  readonly renderNavigation?: ((content: ReactNode) => ReactNode) | undefined;
+  readonly renderNavigation?: RenderNavigation | undefined;
   readonly searchRef?: RefObject<HTMLInputElement | null>;
 }): ReactNode {
   const visibility = useHiddenItems();
@@ -95,6 +95,22 @@ export function MobileWorkspaceBrowser({
         landmarks={landmarks.landmarks}
         onOpen={onOpen}
         searchRef={searchRef}
+        pinned={
+          parentId === null && shortcuts.length > 0 ? (
+            <div className="px-3 pb-2">
+              <PinnedHeading />
+              {shortcuts.map((pin) => (
+                <ExplorerPin
+                  key={pin.itemId}
+                  pin={pin}
+                  tree={tree}
+                  landmarks={landmarks.landmarks}
+                  onOpen={onOpen}
+                />
+              ))}
+            </div>
+          ) : null
+        }
         renderNavigation={parentId === null ? renderNavigation : undefined}
       >
         {parentId === null ? null : (
@@ -153,18 +169,6 @@ export function MobileWorkspaceBrowser({
               : 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-2'
           }
         >
-          {parentId === null && shortcuts.length > 0 ? <PinnedHeading /> : null}
-          {parentId === null
-            ? shortcuts.map((pin) => (
-                <ExplorerPin
-                  key={pin.itemId}
-                  pin={pin}
-                  tree={tree}
-                  landmarks={landmarks.landmarks}
-                  onOpen={onOpen}
-                />
-              ))
-            : null}
           {parentId === null ? <ExplorerHeading tree={tree} onAdd={onAdd} /> : null}
           {visible.map((item) => {
             const kept = keptIds.has(item.id);

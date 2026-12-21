@@ -7,6 +7,7 @@ import type { OpenItemControl } from '../tabs/use-open-item';
 import { SidebarDivider } from '@nix/web-foundation/layout/sidebar-divider';
 import { SidebarDrawer } from '@nix/web-foundation/layout/sidebar-drawer';
 import type { Sidebar } from '@nix/web-foundation/layout/use-sidebar';
+import type { RenderNavigation } from '../items/explorer-search';
 import { WorkspaceSidebar } from '../items/workspace-sidebar';
 import type { TreeItem, WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -15,7 +16,7 @@ import { TITLE_ROW_LEAD_ID } from '../tabs/title-row-slot';
 export interface ShellSidebarProps {
   readonly narrow: boolean;
   readonly phone: boolean;
-  readonly renderNavigation?: ((content: ReactNode) => ReactNode) | undefined;
+  readonly renderNavigation?: RenderNavigation | undefined;
   readonly sidebar: Sidebar;
   readonly tree: WorkspaceTree;
   readonly selectedId: string | null;
