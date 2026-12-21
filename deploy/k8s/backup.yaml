@@ -66,8 +66,10 @@ spec:
                     else
                       printf 'started_at=%s\nfinished_at=%s\nstatus=failed\nbytes=\nerror=local dump failed (exit %s)\n' "$started" "$(date -u +%FT%TZ)" "$1"
                     fi > /status/local
+                    chmod 644 /status/local
                   }
                   trap 'write_status "$?"; exit 0' EXIT
+                  # Root writes the backup, and the offsite step reads it through its group (runAsGroup below).
                   umask 077
                   [ ! -e "$out" ] || { echo "Backup already exists" >&2; exit 1; }
                   mkdir "$out.partial"
@@ -80,10 +82,13 @@ spec:
                     fi
                   done
                   (cd "$out.partial" && sha256sum ./* > SHA256SUMS)
+                  chgrp -R 65532 "$out.partial"
+                  chmod -R g+rX "$out.partial"
                   mv -T "$out.partial" "$out"
                   find /backup -mindepth 1 -maxdepth 1 -type d -mtime +"$KEEP_DAYS" -exec rm -rf {} +
                   ls -l "$out"
                   printf '%s\n' "$day" > /backup/LATEST
+                  chmod 644 /backup/LATEST
               resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
               volumeMounts:
                 - { name: backup, mountPath: /backup }

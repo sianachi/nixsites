@@ -475,10 +475,12 @@ grep -Fq 'name: OFFSITE_REQUIRED, value: "true"' "$RENDERED_BACKUP"
 # /status, except record, which fails the Job when a step failed.
 bk="$test_root/backup-scripts"
 mkdir -p "$bk/bin" "$bk/backup" "$bk/objects" "$bk/keys" "$bk/companion" "$bk/status" "$bk/tmp"
-extract_backup_script() {
+backup_script() {
   awk -v name="$1" '$0 ~ "- name: " name "$" { inside = 1 } inside && /^ *- \|$/ { script = 1; next }
-    script && !/^ {18}/ { exit } script { sub(/^ {18}/, ""); print }' "$RENDERED_BACKUP" \
-    | ROOT="$bk" perl -pe 's{(?<![\w.-])/(backup|objects|status|tmp|\$data)\b}{$ENV{ROOT}/$1}g' > "$bk/$1.sh"
+    script && !/^ {18}/ { exit } script { sub(/^ {18}/, ""); print }' "$RENDERED_BACKUP"
+}
+extract_backup_script() {
+  backup_script "$1" | ROOT="$bk" perl -pe 's{(?<![\w.-])/(backup|objects|status|tmp|\$data)\b}{$ENV{ROOT}/$1}g' > "$bk/$1.sh"
   test -s "$bk/$1.sh"
 }
 for script in dump offsite record; do extract_backup_script "$script"; done
@@ -492,6 +494,8 @@ cat > "$bk/bin/date" <<'EOF'
 if [ "$*" = '-u +%F-%H%M%S' ]; then echo "${DUMP_NAME:-2026-01-04-021000}"; else exec /bin/date "$@"; fi
 EOF
 grep -Fq 'restic backup --json --host nix-k8s --tag kind=nightly' "$bk/offsite.sh"
+# The stubs run unprivileged, so the group change itself is left to the container test below.
+printf '%s\n' '#!/bin/sh' > "$bk/bin/chgrp"
 printf '%s\n' '#!/bin/sh' 'echo roles' > "$bk/bin/pg_dumpall"
 printf '%s\n' '#!/bin/sh' '[ -z "${FAIL_PGDUMP:-}" ] || exit 3' 'echo dump' > "$bk/bin/pg_dump"
 printf '%s\n' '#!/bin/sh' 'while [ $# -gt 0 ]; do [ "$1" != -czf ] || { : > "$2"; exit 0; }; shift; done' > "$bk/bin/tar"
@@ -597,6 +601,53 @@ test ! -s "$PSQL_LOG"
 write_record_status local succeeded ''
 run_script /bin/sh record FAIL_PSQL=1
 grep -Fq 'record: backup status not recorded: local succeeded' "$bk/out"
+
+# The same three scripts in the image the Job uses, each as its own user, sharing /backup and /status
+# as the pod does: every step must be able to read what the one before it left, and nobody else may.
+if docker info >/dev/null 2>&1; then
+  users="$bk/users"
+  mkdir -p "$users"
+  for script in dump offsite record; do backup_script "$script" > "$users/$script.sh"; done
+  cp "$bk/bin/pg_dumpall" "$bk/bin/pg_dump" "$bk/bin/restic" "$bk/bin/psql" "$users/"
+  chmod -R a+rX "$users"
+  step_user() { # step_user <container> <runAsUser|runAsGroup>
+    awk -v name="$1" -v key="$2:" '$0 ~ "- name: " name "$" { inside = 1 } inside && $1 == key { print $2; exit }' "$RENDERED_BACKUP"
+  }
+  backup_image="$(awk '$0 ~ "- name: dump$" { inside = 1 } inside && $1 == "image:" { print $2; exit }' "$RENDERED_BACKUP")"
+  docker run --rm -i --network none -v "$users:/users:ro" -e KEEP_DAYS=14 -e OFFSITE_REQUIRED=true \
+    -e OFFSITE_IDS="$(step_user offsite runAsUser):$(step_user offsite runAsGroup)" \
+    -e RECORD_IDS="$(step_user record runAsUser):$(step_user record runAsGroup)" \
+    --entrypoint bash "$backup_image" -euo pipefail <<'EOF'
+export PATH="/users:$PATH" RESTIC_REPOSITORY=r RESTIC_PASSWORD=p AWS_ACCESS_KEY_ID=k AWS_SECRET_ACCESS_KEY=s AWS_DEFAULT_REGION=auto
+mkdir -m 777 /backup /status
+mkdir /objects /keys /companion
+echo object > /objects/one
+as() { # as <uid:gid> <command ...>
+  local ids=$1
+  shift
+  RESTIC_LOG="/tmp/restic.$ids" PSQL_LOG="/tmp/psql.$ids" \
+    setpriv --reuid "${ids%:*}" --regid "${ids#*:}" --clear-groups --no-new-privs "$@"
+}
+bash -ec "$(cat /users/dump.sh)" > /dev/null
+as "$OFFSITE_IDS" sh -ec "$(cat /users/offsite.sh)" < /dev/null
+grep -qx 'status=succeeded' /status/offsite || { echo 'The offsite step did not push the backup.' >&2; exit 1; }
+as "$RECORD_IDS" sh -ec "$(cat /users/record.sh)" < /dev/null
+dump="/backup/$(cat /backup/LATEST)/nix.dump"
+if as 1000:1000 cat "$dump" 2>/dev/null; then echo 'Another user can read the backup.' >&2; exit 1; fi
+if as "$OFFSITE_IDS" sh -c ': >> "$1"' sh "$dump" 2>/dev/null; then echo 'The offsite step can change the backup.' >&2; exit 1; fi
+
+# A failed dump is reported by the last step, not hidden behind an unreadable file.
+rm -f /status/* /tmp/psql.*
+FAIL_PGDUMP=1 bash -ec "$(cat /users/dump.sh)" > /dev/null
+if as "$RECORD_IDS" sh -ec "$(cat /users/record.sh)" < /dev/null; then echo 'record passed with a failed dump.' >&2; exit 1; fi
+grep -qx 'ARG b_status=failed' "/tmp/psql.$RECORD_IDS"
+EOF
+elif [ -n "${CI:-}" ]; then
+  echo 'The backup user test needs Docker.' >&2
+  exit 1
+else
+  echo 'Skipped the backup user test: Docker is not running.' >&2
+fi
 
 # create-secrets.sh --backup-offsite-only reads values from the environment and never prints them.
 unset RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION
