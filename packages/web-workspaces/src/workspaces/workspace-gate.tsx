@@ -22,9 +22,12 @@ import { SHARE_PARAMETERS } from '../launch/launch-intent';
 import { readLastWorkspaceId } from './last-workspace';
 import {
   useAccessibleWorkspaces,
+  useWorkspace,
+  WorkspaceManagementScope,
   WorkspaceProvider,
   type WorkspaceLoadState,
 } from './workspace-context';
+import { workspaceClosed } from './workspace-lock-mark';
 import { workspaceLockRefusal } from './workspace-lock-errors';
 import { closedReason, forgetClosedReason, rememberClosedReason } from './workspace-lock-state';
 import { WorkspaceUnlockScreen } from './workspace-unlock-screen';
@@ -254,6 +257,42 @@ export function WorkspaceGate({ children }: { readonly children: ReactNode }): R
   );
 }
 
+/** Only an active membership from the directory can supply a settings context.
+ * Reuse the open workspace's gate, including its expiry timer, when it is the selection. */
+export function WorkspaceManagementGate({
+  workspaceId,
+  children,
+}: {
+  readonly workspaceId: string;
+  readonly children: ReactNode;
+}): ReactNode {
+  const open = useWorkspace();
+  const current = open.workspaces.find((entry) => entry.id === workspaceId);
+  if (current?.lifecycleState !== 'active' || current.pendingInvitationId !== null) {
+    return (
+      <ErrorPanel
+        title="Workspace unavailable"
+        detail={
+          open.listStatus === 'partial'
+            ? 'The workspace list is incomplete. Try loading it again.'
+            : 'Choose an active workspace you belong to.'
+        }
+        action={
+          <Button variant="secondary" onClick={open.reload}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
+  if (current.id === open.workspaceId) return children;
+  return (
+    <PasswordGate key={current.id} current={current} state={open} embedded>
+      <WorkspaceManagementScope workspace={current}>{children}</WorkspaceManagementScope>
+    </PasswordGate>
+  );
+}
+
 /** The longest a timer is armed for; a grant is fifteen minutes, so more is a clock gone wrong. */
 const MAX_TIMER_MS = 15 * 60 * 1000;
 
@@ -275,10 +314,12 @@ const WARNING_MS = 60 * 1000;
 function PasswordGate({
   current,
   state,
+  embedded = false,
   children,
 }: {
   readonly current: Workspace;
-  readonly state: WorkspaceLoadState & {
+  readonly embedded?: boolean;
+  readonly state: Pick<WorkspaceLoadState, 'workspaces'> & {
     readonly reload: () => void;
     readonly workspaceUpdated: (workspace: Workspace) => void;
   };
@@ -317,7 +358,7 @@ function PasswordGate({
     };
   }, [current.name, current.passwordProtected, reload, until, workspaceId]);
 
-  const closed = current.passwordProtected === true && (until === null || expiredFor === until);
+  const closed = workspaceClosed(current) || (until !== null && expiredFor === until);
   if (!closed) return children;
 
   async function unlock(password: string): Promise<string | null> {
@@ -350,10 +391,11 @@ function PasswordGate({
   return (
     <WorkspaceUnlockScreen
       name={current.name}
+      embedded={embedded}
       reason={closedReason(workspaceId)}
       onUnlock={unlock}
       onLeave={
-        elsewhere === undefined
+        embedded || elsewhere === undefined
           ? undefined
           : () => {
               void navigate(`/w/${elsewhere.id}`);

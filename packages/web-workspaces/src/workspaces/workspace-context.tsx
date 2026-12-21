@@ -21,6 +21,8 @@ export type WorkspaceListStatus = 'loading' | 'ready' | 'partial' | 'empty' | 'e
 
 export interface WorkspaceContextValue {
   readonly workspaceId: string;
+  /** Present only while inspecting a different workspace in the directory. */
+  readonly directoryWorkspaceId?: string;
   readonly workspace: Workspace;
   readonly workspaces: readonly Workspace[];
   readonly listStatus: 'ready' | 'partial';
@@ -47,6 +49,29 @@ export function useWorkspace(): WorkspaceContextValue {
  */
 export function useOptionalWorkspace(): WorkspaceContextValue | null {
   return use(WorkspaceContext);
+}
+
+/** Scope settings to an accessible row without starting a visit, changing tabs or pruning caches. */
+export function WorkspaceManagementScope({
+  workspace,
+  children,
+}: {
+  readonly workspace: Workspace;
+  readonly children: ReactNode;
+}): ReactNode {
+  const open = useWorkspace();
+  return (
+    <WorkspaceContext
+      value={{
+        ...open,
+        directoryWorkspaceId: open.workspaceId,
+        workspaceId: workspace.id,
+        workspace,
+      }}
+    >
+      {children}
+    </WorkspaceContext>
+  );
 }
 
 export interface WorkspaceLoadState {

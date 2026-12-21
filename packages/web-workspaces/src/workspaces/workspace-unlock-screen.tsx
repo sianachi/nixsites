@@ -10,6 +10,7 @@ export type WorkspaceClosedReason = 'relocked' | 'expired';
 export interface WorkspaceUnlockScreenProps {
   /** The workspace's name: the one thing a closed workspace shows. */
   readonly name: string;
+  readonly embedded?: boolean;
 
   /** Why a workspace that was open here closed, or null on a first visit. */
   readonly reason?: WorkspaceClosedReason | null | undefined;
@@ -38,21 +39,23 @@ export interface WorkspaceUnlockScreenProps {
  */
 export function WorkspaceUnlockScreen({
   name,
+  embedded = false,
   reason = null,
   onUnlock,
   onLeave,
 }: WorkspaceUnlockScreenProps): ReactNode {
+  const Frame = embedded ? 'section' : 'main';
   const headingId = useId();
   const { error, busy, input, onSubmit } = usePasswordPrompt(reason, onUnlock);
 
   return (
-    <main
+    <Frame
       aria-labelledby={headingId}
-      className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-4 p-6"
+      className={`mx-auto flex w-full max-w-sm flex-col justify-center gap-4 p-6 ${embedded ? '' : 'min-h-dvh'}`}
     >
       <div className="flex items-center gap-2">
         <Icon icon={Lock} size="sm" className="text-muted" />
-        <Text as="h1" variant="h4" id={headingId}>
+        <Text as={embedded ? 'h2' : 'h1'} variant="h4" id={headingId}>
           {name.length > 0 ? name : 'This workspace'} is locked
         </Text>
       </div>
@@ -82,6 +85,6 @@ export function WorkspaceUnlockScreen({
           )}
         </div>
       </form>
-    </main>
+    </Frame>
   );
 }
