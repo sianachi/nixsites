@@ -83,10 +83,12 @@ export function PhoneNavbar({
           type="button"
           aria-label="New note"
           disabled={creating}
-          className={button}
+          className={cn(button, 'group/new-note')}
           onClick={onCreate}
         >
-          <Icon icon={Plus} size="sm" />
+          <span className="flex size-(--control-sm) items-center justify-center rounded-full bg-accent-fill text-background group-hover/new-note:bg-accent-fill-hover group-active/new-note:bg-accent-fill-hover group-disabled/new-note:opacity-50">
+            <Icon icon={Plus} size="sm" />
+          </span>
         </button>
         <button
           type="button"
