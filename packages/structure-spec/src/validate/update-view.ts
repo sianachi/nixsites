@@ -4,7 +4,7 @@ import {
   type UpdateViewPatch,
 } from '../spec/update-view.js';
 import { supportsViewFilters } from '../spec/view.js';
-import { applyViewPatch, placeView } from '../compile/view-patch.js';
+import { applyViewPatch, filterKey, placeView } from '../compile/view-patch.js';
 import { mergeProperties } from '../vocabulary/merge-properties.js';
 import { isDateShaped, TYPE_GROUP_KEY } from '../vocabulary/property-types.js';
 import type { StructureProperty } from '../types.js';
@@ -12,7 +12,14 @@ import type { Problem, ValidationContext, ValidationReport } from './report.js';
 import { refuseViews } from './view-rules.js';
 import { isRealCalendarDay } from './values.js';
 
-const common = ['name', 'position'];
+const common = ['name', 'position', 'makeDefault', 'hideDocument'];
+/** The one-entry forms are valid wherever the whole list they change is. */
+const listOf: Readonly<Record<string, string>> = {
+  addColumns: 'columns',
+  removeColumns: 'columns',
+  addFilters: 'filters',
+  removeFilters: 'filters',
+};
 const perKind: Readonly<Record<string, readonly string[]>> = {
   list: ['columns', 'groupBy', 'groupOrder'],
   board: ['groupBy', 'groupOrder'],
@@ -79,21 +86,23 @@ function checkReferences(
       field === 'groupBy' ? [TYPE_GROUP_KEY] : field === 'sortBy' ? ['title'] : [],
     );
   }
-  patch.columns?.forEach((key, index) => {
-    reference(key, `patch.columns[${String(index)}]`, ['title']);
-  });
+  for (const list of ['columns', 'addColumns'] as const)
+    patch[list]?.forEach((key, index) => {
+      reference(key, `patch.${list}[${String(index)}]`, ['title']);
+    });
   reference(patch.chart?.splitBy, 'patch.chart.splitBy');
   reference(patch.graph?.colorBy, 'patch.graph.colorBy');
-  patch.filters?.forEach((entry, index) => {
-    const conditions = 'any' in entry ? entry.any : [entry];
-    conditions.forEach((condition, conditionIndex) => {
-      if (!condition.property.startsWith('$'))
-        reference(
-          condition.property,
-          `patch.filters[${String(index)}]${'any' in entry ? `.any[${String(conditionIndex)}]` : ''}.property`,
-        );
+  for (const list of ['filters', 'addFilters'] as const)
+    patch[list]?.forEach((entry, index) => {
+      const conditions = 'any' in entry ? entry.any : [entry];
+      conditions.forEach((condition, conditionIndex) => {
+        if (!condition.property.startsWith('$'))
+          reference(
+            condition.property,
+            `patch.${list}[${String(index)}]${'any' in entry ? `.any[${String(conditionIndex)}]` : ''}.property`,
+          );
+      });
     });
-  });
   for (const field of ['dateProperty', 'endDateProperty'] as const) {
     const key = patch[field];
     const property = effective.find((candidate) => candidate.key === key);
@@ -133,7 +142,11 @@ export function validateUpdateView(raw: unknown, context: ValidationContext): Va
   const problems: Problem[] = [];
   const warnings: Problem[] = [];
   if (target.kind === 'chart') {
-    if (spec.patch.filters !== undefined) {
+    if (
+      spec.patch.filters !== undefined ||
+      spec.patch.addFilters !== undefined ||
+      spec.patch.removeFilters !== undefined
+    ) {
       problems.push({
         path: 'patch.filters',
         code: 'unsupported-setting',
@@ -161,13 +174,45 @@ export function validateUpdateView(raw: unknown, context: ValidationContext): Va
       message: `A '${target.kind}' view cannot be refined with this tool.`,
     });
   for (const key of Object.keys(spec.patch)) {
-    if (!allowed.has(key))
+    if (!allowed.has(listOf[key] ?? key))
       problems.push({
         path: `patch.${key}`,
         code: 'view-kind',
         message: `${key} is not valid on a ${target.kind} view.`,
       });
   }
+  for (const [whole, add, remove] of [
+    ['columns', 'addColumns', 'removeColumns'],
+    ['filters', 'addFilters', 'removeFilters'],
+  ] as const)
+    if (
+      spec.patch[whole] !== undefined &&
+      (spec.patch[add] !== undefined || spec.patch[remove] !== undefined)
+    )
+      problems.push({
+        path: `patch.${whole}`,
+        code: 'conflict',
+        message: `Give ${whole} (the whole list) or ${add}/${remove}, not both.`,
+      });
+  // A removal that names nothing stored means the caller read an older view: say so.
+  spec.patch.removeColumns?.forEach((column, index) => {
+    if (!target.columns.includes(column))
+      problems.push({
+        path: `patch.removeColumns[${String(index)}]`,
+        code: 'not-found',
+        message: `'${column}' is not a column of this view. Its columns: ${target.columns.join(', ') || 'none'}.`,
+      });
+  });
+  const storedFilters = new Set(target.filters.map(filterKey));
+  spec.patch.removeFilters?.forEach((entry, index) => {
+    if (!storedFilters.has(filterKey(entry)))
+      problems.push({
+        path: `patch.removeFilters[${String(index)}]`,
+        code: 'not-found',
+        message:
+          'This view has no such filter. Copy property, operator and value exactly from nix_read_structure.',
+      });
+  });
   const effective = mergeProperties(context.inheritedFields, context.existing?.declared ?? []);
   checkReferences(spec.patch, effective, problems);
   if (target.kind === 'custom' && spec.patch.program !== undefined)
@@ -222,10 +267,16 @@ export function validateUpdateView(raw: unknown, context: ValidationContext): Va
       message: `position ${String(spec.patch.position)} is out of range; this item has ${String(views.length)} views, so use 0 to ${String(views.length - 1)}.`,
     });
   const updated = applyViewPatch(target, spec);
+  if (updated.columns.length > 30)
+    problems.push({
+      path: 'patch.addColumns',
+      code: 'too-many',
+      message: 'A view holds at most 30 columns.',
+    });
   const reason = refuseViews(
     placeView(views, spec.viewId, updated, undefined),
     effective,
-    context.existing?.defaultViewId ?? null,
+    spec.patch.makeDefault ? spec.viewId : (context.existing?.defaultViewId ?? null),
   );
   if (reason !== null) problems.push({ path: 'patch', code: 'views', message: reason });
   return report(problems, warnings);

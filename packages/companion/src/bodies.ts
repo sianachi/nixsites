@@ -104,7 +104,7 @@ function headingLevel(node: NodeJson): number | undefined {
 
 /** Tells the model when syntax stayed literal text, so it can rewrite instead of reporting success.
  * Kinds and counts only, never note text. */
-function rawNote(scan: BodyEditPlan['markdownChanges']): { rawSyntaxNote?: string } {
+export function rawNote(scan: BodyEditPlan['markdownChanges']): { rawSyntaxNote?: string } {
   const kinds = Object.entries(scan.rawSyntax ?? {});
   if (kinds.length === 0) return {};
   const list = kinds.map(([kind, count]) => `${kind} x${String(count)}`).join(', ');
@@ -332,6 +332,41 @@ function toElements(blocks: readonly NodeJson[]): (Y.XmlElement | Y.XmlText)[] {
   }
 }
 
+/** Appends `markdown` to a loaded note as new blocks; nothing already in it is touched. */
+export function appendNoteDocument(doc: Y.Doc, markdown: string): BodyEditPlan['markdownChanges'] {
+  if (!markdown.trim() || markdown.length > 16000)
+    throw new Error('Provide up to 16,000 characters of Markdown.');
+  const parsed = markdownToDocument(cleanModelMarkdown(markdown));
+  if (!parsed.ok) throw new Error('The proposed Markdown is invalid.');
+  const blocks = toElements((parsed.doc as NodeJson).content ?? []);
+  const fragment = doc.getXmlFragment('default');
+  doc.transact(() => {
+    fragment.insert(fragment.length, blocks);
+  });
+  return parsed.scan;
+}
+
+/**
+ * Applies one edit to a loaded note in place and returns what it did. With `approved`, the edit is
+ * made only when the note still gives the fingerprint the owner's preview showed.
+ *
+ * @throws WorkspaceToolRefusal when the edit cannot be placed, or the note changed since approval.
+ */
+export function editNoteDocument(doc: Y.Doc, edit: BodyEdit, approved?: string): BodyEditPlan {
+  const placement = place(doc.getXmlFragment('default'), edit);
+  if (approved !== undefined && placement.plan.fingerprint !== approved)
+    throw refuse(
+      'The note changed since you approved this. Read it again before editing.',
+      'The note changed after you approved this, so nothing was edited.',
+    );
+  const elements = toElements(placement.blocks);
+  doc.transact(() => {
+    placement.parent.delete(placement.index, placement.removeCount);
+    if (elements.length) placement.parent.insert(placement.index, elements);
+  });
+  return placement.plan;
+}
+
 /**
  * The note-body adapter. Every write here is block-granular: it never reserialises the owner's
  * rich content wholesale. `append` clones new blocks onto the end; `applyEdit` removes only the
@@ -400,39 +435,19 @@ export function createCompanionBodies(client: NixClient): CompanionBodies {
       }
     },
     async append(itemId, markdown, signal) {
+      // Checked before the read, so bad Markdown costs no request.
       if (!markdown.trim() || markdown.length > 16000)
         throw new Error('Provide up to 16,000 characters of Markdown.');
-      const parsed = markdownToDocument(cleanModelMarkdown(markdown));
-      if (!parsed.ok) throw new Error('The proposed Markdown is invalid.');
+      if (!markdownToDocument(cleanModelMarkdown(markdown)).ok)
+        throw new Error('The proposed Markdown is invalid.');
       const doc = await load(itemId, signal);
-      const added = new Y.Doc();
       try {
-        const fragment = doc.getXmlFragment('default');
-        const incoming = prosemirrorJSONToYXmlFragment(
-          nixSchema,
-          parsed.doc,
-          added.getXmlFragment('default'),
-        );
         const before = Y.encodeStateVector(doc);
-        // Append cloned blocks only: never reserialize or replace the user's existing rich content.
-        const blocks = incoming.toArray().map((node) => {
-          if (!(node instanceof Y.XmlElement) && !(node instanceof Y.XmlText))
-            throw new Error('Unsupported note block.');
-          return node.clone();
-        });
-        doc.transact(() => {
-          fragment.insert(fragment.length, blocks);
-        });
+        const scan = appendNoteDocument(doc, markdown);
         await publish(itemId, doc, before, signal);
-        return {
-          id: itemId,
-          appended: true,
-          markdownChanges: parsed.scan,
-          ...rawNote(parsed.scan),
-        };
+        return { id: itemId, appended: true, markdownChanges: scan, ...rawNote(scan) };
       } finally {
         doc.destroy();
-        added.destroy();
       }
     },
     async planEdit(itemId, edit, signal) {
@@ -446,26 +461,16 @@ export function createCompanionBodies(client: NixClient): CompanionBodies {
     async applyEdit(itemId, edit, approved, signal) {
       const doc = await load(itemId, signal);
       try {
-        const placement = place(doc.getXmlFragment('default'), edit);
-        if (placement.plan.fingerprint !== approved)
-          throw refuse(
-            'The note changed since you approved this. Read it again before editing.',
-            'The note changed after you approved this, so nothing was edited.',
-          );
-        const elements = toElements(placement.blocks);
         const before = Y.encodeStateVector(doc);
-        doc.transact(() => {
-          placement.parent.delete(placement.index, placement.removeCount);
-          if (elements.length) placement.parent.insert(placement.index, elements);
-        });
+        const plan = editNoteDocument(doc, edit, approved);
         await publish(itemId, doc, before, signal);
         return {
           id: itemId,
           replaced: true,
-          blocksRemoved: placement.plan.blocksRemoved,
-          blocksAdded: placement.plan.blocksAdded,
-          markdownChanges: placement.plan.markdownChanges,
-          ...rawNote(placement.plan.markdownChanges),
+          blocksRemoved: plan.blocksRemoved,
+          blocksAdded: plan.blocksAdded,
+          markdownChanges: plan.markdownChanges,
+          ...rawNote(plan.markdownChanges),
         };
       } finally {
         doc.destroy();

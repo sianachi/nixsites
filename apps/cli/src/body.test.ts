@@ -7,7 +7,8 @@ import {
 } from 'y-prosemirror';
 import { nixSchema } from '@nix/editor-schema';
 import { markdownToDocument } from '@nix/markdown';
-import { readBodyMarkdown, writeBodyMarkdown } from './body.ts';
+import { editNoteDocument } from '@nix/companion/bodies';
+import { editBody, readBodyMarkdown, writeBodyMarkdown } from './body.ts';
 
 const COLLAB = 'http://collab.test';
 const ITEM = '11111111-1111-4111-8111-111111111111';
@@ -420,6 +421,70 @@ describe('writeBodyMarkdown', () => {
     });
 
     expect(result.scan).toBe(scan);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('editBody', () => {
+  const two = {
+    type: 'doc',
+    content: ['Alpha one', 'Beta two'].map((text) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text }],
+    })),
+  };
+
+  it('posts only the changed block, and the note reads back edited', async () => {
+    const base = updateFor(two);
+    let posted = '';
+    const fetchImpl = vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return Promise.resolve(updatesPage([{ seq: 1, update: base }]));
+      posted = (JSON.parse(init.body as string) as { update: string }).update;
+      return Promise.resolve(Response.json({ seq: '2' }));
+    });
+
+    const written = await editBody({
+      collabUrl: COLLAB,
+      itemId: ITEM,
+      token: TOKEN,
+      fetchImpl,
+      change: (ydoc) => editNoteDocument(ydoc, { kind: 'passage', find: 'Beta', replace: 'Gamma' }),
+    });
+
+    expect(written.result).toMatchObject({ scope: 'paragraph', before: 'Beta two' });
+    const ydoc = new Y.Doc();
+    Y.applyUpdate(ydoc, new Uint8Array(Buffer.from(base, 'base64')));
+    Y.applyUpdate(ydoc, new Uint8Array(Buffer.from(posted, 'base64')));
+    const after = yXmlFragmentToProseMirrorRootNode(ydoc.getXmlFragment('default'), nixSchema);
+    expect(after.textBetween(0, after.content.size, '|')).toBe('Alpha one|Gamma two');
+    // The untouched paragraph is not resent.
+    expect(Buffer.from(posted, 'base64').toString('latin1')).not.toContain('Alpha');
+  });
+
+  it('posts nothing when the edit cannot be placed', async () => {
+    const fetchImpl = vi.fn(() =>
+      Promise.resolve(updatesPage([{ seq: 1, update: updateFor(two) }])),
+    );
+    await expect(
+      editBody({
+        collabUrl: COLLAB,
+        itemId: ITEM,
+        token: TOKEN,
+        fetchImpl,
+        change: (ydoc) => editNoteDocument(ydoc, { kind: 'passage', find: 'two', replace: 'x' }),
+      }),
+    ).resolves.toBeDefined();
+    fetchImpl.mockClear();
+    await expect(
+      editBody({
+        collabUrl: COLLAB,
+        itemId: ITEM,
+        token: TOKEN,
+        fetchImpl,
+        change: (ydoc) =>
+          editNoteDocument(ydoc, { kind: 'passage', find: 'missing', replace: 'x' }),
+      }),
+    ).rejects.toThrow(/was not found/);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
