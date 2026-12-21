@@ -61,6 +61,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- On Kubernetes, the nightly backup is copied off-site and its result recorded again. The last two steps could not read files the first one had just closed to everyone but root. No release has this fault.
 - The compact View picker keeps its arrow centred vertically and clear of long view names.
 - The New note button in the phone toolbar has a smaller circle and the same tap area as the other controls.
 - The demo banner steps aside while a message or Undo is on screen.
