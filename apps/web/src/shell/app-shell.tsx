@@ -107,7 +107,6 @@ import { WorkspaceInvitationNotice } from '@nix/web-workspaces/workspaces/worksp
 import type { LaunchNavigationState } from '@nix/web-workspaces/launch/launch-intent';
 import { viewCommitted } from '@nix/web-foundation/lib/view-transition';
 import { onNotice } from '@nix/web-foundation/lib/notices';
-import { recordRecentItem } from '@nix/web-foundation/lib/recent-items';
 import {
   claimZenSurface,
   onZenModeChanged,
@@ -243,14 +242,7 @@ function WorkspaceShell({
     [principal.principal],
   );
   const { selectedId } = useSelectedItem();
-  // Homebase lists what was opened last. Recorded once the tree knows the item, so a chat tab or a
-  // link to something unreadable is never listed, and a rename is picked up.
   const selectedItem = selectedId === null ? undefined : tree.find(selectedId);
-  const selectedTitle = selectedItem?.title;
-  useEffect(() => {
-    if (selectedId !== null && selectedTitle !== undefined)
-      recordRecentItem(workspaceId, selectedId, selectedTitle);
-  }, [workspaceId, selectedId, selectedTitle]);
   const { panes } = usePanes();
   const { openPreview, openPinned, openBeside, canOpenBeside, besideRefusal } = useOpenItem();
   useEffect(

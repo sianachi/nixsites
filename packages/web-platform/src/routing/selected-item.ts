@@ -6,6 +6,7 @@ import {
   CHAT_PARAM,
   SELECTED_ITEM_PARAM,
   clearViewState,
+  VIEW_PARAM,
   paneParam,
   parseSelectedItem,
   selectedItemParam,
@@ -39,17 +40,23 @@ export function selectedItemSearch(itemId: string): string {
  * `useSelectedItem` cannot do this itself: it is pinned to `usePaneIndex()`, which only ever
  * names the pane the calling component is rendered inside.
  */
-export function writeSelectedItem(params: URLSearchParams, pane: number, itemId: string): void {
+export function writeSelectedItem(
+  params: URLSearchParams,
+  pane: number,
+  itemId: string,
+  viewId?: string,
+): void {
   // See `select`, below, for why the view state is cleared alongside the item. The pane's chat goes
   // too: choosing an item in a pane that shows the conversation means showing that item.
   clearViewState(params, pane);
   params.delete(paneParam(CHAT_PARAM, pane));
   params.set(selectedItemParam(pane), itemId);
+  if (viewId) params.set(paneParam(VIEW_PARAM, pane), viewId);
 }
 
 export interface SelectedItemControl {
   readonly selectedId: string | null;
-  readonly select: (itemId: string) => void;
+  readonly select: (itemId: string, viewId?: string) => void;
   readonly clear: () => void;
 }
 
@@ -60,7 +67,7 @@ export function useSelectedItem(): SelectedItemControl {
   const selectedId = parseSelectedItem(searchParams.get(name), pane);
 
   const select = useCallback(
-    (itemId: string): void => {
+    (itemId: string, viewId?: string): void => {
       const next = new URLSearchParams(searchParams);
 
       // The view, sort and filters belonged to the item being left, and every item can carry views
@@ -70,7 +77,7 @@ export function useSelectedItem(): SelectedItemControl {
       //
       // Scoped to this pane. Unscoped, navigating here would clear the *other* pane's view too,
       // which is a change nobody asked for in a part of the screen they were not looking at.
-      writeSelectedItem(next, pane, itemId);
+      writeSelectedItem(next, pane, itemId, viewId);
       setSearchParams(next);
     },
     [pane, searchParams, setSearchParams],

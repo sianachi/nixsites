@@ -31,6 +31,7 @@ import { useBackDismiss } from '@nix/web-foundation/layout/use-back-dismiss';
 import { useNarrowViewport, useOverlayDetails } from '@nix/web-foundation/layout/viewport';
 import { useForgetLockedBody } from '../../locks/use-forget-locked-body';
 import { useItemLock } from '../../locks/use-item-lock';
+import { recordRecentItem } from '@nix/web-foundation/lib/recent-items';
 import { toggleZenMode, useZenActive } from '@nix/web-foundation/lib/zen-mode';
 import { usePaneIndex } from '@nix/web-platform/panes/pane-context';
 import {
@@ -230,8 +231,8 @@ function OpenItemContents({
   const aiConfigured = useAiConfigured();
   const paneIndex = usePaneIndex();
   const [search, setSearch] = useSearchParams();
-  const petJob =
-    paneIndex === 0 && onNavigateAway === undefined ? readPetJobRoute(search, itemId) : null;
+  const primary = paneIndex === 0 && onNavigateAway === undefined;
+  const petJob = primary ? readPetJobRoute(search, itemId) : null;
   const closeNoteChat = (): void => {
     setNoteChatOpen(false);
     if (petJob !== null) setSearch(dismissPetJobRoute, { replace: true });
@@ -362,6 +363,16 @@ function OpenItemContents({
     () => resolveActiveView(container.views, requested),
     [container.views, requested],
   );
+  // Only the open primary pane belongs in Homebase. A saved view's id can differ from its kind.
+  // Do not remember an unrecognized URL parameter or a local filter, search or dialog.
+  const recentWorkspace = primary ? workspace?.workspaceId : undefined;
+  const recentViewId = showingDocument && viewId === DOCUMENT_VIEW ? DOCUMENT_VIEW : active?.id;
+  const recentViewKind = active?.kind;
+  useEffect(() => {
+    if (recentWorkspace)
+      recordRecentItem(recentWorkspace, itemId, title, recentViewId, recentViewKind);
+  }, [recentWorkspace, itemId, title, recentViewId, recentViewKind]);
+
   const selectedViewId = loadingPreviewView
     ? null
     : showingContext || showingComments
