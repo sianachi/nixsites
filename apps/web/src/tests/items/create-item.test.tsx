@@ -233,7 +233,7 @@ describe('the new-item menu', () => {
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(screen.getByRole('heading', { name: /what this template adds/i })).toBeVisible();
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(screen.getByRole('heading', { name: /review/i })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: /review/i })).toBeVisible();
     await user.click(screen.getByRole('button', { name: /create item/i }));
 
     expect(await screen.findByDisplayValue('Launch tracker')).toBeVisible();
