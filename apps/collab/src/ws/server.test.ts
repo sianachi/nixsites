@@ -772,4 +772,39 @@ describe('a standing session', () => {
     expect(await closedWith(socket)).toBe(CLOSE_CODES.unauthenticated);
     expect(hub.joined[0]?.token).toBe('me:200');
   });
+
+  it('hears nothing more from a client it has cut off, whatever that client goes on sending', async () => {
+    const hub = acceptingHub();
+    let allowed = true;
+    const socket = await stand(
+      {
+        hub,
+        reauthMs: 50,
+        authorizer: { authorize: () => Promise.resolve(allowed ? GRANTED : null) },
+      },
+      'me:60000',
+    );
+    socket.send(new Uint8Array([1]));
+    await vi.waitFor(() => {
+      expect(hub.messages).toHaveLength(1);
+    });
+
+    // A client that ignores the close frame: the transport stays open and keeps writing.
+    const raw = (socket as unknown as { _socket: { write: (bytes: Uint8Array) => void } })._socket;
+    const refused = new Promise<void>((resolve) => {
+      const poll = setInterval(() => {
+        if (hub.joined[0]?.socket.readyState === WebSocket.CLOSING) {
+          clearInterval(poll);
+          resolve();
+        }
+      }, 1);
+    });
+    Object.assign(socket, { close: () => undefined });
+    allowed = false;
+    await refused;
+    // One masked binary frame holding a single byte, with an all-zero mask.
+    raw.write(new Uint8Array([0x82, 0x81, 0, 0, 0, 0, 2]));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(hub.messages).toHaveLength(1);
+  });
 });
