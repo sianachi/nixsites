@@ -111,6 +111,7 @@ describe('ProfileMenu', () => {
     screen.getByRole('link', { name: 'Settings' }).focus();
     await user.tab({ shift: true });
     expect(screen.getByRole('button', { name: 'Preferences' })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Install Nix' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Theme' })).not.toBeInTheDocument();
     await user.keyboard('{Enter}');
 

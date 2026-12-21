@@ -37,10 +37,6 @@
       "types": "./src/panes/pane-split-control.tsx",
       "default": "./src/panes/pane-split-control.tsx"
     },
-    "./pwa/install-nix": {
-      "types": "./src/pwa/install-nix.tsx",
-      "default": "./src/pwa/install-nix.tsx"
-    },
     "./pwa/pwa-controls": {
       "types": "./src/pwa/pwa-controls.tsx",
       "default": "./src/pwa/pwa-controls.tsx"

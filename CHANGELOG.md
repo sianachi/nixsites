@@ -38,6 +38,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- The account menu no longer advertises installation. You can still install Nix from your browser.
 - Choose Manage in Workspaces to see members, invitations and settings without switching away from your work. The directory stays alongside the settings when there is room. On a phone, Back returns to your search.
 - Nix opens on the Workspace layout until you choose another: the sidebar shows Daily notes and Bookmarks, and there is no status bar. Add more pages under Preferences > Sidebar, or pick Full toolkit for everything. If you already saved a layout or sidebar choice, you see exactly that. Daily notes are on in the demo.
 - The Companion is now called AI across the web app and in server messages: Settings > AI, Ask AI, AI conversations. Pets keep their name.
