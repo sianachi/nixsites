@@ -40,6 +40,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- Notes now use a single bottom toolbar on desktop, tablet and phone. It adapts to split panes and stays above the on-screen keyboard. Select text for link and highlight tools, or collapse the toolbar to read. Blank notes no longer show a reading time.
 - The account menu no longer advertises installation. You can still install Nix from your browser.
 - Choose Manage in Workspaces to see members, invitations and settings without switching away from your work. The directory stays alongside the settings when there is room. On a phone, Back returns to your search.
 - Homebase brings your last item, daily actions and recent work together. Explorer combines navigation, pinned items and the workspace tree in a phone drawer, a tablet panel or a resizable desktop sidebar. The workspace header stays aligned with the sidebar as you resize it.
