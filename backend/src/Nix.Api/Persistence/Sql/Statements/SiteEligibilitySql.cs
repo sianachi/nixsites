@@ -337,10 +337,15 @@ public static class SiteEligibilitySql
         """;
 
     /// <summary>The titles of <c>@item_ids</c>, for a path listing. Binds <c>@tenant_id</c> and <c>@item_ids</c>.</summary>
-    public const string Titles = """
+    public static readonly string Titles = TitlesFor(petTurn: false);
+
+    /// <summary>The pet-turn form of <see cref="Titles"/>: no item withheld from pets, nor anything under one.</summary>
+    public static readonly string TitlesForPetTurn = TitlesFor(petTurn: true);
+
+    private static string TitlesFor(bool petTurn) => $"""
         SELECT item.id, item.properties ->> 'title'
         FROM item
         WHERE item.tenant_id = @tenant_id
-          AND item.id = ANY(@item_ids)
+          AND item.id = ANY(@item_ids){PetWithholdSql.AndNotWithheld(petTurn, "item.id")}
         """;
 }

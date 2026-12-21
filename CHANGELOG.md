@@ -89,6 +89,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - Importing an EPUB or ODT that points many image references at one oversized or unusable image no longer makes the server re-read that image for every reference.
 - Collab's HTTP routes no longer accept a plan-dispatch token sent with a lowercase `bearer` scheme to skip the check that binds it to its saved request.
 - A companion turn reading a workspace calendar no longer sees the name of a calendar folder withheld from companions in the list of calendars that place nothing.
+- A companion turn listing a site's pages no longer sees the title or id of a page withheld from companions, or of one under a withheld item.
 
 ## 0.8.1 - 2026-12-06
 
