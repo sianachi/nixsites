@@ -21,7 +21,7 @@ export interface PlanDispatchResult {
 export type PlanDispatchSettler = (result: PlanDispatchResult) => Promise<boolean>;
 export type PlanDispatchAuthorizer = (request: PlanDispatchRequest) => Promise<boolean>;
 
-function markedToken(token: string): boolean {
+export function markedToken(token: string): boolean {
   const payload = token.split('.')[1];
   if (payload === undefined || payload.length > 16_384) return false;
   try {

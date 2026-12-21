@@ -82,6 +82,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 - Two owners who demote or remove each other at the same moment can no longer both succeed and leave a workspace with no owner.
 - Two unused database functions that read search index rows, `nix_read_search_index_metadata` and `nix_read_search_index_body`, are dropped. They were reachable by the application role and could read any tenant's rows.
+- Collab's WebSocket now refuses a plan-dispatch token, which is bound to its saved request only on the HTTP routes.
 
 ## 0.8.1 - 2026-12-06
 

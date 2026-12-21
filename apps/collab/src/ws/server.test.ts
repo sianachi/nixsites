@@ -203,6 +203,28 @@ describe('the websocket handshake', () => {
     expect(asked).toBe(0);
   });
 
+  it('refuses a plan-dispatch token, without asking Core', async () => {
+    let asked = 0;
+    const { url } = await listen({
+      authorizer: {
+        authorize: () => {
+          asked += 1;
+          return Promise.resolve(GRANTED);
+        },
+      },
+    });
+    const payload = Buffer.from(JSON.stringify({ nix_pet_plan_request: 'r' })).toString(
+      'base64url',
+    );
+    const socket = connect(url);
+    socket.on('open', () => {
+      socket.send(authFrame(`h.${payload}.s`));
+    });
+
+    expect(await closedWith(socket)).toBe(CLOSE_CODES.unauthenticated);
+    expect(asked).toBe(0);
+  });
+
   it('refuses a connection without read permission', async () => {
     const { url } = await listen({ authorizer: { authorize: () => Promise.resolve(null) } });
     const socket = connect(url);
