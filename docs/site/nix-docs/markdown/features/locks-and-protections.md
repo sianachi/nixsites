@@ -10,7 +10,7 @@ Lock any item with a password. Until someone opens the lock, Nix withholds:
 - its children, its views and its rollups;
 - the titles of everything inside it, in search, mentions, related items and the graph.
 
-The locked item's own title stays visible in its parent, so you can still find it and open it. Opening the lock lasts for a limited time on that device. Locked notes are never downloaded for offline use, and the companion pet treats anything it read from a locked note with extra care (see [The companion pet](nix://item/01a130b0-0c1b-7823-89c8-888caa577a6b)).
+The locked item's own title stays visible in its parent, so you can still find it and open it. Opening the lock lasts for a limited time on that device. A pet treats anything it read from a locked note with extra care (see [The companion pet](nix://item/01a130b0-0c1b-7823-89c8-888caa577a6b)).
 
 ```sh
 nixctl lock status <item-id>
@@ -39,7 +39,7 @@ Protections guard against slips rather than against colleagues: anyone with edit
 
 ## Workspace passwords
 
-A workspace owner can close a whole workspace behind one password, in **Settings > Workspace > Password**. Until a member enters it, they see only the workspace's name and that it is locked: no items, titles, search, graph, files, comments or offline copy. The password must be at least 8 characters. Entering it unlocks the workspace in that browser for 15 minutes at a time, and **Lock now** closes it again. Changing the password closes the workspace in every other session.
+A workspace owner can close a whole workspace behind one password, in **Settings > Workspace > Password**. Until a member enters it, they see only the workspace's name and that it is locked: no items, titles, search, graph, files or comments. The password must be at least 8 characters. Entering it unlocks the workspace in that browser for 15 minutes at a time, and **Lock now** closes it again. Changing the password closes the workspace in every other session.
 
 The same password lets anyone in your organisation who signs in and opens the workspace's join link join as a viewer. The password hides the workspace; it is not encryption, and a forgotten password cannot be recovered.
 

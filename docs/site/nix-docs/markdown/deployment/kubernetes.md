@@ -2,7 +2,7 @@
 
 # Kubernetes
 
-The manifests in `deploy/k8s/` run a complete Nix deployment on a Kubernetes cluster: the application, its database, object store, remote MCP and the Sites services. Nix signs people in itself, so no identity provider is deployed. They are rendered with `envsubst` and applied by `deploy/k8s/deploy.sh`. `deploy/install.sh --kubernetes` runs them for you on any cluster (see [Install in one line](nix://item/01a16030-a2fa-76fd-bef3-cb99a1a146d0)); what follows describes the manifests and their defaults, which are a k3s cluster behind Cloudflare.
+The manifests in `deploy/k8s/` run a complete Nix deployment on a Kubernetes cluster: the application, its database and object store, and remote MCP and Sites when you turn them on. Nix signs people in itself, so no identity provider is deployed. They are rendered with `envsubst` and applied by `deploy/k8s/deploy.sh`. `deploy/install.sh --kubernetes` runs them for you on any cluster (see [Install in one line](nix://item/01a16030-a2fa-76fd-bef3-cb99a1a146d0)); what follows describes the manifests and their defaults, which are a k3s cluster behind Cloudflare.
 
 The Kubernetes path is kept for an explicit switch. Every script in `deploy/k8s/` and `deploy/docker/build-and-push.sh` refuses to run unless you set:
 
@@ -26,20 +26,18 @@ export NIX_DEPLOY_TARGET=kubernetes
 | namespace.yaml | The nix namespace |
 | postgres.yaml | PostgreSQL 16 with pgvector, as a StatefulSet with a 20 Gi volume |
 | objectstore.yaml | The versitygw object store with a 20 Gi retained volume, and a policy that limits who may reach it |
-| api.yaml | Core, one replica, with a small volume for its data-protection keys. Background jobs run inside it |
-| node.yaml | nix-node: collaboration, the companion runtime and the Sites build worker in one process, one replica, replaced rather than rolled, and its egress policy |
-| web.yaml | Caddy and the web app, configured from the nix-caddy ConfigMap built from deploy/k8s/Caddyfile |
-| sites.yaml | The sites serving process, with an egress policy |
-| mcp.yaml | The remote MCP service and its own Ingress for /mcp (removed when NIX\_MCP\_ENABLED=false) |
-| pet-browser.yaml | The optional browser worker for pet jobs (applied only when NIX\_PET\_RUNS\_ENABLED=true) |
+| api.yaml | Core, one replica, which serves the web app, forwards collaboration and MCP, and runs the background jobs, with a small volume for its data-protection keys |
+| node.yaml | nix-node: collaboration, AI pets and, with Sites on, the build worker in one process, one replica, replaced rather than rolled, and its egress policy |
+| local-storage.yaml, companion-storage.yaml | Volumes for filesystem storage, and for the Node service's data |
+| sites.yaml | The sites serving process, with an egress policy (applied only when NIX\_SITES\_ENABLED=true) |
+| mcp.yaml | The remote MCP service (applied only when NIX\_MCP\_ENABLED=true) |
 | ingress.yaml | Three Ingresses (see below) |
 | cloudflare-only.yaml | A Traefik middleware that admits only Cloudflare's published address ranges |
 | job-seed.yaml | Creates the database roles and database; rerun it to rotate their passwords |
 | job-storage-init.yaml | Creates both buckets, a read-only account for the sites server, and a read-only policy on the sites bucket |
-| job-migrate.yaml | Core migrations and document migrations for the release tag |
+| job-migrate.yaml, job-migrate-documents.yaml | Core migrations, then document migrations, for the release tag |
 | job-template-presets.yaml | Seeds the managed template presets |
 | job-template-sync.yaml | Optionally installs the managed template library |
-| job-import-zitadel.yaml | One-off import of accounts from an old bundled Zitadel (see Upgrades) |
 | backup.yaml | A nightly backup CronJob |
 
 ## Secrets
@@ -79,19 +77,17 @@ A new install signs people in with Nix itself (`NIX_AUTH_MODE=local`, the defaul
 
 The script applies a release in an order that stops a bad step before it reaches users:
 
-1. checks that every required Secret and key exists;
-2. removes retired workloads, such as the broker and the per-role workers, keeping their volumes;
-3. PostgreSQL;
-4. the object store, then the storage job;
-5. the seed job for database roles;
-6. Core and document migrations;
-7. the Zitadel import, only when `NIX_IMPORT_ZITADEL` is set;
-8. template presets;
-9. Caddy's configuration;
-10. Core, `nix-node`, the web app, the Sites serving process and MCP, waiting for each rollout;
-11. the Cloudflare-only middleware and the Ingresses, then the `nix-node` rollout, whose readiness depends on the public origin;
-12. the backup CronJob;
-13. the managed template library, if enabled.
+1. checks the settings and that every required Secret and key exists;
+2. PostgreSQL;
+3. the bundled object store and the storage job;
+4. the seed job for database roles;
+5. Core migrations, then document migrations;
+6. template presets;
+7. Core, `nix-node` and, when they are on, the Sites serving process and MCP, waiting for each rollout;
+8. the Cloudflare-only middleware and the Ingresses, then the `nix-node` rollout, whose readiness depends on the public origin;
+9. removal of the separate web server that 0.8 and earlier ran;
+10. the backup CronJob;
+11. the managed template library, if enabled.
 
 ### First install
 
@@ -108,28 +104,29 @@ Other settings:
 | --- | --- | --- |
 | NIX\_SITES\_REQUIRE\_OPERATOR\_APPROVAL | true | Holds each site's first publish until an operator approves it |
 | SITES\_FOREIGN\_LABEL\_SUFFIX | \-home | A label suffix owned by another deployment sharing the sites domain; slugs ending in it are refused. Set it empty when nothing shares the domain |
-| POD\_CIDR | 10.42.0.0/16 | The pod network, which Caddy trusts for the client address header. Confirm yours |
+| POD\_CIDR | 10.42.0.0/16 | The pod network, which Core trusts for the client address header. Confirm yours |
 | NIX\_AUTH\_MODE | local for an empty namespace | local, or oidc with OIDC\_ISSUER and OIDC\_CLIENT\_ID |
-| NIX\_MCP\_ENABLED | true | Serves remote MCP at /mcp. false removes it and Core stops advertising it |
+| NIX\_MCP\_ENABLED | false on a new install, kept where it already runs | Serves remote MCP at /mcp |
+| NIX\_SITES\_ENABLED | false on a new install, kept where it already runs | Runs the Sites services and their Ingresses |
+| NIX\_STORAGE\_PROVIDER | s3 | local uses filesystem volumes instead of the object store. Set it before creating the Secrets |
 | NIX\_PUBLIC\_LINKS\_ENABLED | false | Lets people share notes and files by public link |
 | NIX\_BACKUP\_OFFSITE | false | true makes the nightly backup fail when the nix-backup-offsite secret is missing |
 
 ## Ingress
 
-There are three Ingresses in `ingress.yaml`, all behind the Cloudflare-only middleware and all using the origin certificate, plus one for MCP:
+There are three Ingresses in `ingress.yaml`, all behind the Cloudflare-only middleware and all using the origin certificate. The two for Sites exist only when Sites is on:
 
-1. **The app:** `<your-domain>` goes to Caddy in the web container, which does all the path routing. `auth.<your-domain>` sends only `/.well-known/webauthn` to Core, for passkeys migrated from an old identity provider; it answers `404` unless `NIX_AUTH_PASSKEY_RP_ID` is set.
-2. **The sites wildcard:** `*.<your-domain>` goes to the sites server. It is a separate Ingress at the lowest router priority, so the app and `auth` always win.
+1. **The app:** `<your-domain>` goes to Core's public listener, which serves the web app and forwards collaboration and `/mcp`. The storage bucket paths go straight to the object store. When `NIX_AUTH_PASSKEY_RP_ID` is set, that hostname sends only `/.well-known/webauthn` to Core, for passkeys migrated from an old identity provider.
+2. **The sites wildcard:** `*.<your-domain>` goes to the sites server. It is a separate Ingress at the lowest router priority, so the app always wins.
 3. **Custom site hostnames:** a rule with no host at the lowest priority catches any other name Cloudflare proxies to the origin and sends it to the sites server, which answers only for hostnames that have been verified.
-4. **Remote MCP:** `/mcp` and `/mcp/pets` on `<your-domain>` go to the MCP service, at a high router priority so the app does not answer them. Caddy sends the OAuth discovery documents to Core.
 
-The middleware admits only Cloudflare's published address ranges, so nobody can reach the origin directly and forge the client address header that Caddy trusts. Refresh `cloudflare-only.yaml` when Cloudflare changes its ranges, or set `NIX_INGRESS_CLOUDFLARE_ONLY=false` for any other ingress. Anything that checks browsers in front of the cluster must let `/mcp`, `/api/v1/oauth/*` and `/.well-known/oauth-*` through. Cert-manager is not used by the manifests; the installer can use it through `--cluster-issuer`.
+The middleware admits only Cloudflare's published address ranges, so nobody can reach the origin directly and forge the client address header that Core trusts. Refresh `cloudflare-only.yaml` when Cloudflare changes its ranges, or set `NIX_INGRESS_CLOUDFLARE_ONLY=false` for any other ingress. Anything that checks browsers in front of the cluster must let `/mcp`, `/api/v1/oauth/*` and `/.well-known/oauth-*` through. Cert-manager is not used by the manifests; the installer can use it through `--cluster-issuer`.
 
 ## Network policies
 
 | Policy | Rule |
 | --- | --- |
-| versitygw-ingress | Only Core, nix-node, the web app, the sites server and the storage job may reach the object store |
+| versitygw-ingress | Only the ingress controller, Core, nix-node, the sites server and the storage job may reach the object store |
 | node-egress | nix-node may reach Core, PostgreSQL, the object store, HTTPS, HTTP and DNS |
 | sites-serve-egress | The sites server may reach only the object store, HTTPS and DNS |
 
@@ -143,11 +140,10 @@ Requests are deliberately small and limits are capped:
 | Object store | 64 Mi | 512 Mi |
 | Core | 256 Mi | 768 Mi |
 | nix-node | 448 Mi | 1536 Mi |
-| Web | 48 Mi | 256 Mi |
 | Sites serve | 64 Mi | 256 Mi |
 | MCP | 96 Mi | 256 Mi |
 
-`nix-node` runs collaboration, the companion and the sites worker in one process, which is what lets Nix fit a single small node. Core and `nix-node` run one replica each: do not scale them until the data-protection keys are on shared storage and documents are routed to one owner.
+`nix-node` runs collaboration, AI pets and the sites worker in one process, which is what lets Nix fit a single small node. Core and `nix-node` run one replica each: do not scale them until the data-protection keys are on shared storage and documents are routed to one owner.
 
 ## Checking a deploy
 
@@ -155,7 +151,7 @@ Requests are deliberately small and limits are capped:
 DOMAIN=<your-domain> SITE_HOST=<slug>.<your-domain> deploy/k8s/verify.sh
 ```
 
-`verify.sh` runs its checks in order, each failing in its own way: pods, Core's health and status, log scans, `nix-node` (ports 8100, 8301 and 8302), the object store (an unsigned request must be refused), the sign-in mode, the sites server, the public app routes, that `/internal/authorize` answers `404` publicly, that a Content Security Policy is present, that the apex is not served by Sites, with `SITE_HOST` that a site answers with its own policy and sets no cookie, and the age of the last off-node backup when that is configured.
+`verify.sh` runs its checks in order, each failing in its own way: the pods and their rollouts, the storage in use, the public app, API and sign-in session through `nixctl` (which must be installed, or named with `NIXCTL_BIN`), with `SITE_HOST` that a site answers with its own Content Security Policy and sets no cookie, and the age of the last off-node backup when that is configured.
 
 It cannot check what needs a browser. Do these by hand: sign in end to end, edit the same note in two browsers, export a note as PDF and reload a deep link.
 

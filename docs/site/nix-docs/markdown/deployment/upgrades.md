@@ -39,42 +39,43 @@ The smoke test needs a `nixctl` profile with a dedicated access token (read and 
 If you prefer not to use the script, the order matters:
 
 ```sh
-export NIX_IMAGE_TAG=<full-commit-sha> NIX_WEB_IMAGE_TAG=<full-commit-sha>
+export NIX_IMAGE_TAG=<full-commit-sha>
 dc pull
-dc stop nix-web nix-node nix-api
+dc run --rm --no-deps nix-api-init
+dc stop nix-node nix-api
 dc up -d --wait postgres nix-versitygw
-dc --profile maintenance run --rm --no-deps nix-storage-init
+dc run --rm --no-deps nix-storage-init
 dc run --rm --no-deps nix-migrate
 dc run --rm --no-deps nix-template-presets
-dc run --rm --no-deps nix-api-init
-dc --profile maintenance run --rm --no-deps nix-collab-migrate
+dc run --rm --no-deps nix-collab-migrate
 dc up -d --no-deps --wait nix-api nix-node
 dc up -d --wait
 ```
 
-`dc` is the Compose shorthand from [Docker Compose](nix://item/01a130b0-156d-7ac6-99ed-ebee0b7d7dfe). The script also creates the `nix_backup` database role if it is missing, which a migration needs, and removes the containers of services that older releases ran. If a migration fails, leave the application stopped and investigate before starting anything.
+`dc` is the Compose shorthand from [Docker Compose](nix://item/01a130b0-156d-7ac6-99ed-ebee0b7d7dfe). The script also creates the `nix_backup` database role if it is missing, which a migration needs, and stops the web server, browser worker and router that 0.8 and earlier ran. If a migration fails, leave the application stopped and investigate before starting anything.
 
 ## On Kubernetes
 
-Check out the target commit and run `deploy/k8s/deploy.sh` again with the new `TAG`, then `deploy/k8s/verify.sh`. The script applies migrations as jobs named after the tag before it rolls out the new workloads, and waits for each rollout. There is no built-in backup step: make sure the night's backup has completed, or trigger the CronJob by hand, before you start. `deploy.sh` also removes workloads that older releases ran, such as the broker and the per-role workers, and keeps their volumes.
+Check out the target commit and run `deploy/k8s/deploy.sh` again with the new `TAG`, then `deploy/k8s/verify.sh`. The script applies migrations as jobs named after the tag before it rolls out the new workloads, and waits for each rollout. There is no built-in backup step: make sure the night's backup has completed, or trigger the CronJob by hand, before you start. `deploy.sh` also removes the separate web server that 0.8 and earlier ran.
 
-## Coming from an older release
+## Coming to 0.9 from 0.8
 
-Three removals are breaking. Read them before you upgrade an install made earlier.
+Read these before you upgrade. Take a verified backup first.
 
-- **RabbitMQ and the Go workers are gone.** Background jobs run inside Core, and one `nix-node` service replaces `nix-collab`, `nix-companion` and `nix-sites-worker`. The deploy scripts remove the old containers or objects once and keep their volumes. Delete every `NIX_RABBITMQ_*` and `NIX_WORKER_IMAGE_TAG` line from your environment file. The old `nix-rabbitmq-data` volume (Compose) or broker volume claim (Kubernetes) stays until you delete it, and you need it only to roll back to a release that had the broker.
-- **WebAssembly plugins and the finance feature are gone.** Existing finance records stay as ordinary items, and a saved finance view becomes a sheet view. Keep money records in CSV files.
-- **Zitadel is no longer bundled or managed.** Nix signs people in itself. An install that still uses the bundled Zitadel must move before it can upgrade, and accounts, password hashes, authenticator apps and passkeys come across:
+- **The separate web server is gone.** Core serves the web app and is the public entry point. Point your own reverse proxy or tunnel at `http://nix-api:8090` instead of `nix-web`, and point the hostnames of published sites straight at `http://nix-sites-serve:8400`. Keep port 8080 private. Remove `NIX_WEB_IMAGE_TAG` and `NIX_MCP_UPSTREAM` from the environment file, and any `compose.legacy.yml` override from your own commands.
+- **Certificates.** If your devices trusted Caddy's private certificate authority, trust the new certificate on each device or supply your own chain.
+- **Sites need their own read-only storage key.** Before a Compose release with Sites on, set `NIX_SITES_READ_ACCESS_KEY` and `NIX_SITES_READ_SECRET_KEY` to values that differ from the main storage key. The first release then restarts the storage gateway once, which `release.sh` refuses until you allow it with `NIX_ALLOW_INFRA_RECREATE=1`. The installer does this for you.
+- **There are three images:** `api`, `collab` and `release-tools`. Custom deployments run migrations and account commands from `api`, and the sites serving process from `collab`.
+- **The iOS, Android and desktop apps are gone.** Open each one and let it sync before you upgrade: edits that have not reached the server are lost once it upgrades. Use the web app in a browser afterwards.
+- **Pets no longer connect to outside services or browse websites.** Saved remote MCP connections and their credentials are deleted by the upgrade, and browser jobs that were waiting are retired. Check any form submission that was interrupted before you repeat it.
 
-  - installer: run `install.sh --migrate-local-auth --dry-run`, then without `--dry-run`. The installer stops until you do;
-  - Compose by hand, with Zitadel in its own project: run `deploy/compose/import-zitadel.sh --dry-run`, then without it, after releasing a version that has local sign-in. It needs `NIX_DEPLOY_ENV`, `NIX_IMAGE_TAG`, `NIX_AUTH_PASSKEY_RP_ID`, `NIX_ZITADEL_DB_PASSWORD` and `NIX_ZITADEL_MASTERKEY`. Then set `NIX_AUTH_MODE=local` in the environment file and release again;
-  - Kubernetes: run `deploy/k8s/deploy.sh` with `NIX_IMPORT_ZITADEL=dry-run`, then with `NIX_AUTH_MODE=local` and `NIX_IMPORT_ZITADEL=run`. `deploy.sh` refuses to run while the old `nix-zitadel` Deployment has replicas, and scales it to zero after the import.
+## Coming from 0.7 or earlier
 
-  Passkeys were registered for the old sign-in hostname, so that hostname must keep sending exactly `/.well-known/webauthn` to Nix. Keep its DNS record. The old Zitadel containers, objects and data are left for you to delete. Moving back to Zitadel needs a restore of the backup taken before the upgrade. An install that already uses an identity provider you run yourself is not affected.
+Upgrade to 0.8.1 first. It is the last release that cleans up the services 0.7 and earlier ran (RabbitMQ, the Go workers and the per-role containers) and the last that can move accounts off the old bundled Zitadel. Follow the [0.8.1 install guide](https://github.com/sianachi/nixsites/blob/v0.8.1/docs/install.md#moving-off-zitadel), check that people can sign in, and then upgrade to this version.
 
-## Installed apps
+## The installed web app
 
-The installed app caches its own shell, so a new version reaches each device when the person accepts the "An update is ready" prompt. Pending work is saved before the app reloads.
+The installed web app caches its own shell, so a new version reaches each device when the person accepts the "An update is ready" prompt. Pending work is saved before the app reloads.
 
 ## Rolling back
 
