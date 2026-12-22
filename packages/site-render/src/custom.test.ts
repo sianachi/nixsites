@@ -78,6 +78,20 @@ describe('the custom layout', () => {
     expect(JSON.parse(fileText(files, '_nix/build.json'))).toMatchObject({ sandboxed: true });
   });
 
+  it('keeps custom metadata and its existing preview free of the docs design', () => {
+    const { files } = renderSite({
+      ...customSite({ 'layout.liquid': LAYOUT }),
+      previews: (svg) => encoder.encode(svg),
+    });
+    const home = fileText(files, 'index.html');
+    expect(home).not.toContain('rel="icon"');
+    const image = /property="og:image" content="https:\/\/example\.test\/([^"]+)"/.exec(home)?.[1];
+    expect(image).toBeDefined();
+    const svg = fileText(files, image ?? '');
+    expect(svg).toContain('<g transform="translate(80 72) scale(2.6)">');
+    expect(svg).not.toContain('xlink:href="data:image/png;base64,');
+  });
+
   it('falls back to the built-in shell without a layout template', () => {
     const { files } = renderSite(customSite({ 'home.liquid': '<p>Mine</p>' }));
     const home = fileText(files, 'index.html');
