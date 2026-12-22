@@ -3,6 +3,12 @@
 All notable changes to Nix are recorded here. The format follows Keep a Changelog and the project
 follows semantic versioning (`0.x` pre-1.0).
 
+## Unreleased
+
+### Changed
+
+- Published sites using the built-in docs layout have a new homepage with prominent search, a clearer page tree, and the Nixsites icon. Sharing a docs link shows an automatic preview with the page title and its published sections or headings.
+
 ## 0.9.0 - 2026-12-22
 
 ### Added

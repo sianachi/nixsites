@@ -144,7 +144,7 @@ export function siteMap(model: SiteModel): string {
   if (branches.length === 0) {
     return '';
   }
-  return `<section class="nix-map" aria-labelledby="nix-map-title"><h2 id="nix-map-title" class="nix-map-root">${glyph()}<span>${escapeHtml(model.manifest.settings.name)} / ${plural(model.nodes.length, 'page')}</span></h2><ul class="nix-map-branches">${branches
+  return `<section class="nix-map" aria-labelledby="nix-map-title"><h2 id="nix-map-title" class="nix-map-root">Explore the documentation</h2><ul class="nix-map-branches">${branches
     .map(
       (branch) =>
         `<li class="nix-map-branch"><a href="${escapeHtml(branch.page.path)}">${glyph()}${escapeHtml(branch.page.title)}</a><p>${escapeHtml(branchCaption(branch))}</p>${

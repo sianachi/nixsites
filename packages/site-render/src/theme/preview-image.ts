@@ -56,7 +56,12 @@ function width(text: string, size: number): number {
 }
 
 /** Greedy word wrap into at most `lines` lines; the last kept line ends in an ellipsis when cut. */
-export function wrapTitle(title: string, size = TITLE_SIZE, lines = TITLE_LINES): string[] {
+export function wrapTitle(
+  title: string,
+  size = TITLE_SIZE,
+  lines = TITLE_LINES,
+  maxWidth = TEXT_WIDTH,
+): string[] {
   const words = title
     .trim()
     .split(/\s+/)
@@ -65,7 +70,7 @@ export function wrapTitle(title: string, size = TITLE_SIZE, lines = TITLE_LINES)
   let line = '';
   for (const word of words) {
     const next = line.length === 0 ? word : `${line} ${word}`;
-    if (width(next, size) <= TEXT_WIDTH || line.length === 0) {
+    if (width(next, size) <= maxWidth || line.length === 0) {
       line = next;
     } else {
       out.push(line);
@@ -77,14 +82,14 @@ export function wrapTitle(title: string, size = TITLE_SIZE, lines = TITLE_LINES)
   }
   const kept = out.slice(0, lines).map((text) => {
     let clipped = text;
-    while (width(clipped, size) > TEXT_WIDTH && clipped.length > 1) {
+    while (width(clipped, size) > maxWidth && clipped.length > 1) {
       clipped = clipped.slice(0, -1);
     }
     return clipped === text ? text : `${clipped.trimEnd()}\u2026`;
   });
   if (out.length > lines && kept.length > 0) {
     let last = kept[kept.length - 1] ?? '';
-    while (width(`${last}\u2026`, size) > TEXT_WIDTH && last.length > 1) {
+    while (width(`${last}\u2026`, size) > maxWidth && last.length > 1) {
       last = last.slice(0, -1);
     }
     kept[kept.length - 1] = `${last.replace(/\u2026$/, '').trimEnd()}\u2026`;
