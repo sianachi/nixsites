@@ -17,8 +17,11 @@ onlyBuiltDependencies:
   - '@parcel/watcher'
   - lefthook
 
-# Transitive advisories (excalidraw/mermaid pin old patch levels); same major only.
+# Transitive advisories (some parents pin old patch levels); same major only.
 overrides:
   'nanoid@<3.3.18': '^3.3.18'
   'lodash-es@<4.18.0': '^4.18.0'
   'source-map-js@<1.2.2': '^1.2.2'
+  'cross-spawn@<7.1.1': '^7.1.1'
+  'dompurify@<3.5.0': '^3.5.0'
+  'semver@>=7.0.0 <7.8.6': '^7.8.6'

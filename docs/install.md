@@ -8,9 +8,9 @@ what the script does, signing in, the flags, upgrades, [Kubernetes](#kubernetes)
 ## Try it on your machine
 
 Needs Docker with the Compose plugin, `curl`, `openssl`, `jq`, and at least 1 GB of memory for
-Docker. The default stack has five running containers. PostgreSQL holds the database, the .NET 10
+Docker. The default stack has four running containers. PostgreSQL holds the database, the .NET 10
 API serves the web app, and the Node host runs collaboration and Companion. Versity stores files
-on this machine through its S3-compatible gateway. Traefik routes requests to the API and gateway.
+on this machine through its S3-compatible gateway, which the API's public listener forwards to.
 Large imports, exports and simultaneous users need more memory and disk space.
 
 ```sh
@@ -39,8 +39,8 @@ The installer writes private settings in `~/nix`, initializes persistent storage
 runs schema and document migrations in order, then starts the application. Setup and migration
 containers exit. The setup link creates the first administrator.
 
-The public API listener serves the app and routes collaboration. Traefik handles HTTPS with
-bundled Versity. The API handles it directly with either of the other storage options. Keep
+The public API listener serves the app, handles HTTPS, and routes collaboration and signed file
+requests to the bundled gateway. Keep
 port 80 available for certificate renewal on public DNS hosts. For a private hostname, supply
 a certificate or trust the self-signed certificate under `~/nix/tls`. Keep port 8080 private.
 
@@ -65,7 +65,7 @@ a certificate or trust the self-signed certificate under `~/nix/tls`. Keep port 
 Local `nixctl` and stdio MCP are available immediately. Set `COMPOSE_PROFILES=mcp` in the installer
 environment or in `nix.env` before rerunning the installer to serve remote MCP at `<origin>/mcp`.
 Hosted connectors require a public HTTPS origin. Sites and managed tunnels are also optional.
-See [deployment settings and counts](../deploy/README.md).
+See [Configuration](https://nix.nixsites.com/deployment/configuration/) for every setting.
 
 ## Signing in
 
@@ -116,20 +116,20 @@ The header of [deploy/install.sh](../deploy/install.sh) is the source for these 
 
 ## Upgrade
 
-First create and verify a [matched backup](../deploy/backup/production.md). Keep the old manifests,
+First create and verify a [matched backup](https://nix.nixsites.com/deployment/backups/). Keep the old manifests,
 image tags and certificate state. Rerun the installer with the original origin, state directory and
 `--version <newer release>`. It preserves the provider and existing optional services. A
 same-origin Versity install keeps its bucket, with a separate ingress for signed requests.
 For Sites, the Quickstart installer replaces the old shared Versity key with a read-only
-publication account. Production Compose operators should set separate reader credentials as
-described in the [deployment guide](../deploy/README.md#prerequisites-and-configuration).
+publication account. Production Compose operators should set separate reader credentials
+(`NIX_SITES_READ_ACCESS_KEY` and `NIX_SITES_READ_SECRET_KEY`) first.
 If your devices trust a private Caddy CA, supply an existing certificate and key to the new
 listener or trust the new private certificate on each device.
-Changing providers requires the [offline migration](../deploy/README.md#moving-between-local-storage-and-s3).
+Changing providers requires an offline copy with [deploy/storage/migrate.py](../deploy/storage/migrate.py).
 
 The browser worker is retired. Review the reported jobs before repeating any uncertain external
 action. The migration removes browser grants and sessions while retaining receipts. For Compose,
-point custom ingress at `nix-legacy-ingress:8090` with bundled Versity or `nix-api:8090` otherwise.
+point custom ingress at `nix-api:8090`.
 Route published hosts to their separate server.
 
 ## Kubernetes
@@ -181,10 +181,10 @@ key to `--tls-key`. Open the setup link printed by the installer.
 | Location | Contents |
 | --- | --- |
 | `apt` | PostgreSQL, pgvector and ICU |
-| `/opt/nix` | Release files, Node 22 and the gateway and router binaries when enabled |
+| `/opt/nix` | Release files, Node 22 and the gateway binary when enabled |
 | `/etc/nix` | Private settings, storage identity and signing keys |
 | `/var/lib/nix` | Local files, TLS state, data protection keys and Companion data |
-| systemd | `nix-api`, `nix-node`, PostgreSQL and, with bundled S3, `nix-objects` and `nix-ingress` |
+| systemd | `nix-api`, `nix-node`, PostgreSQL and, with bundled S3, `nix-objects` |
 
 The private API, Node and gateway sockets bind to loopback. The default Versity install keeps
 objects under `/var/lib/nix/objects`. Set `NIX_STORAGE_PROVIDER=local` in the root installer's
