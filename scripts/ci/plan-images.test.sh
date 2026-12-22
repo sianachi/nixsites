@@ -14,6 +14,10 @@ git() {
   esac
 }
 docker() {
+  if [[ $* == "buildx imagetools create "* ]]; then
+    printf '%s\n' "$*" >> "$fixture/retagged"
+    return
+  fi
   [[ $* = "buildx imagetools inspect --raw ghcr.io/fixture/nix/"* &&
      $* != "buildx imagetools inspect --raw ghcr.io/fixture/nix/${missing:-none}:before" ]] || return 1
   local arch=arm64
@@ -48,4 +52,30 @@ missing=collab check docs/install.md '["collab"]'
 incomplete=api check docs/install.md '["api"]'
 BEFORE= check docs/install.md "$all_images"
 grep -Fqx '          images=(api collab release-tools)' .github/workflows/release-images.yml
-echo 'Release image planning checks passed.'
+
+awk '
+  /^      - name: Verify the whole release before moving any tag$/ { release = 1; next }
+  release && /^      - / { exit }
+  release && sub(/^          /, "") { print }
+' .github/workflows/release-images.yml > "$fixture/release-images.sh"
+test -s "$fixture/release-images.sh"
+
+check_release_tags() (
+  export GITHUB_REF_NAME=$1
+  : > "$fixture/retagged"
+  source "$fixture/release-images.sh"
+
+  for name in api collab release-tools; do
+    image="ghcr.io/fixture/nix/$name"
+    targets="-t $image:$1"
+    if [[ ${2:-} == latest ]]; then
+      targets+=" -t $image:latest"
+    fi
+    printf 'buildx imagetools create %s %s:after\n' "$targets" "$image"
+  done > "$fixture/expected-tags"
+  diff -u "$fixture/expected-tags" "$fixture/retagged"
+)
+
+check_release_tags v0.9.1 latest
+check_release_tags v1.0.0-rc.1
+echo 'Release image planning and tagging checks passed.'
