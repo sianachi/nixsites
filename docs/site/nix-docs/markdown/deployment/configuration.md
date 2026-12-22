@@ -7,8 +7,7 @@ With Docker Compose, all production settings live in one private environment fil
 | Variable | Purpose |
 | --- | --- |
 | NIX\_IMAGE\_REGISTRY | Optional. Defaults to ghcr.io/sianachi/nix. Set localhost/nix only for images built on the host |
-| NIX\_IMAGE\_TAG | The full commit SHA of the release for the API, migrator, Node (collaboration, companion and sites worker), sites and release-tools images |
-| NIX\_WEB\_IMAGE\_TAG | The full commit SHA for the web image |
+| NIX\_IMAGE\_TAG | The full commit SHA of the release, used for the api, collab and release-tools images |
 
 The release script exports the tags in the shell, which takes precedence over the file, so you do not edit the file per release.
 
@@ -41,13 +40,17 @@ Generate each with a strong random value, for example `openssl rand -base64 48`.
 
 | Variable | Purpose |
 | --- | --- |
+| NIX\_STORAGE\_PROVIDER | s3 (the default) or local for plain filesystem volumes. Chosen on first install; changing it later needs an offline copy with deploy/storage/migrate.py |
+| NIX\_BUNDLED\_VERSITY | true runs the bundled S3 gateway, with versity in COMPOSE\_PROFILES. false for external S3 or filesystem storage |
+| NIX\_VERSITY\_UPSTREAM | http://nix-versitygw:7070 with the bundled gateway. Remove it otherwise |
+| NIX\_STORAGE\_ID | Filesystem storage only. 32 lowercase hexadecimal characters that mark the volumes. Generate it once |
 | NIX\_OBJECT\_STORE\_ENDPOINT | The S3 endpoint Core and the workers use |
 | NIX\_OBJECT\_STORE\_PUBLIC\_ORIGIN | The origin browsers use for signed links |
 | NIX\_OBJECT\_STORE\_REGION | Defaults to us-east-1 |
 | NIX\_OBJECT\_STORE\_BUCKET | The bucket name |
 | NIX\_OBJECT\_STORE\_ACCESS\_KEY, NIX\_OBJECT\_STORE\_SECRET\_KEY | Storage credentials |
 
-With the bundled store, set both the endpoint and the public origin to `https://<your-domain>`; the web container routes the bucket path to the store. The bucket name becomes a path on your domain, so it must not match one of the app's own pages.
+With the bundled store, set both the endpoint and the public origin to `https://<your-domain>`; Core's public listener forwards signed requests on the bucket path to the store. The bucket name becomes a path on your domain, so it must not match one of the app's own pages.
 
 ## Sign-in
 
@@ -61,7 +64,7 @@ Pick one mode per install. There is no account linking between them.
 | NIX\_AUTH\_PASSKEY\_RP\_ID | Local mode. The hostname passkeys are bound to. Defaults to the public origin's host. Set it only when migrating passkeys created for another hostname, and serve /.well-known/webauthn on that host |
 | NIX\_OIDC\_ISSUER | Your identity provider's issuer URL. Empty in local mode |
 | NIX\_OIDC\_CLIENT\_ID | The OIDC client ID for Nix. Empty in local mode |
-| NIX\_OIDC\_ACCOUNT\_URL | Optional. The provider's self-service account page. Defaults to the issuer's /ui/console/users/me?id=security page |
+| NIX\_OIDC\_ACCOUNT\_URL | Optional. The provider's self-service account page. Without it no account link is shown |
 | NIX\_COLLAB\_OIDC\_ISSUERS | Which token issuers the collaboration service trusts. In local mode set it to \<NIX\_CORE\_TOKEN\_ISSUER>\\|http://nix-api:8080/public/v1/auth/jwks |
 | NIX\_COLLAB\_OIDC\_AUDIENCE | In local mode set it to the value of NIX\_CORE\_TOKEN\_AUDIENCE |
 | NIX\_BOOTSTRAP\_IDENTITY | Read by deploy/compose/deploy.sh, not the file. true creates the first tenant and identity provider for a fresh install that uses an outside provider. Needs NIX\_BOOTSTRAP\_TENANT\_NAME and NIX\_BOOTSTRAP\_OIDC\_PROJECT\_ID; NIX\_BOOTSTRAP\_TENANT\_ID is optional. Local mode never needs it |
@@ -116,11 +119,10 @@ Core keeps calendar refresh tokens encrypted with its data-protection keys, whic
 
 ## Remote MCP
 
-Optional. Add `mcp` to `COMPOSE_PROFILES` to run the MCP service. The one-line installer always runs it.
+Optional. Add `mcp` to `COMPOSE_PROFILES` to run the MCP service. With the one-line installer, set `COMPOSE_PROFILES=mcp` before you run it.
 
 | Variable | Purpose |
 | --- | --- |
-| NIX\_MCP\_UPSTREAM | Where the web container proxies /mcp, for example nix-mcp:8500. Unset, the route fails closed |
 | NIX\_MCP\_PUBLIC\_URL | The public address, https://\<your-domain>/mcp. Core shows it in Settings, and hosted clients such as Claude and ChatGPT sign in through Core's OAuth routes. Those routes answer 404 unless this and NIX\_PUBLIC\_ORIGIN are both set |
 
 ## Public links
@@ -137,13 +139,14 @@ Optional. Add `mcp` to `COMPOSE_PROFILES` to run the MCP service. The one-line i
 | NIX\_COMPANION\_SERVER\_TOOLS | The companion runtime's matching switch, off, reads or all. Defaults to off |
 | NIX\_PET\_RUNS\_ENABLED | Set to true for companion jobs in one pilot workspace. Defaults to false |
 | NIX\_PET\_RUNS\_PILOT\_WORKSPACE | The workspace ID jobs are limited to |
-| NIX\_PET\_BROWSER\_URL, NIX\_PET\_BROWSER\_INTERNAL\_SECRET | The optional browser worker (the pet-browser profile) and the random secret shared by it and Core |
 
 ## Tunnel
 
 | Variable | Purpose |
 | --- | --- |
-| CLOUDFLARE\_TUNNEL\_TOKEN | The token for the optional tunnel connector. Set a placeholder if you use your own reverse proxy |
+| CLOUDFLARE\_TUNNEL\_TOKEN | The token for the optional tunnel connector. Needed only with cloudflare in COMPOSE\_PROFILES |
+| NIX\_CLOUDFLARE | true when Cloudflare is in front, so Nix reads the client address Cloudflare sends |
+| NIX\_TRUSTED\_INGRESS | The network your own reverse proxy connects from, when it is not the Compose network |
 
 ## Sites
 
@@ -155,7 +158,7 @@ Optional. Leave these unset and nothing about Sites runs.
 | NIX\_SITES\_ENABLED | Set to true to turn Sites on in Core. Defaults to false |
 | NIX\_SITES\_DOMAIN | The domain sites are served under, as \<slug>.\<sites-domain>. It must not share a registrable domain with NIX\_PUBLIC\_ORIGIN |
 | NIX\_SITES\_BUCKET | The bucket built sites are written to. Defaults to nix-sites |
-| NIX\_SITES\_READ\_ACCESS\_KEY, NIX\_SITES\_READ\_SECRET\_KEY | The serving process's storage credential. Use a key that can only read the sites bucket where your store supports it |
+| NIX\_SITES\_READ\_ACCESS\_KEY, NIX\_SITES\_READ\_SECRET\_KEY | The serving process's storage credential, required with S3. It must differ from the main storage key and may only read the sites bucket. With the bundled gateway the release creates the account from these values |
 | NIX\_SITES\_DEFAULT\_LABEL\_SUFFIX | Optional. A label suffix for this instance's default hostnames, as \<slug>\<suffix>.\<sites-domain>, when another deployment shares the sites domain |
 | NIX\_SITES\_CLOUDFLARE\_API\_TOKEN | Optional. Lets Nix create DNS records and tunnel routes for site hostnames. Needs Zone:Read, DNS:Edit and Cloudflare Tunnel:Edit |
 | NIX\_SITES\_CLOUDFLARE\_ACCOUNT\_ID, NIX\_SITES\_CLOUDFLARE\_TUNNEL\_ID | The account and tunnel those routes are added to |
@@ -177,10 +180,10 @@ The Kubernetes manifests read the same settings from Secrets and ConfigMaps inst
 | DOMAIN | The app's domain, also used for sites |
 | NIX\_AUTH\_MODE | local or oidc. Defaults to local for an empty namespace; set it explicitly on an existing install |
 | OIDC\_ISSUER, OIDC\_CLIENT\_ID | Both required when NIX\_AUTH\_MODE=oidc. Nothing deploys the provider |
-| NIX\_AUTH\_PASSKEY\_RP\_ID | Optional. The hostname migrated passkeys were registered for. Defaults to auth.\<DOMAIN> during a Zitadel import |
-| NIX\_IMPORT\_ZITADEL | dry-run or run, to move an old bundled Zitadel install onto local sign-in. See Upgrades |
+| NIX\_AUTH\_PASSKEY\_RP\_ID | Optional. The hostname migrated passkeys were registered for |
 | NIX\_TEMPLATE\_BOOT\_ENABLED | false on a first install; true requires the TEMPLATE\_BOOT\_\* settings |
-| NIX\_MCP\_ENABLED | Defaults to true. false removes remote MCP |
+| NIX\_MCP\_ENABLED | Remote MCP. Defaults to false on a new install and keeps running where it already runs |
+| NIX\_SITES\_ENABLED | Sites. Defaults to false on a new install and keeps running where it already runs |
 | NIX\_PUBLIC\_LINKS\_ENABLED | Defaults to false |
 | NIX\_SITES\_REQUIRE\_OPERATOR\_APPROVAL | Defaults to true |
 | SITES\_FOREIGN\_LABEL\_SUFFIX | Defaults to -home; set it empty when no other deployment shares the domain |

@@ -63,7 +63,7 @@ A view shows a container's children. Every container can have several views, and
 
 Every view supports filters. List-like views support several sort keys, column summaries and a title search. Filters can combine any-of groups, structural fields such as the item's type, and relative day tokens such as today. Views never copy items; they are different ways of reading the same children.
 
-Add view opens a searchable list of view types; search knows other words for a view, so "kanban" finds Board. Asking the companion to suggest views is a separate button.
+Add view opens a searchable list of view types; search knows other words for a view, so "kanban" finds Board. Asking AI to suggest views is a separate button.
 
 Guided setup walks you through creating a structured container, and keeps your draft if you switch tabs part way through.
 

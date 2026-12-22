@@ -17,6 +17,8 @@ const run = (command, args) =>
 const licenceFile = /^(licen[cs]e|copying|notice|third-?party-?notices)(\.(md|txt|markdown))?$/i;
 // Prebuilt binaries for one OS/CPU: which ones install depends on the machine, and each repeats its parent's licence.
 const platformPackage = /-(darwin|linux|win32|android|freebsd)-(x64|arm64|ia32|arm|universal)\b/;
+// Packages whose nuspec names only a licence URL. Bouncy Castle's licence is the MIT text.
+const urlOnlyLicences = { 'Portable.BouncyCastle': 'MIT' };
 const standardTexts = new Map(); // SPDX id -> canonical text, for packages that ship no licence file
 
 function texts(directory) {
@@ -82,7 +84,7 @@ function nugetPackages() {
     const nuspec = readFileSync(join(directory, `${id.toLowerCase()}.nuspec`), 'utf8');
     const field = (name) =>
       nuspec.match(new RegExp(`<${name}[^>]*>([^<]*)</${name}>`))?.[1]?.trim();
-    const licence = field('license') ?? 'SEE LICENCE TEXT';
+    const licence = field('license') ?? urlOnlyLicences[id] ?? 'SEE LICENCE TEXT';
     const found = texts(directory);
     const copyright = field('copyright') ?? (field('authors') && `Copyright ${field('authors')}`);
     return {

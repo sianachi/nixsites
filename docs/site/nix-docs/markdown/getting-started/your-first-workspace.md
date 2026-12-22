@@ -10,7 +10,7 @@ When you first sign in, Nix creates a personal workspace for you. You can create
 
 ## The screen
 
-- **The rail** holds your destinations: Homebase, Daily notes, Calendar, Graph, Bookmarks, Templates, Smart lists, Workspaces, Attachments, Trash, Import, Settings and the Companion. **Mod+K** opens search and commands from anywhere.
+- **The sidebar** holds your shortcuts, pinned items and the Explorer, which is the tree of everything in the workspace. Choose **Arrange sidebar** beside Search Explorer to change their order. **Mod+K** opens search and commands from anywhere.
 - **The workspace tree** shows your items. Drag a row to move it, or drop it between rows to reorder. On a phone the tree becomes a drawer.
 - **The item screen** shows the selected item's body and, below or beside it, its views.
 
@@ -25,7 +25,7 @@ Choose **New** in the sidebar. It offers these:
 | Note | A rich text page |
 | Canvas | A drawing and diagram surface |
 | Sheet | A spreadsheet body with A1 formulas |
-| Chat | A saved conversation with your companion |
+| Chat | A saved conversation with your pet |
 | Upload files | File items with previews and versions |
 | Structured | A container set up as a list, board, calendar, timeline, gallery, spreadsheet, form, interactive form, smart list or chart |
 | From a template | A copy of a saved template tree |

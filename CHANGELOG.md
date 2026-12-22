@@ -3,7 +3,7 @@
 All notable changes to Nix are recorded here. The format follows Keep a Changelog and the project
 follows semantic versioning (`0.x` pre-1.0).
 
-## Unreleased
+## 0.9.0 - 2026-12-22
 
 ### Added
 
@@ -54,14 +54,13 @@ follows semantic versioning (`0.x` pre-1.0).
 - The graph view's depth, outside links and kinds moved from the view settings into the view.
 - The web app loads a note in one foreground request and starts opening spreadsheets and workspaces as soon as you select them. It also groups reads for conversations, deep links, habits, hidden titles and My Day.
 - Each signed-in tab shares a live connection for notifications and comments. The API releases the database transaction while it waits for changes.
-- **Breaking:** The .NET 10 API serves the web app. Compose runs four containers by default, including the Versity S3 gateway. External S3 and filesystem installs each run three. Before upgrading, back up the installation and retain its settings and volumes. Remove old `compose.legacy.yml` overrides and route custom app ingress to the .NET public listener. Route published site hostnames to the isolated Sites reader. Keep port 8080 private. Clients using a private Caddy CA need to trust the replacement certificate or use an operator-supplied chain. See [the deployment guide](deploy/README.md).
+- **Breaking:** The .NET 10 API serves the web app. Compose runs four containers by default, including the Versity S3 gateway. External S3 and filesystem installs each run three. Before upgrading, back up the installation and retain its settings and volumes. Remove old `compose.legacy.yml` overrides and route custom app ingress to the .NET public listener. Route published site hostnames to the isolated Sites reader. Keep port 8080 private. Clients using a private Caddy CA need to trust the replacement certificate or use an operator-supplied chain. See [Upgrade](https://github.com/sianachi/nixsites/blob/main/docs/install.md#upgrade) in the install guide.
 - **Breaking:** Sites on S3 require a separate publication bucket and read-only credentials. Quickstart provisions the reader for bundled Versity. Before a production Compose upgrade, set `NIX_SITES_READ_ACCESS_KEY` and `NIX_SITES_READ_SECRET_KEY` separately from the writer and review the gateway restart.
 - **Breaking:** Releases now publish `api`, `collab` and `release-tools`. Custom deployments must use the API image for migration and account commands and the collaboration image for the separate Sites process. Remote MCP and Sites are opt-in on fresh installations.
-- The homepage shows five recordings (writing, pet chat, an artifact, the graph and a chart) in place of Brief, Board and Calendar, and they loop faster. Every recording and every view still has a dark version that follows the theme, and the theme switch shows a sun and a moon side by side.
+- The homepage opens with a launch checklist you can tick, and a preview that switches between Homebase, writing, Board, Calendar, pet chat, a chart and the other views. Five of them are recordings (writing, pet chat, a chart, the graph and an artifact). You can pause them, compare desktop with phone and switch between light and dark.
 
 ### Fixed
 
-- On Kubernetes, the nightly backup is copied off-site and its result recorded again. The last two steps could not read files the first one had just closed to everyone but root. No release has this fault.
 - The compact View picker keeps its arrow centred vertically and clear of long view names.
 - The New note button in the phone toolbar has a smaller circle and the same tap area as the other controls.
 - The demo banner steps aside while a message or Undo is on screen.
@@ -97,6 +96,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Security
 
+- `cross-spawn`, `dompurify` and `semver` are updated past published advisories. The `cross-spawn` ones allowed command injection on Windows.
 - `ws` is updated to 8.23.4 (GHSA-37g9-w4hg-h9qr). Before, one connection could exhaust the collaboration service's memory without signing in.
 - Once access to a note ends, the server ignores anything more sent on that connection. Before, a modified client could keep saving edits for up to 30 seconds.
 - Two owners who demote or remove each other at the same moment can no longer both succeed and leave a workspace with no owner.

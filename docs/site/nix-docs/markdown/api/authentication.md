@@ -32,7 +32,7 @@ Some routes refuse every token. Preferences, push subscriptions, calendar accoun
 | Self-hosted | the origin you installed, such as `https://nix.example.org`. The one-line try-out is `http://nix.localhost`. |
 | Local Core | `http://localhost:5014` |
 
-On a deployed origin, Caddy forwards `/api/*` and `POST /public/v1/auth/token` to Core. During `pnpm dev`, the site on port 5173 forwards `/api` and does not forward `/public/v1/auth/token`. Call Core on port 5014 for the exchange.
+On a deployed origin, Core's public listener answers `/api/v1/*` and `POST /public/v1/auth/token`. During `pnpm dev`, the site on port 5173 forwards `/api` and does not forward `/public/v1/auth/token`. Call Core on port 5014 for the exchange.
 
 ## User-Agent
 
