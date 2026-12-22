@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { SitePage } from './manifest.js';
 import { MAX_PREVIEW_IMAGES, renderSite, type RenderSiteInput } from './render.js';
-import { aManifest, aPage, aSite, fileText } from './site.test-helper.js';
+import { aManifest, aPage, aSite, fileText, paragraph, prose } from './site.test-helper.js';
 import { loadPreviewRasterizer, previewSvg, woffToSfnt, wrapTitle } from './theme/preview-image.js';
 
 /** Search and link-preview output: JSON-LD, Open Graph, preview cards, lastmod and noindex. */
@@ -172,6 +172,35 @@ describe('Open Graph and article metadata', () => {
       expect(png.kind).toBe('asset');
       expect(png.mediaType).toBe('image/png');
     }
+  });
+
+  it('publishes the docs icon and draws previews from each page’s published structure', () => {
+    const site = aSite('docs');
+    const article = prose(paragraph('Keep the data safe.'), {
+      type: 'heading',
+      attrs: { level: 2 },
+      content: [{ type: 'text', text: 'Installing & restoring' }],
+    });
+    const { files } = renderSite(
+      withPreviews({
+        ...site,
+        bodies: new Map([...site.bodies, ['l1', article]]),
+      }),
+    );
+    const home = fileText(files, 'index.html');
+    const icon = /<link rel="icon" type="image\/png" href="\/([^"]+)">/.exec(home)?.[1];
+    expect(files.find((file) => file.path === icon)?.mediaType).toBe('image/png');
+    expect(home).toContain('placeholder="Search documentation"');
+    expect(home.match(/data-nix-search=/g)).toHaveLength(1);
+    const preview = (path: string) => {
+      const url = meta(fileText(files, path), 'og:image')[0];
+      expect(url).toBeDefined();
+      return fileText(files, new URL(url ?? '').pathname.slice(1));
+    };
+    expect(preview('index.html')).toContain('>Lists</text>');
+    expect(preview('lists/index.html')).toContain('>List one</text>');
+    expect(preview('lists/one/index.html')).toContain('>Installing &amp; restoring</text>');
+    expect(preview('lists/one/index.html')).toContain('xlink:href="data:image/png;base64,');
   });
 
   it('caps the cards a build draws and shares the home card past the cap', () => {

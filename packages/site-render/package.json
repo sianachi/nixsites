@@ -29,7 +29,8 @@
     "nix-site-render": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "assets"
   ],
   "scripts": {
     "lint": "eslint .",

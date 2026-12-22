@@ -7,7 +7,7 @@ import {
   type SiteModel,
   type SiteNode,
 } from '../site-model.js';
-import { crumbs, renderShell } from './shell.js';
+import { crumbs, renderSearch, renderShell } from './shell.js';
 import {
   addGeneratedPages,
   allTags,
@@ -84,11 +84,11 @@ function readingOrder(model: SiteModel): SiteNode[] {
 
 function home(model: SiteModel): string {
   const root = model.root;
-  const body = `<section class="nix-hero"><p class="nix-eyebrow">${glyph()}<span>${escapeHtml(model.manifest.settings.name)}</span></p><h1 class="nix-hero-title">${escapeHtml(root.page.title)}</h1>${
+  const body = `<section class="nix-hero nix-docs-home"><div><h1 class="nix-hero-title">${escapeHtml(root.page.title)}</h1>${
     model.manifest.settings.description.length > 0
       ? `<p class="nix-hero-lead">${escapeHtml(model.manifest.settings.description)}</p>`
       : ''
-  }</section>${siteMap(model)}<div class="nix-home-body"><div class="nix-prose">${root.prose?.html ?? ''}${root.viewHtml}</div></div>`;
+  }</div>${renderSearch(model.manifest.settings.name, true)}</section>${siteMap(model)}<div class="nix-home-body"><div class="nix-prose">${root.prose?.html ?? ''}${root.viewHtml}</div></div>`;
   return renderShell(model, {
     path: '/',
     title: root.page.title,
@@ -97,7 +97,6 @@ function home(model: SiteModel): string {
     image: null,
     current: root,
     body,
-    search: true,
   });
 }
 

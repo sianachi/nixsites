@@ -96,6 +96,10 @@ function ogLocale(language: string): string {
     : `${lang.toLowerCase()}_${region.toUpperCase()}`;
 }
 
+export function renderSearch(name: string, expanded = false): string {
+  return `<div class="nix-search${expanded ? ' nix-search-expanded' : ''}" data-nix-search="/_nix/search.json" role="search" hidden><label class="sr-only" for="nix-search-input">Search ${escapeHtml(name)}</label><input id="nix-search-input" type="search" placeholder="${expanded ? 'Search documentation' : 'Search'}" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd><div class="nix-search-panel" hidden><p role="status" aria-live="polite"></p><ul></ul></div></div>`;
+}
+
 export function renderShell(model: SiteModel, page: ShellPage): string {
   const { settings, layout } = model.manifest;
   const name = settings.name;
@@ -105,7 +109,14 @@ export function renderShell(model: SiteModel, page: ShellPage): string {
   const picture =
     page.notFound === true
       ? null
-      : (page.image ?? model.preview(page.path, page.title, caption(model, page)));
+      : (page.image ??
+        model.preview({
+          path: page.path,
+          title: page.title,
+          caption: caption(model, page),
+          description: page.description,
+          current: page.current ?? null,
+        }));
   const image = picture === null ? null : absolute(model, picture.url);
   // The page's own node, when this page is one (not a generated tag page or the 404).
   const own = page.current?.page.path === page.path ? page.current : null;
@@ -121,6 +132,9 @@ export function renderShell(model: SiteModel, page: ShellPage): string {
     page.notFound === true ? '' : `<link rel="canonical" href="${escapeHtml(url)}">`,
     `<meta name="generator" content="Nix">`,
     `<meta name="color-scheme" content="light dark">`,
+    model.theme.icon === undefined
+      ? ''
+      : `<link rel="icon" type="image/png" href="${model.theme.icon}">`,
     `<meta property="og:site_name" content="${escapeHtml(name)}">`,
     `<meta property="og:title" content="${escapeHtml(page.title)}">`,
     description.length > 0
@@ -169,10 +183,11 @@ export function renderShell(model: SiteModel, page: ShellPage): string {
   // Without the built-in stylesheet and script, for a custom layout that styles everything itself.
   const seo = join([...tags, model.theme.tags, ...tail]);
 
-  const search =
-    page.search === true
-      ? `<div class="nix-search" data-nix-search="/_nix/search.json" role="search" hidden><label class="sr-only" for="nix-search-input">Search ${escapeHtml(name)}</label><input id="nix-search-input" type="search" placeholder="Search" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd><div class="nix-search-panel" hidden><p role="status" aria-live="polite"></p><ul></ul></div></div>`
-      : '';
+  const search = page.search === true ? renderSearch(name) : '';
+  const mark =
+    model.theme.icon === undefined
+      ? '<span class="nix-mark" aria-hidden="true"><i></i></span>'
+      : `<img src="${model.theme.icon}" alt="" width="36" height="36">`;
 
   const footer = [
     settings.footerText.length > 0 ? `<p>${escapeHtml(settings.footerText)}</p>` : '',
@@ -195,7 +210,7 @@ ${meta}
 </head>
 <body class="nix-site nix-layout-${layout}">
 <a class="nix-skip" href="#content">Skip to content</a>
-<header class="nix-top"><div class="nix-top-inner"><a class="nix-brand" href="/"><span class="nix-mark" aria-hidden="true"><i></i></span>${escapeHtml(name)}</a>${navigation(model, page.current)}<div class="nix-tools">${search}<button class="nix-theme" type="button" data-nix-theme hidden aria-label="Switch theme"><span aria-hidden="true"></span></button></div></div></header>
+<header class="nix-top"><div class="nix-top-inner"><a class="nix-brand" href="/">${mark}${escapeHtml(name)}</a>${navigation(model, page.current)}<div class="nix-tools">${search}<button class="nix-theme" type="button" data-nix-theme hidden aria-label="Switch theme"><span aria-hidden="true"></span></button></div></div></header>
 <main id="content" class="nix-main" tabindex="-1">
 ${body}
 </main>

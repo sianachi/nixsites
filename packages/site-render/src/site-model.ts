@@ -20,6 +20,14 @@ export interface SiteNode {
   readonly collection: DatedCollection | null;
 }
 
+export interface SitePreview {
+  readonly path: string;
+  readonly title: string;
+  readonly caption: string;
+  readonly description: string;
+  readonly current: SiteNode | null;
+}
+
 export interface SiteModel {
   readonly manifest: SiteBuildManifest;
   readonly root: SiteNode;
@@ -30,13 +38,18 @@ export interface SiteModel {
    * Paths of the theme's stylesheet and script, content-addressed, and for the custom layout the
    * head tags of its own stylesheets and scripts.
    */
-  readonly theme: { readonly css: string; readonly js: string; readonly tags: string };
+  readonly theme: {
+    readonly css: string;
+    readonly js: string;
+    readonly tags: string;
+    readonly icon?: string;
+  };
   /** Set for the custom layout: draws every page from the site's own templates. */
   custom: CustomRenderer | null;
   readonly asset: (fileItemId: string) => ProseAsset | null;
   readonly download: (fileItemId: string) => ProseDownload | null;
   /** The generated link-preview image for a page, or null when none is drawn. */
-  readonly preview: (path: string, title: string, caption: string) => ProseAsset | null;
+  readonly preview: (page: SitePreview) => ProseAsset | null;
 }
 
 export function isEntry(node: SiteNode): boolean {

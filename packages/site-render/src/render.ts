@@ -18,13 +18,15 @@ import {
 } from './manifest.js';
 import { collectFileReferences } from './references.js';
 import { buildSearchIndex } from './search.js';
-import type { SiteModel, SiteNode } from './site-model.js';
+import type { SiteModel, SiteNode, SitePreview } from './site-model.js';
 import { renderRobots, renderSitemap } from './sitemap.js';
 import { CLIENT_JS } from './theme/client.js';
 import { themeCss, themeFonts, type Typeface } from './theme/css.js';
 import { THEME_FILE_NAME, createCustomRenderer, themeTags } from './theme/custom.js';
 import { renderBlogPages } from './theme/layout-blog.js';
 import { renderDocsPages } from './theme/layout-docs.js';
+import { DOCS_CSS } from './theme/docs-css.js';
+import { docsPreviewSvg, docsIcon } from './theme/docs-preview.js';
 import { renderShell } from './theme/shell.js';
 import { glyph } from './theme/parts.js';
 import {
@@ -266,7 +268,11 @@ export function renderSite(input: RenderSiteInput): RenderedSite {
   }
 
   // Theme files, addressed by their content so a changed theme never meets a cached old one.
-  const css = themeCss(manifest.settings);
+  const docs = manifest.layout === 'docs';
+  const iconBytes = docs ? docsIcon() : null;
+  const iconDigest = iconBytes === null ? null : sha256(iconBytes);
+  const iconPath = iconDigest === null ? null : `_nix/assets/${iconDigest}.png`;
+  const css = themeCss(manifest.settings) + (docs ? DOCS_CSS : '');
   const themeHash = sha256(
     [
       css,
@@ -287,7 +293,8 @@ export function renderSite(input: RenderSiteInput): RenderedSite {
   // Link-preview cards, content-addressed like any image, so an unchanged page uploads nothing.
   const previewFiles = new Map<string, Uint8Array>();
   let homePreview: ProseAsset | null = null;
-  const preview = (path: string, title: string, caption: string): ProseAsset | null => {
+  const preview = (page: SitePreview): ProseAsset | null => {
+    const { path, title, caption } = page;
     if (input.previews === undefined) {
       return null;
     }
@@ -301,12 +308,14 @@ export function renderSite(input: RenderSiteInput): RenderedSite {
       return homePreview;
     }
     const png = input.previews(
-      previewSvg({
-        siteName: manifest.settings.name,
-        title,
-        caption,
-        accent: manifest.settings.accent,
-      }),
+      docs
+        ? docsPreviewSvg(manifest, page)
+        : previewSvg({
+            siteName: manifest.settings.name,
+            title,
+            caption,
+            accent: manifest.settings.accent,
+          }),
     );
     const digest = sha256(png);
     previewFiles.set(digest, png);
@@ -326,7 +335,12 @@ export function renderSite(input: RenderSiteInput): RenderedSite {
     root,
     nodes,
     byItem,
-    theme: { css: `/${themeDir}site.css`, js: `/${themeDir}site.js`, tags: ownTags },
+    theme: {
+      css: `/${themeDir}site.css`,
+      js: `/${themeDir}site.js`,
+      tags: ownTags,
+      ...(iconPath === null ? {} : { icon: `/${iconPath}` }),
+    },
     asset,
     download,
     preview,
@@ -465,6 +479,11 @@ export function renderSite(input: RenderSiteInput): RenderedSite {
       assetPaths.add(path);
       add(path, image.mediaType, image.bytes, 'asset');
     }
+  }
+
+  if (iconPath !== null && iconBytes !== null && !assetPaths.has(iconPath)) {
+    assetPaths.add(iconPath);
+    add(iconPath, 'image/png', iconBytes, 'asset', iconDigest ?? undefined);
   }
 
   for (const [digest, png] of previewFiles) {
