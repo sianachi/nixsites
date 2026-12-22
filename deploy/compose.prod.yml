@@ -3,7 +3,7 @@ name: nix
 services:
   nix-versitygw:
     profiles: [versity]
-    image: versity/versitygw:v1.7.0@sha256:c4cbd9d9cb8dedbb055ac788dbd02635651b9b1cebac95b095b3217231aa87ad
+    image: versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
     restart: unless-stopped
     command: ["--iam-dir", "/iam", "--health", "/health", "posix", "/data"]
     environment:
@@ -23,7 +23,7 @@ services:
       - no-new-privileges:true
 
   nix-storage-init:
-    image: amazon/aws-cli:2.36.31@sha256:f0dcd994da5c36ab09becf4259bba4c45ed4ecfd03d51c701912f4d8425b2d49
+    image: amazon/aws-cli:2.44.5@sha256:ac9e777bb646806860458cb4f10d89301e3208f3c0e8d44dc20fc47af12d0835
     profiles: [bucket-setup]
     restart: "no"
     environment:
@@ -78,7 +78,7 @@ services:
           - postgres
 
   nix-api-init:
-    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
     restart: "no"
     profiles: [maintenance]
     network_mode: none
