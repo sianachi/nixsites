@@ -8,7 +8,8 @@
 # while 0.x), an Added, Changed, Deprecated or Removed section moves the minor one, and Fixed or
 # Security alone moves the patch.
 #
-# Usage: scripts/release-version.sh [X.Y.Z]
+# Pass an explicit version to cut a release candidate or to advance from one.
+# Usage: scripts/release-version.sh [X.Y.Z[-rc.N]]
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -21,7 +22,11 @@ fi
 version=${1:-}
 if [ -z "$version" ]; then
   unreleased=$(sed -n '/^## Unreleased$/,/^## [0-9]/p' CHANGELOG.md)
-  current=$(sed -nE 's/^  "version": "([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' package.json)
+  current=$(sed -nE 's/^  "version": "([^"]+)".*/\1/p' package.json)
+  if ! [[ $current =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "release-version: pass an explicit version when the current version is '$current'" >&2
+    exit 2
+  fi
   IFS=. read -r major minor patch <<<"$current"
   if grep -q '\*\*Breaking:\*\*' <<<"$unreleased" && [ "$major" -gt 0 ]; then
     version="$((major + 1)).0.0"
@@ -34,8 +39,8 @@ if [ -z "$version" ]; then
     exit 1
   fi
 fi
-if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "release-version: '$version' is not X.Y.Z" >&2
+if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.(0|[1-9][0-9]*))?$ ]]; then
+  echo "release-version: expected X.Y.Z or X.Y.Z-rc.N, got '$version'" >&2
   exit 2
 fi
 
