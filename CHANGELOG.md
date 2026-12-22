@@ -7,6 +7,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- Release candidates can be prepared with `scripts/release-version.sh X.Y.Z-rc.N`. RC image tags are opt-in, so the `latest` image tag continues to point to a stable release.
 - Published sites using the built-in docs layout have a new homepage with prominent search, a clearer page tree, and the Nixsites icon. Sharing a docs link shows an automatic preview with the page title and its published sections or headings.
 
 ## 0.9.0 - 2026-12-22

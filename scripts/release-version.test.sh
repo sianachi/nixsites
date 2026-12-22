@@ -15,22 +15,44 @@ printf "new McpServer({ name: 'nixctl', version: '0.1.0' });\n" > apps/cli/src/m
 printf '# Changelog\n\n## Unreleased\n\n- New thing.\n\n## 0.1.0 - 2026-01-01\n' > CHANGELOG.md
 printf '{\n  "name": "root",\n  "version": "0.1.0"\n}\n' > package.json
 printf '{\n  "version": "0.1.0",\n  "dependencies": {\n    "x": {\n      "version": "9.9.9"\n    }\n  }\n}\n' > packages/a/package.json
-git add .
+git add CHANGELOG.md package.json packages/a/package.json apps/cli/src/mcp.ts
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
-"$script" 1.2 >/dev/null 2>&1 && fail 'a version that is not X.Y.Z should be refused'
+for invalid in 1.2 v1.0.0-rc.1 1.0.0-rc 1.0.0-rc.-1 1.0.0-rc.01 1.0.0-rc.1extra; do
+  "$script" "$invalid" >/dev/null 2>&1 && fail "invalid version $invalid should be refused"
+done
+git diff --quiet || fail 'invalid versions should leave release files untouched'
+
+check_version() {
+  local version=$1
+  grep -Fqx "## $version - $(date +%Y-%m-%d)" CHANGELOG.md || fail 'Unreleased heading should be renamed'
+  grep -Fqx "  \"version\": \"$version\"" package.json || fail 'root package.json should be bumped'
+  grep -Fqx "  \"version\": \"$version\"," packages/a/package.json || fail 'workspace package.json should be bumped'
+  grep -Fq "version: '$version'" apps/cli/src/mcp.ts || fail 'the MCP server identity should be bumped'
+}
 
 "$script" 0.2.0 >/dev/null
-grep -qx "## 0.2.0 - $(date +%Y-%m-%d)" CHANGELOG.md || fail 'Unreleased heading should be renamed'
-grep -qx '## 0.1.0 - 2026-01-01' CHANGELOG.md || fail 'older headings should be untouched'
-grep -qx '  "version": "0.2.0"' package.json || fail 'root package.json should be bumped'
-grep -qx '  "version": "0.2.0",' packages/a/package.json || fail 'workspace package.json should be bumped'
-grep -q '"version": "9.9.9"' packages/a/package.json || fail 'nested version keys should be untouched'
-grep -q "version: '0.2.0'" apps/cli/src/mcp.ts || fail 'the MCP server identity should be bumped'
-[ -z "$(find . -name '*.bak')" ] || fail 'no .bak files should be left behind'
-
+check_version 0.2.0
 "$script" 0.3.0 >/dev/null 2>&1 && fail 'a changelog without Unreleased should be refused'
+
+for version in 1.0.0-rc.1 1.0.0-rc.2 1.0.0; do
+  sed '1,2d' CHANGELOG.md > history
+  {
+    printf '# Changelog\n\n## Unreleased\n\n### Fixed\n\n- A fix.\n\n'
+    cat history
+  } > CHANGELOG.md
+  if [[ $version != 1.0.0-rc.1 ]]; then
+    "$script" >/dev/null 2>&1 && fail 'advancing from an RC should require an explicit version'
+  fi
+  "$script" "$version" >/dev/null
+  check_version "$version"
+done
+
+grep -Eqx '## 1\.0\.0-rc\.1 - [0-9-]+' CHANGELOG.md || fail 'RC headings should be retained'
+grep -Fqx '## 0.1.0 - 2026-01-01' CHANGELOG.md || fail 'older headings should be untouched'
+grep -Fq '"version": "9.9.9"' packages/a/package.json || fail 'nested version keys should be untouched'
+[ -z "$(find . -name '*.bak')" ] || fail 'no .bak files should be left behind'
 
 # Without an argument the version comes from the Unreleased section's headings.
 next() {
