@@ -8,9 +8,11 @@ Semantic versioning, `0.x` while the product is pre-1.0. The version is set in e
 number through `Directory.Build.props` when it gains one. Production images are still addressed by
 full commit SHA (`deploy/compose/release.sh <sha>`); a version tag names which SHA a release is.
 
-A version is a commit on `main` tagged `vX.Y.Z`, with images for that SHA in GHCR under the same
-tag (`release-images.yml` retags them on a tag push, and `deploy/install.sh` installs `latest` by
-default). Publishing the GitHub release also attaches the plain files that
+A version is a commit on `main` tagged `vX.Y.Z` or `vX.Y.Z-rc.N`, with images for that SHA
+in GHCR under the same tag. The image workflow updates `latest` for stable tags only.
+Publish an RC as a GitHub prerelease so the installer's default still selects a stable release.
+Testers can opt in with `deploy/install.sh --version vX.Y.Z-rc.N`.
+Publishing the GitHub release also attaches the plain files that
 `deploy/bare/install.sh` installs from (`release-artifacts.yml`). It covers everything a person or a self-hoster meets: the web app, `nixctl` and its MCP tools,
 the install files and the data an install keeps.
 
@@ -35,7 +37,9 @@ The changelog lists every breaking change under Changed, starting with `**Breaki
 the step to take.
 
 The number is not chosen by hand: `scripts/release-version.sh` with no argument reads the
-Unreleased section and applies these rules. Pass `X.Y.Z` only to override it.
+Unreleased section and applies these rules. Pass `X.Y.Z` to override the stable version,
+or `X.Y.Z-rc.N` to prepare a release candidate. From an RC, pass the next candidate or stable
+version explicitly.
 
 ### Surfaces with their own version
 

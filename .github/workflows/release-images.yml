@@ -1,7 +1,6 @@
 # Release image tags. ci-images.yml publishes every main commit as ghcr.io/<owner>/nix/<image>:<sha>.
-# Pushing a vX.Y.Z tag gives that commit's manifests two more names, vX.Y.Z and latest, without a
-# rebuild: deploy/install.sh defaults to latest and pins with --version. Tag only a commit whose
-# release checks passed, because every new install picks latest up at once.
+# A release tag adds the same version to the commit's existing image manifests.
+# Stable vX.Y.Z tags also update latest. Release candidates remain available by explicit version.
 name: Release images
 
 on:
@@ -34,12 +33,16 @@ jobs:
       - name: Verify the whole release before moving any tag
         run: |
           set -euo pipefail
-          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nix"
+          registry="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/nix"
           images=(api collab release-tools)
           for name in "${images[@]}"; do
             docker buildx imagetools inspect --raw "$registry/$name:$GITHUB_SHA" | jq -ef deploy/docker/release-platforms.jq
           done
           for name in "${images[@]}"; do
             image="$registry/$name"
-            docker buildx imagetools create -t "$image:$GITHUB_REF_NAME" -t "$image:latest" "$image:$GITHUB_SHA"
+            tags=(-t "$image:$GITHUB_REF_NAME")
+            if [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              tags+=(-t "$image:latest")
+            fi
+            docker buildx imagetools create "${tags[@]}" "$image:$GITHUB_SHA"
           done
