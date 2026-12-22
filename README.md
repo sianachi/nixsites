@@ -19,14 +19,12 @@ anything. Your own agents reach the same workspace through `nixctl` and its MCP 
 same permissions. Nix syncs in real time, exports with no lock-in, and can publish any item, and
 what is under it, as a static site.
 
-**What's new in 0.8.** Nix signs people in itself, with passwords, passkeys and authenticator codes,
-and the bundled Zitadel is gone (an install that used it must migrate when it upgrades). Background
-jobs run inside Core, so the installer needs no message broker. Companions run on your own Claude or
-OpenRouter key, each with its own model, usage and monthly limit, and you can have several. Other new
-things: message threads, automations with event triggers, a calendar agenda across workspaces, a Graph view,
-imports from many more formats, page setup for exports and an install without Docker.
-[CHANGELOG.md](CHANGELOG.md) lists everything, including the
-breaking changes.
+**What's new in 0.9.** Every view was reworked, with quick filters, totals, undo and better keyboard and
+touch use. Homebase, the Explorer and Preferences are simpler, and AI setup is part of the first visit.
+Core now serves the web app, so a default install runs four containers, and files can live on plain
+filesystem volumes instead of S3. The iOS, Android and desktop apps, pet connections to outside
+services and Zitadel support are gone: read the breaking changes in [CHANGELOG.md](CHANGELOG.md)
+before you upgrade.
 
 **[Live demo and docs](https://nix.nixsites.com/).** That site is itself a Nix workspace, published
 as a static site.
@@ -126,7 +124,7 @@ For three running containers, configure external S3 or set `NIX_STORAGE_PROVIDER
 first install to use filesystem volumes. Upgrades retain the saved provider. Remote MCP, the
 anonymous Sites server and a managed tunnel each add one container when enabled. The local CLI
 and stdio MCP work without a remote MCP service. See the
-[deployment guide](deploy/README.md) for upgrades, service counts and storage migration.
+[install guide](docs/install.md) for upgrades and storage options.
 
 Allow at least 1 GB of Docker memory to start. Give larger installations more room for concurrent
 users, imports, exports and embedding work.
@@ -141,7 +139,7 @@ Point `nix.example.org` at the machine and leave ports 80 and 443 free. One host
 Nix signs people in itself.
 
 Keep `~/nix/nix.env`, `core-access-token.pem`, certificate files, the database and all Nix volumes
-together. See the [offline recovery guide](deploy/backup/production.md) before your first upgrade.
+together. See the [backup guide](https://nix.nixsites.com/deployment/backups/) before your first upgrade.
 The installer prints a setup link for the first administrator. Add other people from the People page in the settings: each gets a one-time link, valid
 for an hour, to set a password or a passkey, and the same page issues a new link when someone is
 locked out. An install that still uses the earlier bundled Zitadel must move

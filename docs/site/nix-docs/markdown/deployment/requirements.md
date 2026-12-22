@@ -24,7 +24,7 @@ For the Kubernetes path, you need a cluster instead. See [Kubernetes](nix://item
 
 ## A domain and HTTPS
 
-Nix must be served over HTTPS at a single public origin, such as `https://<your-domain>`. The web container listens on plain HTTP inside the private Compose network and expects TLS to end in front of it, either at your own reverse proxy or at a tunnel. Signed file links are served from the same origin.
+Nix must be served over HTTPS at a single public origin, such as `https://<your-domain>`. The installer gets the certificates itself. With Compose by hand, Core's public listener speaks plain HTTP on port 8090 inside the private network and expects TLS to end in front of it, at your own reverse proxy or at a tunnel. Signed file links are served from the same origin.
 
 ## A sites domain (optional)
 
@@ -41,7 +41,7 @@ If you would rather use your own OpenID Connect provider, set `NIX_AUTH_MODE=oid
 Both deployment paths run these for you:
 
 - PostgreSQL 16 with pgvector;
-- Versity, an S3-compatible gateway for file storage.
+- Versity, an S3-compatible gateway for file storage, unless you choose filesystem storage.
 
 You can point Nix at an external S3-compatible store instead. See [Configuration](nix://item/01a130b0-14df-721e-b23c-3f24282e0eae).
 
@@ -55,5 +55,5 @@ Keep both for the lifetime of the deployment. The installer generates them.
 ## Optional accounts
 
 - **Google Cloud or Microsoft Entra** OAuth applications, for two-way calendar sync.
-- **A Claude or OpenRouter API key** for each person who wants to use the companion pet. Nobody needs one for anything else.
+- **A Claude or OpenRouter API key** for each person who wants to use an AI pet. Nobody needs one for anything else.
 

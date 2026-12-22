@@ -27,15 +27,19 @@ curl -fsSL https://raw.githubusercontent.com/sianachi/nixsites/main/deploy/insta
 The installer:
 
 1. generates every secret into `~/nix/nix.env`;
-2. starts PostgreSQL and the object store behind Caddy, which fetches the TLS certificates itself;
+2. starts PostgreSQL and the bundled file store;
 3. runs the database migrations;
-4. starts every service, including the remote MCP service, and prints the address of the setup page with a setup code.
+4. starts Core, which serves the app and fetches the TLS certificates itself, and the Node service, and prints the address of the setup page with a setup code.
 
 Open `<origin>/setup`, enter the setup code (`NIX_AUTH_SETUP_CODE` in `nix.env`), your email, name and a password. That account is the administrator, and the page closes once an account exists. Add other people from People in the settings: each gets a one-time link, valid for one hour, to choose a password or register a passkey. Nothing is emailed.
 
-Remote MCP is always on at `<origin>/mcp`. An AI client connects with a personal access token, or a hosted connector such as Claude or ChatGPT signs in through the browser with OAuth. Hosted connectors need the public https origin, since they cannot reach a `.localhost` try-out.
+A default install runs four containers. Remote MCP is off until you ask for it: set `COMPOSE_PROFILES=mcp` in `nix.env` and run the installer again. It is then served at `<origin>/mcp`. An AI client connects with a personal access token, or a hosted connector such as Claude or ChatGPT signs in through the browser with OAuth. Hosted connectors need the public https origin, since they cannot reach a `.localhost` try-out.
 
-Back up `~/nix/nix.env` together with the Docker volumes (`nix-*`). The env file holds every secret and cannot be regenerated.
+Back up the whole `~/nix` directory together with the Docker volumes (`nix-*`). It holds every secret and the signing key, which cannot be regenerated.
+
+### Where files are stored
+
+By default files go to the bundled S3 gateway on the same machine, and no cloud account is needed. On a first install you can choose something else, which leaves three containers: `NIX_STORAGE_PROVIDER=local` keeps files in plain Docker volumes, and `NIX_BUNDLED_VERSITY=false` with the `NIX_OBJECT_STORE_*` settings uses your own S3-compatible store. See [Configuration](nix://item/01a130b0-14df-721e-b23c-3f24282e0eae).
 
 ## Upgrade
 
@@ -48,7 +52,7 @@ Run the same line again with `--version vX.Y.Z`. The env file is kept, migration
 | \--version \<tag or sha> | The release to install or upgrade to (default: the latest release) |
 | \--dir \<path> | The state directory (default \~/nix) |
 | \--kubernetes | Install into the current kubectl context (namespace nix) instead of Docker |
-| \--migrate-local-auth | Move an install that used the old bundled Zitadel onto Nix's own sign-in (Docker only). Add --dry-run to report what would move and change nothing |
+| \--tls-cert / --tls-key \<file> | Your own certificate chain and key, for a private hostname or instead of automatic certificates |
 
 ## Kubernetes
 
@@ -56,13 +60,7 @@ With `--kubernetes` the installer drives the manifests in `deploy/k8s` into the 
 
 ## Moving off the old bundled Zitadel
 
-Earlier versions of the installer bundled Zitadel for sign-in. This version no longer includes, starts or upgrades it, so an install that still uses it must move before it can upgrade, and the installer stops until you do. Accounts, password hashes, authenticator apps and passkeys come across onto the same people, so their items, sessions and access tokens survive. Zitadel's own sessions, SMS and email codes, links to outside logins and machine users do not (create access tokens instead).
-
-- **Docker, installer.** Run the installer with `--migrate-local-auth`, adding `--dry-run` first to see what would move. It stops and lists the accounts when two share an email address. It stops the old Zitadel containers and keeps them and their volumes until you remove them.
-- **Docker, release scripts.** If Zitadel runs as its own Compose project next to an install made with `deploy/compose/release.sh`, run `deploy/compose/import-zitadel.sh --dry-run`, then without the flag, and switch the env file to `NIX_AUTH_MODE=local`.
-- **Kubernetes.** Run `deploy/k8s/deploy.sh` with `NIX_IMPORT_ZITADEL=dry-run`, then with `NIX_AUTH_MODE=local NIX_IMPORT_ZITADEL=run`. The old Zitadel Deployment is scaled to zero, not deleted.
-
-Passkeys were registered for the old `auth.<host>` name, so keep its DNS record: Nix answers only `/.well-known/webauthn` there. The importer supports only Zitadel v4.16.1. An install that already signs in through an identity provider you run yourself is not affected.
+Installs made before 0.8 signed people in through a bundled Zitadel. Release 0.8.1 is the last one that can move their accounts, passwords, authenticator apps and passkeys onto Nix's own sign-in. If yours still uses it, upgrade to 0.8.1 first, following "Moving off Zitadel" in the [0.8.1 install guide](https://github.com/sianachi/nixsites/blob/v0.8.1/docs/install.md#moving-off-zitadel), check that people can sign in, and then upgrade to this version. Installs that have already moved need nothing, but keep the DNS record for the old `auth.<host>` name and the `NIX_AUTH_PASSKEY_RP_ID` setting. An install that signs in through an identity provider you run yourself is not affected.
 
 ## When to use the scripts instead
 
