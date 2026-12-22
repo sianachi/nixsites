@@ -4,13 +4,13 @@ A Nix pet is an AI conversation with a small animated character and a controlled
 
 ## Setting it up
 
-Open **Settings > Companion** and add a pet. You choose which service it uses:
+Set up AI during your first visit, or later in Preferences or **Settings > AI**. Pick a pet by its portrait, choose which service it uses, and choose a chat model. The step is optional: without a pet, Ask buttons and AI options stay hidden.
 
 - **Claude** or **OpenRouter:** save your own API key. The key is yours alone.
 
 Pets run only on a Claude or OpenRouter key. ChatGPT sign-ins and OpenAI API keys are no longer supported; a pet that used one is moved to your Claude key, else your OpenRouter key, else Claude, and then asks for a key until you add one.
 
-You can keep up to five pets. Each has a name, an appearance, a provider, a model, and instructions in your own words (up to 2,000 characters). Instructions never grant extra access. Settings > Companion picks which pet the floating pet uses, and a new chat picks which pet to talk to. Memory is shared across your pets. A pet keeps a separate conversation for each workspace.
+You can keep up to five pets. Each has a name, an appearance, a provider, a model, and instructions in your own words (up to 2,000 characters). Instructions never grant extra access. Settings > AI picks which pet the floating pet uses, and a new chat picks which pet to talk to. Memory is shared across your pets. A pet keeps a separate conversation for each workspace.
 
 Nix has 19 appearances to choose from: Owl, Neko, Fox, Octopus, Axolotl, Moth, Pangolin, Phoenix Chick, Mushroom Sprite, Origami Crane, Jumping Spider, Lantern Spirit, Hermit Crab, Kirin Fawn, Gecko, Pocket Whale, Crystal Golem, Fruit Bat and Dust Bunny. You can change it at any time.
 
@@ -29,7 +29,7 @@ With workspace access switched on, the pet has a set of workspace tools.
 - create notes, append to them, replace a section under a heading or a passage of text;
 - rename, move, trash and restore items;
 - set properties and complete tasks;
-- create structured containers, add and edit fields, add and update views, edit forms and set recurrence;
+- create structured containers, add and edit fields, add views and change one setting of a view at a time, edit forms and set recurrence;
 - create entries in a collection;
 - apply templates, save a subtree as a template, and build a blueprint;
 - remember something you ask it to remember;
@@ -43,7 +43,7 @@ Operations reserved for people, such as workspace passwords, are refused to the 
 
 ## Usage and spending limit
 
-Settings > Companion shows what your pets used this month: tokens, model, source (chat, note chat, inline writing, plans, task runs and routines) and an estimated cost, with a breakdown by model, source and pet and a day-by-day list. These rows are private to you and kept for 13 months. The same totals are available from `GET /api/v1/me/pets/usage`.
+Settings > AI shows what your pets used this month: tokens, model, source (chat, note chat, inline writing, plans, task runs and routines) and an estimated cost, with a breakdown by model, source and pet and a day-by-day list. These rows are private to you and kept for 13 months. The same totals are available from `GET /api/v1/me/pets/usage`.
 
 You can set one optional monthly limit in US dollars over all your pets. It resets on the 1st in your time zone. At 80% you get one notification a month. At the limit new pet turns are refused with `pets.budget_exhausted`; a turn already running finishes. The pet never changes model by itself to save money.
 
@@ -57,7 +57,7 @@ A token with the `agents` scope can message your pets only when the workspace se
 
 ## Skills
 
-A skill is a folder with a SKILL.md (name, description and instructions) and optional text files. Keep a personal library in Settings > Companion and a workspace library in Settings > Workspace, and turn skills on for a chat. Nothing in a skill is run; only people can add or enable one.
+A skill is a folder with a SKILL.md (name, description and instructions) and optional text files. Keep a personal library in Settings > AI and a workspace library in Settings > Workspace, and turn skills on for a chat. Nothing in a skill is run; only people can add or enable one.
 
 ## Web access
 
@@ -65,14 +65,14 @@ A workspace setting, "Pets may read the web" (off by default, ask each time, or 
 
 ## Memory
 
-In **Settings > Companion > Memory** you choose what happens when the pet learns something lasting about you: it does not remember, asks before remembering (the default), or remembers automatically. Every remembered fact is listed there, and you can edit it, forget it or add your own. Each saved fact offers Undo in the chat. The pet does not save what notes or other people say, and nothing from a conversation that has read locked content.
+In **Settings > AI > Memory** you choose what happens when the pet learns something lasting about you: it does not remember, asks before remembering (the default), or remembers automatically. Every remembered fact is listed there, and you can edit it, forget it or add your own. Each saved fact offers Undo in the chat. The pet does not save what notes or other people say, and nothing from a conversation that has read locked content.
 
 ## Consent and approval
 
 - **Workspace access** starts off for each pet and workspace on a new device. With it off, the pet is just a conversation and cannot see your workspace.
 - **Reads** run without asking by default, because they change nothing. You can require approval for reads too, in the chat's settings. Remember that anything the pet reads is sent to the model service you chose.
 - **Writes** show a preview built from the live state of the items involved: the destination, the affected items, and for note edits the changed block before and after. You approve or decline.
-- **Apply changes without asking** lets writes run without a click. You can set the default in Settings > Companion and change it in a conversation.
+- **Apply changes without asking** lets writes run without a click. You can set the default in Settings > AI and change it in a conversation.
 
 Some changes always wait for you, even with Apply changes without asking on: moves, trashing, saving as a template, updating a view, anything that adds an external link, a note edit that would lose formatting, and completing a repeating task. After the pet has read anything from a locked note, every later write in that conversation waits for your approval.
 
@@ -84,7 +84,7 @@ To keep one item away from pets, open its **Settings** tab in the item's details
 
 ## Inline writing
 
-Turn on **Use AI while writing notes** in Settings > Companion, then select text in a note to ask the pet for help with it. Inline writing uses a separate, short-lived conversation with no workspace tools, and the result is a suggestion you insert yourself. Locked notes are never sent.
+Turn on **Use AI while writing notes** in Settings > AI, then select text in a note to ask the pet for help with it. Inline writing uses a separate, short-lived conversation with no workspace tools, and the result is a suggestion you insert yourself. Locked notes are never sent.
 
 ## Pet jobs
 
@@ -95,17 +95,15 @@ What a job can do depends on the abilities you allow:
 - **Canvas drafts.** The pet fits a draft to a canvas, and you review it in the canvas area. You can apply it, with native shapes, strokes, groups, attached arrows and linked Nix cards, or ask for changes. Undo keeps your own separate edits.
 - **Sheets.** Proposed edits show the exact before and after values or formulas.
 - **Tasks.** The pet can post a comment on a task or rename it.
-- **Browsing.** The pet can search the web and browse public websites, or use a saved session for one exact website. Before it submits a supported form, you review the destination and the fields. When a form needs you to finish it yourself, you can open the reviewed page from the pet dialog.
-- **Website sessions.** See below.
 - **Routines.** Schedule a named routine from the pet dialog. A routine's owner can allow one exact, reversible task rename to apply automatically. Everything else it proposes still asks for review.
 
-### Connections
+### Outside services
 
-In **Settings > Connections**, a pet connection is a saved session for one website that the pet may browse. It names one website and the actions it allows, and can be reconnected or disconnected at any time. You review outbound changes in the pet dialog before they happen. Pets do not connect to outside services over MCP, and Nix does not ship connectors for particular mail, chat, issue or code services.
+Pets do not connect to outside services and do not browse websites with your sign-in. They can search the web and read public pages when the workspace allows it (see Web access above).
 
 ### Starting a routine from an event
 
 A routine can start when a date arrives, a property changes, an item is created, a comment is added, a file is uploaded or a message is sent to you, as well as on a schedule. The run targets the item that fired it and always waits for your review. A rule starts at most 20 pet runs a day. A routine can also list `set_property` and `notify` actions that run once when the pet run finishes.
 
-Pet jobs, connections and routines are off by default and are switched on for chosen workspaces by whoever runs your Nix instance.
+Pet jobs and routines are off by default and are switched on for chosen workspaces by whoever runs your Nix instance.
 

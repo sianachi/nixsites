@@ -11,7 +11,7 @@ Everything in Nix is an item. A note, a project, a reading list and a trip plan 
 - **See things differently.** List, board, calendar, gallery, timeline, spreadsheet, chart, form, interactive form, smart list, checklist, matrix, outline, drive, chat, custom and habit tracker views over the same children. The [landing page](https://nixsites.com/#views) shows them in light and dark, on desktop and phone.
 - **Plan.** Due dates, recurring tasks, reminders with quiet hours, automations and two-way sync with Google Calendar and Microsoft Outlook.
 - **Draw and calculate.** Canvas bodies for diagrams and whiteboards, spreadsheet bodies with A1 formulas.
-- **Work with AI.** Every workspace has a companion that can do anything you can do in Nix and asks before it changes anything. It searches your notes by meaning, answers with tables and charts you can edit, and remembers what you ask it to.
+- **Work with AI.** Every workspace has an AI pet that can do anything you can do in Nix and asks before it changes anything. It searches your notes by meaning, answers with tables and charts you can edit, and remembers what you ask it to.
 - **Work together.** Real-time editing, comments, suggesting mode and a Commenter role, on desktop, or on your phone and tablet.
 - **Bring your own agents.** `nixctl` gives you every operation from a terminal, with JSON output, and its MCP server gives agents such as Claude and Codex the same reach, under the same permissions as you. Hosted clients such as claude.ai and ChatGPT can connect with a sign-in and a consent page.
 - **Leave whenever you like.** Export a page or a whole subtree as a lossless `.nix` archive, Markdown, PDF or Word, with any losses reported before you export.
@@ -20,7 +20,7 @@ Everything in Nix is an item. A note, a project, a reading list and a trip plan 
 
 ## Apps
 
-Nix runs in any modern browser, and you can install the web app on your phone or computer. Apps for iOS, Android, macOS, Windows and Linux open your server's own web app. iOS and the desktop apps keep a full offline copy of your workspaces. The desktop apps are early builds from source: unsigned, with no automatic updates, and the Windows and Linux builds are untested. The Android app has no offline sync yet. None of them is in an app store, and the [landing page](https://nixsites.com/#apps) shows each as "Coming soon" or "Early build, from source".
+Nix runs in any modern browser, and you can install the web app from the browser on your phone or computer. There are no separate iOS, Android or desktop apps.
 
 Nix is open source. If it is useful to you, a [star on GitHub](https://github.com/sianachi/nixsites) helps other people find it.
 

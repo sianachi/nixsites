@@ -31,30 +31,13 @@ On phones, Nix takes a compact shape: a floating top row with the Explorer, deta
 
 ## The installed app
 
-Install Nix from your browser to get an app with its own window, launch shortcuts for New note, Today and Search, a share target and a Markdown file handler. It remembers where you were and offers right-click menus and keyboard shortcuts like a desktop application. The installed web app needs a connection: without one it shows a reconnect screen, and it does not keep your notes.
+Install Nix from your browser to get an app with its own window, launch shortcuts for New note, Today and Search, a share target and a Markdown file handler. It remembers where you were and offers right-click menus and keyboard shortcuts like a desktop application. This is the only Nix app: the separate iOS, Android and desktop apps were removed in 0.9. It needs a connection to open.
 
-## Apps with offline sync
+## When the connection drops
 
-Every app opens your server's own web app, so it stays in step with the server. The apps are not in an app store yet, so you build them from source (see the README).
-
-| App | What it does |
-| --- | --- |
-| iOS (iPhone and iPad) | Full offline sync |
-| Desktop (macOS, Windows, Linux) | The same offline sync, with sign-in in your normal browser. Early: unsigned, no automatic updates, and the Windows and Linux builds are untested |
-| Android | The web app in a native shell. No offline sync and no passkey sign-in yet |
-
-With offline sync, the app keeps a copy of every workspace you can reach: the item tree, properties, note text and files.
-
-- **Read offline.** Everything opens without a connection, and the app shows a small Offline notice.
-- **Edit offline.** You can edit note text, create notes, and create, rename, move, trash and edit the properties of items. Smart lists, charts, the calendar and habit trackers are recalculated from the offline copy. A view the app cannot recalculate exactly says it needs a connection.
-- **Sync.** Changes sync when you reconnect, and shortly after you make them while online. Concurrent edits from other people merge rather than conflict, and a retried creation never produces a duplicate. The app shows how many changes are waiting and why a change was not applied. A change the server refuses is listed with a way to dismiss it, and the rest still go through.
-- **Sync now.** **Settings > About** shows how much space the offline copy uses, when it last synced, and a **Sync now** button.
-
-A few things to know:
-
-- Restoring versions, changing protections, changing schemas and views, and creating structured items still need a connection.
-- Password-locked notes are never stored offline.
-- Signing out removes the offline copy. A copy on a device cannot learn that your access was revoked until it reconnects.
-- A proxy or sign-in page that answers instead of Nix does not delete the copy; only a refusal from Nix itself does.
-- Device storage is not a backup.
+- You can go on writing in a note you have open. The browser keeps the changes and sends them when it reconnects, and edits from other people merge with yours.
+- Everything else, such as creating or moving items, needs a connection. Opening Nix without one shows a reconnect screen, and Nix tries again by itself.
+- A drop shorter than three seconds is not shown as offline.
+- Signing out clears what the browser kept, and warns you first when changes have not reached the server.
+- Password-locked notes are never kept on the device.
 

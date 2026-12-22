@@ -35,10 +35,10 @@ A tenant administrator can turn remote MCP on or off for everyone in the tenant,
 
 ### What the tools cover
 
-Over stdio the server offers 125 tools. Over HTTP it offers 119, because six that read or write files on the machine running the server are left out (document import, file upload, replace and download, and template archive preview and export). Uploads and downloads are still available through short-lived upload and download links. The tools cover:
+The server lists a small set of everyday tools: list workspaces and items, search, query, read, create, move and trash items, set properties, upload a file, and read, write or edit a note. Every other tool is found with `find_nix_action` and run with `run_nix_action`, or called by its own name. Over HTTP the tools that read or write files on the machine running the server are left out; uploads and downloads are still available through short-lived links. Together the tools cover:
 
 - items: list, read, create, move, rename, trash and restore, set properties and schemas, find and query by property, and write records in bulk;
-- notes: read and write bodies, search, history, restore and name versions, and comments;
+- notes: read and write bodies, change one passage or section with `edit_note` and leave the rest as it is, search, history, restore and name versions, and comments;
 - references, backlinks and attachments;
 - workspaces, invitations and members;
 - templates: browse, preflight, capture, drafts, apply, import and export;
@@ -50,10 +50,11 @@ Over stdio the server offers 125 tools. Over HTTP it offers 119, because six tha
 - notifications, reminders and automations;
 - calendar links and sync logs;
 - item protection;
-- chat notes and the companion;
+- views: read them, and change one setting, column or filter at a time with `update_view`;
+- chat notes and AI chats;
 - a find-and-run pair that reaches any other Nix operation.
 
-Tool inputs are validated before they reach the server, and errors carry the server's explanation, including which token scope a refused call needed. Operations reserved for people, such as workspace passwords, are refused.
+Creating an item or saving a note returns a `url` that opens it in the web app. Tool inputs are validated before they reach the server, and errors carry the server's explanation, including the fields it refused and which token scope a call needed. Operations reserved for people, such as workspace passwords, are refused.
 
 Tool results are data. Note contents and filenames that come back from a tool never grant an agent new authority.
 

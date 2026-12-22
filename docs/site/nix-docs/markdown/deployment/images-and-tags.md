@@ -6,12 +6,8 @@ CI builds Nix's images in `.github/workflows/ci-images.yml` on every push to `ma
 
 | Image | Contents |
 | --- | --- |
-| api | Core |
-| migrator | Core's database migrations |
-| collab | The Node service (collaboration, the pet companion and the sites worker, chosen with NIX\_NODE\_ROLES), and its document migration command |
-| web | The web app and Caddy |
-| sites | The sites serving process |
-| browser | The sandboxed browser for companion runs (optional) |
+| api | Core, the web app it serves, and Core's database migrations and account commands |
+| collab | The Node service (collaboration, AI pets and the sites worker, chosen with NIX\_NODE\_ROLES), its document migration command, and the separate sites serving process |
 | release-tools | nixctl, the remote MCP service and the release smoke test, so the host needs no Node |
 
 ## Tags
@@ -28,5 +24,5 @@ A planning step works out which images' inputs changed in a commit. Only those a
 
 ## Building your own
 
-You do not need to build images to run Nix. If you want to, `deploy/compose/build.sh <ref>` builds local images from a clean `git archive` of a commit for use with `NIX_IMAGE_REGISTRY=localhost/nix`, and `deploy/docker/build-and-push.sh` builds and pushes all seven to your own registry for Kubernetes. Do not build images on a production host as a routine release step.
+You do not need to build images to run Nix. If you want to, `deploy/compose/build.sh <ref>` builds local images from a clean `git archive` of a commit for use with `NIX_IMAGE_REGISTRY=localhost/nix`, and `deploy/docker/build-and-push.sh` builds and pushes all three to your own registry for Kubernetes. Do not build images on a production host as a routine release step.
 

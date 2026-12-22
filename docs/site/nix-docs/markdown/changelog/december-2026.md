@@ -2,6 +2,64 @@
 
 # December 2026
 
+## 0.9.0
+
+Released 22 December 2026. Several entries are marked **Breaking**: read them before upgrading, and see [Upgrades](nix://item/01a130b0-16c2-776e-89d2-b80f0e28db40) for the steps.
+
+### Before you upgrade
+
+- **Breaking:** Core now serves the web app and is the public entry point, and a default install runs four containers. If you run your own proxy or tunnel, point it at `nix-api:8090` instead of `nix-web`, and send the hostnames of published sites straight to the sites service.
+- **Breaking:** Sites on S3 storage need their own bucket and a read-only key, `NIX_SITES_READ_ACCESS_KEY` and `NIX_SITES_READ_SECRET_KEY`. The installer sets this up for you.
+- **Breaking:** releases publish three images: `api`, `collab` and `release-tools`. Remote MCP and Sites are off on a new install until you turn them on.
+- **Breaking:** the iOS, Android and desktop apps are gone, with their offline copy. Open each app and let it sync before you upgrade, because edits that have not reached the server are lost. Use the web app, which you can install from the browser.
+- **Breaking:** pets no longer connect to outside services over MCP or browse websites with your sign-in. Saved connections and their credentials are deleted by the upgrade. Pets can still search the web and read public pages.
+- **Breaking:** Zitadel is no longer supported in any form, and upgrades no longer clean up services from 0.7 or earlier. Such an install must upgrade to 0.8.1 first.
+- **Breaking:** `nixctl pet eval` runs from a checkout of Nix, and `nixctl stress` is removed.
+
+### Every view reworked
+
+- Due dates say when they are late, due today or due soon, in every view that shows one.
+- List has quick filters with counts, typed quick add (`!high @Ada #work due:tomorrow`) and bulk changes. Board cards show priority and owner, can be ticked done, and columns fold away.
+- Calendar can colour by a field, create by dragging across empty time, and shows a line at the current time. Timeline has a today line, a late count and grouped rows.
+- The spreadsheet view selects a range and shows its sum, average, minimum, maximum and count, with a menu on each column.
+- Gallery and Drive have quick look. Outline zooms into a branch and has find. Matrix shows totals and can swap its axes. Habit tracker shows streaks and a Month screen.
+- Charts are grouped, measured and ordered in the chart itself, and can be copied or downloaded as CSV. The graph view lists what the selected item links to.
+- Interactive forms have a review step before sending, a Responses tab and CSV copy.
+- Moving items, field edits on cards and date edits can be undone, and view settings that used to reset on reload are kept.
+
+### Finding your way
+
+- Homebase brings your last item, daily actions and recent work together. One Explorer holds navigation, pinned items and the workspace tree on phone, tablet and desktop, and Arrange sidebar changes their order.
+- Preferences has direct controls for theme, sidebar shortcuts and tools in place of layout presets.
+- Notes use one writing toolbar on every screen size. Move it to any side of the note.
+- Notes, spreadsheets and workspaces open with fewer requests.
+
+### AI
+
+- The Companion is now called AI across the app: Settings > AI, Ask AI. Pets keep their name.
+- Set up AI on your first visit or later: pick a pet by its portrait, choose Claude or OpenRouter, and choose a chat model.
+- In a chat you can find text, copy, edit and resend your own messages, and pick a suggested follow-up.
+- Over MCP, `edit_note` changes one part of a note, `update_view` changes one setting of a view, and saved items come back with a link.
+
+### Running Nix
+
+- Files can be kept in plain filesystem volumes instead of S3 (`NIX_STORAGE_PROVIDER=local` on a first install). A copier moves an existing store and checks every file.
+- Compose backups include local files, published sites, signing keys and certificates.
+
+### Fixed
+
+- Open notes, canvases and spreadsheets no longer disconnect about every ten minutes, and the editor notices a dead connection and reconnects.
+- Signing out clears more of what the browser remembered, so the next person on that browser starts fresh.
+
+### Security
+
+- One connection could exhaust the collaboration service's memory without signing in. This is fixed; upgrade if your install is reachable from the internet.
+- Edits sent after a person's access to a note has ended are ignored at once.
+- Two owners can no longer remove each other at the same moment and leave a workspace without an owner.
+- Two unused database functions that could read any tenant's search index are dropped.
+- Sharing, invitation, role, access token and recovery changes are written to the audit log.
+- Pets no longer see the names of withheld calendars, pages or folders in a few lists.
+
 ## 0.8.1
 
 Released 6 December 2026. Fixes for the one-line installs; nothing changes on an install that is already running.

@@ -1,6 +1,6 @@
 # nixctl basics
 
-`nixctl` is the scriptable way into a Nix workspace. It covers items, notes, canvases, properties, views, queries, search, templates, history, imports and exports, files, calendar sync, habits, reminders, automations, sites and the companion. It also runs an [MCP server](nix://item/01a130b0-0e54-747b-b923-fd3b58a5891c).
+`nixctl` is the scriptable way into a Nix workspace. It covers items, notes, canvases, properties, views, queries, search, templates, history, imports and exports, files, calendar sync, habits, reminders, automations, sites and AI chats. It also runs an [MCP server](nix://item/01a130b0-0e54-747b-b923-fd3b58a5891c).
 
 Output is compact JSON when piped and a readable table or pretty JSON on a terminal. `--json` forces the machine-readable shape everywhere. Errors go to stderr with an exit code a script can branch on.
 
