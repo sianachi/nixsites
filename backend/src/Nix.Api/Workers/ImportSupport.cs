@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using Nix.Features.DocumentImports;
+using Nix.Workers.Archive;
 using Nix.Workers.Import;
 using Nix.Workers.Transfer;
 
@@ -100,6 +102,22 @@ internal static class ImportSupport
 
     /// <summary>The key a file version is matched on between a plan and Core's transfer mappings.</summary>
     public static string VersionKey(string itemId, int version) => itemId + "/" + version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    public static bool IsFileVersionPageValid(DocumentImportFileVersionsAuthorizationResponse page, Guid importId) =>
+        page.ImportId == importId && page.Files.Count <= PlanPageLimit && page.Complete == (page.NextAfterTransferId is null);
+
+    public static bool MatchesFileVersion(
+        DocumentImportFileVersionCapabilityResponse file,
+        string key,
+        IReadOnlyDictionary<string, FileVersionEntry> expected,
+        IReadOnlyDictionary<string, DocumentImportStageFileVersionResponse> mappings) =>
+        expected.TryGetValue(key, out var descriptor) && mappings.TryGetValue(key, out var mapping)
+        && mapping.TransferId == file.TransferId && mapping.TargetItemId == file.TargetItemId
+        && file.FileName == descriptor.FileName && file.MediaType == descriptor.MediaType
+        && file.ByteLength == descriptor.ByteLength && string.Equals(file.Sha256, descriptor.Sha256, StringComparison.OrdinalIgnoreCase);
+
+    public static bool ConfirmsFileVersion(CompleteDocumentImportFileVersionsResponse? completion, Guid importId, Guid transferId) =>
+        completion is not null && completion.ImportId == importId && completion.CompletedTransferIds.SequenceEqual([transferId]);
 
     /// <summary>
     /// Publishes one archive file version create-only: skips the upload when the destination
