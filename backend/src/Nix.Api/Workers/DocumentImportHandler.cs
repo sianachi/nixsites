@@ -398,15 +398,14 @@ public sealed class DocumentImportHandler(WorkerLoopbackClient core, ObjectTrans
                 {
                     throw ImportSupport.ApiFailure("import_file_capability_failed", exception);
                 }
-                if (page.ImportId != stage.ImportId || page.Files.Count > ImportSupport.PlanPageLimit || page.Complete != (page.NextAfterTransferId is null))
+                if (!ImportSupport.IsFileVersionPageValid(page, stage.ImportId))
                 {
                     throw WorkerJobException.Retry("import_file_capability_failed", "worker API document import file-version plan is invalid");
                 }
                 foreach (var file in page.Files)
                 {
                     var key = ImportSupport.VersionKey(file.SourceItemId, file.TargetVersion);
-                    if (!expected.TryGetValue(key, out var descriptor) || !mappings.TryGetValue(key, out var mapping) || mapping.TransferId != file.TransferId || mapping.TargetItemId != file.TargetItemId
-                        || file.FileName != descriptor.FileName || file.MediaType != descriptor.MediaType || file.ByteLength != descriptor.ByteLength || !string.Equals(file.Sha256, descriptor.Sha256, StringComparison.OrdinalIgnoreCase))
+                    if (!ImportSupport.MatchesFileVersion(file, key, expected, mappings))
                     {
                         throw new ImportPlanException("Core returned file capabilities that differ from the validated archive");
                     }
@@ -433,7 +432,7 @@ public sealed class DocumentImportHandler(WorkerLoopbackClient core, ObjectTrans
                     try
                     {
                         var completion = await core.PostJsonAsync(job, basePath + "/file-versions/complete", WorkerLoopbackClient.Json(new CompleteDocumentImportFileVersionsRequest([file.TransferId]), DocumentImportsJsonContext.Default.CompleteDocumentImportFileVersionsRequest), DocumentImportsJsonContext.Default.CompleteDocumentImportFileVersionsResponse, SmallResponseLimit, cancellationToken).ConfigureAwait(false);
-                        if (completion is null || completion.ImportId != stage.ImportId || !completion.CompletedTransferIds.SequenceEqual([file.TransferId]))
+                        if (!ImportSupport.ConfirmsFileVersion(completion, stage.ImportId, file.TransferId))
                         {
                             throw new WorkerLoopbackException(200, basePath, "worker API rejected document import file completion");
                         }

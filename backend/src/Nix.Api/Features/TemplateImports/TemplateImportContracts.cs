@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Nix.Domain.Templates;
+using Nix.Features.DocumentImports;
 using Nix.Features.Operations;
 
 namespace Nix.Features.TemplateImports;
@@ -155,36 +156,7 @@ internal sealed record TemplateImportStageResponse(
     bool Unchanged,
     IReadOnlyList<TemplateImportItemMappingResponse> ItemMappings,
     IReadOnlyList<TemplateImportItemMappingResponse> BodyWrites,
-    IReadOnlyList<TemplateImportFileTransferMappingResponse>? FileTransfers = null);
-
-internal sealed record TemplateImportFileTransferMappingResponse(
-    Guid TransferId,
-    string SourceItemId,
-    Guid TargetItemId,
-    int TargetVersion);
-
-internal sealed record TemplateImportFileVersionsAuthorizationResponse(
-    Guid ImportId,
-    IReadOnlyList<TemplateImportFileVersionCapabilityResponse> Files,
-    Guid? NextAfterTransferId,
-    bool Complete);
-
-internal sealed record TemplateImportFileVersionCapabilityResponse(
-    Guid TransferId,
-    string SourceItemId,
-    Guid TargetItemId,
-    int TargetVersion,
-    string FileName,
-    string MediaType,
-    long ByteLength,
-    string Sha256,
-    Uri? UploadUrl,
-    Uri? VerifyUrl,
-    bool Ready);
-
-internal sealed record CompleteTemplateImportFileVersionsRequest(IReadOnlyList<Guid> TransferIds);
-
-internal sealed record CompleteTemplateImportFileVersionsResponse(Guid ImportId, IReadOnlyList<Guid> CompletedTransferIds);
+    IReadOnlyList<DocumentImportStageFileVersionResponse>? FileTransfers = null);
 
 internal sealed record TemplateImportBodyAuthorizationResponse(
     Guid TenantId,
@@ -252,11 +224,6 @@ internal sealed record ManagedTemplateStageSweepResponse(int Removed, IReadOnlyL
 [JsonSerializable(typeof(StageTemplateImportItemRequest))]
 [JsonSerializable(typeof(StageTemplateImportFileRequest))]
 [JsonSerializable(typeof(TemplateImportItemMappingResponse))]
-[JsonSerializable(typeof(TemplateImportFileTransferMappingResponse))]
-[JsonSerializable(typeof(TemplateImportFileVersionsAuthorizationResponse))]
-[JsonSerializable(typeof(TemplateImportFileVersionCapabilityResponse))]
-[JsonSerializable(typeof(CompleteTemplateImportFileVersionsRequest))]
-[JsonSerializable(typeof(CompleteTemplateImportFileVersionsResponse))]
 [JsonSerializable(typeof(TemplateImportStageResponse))]
 [JsonSerializable(typeof(TemplateImportBodyAuthorizationResponse))]
 [JsonSerializable(typeof(TemplateImportBodyAuthorizationItemResponse))]
