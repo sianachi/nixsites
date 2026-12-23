@@ -93,6 +93,7 @@ import { KeyboardShortcutsDialog } from '@nix/web-foundation/keyboard/keyboard-s
 import { useRevealOpenPanes, useShellShortcuts, useZenEscape } from './shell-effects';
 import { ZenExit } from './zen-exit';
 import { ProfileMenu } from './profile-menu';
+import { DemoGuideContext } from '../demo/demo-context';
 import { useZenLayoutPreview, ZenLayoutPreview } from './zen-layout-preview';
 import { StatusBar } from './status-bar';
 import { useStatusBarPreference } from '@nix/web-foundation/lib/status-bar-preference';
@@ -272,6 +273,7 @@ function WorkspaceShell({
   const announcement = useAnnouncement();
   const narrow = useDrawerNavigation();
   const keyboardVisible = useMobileKeyboard(narrow);
+  const demoGuide = use(DemoGuideContext);
   const templateLibrary = useTemplates();
   // One claim covers every workspace route, including pages without an open item.
   useLayoutEffect(claimZenSurface, []);
@@ -927,6 +929,11 @@ function WorkspaceShell({
             </div>
           )}
           <WorkspaceInvitationNotice />
+          {demoGuide === null ? null : (
+            <div hidden={keyboardVisible || zen} inert={drawerOpen}>
+              {demoGuide}
+            </div>
+          )}
 
           {/* Nothing of a workspace is shown before its invitation is accepted. */}
           {workspace.pendingInvitationId !== null ? null : (

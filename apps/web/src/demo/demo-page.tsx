@@ -1,7 +1,5 @@
 import { createNixClient } from '@nix/api-client';
-import { Button, Icon, Text } from '@nix/ui';
-import { X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
@@ -15,8 +13,10 @@ import {
   openBodyCache,
 } from '@nix/web-foundation/lib/body-cache';
 import { installDemoCollab } from './demo-collab';
-import { DemoContext } from './demo-context';
-import { createDemoFetch, DEMO_ENTRY, DEMO_NOTES, DEMO_PROFILE } from './demo-core';
+import { DemoContext, DemoGuideContext } from './demo-context';
+import { DemoGuide } from './demo-guide';
+import { createDemoMilestones } from './demo-milestones';
+import { createDemoFetch, DEMO_ENTRY, DEMO_NOTES, DEMO_PROFILE, LAUNCH_BRIEF } from './demo-core';
 
 const leave = (): Promise<void> => {
   globalThis.location.assign('/');
@@ -47,13 +47,20 @@ export async function prepareDemo(): Promise<void> {
 /**
  * The real application over a sample workspace held in this tab, for an install that turns the
  * demo on (`demo` in web-config.json). main.tsx mounts it outside <App />: the session is fixed
- * and the API client's fetch is the in-memory Core in demo-core.ts, so nothing reaches a server
- * and a reload starts over.
+ * and the API client's fetch is the in-memory Core in demo-core.ts. A reload starts over.
  */
 export function DemoPage(): ReactNode {
-  const [bannerVisible, setBannerVisible] = useState(true);
+  const [column, setColumn] = useState('To do');
+  const [deadline, setDeadline] = useState<string | null>(null);
+  const [briefEdited, setBriefEdited] = useState(false);
+  const [recordMilestone] = useState(createDemoMilestones);
   const [client] = useState(() => {
-    installDemoCollab(DEMO_NOTES);
+    installDemoCollab(DEMO_NOTES, {
+      itemId: LAUNCH_BRIEF,
+      onEdit: () => {
+        setBriefEdited(true);
+      },
+    });
     useSessionStore.setState({ status: 'authenticated', profile: DEMO_PROFILE, error: null });
     return createNixClient({
       baseUrl: globalThis.location.origin,
@@ -61,52 +68,35 @@ export function DemoPage(): ReactNode {
         getAccessToken: () => Promise.resolve('demo'),
         refreshAccessToken: () => Promise.resolve('demo'),
       },
-      fetch: createDemoFetch(),
+      fetch: createDemoFetch({
+        onTaskChanged: () => {
+          recordMilestone('first-task-change');
+        },
+        onPressKitMoved: setColumn,
+        onPressKitDeadlineChanged: setDeadline,
+      }),
     });
   });
 
+  useEffect(() => {
+    recordMilestone('start');
+  }, [recordMilestone]);
+
   return (
-    <div className="group/demo min-h-dvh bg-background font-body text-foreground">
-      <AppErrorBoundary>
-        <AuthOverrideProvider value={DEMO_AUTH}>
-          <ApiClientOverrideProvider client={client}>
-            <MemoryRouter initialEntries={[DEMO_ENTRY]}>
-              <DemoContext value={true}>
-                <AppRoutes />
-              </DemoContext>
-            </MemoryRouter>
-            {/* Share the bottom edge with the shell. Give Undo and other notices priority. */}
-            {bannerVisible ? (
-              <aside
-                aria-label="Demo"
-                className="fixed bottom-[calc(max(var(--mobile-nav-height,0%),var(--mobile-note-toolbar-clearance,0%))+var(--spacing)*2)] left-1/2 z-50 flex w-max max-w-[calc(100%-var(--spacing)*6)] -translate-x-1/2 items-center gap-2 rounded-lg border border-divider bg-background px-3 py-1 group-has-[[data-writing-tools=expanded]]/demo:hidden group-has-[#nix-status-line_[role=status]:not(:empty)]/demo:hidden"
+    <AppErrorBoundary>
+      <AuthOverrideProvider value={DEMO_AUTH}>
+        <ApiClientOverrideProvider client={client}>
+          <MemoryRouter initialEntries={[DEMO_ENTRY]}>
+            <DemoContext value={true}>
+              <DemoGuideContext
+                value={<DemoGuide column={column} deadline={deadline} briefEdited={briefEdited} />}
               >
-                <Text variant="note" as="p" tone="muted">
-                  Demo · nothing is saved
-                </Text>
-                <a
-                  href="/"
-                  className="flex items-center text-sm font-bold whitespace-nowrap text-accent-text pointer-coarse:min-h-11"
-                >
-                  Back to Nix
-                </a>
-                <Button
-                  variant="subtle"
-                  aria-label="Dismiss demo banner"
-                  title="Dismiss demo banner"
-                  className="size-(--control-lg) shrink-0"
-                  onClick={() => {
-                    setBannerVisible(false);
-                    document.getElementById('main')?.focus();
-                  }}
-                >
-                  <Icon icon={X} size="sm" />
-                </Button>
-              </aside>
-            ) : null}
-          </ApiClientOverrideProvider>
-        </AuthOverrideProvider>
-      </AppErrorBoundary>
-    </div>
+                <AppRoutes />
+              </DemoGuideContext>
+            </DemoContext>
+          </MemoryRouter>
+        </ApiClientOverrideProvider>
+      </AuthOverrideProvider>
+    </AppErrorBoundary>
   );
 }

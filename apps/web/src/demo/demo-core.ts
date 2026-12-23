@@ -34,7 +34,7 @@ function nextId(): string {
 
 export const PRODUCT_LAUNCH = nextId();
 const PRIORITIES = nextId();
-const LAUNCH_BRIEF = nextId();
+export const LAUNCH_BRIEF = nextId();
 const LANDING_PAGE = nextId();
 const LAUNCH_VIDEO = nextId();
 const CHAT = nextId();
@@ -47,6 +47,7 @@ const HABIT_LIST: readonly DemoHabit[] = [
   { id: nextId(), target: 8, unit: 'glasses' },
   { id: nextId(), target: 1, unit: 'times' },
 ];
+const PRESS_KIT = nextId();
 const HABIT_TITLES = ['Morning run', 'Read 20 pages', 'Drink water', 'Stretch before bed'];
 
 /** An artifact is one OpenUI program in its body, as the pet's "Save as artifact" writes it. */
@@ -167,13 +168,19 @@ function sampleItems(): DemoItem[] {
     ...HABIT_LIST.map((habit, index) =>
       item(HABITS, HABIT_TITLES[index] ?? 'Habit', index + 1, {}, habit.id),
     ),
-    task('Press kit', 1, {
-      priority: 'Low',
-      start: day(4),
-      due_date: day(12),
-      status: 'To do',
-      launch_cover: asset('/landing/homebase.jpg'),
-    }),
+    item(
+      PRODUCT_LAUNCH,
+      'Press kit',
+      1,
+      {
+        priority: 'Low',
+        start: day(-2),
+        due_date: day(0),
+        status: 'To do',
+        launch_cover: asset('/landing/homebase.jpg'),
+      },
+      PRESS_KIT,
+    ),
     task('Email announcement', 2, {
       priority: 'Medium',
       start: day(8),
@@ -212,7 +219,7 @@ function sampleItems(): DemoItem[] {
       PRODUCT_LAUNCH,
       'Launch video',
       6,
-      { priority: 'High', start: day(1), due_date: day(10), status: 'In progress' },
+      { priority: 'High', start: day(1), due_date: day(3), status: 'In progress' },
       LAUNCH_VIDEO,
     ),
     item(LAUNCH_VIDEO, 'Script', 1),
@@ -362,16 +369,20 @@ type Handler = (
 
 type MirrorItem = NonNullable<Awaited<ReturnType<ViewSource['item']>>>;
 
+interface DemoTaskEvents {
+  readonly onTaskChanged: () => void;
+  readonly onPressKitMoved: (column: string) => void;
+  readonly onPressKitDeadlineChanged: (day: string) => void;
+}
+
 /**
  * Core for the server-free demo: answers the API client's requests from a sample workspace held
  * in memory, so the real application renders without a server. Handed to the client as its
  * `fetch`; nothing here ever reaches the network, and a reload starts over.
  */
-export function createDemoFetch(): typeof fetch {
+export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
   const items = new Map(sampleItems().map((entry) => [entry.id, entry]));
-  // No 'shell.preferencesSeen': a first visit opens on "Make Nix yours" (theme and sidebar shortcuts), and the
-  // browser remembers it was shown, so later visits go straight to the board.
-  let uiSettings: Json = { 'editor.viewSuggestions': 'off' };
+  let uiSettings: Json = { 'editor.viewSuggestions': 'off', 'shell.preferencesSeen': true };
   let uiSettingsRevision = 0;
   const demoComment = (authorName: string, body: string): Comment => ({
     id: nextId(),
@@ -628,9 +639,35 @@ export function createDemoFetch(): typeof fetch {
   const change = (id: string | undefined, apply: (entry: DemoItem) => void): Response | null => {
     const entry = itemAt(id);
     if (entry === undefined) return null;
+    const before = { ...entry };
     apply(entry);
     entry.updatedAt = now();
-    return json(toItem(entry));
+    const response = json(toItem(entry));
+
+    if (
+      before.parentId === PRODUCT_LAUNCH &&
+      (before.parentId !== entry.parentId ||
+        before.seq !== entry.seq ||
+        before.title !== entry.title ||
+        JSON.stringify(before.properties) !== JSON.stringify(entry.properties))
+    ) {
+      events?.onTaskChanged();
+    }
+    if (entry.id === PRESS_KIT) {
+      const status = entry.properties.status;
+      if (before.properties.status !== status) {
+        events?.onPressKitMoved(typeof status === 'string' ? status : 'Unset');
+      }
+      const beforeDue = before.properties.due_date;
+      const due = entry.properties.due_date;
+      if (
+        typeof due === 'string' &&
+        due.slice(0, 10) !== (typeof beforeDue === 'string' ? beforeDue.slice(0, 10) : null)
+      ) {
+        events?.onPressKitDeadlineChanged(due.slice(0, 10));
+      }
+    }
+    return response;
   };
   const subtree = (id: string): string[] => [
     id,
@@ -761,7 +798,7 @@ export function createDemoFetch(): typeof fetch {
       /^\/api\/v1\/me\/changes\/stream$/,
       ({ body, signal }) => demoChanges(body, signal, () => commentRevision),
     ],
-    // The first visit starts the companion beside setup. Scripted replies use its watch fallback.
+    // Scripted replies use the companion’s watch fallback.
     [
       'POST',
       /^\/api\/v1\/me\/pets\/runtime(?:\/note)?\/stream$/,
