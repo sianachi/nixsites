@@ -615,11 +615,12 @@ export function LandingPage({ onSignIn, demo }: LandingPageProps): ReactNode {
         >
           <div>
             <Text as="h2" variant="h1" id="pub-heading" className="max-w-md font-bold text-balance">
-              Publish a site from your workspace.
+              Publish your notes as a website.
             </Text>
             <Text as="p" variant="body" tone="muted" className="mt-5 max-w-md">
-              Turn a page and its children into a public site. We publish the Nix documentation this
-              way.
+              Choose a page and the subpages you want to share. Nix builds a searchable site with
+              the same structure. Keep editing in your workspace and publish updates when you’re
+              ready.
             </Text>
             <a className={cn(link, 'mt-3 text-accent-text')} href={PUBLISHING_GUIDE} {...OUTSIDE}>
               Read the publishing guide
@@ -627,18 +628,31 @@ export function LandingPage({ onSignIn, demo }: LandingPageProps): ReactNode {
             </a>
           </div>
           <a
-            href={PUBLISHING_GUIDE}
-            className={cn('overflow-hidden rounded-lg border border-divider', focusRing)}
+            href={DOCS}
+            className={cn(
+              'group overflow-hidden rounded-lg border border-divider bg-surface hover:border-accent-text',
+              focusRing,
+            )}
             {...OUTSIDE}
           >
             <img
-              src="/landing/published.webp"
+              src={
+                theme.ground === 'dark'
+                  ? '/landing/published-docs-dark.webp'
+                  : '/landing/published-docs.webp'
+              }
               className="w-full"
-              width={1105}
-              height={575}
+              width={1060}
+              height={680}
               loading="lazy"
-              alt="Public Nix documentation with the Publishing article open under Sites"
+              alt=""
             />
+            <span className="flex min-h-(--control-lg) items-center justify-between gap-2 border-t border-divider px-4 py-2">
+              <Text as="span" variant="bodySmall" className="font-semibold group-hover:underline">
+                Explore the live Nix docs
+              </Text>
+              <Icon icon={ArrowUpRight} size="sm" />
+            </span>
           </a>
         </section>
       </main>

@@ -41,6 +41,21 @@ describe('the landing page', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
   });
 
+  it('links to the publishing guide and previews the live docs in the selected theme', async () => {
+    stubAppearance({});
+    render(<LandingPage onSignIn={() => undefined} demo />);
+    expect(screen.getByRole('link', { name: 'Read the publishing guide' })).toHaveAttribute(
+      'href',
+      'https://nix.nixsites.com/sites/publishing/',
+    );
+    const example = screen.getByRole('link', { name: 'Explore the live Nix docs' });
+    expect(example).toHaveAttribute('href', 'https://nix.nixsites.com/');
+    const preview = example.querySelector('img');
+    expect(preview).toHaveAttribute('src', '/landing/published-docs.webp');
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
+    expect(preview).toHaveAttribute('src', '/landing/published-docs-dark.webp');
+  });
+
   it('offers the demo only where the install has one and always delegates sign-in', async () => {
     const onSignIn = vi.fn();
     const { unmount } = render(<LandingPage onSignIn={onSignIn} demo />);
