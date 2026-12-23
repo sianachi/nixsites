@@ -9,6 +9,7 @@ using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
+using Nix.Features.DocumentImports;
 using Nix.Features.Templates;
 using Nix.Http;
 using Nix.Messaging;
@@ -251,7 +252,7 @@ internal static class TemplateImportWorkerEndpoints
             plan.Unchanged,
             plan.ItemMappings.Select(TemplateImportMapping.Map).ToArray(),
             plan.BodyWrites.Select(TemplateImportMapping.Map).ToArray(),
-            fileTransfers.Select(value => new TemplateImportFileTransferMappingResponse(
+            fileTransfers.Select(value => new DocumentImportStageFileVersionResponse(
                 value.TransferId, value.SourceItemId, value.TargetItemId, value.TargetVersion)).ToArray()));
     }
 
@@ -339,18 +340,18 @@ internal static class TemplateImportWorkerEndpoints
             return TypedResults.Problem(TemplateImportProblems.NotFound(context));
         }
 
-        var files = page.Files.Select(file => new TemplateImportFileVersionCapabilityResponse(
+        var files = page.Files.Select(file => new DocumentImportFileVersionCapabilityResponse(
             file.TransferId, file.SourceItemId, file.TargetItemId, file.TargetVersion,
             file.FileName, file.MediaType, file.ByteLength, file.Sha256,
             file.ObjectReady ? null : signer.PutImmutableVerified(file.ObjectKey, file.ByteLength, file.Sha256).Url,
             file.ObjectReady ? null : signer.Get(file.ObjectKey).Url, file.ObjectReady)).ToArray();
-        return TypedResults.Ok(new TemplateImportFileVersionsAuthorizationResponse(
+        return TypedResults.Ok(new DocumentImportFileVersionsAuthorizationResponse(
             importId, files, page.NextAfterTransferId, page.Complete));
     }
 
     private static async Task<IResult> CompleteFileVersionsExecution(
         Guid importId,
-        CompleteTemplateImportFileVersionsRequest request,
+        CompleteDocumentImportFileVersionsRequest request,
         HttpContext context,
         [FromServices] IDocumentImportStore imports,
         [FromServices] IWorkerJobStore jobs,
@@ -367,7 +368,7 @@ internal static class TemplateImportWorkerEndpoints
             return TypedResults.Problem(TemplateImportProblems.NotFound(context));
         }
         return await WorkerExecutionMiddleware.ExecutionStillLive(context, dispatch).ConfigureAwait(false)
-            ? TypedResults.Ok(new CompleteTemplateImportFileVersionsResponse(importId, request.TransferIds))
+            ? TypedResults.Ok(new CompleteDocumentImportFileVersionsResponse(importId, request.TransferIds))
             : TypedResults.Problem(TemplateImportProblems.ExecutionLost(context));
     }
 
