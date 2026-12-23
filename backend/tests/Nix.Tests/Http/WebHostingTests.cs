@@ -186,6 +186,21 @@ public sealed class WebHostingTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
     }
 
+    [Theory]
+    [InlineData("/demo/events/start", "https://nix.example.org", HttpStatusCode.NoContent)]
+    [InlineData("/demo/events/first-task-change", "https://nix.example.org", HttpStatusCode.NoContent)]
+    [InlineData("/demo/events/start?task=sample", "https://nix.example.org", HttpStatusCode.BadRequest)]
+    [InlineData("/demo/events/start", "https://other.example.org", HttpStatusCode.BadRequest)]
+    [InlineData("/demo/events/unknown", "https://nix.example.org", HttpStatusCode.NotFound)]
+    public async Task Only_fixed_same_origin_demo_milestones_are_accepted(string path, string origin, HttpStatusCode status)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative));
+        request.Headers.TryAddWithoutValidation("Origin", origin);
+        using var result = await _client.SendAsync(request, Cancellation);
+        Assert.Equal(status, result.StatusCode);
+        Assert.True(result.Headers.CacheControl?.NoStore);
+    }
+
     [Fact]
     public async Task Only_fingerprinted_assets_are_immutable()
     {

@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Nix.Persistence.ObjectStorage;
@@ -22,10 +24,27 @@ internal sealed partial class WebAssets
     private readonly string _policy;
     private readonly string _configJson;
     private readonly RequestDelegate _staticFiles;
+    private readonly string _publicOrigin;
+    private readonly FixedWindowRateLimiter? _demoMilestoneLimit;
+    private readonly ILogger<WebAssets> _logger;
 
     internal WebAssets(WebApplication app)
     {
         var config = app.Configuration;
+        var demoEnabled = config.GetValue("NIX_WEB_DEMO", false);
+        _publicOrigin = WebListener.Origin(config["Nix:Bff:PublicOrigin"]).GetLeftPart(UriPartial.Authority);
+        _logger = app.Services.GetRequiredService<ILogger<WebAssets>>();
+        if (demoEnabled)
+        {
+            var limit = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 600,
+                Window = TimeSpan.FromMinutes(1),
+                AutoReplenishment = true,
+            });
+            app.Lifetime.ApplicationStopped.Register(limit.Dispose);
+            _demoMilestoneLimit = limit;
+        }
         var root = Path.GetFullPath(config["Nix:Web:Root"] ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"));
         if (!File.Exists(Path.Combine(root, "index.html")))
         {
@@ -37,7 +56,7 @@ internal sealed partial class WebAssets
         using var policy = new StreamReader(typeof(WebAssets).Assembly.GetManifestResourceStream("Nix.WebCsp")!);
         _policy = policy.ReadToEnd().Trim().Replace("{storage}", source, StringComparison.Ordinal);
         _configJson = JsonSerializer.Serialize(new WebConfiguration(
-            config.GetValue("NIX_WEB_LANDING", false), config.GetValue("NIX_WEB_DEMO", false),
+            config.GetValue("NIX_WEB_LANDING", false), demoEnabled,
             new WebRelease(config["NIX_RELEASE_VERSION"] ?? string.Empty, config["NIX_RELEASE_COMMIT"] ?? string.Empty)),
             WebJsonContext.Default.WebConfiguration);
         var contentTypes = new FileExtensionContentTypeProvider();
@@ -82,6 +101,11 @@ internal sealed partial class WebAssets
     internal Task ServeAsync(HttpContext context)
     {
         var request = context.Request;
+        if (request.Path.StartsWithSegments("/demo/events", out var milestone))
+        {
+            RecordDemoMilestone(context, milestone);
+            return Task.CompletedTask;
+        }
         if (context.GetEndpoint() is not null || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
@@ -99,6 +123,41 @@ internal sealed partial class WebAssets
         }
         return _staticFiles(context);
     }
+
+    private void RecordDemoMilestone(HttpContext context, PathString milestone)
+    {
+        var request = context.Request;
+        var name = milestone.Value switch
+        {
+            "/start" => "start",
+            "/first-task-change" => "first-task-change",
+            _ => null,
+        };
+        context.Response.Headers.CacheControl = "no-store";
+        if (_demoMilestoneLimit is null || name is null || !HttpMethods.IsPost(request.Method))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        if (!string.Equals(request.Headers.Origin.ToString(), _publicOrigin, StringComparison.Ordinal)
+            || request.QueryString.HasValue
+            || context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+        using var lease = _demoMilestoneLimit.AttemptAcquire();
+        if (!lease.IsAcquired)
+        {
+            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            return;
+        }
+        LogDemoMilestone(_logger, name);
+        context.Response.StatusCode = StatusCodes.Status204NoContent;
+    }
+
+    [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Demo milestone {Milestone}")]
+    private static partial void LogDemoMilestone(ILogger logger, string milestone);
 }
 
 internal sealed record WebConfiguration(bool Landing, bool Demo, WebRelease Release);

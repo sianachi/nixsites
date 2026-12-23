@@ -29,8 +29,7 @@ async function mountApplication(): Promise<void> {
   // package's public-CDN fallback before the first statement in this entry point can run.
   const [config, { App, DemoRoot }] = await Promise.all([loadWebConfig(), import('./app')]);
 
-  // The demo is its own root, outside <App />: no auth provider, no API client, so it never asks
-  // Core for anything.
+  // The demo is its own root, outside <App />. Workspace reads and writes stay in the tab.
   if (config.demo && globalThis.location.pathname === '/demo') {
     createRoot(rootContainer).render(
       <StrictMode>

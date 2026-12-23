@@ -56,10 +56,9 @@ async function demoPage(colorScheme, device) {
   await page.route('**/web-config.json', (route) =>
     route.fulfill({ json: { landing: true, demo: true } }),
   );
+  await page.route('**/demo/events/*', (route) => route.fulfill({ status: 204 }));
   await page.addInitScript(() => {
     localStorage.removeItem('nix.theme');
-    // The demo's first-visit preferences prompt is not part of these pictures.
-    localStorage.setItem('nix.layout.demo-visitor.preferences-seen', '1');
   });
   await page.goto(`${baseUrl}/demo`);
   await page.waitForSelector('text=Press kit');

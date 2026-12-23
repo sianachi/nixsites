@@ -38,7 +38,7 @@ describe("the demo's smart lists", () => {
     const read = await demo(`/api/v1/items/${id}/query?view=results&today=${today()}`);
     expect(read.status).toBe(200);
     const { results } = (await read.json()) as { results: { title: string }[] };
-    // Only the sample task due today is within the next week; the rest are past or later.
-    expect(results.map((row) => row.title)).toEqual(['Pricing page']);
+    // The filter includes today's two deadlines and the video later this week.
+    expect(results.map((row) => row.title)).toEqual(['Press kit', 'Pricing page', 'Launch video']);
   });
 });

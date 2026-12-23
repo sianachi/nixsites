@@ -171,28 +171,57 @@ describe('the demo', () => {
     expect(await titlesUnder(client(), PRODUCT_LAUNCH)).not.toContain('QA pass');
   });
 
-  it('opens on the sample board without a single network request', async () => {
-    const fetch = vi.fn().mockRejectedValue(new Error('The demo must not reach the network'));
+  it('opens directly on the board and records the first successful task change once', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetch);
 
     await prepareDemo();
     render(<DemoPage />);
 
-    expect(await screen.findByText('Press kit', {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getAllByText('Product launch').length).toBeGreaterThan(0);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Move Press kit to column' })).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Make Nix yours' })).not.toBeInTheDocument();
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/demo/events/start']);
+
+    const user = userEvent.setup();
+    const popup = screen.getByRole('dialog', { name: 'Demo challenges' });
+    expect(within(popup).getByRole('heading', { name: 'Move a task' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(popup).not.toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'Challenges' });
+    expect(toggle).toHaveFocus();
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Move Press kit to column' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to In progress' }));
+    expect(await screen.findByText(/Change its deadline/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Move Press kit to column' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to Done' }));
+
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+      '/demo/events/start',
+      '/demo/events/first-task-change',
+    ]);
+    for (const [, options] of fetch.mock.calls) {
+      expect(options).toEqual({
+        method: 'POST',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        keepalive: true,
+      });
+    }
   });
 
-  it('greets a first visit with the preferences prompt, and only the first', async () => {
+  it('keeps appearance and scripted AI accessible in Preferences', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
     const warnings = vi.spyOn(console, 'warn');
     await prepareDemo();
-    const first = render(<DemoPage />);
+    render(<DemoPage />);
     const user = userEvent.setup();
-    const wizard = within(
-      await screen.findByRole('dialog', { name: 'Make Nix yours' }, { timeout: 5000 }),
-    );
-    await user.click(wizard.getByRole('button', { name: 'Continue' }));
-    await user.click(wizard.getByRole('button', { name: 'Set up AI' }));
+    await user.click(await screen.findByRole('button', { name: 'Ada Demo' }));
+    await user.click(await screen.findByRole('button', { name: 'Preferences' }));
+    const wizard = within(await screen.findByRole('dialog', { name: 'Preferences' }));
+    await user.click(wizard.getByRole('button', { name: 'AI' }));
     expect(await wizard.findByText(/scripted replies/)).toBeVisible();
     expect(wizard.getByRole('radio', { name: 'Pip' })).toBeChecked();
     await user.click(wizard.getByRole('radio', { name: 'Fox' }));
@@ -204,12 +233,6 @@ describe('the demo', () => {
     const model = wizard.getByRole('combobox', { name: 'Chat model' });
     await user.selectOptions(model, 'openai/gpt-4o');
     expect(model).toHaveValue('openai/gpt-4o');
-    first.unmount();
-
-    await prepareDemo();
-    render(<DemoPage />);
-    expect(await screen.findByText('Press kit', {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.queryByText('Make Nix yours')).not.toBeInTheDocument();
     expect(warnings).not.toHaveBeenCalledWith(
       '[demo] unhandled',
       expect.anything(),
