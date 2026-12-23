@@ -1,6 +1,7 @@
 #pragma warning disable CA2000 // Justification: the request body handed to the loopback client is owned and disposed by the request it is attached to.
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using Nix.Features.DocumentImports;
 using Nix.Features.TemplateImports;
 using Nix.Workers.Import;
 using Nix.Workers.Transfer;
@@ -257,25 +258,24 @@ public sealed class TemplateImportHandler(WorkerLoopbackClient core, ObjectTrans
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var planPath = $"{basePath}/files/authorization?limit={ImportSupport.PlanPageLimit}" + (after is { } cursor ? "&afterTransferId=" + cursor.ToString("D") : string.Empty);
-                TemplateImportFileVersionsAuthorizationResponse page;
+                DocumentImportFileVersionsAuthorizationResponse page;
                 try
                 {
-                    page = await core.GetJsonAsync(job, planPath, TemplateImportsJsonContext.Default.TemplateImportFileVersionsAuthorizationResponse, PlanResponseLimit, cancellationToken).ConfigureAwait(false)
+                    page = await core.GetJsonAsync(job, planPath, DocumentImportsJsonContext.Default.DocumentImportFileVersionsAuthorizationResponse, PlanResponseLimit, cancellationToken).ConfigureAwait(false)
                         ?? throw new WorkerLoopbackException(200, planPath, "empty file plan");
                 }
                 catch (Exception exception) when (exception is HttpRequestException or WorkerLoopbackException)
                 {
                     throw await ApiErrorAsync(job, basePath, "template_file_capability_unavailable", exception, cancellationToken).ConfigureAwait(false);
                 }
-                if (page.ImportId != stage.ImportId || page.Files.Count > ImportSupport.PlanPageLimit || page.Complete != (page.NextAfterTransferId is null))
+                if (!ImportSupport.IsFileVersionPageValid(page, stage.ImportId))
                 {
                     throw WorkerJobException.Retry("template_file_capability_unavailable", "worker API template import file plan is invalid");
                 }
                 foreach (var file in page.Files)
                 {
                     var key = ImportSupport.VersionKey(file.SourceItemId, file.TargetVersion);
-                    if (!expected.TryGetValue(key, out var descriptor) || !transfers.TryGetValue(key, out var mapping) || mapping.TransferId != file.TransferId || mapping.TargetItemId != file.TargetItemId
-                        || file.FileName != descriptor.FileName || file.MediaType != descriptor.MediaType || file.ByteLength != descriptor.ByteLength || !string.Equals(file.Sha256, descriptor.Sha256, StringComparison.OrdinalIgnoreCase))
+                    if (!ImportSupport.MatchesFileVersion(file, key, expected, transfers))
                     {
                         throw WorkerJobException.Fail("template_file_capability_invalid", "Core returned a file capability that does not match the validated archive");
                     }
@@ -298,8 +298,8 @@ public sealed class TemplateImportHandler(WorkerLoopbackClient core, ObjectTrans
                     }
                     try
                     {
-                        var completion = await core.PostJsonAsync(job, basePath + "/files/complete", WorkerLoopbackClient.Json(new CompleteTemplateImportFileVersionsRequest([file.TransferId]), TemplateImportsJsonContext.Default.CompleteTemplateImportFileVersionsRequest), TemplateImportsJsonContext.Default.CompleteTemplateImportFileVersionsResponse, SmallResponseLimit, cancellationToken).ConfigureAwait(false);
-                        if (completion is null || completion.ImportId != stage.ImportId || !completion.CompletedTransferIds.SequenceEqual([file.TransferId]))
+                        var completion = await core.PostJsonAsync(job, basePath + "/files/complete", WorkerLoopbackClient.Json(new CompleteDocumentImportFileVersionsRequest([file.TransferId]), DocumentImportsJsonContext.Default.CompleteDocumentImportFileVersionsRequest), DocumentImportsJsonContext.Default.CompleteDocumentImportFileVersionsResponse, SmallResponseLimit, cancellationToken).ConfigureAwait(false);
+                        if (!ImportSupport.ConfirmsFileVersion(completion, stage.ImportId, file.TransferId))
                         {
                             throw new WorkerLoopbackException(200, basePath, "worker API rejected template import file completion");
                         }
@@ -322,7 +322,7 @@ public sealed class TemplateImportHandler(WorkerLoopbackClient core, ObjectTrans
         }
     }
 
-    private Task CopyTemplateFileAsync(NixArchiveFiles archive, TemplateImportFileVersionCapabilityResponse file, CancellationToken cancellationToken)
+    private Task CopyTemplateFileAsync(NixArchiveFiles archive, DocumentImportFileVersionCapabilityResponse file, CancellationToken cancellationToken)
     {
         if (file.UploadUrl is null || file.VerifyUrl is null)
         {
