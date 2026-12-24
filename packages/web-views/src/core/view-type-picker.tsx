@@ -1,9 +1,9 @@
-import { Input, Listbox, Popover, useListbox, type ListboxOption } from '@nix/ui';
-import { LayoutGrid } from 'lucide-react';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { Icon, Input, Listbox, Popover, useListbox, type ListboxOption } from '@nix/ui';
+import { Search } from 'lucide-react';
+import { useState, type ComponentProps, type ReactNode, type Ref } from 'react';
 
 import { RECIPE_GROUPS, STRUCTURED_RECIPES, type StructuredRecipe } from '@nix/structure-spec';
-import { findViewKind } from './view-kinds';
+import { ViewIllustration } from './view-illustration';
 
 /** One row per view kind a person can add: the first recipe of each kind, as the old menu listed. */
 const ADDABLE = STRUCTURED_RECIPES.filter(
@@ -54,6 +54,7 @@ export function searchViewRecipes(text: string): readonly StructuredRecipe[] {
 }
 
 export interface ViewTypePickerProps {
+  readonly label?: string;
   /** Renders the trigger; spread the argument onto a `<Button>`. */
   readonly trigger: ComponentProps<typeof Popover>['trigger'];
   readonly onChoose: (recipe: StructuredRecipe) => void;
@@ -63,9 +64,17 @@ export interface ViewTypePickerProps {
  * Searchable choice of a view type: the one way to add a view, from the switcher and from settings.
  * A popover on wide screens and a bottom sheet on a phone, as `<Popover>` places itself.
  */
-export function ViewTypePicker({ trigger, onChoose }: ViewTypePickerProps): ReactNode {
+export function ViewTypePicker({
+  trigger,
+  onChoose,
+  label = 'Add view',
+}: ViewTypePickerProps): ReactNode {
   return (
-    <Popover label="Add view" trigger={trigger} className="w-[min(28rem,calc(100vw-16px))]">
+    <Popover
+      label={label}
+      trigger={trigger}
+      className="w-md rounded-lg bg-linear-to-br from-accent/10 via-transparent to-accent/5"
+    >
       {({ close }) => (
         <PickerBody
           onChoose={(recipe) => {
@@ -90,39 +99,75 @@ function PickerBody({
     id: recipe.id,
     label: recipe.label,
     hint: recipe.detail,
-    icon: findViewKind(recipe.viewKind)?.icon ?? LayoutGrid,
+    illustration: <ViewIllustration kind={recipe.viewKind} small />,
     ...(searching ? {} : { group: recipe.group }),
   }));
-  const listbox = useListbox(options, (option) => {
-    const recipe = recipes.find((candidate) => candidate.id === option.id);
-    if (recipe !== undefined) onChoose(recipe);
-  });
+  return (
+    <LayoutOptions
+      label="Views"
+      searchLabel="Search views"
+      query={query}
+      onQuery={setQuery}
+      options={options}
+      emptyMessage={`No view matches "${query.trim()}"`}
+      onChoose={(option) => {
+        const recipe = recipes.find((candidate) => candidate.id === option.id);
+        if (recipe) onChoose(recipe);
+      }}
+    />
+  );
+}
 
+/** One search and keyboard path for adding a view and creating an item from a layout. */
+export function LayoutOptions({
+  label,
+  searchLabel,
+  query,
+  onQuery,
+  options,
+  emptyMessage,
+  onChoose,
+  searchRef,
+}: {
+  readonly label: string;
+  readonly searchLabel: string;
+  readonly query: string;
+  readonly onQuery: (query: string) => void;
+  readonly options: readonly ListboxOption[];
+  readonly emptyMessage: string;
+  readonly onChoose: (option: ListboxOption) => void;
+  readonly searchRef?: Ref<HTMLInputElement>;
+}): ReactNode {
+  const listbox = useListbox(options, onChoose);
   return (
     <>
-      <Input
-        role="combobox"
-        aria-expanded={listbox.expanded}
-        aria-autocomplete="list"
-        autoComplete="off"
-        aria-controls={listbox.id}
-        aria-activedescendant={listbox.activeOptionId}
-        aria-label="Search views"
-        placeholder="Search views"
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-        }}
-        onKeyDown={(event) => {
-          listbox.onKeyDown(event);
-        }}
-      />
+      <div className="relative flex shrink-0 items-center">
+        <Icon icon={Search} size="sm" className="pointer-events-none absolute left-3 text-muted" />
+        <Input
+          ref={searchRef}
+          className="w-full rounded-card pl-9"
+          role="combobox"
+          aria-expanded={listbox.expanded}
+          aria-autocomplete="list"
+          autoComplete="off"
+          aria-controls={listbox.id}
+          aria-activedescendant={listbox.activeOptionId}
+          aria-label={searchLabel}
+          placeholder={searchLabel}
+          value={query}
+          onChange={(event) => {
+            listbox.setActiveIndex(0);
+            onQuery(event.target.value);
+          }}
+          onKeyDown={listbox.onKeyDown}
+        />
+      </div>
       <Listbox
-        label="Views"
+        label={label}
         options={options}
         controller={listbox}
-        emptyMessage={`No view matches "${query.trim()}"`}
-        className="max-h-80 overflow-y-auto"
+        emptyMessage={emptyMessage}
+        className="min-h-20 max-h-[min(var(--spacing)*120,50dvh)] overflow-y-auto overscroll-contain"
       />
     </>
   );

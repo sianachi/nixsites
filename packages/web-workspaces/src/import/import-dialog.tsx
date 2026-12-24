@@ -1,4 +1,5 @@
-import { Button, Dialog, Text } from '@nix/ui';
+import { Button, ChoiceButton, Dialog, Icon, Text } from '@nix/ui';
+import { ChevronDown, ChevronUp, Files, FolderOpen, Import } from 'lucide-react';
 import {
   imports as importResources,
   isNixApiError,
@@ -401,6 +402,7 @@ export function ImportDialog({
     <Dialog
       open={open}
       title="Import"
+      titleIcon={Import}
       // While a run is in flight, every way out - Escape, the backdrop, the X - stops the run
       // rather than abandoning it; the report then says what was made and what was not.
       onClose={working ? stop : closeDialog}
@@ -502,62 +504,54 @@ export function ImportDialog({
                   void chose(files);
                 }}
               />
-              <div className="flex flex-col items-start gap-2">
-                <Button
-                  ref={pickButton}
+              <ChoiceButton
+                ref={pickButton}
+                label="Choose files"
+                detail="Markdown, PDF, Word and most other documents become notes you can edit. The original file stays attached."
+                illustration={<Icon icon={Files} size="lg" />}
+                disabled={phase.reading}
+                onClick={() => {
+                  fileInput.current?.click();
+                }}
+              />
+              {FOLDER_PICK_SUPPORTED ? (
+                <ChoiceButton
+                  label="Choose a vault or folder"
+                  detail="Import an Obsidian vault or a Markdown folder with its folders and attachments."
+                  illustration={<Icon icon={FolderOpen} size="lg" />}
                   disabled={phase.reading}
                   onClick={() => {
-                    fileInput.current?.click();
+                    folderInput.current?.click();
                   }}
-                >
-                  Choose files
-                </Button>
-                <Text tone="muted" variant="note">
-                  Markdown, PDF, Word and most other documents become notes you can edit. The
-                  original file stays attached.
-                </Text>
-                {/* The full list is one press away: most people pick a file and never read it, and
-                    a file of the wrong kind is answered with the same list. */}
-                <Button
-                  variant="ghost"
-                  aria-expanded={typesShown}
-                  onClick={() => {
-                    setTypesShown(!typesShown);
-                  }}
-                >
-                  Supported files
-                </Button>
-                {typesShown ? (
-                  <Text tone="muted" variant="note">
-                    Markdown, PDF, Word, OpenDocument and RTF documents, HTML pages, EPUB books, CSV
-                    and TSV tables, JSON, Jupyter notebooks, OPML outlines, plain text files, and
-                    Nix archives. Old .doc, .pages and .wps files need saving as DOCX, ODT or RTF
-                    first. A PDF needs real text in it: scanned pages need text recognition (OCR)
-                    before import.
-                  </Text>
-                ) : null}
-              </div>
-              {FOLDER_PICK_SUPPORTED ? (
-                <div className="flex flex-col items-start gap-2">
-                  <Button
-                    variant="secondary"
-                    disabled={phase.reading}
-                    onClick={() => {
-                      folderInput.current?.click();
-                    }}
-                  >
-                    Choose a vault or folder
-                  </Button>
-                  <Text tone="muted" variant="note">
-                    Import an Obsidian vault or a Markdown folder with its folders and attachments.
-                  </Text>
-                </div>
+                />
               ) : (
                 <Text tone="muted" variant="note">
                   To import a folder or Obsidian vault, open Nix in a browser that supports folder
                   selection.
                 </Text>
               )}
+              {/* The full list is one press away: most people pick a file and never read it, and
+                    a file of the wrong kind is answered with the same list. */}
+              <Button
+                className="self-start"
+                variant="ghost"
+                aria-expanded={typesShown}
+                onClick={() => {
+                  setTypesShown(!typesShown);
+                }}
+              >
+                Supported files
+                <Icon icon={typesShown ? ChevronUp : ChevronDown} size="sm" />
+              </Button>
+              {typesShown ? (
+                <Text tone="muted" variant="note">
+                  Markdown, PDF, Word, OpenDocument and RTF documents, HTML pages, EPUB books, CSV
+                  and TSV tables, JSON, Jupyter notebooks, OPML outlines, plain text files, and Nix
+                  archives. Old .doc, .pages and .wps files need saving as DOCX, ODT or RTF first. A
+                  PDF needs real text in it: scanned pages need text recognition (OCR) before
+                  import.
+                </Text>
+              ) : null}
             </div>
             {phase.reading ? <Text tone="muted">Reading the files…</Text> : null}
             {phase.error !== null ? (

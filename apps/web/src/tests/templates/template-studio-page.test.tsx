@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -128,6 +128,32 @@ describe('the template studio', () => {
 
     await user.keyboard('{Escape}');
     expect(await screen.findByRole('dialog', { name: 'Discard this setup?' })).toBeVisible();
+  });
+
+  it('returns from an expanded template preview to the same draft before offering to discard', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ items: [SOURCE] });
+    renderAt(<App />, `/w/${STUB_WORKSPACE.id}/templates/new?sourceItem=${SOURCE.id}`);
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'New workshop');
+    await act(() => user.keyboard('{Escape}'));
+    const discard = await screen.findByRole('dialog', { name: 'Discard this setup?' });
+    // A nested confirmation is a standard native dialog, whose Escape produces cancel.
+    fireEvent(discard, new Event('cancel', { cancelable: true }));
+    expect(discard).not.toBeVisible();
+    const preview = screen.getByRole('button', { name: 'Preview' });
+    await user.click(preview);
+    expect(preview).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      within(screen.getByLabelText('Template preview')).getByText('New workshop'),
+    ).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Save as template' })).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Discard this setup?' })).not.toBeInTheDocument();
+    expect(preview).toHaveFocus();
+    expect(preview).toHaveAttribute('aria-expanded', 'false');
+    expect(name).toHaveValue('New workshop');
   });
 
   it('recovers an unfinished draft for the same source item', async () => {

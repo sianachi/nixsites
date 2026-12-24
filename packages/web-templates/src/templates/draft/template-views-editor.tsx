@@ -1,12 +1,9 @@
-import { Button, Field, Icon, Select, Text } from '@nix/ui';
+import { Button, Icon, Text } from '@nix/ui';
 import { Plus } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { isFilterGroup, type View } from '@nix/web-collections/core/container-model';
-import {
-  STRUCTURED_RECIPES,
-  type StructuredRecipeId,
-} from '@nix/web-views/wizard/structured-recipes';
+import { ViewTypePicker } from '@nix/web-views/core/view-type-picker';
 import { move, prepareNewView, type TemplateItemEdit } from './draft-model';
 import { TemplateViewCard } from './template-view-card';
 
@@ -19,7 +16,6 @@ export function TemplateViewsEditor({
 }): ReactNode {
   const views = edit.views?.views ?? [];
   const defaultView = edit.views?.default ?? 'document';
-  const [addingKind, setAddingKind] = useState<StructuredRecipeId>('list');
 
   function replaceViews(next: readonly View[], nextDefault = defaultView, nextEdit = edit): void {
     onChange({
@@ -85,41 +81,25 @@ export function TemplateViewsEditor({
           }}
         />
       ))}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <Field
-          label="New view type"
-          hint="Required compatible fields are added when they are missing."
-          className="sm:w-64"
-        >
-          {(control) => (
-            <Select
-              {...control}
-              value={addingKind}
-              onChange={(event) => {
-                setAddingKind(event.target.value as StructuredRecipeId);
-              }}
-            >
-              {STRUCTURED_RECIPES.map((recipe) => (
-                <option key={recipe.id} value={recipe.id}>
-                  {recipe.label}
-                </option>
-              ))}
-            </Select>
+      <div className="flex flex-wrap items-center gap-3">
+        <ViewTypePicker
+          trigger={(trigger) => (
+            <Button {...trigger} variant="secondary">
+              <Icon icon={Plus} size="sm" /> Add view
+            </Button>
           )}
-        </Field>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            const prepared = prepareNewView(edit, addingKind);
+          onChoose={(recipe) => {
+            const prepared = prepareNewView(edit, recipe.id);
             replaceViews(
               [...views, prepared.view],
               views.length === 0 ? prepared.view.id : defaultView,
               prepared.edit,
             );
           }}
-        >
-          <Icon icon={Plus} size="sm" /> Add view
-        </Button>
+        />
+        <Text variant="note" tone="muted" className="min-w-0 flex-1 basis-40">
+          Required compatible fields are added when they are missing.
+        </Text>
       </div>
     </section>
   );

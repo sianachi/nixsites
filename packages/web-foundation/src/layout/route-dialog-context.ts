@@ -1,8 +1,8 @@
 import { createContext, useContext } from 'react';
 import type { Location, NavigationType } from 'react-router';
 
-/** The workspace screens that open over the work on desktop and as pages everywhere else. */
-export type RouteDialogKind = 'attachments' | 'settings' | 'trash' | 'workspaces';
+/** Workspace screens that can open over the work. Studio routes stay modal at every width. */
+export type RouteDialogKind = 'attachments' | 'settings' | 'studio' | 'trash' | 'workspaces';
 
 export interface RouteDialogState {
   readonly kind: RouteDialogKind;

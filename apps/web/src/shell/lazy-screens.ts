@@ -17,6 +17,9 @@ export const TrashPage = lazy(async () => ({
 export const CreationStudioPage = lazy(async () => ({
   default: (await import('../pages/creation-studio-page')).CreationStudioPage,
 }));
+export const TemplateStudioPage = lazy(async () => ({
+  default: (await import('../pages/template-studio-page')).TemplateStudioPage,
+}));
 export const PetActivityPage = lazy(async () => ({
   default: (await import('../pages/pet-activity-page')).PetActivityPage,
 }));

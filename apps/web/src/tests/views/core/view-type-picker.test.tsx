@@ -18,6 +18,16 @@ function setup() {
 }
 
 describe('the view type picker', () => {
+  it('highlights the best match after a new search even when the previous choice was lower down', async () => {
+    const { user, onChoose } = setup();
+    await user.click(screen.getByRole('button', { name: 'Add view' }));
+    await user.keyboard('{ArrowDown}list');
+    expect(screen.getAllByRole('option')[0]).toHaveAccessibleName(/^List/);
+    expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{Enter}');
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ id: 'list' }));
+  });
+
   it('lists every view kind the menu offered, under the recipes group headings', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: 'Add view' }));

@@ -22,10 +22,8 @@ import { PublicLinkPage } from './pages/public-link-page';
 import {
   AttachmentsPage,
   ChatsPage,
-  CreationStudioPage,
   PetActivityPage,
   SettingsPage,
-  TemplateImportPage,
   TemplateLibraryPage,
   TrashPage,
 } from './shell/lazy-screens';
@@ -77,11 +75,6 @@ const GraphPage = lazy(async () => {
   const module = await import('./pages/graph-page');
   return { default: module.GraphPage };
 });
-const TemplateStudioPage = lazy(async () => {
-  const module = await import('./pages/template-studio-page');
-  return { default: module.TemplateStudioPage };
-});
-
 function RouteLoading({ what, children }: { what: string; children: ReactElement }): ReactElement {
   return (
     <Suspense
@@ -155,15 +148,10 @@ export function App(): ReactElement {
  * server-free demo mounts it under its own, in a memory router.
  */
 export function AppRoutes(): ReactElement {
-  // On desktop, workspaces, trash and settings open as dialogs over the work: the app
+  // Wizards and desktop workspace screens open as dialogs over the work. The app
   // renders at the work's address and the dialog at its own (see `shell/route-dialog.tsx`).
   // Always passed, so the tree keeps one shape and nothing remounts when a dialog opens.
   const { mainLocation, dialog, closeSettings } = useRouteDialogRouting();
-  const studio = (
-    <RouteLoading what="the template studio">
-      <TemplateStudioPage />
-    </RouteLoading>
-  );
   return (
     <UndoProvider>
       <RouteDialogContext.Provider value={dialog}>
@@ -192,30 +180,8 @@ export function AppRoutes(): ReactElement {
             than a destination, and search opens over whatever is on screen, so neither
             has a route of its own. */}
                 <Route index element={<EditorPage />} />
-                <Route
-                  path="new/:recipe"
-                  element={
-                    <RouteLoading what="the creation studio">
-                      <CreationStudioPage />
-                    </RouteLoading>
-                  }
-                />
-                <Route
-                  path="items/:itemId/views/new/:recipe"
-                  element={
-                    <RouteLoading what="the creation studio">
-                      <CreationStudioPage />
-                    </RouteLoading>
-                  }
-                />
-                <Route
-                  path="items/:itemId/views/:viewId/edit/:recipe"
-                  element={
-                    <RouteLoading what="the creation studio">
-                      <CreationStudioPage />
-                    </RouteLoading>
-                  }
-                />
+                {/* Creation, view and template setup routes are matched over this outlet in
+                    shell/route-dialog, keeping the work underneath mounted. */}
 
                 {/* The rail's workspace-view destinations. These *are* places, unlike a board
             or a search: each is a way of looking at the whole workspace rather than at
@@ -281,19 +247,6 @@ export function AppRoutes(): ReactElement {
                     </RouteLoading>
                   }
                 />
-                <Route path="templates/new" element={studio} />
-                <Route
-                  path="templates/import"
-                  element={
-                    <RouteLoading what="the template import">
-                      <TemplateImportPage />
-                    </RouteLoading>
-                  }
-                />
-                <Route path="templates/:templateId/create" element={studio} />
-                <Route path="templates/:templateId/edit" element={studio} />
-                <Route path="items/:itemId/templates/apply/:templateId" element={studio} />
-
                 {/* Reached from both the persistent rail and the profile menu: the rail makes
             workspace administration findable, while the profile menu keeps personal
             access tokens where somebody already expects account-level controls. Not

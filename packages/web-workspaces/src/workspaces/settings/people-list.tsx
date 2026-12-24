@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { ErrorPanel, LoadingPanel } from '@nix/web-foundation/components/states/status-panels';
 import type { Administration, AssignableRole, Confirmation } from './shared';
 
-const ROW = 'flex min-h-14 flex-wrap items-center gap-2 px-3 py-2';
+const ROW =
+  'flex min-h-14 flex-wrap items-center gap-2 px-3 py-2 hover:bg-accent/5 focus-within:bg-accent/5 motion-safe:transition-colors';
 
 /** Members, then pending invitations marked "Invited"; accepted and revoked ones are history. */
 export function PeopleList(props: {
@@ -21,7 +22,7 @@ export function PeopleList(props: {
     </Button>
   );
   return (
-    <div className="flex min-w-0 flex-col divide-y divide-divider rounded-card border border-divider bg-background">
+    <div className="flex min-w-0 flex-col divide-y divide-divider rounded-card border border-divider bg-surface-raised">
       {administration.membersStatus === 'loading' ? (
         <LoadingPanel label="workspace members" />
       ) : administration.membersStatus === 'error' ? (

@@ -4,14 +4,12 @@ import {
   Field,
   Icon,
   Input,
-  Listbox,
   Segmented,
   Textarea,
   Text,
   cn,
   fieldLabel,
   focusRing,
-  useListbox,
   type ListboxOption,
 } from '@nix/ui';
 import {
@@ -28,8 +26,8 @@ import {
 import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 
-import { findViewKind } from '@nix/web-views/core/view-kinds';
-import { recipeFields, searchRanked } from '@nix/web-views/core/view-type-picker';
+import { ViewIllustration } from '@nix/web-views/core/view-illustration';
+import { LayoutOptions, recipeFields, searchRanked } from '@nix/web-views/core/view-type-picker';
 import type { TemplateLibraryStatus } from '@nix/web-templates/templates/use-templates';
 import type { TemplateSummary } from '@nix/web-templates/templates/template-api';
 import {
@@ -189,7 +187,7 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
   const placeControl =
     childDestination === null ? (
       <Text variant="note" tone="muted" id={placeHintId}>
-        It goes at the top of the workspace. Select an item in the tree first to put it inside one.
+        Creating at the top of the workspace.
       </Text>
     ) : (
       <div className="flex flex-col gap-1.5">
@@ -222,6 +220,7 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
       <Dialog
         open
         title={titleOf(mode)}
+        titleIcon={Link2}
         onClose={onClose}
         initialFocus={titleRef}
         actions={
@@ -344,6 +343,7 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
       <Dialog
         open
         title={titleOf(mode)}
+        titleIcon={mode.type === 'canvas' ? PencilRuler : Sheet}
         onClose={onClose}
         initialFocus={titleRef}
         actions={
@@ -402,7 +402,7 @@ interface Entry {
   readonly id: string;
   readonly label: string;
   readonly detail: string;
-  readonly icon: LucideIcon;
+  readonly illustration: ReactNode;
   readonly group: string;
   readonly rest: readonly string[];
   readonly run: () => void;
@@ -439,7 +439,7 @@ function StructuredPicker(
     id: `kind:${id}`,
     label,
     detail,
-    icon,
+    illustration: <Icon icon={icon} size="md" />,
     group: 'Create or add',
     rest: [detail, ...keywords],
     run,
@@ -451,9 +451,9 @@ function StructuredPicker(
         id: `recipe:${id}`,
         label: recipe?.label ?? id,
         detail: COMMON_DETAIL[id] ?? '',
-        icon: findViewKind(recipe?.viewKind ?? '')?.icon ?? LayoutTemplate,
+        illustration: <ViewIllustration kind={recipe?.viewKind ?? id} small />,
         group: 'Common layouts',
-        rest: recipe === undefined ? [] : recipeFields(recipe).rest,
+        rest: [COMMON_DETAIL[id] ?? '', ...(recipe ? recipeFields(recipe).rest : [])],
         run: () => {
           done(() => {
             props.onStartStructured(parentId, id);
@@ -468,7 +468,7 @@ function StructuredPicker(
         id: `recipe:${recipe.id}`,
         label: recipe.label,
         detail: recipe.detail,
-        icon: findViewKind(recipe.viewKind)?.icon ?? LayoutTemplate,
+        illustration: <ViewIllustration kind={recipe.viewKind} small />,
         group,
         rest: recipeFields(recipe).rest,
         run: () => {
@@ -550,7 +550,7 @@ function StructuredPicker(
       id: `template:${template.id}`,
       label: template.title,
       detail: template.description ?? '',
-      icon: LayoutTemplate,
+      illustration: <Icon icon={LayoutTemplate} size="md" />,
       group: 'From a template',
       rest: [template.description ?? ''],
       run: () => {
@@ -569,18 +569,16 @@ function StructuredPicker(
     id: entry.id,
     label: entry.label,
     hint: entry.detail,
-    icon: entry.icon,
+    illustration: entry.illustration,
     ...(searching ? {} : { group: entry.group }),
   }));
-  const listbox = useListbox(options, (option) => {
-    shown.find((entry) => entry.id === option.id)?.run();
-  });
 
   if (asking && aiConfigured) {
     return (
       <Dialog
         open
         title={titleOf({ kind: 'structured' })}
+        titleIcon={Sparkles}
         onClose={onClose}
         initialFocus={promptRef}
         actions={
@@ -637,6 +635,7 @@ function StructuredPicker(
     <Dialog
       open
       title={titleOf({ kind: 'structured' })}
+      titleIcon={LayoutTemplate}
       onClose={onClose}
       initialFocus={searchRef}
       actions={
@@ -666,42 +665,25 @@ function StructuredPicker(
         </>
       }
     >
-      <div className="flex min-w-0 flex-col gap-4">
-        <Input
-          ref={searchRef}
-          role="combobox"
-          aria-expanded={listbox.expanded}
-          aria-autocomplete="list"
-          autoComplete="off"
-          aria-controls={listbox.id}
-          aria-activedescendant={listbox.activeOptionId}
-          aria-label="Search what to create"
-          placeholder="Search what to create"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            listbox.onKeyDown(event);
-          }}
-        />
-        <Listbox
+      <div className="flex min-h-0 min-w-0 flex-col gap-3 p-1">
+        <LayoutOptions
+          searchRef={searchRef}
           label="What to create"
+          searchLabel="Search what to create"
+          query={query}
+          onQuery={setQuery}
           options={options}
-          controller={listbox}
+          onChoose={(option) => {
+            shown.find((entry) => entry.id === option.id)?.run();
+          }}
           emptyMessage={`Nothing matches "${query.trim()}"`}
-          className="max-h-[min(24rem,50dvh)] overflow-y-auto"
         />
-        {searching || templates.length > 0 ? null : (
+        {searching || templates.length > 0 || templateStatus === 'ready' ? null : (
           <Text variant="note" tone="muted" role="status">
-            {templateStatus === 'loading'
-              ? 'Loading templates…'
-              : templateStatus === 'error'
-                ? 'Templates are unavailable.'
-                : 'This workspace has no templates yet. Manage templates to make one.'}
+            {templateStatus === 'loading' ? 'Loading templates…' : 'Templates are unavailable.'}
           </Text>
         )}
-        {placeControl}
+        <div className="shrink-0 border-t border-divider pt-3">{placeControl}</div>
       </div>
     </Dialog>
   );

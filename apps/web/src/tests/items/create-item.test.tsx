@@ -248,7 +248,10 @@ describe('the new-item menu', () => {
     expect(within(dialog).getByRole('group', { name: 'Analyse' })).toBeVisible();
     expect(within(dialog).getByRole('option', { name: /^chart/i })).toBeVisible();
     expect(within(dialog).getAllByRole('option', { name: /^calendar/i })[0]).toBeVisible();
-    await user.click(within(common).getByRole('option', { name: /^Board/ }));
+    const search = within(dialog).getByRole('combobox', { name: 'Search what to create' });
+    await user.type(search, 'move cards from');
+    expect(within(dialog).getByRole('option')).toHaveAccessibleName(/^Board/);
+    await user.keyboard('{Enter}');
     expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('Launch planning');
   });
 

@@ -1,4 +1,5 @@
-import { Dialog } from '@nix/ui';
+import { Dialog, Text } from '@nix/ui';
+import { Paperclip, PanelsTopLeft, Settings2, Trash2, type LucideIcon } from 'lucide-react';
 import {
   Suspense,
   useCallback,
@@ -9,6 +10,10 @@ import {
 } from 'react';
 import {
   matchPath,
+  matchRoutes,
+  Outlet,
+  renderMatches,
+  type RouteObject,
   NavigationType,
   UNSAFE_LocationContext,
   useLocation,
@@ -19,7 +24,15 @@ import {
 
 import { useLayoutKind } from '@nix/web-foundation/layout/viewport';
 import { WorkspacesPage } from '../pages/workspaces-page';
-import { AttachmentsPage, SettingsPage, TrashPage } from './lazy-screens';
+import {
+  AttachmentsPage,
+  CreationStudioPage,
+  SettingsPage,
+  TemplateImportPage,
+  TemplateStudioPage,
+  TrashPage,
+} from './lazy-screens';
+import type { ShellContext, StudioContext } from './shell-context';
 import {
   InRouteDialogContext,
   useRouteDialog,
@@ -28,8 +41,8 @@ import {
 } from '@nix/web-foundation/layout/route-dialog-context';
 
 /**
- * Workspace screens: dialogs over the work on desktop, pages on phones
- * and tablets.
+ * Setup stays over the work at every width. Other workspace screens switch to a page on
+ * phones and tablets.
  *
  * Each keeps its own address (`/w/:id/settings` and so on), so a link, a refresh and system back
  * behave exactly as they do for a page. On desktop `AppRoutes` renders the rest of the app at the
@@ -42,6 +55,25 @@ import {
  * and the screen needs the other one for its own search params such as `?tab=`.
  */
 
+// One route table for recognizing a setup URL and supplying the wizard's own route params.
+// A layout comparison only changes the search, so the workspace and its selection stay mounted.
+const studios: RouteObject[] = [
+  { path: '/w/:workspaceId/new/:recipe', Component: CreationStudioPage },
+  { path: '/w/:workspaceId/items/:itemId/views/new/:recipe', Component: CreationStudioPage },
+  {
+    path: '/w/:workspaceId/items/:itemId/views/:viewId/edit/:recipe',
+    Component: CreationStudioPage,
+  },
+  { path: '/w/:workspaceId/templates/new', Component: TemplateStudioPage },
+  { path: '/w/:workspaceId/templates/import', Component: TemplateImportPage },
+  { path: '/w/:workspaceId/templates/:templateId/create', Component: TemplateStudioPage },
+  { path: '/w/:workspaceId/templates/:templateId/edit', Component: TemplateStudioPage },
+  {
+    path: '/w/:workspaceId/items/:itemId/templates/apply/:templateId',
+    Component: TemplateStudioPage,
+  },
+];
+
 const KINDS: ReadonlySet<string> = new Set<RouteDialogKind>([
   'attachments',
   'settings',
@@ -52,6 +84,9 @@ const KINDS: ReadonlySet<string> = new Set<RouteDialogKind>([
 export function routeDialogOf(
   pathname: string,
 ): { readonly workspaceId: string; readonly kind: RouteDialogKind } | null {
+  const studio = matchRoutes(studios, pathname);
+  const studioWorkspace = studio?.[0]?.params.workspaceId;
+  if (studioWorkspace !== undefined) return { workspaceId: studioWorkspace, kind: 'studio' };
   const match = matchPath('/w/:workspaceId/:screen', pathname);
   const workspaceId = match?.params.workspaceId;
   const screen = match?.params.screen;
@@ -95,7 +130,7 @@ function inWorkspace(location: Location, workspaceId: string): boolean {
 
 /**
  * For `AppRoutes`: the location to render the app at, and the dialog to show over it, if any.
- * Only a desktop layout gets the dialog; anywhere else the screen is the page at its own address.
+ * Studio routes keep a single mounted draft across changes between touch and desktop layouts.
  */
 export function useRouteDialogRouting(): {
   readonly mainLocation: Location;
@@ -132,18 +167,18 @@ export function useRouteDialogRouting(): {
   }, [workspaceId, fromHistory, current.work]);
 
   const depth = fromHistory ? current.depth : null;
+  const kind = desktop || match?.kind === 'studio' ? match?.kind : undefined;
   const close = useCallback(() => {
     if (background === null) return;
     if (depth !== null && depth > 0) {
       void navigate(-depth);
     } else {
       void navigate(`${background.pathname}${background.search}${background.hash}`, {
-        replace: !desktop,
+        replace: !desktop || kind === 'studio',
       });
     }
-  }, [navigate, background, depth, desktop]);
+  }, [navigate, background, depth, desktop, kind]);
 
-  const kind = desktop ? match?.kind : undefined;
   const dialog = useMemo<RouteDialogState | null>(
     () => (kind === undefined ? null : { kind, location, navigationType, close }),
     [kind, location, navigationType, close],
@@ -157,17 +192,32 @@ export function useRouteDialogRouting(): {
 }
 
 const SCREENS: Record<
-  RouteDialogKind,
-  { readonly title: string; readonly width: string; readonly Screen: ComponentType }
+  Exclude<RouteDialogKind, 'studio'>,
+  {
+    readonly title: string;
+    readonly icon: LucideIcon;
+    readonly width: string;
+    readonly Screen: ComponentType;
+  }
 > = {
-  attachments: { title: 'Attachments', width: 'sm:max-w-4xl', Screen: AttachmentsPage },
-  settings: { title: 'Settings', width: 'sm:max-w-5xl', Screen: SettingsPage },
-  trash: { title: 'Trash', width: 'sm:max-w-3xl', Screen: TrashPage },
-  workspaces: { title: 'Workspaces', width: 'sm:max-w-6xl', Screen: WorkspacesPage },
+  attachments: {
+    title: 'Attachments',
+    icon: Paperclip,
+    width: 'sm:max-w-4xl',
+    Screen: AttachmentsPage,
+  },
+  settings: { title: 'Settings', icon: Settings2, width: 'sm:max-w-5xl', Screen: SettingsPage },
+  trash: { title: 'Trash', icon: Trash2, width: 'sm:max-w-3xl', Screen: TrashPage },
+  workspaces: {
+    title: 'Workspaces',
+    icon: PanelsTopLeft,
+    width: 'sm:max-w-6xl',
+    Screen: WorkspacesPage,
+  },
 };
 
 /** The open screen, as a dialog. Rendered inside the shell, so it has the shell's providers. */
-export function RouteDialog(): ReactNode {
+export function RouteDialog({ tree }: Pick<ShellContext, 'tree'>): ReactNode {
   const dialog = useRouteDialog();
   const realLocation = useMemo(
     () =>
@@ -175,7 +225,34 @@ export function RouteDialog(): ReactNode {
     [dialog],
   );
   if (dialog === null || realLocation === null) return null;
-  const { title, width, Screen } = SCREENS[dialog.kind];
+  if (dialog.kind === 'studio') {
+    // The wizard owns dismissal while a preview, save or discard prompt is active.
+    const matches = matchRoutes(
+      [
+        {
+          element: <Outlet context={{ tree, close: dialog.close } satisfies StudioContext} />,
+          children: studios,
+        },
+      ],
+      dialog.location,
+    );
+    return (
+      <UNSAFE_LocationContext.Provider value={realLocation}>
+        <Suspense
+          fallback={
+            <Dialog open title="Opening setup" onClose={dialog.close}>
+              <Text role="status" tone="muted">
+                Loading setup…
+              </Text>
+            </Dialog>
+          }
+        >
+          {renderMatches(matches)}
+        </Suspense>
+      </UNSAFE_LocationContext.Provider>
+    );
+  }
+  const { title, icon, width, Screen } = SCREENS[dialog.kind];
   return (
     <UNSAFE_LocationContext.Provider value={realLocation}>
       <InRouteDialogContext.Provider value>
@@ -183,6 +260,7 @@ export function RouteDialog(): ReactNode {
           key={dialog.kind}
           open
           title={title}
+          titleIcon={icon}
           presentation="workspace"
           onClose={dialog.close}
           className={width}

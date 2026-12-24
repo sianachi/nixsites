@@ -1,4 +1,5 @@
-import { Blueprint, Tag, Text, useFlash } from '@nix/ui';
+import { Blueprint, Text, useFlash } from '@nix/ui';
+import { ViewIllustration } from '@nix/web-views/core/view-illustration';
 import type { ReactNode } from 'react';
 
 import type { TemplateDetail, TemplatePreflight } from './template-api';
@@ -188,9 +189,12 @@ export function TemplateBlueprint({
   readonly missingFactsLabel: string | null;
 }): ReactNode {
   return (
-    <Blueprint className="flex flex-col gap-4 p-4">
-      <div>
-        <Text variant="kicker">Template blueprint</Text>
+    <Blueprint className="flex min-w-0 flex-col gap-4 rounded-lg border-accent/20 bg-surface-raised p-4 wrap-anywhere">
+      <div className="flex flex-col gap-1">
+        <Text variant="note" className="flex items-center gap-1.5 font-medium">
+          <span className="size-1.5 rounded-full bg-accent-fill" />
+          Template blueprint
+        </Text>
         <Text variant="h3">{draft.title || 'Untitled template'}</Text>
         {draft.description ? (
           <Text variant="bodySmall" tone="muted">
@@ -253,7 +257,15 @@ export function TemplateFacts({
       {viewKinds.length === 0 ? null : (
         <div className="flex flex-wrap gap-1.5">
           {viewKinds.map((kind) => (
-            <Tag key={kind}>{kind.replace('_', ' ')}</Tag>
+            <div
+              key={kind}
+              className="flex min-w-0 flex-col items-center gap-1 rounded-card border border-divider bg-surface px-2 py-1.5"
+            >
+              <ViewIllustration small kind={kind} />
+              <Text variant="note" className="capitalize">
+                {kind.replaceAll('_', ' ')}
+              </Text>
+            </div>
           ))}
         </div>
       )}

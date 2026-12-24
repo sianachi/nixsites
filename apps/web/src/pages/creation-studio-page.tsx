@@ -1,6 +1,6 @@
 import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
-import { Button, Text, useUndo } from '@nix/ui';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Button, Checkbox, Dialog, Text, useUndo } from '@nix/ui';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   useLocation,
   useNavigate,
@@ -11,7 +11,7 @@ import {
 
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { browserSessionStorage } from '@nix/web-foundation/lib/browser-storage';
-import type { ShellContext } from '../shell/shell-context';
+import type { StudioContext } from '../shell/shell-context';
 import { pinCreatedTab } from '../tabs/new-tab-picker';
 import { creationTitleFrom } from '../items/creation-title';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
@@ -45,8 +45,25 @@ export function CreationStudioPage(): ReactNode {
 
 function StudioTarget(): ReactNode {
   const { recipe: recipeId, itemId, viewId } = useParams();
-  const recipe = findStructuredRecipe(recipeId);
-  const [searchParams] = useSearchParams();
+  const { close } = useOutletContext<StudioContext>();
+  // Keep the same target mounted when comparing layouts. A pathname change tears down the
+  // item session and would reload the children and lose the current setup on every click.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const locationState: unknown = useLocation().state;
+  const layout = !viewId ? searchParams.get('layout') : null;
+  const recipe = findStructuredRecipe(layout ?? recipeId);
+  const [carriedTitle, setCarriedTitle] = useState<string>();
+  const [customizing, setCustomizing] = useState(false);
+  const switchingLayout = useRef(false);
+  useEffect(() => {
+    if (!switchingLayout.current) return;
+    switchingLayout.current = false;
+    const selected =
+      document.querySelector<HTMLElement>('[aria-label="View layout"] [aria-pressed="true"]') ??
+      document.querySelector<HTMLElement>('[aria-label="Guided setup"] input');
+    selected?.focus({ preventScroll: true });
+  }, [layout]);
+  const [makeDefault, setMakeDefault] = useState<boolean>();
   const parentId = searchParams.get('parent');
   const navigate = useNavigate();
   const { workspaceId } = useWorkspace();
@@ -55,11 +72,11 @@ function StudioTarget(): ReactNode {
   const storedView = targetContainer.views?.views.find((view) => view.id === viewId);
   if (recipe === null) {
     return (
-      <div className="flex flex-1 items-center justify-center p-8">
+      <Dialog open title="Guided setup" onClose={close}>
         <Text variant="bodySmall" tone="muted">
           This guided setup is not available.
         </Text>
-      </div>
+      </Dialog>
     );
   }
 
@@ -72,7 +89,7 @@ function StudioTarget(): ReactNode {
       (viewId !== undefined && (storedView === undefined || storedView.kind === 'custom')))
   ) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8">
+      <Dialog open title="View setup" onClose={close}>
         <Text variant="bodySmall" tone="muted" role="status">
           {targetContainer.status === 'loading'
             ? 'Loading view setup…'
@@ -100,7 +117,7 @@ function StudioTarget(): ReactNode {
             Back to item
           </Button>
         )}
-      </div>
+      </Dialog>
     );
   }
 
@@ -122,6 +139,24 @@ function StudioTarget(): ReactNode {
       itemId={itemId}
       storedView={storedView}
       draftScope={scope}
+      carriedTitle={carriedTitle}
+      onCustomize={
+        customizing || viewId !== undefined || recipe.id === 'query'
+          ? undefined
+          : () => {
+              setCustomizing(true);
+            }
+      }
+      onLayoutChange={(next, title) => {
+        switchingLayout.current = true;
+        setCarriedTitle(title);
+        const query = new URLSearchParams(searchParams);
+        if (recipeId === next.id) query.delete('layout');
+        else query.set('layout', next.id);
+        setSearchParams(query, { replace: true, state: locationState });
+      }}
+      makeDefault={makeDefault ?? (targetContainer.views?.views.length ?? 0) === 0}
+      onDefaultChange={setMakeDefault}
     />
   );
 }
@@ -133,7 +168,17 @@ function CreationStudio({
   itemId,
   storedView,
   draftScope,
+  carriedTitle,
+  onCustomize,
+  onLayoutChange,
+  makeDefault,
+  onDefaultChange,
 }: {
+  readonly carriedTitle: string | undefined;
+  readonly onCustomize: (() => void) | undefined;
+  readonly onLayoutChange: (next: StructuredRecipe, title: string | undefined) => void;
+  readonly makeDefault: boolean;
+  readonly onDefaultChange: (value: boolean) => void;
   readonly recipe: StructuredRecipe;
   readonly targetContainer: ContainerData;
   readonly parentId: string | null;
@@ -141,14 +186,13 @@ function CreationStudio({
   readonly storedView: View | undefined;
   readonly draftScope: string;
 }): ReactNode {
-  const { tree } = useOutletContext<ShellContext>();
+  const { tree, close } = useOutletContext<StudioContext>();
   const { workspaceId } = useWorkspace();
   const viewId = storedView?.id;
   const navigate = useNavigate();
   const undo = useUndo();
   const location = useLocation();
   const [step, setStep] = useState(0);
-  const [customizing, setCustomizing] = useState(viewId !== undefined || recipe.id === 'query');
   const [previewing, setPreviewing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,18 +204,22 @@ function CreationStudio({
     const saved = readDraft(recipe, draftScope);
     if (itemId === undefined) {
       const initial = saved ?? draftFor(recipe);
-      return { ...initial, title: creationTitleFrom(location.state) ?? initial.title };
+      return {
+        ...initial,
+        title: carriedTitle ?? creationTitleFrom(location.state) ?? initial.title,
+      };
     }
     const views = targetContainer.views?.views ?? [];
     if (!storedView) {
-      if (!saved) return draftToAdd(recipe, existingProperties, views);
+      const initial = saved ?? draftToAdd(recipe, existingProperties, views);
       const taken = new Set(views.map((view) => view.id));
-      const id = uniqueIdentifier(saved.view.id, taken);
+      const id = uniqueIdentifier(initial.view.id, taken);
       taken.add(id);
       return {
-        ...saved,
-        view: { ...saved.view, id },
-        companionViewId: uniqueIdentifier(saved.companionViewId, taken),
+        ...initial,
+        title: carriedTitle ?? initial.title,
+        view: { ...initial.view, id },
+        companionViewId: uniqueIdentifier(initial.companionViewId, taken),
       };
     }
     if (saved?.view.id === storedView.id) return saved;
@@ -232,7 +280,7 @@ function CreationStudio({
           ? await targetContainer.appendViewSetup(
               namedDraft.properties,
               compiledViews(namedDraft, existingProperties),
-              (targetContainer.views?.views.length ?? 0) === 0,
+              makeDefault,
               namedDraft.publish && namedDraft.view.kind === 'interactive_form'
                 ? namedDraft.view.id
                 : null,
@@ -290,15 +338,21 @@ function CreationStudio({
       itemId={itemId}
       viewId={viewId}
       destination={destination}
+      defaultControl={
+        intent === 'add' ? (
+          <Checkbox
+            label="Make default"
+            disabled={saving}
+            checked={makeDefault}
+            onChange={(event) => {
+              onDefaultChange(event.target.checked);
+            }}
+          />
+        ) : null
+      }
       intent={intent}
       step={step}
-      onCustomize={
-        customizing
-          ? undefined
-          : () => {
-              setCustomizing(true);
-            }
-      }
+      onCustomize={onCustomize}
       draft={draft}
       existingProperties={existingProperties}
       previewItems={itemId === undefined ? undefined : targetContainer.children}
@@ -311,10 +365,7 @@ function CreationStudio({
       onPreviewToggle={() => {
         setPreviewing((current) => !current);
       }}
-      onCancel={() => {
-        // The draft stays in session storage, so coming back restores it.
-        void navigate(-1);
-      }}
+      onCancel={close}
       onFinish={() => void finish()}
     >
       {step === 0 ? (
@@ -324,7 +375,21 @@ function CreationStudio({
           recipe={recipe}
           draft={draft}
           onChange={setDraft}
-          showFields={customizing}
+          showFields={onCustomize === undefined}
+          onLayoutChange={
+            intent !== 'edit'
+              ? (next) => {
+                  if (next.id === recipe.id || saving) return;
+                  onLayoutChange(
+                    next,
+                    draft.title ===
+                      (intent === 'create' ? recipe.defaultTitle : recipe.defaultViewName)
+                      ? undefined
+                      : draft.title,
+                  );
+                }
+              : undefined
+          }
         />
       ) : (
         <OptionsStep

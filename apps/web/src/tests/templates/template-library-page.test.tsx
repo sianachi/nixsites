@@ -94,7 +94,7 @@ describe('the workspace template library', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    expect(await screen.findByRole('heading', { name: 'Weekly delivery' })).toBeVisible();
+    expect(await screen.findByRole('group', { name: 'Weekly delivery template' })).toBeVisible();
     const written = writes.templateItems[0]?.body;
     const schema = written?.schema as { readonly properties?: readonly unknown[] } | undefined;
     const views = written?.views as { readonly views?: readonly unknown[] } | undefined;
@@ -119,19 +119,19 @@ describe('the workspace template library', () => {
     expect(await screen.findByRole('heading', { name: /edit weekly planning/i })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
-    const kind = screen.getByRole('combobox', { name: 'New view type' });
-    for (const recipe of [
-      'calendar',
-      'timeline',
-      'gallery',
-      'sheet',
-      'form',
-      'interactive-form',
-      'query',
-      'list',
+    for (const label of [
+      'Calendar',
+      'Timeline',
+      'Gallery',
+      'Spreadsheet view',
+      'Quick form',
+      'Interactive form',
+      'Smart list',
+      'List',
     ]) {
-      await user.selectOptions(kind, recipe);
       await user.click(screen.getByRole('button', { name: 'Add view' }));
+      const picker = within(screen.getByRole('dialog', { name: 'Add view' }));
+      await user.click(picker.getByRole('option', { name: new RegExp('^' + label) }));
     }
 
     await user.selectOptions(
@@ -309,14 +309,19 @@ describe('the workspace template library', () => {
     stubCoreApi({ templates: [USER_TEMPLATE] });
     renderAt(<App />, '/templates');
 
-    await user.click(await screen.findByRole('button', { name: 'Edit Weekly planning template' }));
-    const name = await screen.findByRole('textbox', { name: 'Name' });
+    const edit = await screen.findByRole('button', { name: 'Edit Weekly planning template' });
+    await user.click(edit);
+    const studio = await screen.findByRole('dialog', { name: /edit weekly planning/i });
+    expect(edit).toBeInTheDocument();
+    const name = within(studio).getByRole('textbox', { name: 'Name' });
     await user.clear(name);
     await user.type(name, 'Should not be saved');
     await user.click(screen.getByRole('button', { name: 'Cancel template setup' }));
     await user.click(screen.getByRole('button', { name: 'Discard setup' }));
 
-    expect(await screen.findByRole('heading', { name: 'Weekly planning' })).toBeVisible();
+    await waitFor(() => expect(studio).not.toBeInTheDocument());
+    expect(edit).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Weekly planning' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Should not be saved' })).not.toBeInTheDocument();
   });
 

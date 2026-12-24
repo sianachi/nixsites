@@ -67,6 +67,68 @@ const CONFIGURED_SCHEMA = {
 } as const;
 
 describe('the guided creation studio', () => {
+  it('compares layouts by keyboard without losing the name, parent or unsaved work', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ items: [DESTINATION] });
+    renderAt(<App />, `/w/${STUB_WORKSPACE.id}/new/board?parent=${DESTINATION.id}`);
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'Release dates');
+    const change = screen.getByRole('button', { name: 'Change layout' });
+    await user.click(change);
+    await user.keyboard('calendar{Escape}');
+    expect(change).toHaveFocus();
+    expect(name).toHaveValue('Release dates');
+    await user.keyboard('{Enter}calendar{Enter}');
+    expect(await screen.findByRole('heading', { name: 'New Calendar' })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Release dates');
+    expect(
+      within(screen.getByLabelText('Live preview')).getByRole('heading', { name: 'Release dates' }),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Create Calendar' }));
+    await waitFor(() => {
+      const request = vi
+        .mocked(fetch)
+        .mock.calls.find(
+          ([input, init]) =>
+            init?.method === 'POST' && requestUrl(input).endsWith('/structured-items'),
+        );
+      expect(jsonRequestBody(request?.[1])).toMatchObject({
+        title: 'Release dates',
+        parentId: DESTINATION.id,
+      });
+    });
+  });
+
+  it('suggests the default name for a new layout when the original name is untouched', async () => {
+    const user = userEvent.setup();
+    stubCoreApi();
+    renderAt(<App />, '/new/board');
+    await user.click(await screen.findByRole('button', { name: 'Change layout' }));
+    await user.keyboard('list{Enter}');
+    expect(await screen.findByRole('heading', { name: 'New List' })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Untitled list');
+  });
+
+  it('restores customized columns after comparing the board with a Smart list', async () => {
+    const user = userEvent.setup();
+    stubCoreApi();
+    renderAt(<App />, '/new/board');
+    await user.click(await screen.findByRole('button', { name: 'Customize' }));
+    const options = screen.getByRole('textbox', { name: 'Options' });
+    await user.clear(options);
+    await user.type(options, 'Queued{Enter}Shipped');
+    await user.click(screen.getByRole('button', { name: 'Change layout' }));
+    await user.keyboard('smart list{Enter}');
+    expect(await screen.findByRole('heading', { name: 'New Smart list' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Change layout' }));
+    await user.keyboard('kanban{Enter}');
+    expect(await screen.findByRole('heading', { name: 'New Board' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Options' })).toHaveValue('Queued\nShipped');
+  });
+
   it('allows select options to be edited across lines without losing Enter or spaces', async () => {
     const user = userEvent.setup();
     stubCoreApi();
@@ -376,6 +438,9 @@ describe('the guided creation studio', () => {
       'status',
     );
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Board');
+    const makeDefault = screen.getByRole('checkbox', { name: 'Make default' });
+    expect(makeDefault).toBeChecked();
+    await user.click(makeDefault);
     await user.click(screen.getByRole('button', { name: 'Add Board' }));
     await waitFor(() => {
       const call = vi
@@ -385,6 +450,7 @@ describe('the guided creation studio', () => {
         );
       expect(jsonRequestBody(call?.[1])).toMatchObject({
         properties: [],
+        makeDefault: false,
         views: [{ name: 'Board', groupBy: 'status', groupOrder: ['Planned', 'Shipped'] }],
       });
     });
@@ -552,8 +618,9 @@ describe('the guided creation studio', () => {
 
     expect(await screen.findByRole('heading', { name: 'New Board' })).toBeVisible();
     await user.click(await screen.findByRole('textbox', { name: 'Name' }));
+    expect(screen.getByRole('dialog', { name: 'New Board' })).toBeVisible();
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(
       sessionStorage.getItem(`nix:create:board:${STUB_WORKSPACE.id}:create:root`),
     ).not.toBeNull();

@@ -7,14 +7,14 @@ import {
   useSearchParams,
 } from 'react-router';
 
-import { Button, useUndo } from '@nix/ui';
+import { Button, Dialog, useUndo } from '@nix/ui';
 import { TemplateItemPicker } from '@nix/web-collections/items/template-item-picker';
 import { emptyTemplateInitialization, isCanceledError } from '@nix/api-client';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import type { CollabSync } from '@nix/web-editor/editor/collab-sync';
 import { browserSessionStorage } from '@nix/web-foundation/lib/browser-storage';
-import type { ShellContext } from '../shell/shell-context';
+import type { StudioContext } from '../shell/shell-context';
 import { pinCreatedTab } from '../tabs/new-tab-picker';
 import { creationTitleFrom } from '../items/creation-title';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
@@ -65,9 +65,13 @@ export function TemplateStudioPage(): ReactNode {
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
   const sourceItemId = searchParams.get('sourceItem');
-  const { tree } = useOutletContext<ShellContext>();
+  const { tree, close } = useOutletContext<StudioContext>();
   if (sourceItemId !== null && tree.status === 'loading') {
-    return <StudioNotice title="Loading source item" detail="Reading the item to capture." />;
+    return (
+      <Dialog open title="Template setup" onClose={close}>
+        <StudioNotice title="Loading source item" detail="Reading the item to capture." />
+      </Dialog>
+    );
   }
   const scope = `${modeFromPath(pathname)}:${templateId ?? 'new'}:${itemId ?? sourceItemId ?? 'unknown'}:${searchParams.get('parent') ?? 'root'}`;
   return <TemplateStudio key={scope} />;
@@ -84,7 +88,7 @@ function TemplateStudio(): ReactNode {
   const initialTitle = mode === 'create' ? creationTitleFrom(location.state) : null;
   const scope = draftScope(mode, templateId, sourceItemId, itemId, parentItemId);
   const key = storageKey(workspaceId, mode, scope);
-  const { tree } = useOutletContext<ShellContext>();
+  const { tree, close } = useOutletContext<StudioContext>();
   const templateLibrary = useTemplateLibrary();
   const sourceTitle =
     sourceItemId === null
@@ -225,7 +229,12 @@ function TemplateStudio(): ReactNode {
     setResumeOperationId,
     setEditAttemptKey,
   });
-  if (gate !== null) return gate;
+  if (gate !== null)
+    return (
+      <Dialog open title="Template setup" onClose={close}>
+        {gate}
+      </Dialog>
+    );
 
   const destination = destinationLabel(
     mode,
@@ -455,7 +464,7 @@ function TemplateStudio(): ReactNode {
       }
     }
     browserSessionStorage()?.removeItem(key);
-    void navigate(-1);
+    close();
   }
 
   return (

@@ -59,7 +59,38 @@ const tools = [
 ] as const satisfies readonly { id: Tool; label: string; detail: string }[];
 
 const optionStyle =
-  'relative flex min-h-(--control-lg) min-w-0 cursor-pointer items-center gap-2 rounded-md border border-divider bg-background px-2 py-1.5 hover:bg-foreground/5 active:bg-foreground/10 has-checked:border-accent has-checked:bg-accent/10 has-checked:text-accent-text has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-default motion-safe:transition-colors';
+  'relative flex min-h-(--control-lg) min-w-0 cursor-pointer items-center gap-2 rounded-card border border-divider bg-surface-raised px-2 py-1.5 hover:bg-foreground/5 active:bg-foreground/10 has-checked:border-accent has-checked:bg-accent/10 has-checked:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-default motion-safe:transition-colors';
+
+/** The system option shows both grounds, independent of the current document theme. */
+function ModeIllustration({
+  mode,
+  palette,
+}: {
+  readonly mode: PreferencesPreview['theme']['mode'];
+  readonly palette: PreferencesPreview['theme']['palette'];
+}): ReactNode {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-12 w-full max-w-24 overflow-hidden rounded-md border border-divider"
+    >
+      {(mode === null ? ['light', 'dark'] : [mode]).map((ground) => (
+        <span
+          key={ground}
+          data-theme-preview=""
+          data-theme={ground}
+          data-palette={palette === 'nix' ? undefined : palette}
+          className="flex min-w-0 flex-1 flex-col justify-center gap-1 bg-background px-2"
+        >
+          <span className="h-1.5 w-2/3 rounded-full bg-foreground/60" />
+          <span className="h-1 rounded-full bg-foreground/20" />
+          <span className="h-1 w-3/4 rounded-full bg-foreground/20" />
+          <span className="h-1.5 w-1/2 rounded-full bg-accent-fill" />
+        </span>
+      ))}
+    </span>
+  );
+}
 
 function Appearance({ preview }: { readonly preview: PreferencesPreview }): ReactNode {
   const group = useId();
@@ -76,7 +107,7 @@ function Appearance({ preview }: { readonly preview: PreferencesPreview }): Reac
           {modes.map(({ value, label, icon }) => (
             <label
               key={label}
-              className={cn(optionStyle, 'flex-col justify-center gap-1.5 px-1 py-3')}
+              className={cn(optionStyle, 'flex-col justify-center gap-2 px-2 py-2')}
             >
               <input
                 type="radio"
@@ -87,16 +118,17 @@ function Appearance({ preview }: { readonly preview: PreferencesPreview }): Reac
                   preview.setThemeDraft({ mode: value, palette: theme.palette });
                 }}
               />
-              <Icon icon={icon} size="lg" />
-              <Text as="span" variant="bodySmall" className="font-medium">
-                {label}
-              </Text>
+              <ModeIllustration mode={value} palette={theme.palette} />
+              <span className="flex items-center gap-1.5">
+                <Icon icon={icon} size="sm" />
+                <Text as="span" variant="bodySmall" className="font-medium">
+                  {label}
+                </Text>
+              </span>
               {theme.mode === value ? (
-                <Icon
-                  icon={Check}
-                  size="sm"
-                  className="absolute right-1.5 top-1.5 text-accent-text"
-                />
+                <span className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-accent-fill text-background">
+                  <Icon icon={Check} size="sm" />
+                </span>
               ) : null}
             </label>
           ))}
@@ -125,8 +157,11 @@ function Appearance({ preview }: { readonly preview: PreferencesPreview }): Reac
                 data-theme-preview=""
                 data-theme={theme.ground}
                 data-palette={palette === 'nix' ? undefined : palette}
-                className="size-5 shrink-0 rounded-full bg-accent"
-              />
+                className="flex h-6 w-9 shrink-0 items-center overflow-hidden rounded-full border border-accent/20 bg-accent/15"
+              >
+                <span className="h-full w-1/2 rounded-r-full bg-accent" />
+                <span className="h-full w-1/4 bg-accent/50" />
+              </span>
               <Text as="span" variant="bodySmall" className="min-w-0 font-medium">
                 {palette.charAt(0).toUpperCase() + palette.slice(1)}
               </Text>
@@ -264,7 +299,7 @@ function PreviewPane({
     <div
       aria-hidden="true"
       className={cn(
-        'relative isolate flex min-w-0 shrink-0 items-center justify-center overflow-hidden rounded-card border border-divider bg-linear-to-br from-accent/5 to-accent/15 p-5 md:p-6',
+        'relative isolate flex min-w-0 shrink-0 flex-col items-center justify-center gap-3 overflow-hidden rounded-lg border border-accent/20 bg-linear-to-br from-accent/5 to-accent/15 p-5 md:p-6',
         sidebar || preview.section === 'ai'
           ? 'max-md:hidden'
           : editor
@@ -280,6 +315,14 @@ function PreviewPane({
         </defs>
         <rect width="100%" height="100%" fill="url(#preferences-dots)" />
       </svg>
+      <Text
+        as="span"
+        variant="note"
+        className="hidden shrink-0 items-center gap-1.5 self-start rounded-full border border-accent/15 bg-surface-raised px-2 py-1 font-medium md:flex"
+      >
+        <span className="size-1.5 rounded-full bg-accent-fill" />
+        Live preview
+      </Text>
       {preview.section === 'ai' ? (
         <div className="flex min-w-0 flex-col items-center gap-3 text-center">
           <PetAvatar appearance={ai?.pet?.appearance ?? 'owl'} motion="reduced" size="preview" />
@@ -511,6 +554,7 @@ function PreferencesForm({
   return (
     <Dialog
       open
+      titleIcon={welcome ? Sparkles : Settings}
       title={welcome ? 'Make Nix yours' : 'Preferences'}
       presentation="workspace"
       className="sm:max-h-184 sm:max-w-4xl sm:any-pointer-coarse:max-h-208"

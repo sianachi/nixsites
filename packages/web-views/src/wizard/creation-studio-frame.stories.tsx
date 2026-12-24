@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 
 import { CreationStudioFrame } from './creation-studio-frame';
-import { draftFor, FALLBACK_RECIPE } from './creation-studio-model';
+import { Checkbox } from '@nix/ui';
+import { storyItem } from '@nix/web-collections/core/story-container';
+import { draftToAdd, draftFor, FALLBACK_RECIPE } from './creation-studio-model';
 import { BasicsStep, OptionsStep } from './creation-studio-steps';
 import { findStructuredRecipe, type StructuredRecipeId } from './structured-recipes';
 
@@ -9,46 +11,88 @@ export default { title: 'Nix/Creation/Guided setup', parameters: { layout: 'full
 
 const noop = (): void => undefined;
 
+const fields = [
+  {
+    key: 'status',
+    label: 'Status',
+    type: 'select',
+    options: ['Planned', 'In progress', 'Shipped'],
+    required: false,
+  },
+  {
+    key: 'priority',
+    label: 'Priority',
+    type: 'select',
+    options: ['High', 'Normal', 'Low'],
+    required: false,
+  },
+  { key: 'starts', label: 'Start date', type: 'timestamp', options: [], required: false },
+];
+const children = [
+  storyItem('notes', 'Update release notes', 1, { status: 'Planned', priority: 'Normal' }),
+  storyItem('invite', 'Invite testers', 2, { status: 'In progress', priority: 'High' }),
+  storyItem('review', 'Review copy', 3, { status: 'Shipped', priority: 'Normal' }),
+  storyItem('publish', 'Publish landing page', 4, { status: 'Planned', priority: 'High' }),
+];
+
 function Example({
+  add = false,
   small = false,
   recipeId = 'board',
   quick = false,
   initialStep = 0,
   initialPreviewing = false,
 }: {
+  readonly add?: boolean;
   readonly small?: boolean;
   readonly recipeId?: StructuredRecipeId;
   readonly quick?: boolean;
   readonly initialStep?: number;
   readonly initialPreviewing?: boolean;
 }): ReactNode {
-  const recipe = findStructuredRecipe(recipeId) ?? FALLBACK_RECIPE;
-  const [simple, setSimple] = useState(quick);
-  const [draft, setDraft] = useState(() => draftFor(recipe));
+  const [recipe, setRecipe] = useState(findStructuredRecipe(recipeId) ?? FALLBACK_RECIPE);
+  const [makeDefault, setMakeDefault] = useState(false);
+  const [customizing, setCustomizing] = useState(!quick);
+  const simple = !customizing && recipe.id !== 'query';
+  const [draft, setDraft] = useState(() =>
+    add ? draftToAdd(recipe, fields, []) : draftFor(recipe),
+  );
   const [step, setStep] = useState(initialStep);
   const [previewing, setPreviewing] = useState(initialPreviewing);
   const [error, setError] = useState<string | null>(null);
   return (
     <main
       aria-label="Guided setup example"
-      className={`flex h-dvh ${small ? 'w-60 max-w-full' : 'w-full'}`}
+      className={`flex h-dvh ${small ? 'w-full [&>dialog]:max-w-60' : 'w-full'}`}
     >
       <CreationStudioFrame
         recipe={recipe}
-        itemId={undefined}
+        itemId={add ? 'website' : undefined}
+        defaultControl={
+          add ? (
+            <Checkbox
+              label="Make default"
+              checked={makeDefault}
+              onChange={(event) => {
+                setMakeDefault(event.target.checked);
+              }}
+            />
+          ) : null
+        }
+        previewItems={add ? children : undefined}
         viewId={undefined}
-        destination="Personal workspace"
-        intent="create"
+        destination={add ? 'Autumn launch' : 'Personal workspace'}
+        intent={add ? 'add' : 'create'}
         step={step}
         draft={draft}
-        existingProperties={[]}
+        existingProperties={add ? fields : []}
         previewing={previewing}
         saving={false}
         error={error}
         onCustomize={
           simple
             ? () => {
-                setSimple(false);
+                setCustomizing(true);
               }
             : undefined
         }
@@ -61,9 +105,25 @@ function Example({
         onFinish={noop}
       >
         {step === 0 ? (
-          <BasicsStep showFields={!simple} recipe={recipe} draft={draft} onChange={setDraft} />
+          <BasicsStep
+            intent={add ? 'add' : 'create'}
+            existingProperties={add ? fields : []}
+            onLayoutChange={(next) => {
+              const initial = add ? draftToAdd(next, fields, []) : draftFor(next);
+              const title =
+                draft.title === (add ? recipe.defaultViewName : recipe.defaultTitle)
+                  ? initial.title
+                  : draft.title;
+              setRecipe(next);
+              setDraft({ ...initial, title });
+            }}
+            showFields={!simple}
+            recipe={recipe}
+            draft={draft}
+            onChange={setDraft}
+          />
         ) : (
-          <OptionsStep draft={draft} existingProperties={[]} onChange={setDraft} />
+          <OptionsStep draft={draft} existingProperties={add ? fields : []} onChange={setDraft} />
         )}
       </CreationStudioFrame>
     </main>
@@ -73,13 +133,24 @@ function Example({
 export const Desktop = { render: (): ReactNode => <Example /> };
 
 function checkCreationFits({ canvasElement }: { readonly canvasElement: HTMLElement }): void {
-  const example = canvasElement.querySelector<HTMLElement>('[aria-label="Guided setup example"]');
+  const example = canvasElement.querySelector<HTMLDialogElement>('dialog[open]');
   const setup = canvasElement.querySelector<HTMLElement>('[aria-label="Guided setup"]');
   if (example === null || setup === null) throw new Error('Guided setup must be visible.');
   if (example.scrollWidth > example.clientWidth || setup.scrollWidth > setup.clientWidth) {
     throw new Error('Guided setup fields and actions must fit within the available pane width.');
   }
   const bounds = example.getBoundingClientRect();
+  const viewport = example.ownerDocument.documentElement;
+  if (
+    bounds.left <= 0 ||
+    bounds.top <= 0 ||
+    bounds.right >= viewport.clientWidth ||
+    bounds.bottom >= viewport.clientHeight
+  )
+    throw new Error('The whole dialog frame must be inset from the viewport.');
+  const footer = example.querySelector('footer')?.getBoundingClientRect();
+  if (!footer || footer.bottom > bounds.bottom || footer.height === 0)
+    throw new Error('Setup actions must stay within the frame.');
   for (const button of example.querySelectorAll('button')) {
     const rect = button.getBoundingClientRect();
     if (rect.width > 0 && (rect.left < bounds.left || rect.right > bounds.right)) {
@@ -106,7 +177,7 @@ export const SmallScreenPreviewing = {
 };
 export const ConstrainedDesktopOptions = {
   render: (): ReactNode => (
-    <div className="w-4xl max-w-full">
+    <div className="[&_main>dialog]:max-w-4xl">
       <Example initialStep={1} />
     </div>
   ),
@@ -117,7 +188,7 @@ export const DarkSmallScreenOptions = { ...SmallScreenOptions, globals: { ground
 
 function checkStudioLayout({ canvasElement }: { readonly canvasElement: HTMLElement }): void {
   checkCreationFits({ canvasElement });
-  const example = canvasElement.querySelector<HTMLElement>('[aria-label="Guided setup example"]');
+  const example = canvasElement.querySelector<HTMLDialogElement>('dialog[open]');
   const setup = canvasElement.querySelector<HTMLElement>('[aria-label="Guided setup"]');
   const preview = canvasElement.querySelector<HTMLElement>('[aria-label="Live preview"]');
   if (!setup || !preview || !example) throw new Error('Setup and preview should both be visible.');
@@ -133,7 +204,7 @@ function checkStudioLayout({ canvasElement }: { readonly canvasElement: HTMLElem
 
 export const PhoneBoard = {
   render: (): ReactNode => (
-    <div className="w-sm max-w-full">
+    <div className="[&_main>dialog]:max-w-sm">
       <Example quick />
     </div>
   ),
@@ -141,7 +212,7 @@ export const PhoneBoard = {
 };
 export const TabletCalendar = {
   render: (): ReactNode => (
-    <div className="w-3xl max-w-full">
+    <div className="[&_main>dialog]:max-w-3xl">
       <Example recipeId="calendar" quick />
     </div>
   ),
@@ -149,10 +220,23 @@ export const TabletCalendar = {
 };
 export const SplitScreenChart = {
   render: (): ReactNode => (
-    <div className="w-lg max-w-full">
+    <div className="[&_main>dialog]:max-w-lg">
       <Example recipeId="chart" quick />
     </div>
   ),
   play: checkStudioLayout,
 };
 export const DarkTabletCalendar = { ...TabletCalendar, globals: { ground: 'dark' } };
+
+export const AddView = { render: (): ReactNode => <Example quick add />, play: checkCreationFits };
+export const DarkAddView = { ...AddView, globals: { ground: 'dark' } };
+export const NarrowAddView = {
+  render: (): ReactNode => <Example quick add small />,
+  play: checkCreationFits,
+};
+
+export const NewCollection = {
+  render: (): ReactNode => <Example quick />,
+  play: checkStudioLayout,
+};
+export const DarkNewCollection = { ...NewCollection, globals: { ground: 'dark' } };

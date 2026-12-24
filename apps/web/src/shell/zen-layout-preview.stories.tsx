@@ -124,3 +124,27 @@ export const PhoneTheme = {
   render: (): ReactNode => sample({ narrow: true, section: 'theme' }),
   play: openPreferences,
 };
+
+export const Theme = {
+  render: (): ReactNode => sample({ section: 'theme' }),
+  play: openPreferences,
+};
+export const DarkTheme = { ...Theme, globals: { ground: 'dark' } };
+
+export const CompareAccents = {
+  ...Theme,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
+    await openPreferences({ canvasElement });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('radio', { name: 'Pine' }));
+    const group = canvas.getByRole('group', { name: 'Accent color' });
+    const radios = within(group).getAllByRole('radio');
+    const colors = Array.from(
+      group.querySelectorAll('[data-theme-preview] > :first-child'),
+      (mark) => getComputedStyle(mark).backgroundColor,
+    );
+    if (new Set(colors).size !== radios.length) {
+      throw new Error('Each palette must keep its own accent when previewing another palette.');
+    }
+  },
+};

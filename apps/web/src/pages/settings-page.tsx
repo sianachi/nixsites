@@ -1,4 +1,4 @@
-import { Button, Icon, Input, Nav, Text } from '@nix/ui';
+import { Button, Icon, Input, Nav, Text, cn, focusRingInset } from '@nix/ui';
 import {
   Bell,
   Building2,
@@ -14,6 +14,7 @@ import {
   PawPrint,
   PenLine,
   Plug,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   Users,
@@ -232,7 +233,10 @@ export function SettingsPage(): ReactElement {
 
   // Phone: drilling in puts focus on the section; coming back puts it on the row that was opened.
   useEffect(() => {
-    if (!narrow) return;
+    if (!narrow) {
+      if (content.current) content.current.scrollTop = 0;
+      return;
+    }
     if (activeTab !== null) {
       if (scroller.current !== null) scroller.current.scrollTop = 0;
       content.current?.focus({ preventScroll: true });
@@ -247,17 +251,20 @@ export function SettingsPage(): ReactElement {
 
   const hrefFor = (id: SettingsTab): string => `${pathname}?${SETTINGS_TAB_PARAM}=${id}`;
   const navigation = (
-    <div ref={nav} className={narrow ? 'flex flex-col gap-4 px-3 pb-6' : 'flex flex-col gap-4'}>
-      <Input
-        type="search"
-        aria-label="Search settings"
-        placeholder="Search settings"
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-        }}
-        className={narrow ? 'w-full rounded-card bg-surface-raised' : 'w-full'}
-      />
+    <div ref={nav} className={cn('flex flex-col gap-4', narrow ? 'px-3 pb-6' : 'px-2 pb-2')}>
+      <div className="sticky top-0 z-10 flex items-center bg-surface py-2">
+        <Icon icon={Search} size="sm" className="pointer-events-none absolute left-3 text-muted" />
+        <Input
+          type="search"
+          aria-label="Search settings"
+          placeholder="Search settings"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
+          className="w-full rounded-card bg-surface-raised pl-9"
+        />
+      </div>
       {GROUPS.map((group) => {
         const items = matching.filter((section) => section.group === group.name);
         return items.length === 0 ? null : (
@@ -267,46 +274,42 @@ export function SettingsPage(): ReactElement {
               variant="caption"
               tone="muted"
               aria-hidden="true"
-              className={narrow ? 'px-3' : ''}
+              className="px-3 font-semibold"
             >
               {group.name}
             </Text>
-            <div
+            <Nav
+              label={group.label}
               className={
-                narrow
-                  ? 'overflow-hidden rounded-card [&_a]:flex [&_a]:min-h-(--control-lg) [&_a]:items-center [&_a]:gap-3 [&_a]:bg-surface-raised [&_a]:px-3'
-                  : ''
+                narrow ? 'overflow-hidden rounded-card border border-divider bg-surface-raised' : ''
               }
-            >
-              <Nav
-                label={group.label}
-                items={items.map((section) => ({
-                  href: hrefFor(section.id),
-                  label: section.label,
-                }))}
-                {...(activeTab === null ? {} : { currentHref: hrefFor(activeTab) })}
-                renderLink={({ href, children, ...rest }) => (
-                  <Link
-                    to={href}
-                    replace={!narrow}
-                    state={narrow ? { drilled: true } : undefined}
-                    {...rest}
-                  >
-                    {narrow ? (
-                      <Icon
-                        icon={
-                          sectionIcons[items.find((s) => hrefFor(s.id) === href)?.id ?? 'about']
-                        }
-                        size="sm"
-                        className="text-muted"
-                      />
-                    ) : null}
-                    {children}
-                    {narrow ? <Icon icon={ChevronRight} size="sm" className="ml-auto" /> : null}
-                  </Link>
-                )}
-              />
-            </div>
+              items={items.map((section) => ({
+                href: hrefFor(section.id),
+                label: section.label,
+                icon: sectionIcons[section.id],
+              }))}
+              {...(activeTab === null ? {} : { currentHref: hrefFor(activeTab) })}
+              renderLink={({ href, children, className, ...rest }) => (
+                <Link
+                  to={href}
+                  replace={!narrow}
+                  state={narrow ? { drilled: true } : undefined}
+                  {...rest}
+                  className={cn(
+                    className,
+                    focusRingInset,
+                    'gap-3 text-foreground',
+                    narrow ? 'min-h-(--control-lg)' : 'min-h-10 rounded-r-md',
+                    rest['aria-current'] && 'bg-accent/12 font-semibold text-accent-text',
+                  )}
+                >
+                  {children}
+                  {narrow ? (
+                    <Icon icon={ChevronRight} size="sm" className="ml-auto text-muted" />
+                  ) : null}
+                </Link>
+              )}
+            />
           </div>
         );
       })}
@@ -319,15 +322,40 @@ export function SettingsPage(): ReactElement {
   );
 
   return (
-    <div ref={scroller} className={`${paneScroller} flex flex-col ${narrow ? 'bg-surface' : ''}`}>
+    <div
+      ref={scroller}
+      className={cn(paneScroller, 'flex flex-col', narrow ? 'bg-surface' : 'overflow-hidden')}
+    >
       {inDialog ? null : (
         <header
           className={
             narrow
-              ? 'grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-1'
-              : 'flex items-center justify-between gap-2 border-b border-divider px-6 py-4'
+              ? 'grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 bg-linear-to-b from-accent/10 to-transparent px-3 py-2'
+              : 'flex shrink-0 items-center justify-between gap-2 bg-linear-to-b from-accent/10 to-transparent px-6 py-4'
           }
         >
+          {narrow && activeTab !== null ? (
+            <Link
+              to={pathname}
+              replace={!drilledFromList}
+              state={{ from: activeTab }}
+              onClick={(event) => {
+                if (!drilledFromList) return;
+                event.preventDefault();
+                void navigate(-1);
+              }}
+              className={cn(
+                'flex min-h-(--control-lg) items-center gap-1 justify-self-start rounded-md px-2 text-accent-text hover:bg-accent/10 active:bg-accent/15',
+                focusRingInset,
+              )}
+            >
+              <Icon icon={ChevronLeft} size="sm" />
+              <Text as="span" variant="bodySmall">
+                Settings
+              </Text>
+            </Link>
+          ) : null}
+
           <Text
             variant="h2"
             as="h1"
@@ -349,36 +377,26 @@ export function SettingsPage(): ReactElement {
         </header>
       )}
 
-      {narrow && activeTab !== null ? (
-        <Link
-          to={pathname}
-          replace={!drilledFromList}
-          state={{ from: activeTab }}
-          onClick={(event) => {
-            if (!drilledFromList) return;
-            event.preventDefault();
-            void navigate(-1);
-          }}
-          className="flex min-h-11 items-center gap-1 px-3 text-accent-text"
-        >
-          <Icon icon={ChevronLeft} size="sm" />
-          <Text as="span" variant="bodySmall">
-            Settings
-          </Text>
-        </Link>
-      ) : null}
-
-      <div className={narrow ? 'min-w-0' : `flex min-w-0 gap-6 ${inDialog ? 'pt-2' : 'p-6'}`}>
+      <div
+        className={
+          narrow ? 'min-w-0' : `flex min-h-0 min-w-0 flex-1 gap-5 ${inDialog ? '' : 'px-5 pb-5'}`
+        }
+      >
         {narrow && activeTab !== null ? null : narrow ? (
           navigation
         ) : (
-          <div className="sticky top-0 w-48 shrink-0 self-start">{navigation}</div>
+          <div className="w-56 shrink-0 overflow-y-auto overscroll-contain rounded-lg border border-divider bg-surface">
+            {navigation}
+          </div>
         )}
         {activeTab === null ? null : (
           <div
             ref={content}
             tabIndex={-1}
-            className="min-w-0 max-w-2xl flex-1 break-words p-3 outline-none sm:p-0"
+            className={cn(
+              'flex min-w-0 flex-1 flex-col gap-6 break-words outline-none [&>*]:shrink-0',
+              narrow ? 'p-3' : 'min-h-0 overflow-y-auto overscroll-contain px-1 pb-3',
+            )}
           >
             {unavailable ? (
               <EmptyPanel

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { PropertyDefinition, View } from '@nix/web-collections/core/container-model';
+import { ViewIllustration } from '@nix/web-views/core/view-illustration';
 import { StructuredViewConfiguration } from '@nix/web-views/core/structured-view-configuration';
 import { findViewKind } from '@nix/web-views/core/view-kinds';
 
@@ -35,9 +36,12 @@ export function TemplateViewCard({
     (candidate) => candidate.id !== view.id && candidate.companionViewId === null,
   );
   return (
-    <div className="@container/view-card flex min-w-0 flex-col gap-3 rounded-md bg-surface p-3">
+    <div className="@container/view-card flex min-w-0 flex-col gap-3 rounded-card border border-divider bg-surface-raised bg-linear-to-br from-accent/5 to-transparent p-3">
       <div className="flex min-w-0 flex-wrap items-end gap-2">
-        <Field label="View name" className="min-w-0 flex-1 basis-full">
+        <span className="grid w-16 shrink-0 place-items-center">
+          <ViewIllustration kind={view.kind} small />
+        </span>
+        <Field label="View name" className="min-w-0 flex-1 basis-36">
           {(control) => (
             <Input
               {...control}

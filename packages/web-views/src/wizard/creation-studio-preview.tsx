@@ -21,6 +21,7 @@ import {
 import { decorateItems } from '@nix/web-collections/properties/computed';
 import { PropertyInput } from '@nix/web-collections/properties/property-input';
 import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
+import { viewColour, viewPanel } from '../core/view-colour';
 import { Drawing } from '../chart/chart-drawing';
 import { chartCaption, chartKindOf, chartLabels } from '../chart/chart-model';
 import { InteractiveFormRespondentPreview } from '../form/interactive-form-editor';
@@ -38,6 +39,7 @@ import {
 import { HabitPreview, RemotePreview } from './studio-preview-remote';
 
 interface PreviewProps {
+  readonly liveHeading?: 'h2' | 'h3' | undefined;
   readonly draft: StudioDraft;
   readonly itemId?: string | null | undefined;
   readonly existingProperties?: readonly PropertyDefinition[] | undefined;
@@ -50,6 +52,7 @@ const SAMPLE_LIMIT = 100;
 
 export function StudioPreview({
   draft: live,
+  liveHeading,
   existingProperties = [],
   previewItems,
   previewTruncated = false,
@@ -72,9 +75,37 @@ export function StudioPreview({
   return (
     <div className="@container/preview grid min-w-0 gap-3 wrap-anywhere">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <Text as="h2" variant="h4">
-          {draft.title.trim() || 'Untitled'}
-        </Text>
+        {liveHeading ? (
+          <Text
+            variant="bodySmall"
+            as={liveHeading}
+            className="flex min-w-0 items-center gap-2 font-semibold"
+          >
+            <span className="size-2 shrink-0 rounded-full bg-accent-fill" />
+            Live preview
+            <Text variant="note" as="span" tone="muted" className="truncate">
+              {draft.title.trim() || 'Untitled'}
+            </Text>
+          </Text>
+        ) : (
+          <div className="flex min-w-0 flex-col gap-1">
+            <Text as="span" variant="note" className="flex items-center gap-1.5 font-medium">
+              <span className="size-1.5 rounded-full bg-accent-fill" />
+              Live preview
+            </Text>
+            <Text as="h2" variant="h4">
+              {draft.title.trim() || 'Untitled'}
+            </Text>
+          </div>
+        )}
+        {!creating && ((!remote && !form) || companion !== null) ? (
+          <Text variant="caption" tone="muted">
+            {partial
+              ? 'Partial preview · first ' + String(items.length) + ' loaded items'
+              : String(items.length) + (items.length === 1 ? ' existing item' : ' existing items')}
+          </Text>
+        ) : null}
+
         {creating && !form && !remote ? (
           <Segmented
             label="Preview data"
@@ -93,13 +124,6 @@ export function StudioPreview({
         </Text>
       ) : null}
       {form ? <Text variant="note">Test answers won’t be saved.</Text> : null}
-      {!creating && ((!remote && !form) || companion !== null) ? (
-        <Text variant="caption" tone="muted">
-          {partial
-            ? 'Partial preview · first ' + String(items.length) + ' loaded items'
-            : String(items.length) + (items.length === 1 ? ' existing item' : ' existing items')}
-        </Text>
-      ) : null}
       <div className={cn('grid min-w-0 gap-4', beside && '@xl/preview:grid-cols-2')}>
         <PreviewView {...context} view={view} />
         {companion !== null ? (
@@ -177,7 +201,7 @@ function PreviewView({
     return (
       <div
         key={row.id}
-        className="flex min-w-0 flex-col gap-1 rounded-md border border-divider bg-background p-2"
+        className="flex min-w-0 flex-col gap-1 rounded-md border border-divider bg-view-card p-2 shadow-sm"
       >
         {view.kind === 'gallery' && view.coverProperty ? (
           <Cover
@@ -331,7 +355,14 @@ function PreviewView({
         return groupItems(axis.axis, rows, view.groupOrder)
           .slice(0, limit)
           .map((group) => (
-            <div key={group.group} className="grid min-w-0 gap-1">
+            <div
+              key={group.group}
+              className={cn(
+                viewPanel,
+                viewColour(axis.axis.declared.indexOf(group.group)).panel,
+                'grid min-w-0 gap-2',
+              )}
+            >
               <Text variant="note">
                 {group.label} ({group.items.length})
               </Text>
