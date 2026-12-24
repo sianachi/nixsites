@@ -19,6 +19,8 @@ import {
 import { applyRules } from '@nix/web-collections/core/filter-rules';
 import { namesReader, useRuleContext } from '@nix/web-collections/core/use-rule-context';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
+import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
+import { workspaceRootPath } from '@nix/web-foundation/lib/item-link';
 import { viewConfigureHref } from '@nix/web-collections/core/view-configure-route';
 import type { ViewStateControl } from '@nix/web-collections/core/view-state';
 
@@ -185,6 +187,7 @@ export function resolveLoadState(container: ContainerData, subject: string): Rea
 
 export function useViewChrome<TValue>(args: ViewChromeArgs<TValue>): ViewChrome<TValue> {
   const { container, viewState } = args;
+  const root = workspaceRootPath(useOptionalWorkspace()?.workspaceId);
 
   // Sorting 3,200 children is measured work, and the returned array's identity is the
   // virtualizer's subscription boundary. Keep both stable across local interaction renders;
@@ -231,7 +234,7 @@ export function useViewChrome<TValue>(args: ViewChromeArgs<TValue>): ViewChrome<
   const changeFilters =
     configureHref === null ? null : (
       <Link
-        to={configureHref}
+        to={root + configureHref}
         className={`inline-flex w-fit items-center underline pointer-coarse:min-h-(--control-lg) ${focusRing}`}
       >
         Change this view&apos;s filters
@@ -470,9 +473,10 @@ function capitalise(subject: string): string {
 
 /** The way from a view that cannot draw, or draws less than asked, to the settings that fix it. */
 export function ViewSettingsLink({ href }: { readonly href: string }): ReactNode {
+  const root = workspaceRootPath(useOptionalWorkspace()?.workspaceId);
   return (
     <Link
-      to={href}
+      to={root + href}
       className={`inline-flex w-fit items-center underline pointer-coarse:min-h-(--control-lg) ${focusRing}`}
     >
       Change this view&apos;s settings

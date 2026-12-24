@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { type LucideIcon } from 'lucide-react';
+import { ChevronRight, type LucideIcon } from 'lucide-react';
 
 import { cn } from '../lib/cn';
 import { Icon } from '../primitives/Icon';
@@ -63,6 +63,8 @@ export interface ListboxOption {
   readonly hint?: string;
 
   readonly icon?: LucideIcon;
+  /** Decorative preview, with the hint below the label so both stay readable on narrow screens. */
+  readonly illustration?: ReactNode;
 
   /**
    * A heading this option sits under.
@@ -218,6 +220,7 @@ export function Listbox(props: ListboxProps): ReactNode {
   const { label, options, controller, emptyMessage, className } = props;
   const listRef = useRef<HTMLDivElement>(null);
   const { activeIndex, id: listboxId } = controller;
+  const highlighted = options[activeIndex];
 
   // Scrolled here because nothing else will. Focus never moves into the list, so the browser has
   // no reason to bring the highlight into view - and both callers show more options than fit.
@@ -228,7 +231,7 @@ export function Listbox(props: ListboxProps): ReactNode {
       `#${CSS.escape(optionElementId(listboxId, activeIndex))}`,
     );
     active?.scrollIntoView({ block: 'nearest' });
-  }, [activeIndex, listboxId]);
+  }, [activeIndex, listboxId, highlighted?.id, highlighted?.group]);
 
   // Runs of options sharing a heading. Built here rather than rendered inline so each run can be a
   // real `role="group"`: a listbox may own only options and groups, and a bare wrapper holding a
@@ -281,6 +284,14 @@ export function Listbox(props: ListboxProps): ReactNode {
         tabIndex={options.length === 0 ? undefined : 0}
         aria-activedescendant={controller.activeOptionId}
         onKeyDown={controller.onKeyDown}
+        onClick={(event) => {
+          // A screen reader can activate a row without a preceding mouse press.
+          if (event.detail !== 0 || !(event.target instanceof Element)) return;
+          const row = event.target.closest('[role="option"]');
+          if (!row) return;
+          const index = options.findIndex((_, i) => optionElementId(listboxId, i) === row.id);
+          if (index >= 0) controller.select(index);
+        }}
         className={focusRingInset}
       >
         {runs.map((run) => {
@@ -297,9 +308,7 @@ export function Listbox(props: ListboxProps): ReactNode {
                 highlight travels by `aria-activedescendant`; making these focusable would put them
                 in the tab order and announce each one as a button.
 
-                `onMouseDown` with `preventDefault` rather than `onClick`: a click first moves focus
-                away from the input, and in the editor's picker that closes the whole thing before
-                the selection is read. Committing on press keeps the field focused throughout.
+                Commit a primary press before the editor can blur the input and dismiss the picker.
 
                 The disable below says the same thing to the linter: the rule is checking for the
                 other mistake - an interactive role on something a keyboard cannot reach at all -
@@ -312,6 +321,7 @@ export function Listbox(props: ListboxProps): ReactNode {
                 role="option"
                 aria-selected={active}
                 onMouseDown={(event) => {
+                  if (event.button !== 0) return;
                   event.preventDefault();
                   controller.select(index);
                 }}
@@ -321,25 +331,59 @@ export function Listbox(props: ListboxProps): ReactNode {
                   }
                 }}
                 className={cn(
-                  'flex cursor-default items-center gap-2 px-3 py-2 text-sm select-none',
+                  'flex items-center gap-2 text-sm select-none',
+                  option.illustration
+                    ? 'cursor-pointer rounded-card px-2 py-2 active:bg-accent/20 motion-safe:transition-colors'
+                    : 'cursor-default px-3 py-2',
                   active ? listboxActiveOption : 'hover:bg-foreground/7',
                 )}
               >
-                {option.icon === undefined ? null : (
-                  <Icon icon={option.icon} size="sm" className="shrink-0 text-muted" />
-                )}
-
-                <span className="min-w-0 flex-1 truncate">{option.label}</span>
-
-                {option.hint === undefined ? null : (
-                  <Text
-                    as="span"
-                    variant="caption"
-                    tone="muted"
-                    className="max-w-[60%] min-w-0 truncate"
-                  >
-                    {option.hint}
-                  </Text>
+                {option.illustration ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="grid h-12 w-16 shrink-0 place-items-center rounded-md border border-divider bg-surface-raised text-accent-text"
+                    >
+                      {option.illustration}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <Text as="span" variant="bodySmall" className="wrap-anywhere font-semibold">
+                        {option.label}
+                      </Text>
+                      {option.hint ? (
+                        <Text
+                          as="span"
+                          variant="note"
+                          tone={active ? 'default' : 'muted'}
+                          className="line-clamp-2 wrap-anywhere"
+                        >
+                          {option.hint}
+                        </Text>
+                      ) : null}
+                    </span>
+                    <Icon
+                      icon={ChevronRight}
+                      size="sm"
+                      className={active ? 'text-accent-text' : 'text-muted'}
+                    />
+                  </>
+                ) : (
+                  <>
+                    {option.icon === undefined ? null : (
+                      <Icon icon={option.icon} size="sm" className="shrink-0 text-muted" />
+                    )}
+                    <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                    {option.hint === undefined ? null : (
+                      <Text
+                        as="span"
+                        variant="caption"
+                        tone="muted"
+                        className="max-w-[60%] min-w-0 truncate"
+                      >
+                        {option.hint}
+                      </Text>
+                    )}
+                  </>
                 )}
               </div>
             );

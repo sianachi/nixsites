@@ -21,3 +21,6 @@ export interface ShellContext {
   /** Opens the shell's workspace Import dialog, the one the side rail's Import opens. */
   readonly openImport: () => void;
 }
+
+/** Setup routes share the live tree and close back to the original workspace location. */
+export type StudioContext = Pick<ShellContext, 'tree'> & { readonly close: () => void };

@@ -272,8 +272,9 @@ function WorkspaceShell({
   );
   const announcement = useAnnouncement();
   const narrow = useDrawerNavigation();
-  const inCreationStudio = /^\/w\/[^/]+\/(?:new|items\/[^/]+\/views)\//.test(location.pathname);
-  const keyboardVisible = useMobileKeyboard(narrow || inCreationStudio);
+  const routeDialog = useRouteDialog();
+  const inStudio = routeDialog?.kind === 'studio';
+  const keyboardVisible = useMobileKeyboard(narrow || inStudio);
   const demoGuide = use(DemoGuideContext);
   const templateLibrary = useTemplates();
   // One claim covers every workspace route, including pages without an open item.
@@ -313,9 +314,7 @@ function WorkspaceShell({
   // The companion page owns a phone screen: chrome would otherwise squeeze the message list to a
   // sliver.
   const chatOwnsScreen = narrow && /^\/w\/[^/]+\/pet\/?$/.test(location.pathname);
-  const visibleHeight = useVisualViewportHeight(
-    (chatOwnsScreen || inCreationStudio) && keyboardVisible,
-  );
+  const visibleHeight = useVisualViewportHeight((chatOwnsScreen || inStudio) && keyboardVisible);
   // The installed app's Search shortcut lands here with a request to open search over whatever
   // is showing. Taken during render, once per history entry (React's pattern for state that
   // follows a changed input), then cleared from history so Back and a reload do not reopen it.
@@ -340,7 +339,7 @@ function WorkspaceShell({
   const phone = layout === 'phone';
   const drawerOpen = narrow && sidebar.visible && !zen;
   const [phoneNavHidden, setPhoneNavHidden] = useState(false);
-  const routeDialogOpen = useRouteDialog() !== null;
+  const routeDialogOpen = routeDialog !== null;
   const [tabsOpen, setTabsOpen] = useState(false);
   const [newTabOpen, setNewTabOpen] = useState(false);
   const [structuredOpen, setStructuredOpen] = useState<{
@@ -1049,9 +1048,8 @@ function WorkspaceShell({
                                   } satisfies ShellContext
                                 }
                               />
-                              {/* Desktop's workspaces, trash and settings. Inside
-                            `<main>` for the providers; a modal dialog sits in the top layer. */}
-                              <RouteDialog />
+                              {/* Route dialogs share the workspace providers with the outlet. */}
+                              <RouteDialog tree={tree} />
                             </SettingsNavigationContext.Provider>
                           </ZenPresentationContext>
                         </ItemDialogProvider>

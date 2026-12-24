@@ -1,7 +1,7 @@
 import { items, structure } from '@nix/api-client';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { Button, Icon, Segmented, Text, cn, useUndo } from '@nix/ui';
-import { Globe, Link2, ListTree, MessageSquare, Settings2 } from 'lucide-react';
+import { ChevronDown, Globe, Link2, ListTree, MessageSquare, Settings2 } from 'lucide-react';
 import { Activity, useState, type ReactNode } from 'react';
 
 import { ErrorPanel } from '@nix/web-foundation/components/states/status-panels';
@@ -15,6 +15,7 @@ import { useCanPublishSites } from '@nix/web-settings/settings/publishing/publis
 import { SitePane } from '@nix/web-sites/sites/site-pane';
 import type { ItemProperties } from '@nix/web-collections/properties/use-item-properties';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
+import { SettingsOverview } from '@nix/web-views/core/settings-overview';
 import { SchemaEditor } from '@nix/web-views/core/schema-editor';
 import { ViewEditor } from '@nix/web-views/core/view-editor';
 import { StructureDraftProvider, StructureActions } from '@nix/web-views/core/structure-draft';
@@ -60,6 +61,11 @@ export function ItemPanel({
   focusThreadId,
   drawer,
 }: ItemPanelProps): ReactNode {
+  const [showDetails, setShowDetails] = useState(true);
+  const [selection, setSelection] = useState({
+    fields: { id: undefined as string | undefined, revision: 0 },
+    views: { id: initialViewId, revision: 0 },
+  });
   const sitesEnabled = useCanPublishSites();
   const comments = useItemComments(details.item?.id ?? null);
   const openComments = comments.threads.filter((thread) => thread.resolvedAt === null).length;
@@ -137,46 +143,98 @@ export function ItemPanel({
       aria-label="Item settings"
       className="@container/settings flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain"
     >
-      <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-divider pb-3">
-        <Segmented
-          label="What to configure"
-          options={SETTINGS}
-          value={pane}
-          onChange={onPaneChange}
-        />
-        {pane !== 'details' && details.item?.title ? (
-          <Text variant="bodySmall" tone="muted" className="min-w-0 flex-1 truncate text-end">
-            {details.item.title}
-          </Text>
-        ) : null}
-      </div>
       {pane === 'details' ? (
-        <div className="min-h-36 flex-1 overflow-y-auto overscroll-contain">
-          <div className="grid grid-cols-1 gap-5 p-1 @2xl/settings:grid-cols-2 @2xl/settings:gap-8">
-            <div className="flex min-w-0 flex-col gap-3">
-              <Text variant="h4" as="h3" className="break-words">
-                {details.item?.title ?? 'This item'}
+        <div className="flex shrink-0 flex-col gap-3">
+          <div className="flex items-center gap-2 pr-12">
+            <span className="grid size-7 place-items-center rounded-md bg-accent/15 text-accent-text">
+              <Icon icon={Settings2} size="sm" />
+            </span>
+            <Text variant="bodySmall" as="span" className="font-semibold">
+              Item settings
+            </Text>
+          </div>
+          <div className="flex min-w-0 items-center gap-3">
+            <Text variant="h3" as="h3" className="min-w-0 break-words">
+              {details.item?.title ?? 'This item'}
+            </Text>
+            {container.status === 'ready' ? (
+              <Text
+                as="span"
+                variant="note"
+                className="shrink-0 rounded-full bg-foreground/5 px-2 py-1"
+              >
+                {container.children.length}
+                {container.truncated ? '+' : ''}{' '}
+                {container.children.length === 1 && !container.truncated ? 'item' : 'items'}
               </Text>
-              <Text variant="note" tone="muted">
-                Changes here save immediately. Use Fields to set up properties for this item and the
-                items inside.
-              </Text>
-              <DetailsPane details={details} />
-              {toolButtons}
-            </div>
-            <ItemSettingsPane details={details} />
+            ) : null}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-divider pb-3">
+          <Segmented
+            label="What to configure"
+            options={SETTINGS}
+            value={pane}
+            onChange={onPaneChange}
+          />
+          {details.item?.title ? (
+            <Text variant="bodySmall" tone="muted" className="min-w-0 flex-1 truncate text-end">
+              {details.item.title}
+            </Text>
+          ) : null}
+        </div>
+      )}
       <StructureDraftProvider container={container}>
+        {pane === 'details' ? (
+          <SettingsOverview
+            container={container}
+            onClose={onClose}
+            onSelect={(next, id) => {
+              if (id !== undefined)
+                setSelection((current) => ({
+                  ...current,
+                  [next]: { id, revision: current[next].revision + 1 },
+                }));
+              onPaneChange(next);
+            }}
+          />
+        ) : null}
         <StructureEditors
           pane={pane}
           container={container}
-          initialViewId={initialViewId}
+          selection={selection}
           onClose={onClose}
         />
         <StructureActions show={pane !== 'details'} onClose={onClose} />
       </StructureDraftProvider>
+      {pane === 'details' ? (
+        <section className="shrink-0 border-t border-divider pt-3">
+          <Button
+            variant="ghost"
+            aria-current="true"
+            aria-expanded={showDetails}
+            onClick={() => {
+              setShowDetails(!showDetails);
+            }}
+          >
+            This item{' '}
+            <Icon icon={ChevronDown} size="sm" className={showDetails ? 'rotate-180' : ''} />
+          </Button>
+          <div hidden={!showDetails}>
+            <div className="grid grid-cols-1 gap-5 p-1 @2xl/settings:grid-cols-2 @2xl/settings:gap-8">
+              <div className="flex min-w-0 flex-col gap-3">
+                <Text variant="note" tone="muted">
+                  Changes here save immediately.
+                </Text>
+                <DetailsPane details={details} />
+                {toolButtons}
+              </div>
+              <ItemSettingsPane details={details} />
+            </div>
+          </div>
+        </section>
+      ) : null}
     </aside>
   );
 }
@@ -185,12 +243,15 @@ export function ItemPanel({
  * expensive editors on first open or running inactive subscriptions. */
 function StructureEditors({
   pane,
-  initialViewId,
+  selection,
   container,
   onClose,
 }: {
   readonly pane: ConfigurationPane;
-  readonly initialViewId: string | undefined;
+  readonly selection: Record<
+    'fields' | 'views',
+    { readonly id: string | undefined; readonly revision: number }
+  >;
   readonly container: ContainerData;
   readonly onClose: () => void;
 }): ReactNode {
@@ -201,7 +262,14 @@ function StructureEditors({
       {visited.fields ? (
         <Activity mode={pane === 'fields' ? 'visible' : 'hidden'}>
           <div className="flex min-h-36 min-w-0 flex-1 flex-col overflow-hidden">
-            <SchemaEditor container={container} open onClose={onClose} inline />
+            <SchemaEditor
+              key={selection.fields.revision}
+              initialFieldKey={selection.fields.id}
+              container={container}
+              open
+              onClose={onClose}
+              inline
+            />
           </div>
         </Activity>
       ) : null}
@@ -210,7 +278,8 @@ function StructureEditors({
           <div className="flex min-h-36 min-w-0 flex-1 flex-col overflow-hidden">
             <ViewEditor
               container={container}
-              initialViewId={initialViewId}
+              key={selection.views.revision}
+              initialViewId={selection.views.id}
               open
               onClose={onClose}
               inline

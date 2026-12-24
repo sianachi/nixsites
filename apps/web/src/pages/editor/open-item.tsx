@@ -57,6 +57,7 @@ import { useViewState } from '@nix/web-collections/core/view-state';
 import { ViewSwitcher } from '@nix/web-views/core/view-switcher';
 import { useRememberSmartList } from '@nix/web-views/query/known-smart-lists';
 import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
+import { workspaceRootPath } from '@nix/web-foundation/lib/item-link';
 import { itemActionEntries } from './item-actions';
 import { resolveActiveView } from './active-view';
 import { ItemBody } from './item-body';
@@ -341,7 +342,7 @@ function OpenItemContents({
   function openDetailsPane(): void {
     setSettingsViewId(undefined);
     setHistoryOpen(false);
-    if (!isConfigurationPane(panelPane)) {
+    if (!panelOpen || !isConfigurationPane(panelPane)) {
       setPanelPane('details');
       setPanelOpen(true);
     } else setPanelOpen(!panelOpen);
@@ -621,7 +622,9 @@ function OpenItemContents({
         )}
         onChoose={(recipe) => {
           onNavigateAway?.();
-          void navigate(`/items/${itemId}/views/new/${recipe.id}`);
+          void navigate(
+            `${workspaceRootPath(workspace.workspaceId)}/items/${itemId}/views/new/${recipe.id}`,
+          );
         }}
       />
       {aiConfigured ? (

@@ -1,5 +1,5 @@
 import { useSheetGesture } from './use-sheet-gesture';
-import { X } from 'lucide-react';
+import { X, type LucideIcon } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -23,8 +23,8 @@ import { ScrollRegion } from './ScrollRegion';
  *
  * Opened with `showModal()`, which is the whole reason to use the element rather than a positioned
  * div: the browser puts it in the top layer, renders a real `::backdrop`, makes the rest of the
- * document inert, and therefore traps focus and translates Escape without a keydown handler of
- * ours in the way. A hand-rolled focus trap is a list of edge cases (iframes, shadow roots, the
+ * document inert, and therefore traps focus and translates close requests. A hand-rolled
+ * focus trap is a list of edge cases (iframes, shadow roots, the
  * browser's own chrome, elements that become focusable while the dialog is open) that the platform
  * has already enumerated correctly, and every one it gets wrong is a keyboard user stranded behind
  * a modal.
@@ -41,8 +41,8 @@ import { ScrollRegion } from './ScrollRegion';
  *   sends the next Tab to the top of the page, which is nowhere near where the person was.
  * - **A visible way out.** Escape and the backdrop are invisible affordances; the close control in
  *   the corner is the one a pointer user can see. It is not optional, because `actions` is.
- * - **Escape stays in this layer.** The platform still turns Escape into `cancel`, but the keydown
- *   does not bubble to an outer non-modal overlay and close two layers at once.
+ * - **Escape stays in this layer.** The keydown does not bubble to an outer non-modal overlay.
+ *   A studio can have several layers inside one open dialog, so it takes Escape one step at a time.
  *
  * **Open is the caller's, not the element's.** Escape and backdrop clicks are intercepted and
  * reported through `onClose` rather than allowed to close the element, so the DOM can never be
@@ -75,6 +75,12 @@ export interface DialogProps {
    * gives a screen reader user nothing to decide with.
    */
   readonly title: string;
+  /** Decorative context beside a visible heading. The title alone names the dialog. */
+  readonly titleIcon?: LucideIcon;
+  /** Context below the heading and optional actions alongside the close button. */
+  readonly subtitle?: string;
+  readonly titleActions?: ReactNode;
+  readonly closeDisabled?: boolean;
 
   /**
    * Asked to close - by Escape, by the backdrop, or by the close control. Whether that actually
@@ -106,8 +112,8 @@ export interface DialogProps {
 
   /** Layout only - width, margin. Never a restyle of the frame or the backdrop. */
   readonly className?: string;
-  /** Full-screen on phones, spacious item workspace on desktop. */
-  readonly presentation?: 'standard' | 'workspace';
+  /** A workspace uses page padding. A studio has its own scroll panes and fixed footer. */
+  readonly presentation?: 'standard' | 'workspace' | 'studio';
   /** The body supplies a visible heading, for example an editable item title. */
   readonly titleHidden?: boolean;
   /** Opt in only when the caller can safely handle a swipe dismissal request. */
@@ -127,6 +133,10 @@ export function Dialog(props: DialogProps): ReactNode {
   const {
     open,
     title,
+    titleIcon,
+    subtitle,
+    titleActions,
+    closeDisabled = false,
     onClose,
     children,
     actions,
@@ -139,6 +149,7 @@ export function Dialog(props: DialogProps): ReactNode {
     dirty = false,
   } = props;
 
+  const studio = presentation === 'studio';
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
@@ -160,12 +171,13 @@ export function Dialog(props: DialogProps): ReactNode {
   }
 
   const requestClose = useCallback((): void => {
+    if (closeDisabled) return;
     if (dirty) {
       setConfirmingDiscard(true);
       return;
     }
     onClose();
-  }, [dirty, onClose]);
+  }, [closeDisabled, dirty, onClose]);
 
   const keepEditing = (): void => {
     setConfirmingDiscard(false);
@@ -202,17 +214,36 @@ export function Dialog(props: DialogProps): ReactNode {
       element.style.setProperty('--sheet-viewport-height', `${String(viewport.height)}px`);
       element.style.setProperty('--sheet-viewport-top', `${String(viewport.offsetTop)}px`);
     };
+    // The keyboard can shrink the pane after the browser has already focused the field.
+    // Let the new bounds settle first, and leave ordinary scrolling alone.
+    let frame = 0;
+    const resize = (): void => {
+      measure();
+      if (!studio) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const field = document.activeElement;
+        if (
+          field instanceof HTMLElement &&
+          element.contains(field) &&
+          field.matches('input, textarea, select, [contenteditable="true"]')
+        ) {
+          field.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      });
+    };
     measure();
-    viewport.addEventListener('resize', measure);
+    viewport.addEventListener('resize', resize);
     viewport.addEventListener('scroll', measure);
     return () => {
-      viewport.removeEventListener('resize', measure);
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener('resize', resize);
       viewport.removeEventListener('scroll', measure);
       element.style.removeProperty('--sheet-keyboard-inset');
       element.style.removeProperty('--sheet-viewport-height');
       element.style.removeProperty('--sheet-viewport-top');
     };
-  }, [open]);
+  }, [open, studio]);
 
   useEffect(() => {
     const element = dialogRef.current;
@@ -298,9 +329,22 @@ export function Dialog(props: DialogProps): ReactNode {
       element.removeEventListener('mousedown', onPointerDown);
       element.removeEventListener('click', onClick);
     };
-    // `requestClose` closes over `onClose` and `dirty` and is recreated with them, so listing it
+    // `requestClose` closes over the current dismissal rules, so listing it
     // alone keeps this in step with both without a separate, easy-to-miss entry for each.
   }, [requestClose]);
+
+  const heading = (
+    <Text
+      id={titleId}
+      variant={studio ? 'h4' : 'h3'}
+      as="h2"
+      className={
+        titleHidden ? 'sr-only' : studio ? 'min-w-0 flex-1 truncate' : 'min-w-0 flex-1 break-words'
+      }
+    >
+      {title}
+    </Text>
+  );
 
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape containment belongs to the modal dialog.
@@ -309,7 +353,14 @@ export function Dialog(props: DialogProps): ReactNode {
       aria-labelledby={titleId}
       // React bubbles child disclosures first, so Escape closes the innermost panel.
       onKeyDown={(event) => {
-        if (event.key === 'Escape') event.stopPropagation();
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        // After closing a nested prompt, another native cancel can be non-cancelable.
+        // Handle the key here so returning from preview cannot also dismiss the studio.
+        if (studio && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          if (!event.repeat) requestClose();
+        }
       }}
       // Focus has to land somewhere inside on open, and the element is only a landing spot - there
       // is nothing here to operate, so the 2px accent ring every control wears would be drawn
@@ -323,6 +374,8 @@ export function Dialog(props: DialogProps): ReactNode {
         // Opaque, unlike a card: a transparent line drawing over live content is unreadable, and
         // this is the one place in the system where a surface has to sit on top of another.
         'bg-background text-foreground',
+        !titleHidden && 'rounded-lg bg-linear-to-br from-accent/7 via-transparent to-transparent',
+        titleIcon && !titleHidden && 'from-accent/10 to-accent/5',
         // design-token-exempt: 560px is a comfortable reading measure for a modal, not a step on
         // any scale - the same category as the shell's sidebar and panel widths, which
         // packages/web-foundation/src/layout/regions.ts keeps out of the token sheet for the same reason. Making it a
@@ -343,6 +396,9 @@ export function Dialog(props: DialogProps): ReactNode {
         presentation === 'workspace' &&
           // design-token-exempt: runtime keyboard and visual viewport geometry.
           'h-dvh max-h-dvh w-screen max-w-full max-sm:h-[var(--sheet-viewport-height,100dvh)] max-sm:mt-[var(--sheet-viewport-top,0%)] max-sm:mb-auto sm:h-[90dvh] sm:w-11/12 sm:max-w-6xl',
+        studio &&
+          // design-token-exempt: inset the frame within the visual viewport, including with a touch keyboard.
+          'top-[var(--sheet-viewport-top,0%)] bottom-[var(--sheet-keyboard-inset,0%)] h-[calc(var(--sheet-viewport-height,100dvh)-var(--spacing)*4)] max-h-[calc(var(--sheet-viewport-height,100dvh)-var(--spacing)*4)] w-[calc(100vw-var(--spacing)*4)] max-w-full overflow-hidden open:flex open:flex-col backdrop:backdrop-blur-sm sm:h-[90dvh] sm:w-11/12 sm:max-w-6xl',
         className,
       )}
     >
@@ -361,38 +417,57 @@ export function Dialog(props: DialogProps): ReactNode {
           frame, and the registration marks - which sit 6px outside it - are never clipped. */}
       <div
         className={
-          presentation === 'workspace'
-            ? // design-token-exempt: device safe areas protect full-screen mobile dialog controls.
-              'flex h-full min-h-0 flex-col gap-2 p-3 pt-[max(var(--spacing)*3,env(safe-area-inset-top))] pb-[max(var(--spacing)*3,env(safe-area-inset-bottom))] sm:p-6'
-            : // design-token-exempt: viewport and device safe-area constrain the mobile sheet. The
-              // frame itself is capped here, at whichever of the two is smaller: 80vh most of the
-              // time, or the on-screen-keyboard-adjusted visual viewport once one is up. Below,
-              // only the body scrolls - the header and the actions are flex items beside it, not
-              // inside it, so a tall body can never carry them out of view.
-              'flex min-h-0 max-h-[min(80dvh,var(--sheet-viewport-height,100dvh))] flex-col gap-3 p-3 pb-[max(var(--spacing)*3,env(safe-area-inset-bottom))] sm:gap-4 sm:p-6'
+          studio
+            ? // design-token-exempt: protect the close and submit controls on devices with safe areas.
+              '@container/studio flex h-full min-h-0 flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
+            : presentation === 'workspace'
+              ? // design-token-exempt: device safe areas protect full-screen mobile dialog controls.
+                'flex h-full min-h-0 flex-col gap-2 p-3 pt-[max(var(--spacing)*3,env(safe-area-inset-top))] pb-[max(var(--spacing)*3,env(safe-area-inset-bottom))] sm:p-6'
+              : // design-token-exempt: viewport and device safe-area constrain the mobile sheet. The
+                // frame itself is capped here, at whichever of the two is smaller: 80vh most of the
+                // time, or the on-screen-keyboard-adjusted visual viewport once one is up. Below,
+                // only the body scrolls - the header and the actions are flex items beside it, not
+                // inside it, so a tall body can never carry them out of view.
+                'flex min-h-0 max-h-[min(80dvh,var(--sheet-viewport-height,100dvh))] flex-col gap-3 p-3 pb-[max(var(--spacing)*3,env(safe-area-inset-bottom))] sm:gap-4 sm:p-6'
         }
       >
         <div
           className={
             titleHidden
               ? 'absolute right-3 top-3 z-30 flex items-start gap-4'
-              : 'flex min-w-0 shrink-0 items-start gap-3'
+              : studio
+                ? 'flex min-w-0 shrink-0 items-center gap-2 border-b border-divider px-3 py-2 @lg/studio:gap-3 @lg/studio:px-5 @lg/studio:py-3'
+                : 'flex min-w-0 shrink-0 items-center gap-3'
           }
         >
-          {/* h2, not a caller's choice: a modal is its own document for the duration, so its title
-              starts a heading outline rather than joining the page's. */}
-          <Text
-            id={titleId}
-            variant="h3"
-            as="h2"
-            className={titleHidden ? 'sr-only' : 'min-w-0 flex-1 break-words'}
-          >
-            {title}
-          </Text>
+          {titleIcon && !titleHidden ? (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'grid size-9 shrink-0 place-items-center rounded-card bg-accent/15 text-accent-text',
+                studio && 'hidden @xs/studio:grid @lg/studio:size-11',
+              )}
+            >
+              <Icon icon={titleIcon} size="md" />
+            </span>
+          ) : null}
+          {subtitle === undefined ? (
+            heading
+          ) : (
+            <div className="min-w-0 flex-1">
+              {heading}
+              <Text variant="note" tone="muted" className="mt-0.5 block truncate" title={subtitle}>
+                {subtitle}
+              </Text>
+            </div>
+          )}
+          {titleActions}
           <Button
             variant="icon"
             className="shrink-0 any-pointer-coarse:min-h-(--control-lg) any-pointer-coarse:min-w-(--control-lg)"
             aria-label={closeLabel}
+            disabled={closeDisabled}
+            title={closeLabel}
             onClick={requestClose}
           >
             <Icon icon={X} size="sm" />

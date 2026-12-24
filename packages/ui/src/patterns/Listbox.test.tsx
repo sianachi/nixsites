@@ -198,6 +198,19 @@ describe('a listbox driven from a text field', () => {
     await user.click(screen.getByRole('option', { name: /Banana/ }));
 
     expect(chosen).toHaveBeenCalledWith(FRUIT[2], 2);
+    expect(chosen).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows a virtual click and ignores secondary button presses', async () => {
+    const chosen = vi.fn();
+    const user = userEvent.setup();
+    render(<Picker onSelect={chosen} />);
+    const option = screen.getByRole('option', { name: 'Apricot' });
+    await user.pointer({ target: option, keys: '[MouseRight]' });
+    expect(chosen).not.toHaveBeenCalled();
+    option.click();
+    expect(chosen).toHaveBeenCalledWith(FRUIT[1], 1);
+    expect(chosen).toHaveBeenCalledTimes(1);
   });
 
   it('selects the displayed option as soon as the list updates', () => {

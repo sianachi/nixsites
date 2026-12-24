@@ -18,6 +18,26 @@ beforeEach(() => {
 describe('template file import', () => {
   const digest = 'a'.repeat(64);
 
+  it('keeps the library in place and only asks to discard a staged import', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ canManageTemplates: true });
+    renderAt(<App />, `/w/${STUB_WORKSPACE.id}/templates`);
+    const start = await screen.findByRole('button', { name: 'Import template' });
+    await user.click(start);
+    const wizard = await screen.findByRole('dialog', { name: 'Import template' });
+    await user.click(screen.getByRole('button', { name: 'Cancel template import' }));
+    await waitFor(() => expect(wizard).not.toBeInTheDocument());
+    expect(start).toBeInTheDocument();
+    await user.click(start);
+    const file = new File(['draft'], 'plan.nix', { type: 'application/x-nix-template' });
+    const picker = await screen.findByLabelText('Template file');
+    await user.upload(picker, file);
+    await user.keyboard('{Escape}');
+    await user.click(await screen.findByRole('button', { name: 'Keep reviewing' }));
+    expect(screen.getByLabelText('Template file')).toBe(picker);
+    expect(screen.getByText('Selected: plan.nix')).toBeVisible();
+  });
+
   it('keeps a digest-bound preview until the user discards a changed-file refusal', async () => {
     const user = userEvent.setup();
     const writes = stubCoreApi({ templateFileChanged: true });

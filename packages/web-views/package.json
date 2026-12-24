@@ -177,6 +177,10 @@
       "types": "./src/core/selection-bar.tsx",
       "default": "./src/core/selection-bar.tsx"
     },
+    "./core/settings-overview": {
+      "types": "./src/core/settings-overview.tsx",
+      "default": "./src/core/settings-overview.tsx"
+    },
     "./core/structure-draft": {
       "types": "./src/core/structure-draft.tsx",
       "default": "./src/core/structure-draft.tsx"
@@ -208,6 +212,10 @@
     "./core/view-tools": {
       "types": "./src/core/view-tools.tsx",
       "default": "./src/core/view-tools.tsx"
+    },
+    "./core/view-illustration": {
+      "types": "./src/core/view-illustration.tsx",
+      "default": "./src/core/view-illustration.tsx"
     },
     "./core/view-type-picker": {
       "types": "./src/core/view-type-picker.tsx",
@@ -540,6 +548,11 @@
     "./wizard/creation-studio-steps": {
       "types": "./src/wizard/creation-studio-steps.tsx",
       "default": "./src/wizard/creation-studio-steps.tsx"
+    },
+    "./wizard/studio-dialog": "./src/wizard/studio-dialog.tsx",
+    "./wizard/studio-steps": {
+      "types": "./src/wizard/studio-steps.tsx",
+      "default": "./src/wizard/studio-steps.tsx"
     },
     "./wizard/studio-preview-layouts": {
       "types": "./src/wizard/studio-preview-layouts.tsx",

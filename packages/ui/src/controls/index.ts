@@ -10,6 +10,7 @@ export { Avatar, initialsOf } from './Avatar';
 export { Button } from './Button';
 export { Card } from './Card';
 export { Checkbox } from './Checkbox';
+export { ChoiceButton } from './ChoiceButton';
 export { ContextMenu, type ContextMenuTargetProps } from './ContextMenu';
 export { Dialog } from './Dialog';
 export { Field, type FieldControlProps } from './Field';

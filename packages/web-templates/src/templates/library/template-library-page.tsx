@@ -446,7 +446,7 @@ export function TemplateLibraryPage(): ReactNode {
                   beginTemplate(template.id);
                 }}
                 onEdit={() => {
-                  void navigate(`/templates/${template.id}/edit`);
+                  void navigate(`/w/${workspaceId}/templates/${template.id}/edit`);
                 }}
                 onDelete={() => {
                   setDeleteError(null);

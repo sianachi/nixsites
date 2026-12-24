@@ -23,6 +23,7 @@ import { readerZone } from '@nix/web-collections/core/timestamps';
 import { groupItems, resolveViewAxis } from '@nix/web-collections/core/view-axis';
 import { bucketItems } from '../calendar/model/bucket-items';
 import { buildWindow, placeSpan, readScale } from '../timeline/timeline-scale';
+import { viewColour, viewPanel } from '../core/view-colour';
 import { resolveAxes } from '../matrix/matrix-axes';
 
 interface Layout {
@@ -197,8 +198,21 @@ export function BoardPreview({
     <>
       <div className="grid min-w-0 grid-cols-2 gap-2 @xs/preview:grid-cols-3 @lg/preview:grid-cols-4">
         {lanes.slice(0, limit).map(({ group, items }) => (
-          <div key={group} className="flex min-w-0 flex-col gap-1">
-            <Text variant="note">
+          <div
+            key={group}
+            className={cn(
+              viewPanel,
+              viewColour(axis.declared.indexOf(group)).panel,
+              'flex min-w-0 flex-col gap-2 p-2',
+            )}
+          >
+            <Text variant="note" className="flex items-center gap-1 font-semibold">
+              <span
+                className={cn(
+                  'size-2 shrink-0 rounded-full',
+                  viewColour(axis.declared.indexOf(group)).dot,
+                )}
+              />
               {group || 'Unset'} ({items.length})
             </Text>
             {view.collapsedGroups?.includes(group) ? (

@@ -2,6 +2,8 @@ import { Button, Field, Icon, Input, Select, Text } from '@nix/ui';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
+import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
+import { workspaceRootPath } from '@nix/web-foundation/lib/item-link';
 
 import { DOCUMENT_VIEW, type View } from '@nix/web-collections/core/container-model';
 import { EditorShell } from './editor-shell';
@@ -48,6 +50,7 @@ function StandaloneViews({ container, open, onClose }: ViewEditorProps): ReactNo
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
+  const root = workspaceRootPath(useOptionalWorkspace()?.workspaceId);
 
   const [openedWith, setOpenedWith] = useState(open);
   if (open !== openedWith) {
@@ -141,7 +144,8 @@ function StandaloneViews({ container, open, onClose }: ViewEditorProps): ReactNo
                   onClick={() => {
                     const href = viewConfigureHref(container.itemId, view);
                     if (href !== null) {
-                      void navigate(href);
+                      onClose();
+                      void navigate(root + href);
                     }
                   }}
                 >
@@ -170,6 +174,7 @@ function AddView({
   readonly disabled?: boolean;
 }): ReactNode {
   const navigate = useNavigate();
+  const root = workspaceRootPath(useOptionalWorkspace()?.workspaceId);
   return (
     <ViewTypePicker
       trigger={(trigger) => (
@@ -181,7 +186,7 @@ function AddView({
       onChoose={(recipe) => {
         if (itemId === null) return;
         onLeave?.();
-        void navigate('/items/' + itemId + '/views/new/' + recipe.id);
+        void navigate(root + '/items/' + itemId + '/views/new/' + recipe.id);
       }}
     />
   );
@@ -538,15 +543,18 @@ function SettingsViews({ container, onClose, initialViewId }: ViewEditorProps): 
             aria-label="View preview"
             className="flex min-w-0 flex-col gap-3 rounded-md bg-surface p-3 @2xl/viewSettings:sticky @2xl/viewSettings:top-0 @2xl/viewSettings:self-start"
           >
-            <Text variant="h4" as="h3">
-              Preview
-            </Text>
             {visible.kind === 'custom' ? (
-              <Text variant="note" tone="muted">
-                Open this view to see the custom layout.
-              </Text>
+              <>
+                <Text variant="h4" as="h3">
+                  Preview
+                </Text>
+                <Text variant="note" tone="muted">
+                  Open this view to see the custom layout.
+                </Text>
+              </>
             ) : (
               <StudioPreview
+                liveHeading="h3"
                 draft={{
                   title: visible.name,
                   properties: effectiveFields,

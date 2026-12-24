@@ -1,4 +1,5 @@
-import { Blueprint, Button, Field, Input, Select, Text, focusRing } from '@nix/ui';
+import { Blueprint, Button, Field, Icon, Input, Select, Text, focusRing } from '@nix/ui';
+import { FileText, Folders } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { CollabSync } from '@nix/web-editor/editor/collab-sync';
@@ -6,7 +7,7 @@ import { formatDateTime } from '@nix/web-foundation/lib/date-format';
 import type { PropertyDefinition } from '@nix/web-collections/core/container-model';
 import type { TemplateDetail, TemplateEditDraft, TemplateInitialization } from './template-api';
 import { TemplateDraftEditor, type TemplateItemEdit } from './draft/template-draft-editor';
-import { TemplateFact, TemplateFacts } from './template-studio-facts';
+import { TemplateFacts } from './template-studio-facts';
 import type { StudioMode, TemplateDraft } from './template-studio-model';
 import { StudioNotice } from './template-studio-notice';
 import { TemplateInitializationEditor } from './initialization/template-initialization-editor';
@@ -64,10 +65,13 @@ export function Basics({
           {mode === 'create' ? `Creating in ${destination}` : 'Shown in the New menu.'}
         </Text>
       </div>
-      <Field label="Name" error={nameError}>
+      <Field label="Name" error={nameError} className="[&>label]:sr-only">
         {(control) => (
           <Input
             {...control}
+            tone="plain"
+            placeholder={mode === 'create' ? 'Name this item' : 'Name this template'}
+            className="min-h-(--control-lg) px-1 text-2xl font-semibold tracking-tight hover:bg-foreground/5"
             value={draft.title}
             onChange={(event) => {
               onChange({ ...draft, title: event.target.value, titleOverridden: true });
@@ -312,51 +316,50 @@ export function Contents({
           Fields and views are always included.
         </Text>
       </div>
-      <Blueprint className="flex flex-col gap-3 p-4">
-        <TemplateFact label="Fields and views" value="Included" />
-        <label
-          aria-label="Include document content"
-          className="flex min-h-(--control-lg) cursor-default items-start gap-3 py-1"
-        >
-          <input
-            type="checkbox"
-            checked={draft.includeBody}
-            onChange={(event) => {
-              onChange({ ...draft, includeBody: event.target.checked });
-            }}
-            className={`mt-0.5 size-4 ${focusRing}`}
-          />
-          <span>
-            <Text variant="bodySmall" as="span" className="block">
-              Include document content
-            </Text>
-            <Text variant="caption" as="span" tone="muted" className="block">
-              Copies the note, canvas or sheet body.
-            </Text>
-          </span>
-        </label>
-        <label
-          aria-label="Include everything inside"
-          className="flex min-h-(--control-lg) cursor-default items-start gap-3 py-1"
-        >
-          <input
-            type="checkbox"
-            checked={draft.includeChildren}
-            onChange={(event) => {
-              onChange({ ...draft, includeChildren: event.target.checked });
-            }}
-            className={`mt-0.5 size-4 ${focusRing}`}
-          />
-          <span>
-            <Text variant="bodySmall" as="span" className="block">
-              Include everything inside
-            </Text>
-            <Text variant="caption" as="span" tone="muted" className="block">
-              Copies readable child items and their values.
-            </Text>
-          </span>
-        </label>
-      </Blueprint>
+      <div className="flex flex-col gap-2">
+        {(
+          [
+            {
+              key: 'includeBody',
+              label: 'Include document content',
+              detail: 'Copies the note, canvas or sheet body.',
+              icon: FileText,
+            },
+            {
+              key: 'includeChildren',
+              label: 'Include everything inside',
+              detail: 'Copies readable child items and their values.',
+              icon: Folders,
+            },
+          ] as const
+        ).map(({ key, label, detail, icon }) => (
+          <label
+            key={key}
+            className="flex min-h-(--control-lg) cursor-pointer items-center gap-3 rounded-card border border-divider bg-surface-raised p-3 hover:border-accent/50 active:bg-accent/15 has-checked:border-accent/40 has-checked:bg-accent/10 motion-safe:transition-colors"
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-md bg-accent/10 text-accent-text">
+              <Icon icon={icon} size="md" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <Text variant="bodySmall" as="span" className="block font-semibold">
+                {label}
+              </Text>
+              <Text variant="note" as="span" className="block">
+                {detail}
+              </Text>
+            </span>
+            <input
+              type="checkbox"
+              aria-label={label}
+              checked={draft[key]}
+              onChange={(event) => {
+                onChange({ ...draft, [key]: event.target.checked });
+              }}
+              className={`size-4 shrink-0 accent-accent-fill ${focusRing}`}
+            />
+          </label>
+        ))}
+      </div>
     </section>
   );
 }

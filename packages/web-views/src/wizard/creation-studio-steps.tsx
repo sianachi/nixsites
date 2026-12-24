@@ -1,5 +1,18 @@
-import { Button, Checkbox, Field, Icon, Input, Segmented, Select, Text, useUndo } from '@nix/ui';
-import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
+import {
+  cn,
+  focusRing,
+  Button,
+  Checkbox,
+  ChoiceButton,
+  Field,
+  Icon,
+  Input,
+  Segmented,
+  Select,
+  Text,
+  useUndo,
+} from '@nix/ui';
+import { Check, ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 import {
@@ -26,13 +39,21 @@ import {
   type StudioDraft,
   type StudioIntent,
 } from './creation-studio-model';
-import { SMART_LIST_STARTERS, keyForProperty, type StructuredRecipe } from './structured-recipes';
+import { ViewIllustration } from '../core/view-illustration';
+import { ViewTypePicker } from '../core/view-type-picker';
+import {
+  findStructuredRecipe,
+  SMART_LIST_STARTERS,
+  keyForProperty,
+  type StructuredRecipe,
+} from './structured-recipes';
 
 export function BasicsStep({
   recipe,
   draft,
   onChange,
   showFields = true,
+  onLayoutChange,
   existingProperties = [],
   intent = 'create',
 }: {
@@ -40,6 +61,7 @@ export function BasicsStep({
   readonly draft: StudioDraft;
   readonly onChange: (draft: StudioDraft) => void;
   readonly showFields?: boolean;
+  readonly onLayoutChange?: ((next: StructuredRecipe) => void) | undefined;
   readonly existingProperties?: readonly PropertyDefinitionType[];
   readonly intent?: StudioIntent;
 }): ReactNode {
@@ -56,27 +78,60 @@ export function BasicsStep({
   };
   return (
     <section className="@container flex min-w-0 flex-col gap-4">
-      <div className="max-w-prose">
-        {showFields ? (
-          <Text variant="h3" as="h2">
-            Basics
-          </Text>
-        ) : null}
-        <Text variant="note" tone="muted" className="mt-1">
-          {setupDescription(recipe)}
+      {showFields ? (
+        <Text variant="h3" as="h2">
+          Basics
         </Text>
-      </div>
-      <Field label="Name">
+      ) : null}
+      {!onLayoutChange ? (
+        <div className="flex max-w-prose items-center gap-3">
+          <span className="w-16 shrink-0">
+            <ViewIllustration small kind={recipe.viewKind} />
+          </span>
+          <Text variant="note" tone="muted">
+            {setupDescription(recipe)}
+          </Text>
+        </div>
+      ) : null}
+      <Field label="Name" className={showFields ? '' : '[&>label]:sr-only'}>
         {(control) => (
           <Input
             {...control}
+            tone={showFields ? 'default' : 'plain'}
+            placeholder={intent === 'create' ? 'Name this item' : 'Name this view'}
             value={draft.title}
             onChange={(event) => {
               onChange({ ...draft, title: event.target.value });
             }}
+            className={
+              showFields
+                ? ''
+                : 'min-h-(--control-lg) px-1 text-2xl font-semibold tracking-tight hover:bg-foreground/5'
+            }
           />
         )}
       </Field>
+      {onLayoutChange ? (
+        intent === 'create' || showFields ? (
+          <ViewTypePicker
+            label="Change layout"
+            trigger={(trigger) => (
+              <ChoiceButton
+                {...trigger}
+                aria-label="Change layout"
+                title="Change layout"
+                label={recipe.label}
+                detail={setupDescription(recipe)}
+                illustration={<ViewIllustration small kind={recipe.viewKind} />}
+                indicator={ChevronDown}
+              />
+            )}
+            onChoose={onLayoutChange}
+          />
+        ) : (
+          <LayoutChoices recipe={recipe} onChange={onLayoutChange} />
+        )
+      ) : null}
       {draft.view.kind === 'query' ? (
         <SmartListSetup draft={draft} fields={fields} onChange={onChange} />
       ) : (
@@ -88,6 +143,7 @@ export function BasicsStep({
               onChange={onChange}
               editProperties={editProperties}
               showFields={showFields}
+              collapseDisplay={intent === 'add' && !!onLayoutChange && !showFields}
             />
           ) : null}
           {showFields || ['form', 'sheet', 'properties'].includes(draft.view.kind) ? (
@@ -107,6 +163,72 @@ export function BasicsStep({
         </>
       )}
     </section>
+  );
+}
+
+const layouts = ['board', 'list', 'sheet', 'calendar', 'timeline', 'gallery'].flatMap((id) => {
+  const recipe = findStructuredRecipe(id);
+  return recipe ? [recipe] : [];
+});
+
+function LayoutChoices({
+  recipe,
+  onChange,
+}: {
+  readonly recipe: StructuredRecipe;
+  readonly onChange: (next: StructuredRecipe) => void;
+}): ReactNode {
+  const common = layouts.some((layout) => layout.id === recipe.id);
+  return (
+    <div role="group" aria-label="View layout" className="grid gap-2">
+      <div className="flex items-center justify-between">
+        <Text as="h2" variant="bodySmall" className="font-semibold">
+          Layout
+        </Text>
+        <ViewTypePicker
+          label="More layouts"
+          trigger={(trigger) => (
+            <Button {...trigger} variant="ghost">
+              {common ? 'More layouts' : recipe.label}
+              <Icon icon={ChevronDown} size="sm" />
+            </Button>
+          )}
+          onChoose={onChange}
+        />
+      </div>
+      <div className="grid grid-cols-3 gap-2 @xl:grid-cols-6">
+        {layouts.map((layout) => {
+          const active = layout.id === recipe.id;
+          return (
+            <button
+              key={layout.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                onChange(layout);
+              }}
+              className={cn(
+                'relative flex min-w-0 flex-col items-center gap-1 rounded-lg border p-2 transition-colors hover:border-accent active:bg-accent/15',
+                active
+                  ? 'border-accent bg-accent/10 ring-1 ring-accent'
+                  : 'border-divider bg-surface-raised hover:bg-accent/5',
+                focusRing,
+              )}
+            >
+              <ViewIllustration small kind={layout.viewKind} />
+              <Text as="span" variant="bodySmall" className="max-w-full truncate">
+                {layout.id === 'sheet' ? 'Table' : layout.label}
+              </Text>
+              {active ? (
+                <span className="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-accent-fill text-background">
+                  <Icon icon={Check} size="sm" />
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -274,18 +396,46 @@ const CARD_FIELDS: readonly PropertyDefinitionType[] = [
   { key: 'due_date', label: 'Due date', type: 'due_date', options: [], required: false },
 ];
 
+function DisplayOptions({
+  collapsible,
+  children,
+}: {
+  readonly collapsible: boolean;
+  readonly children: ReactNode;
+}): ReactNode {
+  if (!collapsible) return children;
+  return (
+    <details className="group/display">
+      <summary
+        className={cn(
+          'flex min-h-(--control-lg) cursor-pointer list-none items-center gap-2 rounded-md px-1 hover:bg-foreground/5 active:bg-foreground/10',
+          focusRing,
+        )}
+      >
+        <Icon icon={ChevronDown} size="sm" className="-rotate-90 group-open/display:rotate-0" />
+        <Text variant="bodySmall" as="span" className="font-semibold">
+          Display
+        </Text>
+      </summary>
+      <div className="flex flex-col gap-3 p-2">{children}</div>
+    </details>
+  );
+}
+
 function QuickSetup({
   draft,
   fields,
   onChange,
   editProperties,
   showFields,
+  collapseDisplay,
 }: {
   readonly draft: StudioDraft;
   readonly fields: readonly PropertyDefinitionType[];
   readonly onChange: (draft: StudioDraft) => void;
   readonly editProperties: (properties: readonly PropertyDefinitionType[]) => void;
   readonly showFields: boolean;
+  readonly collapseDisplay: boolean;
 }): ReactNode {
   const { view, properties } = draft;
   const { kind } = view;
@@ -406,45 +556,59 @@ function QuickSetup({
         showSort={['drive', 'list', 'sheet'].includes(kind)}
         showFilters={false}
       />
-      {!showFields &&
-      ['board', 'calendar', 'timeline', 'gallery', 'matrix', 'checklist', 'chart', 'list'].includes(
-        kind,
-      ) ? (
-        <FieldsEditor
-          properties={properties}
-          existingProperties={fields.filter((field) => !properties.includes(field))}
-          onChange={editProperties}
-          quickView={view}
-        />
-      ) : null}
-      {(card || kind === 'list' || kind === 'sheet' || kind === 'form') && shown.length > 0 ? (
-        <fieldset className="flex min-w-0 flex-col gap-2">
-          <legend className="mb-1">
-            <Text as="span" variant="bodySmall">
-              {card
-                ? 'Show on cards'
-                : kind === 'form'
-                  ? 'Questions'
-                  : kind === 'list'
-                    ? 'Show beside each title'
-                    : 'Visible columns'}
-            </Text>
-          </legend>
-          {shown.map((field) => (
-            <Checkbox
-              key={field.key}
-              label={field.label}
-              checked={visible.includes(field.key)}
-              onChange={(event) => {
-                const keys = event.target.checked
-                  ? [...visible, field.key]
-                  : visible.filter((key) => key !== field.key);
-                onView({ ...view, columns: keys.length === 0 ? ['title'] : keys });
-              }}
-            />
-          ))}
-        </fieldset>
-      ) : null}
+      <DisplayOptions
+        collapsible={
+          collapseDisplay &&
+          (kind === 'board' || (shown.length > 0 && (card || kind === 'list' || kind === 'sheet')))
+        }
+      >
+        {!showFields &&
+        [
+          'board',
+          'calendar',
+          'timeline',
+          'gallery',
+          'matrix',
+          'checklist',
+          'chart',
+          'list',
+        ].includes(kind) ? (
+          <FieldsEditor
+            properties={properties}
+            existingProperties={fields.filter((field) => !properties.includes(field))}
+            onChange={editProperties}
+            quickView={view}
+          />
+        ) : null}
+        {(card || kind === 'list' || kind === 'sheet' || kind === 'form') && shown.length > 0 ? (
+          <fieldset className="flex min-w-0 flex-col gap-2">
+            <legend className="mb-1">
+              <Text as="span" variant="bodySmall">
+                {card
+                  ? 'Show on cards'
+                  : kind === 'form'
+                    ? 'Questions'
+                    : kind === 'list'
+                      ? 'Show beside each title'
+                      : 'Visible columns'}
+              </Text>
+            </legend>
+            {shown.map((field) => (
+              <Checkbox
+                key={field.key}
+                label={field.label}
+                checked={visible.includes(field.key)}
+                onChange={(event) => {
+                  const keys = event.target.checked
+                    ? [...visible, field.key]
+                    : visible.filter((key) => key !== field.key);
+                  onView({ ...view, columns: keys.length === 0 ? ['title'] : keys });
+                }}
+              />
+            ))}
+          </fieldset>
+        ) : null}
+      </DisplayOptions>
       {kind === 'interactive_form' ? (
         <>
           <FirstQuestion view={view} onChange={onView} />

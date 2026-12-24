@@ -47,10 +47,16 @@ it('names the setup steps and lets the keyboard toggle preview without losing th
   expect(screen.getByRole('button', { name: 'Create Board' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Hide preview' }));
 
-  await user.click(screen.getByRole('button', { name: /^Menu/ }));
-  await user.click(screen.getByRole('menuitem', { name: 'Enter Zen mode' }));
+  expect(screen.getByRole('dialog', { name: 'New Board' })).toBeVisible();
   expect(screen.getByRole('region', { name: 'Guided setup' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+});
+
+it('opens setup above a workspace already in Zen mode', async () => {
+  setZenMode(true);
+  renderAt(<App />, '/new/board');
+  const studio = await screen.findByRole('dialog', { name: 'New Board' });
+  expect(within(studio).getByRole('region', { name: 'Guided setup' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Exit Zen mode' })).toBeInTheDocument();
 });
 
@@ -93,12 +99,13 @@ it('lets the system back gesture close just the expanded preview', async () => {
 
 it('reserves the visual viewport for editing above the software keyboard in tablet landscape', async () => {
   stubViewport(1180, { touch: true, portrait: false });
-  const viewport = Object.assign(new EventTarget(), { height: 820, scale: 1 });
+  const viewport = Object.assign(new EventTarget(), { height: 820, scale: 1, offsetTop: 0 });
   vi.stubGlobal('innerHeight', 820);
   vi.stubGlobal('visualViewport', viewport);
   vi.stubGlobal('scrollTo', vi.fn());
   renderAt(<App />, '/new/board');
   const title = await screen.findByRole('textbox', { name: 'Name' });
+  const reveal = vi.spyOn(title, 'scrollIntoView');
   act(() => {
     title.focus();
     viewport.height = 410;
@@ -106,6 +113,7 @@ it('reserves the visual viewport for editing above the software keyboard in tabl
   });
   await waitFor(() => {
     expect(title.closest('[data-keyboard-visible]')).toHaveStyle({ height: '410px' });
+    expect(reveal).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
   });
   expect(title).toHaveFocus();
   act(() => {

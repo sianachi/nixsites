@@ -18,6 +18,7 @@ const config: StorybookConfig = {
     '../../../apps/web/src/shell/*.stories.tsx',
     '../../../packages/web-editor/src/editor/*.stories.tsx',
     '../../../apps/web/src/items/*.stories.tsx',
+    '../../../apps/web/src/panel/item-settings.stories.tsx',
     '../../../apps/web/src/graph/*.stories.tsx',
     '../../../apps/web/src/search/*.stories.tsx',
     '../../../packages/web-editor/src/plugins/*.stories.tsx',

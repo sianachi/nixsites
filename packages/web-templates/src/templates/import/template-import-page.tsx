@@ -1,12 +1,12 @@
-import { Blueprint, Button, Dialog, Icon, Tag, Text, focusRing } from '@nix/ui';
-import { ArrowLeft, FileCheck2, FileUp, ShieldCheck } from 'lucide-react';
+import { Button, ChoiceButton, Dialog, Icon, Tag, Text, focusRing } from '@nix/ui';
+import { FileArchive, FileCheck2, FileUp, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 
 import { isCanceledError, isNixApiError, NixErrorKind } from '@nix/api-client';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
-import { useZenActive } from '@nix/web-foundation/lib/zen-mode';
+import { useRouteDialog } from '@nix/web-foundation/layout/route-dialog-context';
 import { useTemplateLibrary } from '../template-library-context';
 import {
   beginAndPreviewTemplate,
@@ -26,7 +26,7 @@ import { templateFailure } from '../use-templates';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 
 export function TemplateImportPage(): ReactNode {
-  const zen = useZenActive();
+  const dialog = useRouteDialog();
   const client = useApiClient();
   const navigate = useNavigate();
   const { workspaceId } = useWorkspace();
@@ -49,8 +49,16 @@ export function TemplateImportPage(): ReactNode {
   const [discarding, setDiscarding] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
   const activeImportId = useRef<string | null>(recovered.importId);
+  const filePicker = useRef<HTMLInputElement>(null);
   const previewHeading = useRef<HTMLDivElement | null>(null);
   const working = activity !== 'idle';
+  const staged =
+    file !== null || preview !== null || importId !== null || previewFileIdentity !== null;
+
+  function backToTemplates(): void {
+    void navigate(`/w/${workspaceId}/templates`, { replace: true });
+  }
+  const close = dialog?.close ?? backToTemplates;
 
   useEffect(
     () => () => {
@@ -60,8 +68,7 @@ export function TemplateImportPage(): ReactNode {
   );
 
   useEffect(() => {
-    if (file === null && preview === null && importId === null && previewFileIdentity === null)
-      return;
+    if (!staged) return;
     function warn(event: BeforeUnloadEvent): void {
       event.preventDefault();
     }
@@ -69,7 +76,7 @@ export function TemplateImportPage(): ReactNode {
     return () => {
       globalThis.removeEventListener('beforeunload', warn);
     };
-  }, [file, importId, preview, previewFileIdentity]);
+  }, [staged]);
 
   useEffect(() => {
     if (preview !== null) previewHeading.current?.focus();
@@ -226,7 +233,7 @@ export function TemplateImportPage(): ReactNode {
       activeImportId.current = null;
       setImportId(null);
       forgetDraft(workspaceId);
-      void navigate(`/w/${workspaceId}/templates`);
+      backToTemplates();
     } catch (reason) {
       if (controller.signal.aborted || isCanceledError(reason)) return;
       if (
@@ -263,7 +270,7 @@ export function TemplateImportPage(): ReactNode {
       activeImportId.current = null;
       setImportId(null);
       forgetDraft(workspaceId);
-      void navigate(`/w/${workspaceId}/templates`);
+      backToTemplates();
     } catch (reason) {
       setDiscarding(false);
       setError(templateFailure(reason, 'This staged template import could not be discarded.'));
@@ -273,184 +280,186 @@ export function TemplateImportPage(): ReactNode {
 
   if (templateStatus === 'loading') {
     return (
-      <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-y-auto p-3 sm:p-5">
-        <Text tone="muted">Checking template access…</Text>
-      </div>
+      <Dialog open title="Opening template import" titleIcon={FileUp} onClose={close}>
+        <Text tone="muted" role="status">
+          Checking template access…
+        </Text>
+      </Dialog>
     );
   }
 
-  if (templateStatus === 'error') {
+  if (templateStatus === 'error' || !templateCapabilities.canManage) {
+    const failed = templateStatus === 'error';
     return (
-      <ImportNotice
-        title="Template library unavailable"
-        detail={
-          templateLibrary.error ?? 'The template library could not be loaded. Check the connection.'
+      <Dialog
+        open
+        title={failed ? 'Template library unavailable' : 'Template import unavailable'}
+        titleIcon={ShieldCheck}
+        onClose={close}
+        actions={
+          <>
+            <Button variant="secondary" onClick={backToTemplates}>
+              Back to templates
+            </Button>
+            {failed ? <Button onClick={templateLibrary.reload}>Try again</Button> : null}
+          </>
         }
       >
-        <Button variant="secondary" onClick={templateLibrary.reload}>
-          Try again
-        </Button>
-        <Button variant="secondary" onClick={() => void navigate(`/w/${workspaceId}/templates`)}>
-          Back to templates
-        </Button>
-      </ImportNotice>
-    );
-  }
-
-  if (!templateCapabilities.canManage) {
-    return (
-      <ImportNotice
-        title="Template import unavailable"
-        detail="You can browse and download workspace templates, but you cannot add or change them."
-      >
-        <Button variant="secondary" onClick={() => void navigate(`/w/${workspaceId}/templates`)}>
-          Back to templates
-        </Button>
-      </ImportNotice>
+        <Text tone="muted">
+          {failed
+            ? (templateLibrary.error ??
+              'The template library could not be loaded. Check the connection.')
+            : 'You can browse and download workspace templates, but you cannot add or change them.'}
+        </Text>
+      </Dialog>
     );
   }
 
   const canAdd = !working && importId !== null && preview !== null && !commitRequiresDiscard;
 
   return (
-    <div className="@container/import flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
-      <header
-        className={`flex min-w-0 shrink-0 items-center gap-2 border-b border-divider px-3 py-2 ${zen ? 'pr-16' : ''}`}
-      >
-        <Button
-          variant="icon"
-          aria-label="Cancel template import"
-          onClick={() => {
-            setDiscarding(true);
-          }}
-        >
-          <Icon icon={ArrowLeft} size="sm" />
-        </Button>
-        <Text variant="h4" as="h1">
-          Import template
-        </Text>
-      </header>
-
+    <Dialog
+      open
+      presentation="studio"
+      className="h-fit sm:h-fit sm:max-w-3xl"
+      title="Import template"
+      titleIcon={FileUp}
+      subtitle="Workspace template library"
+      closeLabel="Cancel template import"
+      closeDisabled={discarding || activity === 'importing' || activity === 'replacing'}
+      onClose={() => {
+        if (staged) setDiscarding(true);
+        else close();
+      }}
+    >
       <section
         aria-label="Template import"
-        className="min-h-0 min-w-0 flex-1 overflow-y-auto p-3 sm:p-5"
+        className="grid min-h-0 min-w-0 gap-4 overflow-y-auto overscroll-contain p-3 @2xl/studio:grid-cols-2 @2xl/studio:p-5"
       >
-        <div className="mx-auto grid min-w-0 max-w-5xl gap-3 @4xl/import:grid-cols-2">
-          <Blueprint className="flex min-w-0 flex-col items-start gap-3 p-3">
-            <Icon icon={FileUp} size="md" />
-            <label className="flex min-w-0 max-w-full flex-col gap-2">
-              <Text variant="bodySmall" as="span">
-                Template file
+        <div className="flex min-w-0 flex-col items-start gap-3 [overflow-wrap:anywhere]">
+          <input
+            ref={filePicker}
+            type="file"
+            aria-label="Template file"
+            accept=".nix,application/x-nix-template,application/zip"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={choose}
+            disabled={working}
+          />
+          <ChoiceButton
+            label={file !== null || preview !== null ? 'Change file' : 'Choose file'}
+            detail={file === null ? 'Nix template archive (.nix)' : `Selected: ${file.name}`}
+            illustration={<Icon icon={FileArchive} size="lg" />}
+            className="w-full"
+            disabled={working}
+            onClick={() => {
+              filePicker.current?.click();
+            }}
+          />
+          {file === null && preview === null && previewFileIdentity !== null ? (
+            <Text variant="bodySmall" role="status">
+              A previous attempt for {previewFileIdentity.name} can be resumed. Select that same
+              file again. Nix kept the retry details, but this browser did not retain the archive
+              bytes.
+            </Text>
+          ) : null}
+          {file === null &&
+          preview === null &&
+          importId !== null &&
+          previewFileIdentity === null ? (
+            <Text variant="bodySmall" role="status">
+              A durable attempt is still recorded, but its local file details are unavailable.
+              Discard it before choosing the archive again.
+            </Text>
+          ) : null}
+          {activity === 'replacing' ? (
+            <Text as="p" variant="caption" role="status" tone="muted">
+              Releasing the previous staged import…
+            </Text>
+          ) : null}
+          {error === null ? null : (
+            <div className="flex flex-col items-start gap-2">
+              <Text variant="bodySmall" role="alert">
+                {error}
               </Text>
-              <input
-                type="file"
-                accept=".nix,application/x-nix-template,application/zip"
-                onChange={choose}
-                disabled={working}
-                aria-invalid={error === null ? undefined : true}
-                aria-describedby={error === null ? undefined : 'template-import-error'}
-                className={`min-h-(--control-md) min-w-0 max-w-full any-pointer-coarse:min-h-(--control-lg) ${focusRing}`}
-              />
-            </label>
-            {file === null ? null : (
-              <Text variant="caption" tone="muted">
-                Selected: {file.name}
-              </Text>
-            )}
-            {file === null && preview === null && previewFileIdentity !== null ? (
-              <Text variant="bodySmall" role="status">
-                A previous attempt for {previewFileIdentity.name} can be resumed. Select that same
-                file again. Nix kept the retry details, but this browser did not retain the archive
-                bytes.
-              </Text>
-            ) : null}
-            {file === null &&
-            preview === null &&
-            importId !== null &&
-            previewFileIdentity === null ? (
-              <Text variant="bodySmall" role="status">
-                A durable attempt is still recorded, but its local file details are unavailable.
-                Discard it before choosing the archive again.
-              </Text>
-            ) : null}
-            {activity === 'replacing' ? (
-              <Text as="p" variant="caption" role="status" tone="muted">
-                Releasing the previous staged import…
-              </Text>
-            ) : null}
-            {error === null ? null : (
-              <div id="template-import-error" className="flex flex-col items-start gap-2">
-                <Text variant="bodySmall" role="alert">
-                  {error}
-                </Text>
-                {commitRequiresDiscard ? (
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setDiscarding(true);
-                    }}
-                  >
-                    Discard attempt
-                  </Button>
-                ) : null}
-              </div>
-            )}
-          </Blueprint>
-
-          <section aria-label="Import preview" className="flex min-w-0 flex-col gap-3">
-            {preview === null ? (
-              <Blueprint className="p-3">
-                <Text tone="muted">
-                  Choose and validate a file to preview it. Nothing is imported until you add it.
-                </Text>
-              </Blueprint>
-            ) : (
-              <Blueprint className="flex flex-col gap-3 p-3">
-                <div ref={previewHeading} tabIndex={-1} className={focusRing}>
-                  <Icon icon={FileCheck2} size="md" />
-                  <Text variant="h3">{preview.profile.name}</Text>
-                  {preview.profile.description.length === 0 ? null : (
-                    <Text variant="bodySmall" tone="muted">
-                      {preview.profile.description}
-                    </Text>
-                  )}
-                  <Text as="p" variant="caption" role="status" aria-live="polite" tone="muted">
-                    Validation complete. Review this preview before adding it to the library.
-                  </Text>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <ImportCount label="Items" value={preview.itemCount} />
-                  <ImportCount label="Bodies" value={preview.bodyCount} />
-                  <ImportCount label="Views" value={preview.viewCount} />
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {preview.profile.includeBody ? <Tag tone="muted">Content</Tag> : null}
-                  {preview.profile.includeChildren ? <Tag tone="muted">Children</Tag> : null}
-                  <Tag>{preview.rootItemType}</Tag>
-                </div>
-                {file === null ? (
-                  <Text variant="bodySmall" role="status">
-                    This recovered preview is ready because Nix retained the uploaded archive for
-                    this durable attempt. This browser stored recovery details, not local file
-                    bytes.
-                  </Text>
-                ) : null}
-              </Blueprint>
-            )}
-          </section>
+              {commitRequiresDiscard ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setDiscarding(true);
+                  }}
+                >
+                  Discard attempt
+                </Button>
+              ) : null}
+            </div>
+          )}
         </div>
+
+        <section
+          aria-label="Import preview"
+          className="flex min-w-0 flex-col gap-3 rounded-lg border border-divider bg-surface bg-linear-to-br from-accent/5 to-transparent p-4 [overflow-wrap:anywhere]"
+        >
+          {preview === null ? (
+            <>
+              <Text variant="h4" as="h3">
+                Preview
+              </Text>
+              <Text variant="bodySmall" tone="muted">
+                Validate the file to see what it contains before adding it to the library.
+              </Text>
+            </>
+          ) : (
+            <>
+              <div ref={previewHeading} tabIndex={-1} className={focusRing}>
+                <Icon icon={FileCheck2} size="md" />
+                <Text variant="h3">{preview.profile.name}</Text>
+                {preview.profile.description.length === 0 ? null : (
+                  <Text variant="bodySmall" tone="muted">
+                    {preview.profile.description}
+                  </Text>
+                )}
+                <Text as="p" variant="caption" role="status" aria-live="polite" tone="muted">
+                  Validation complete. Review this preview before adding it to the library.
+                </Text>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <ImportCount label="Items" value={preview.itemCount} />
+                <ImportCount label="Bodies" value={preview.bodyCount} />
+                <ImportCount label="Views" value={preview.viewCount} />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {preview.profile.includeBody ? <Tag tone="muted">Content</Tag> : null}
+                {preview.profile.includeChildren ? <Tag tone="muted">Children</Tag> : null}
+                <Tag>{preview.rootItemType}</Tag>
+              </div>
+              {file === null ? (
+                <Text variant="bodySmall" role="status">
+                  This recovered preview is ready because Nix retained the uploaded archive for this
+                  durable attempt. This browser stored recovery details, not local file bytes.
+                </Text>
+              ) : null}
+            </>
+          )}
+        </section>
       </section>
 
-      <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-divider bg-background px-3 py-2">
+      <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-divider bg-surface-raised px-3 py-2">
         <Button
-          variant={preview === null ? 'primary' : 'secondary'}
+          variant={file !== null && preview === null ? 'primary' : 'secondary'}
           disabled={working || file === null || preview !== null}
           onClick={() => void validate()}
         >
           <Icon icon={ShieldCheck} size="sm" />{' '}
           {activity === 'validating' ? 'Validating…' : 'Validate file'}
         </Button>
-        <Button disabled={!canAdd} onClick={() => void finish()}>
+        <Button
+          variant={preview === null ? 'secondary' : 'primary'}
+          disabled={!canAdd}
+          onClick={() => void finish()}
+        >
           {activity === 'importing' ? 'Importing…' : 'Add to library'}
         </Button>
       </footer>
@@ -458,6 +467,7 @@ export function TemplateImportPage(): ReactNode {
       <Dialog
         open={discarding}
         title="Discard this import?"
+        closeDisabled={activity === 'discarding'}
         onClose={() => {
           if (activity !== 'discarding') setDiscarding(false);
         }}
@@ -482,31 +492,7 @@ export function TemplateImportPage(): ReactNode {
           The staged import and the local recovery details will be removed.
         </Text>
       </Dialog>
-    </div>
-  );
-}
-
-/** A full-pane notice for the states where the import form cannot be shown. */
-function ImportNotice({
-  title,
-  detail,
-  children,
-}: {
-  readonly title: string;
-  readonly detail: string;
-  readonly children?: ReactNode;
-}): ReactNode {
-  return (
-    <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-y-auto p-3 sm:p-5">
-      <Blueprint className="flex min-w-0 max-w-lg flex-col items-start gap-3 p-3 sm:p-5">
-        <Icon icon={ShieldCheck} size="md" />
-        <Text variant="h3" as="h1">
-          {title}
-        </Text>
-        <Text tone="muted">{detail}</Text>
-        {children === undefined ? null : <div className="flex flex-wrap gap-2">{children}</div>}
-      </Blueprint>
-    </div>
+    </Dialog>
   );
 }
 

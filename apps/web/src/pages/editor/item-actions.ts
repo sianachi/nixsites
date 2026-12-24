@@ -18,6 +18,7 @@ import type { NavigateFunction } from 'react-router';
 import type { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import type { useItemLock } from '../../locks/use-item-lock';
 import type { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
+import { workspaceRootPath } from '@nix/web-foundation/lib/item-link';
 import type { ItemDialogName } from './item-dialogs';
 import { clockTime } from './lock-copy';
 
@@ -145,7 +146,9 @@ export function itemActionEntries({
             label: 'Apply template',
             icon: LayoutTemplate,
             onSelect: () => {
-              void navigate(`/templates?target=${encodeURIComponent(itemId)}`);
+              void navigate(
+                `${workspaceRootPath(workspace?.workspaceId)}/templates?target=${encodeURIComponent(itemId)}`,
+              );
             },
           },
         ]
@@ -157,7 +160,9 @@ export function itemActionEntries({
             label: 'Save as template',
             icon: Save,
             onSelect: () => {
-              void navigate(`/templates/new?sourceItem=${encodeURIComponent(itemId)}`);
+              void navigate(
+                `${workspaceRootPath(workspace?.workspaceId)}/templates/new?sourceItem=${encodeURIComponent(itemId)}`,
+              );
             },
           },
         ]

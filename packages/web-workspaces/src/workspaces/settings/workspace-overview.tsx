@@ -73,7 +73,7 @@ export function WorkspaceOverview(props: {
   ];
 
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex items-start gap-3 rounded-lg border border-accent/20 bg-surface-raised bg-linear-to-br from-accent/10 to-transparent p-3 sm:p-4">
       {editing ? null : (
         <Avatar
           name={workspace.name}
@@ -147,6 +147,7 @@ export function WorkspaceOverview(props: {
                   ref={editButton}
                   variant="icon"
                   aria-label="Rename workspace"
+                  title="Rename workspace"
                   onClick={() => {
                     setName(workspace.name);
                     setEditing(true);
@@ -160,7 +161,12 @@ export function WorkspaceOverview(props: {
           <div className="ml-auto">
             <Menu label="Workspace actions" items={actions}>
               {(trigger) => (
-                <Button {...trigger} variant="icon" aria-label="Workspace actions">
+                <Button
+                  {...trigger}
+                  variant="icon"
+                  aria-label="Workspace actions"
+                  title="Workspace actions"
+                >
                   <Icon icon={MoreHorizontal} size="sm" />
                 </Button>
               )}

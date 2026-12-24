@@ -1,4 +1,4 @@
-import { Button, Dialog, Icon, Text } from '@nix/ui';
+import { Button, ChoiceButton, Dialog, Text } from '@nix/ui';
 import { Sparkles } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -22,6 +22,7 @@ import {
   streamInline,
   truncateUtf8,
 } from '@nix/web-editor/editor/inline-ai/inline-ai-stream';
+import { ViewIllustration } from '@nix/web-views/core/view-illustration';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 
 const suggestionSchema = z.object({
@@ -213,6 +214,7 @@ export function ItemViewSuggestions({
   return (
     <Dialog
       open
+      titleIcon={Sparkles}
       title={selected === null ? 'Suggested views' : selected.view.name}
       onClose={() => {
         if (!saving) onClose();
@@ -281,24 +283,15 @@ export function ItemViewSuggestions({
         <Text>No suggestions fit the available fields.</Text>
       ) : (
         result.suggestions.map((suggestion) => (
-          <Button
+          <ChoiceButton
             key={suggestion.view.id}
-            variant="secondary"
-            className="justify-start whitespace-normal text-left"
+            label={suggestion.view.name}
+            detail={suggestion.reason}
+            illustration={<ViewIllustration kind={suggestion.view.kind} small />}
             onClick={() => {
               setSelected(suggestion);
             }}
-          >
-            <Icon icon={Sparkles} size="sm" />
-            <span className="flex min-w-0 flex-col">
-              <Text as="span" variant="bodySmall">
-                {suggestion.view.name}
-              </Text>
-              <Text as="span" variant="note" tone="muted">
-                {suggestion.reason}
-              </Text>
-            </span>
-          </Button>
+          />
         ))
       )}
     </Dialog>
@@ -348,15 +341,18 @@ function SuggestionPreview({
         }
       >
         {[...groups].slice(0, 8).map(([name, rows]) => (
-          <div key={name} className="min-w-0 rounded-md border border-divider p-2">
+          <div
+            key={name}
+            className="flex min-w-0 flex-col gap-2 rounded-card border border-accent/20 bg-surface bg-linear-to-b from-accent/10 to-transparent p-3 wrap-anywhere"
+          >
             {name === '' ? null : (
               <Text as="h3" variant="bodySmall">
                 {name}
               </Text>
             )}
-            <ul>
+            <ul className="grid gap-2">
               {rows.slice(0, 8).map((item) => (
-                <li key={item.id}>
+                <li key={item.id} className="rounded-md border border-divider bg-view-card p-2">
                   <Text variant="bodySmall">{item.title || 'Untitled'}</Text>
                 </li>
               ))}

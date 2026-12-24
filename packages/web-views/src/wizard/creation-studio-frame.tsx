@@ -1,10 +1,10 @@
-import { Button, Icon, Text, cn, focusRing } from '@nix/ui';
-import { ArrowLeft, ArrowRight, Check, Expand, Shrink } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { Button, Icon, Text, cn } from '@nix/ui';
+import { ArrowRight, LayoutGrid, Settings2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { Item, PropertyDefinition } from '@nix/web-collections/core/container-model';
-import { useBackDismiss } from '@nix/web-foundation/layout/use-back-dismiss';
-import { useZenActive } from '@nix/web-foundation/lib/zen-mode';
+import { findViewKind } from '../core/view-kinds';
+import { StudioDialog } from './studio-dialog';
 import {
   STEPS,
   validateDraft,
@@ -14,6 +14,7 @@ import {
 } from './creation-studio-model';
 import type { StructuredRecipe } from './structured-recipes';
 import { STUDIO_OPTIONS, studioImpact } from './creation-studio-impact';
+import { StudioSteps } from './studio-steps';
 import { StudioPreview } from './creation-studio-preview';
 
 export function CreationStudioFrame({
@@ -21,6 +22,7 @@ export function CreationStudioFrame({
   itemId,
   viewId,
   destination,
+  defaultControl,
   intent,
   step,
   onCustomize,
@@ -42,6 +44,7 @@ export function CreationStudioFrame({
   readonly itemId: string | undefined;
   readonly viewId: string | undefined;
   readonly destination: string;
+  readonly defaultControl?: ReactNode;
   readonly intent: StudioIntent;
   readonly step: number;
   readonly onCustomize?: (() => void) | undefined;
@@ -59,12 +62,11 @@ export function CreationStudioFrame({
   readonly onFinish: () => void;
   readonly children: ReactNode;
 }): ReactNode {
-  const zen = useZenActive();
+  const quickAdd = intent === 'add' && onCustomize !== undefined && !previewing;
   const stepMainRef = useRef<HTMLElement>(null);
   const previousStage = useRef({ step, simplified: onCustomize !== undefined });
   const refusal = validateDraft(draft, existingProperties);
   const impact = studioImpact(draft, intent, existingProperties);
-  const previewToggle = useRef<HTMLButtonElement>(null);
   const panes = useRef<HTMLDivElement>(null);
   const [stacked, setStacked] = useState(false);
 
@@ -81,13 +83,6 @@ export function CreationStudioFrame({
     };
   }, []);
 
-  function closePreview(): void {
-    onPreviewToggle();
-    previewToggle.current?.focus({ preventScroll: true });
-  }
-
-  useBackDismiss(previewing, closePreview);
-
   useEffect(() => {
     const simplified = onCustomize !== undefined;
     if (previousStage.current.step === step && previousStage.current.simplified === simplified)
@@ -98,20 +93,6 @@ export function CreationStudioFrame({
     heading.tabIndex = -1;
     heading.focus();
   }, [onCustomize, step]);
-
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || saving) return;
-    if (previewing) {
-      event.preventDefault();
-      closePreview();
-    } else onCancel();
-  });
-  useEffect(() => {
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, []);
 
   function focusFirstField(): void {
     queueMicrotask(() => {
@@ -140,144 +121,97 @@ export function CreationStudioFrame({
     onStepChange(nextStep);
   }
 
+  const title =
+    itemId === undefined
+      ? `New ${recipe.label}`
+      : viewId === undefined
+        ? `Add ${recipe.label}${recipe.label.endsWith(' view') ? '' : ' view'}`
+        : `Edit ${recipe.label}`;
+  const progress =
+    onCustomize === undefined ? `Step ${String(step + 1)} of ${String(STEPS.length)} · ` : '';
+  const action =
+    itemId === undefined ? 'Creating in' : viewId === undefined ? 'Adding to' : 'Editing in';
   return (
-    <div className="@container/studio flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
-      <header
-        className={`flex min-w-0 shrink-0 items-center gap-2 border-b border-divider px-3 py-2 ${zen ? 'pr-16' : ''}`}
-      >
-        <Button
-          variant="icon"
-          aria-label="Cancel guided setup"
-          title="Cancel guided setup"
-          className={previewing ? 'hidden' : ''}
+    <StudioDialog
+      title={title}
+      icon={findViewKind(recipe.viewKind)?.icon ?? LayoutGrid}
+      subtitle={`${progress}${action} ${destination}`}
+      closeLabel="Cancel guided setup"
+      onClose={onCancel}
+      busy={saving}
+      compact={quickAdd}
+      previewId="creation-studio-preview"
+      previewing={previewing}
+      onPreviewToggle={onPreviewToggle}
+    >
+      {onCustomize === undefined && !previewing ? (
+        <StudioSteps
+          label="Creation steps"
+          steps={STEPS.map((entry, index) => ({
+            ...entry,
+            hint:
+              index === 1
+                ? STUDIO_OPTIONS[recipe.id]
+                : recipe.id === 'query'
+                  ? 'Match rules'
+                  : entry.detail,
+            accessibleDetail:
+              index === 1 ? `${entry.detail}, ${STUDIO_OPTIONS[recipe.id]}` : entry.detail,
+          }))}
+          current={step}
           disabled={saving}
-          onClick={onCancel}
-        >
-          <Icon icon={ArrowLeft} size="sm" />
-        </Button>
-        <div className="min-w-0 flex-1">
-          <Text variant="h4" as="h1" className="truncate">
-            {itemId === undefined
-              ? `New ${recipe.label}`
-              : viewId === undefined
-                ? `Add ${recipe.label}${recipe.label.endsWith(' view') ? '' : ' view'}`
-                : `Edit ${recipe.label}`}
-          </Text>
-          <Text variant="note" tone="muted" className="mt-0.5 block truncate">
-            {onCustomize === undefined
-              ? `Step ${String(step + 1)} of ${String(STEPS.length)} · `
-              : null}
-            {itemId === undefined
-              ? `Creating in ${destination}`
-              : viewId === undefined
-                ? `Adding to ${destination}`
-                : `Editing in ${destination}`}
-          </Text>
-        </div>
-        <Button
-          ref={previewToggle}
-          variant="ghost"
-          className="shrink-0"
-          title={previewing ? 'Return to setup' : 'Expand preview'}
-          aria-label={previewing ? 'Hide preview' : 'Preview'}
-          aria-expanded={previewing}
-          aria-controls="creation-studio-preview"
-          onClick={onPreviewToggle}
-        >
-          <Icon icon={previewing ? Shrink : Expand} size="sm" />
-          <span className="hidden @xs/studio:inline">
-            {previewing ? 'Hide preview' : 'Preview'}
-          </span>
-        </Button>
-      </header>
+          onChange={goToStep}
+        />
+      ) : null}
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col @5xl/studio:flex-row">
-        {onCustomize === undefined ? (
-          <nav
-            aria-label="Creation steps"
-            className={cn(
-              'min-w-0 shrink-0 border-b border-divider bg-surface p-2 @5xl/studio:w-52 @5xl/studio:border-b-0 @5xl/studio:border-r group-data-[keyboard-visible]/workspace:hidden',
-              previewing && 'hidden',
-            )}
-          >
-            <ol className="grid grid-cols-2 gap-1 @5xl/studio:flex @5xl/studio:flex-col @5xl/studio:gap-2">
-              {STEPS.map((entry, index) => (
-                <li key={entry.id} className="min-w-0">
-                  <button
-                    type="button"
-                    aria-current={step === index ? 'step' : undefined}
-                    aria-label={`${entry.label}: ${entry.detail}${index === 1 ? `, ${STUDIO_OPTIONS[recipe.id]}` : ''}`}
-                    onClick={() => {
-                      goToStep(index);
-                    }}
-                    className={cn(
-                      `flex min-h-(--control-lg) w-full flex-row items-center gap-2 rounded-md px-2 py-1 ${focusRing}`,
-                      step === index ? 'bg-foreground/10 text-foreground' : 'hover:bg-foreground/7',
-                    )}
-                  >
-                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-background">
-                      {index < step ? <Icon icon={Check} size="sm" /> : String(index + 1)}
-                    </span>
-                    <span className="min-w-0 max-w-full">
-                      <Text variant="bodySmall" as="span" className="block max-w-full truncate">
-                        {entry.label}
-                      </Text>
-                      <Text
-                        variant="caption"
-                        as="span"
-                        // Muted ink fails contrast on the selected fill, so the selected step's detail takes ink too.
-                        tone={step === index ? 'default' : 'muted'}
-                        className="hidden @2xl/studio:block"
-                      >
-                        {index === 1
-                          ? STUDIO_OPTIONS[recipe.id]
-                          : recipe.id === 'query'
-                            ? 'Match rules'
-                            : entry.detail}
-                      </Text>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
-        ) : null}
-
-        <div ref={panes} className="flex min-h-0 min-w-0 flex-1 flex-col @2xl/studio:flex-row">
-          <section
-            aria-label="Guided setup"
-            ref={stepMainRef}
-            className={cn(
-              'min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-3 @2xl/studio:p-5',
-              previewing && 'hidden',
-            )}
-          >
-            <div className="mx-auto flex min-w-0 max-w-xl flex-col gap-4">{children}</div>
-          </section>
-          <aside
-            id="creation-studio-preview"
-            aria-label="Live preview"
-            className={cn(
-              'min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-surface p-3 @2xl/studio:p-5 @4xl/studio:flex-none',
-              previewing
-                ? 'w-full'
-                : 'max-h-[40%] border-t border-divider @2xl/studio:max-h-none @2xl/studio:border-l @2xl/studio:border-t-0 @4xl/studio:w-1/2 group-data-[keyboard-visible]/workspace:@max-2xl/studio:not-focus-within:hidden group-data-[keyboard-visible]/workspace:@max-2xl/studio:focus-within:max-h-none',
-            )}
-          >
-            <StudioPreview
-              draft={draft}
-              itemId={itemId}
-              previewItems={previewItems}
-              previewTruncated={previewTruncated}
-              existingProperties={existingProperties}
-              compact={stacked && !previewing}
-            />
-          </aside>
-        </div>
+      <div
+        ref={panes}
+        className={cn(
+          'flex min-h-0 min-w-0 flex-1 scroll-py-2 flex-col',
+          quickAdd ? 'overflow-y-auto overscroll-contain' : '@2xl/studio:flex-row',
+        )}
+      >
+        <section
+          aria-label="Guided setup"
+          ref={stepMainRef}
+          className={cn(
+            'min-w-0 scroll-py-2 p-3 @2xl/studio:p-5',
+            quickAdd ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain',
+            previewing && 'hidden',
+          )}
+        >
+          <div className={cn('mx-auto flex min-w-0 flex-col gap-4', !quickAdd && 'max-w-xl')}>
+            {children}
+          </div>
+        </section>
+        <aside
+          id="creation-studio-preview"
+          aria-label="Live preview"
+          className={cn(
+            'min-w-0 bg-surface bg-linear-to-br from-accent/5 to-transparent p-3 @2xl/studio:p-5',
+            quickAdd
+              ? 'grow shrink-0 border-t border-divider'
+              : 'min-h-0 flex-1 overflow-y-auto overscroll-contain @4xl/studio:flex-none',
+            previewing
+              ? 'w-full'
+              : !quickAdd &&
+                  'max-h-[40%] border-t border-divider @2xl/studio:max-h-none @2xl/studio:border-l @2xl/studio:border-t-0 @4xl/studio:w-1/2 group-data-[keyboard-visible]/workspace:@max-2xl/studio:not-focus-within:hidden group-data-[keyboard-visible]/workspace:@max-2xl/studio:focus-within:max-h-none',
+          )}
+        >
+          <StudioPreview
+            liveHeading={quickAdd ? 'h2' : undefined}
+            draft={draft}
+            itemId={itemId}
+            previewItems={previewItems}
+            previewTruncated={previewTruncated}
+            existingProperties={existingProperties}
+            compact={stacked && !previewing && !quickAdd}
+          />
+        </aside>
       </div>
 
       {/* Keep save errors reachable when the form is behind the expanded preview. */}
-      <footer className="shrink-0 border-t border-divider px-3 pt-2 pb-[max(env(safe-area-inset-bottom),var(--spacing)*2)]">
+      <footer className="shrink-0 border-t border-divider bg-surface-raised px-3 py-2">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 @2xl/studio:flex-row @2xl/studio:items-center @2xl/studio:justify-between">
           <div
             className={cn(
@@ -295,7 +229,8 @@ export function CreationStudioFrame({
               </Text>
             ) : null}
           </div>
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 @2xl/studio:shrink-0">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 @2xl/studio:ml-auto @2xl/studio:shrink-0">
+            {defaultControl ? <div className="mr-auto">{defaultControl}</div> : null}
             {previewing ? null : step > 0 ? (
               <Button
                 variant="secondary"
@@ -308,8 +243,21 @@ export function CreationStudioFrame({
               </Button>
             ) : null}
             {previewing ? null : onCustomize !== undefined ? (
-              <Button variant="secondary" onClick={onCustomize} disabled={saving}>
-                Customize
+              <Button
+                variant="secondary"
+                aria-label="Customize"
+                title="Customize"
+                onClick={onCustomize}
+                disabled={saving}
+              >
+                {intent === 'add' ? (
+                  <>
+                    <Icon icon={Settings2} size="sm" className="@md/studio:hidden" />
+                    <span className="hidden @md/studio:inline">Customize</span>
+                  </>
+                ) : (
+                  'Customize'
+                )}
               </Button>
             ) : step < STEPS.length - 1 ? (
               <Button
@@ -338,6 +286,6 @@ export function CreationStudioFrame({
           </div>
         </div>
       </footer>
-    </div>
+    </StudioDialog>
   );
 }

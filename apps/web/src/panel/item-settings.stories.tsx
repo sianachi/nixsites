@@ -18,9 +18,20 @@ const initial = storyItem('story-container', 'Autumn launch', 1, { status: 'In p
 const container = storyContainer(
   [
     storyItem('draft', 'Update the release notes', 1, { status: 'Planned' }),
-    storyItem('review', 'Gather feedback', 2, { status: 'In progress' }),
+    storyItem('review', 'Gather feedback', 2, { status: 'In progress', priority: 'High' }),
+    storyItem('publish', 'Publish the landing page', 3, { status: 'Shipped', priority: 'Normal' }),
   ],
-  [{ key: 'status', label: 'Status', type: 'select', options, required: false }],
+  [
+    { key: 'status', label: 'Status', type: 'select', options, required: false },
+    {
+      key: 'priority',
+      label: 'Priority',
+      type: 'select',
+      options: ['High', 'Normal', 'Low'],
+      required: false,
+    },
+    { key: 'starts', label: 'Start date', type: 'timestamp', options: [], required: false },
+  ],
   {
     views: {
       default: 'board',
@@ -28,6 +39,8 @@ const container = storyContainer(
       unrenderable: [],
       views: [
         recordStoryView('board', { name: 'Launch board', groupBy: 'status', groupOrder: options }),
+        recordStoryView('list', { name: 'All tasks' }),
+        recordStoryView('calendar', { name: 'Schedule', dateProperty: 'starts' }),
       ],
     },
   },
@@ -113,3 +126,5 @@ function Example({ start }: { readonly start: Pane }): ReactNode {
 export const ThisItem = (): ReactNode => <Example start="details" />;
 export const Fields = (): ReactNode => <Example start="fields" />;
 export const Views = (): ReactNode => <Example start="views" />;
+
+export const DarkOverview = { render: ThisItem, globals: { ground: 'dark' } };

@@ -22,7 +22,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { keyForProperty } from '@nix/structure-spec';
 import { useStructureDraft } from './structure-draft';
@@ -60,6 +60,7 @@ import type { ContainerData } from '@nix/web-collections/core/use-container';
  */
 
 export interface SchemaEditorProps {
+  readonly initialFieldKey?: string | undefined;
   readonly container: ContainerData;
   readonly open: boolean;
   readonly onClose: () => void;
@@ -149,7 +150,7 @@ const taskKeys = new Set([
   'reminder',
 ]);
 
-function typeIcon(type: string) {
+export function typeIcon(type: string): typeof Type {
   if (hasOptions(type)) return ListFilter;
   if (isDateShaped(type)) return Calendar;
   if (isComputedType(type)) return Sigma;
@@ -164,11 +165,29 @@ interface Entry {
   readonly scope: 'local' | 'removed' | 'inherited' | 'hidden';
 }
 
+export function newField(
+  container: ContainerData,
+  structure: ReturnType<typeof useStructureDraft>,
+): PropertyDefinition {
+  const reserved = [
+    ...(container.schema?.properties ?? []),
+    ...structure.removedFields,
+    ...structure.fields,
+  ];
+  const key = uniqueIdentifier('field', new Set(reserved.map((p) => p.key)));
+  return { key, label: '', type: 'text', options: [], required: false };
+}
+
 export function SchemaEditor(props: SchemaEditorProps): ReactNode {
   return props.open ? <OpenSchemaEditor key={props.container.itemId} {...props} /> : null;
 }
 
-function OpenSchemaEditor({ container, inline = false, onClose }: SchemaEditorProps): ReactNode {
+function OpenSchemaEditor({
+  initialFieldKey,
+  container,
+  inline = false,
+  onClose,
+}: SchemaEditorProps): ReactNode {
   const structure = useStructureDraft(container);
   const {
     fields,
@@ -182,12 +201,15 @@ function OpenSchemaEditor({ container, inline = false, onClose }: SchemaEditorPr
     saving,
     save,
   } = structure;
-  const [active, setActive] = useState(0);
   const [search, setSearch] = useState('');
   const [picking, setPicking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const editor = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (initialFieldKey !== undefined) nameInput.current?.focus();
+  }, [initialFieldKey]);
   const declared = structure.base.fields;
   const effective = container.schema?.properties ?? [];
   const byKey = new Map(declared.map((p) => [p.key, p]));
@@ -207,6 +229,12 @@ function OpenSchemaEditor({ container, inline = false, onClose }: SchemaEditorPr
       .filter((p) => !fields.some((f) => f.key === p.key))
       .map((property) => ({ property, original: property, scope: 'hidden' as const })),
   ];
+  const [active, setActive] = useState(() =>
+    Math.max(
+      0,
+      entries.findIndex((e) => e.property.key === initialFieldKey),
+    ),
+  );
   const index = Math.min(active, entries.length - 1);
   const entry = entries[index];
   const property = entry?.property;
@@ -333,11 +361,7 @@ function OpenSchemaEditor({ container, inline = false, onClose }: SchemaEditorPr
     });
   }
   function add(): void {
-    const key = uniqueIdentifier(
-      'field',
-      new Set([...effective, ...archived, ...fields].map((p) => p.key)),
-    );
-    setFields([...fields, { key, label: '', type: 'text', options: [], required: false }]);
+    setFields([...fields, newField(container, structure)]);
     choose(fields.length, true);
   }
   function list(scope: Entry['scope'], title: string): ReactNode {
@@ -536,6 +560,7 @@ function OpenSchemaEditor({ container, inline = false, onClose }: SchemaEditorPr
                 {(control) => (
                   <Input
                     {...control}
+                    ref={nameInput}
                     value={property.label}
                     onChange={(event) => {
                       update({ label: event.target.value });

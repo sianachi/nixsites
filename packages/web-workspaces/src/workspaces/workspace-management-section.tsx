@@ -6,6 +6,7 @@ import {
   Link2,
   LockKeyhole,
   Plus,
+  UserPlus,
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -43,12 +44,14 @@ function SettingsGroup({
     >
       <summary
         className={cn(
-          'flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-lg px-3 py-2',
+          'flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-card px-3 py-2 group-open:bg-accent/5 motion-safe:transition-colors',
           inkWashStates,
           focusRingInset,
         )}
       >
-        <Icon icon={icon} size="sm" className="text-muted" />
+        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent/10 text-accent-text group-open:bg-accent/15">
+          <Icon icon={icon} size="sm" />
+        </span>
         <Text as="span" variant="body" className="flex-1 font-medium">
           {label}
         </Text>
@@ -58,7 +61,7 @@ function SettingsGroup({
           className="text-muted group-open:rotate-90 motion-safe:transition-transform"
         />
       </summary>
-      {visited ? <div className="flex min-w-0 flex-col gap-3 px-3 pb-4">{children}</div> : null}
+      {visited ? <div className="flex min-w-0 flex-col gap-3 px-3 py-4">{children}</div> : null}
     </details>
   );
 }
@@ -106,12 +109,12 @@ export function WorkspaceManagementSection({
       ) : (
         <section aria-labelledby="workspace-people-heading" className="flex min-w-0 flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <div>
+            <div className="flex flex-wrap items-center gap-2">
               <Text id="workspace-people-heading" variant="h4" as="h3">
                 People
               </Text>
               {membersStatus === 'ready' ? (
-                <Text variant="note" tone="muted">
+                <Text variant="note" className="rounded-full bg-accent/10 px-2 py-0.5">
                   {administration.members.length}{' '}
                   {administration.members.length === 1 ? 'member' : 'members'}
                   {invitationsStatus === 'ready' && pendingCount > 0
@@ -149,7 +152,7 @@ export function WorkspaceManagementSection({
         {workspace.canRename ? null : (
           <Text variant="note">Only a workspace owner or an administrator can change these.</Text>
         )}
-        <div className="divide-y divide-divider rounded-card border border-divider bg-background">
+        <div className="divide-y divide-divider rounded-card border border-divider bg-surface-raised">
           <SettingsGroup icon={Link2} label="Sharing">
             <SharingSwitches group="sharing" />
           </SettingsGroup>
@@ -171,6 +174,7 @@ export function WorkspaceManagementSection({
       {canInvite && inviteeQuery !== null ? (
         <Dialog
           open
+          titleIcon={UserPlus}
           title={`Invite to ${workspace.name}`}
           onClose={() => {
             if (!administration.working) closeInvite();
