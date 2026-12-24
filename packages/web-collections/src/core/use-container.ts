@@ -178,6 +178,7 @@ export interface ContainerData {
     properties: readonly PropertyDefinition[],
     views: readonly View[],
     publishInteractiveFormViewId?: string | null,
+    fieldMode?: 'replace' | 'append',
   ) => Promise<string | null>;
 
   /**
@@ -882,6 +883,7 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
       properties: readonly PropertyDefinition[],
       replacementViews: readonly View[],
       publishInteractiveFormViewId: string | null = null,
+      fieldMode: 'replace' | 'append' = 'replace',
     ): Promise<string | null> => {
       if (containerId === null) return 'A workspace root cannot offer views.';
       return submit(
@@ -896,7 +898,12 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
                   choiceSource: property.choiceSource ?? null,
                 })),
               },
-              originalPropertyKeys: schema?.declared.map((property) => property.key) ?? [],
+              // Only the listed keys are replaced. A view-only edit must leave existing
+              // declarations untouched, including any added since setup opened.
+              originalPropertyKeys:
+                fieldMode === 'append'
+                  ? []
+                  : (schema?.declared.map((property) => property.key) ?? []),
               views: replacementViews.map(toViewRequest),
               publishInteractiveFormViewId,
             }),

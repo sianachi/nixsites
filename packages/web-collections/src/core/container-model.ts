@@ -31,6 +31,7 @@ import { compareSortKeys, sortKeyFor, type ViewSortKey } from './compare-values'
  */
 
 export const PropertyDefinitionSchema = z.object({
+  unique: z.boolean().nullable().exactOptional(),
   choiceSource: z
     .object({ itemId: z.uuid().nullable(), field: z.string().min(1).max(160) })
     .nullable()

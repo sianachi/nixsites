@@ -12,7 +12,7 @@ import {
   views,
   workspaces,
 } from '@nix/api-client';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -210,6 +210,47 @@ describe('the demo', () => {
         keepalive: true,
       });
     }
+  });
+
+  it('checks the impact of a choice rename, restores the draft on reopen and undoes the saved change', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    await prepareDemo();
+    render(<DemoPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Close challenges' }));
+    const settings = async () => {
+      await user.click(await screen.findByRole('button', { name: 'Item settings' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Item settings' }));
+      await user.click(dialog.getByRole('button', { name: 'Fields' }));
+      await user.click(await dialog.findByRole('button', { name: /^Status/ }));
+      return dialog;
+    };
+    const panel = await settings();
+    const input = panel.getByLabelText('Choice 2');
+    await user.clear(input);
+    await user.type(input, 'Working');
+    await panel.findAllByText('4 values will change', {}, { timeout: 5000 });
+    await user.click(panel.getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Item settings' })).toBeNull();
+    });
+    const restored = await settings();
+    expect(restored.getByLabelText('Choice 2')).toHaveValue('Working');
+    const apply = restored.getByRole('button', { name: 'Apply changes' });
+    await waitFor(
+      () => {
+        expect(apply).toBeEnabled();
+      },
+      { timeout: 5000 },
+    );
+    await user.click(apply);
+    await waitFor(() => {
+      expect(apply).not.toBeInTheDocument();
+    });
+    expect(await screen.findByText('Working')).toBeVisible();
+    await user.keyboard('{Control>}z{/Control}');
+    expect(await screen.findByText('In progress', {}, { timeout: 5000 })).toBeVisible();
+    expect(screen.queryByText('Working')).toBeNull();
   });
 
   it('keeps appearance and scripted AI accessible in Preferences', async () => {

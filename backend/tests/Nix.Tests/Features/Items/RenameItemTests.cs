@@ -28,6 +28,20 @@ public sealed class RenameItemTests
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task A_rename_that_lost_a_property_race_does_not_change_the_file_name()
+    {
+        var item = MakeItem("file", """{"title":"old.pdf"}""");
+        var tree = new RecordingTree(item) { ConcurrentChange = true };
+        var files = new RecordingFileStore();
+
+        var result = await Handler(tree, files).HandleAsync(new RenameItem(TheItem, "new.pdf"), Cancellation);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("items.properties_changed", result.Error.Code);
+        Assert.Equal(0, files.RenameCalls);
+    }
+
+    [Fact]
     public async Task Renaming_a_file_item_also_carries_the_title_onto_the_file_store()
     {
         var item = MakeItem("file", """{"title":"old.pdf"}""");
@@ -110,6 +124,12 @@ public sealed class RenameItemTests
 
     private sealed class RecordingTree(Item? item) : ThrowingItemTree, IItemTree
     {
+        internal bool ConcurrentChange { get; init; }
+
+        public override ValueTask<bool> TryUpdatePropertiesAsync(
+            Item original, string properties, PrincipalId actor, DateTimeOffset at, CancellationToken cancellationToken) =>
+            ConcurrentChange ? ValueTask.FromResult(false) : base.TryUpdatePropertiesAsync(original, properties, actor, at, cancellationToken);
+
         public override ValueTask<Item?> FindAsync(ItemId id, CancellationToken cancellationToken) =>
             ValueTask.FromResult(item?.Id == id ? item : null);
 

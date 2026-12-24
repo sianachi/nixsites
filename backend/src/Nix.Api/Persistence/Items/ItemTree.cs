@@ -411,16 +411,35 @@ public sealed partial class ItemTree(
         string properties,
         PrincipalId actor,
         DateTimeOffset at,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        _ = await WritePropertiesAsync(id, null, properties, actor, at, cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public ValueTask<bool> TryUpdatePropertiesAsync(
+        Item original, string properties, PrincipalId actor, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        return WritePropertiesAsync(original.Id, original, properties, actor, at, cancellationToken);
+    }
+
+    private async ValueTask<bool> WritePropertiesAsync(
+        ItemId id, Item? original, string properties, PrincipalId actor, DateTimeOffset at, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(properties);
 
-        await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        // A patch or rename can have read the old bag before a migration acquired the lock.
+        // Compare it in the update itself so a waiting writer cannot restore migrated values.
+        var written = await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE item SET properties = ({properties}::jsonb - '$chat_config') ||
                 CASE WHEN properties ? '$chat_config' THEN jsonb_build_object('$chat_config', properties -> '$chat_config') ELSE jsonb_build_object() END,
                 last_modified_by = {actor.Value}, last_modified_at = {at}
             WHERE id = {id.Value} AND tenant_id = {Tenant.Value}
+              AND ({original is null} OR (workspace_id = {original?.WorkspaceId.Value}::uuid
+                    AND parent_id IS NOT DISTINCT FROM {original?.ParentId?.Value}::uuid
+                    AND lifecycle_state = 'active'
+                    AND properties IS NOT DISTINCT FROM {original?.Properties}::jsonb))
             """, cancellationToken).ConfigureAwait(false);
+        return written == 1;
     }
 
     /// <inheritdoc />

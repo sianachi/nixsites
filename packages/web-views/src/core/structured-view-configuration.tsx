@@ -6,7 +6,7 @@ import type { PropertyDefinition, View } from '@nix/web-collections/core/contain
 import { FilterRulesEditor } from './filter-rules-editor';
 import { LineListInput } from './line-list-input';
 import { OPEN_MODES, OPEN_MODE_LABELS } from '@nix/web-collections/core/open-policy';
-import { findViewKind } from './view-kinds';
+import { findViewKind, type ViewConfiguration } from './view-kinds';
 
 export interface StructuredViewConfigurationProps {
   readonly view: View;
@@ -25,6 +25,8 @@ export interface StructuredViewConfigurationProps {
   readonly showKindFilters?: boolean | undefined;
   /** Whether "any of" groups may be added; a template stores plain conditions only. */
   readonly allowGroups?: boolean | undefined;
+  /** The short setup uses the same bindings but can create a field inline. */
+  readonly quickField?: ((configuration: ViewConfiguration) => ReactNode) | undefined;
 }
 
 /**
@@ -42,6 +44,7 @@ export function StructuredViewConfiguration({
   showFilters,
   showKindFilters = true,
   allowGroups = true,
+  quickField,
 }: StructuredViewConfigurationProps): ReactNode {
   const descriptor = findViewKind(view.kind);
   const showsSavedFilters = showFilters ?? descriptor?.appliesSavedFilters === true;
@@ -49,6 +52,7 @@ export function StructuredViewConfiguration({
   return (
     <>
       {descriptor?.configures.map((configuration) => {
+        if (quickField !== undefined) return quickField(configuration);
         const usable = fields.filter(configuration.accepts);
         return (
           <Field
@@ -87,50 +91,54 @@ export function StructuredViewConfiguration({
         );
       })}
 
-      {descriptor?.chooses.map((choice) => (
-        <Field key={choice.field} label={choice.label} hint={choice.hint}>
+      {descriptor?.chooses.map((choice) =>
+        quickField !== undefined && choice.field === 'measure' ? null : (
+          <Field key={choice.field} label={choice.label} hint={choice.hint}>
+            {(control) => (
+              <Select
+                {...control}
+                value={view[choice.field] ?? choice.fallback}
+                onChange={(event) => {
+                  onChange({ ...view, [choice.field]: event.target.value });
+                }}
+              >
+                {choice.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        ),
+      )}
+
+      {quickField === undefined ? (
+        <Field
+          label="Open items"
+          hint="This setting applies on wider layouts. Phones and portrait tablets open a full page."
+        >
           {(control) => (
             <Select
               {...control}
-              value={view[choice.field] ?? choice.fallback}
+              value={view.open ?? ''}
               onChange={(event) => {
-                onChange({ ...view, [choice.field]: event.target.value });
+                const value = event.target.value;
+                onChange({ ...view, open: value.length === 0 ? null : value });
               }}
             >
-              {choice.options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
+              <option value="">{OPEN_MODE_LABELS.auto}</option>
+              {OPEN_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {OPEN_MODE_LABELS[mode]}
                 </option>
               ))}
             </Select>
           )}
         </Field>
-      ))}
+      ) : null}
 
-      <Field
-        label="Open items"
-        hint="This setting applies on wider layouts. Phones and portrait tablets open a full page."
-      >
-        {(control) => (
-          <Select
-            {...control}
-            value={view.open ?? ''}
-            onChange={(event) => {
-              const value = event.target.value;
-              onChange({ ...view, open: value.length === 0 ? null : value });
-            }}
-          >
-            <option value="">{OPEN_MODE_LABELS.auto}</option>
-            {OPEN_MODES.map((mode) => (
-              <option key={mode} value={mode}>
-                {OPEN_MODE_LABELS[mode]}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
-
-      {view.kind === 'board' ? (
+      {view.kind === 'board' && quickField === undefined ? (
         <Field label="Column order" hint="One select option per line.">
           {(control) => (
             <LineListInput
@@ -188,7 +196,9 @@ export function StructuredViewConfiguration({
       ) : null}
 
       <Suspense fallback={null}>
-        {descriptor?.configurationEditor?.({ view, fields, onChange })}
+        {quickField !== undefined && view.kind === 'interactive_form'
+          ? null
+          : descriptor?.configurationEditor?.({ view, fields, onChange })}
       </Suspense>
 
       {showColumns ? <ViewColumns view={view} fields={fields} onChange={onChange} /> : null}
@@ -229,7 +239,7 @@ function SortChoice({
   readonly onChange: (view: View) => void;
 }): ReactNode {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 @md:grid-cols-2">
       <Field label="Sort by">
         {(control) => (
           <Select

@@ -47,10 +47,7 @@ describe('adding a view by hand', () => {
     // - so the first view an item is given is what it opens on.
     const switcher = within(await screen.findByRole('navigation', { name: 'Views' }));
     await waitFor(() => {
-      expect(switcher.getByRole('button', { name: 'Untitled list' })).toHaveAttribute(
-        'aria-current',
-        'page',
-      );
+      expect(switcher.getByRole('button', { name: 'All' })).toHaveAttribute('aria-current', 'page');
     });
     expect(switcher.getByRole('button', { name: 'Document' })).not.toHaveAttribute('aria-current');
   });

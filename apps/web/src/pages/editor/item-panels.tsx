@@ -1,4 +1,4 @@
-import { Button, Dialog, Icon, Text } from '@nix/ui';
+import { Button, Dialog, Icon, StatusLine, Text, cn } from '@nix/ui';
 import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 
@@ -8,7 +8,7 @@ import { useBackDismiss } from '@nix/web-foundation/layout/use-back-dismiss';
 import { useLayoutKind, useNarrowViewport } from '@nix/web-foundation/layout/viewport';
 import { DocumentHistory } from '../../history/document-history';
 import { historyPanelWidth, settingsPanelWidth } from '@nix/web-foundation/layout/regions';
-import { ItemPanel, type Pane } from '../../panel/item-panel';
+import { ItemPanel, isConfigurationPane, type Pane } from '../../panel/item-panel';
 import type { useItemProperties } from '@nix/web-collections/properties/use-item-properties';
 import type { useContainer } from '@nix/web-collections/core/use-container';
 
@@ -19,6 +19,7 @@ interface ItemPanelsProps {
   readonly panelOpen: boolean;
   readonly overlayDetails: boolean;
   readonly panelPane: Pane;
+  readonly initialViewId?: string | undefined;
   readonly focusThreadId: string | null;
   readonly onPanelPaneChange: (pane: Pane) => void;
   readonly onTogglePanel: () => void;
@@ -36,33 +37,55 @@ export function ItemPanels({
   panelOpen,
   overlayDetails,
   panelPane,
+  initialViewId,
   focusThreadId,
   onPanelPaneChange: setPanelPane,
   onTogglePanel: togglePanel,
   historyOpen,
   onCloseHistory,
 }: ItemPanelsProps): ReactNode {
-  // A landscape tablet's details slide over the page like the phone's drawer, not a centred dialog.
+  // Context tools can share space with a note. Configuration needs the full editing surface.
+  const configuring = isConfigurationPane(panelPane);
   const slideOver = useLayoutKind() === 'tablet-landscape';
   const phone = useNarrowViewport() || slideOver;
   // Swipe in from the right edge opens the panel; closing is the drawer's own drag, scrim or Escape.
   useEdgeSwipeOpen('right', phone && !panelOpen, togglePanel);
   // Always mounted, like the shell's own: a hook that mounts with the drawer would race its own cleanup.
-  useBackDismiss(phone && panelOpen, togglePanel);
+  useBackDismiss(panelOpen && (configuring || phone), togglePanel);
   const itemPanel = panelOpen ? (
     <ItemPanel
+      key={itemId}
       container={container}
       details={details}
       onClose={togglePanel}
-      drawer={phone}
+      drawer={phone && !configuring}
       pane={panelPane}
+      initialViewId={initialViewId}
       focusThreadId={focusThreadId}
       onPaneChange={setPanelPane}
     />
   ) : null;
   return (
     <>
-      {panelOpen && phone ? (
+      {panelOpen && configuring ? (
+        <Dialog
+          open
+          title="Item settings"
+          presentation="workspace"
+          onClose={togglePanel}
+          className={cn(
+            // design-token-exempt: Dialog measures the keyboard-adjusted visual viewport.
+            'overflow-hidden max-h-[var(--sheet-viewport-height,100dvh)]',
+            // design-token-exempt: centre within the visible area above an on-screen keyboard.
+            !slideOver && phone
+              ? 'rounded-none sm:w-full sm:max-w-full sm:h-[var(--sheet-viewport-height,100dvh)] sm:mt-[var(--sheet-viewport-top,0%)]'
+              : 'sm:h-[calc(var(--sheet-viewport-height,100dvh)*0.9)] sm:mt-[calc(var(--sheet-viewport-top,0%)+var(--sheet-viewport-height,100dvh)*0.05)]',
+          )}
+        >
+          {itemPanel}
+          <StatusLine />
+        </Dialog>
+      ) : panelOpen && phone ? (
         <PhonePanelDrawer onClose={togglePanel}>{itemPanel}</PhonePanelDrawer>
       ) : panelOpen && overlayDetails ? (
         <Dialog
@@ -78,8 +101,7 @@ export function ItemPanels({
         <InlineItemPanel onClose={togglePanel}>{itemPanel}</InlineItemPanel>
       ) : null}
 
-      {/* The document's revisions, beside it on a wide window and over it on a narrow one - the
-          same two shapes the settings panel takes, for the same reasons. */}
+      {/* Revisions remain alongside the document whenever there is room. */}
       {historyOpen ? (
         overlayDetails ? (
           <Dialog

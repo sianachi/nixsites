@@ -188,14 +188,17 @@ public sealed class SetItemPropertiesHandler(
             merged.Touched,
             context.PrincipalId.ToString());
 
-        await tree
-            .UpdatePropertiesAsync(
-                itemId,
+        if (!await tree
+            .TryUpdatePropertiesAsync(
+                item,
                 stamped,
                 context.PrincipalId,
                 clock.GetUtcNow(),
                 cancellationToken)
-            .ConfigureAwait(false);
+            .ConfigureAwait(false))
+        {
+            return Result.Failure<Item>(ItemErrors.PropertiesChanged());
+        }
 
         if (recordKeys is not null && await recordKeys.ApplyAsync(collection, itemId, claims, cancellationToken).ConfigureAwait(false) is { } backstop)
         {

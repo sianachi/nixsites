@@ -1,6 +1,6 @@
 import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { Button, Text, useUndo } from '@nix/ui';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   useLocation,
   useNavigate,
@@ -15,12 +15,13 @@ import type { ShellContext } from '../shell/shell-context';
 import { pinCreatedTab } from '../tabs/new-tab-picker';
 import { creationTitleFrom } from '../items/creation-title';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
-import { uniqueIdentifier } from '@nix/web-collections/core/container-model';
-import { useContainer } from '@nix/web-collections/core/use-container';
+import { uniqueIdentifier, type View } from '@nix/web-collections/core/container-model';
+import { useContainer, type ContainerData } from '@nix/web-collections/core/use-container';
 import { CreationStudioFrame } from '@nix/web-views/wizard/creation-studio-frame';
 import { BasicsStep, OptionsStep } from '@nix/web-views/wizard/creation-studio-steps';
 import {
-  FALLBACK_RECIPE,
+  draftToAdd,
+  mergedFields,
   compiledViews,
   draftFor,
   newItemViews,
@@ -30,128 +31,28 @@ import {
   type StudioDraft,
   type StudioIntent,
 } from '@nix/web-views/wizard/creation-studio-model';
-import { findStructuredRecipe, viewForRecipe } from '@nix/web-views/wizard/structured-recipes';
+import {
+  findStructuredRecipe,
+  type StructuredRecipe,
+} from '@nix/web-views/wizard/structured-recipes';
 
 export function CreationStudioPage(): ReactNode {
-  const { recipe, itemId, viewId } = useParams();
-  const [searchParams] = useSearchParams();
-  const scope = `${recipe ?? 'unknown'}:${itemId ?? 'new'}:${viewId ?? 'new'}:${searchParams.get('parent') ?? 'root'}`;
-  return <CreationStudio key={scope} />;
+  const { workspaceId } = useWorkspace();
+  const { itemId } = useParams();
+  // useContainer retains visible data across reloads. Never seed a different item from it.
+  return <StudioTarget key={workspaceId + ':' + (itemId ?? 'new')} />;
 }
 
-function CreationStudio(): ReactNode {
+function StudioTarget(): ReactNode {
   const { recipe: recipeId, itemId, viewId } = useParams();
   const recipe = findStructuredRecipe(recipeId);
   const [searchParams] = useSearchParams();
   const parentId = searchParams.get('parent');
-  const draftScope = viewId === undefined ? (itemId ?? parentId) : `${itemId ?? 'item'}:${viewId}`;
-  const { tree } = useOutletContext<ShellContext>();
+  const navigate = useNavigate();
   const { workspaceId } = useWorkspace();
   const aiConfigured = useAiConfigured();
   const targetContainer = useContainer(itemId ?? null);
   const storedView = targetContainer.views?.views.find((view) => view.id === viewId);
-  const navigate = useNavigate();
-  const undo = useUndo();
-  const location = useLocation();
-  const [step, setStep] = useState(0);
-  const [customizing, setCustomizing] = useState(viewId !== undefined || recipeId === 'query');
-  const [previewing, setPreviewing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState<StudioDraft>(() => {
-    const saved = recipe === null ? draftFor(FALLBACK_RECIPE) : readDraft(recipe, draftScope);
-    const initialTitle = itemId === undefined ? creationTitleFrom(location.state) : null;
-    return initialTitle === null ? saved : { ...saved, title: initialTitle };
-  });
-  const seededEdit = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (itemId === undefined || targetContainer.status !== 'ready') return;
-    const activeRecipe = recipe ?? FALLBACK_RECIPE;
-    const seedKey = viewId ?? `new:${itemId}`;
-    if (seededEdit.current === seedKey) return;
-    if (browserSessionStorage()?.getItem(draftKey(activeRecipe, draftScope)) != null) {
-      seededEdit.current = seedKey;
-      return;
-    }
-
-    const takenViewIds = new Set(targetContainer.views?.views.map((entry) => entry.id) ?? []);
-    if (viewId === undefined) {
-      const initial = draftFor(activeRecipe);
-      const existingKeys = new Set(
-        targetContainer.schema?.properties.map((property) => property.key) ?? [],
-      );
-      const properties = initial.properties.map((property) => {
-        const key = uniqueIdentifier(property.key, existingKeys);
-        existingKeys.add(key);
-        return { ...property, key };
-      });
-      const view = viewForRecipe(activeRecipe, properties);
-      const id = uniqueIdentifier(view.id, takenViewIds);
-      takenViewIds.add(id);
-      const companionViewId = uniqueIdentifier(`${id}-companion`, takenViewIds);
-      queueMicrotask(() => {
-        seededEdit.current = seedKey;
-        setDraft({
-          ...initial,
-          properties,
-          view: { ...view, id },
-          companionView: null,
-          companionViewId,
-        });
-      });
-      return;
-    }
-
-    const stored = storedView;
-    if (stored === undefined || stored.kind === 'custom') return;
-    const companion = targetContainer.views?.views.find(
-      (view) => view.id === stored.companionViewId,
-    );
-    const companionKind = companion?.kind ?? null;
-    queueMicrotask(() => {
-      seededEdit.current = seedKey;
-      setDraft({
-        title: stored.name,
-        properties: targetContainer.schema?.declared ?? [],
-        view: stored,
-        companionKind,
-        companionView: companion ?? null,
-        companionViewId: companion?.id ?? uniqueIdentifier(`${stored.id}-companion`, takenViewIds),
-        companionPlacement: stored.companionPlacement ?? 'below',
-        publish: false,
-      });
-    });
-  }, [
-    draftScope,
-    itemId,
-    recipe,
-    storedView,
-    targetContainer.schema,
-    targetContainer.status,
-    targetContainer.views,
-    viewId,
-  ]);
-
-  useEffect(() => {
-    if (recipe === null) return;
-    // An existing-item studio starts with the recipe's placeholder while its container loads.
-    // Persisting that placeholder would make the seeding effect mistake it for a recovered draft
-    // and permanently hide the stored view configuration.
-    if (itemId !== undefined && seededEdit.current === null) return;
-    browserSessionStorage()?.setItem(draftKey(recipe, draftScope), JSON.stringify(draft));
-  }, [draft, draftScope, itemId, recipe]);
-
-  useEffect(() => {
-    function warn(event: BeforeUnloadEvent): void {
-      event.preventDefault();
-    }
-    globalThis.addEventListener('beforeunload', warn);
-    return () => {
-      globalThis.removeEventListener('beforeunload', warn);
-    };
-  }, []);
-
   if (recipe === null) {
     return (
       <div className="flex flex-1 items-center justify-center p-8">
@@ -166,6 +67,8 @@ function CreationStudio(): ReactNode {
     itemId !== undefined &&
     (targetContainer.status === 'loading' ||
       targetContainer.status === 'error' ||
+      targetContainer.status === 'partial' ||
+      targetContainer.locked ||
       (viewId !== undefined && (storedView === undefined || storedView.kind === 'custom')))
   ) {
     return (
@@ -173,13 +76,17 @@ function CreationStudio(): ReactNode {
         <Text variant="bodySmall" tone="muted" role="status">
           {targetContainer.status === 'loading'
             ? 'Loading view setup…'
-            : targetContainer.status === 'error'
-              ? 'This view setup could not be loaded.'
-              : storedView?.kind === 'custom'
-                ? aiConfigured
-                  ? 'Ask AI to change this view.'
-                  : 'This view cannot be changed here.'
-                : 'This view is no longer available.'}
+            : targetContainer.locked
+              ? 'Unlock this item to configure its views.'
+              : targetContainer.status === 'partial'
+                ? 'Some settings could not be loaded. Reopen setup to try again.'
+                : targetContainer.status === 'error'
+                  ? 'This view setup could not be loaded.'
+                  : storedView?.kind === 'custom'
+                    ? aiConfigured
+                      ? 'Ask AI to change this view.'
+                      : 'This view cannot be changed here.'
+                    : 'This view is no longer available.'}
         </Text>
         {targetContainer.status === 'loading' ? null : (
           <Button
@@ -197,6 +104,110 @@ function CreationStudio(): ReactNode {
     );
   }
 
+  // A new item under X and a view added to X have different schemas. Never let one
+  // restore the other's draft, or hydrate a form before the target schema is available.
+  const target =
+    itemId === undefined
+      ? 'create:' + (parentId ?? 'root')
+      : viewId === undefined
+        ? 'add:' + itemId
+        : 'edit:' + itemId + ':' + viewId;
+  const scope = workspaceId + ':' + target;
+  return (
+    <CreationStudio
+      key={draftKey(recipe, scope)}
+      recipe={recipe}
+      targetContainer={targetContainer}
+      parentId={parentId}
+      itemId={itemId}
+      storedView={storedView}
+      draftScope={scope}
+    />
+  );
+}
+
+function CreationStudio({
+  recipe,
+  targetContainer,
+  parentId,
+  itemId,
+  storedView,
+  draftScope,
+}: {
+  readonly recipe: StructuredRecipe;
+  readonly targetContainer: ContainerData;
+  readonly parentId: string | null;
+  readonly itemId: string | undefined;
+  readonly storedView: View | undefined;
+  readonly draftScope: string;
+}): ReactNode {
+  const { tree } = useOutletContext<ShellContext>();
+  const { workspaceId } = useWorkspace();
+  const viewId = storedView?.id;
+  const navigate = useNavigate();
+  const undo = useUndo();
+  const location = useLocation();
+  const [step, setStep] = useState(0);
+  const [customizing, setCustomizing] = useState(viewId !== undefined || recipe.id === 'query');
+  const [previewing, setPreviewing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const existingProperties = mergedFields(
+    targetContainer.schema?.declared ?? [],
+    targetContainer.schema?.properties ?? [],
+  );
+  const [draft, setDraft] = useState<StudioDraft>(() => {
+    const saved = readDraft(recipe, draftScope);
+    if (itemId === undefined) {
+      const initial = saved ?? draftFor(recipe);
+      return { ...initial, title: creationTitleFrom(location.state) ?? initial.title };
+    }
+    const views = targetContainer.views?.views ?? [];
+    if (!storedView) {
+      if (!saved) return draftToAdd(recipe, existingProperties, views);
+      const taken = new Set(views.map((view) => view.id));
+      const id = uniqueIdentifier(saved.view.id, taken);
+      taken.add(id);
+      return {
+        ...saved,
+        view: { ...saved.view, id },
+        companionViewId: uniqueIdentifier(saved.companionViewId, taken),
+      };
+    }
+    if (saved?.view.id === storedView.id) return saved;
+    const companion = views.find((view) => view.id === storedView.companionViewId);
+    return {
+      title: storedView.name,
+      properties: [],
+      view: storedView,
+      companionKind: companion?.kind ?? null,
+      companionView: companion ?? null,
+      companionViewId:
+        companion?.id ??
+        uniqueIdentifier(`${storedView.id}-companion`, new Set(views.map((view) => view.id))),
+      companionPlacement: storedView.companionPlacement ?? 'below',
+      publish: false,
+    };
+  });
+
+  useEffect(() => {
+    try {
+      browserSessionStorage()?.setItem(draftKey(recipe, draftScope), JSON.stringify(draft));
+    } catch {
+      // Keep the in-memory draft usable even if storage is full or blocked.
+    }
+  }, [draft, draftScope, recipe]);
+
+  useEffect(() => {
+    function warn(event: BeforeUnloadEvent): void {
+      event.preventDefault();
+    }
+    globalThis.addEventListener('beforeunload', warn);
+    return () => {
+      globalThis.removeEventListener('beforeunload', warn);
+    };
+  }, []);
+
   const destination =
     itemId !== undefined
       ? (tree.find(itemId)?.title ?? 'Current item')
@@ -205,7 +216,6 @@ function CreationStudio(): ReactNode {
         : (tree.find(parentId)?.title ?? 'Current item');
   const intent: StudioIntent =
     itemId === undefined ? 'create' : viewId === undefined ? 'add' : 'edit';
-  const existingProperties = targetContainer.schema?.properties ?? [];
 
   async function finish(): Promise<void> {
     const finalRefusal = validateDraft(draft, existingProperties);
@@ -221,7 +231,7 @@ function CreationStudio(): ReactNode {
         viewId === undefined
           ? await targetContainer.appendViewSetup(
               namedDraft.properties,
-              compiledViews(namedDraft),
+              compiledViews(namedDraft, existingProperties),
               (targetContainer.views?.views.length ?? 0) === 0,
               namedDraft.publish && namedDraft.view.kind === 'interactive_form'
                 ? namedDraft.view.id
@@ -230,17 +240,18 @@ function CreationStudio(): ReactNode {
           : await targetContainer.replaceViewSetup(
               viewId,
               namedDraft.properties,
-              compiledViews(namedDraft),
+              compiledViews(namedDraft, existingProperties),
               namedDraft.publish && namedDraft.view.kind === 'interactive_form'
                 ? namedDraft.view.id
                 : null,
+              'append',
             );
       setSaving(false);
       if (reason !== null) {
         setError(reason);
         return;
       }
-      browserSessionStorage()?.removeItem(draftKey(recipe ?? FALLBACK_RECIPE, draftScope));
+      browserSessionStorage()?.removeItem(draftKey(recipe, draftScope));
       const next = new URLSearchParams({ item: itemId, view: draft.view.id });
       void navigate(`/w/${workspaceId}?${next.toString()}`);
       return;
@@ -260,7 +271,7 @@ function CreationStudio(): ReactNode {
       setError(result.refusal);
       return;
     }
-    browserSessionStorage()?.removeItem(draftKey(recipe ?? FALLBACK_RECIPE, draftScope));
+    browserSessionStorage()?.removeItem(draftKey(recipe, draftScope));
     const createdId = result.id;
     undo.push(`Created "${draft.title.trim()}"`, async () => {
       const removed = await tree.remove(createdId);
@@ -290,6 +301,8 @@ function CreationStudio(): ReactNode {
       }
       draft={draft}
       existingProperties={existingProperties}
+      previewItems={itemId === undefined ? undefined : targetContainer.children}
+      previewTruncated={targetContainer.truncated}
       previewing={previewing}
       saving={saving}
       error={error}
@@ -305,9 +318,21 @@ function CreationStudio(): ReactNode {
       onFinish={() => void finish()}
     >
       {step === 0 ? (
-        <BasicsStep recipe={recipe} draft={draft} onChange={setDraft} showFields={customizing} />
+        <BasicsStep
+          intent={intent}
+          existingProperties={existingProperties}
+          recipe={recipe}
+          draft={draft}
+          onChange={setDraft}
+          showFields={customizing}
+        />
       ) : (
-        <OptionsStep draft={draft} existingProperties={existingProperties} onChange={setDraft} />
+        <OptionsStep
+          intent={intent}
+          draft={draft}
+          existingProperties={existingProperties}
+          onChange={setDraft}
+        />
       )}
     </CreationStudioFrame>
   );

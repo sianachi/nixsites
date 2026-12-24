@@ -243,6 +243,7 @@ public sealed class AccessTokenScopePolicyTests
         ["SetItemProperties"] = Requirement.Write,
         ["RestoreItem"] = Requirement.Write,
         ["SetItemSchema"] = Requirement.Write,
+        ["ChangeItemStructure"] = Requirement.Write,
         ["AppendViewSetup"] = Requirement.Write,
         ["ReplaceViewSetup"] = Requirement.Write,
         ["SetContainerViews"] = Requirement.Write,

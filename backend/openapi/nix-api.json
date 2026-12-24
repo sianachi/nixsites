@@ -3960,6 +3960,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
@@ -6645,6 +6655,89 @@
           },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/{itemId}/structure-changes": {
+      "post": {
+        "tags": [
+          "Structure"
+        ],
+        "summary": "Preview, apply or undo coordinated changes to fields, values and views",
+        "description": "Supply the original declared schema, proposed schema, views with expectedVersion, and explicit choice moves. Preview first. To apply, resubmit the same draft with apply and expectedPreview. For undo, send only the returned undoToken. Stale edits are refused. A preview includes at most 200 accessible descendants and flags partial results.",
+        "operationId": "ChangeItemStructure",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StructureChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructureChangeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21857,6 +21950,28 @@
           }
         }
       },
+      "FieldChoiceChange": {
+        "required": [
+          "key",
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "FileDownloadCapabilityResponse": {
         "required": [
           "url",
@@ -30213,6 +30328,112 @@
           }
         }
       },
+      "StructureChangeRequest": {
+        "type": "object",
+        "properties": {
+          "baseSchema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SetSchemaRequest"
+              }
+            ]
+          },
+          "schema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SetSchemaRequest"
+              }
+            ]
+          },
+          "views": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SetViewsRequest"
+              }
+            ]
+          },
+          "choices": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FieldChoiceChange"
+            }
+          },
+          "fills": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          },
+          "expectedPreview": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "undoToken": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StructureChangeResponse": {
+        "required": [
+          "version",
+          "items",
+          "truncated",
+          "issues",
+          "undoToken"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StructureImpactRow"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "undoToken": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "StructuredItemResponse": {
         "required": [
           "item",
@@ -30240,6 +30461,54 @@
                 "$ref": "#/components/schemas/PublicFormLinkResponse"
               }
             ]
+          }
+        }
+      },
+      "StructureImpactRow": {
+        "required": [
+          "id",
+          "parentId",
+          "title",
+          "depth",
+          "before",
+          "after",
+          "issues"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "depth": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "before": {
+            "$ref": "#/components/schemas/JsonObject"
+          },
+          "after": {
+            "$ref": "#/components/schemas/JsonObject"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

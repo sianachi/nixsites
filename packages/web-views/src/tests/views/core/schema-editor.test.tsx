@@ -29,15 +29,6 @@ function propertyOf(overrides: Partial<PropertyDefinition> & { key: string }): P
   };
 }
 
-/** The second of a set of identically-named controls, failing loudly when there is no second. */
-function secondOf<TElement>(elements: readonly TElement[]): TElement {
-  const element = elements[1];
-  if (element === undefined) {
-    throw new Error('Expected at least two matching controls.');
-  }
-  return element;
-}
-
 function containerOf(
   schema: EffectiveSchema | null,
   setSchema: (draft: SchemaDraft) => Promise<string | null> = () => Promise.resolve(null),
@@ -172,6 +163,7 @@ describe('the schema editor', () => {
 
     await user.click(screen.getByRole('button', { name: /add a property/i }));
     await user.selectOptions(screen.getByRole('combobox', { name: /type/i }), 'select');
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Status');
     await user.type(screen.getByRole('textbox', { name: /options/i }), 'Todo\nDone');
     await user.selectOptions(screen.getByRole('combobox', { name: /type/i }), 'text');
     await user.click(screen.getByRole('button', { name: /save fields/i }));
@@ -313,8 +305,8 @@ describe('the schema editor', () => {
       />,
     );
 
-    const types = screen.getAllByRole('combobox', { name: /type/i });
-    await user.selectOptions(secondOf(types), 'formula');
+    await user.click(screen.getByRole('button', { name: /^Total / }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'formula');
 
     // The list somebody can check themselves against while typing. Without it a misspelled key is
     // a #NAME? with no way to find out what the right one was.
@@ -554,10 +546,8 @@ describe('the schema editor', () => {
       />,
     );
 
-    await user.selectOptions(
-      secondOf(screen.getAllByRole('combobox', { name: /type/i })),
-      'rollup',
-    );
+    await user.click(screen.getByRole('button', { name: /^Hours / }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'rollup');
 
     const fold = screen.getByRole('combobox', { name: /how hours folds the children/i });
     expect(fold).toBeVisible();
@@ -602,10 +592,8 @@ describe('the schema editor', () => {
       />,
     );
 
-    await user.selectOptions(
-      secondOf(screen.getAllByRole('combobox', { name: /type/i })),
-      'rollup',
-    );
+    await user.click(screen.getByRole('button', { name: /^Hours / }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'rollup');
     await user.selectOptions(screen.getByRole('combobox', { name: /how hours folds/i }), 'sum');
 
     expect(screen.getByRole('alert')).toHaveTextContent(/Choose a property to fold/);
@@ -627,10 +615,8 @@ describe('the schema editor', () => {
       />,
     );
 
-    await user.selectOptions(
-      secondOf(screen.getAllByRole('combobox', { name: /type/i })),
-      'rollup',
-    );
+    await user.click(screen.getByRole('button', { name: /^Hours / }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'rollup');
     await user.selectOptions(screen.getByRole('combobox', { name: /how hours folds/i }), 'sum');
     await user.selectOptions(
       screen.getByRole('combobox', { name: /which property hours folds/i }),
@@ -672,12 +658,8 @@ describe('the schema editor', () => {
       />,
     );
 
-    const types = screen.getAllByRole('combobox', { name: /type/i });
-    const third = types[2];
-    if (third === undefined) {
-      throw new Error('Expected three type controls.');
-    }
-    await user.selectOptions(third, 'rollup');
+    await user.click(screen.getByRole('button', { name: /^Hours / }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'rollup');
     await user.selectOptions(screen.getByRole('combobox', { name: /how hours folds/i }), 'sum');
 
     // Folding a formula would be a dependency walk over rows the server does not hold, and folding
@@ -761,5 +743,119 @@ it('keeps a new field learning from itself while its name is being edited', asyn
     properties: [
       expect.objectContaining({ key: 'who', choiceSource: { itemId: null, field: 'who' } }),
     ],
+  });
+});
+
+describe('editing one field at a time', () => {
+  const status = propertyOf({
+    key: 'status',
+    label: 'Status',
+    type: 'select',
+    options: ['To do', 'Doing', 'Done'],
+  });
+  const hours = propertyOf({ key: 'hours', label: 'Hours', type: 'number' });
+  function setup() {
+    const declared = [status, hours];
+    const setSchema = vi.fn(() => Promise.resolve(null));
+    render(
+      <SchemaEditor
+        open
+        container={containerOf({ properties: declared, declared, inherit: true }, setSchema)}
+        onClose={vi.fn()}
+      />,
+    );
+    return { user: userEvent.setup(), setSchema };
+  }
+  it('keeps an existing key and other drafts when searching for another field', async () => {
+    const { user, setSchema } = setup();
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'Stage');
+    await user.click(screen.getByRole('button', { name: 'Choose a field' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search fields' }), 'hou');
+    expect(screen.queryByRole('button', { name: /^Stage / })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Hours / }));
+    await user.click(screen.getByRole('checkbox', { name: 'Required' }));
+    await user.click(screen.getByRole('button', { name: 'Save fields' }));
+    expect(setSchema).toHaveBeenCalledWith({
+      inherit: true,
+      properties: [
+        { ...status, label: 'Stage' },
+        { ...hours, required: true },
+      ],
+    });
+  });
+  it('keeps the original order when a removed field is restored', async () => {
+    const { user, setSchema } = setup();
+    await user.click(screen.getByRole('button', { name: 'Remove Status' }));
+    expect(screen.getByText(/Removing this definition/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Restore field' }));
+    await user.click(screen.getByRole('button', { name: 'Save fields' }));
+    expect(setSchema).toHaveBeenCalledWith({ inherit: true, properties: [status, hours] });
+  });
+  it('retains a one-time fill across field switches and clears it on choice removal', async () => {
+    const { user } = setup();
+    const fill = () => screen.getByRole('combobox', { name: 'Fill empty values' });
+    await user.click(screen.getByRole('checkbox', { name: 'Required' }));
+    await user.selectOptions(fill(), 'Doing');
+    await user.click(screen.getByRole('button', { name: /^Hours / }));
+    await user.click(screen.getByRole('button', { name: /^Status / }));
+    expect(fill()).toHaveValue('Doing');
+    await user.click(screen.getByRole('button', { name: 'Remove choice Doing' }));
+    expect(fill()).not.toHaveValue('Doing');
+  });
+  it('distinguishes an unchecked fill from no fill and forgets it when required is turned off', async () => {
+    const { user } = setup();
+    const required = () => screen.getByRole('checkbox', { name: 'Required' });
+    const fill = () => screen.getByRole('combobox', { name: 'Fill empty values' });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'checkbox');
+    await user.click(required());
+    await user.selectOptions(fill(), 'false');
+    expect(fill()).toHaveValue('false');
+    await user.click(required());
+    await user.click(required());
+    expect(fill()).toHaveValue('');
+  });
+  it('asks for reassignment before removing a choice and permits an explicit replacement', async () => {
+    const { user, setSchema } = setup();
+    await user.click(screen.getByRole('button', { name: 'Remove choice Doing' }));
+    await user.click(screen.getByRole('button', { name: 'Save fields' }));
+    expect(setSchema).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/replacement.*Doing/);
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /Move items from.*Doing/ }),
+      'Done',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save fields' }));
+    expect(setSchema).toHaveBeenCalledWith({
+      inherit: true,
+      properties: [{ ...status, options: ['To do', 'Done'] }, hours],
+    });
+  });
+  it('can restore a choice and reorder it without a drag gesture', async () => {
+    const { user, setSchema } = setup();
+    await user.click(screen.getByRole('button', { name: 'Remove choice Doing' }));
+    await user.click(screen.getByRole('button', { name: 'Restore choice Doing' }));
+    await user.click(screen.getByRole('button', { name: 'Move Doing earlier' }));
+    expect(screen.getByRole('textbox', { name: 'Choice 1' })).toHaveValue('Doing');
+    await user.click(screen.getByRole('button', { name: 'Save fields' }));
+    expect(setSchema).toHaveBeenCalledWith({
+      inherit: true,
+      properties: [{ ...status, options: ['Doing', 'To do', 'Done'] }, hours],
+    });
+  });
+  it('can resume inheritance when the saved schema has no fields', async () => {
+    const user = userEvent.setup();
+    const setSchema = vi.fn(() => Promise.resolve(null));
+    render(
+      <SchemaEditor
+        open
+        container={containerOf({ properties: [], declared: [], inherit: false }, setSchema)}
+        onClose={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole('checkbox', { name: /Ignore fields/ }));
+    await user.click(screen.getByRole('button', { name: 'Save fields' }));
+    expect(setSchema).toHaveBeenCalledWith({ inherit: true, properties: [] });
   });
 });

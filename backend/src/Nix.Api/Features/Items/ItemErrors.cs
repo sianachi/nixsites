@@ -40,6 +40,10 @@ public static class ItemErrors
     public static NixError LifecycleConflict(string detail) =>
         new("items.lifecycle_conflict", detail);
 
+    /// <summary>A concurrent edit replaced the property bag while the new one was being prepared.</summary>
+    public static NixError PropertiesChanged() =>
+        new(ItemEndpoints.PropertiesChangedCode, "The item changed while saving. Reload it before trying again.");
+
     /// <summary>
     /// A lock the caller has not opened covers the item, so its children cannot be listed and it
     /// cannot be moved across the lock's edge.

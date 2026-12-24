@@ -194,7 +194,12 @@ describe('the guided creation studio', () => {
     });
     stubCoreApi({
       items: [DESTINATION],
-      schemas: { [DESTINATION.id]: CONFIGURED_SCHEMA },
+      schemas: {
+        [DESTINATION.id]: {
+          ...CONFIGURED_SCHEMA,
+          declared: CONFIGURED_SCHEMA.properties.slice(0, 1),
+        },
+      },
       views: { [DESTINATION.id]: { views: [primary, companion], default: primary.id } },
     });
     const delayed = deferFetch(
@@ -228,6 +233,7 @@ describe('the guided creation studio', () => {
       );
     expect(request).toBeDefined();
     const body = jsonRequestBody(request?.[1]) as { views: readonly unknown[] };
+    expect(body).toMatchObject({ originalPropertyKeys: [], schema: { properties: [] } });
     expect(body.views).toHaveLength(2);
     // Every field the fixtures carry, plus the arrangement lists and chart options the write
     // shape always sends.
@@ -350,6 +356,37 @@ describe('the guided creation studio', () => {
     delayed.release();
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Adding…' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('keeps a new child draft separate and adds a board using the inherited field', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({
+      items: [DESTINATION],
+      schemas: { [DESTINATION.id]: CONFIGURED_SCHEMA },
+    });
+    const child = renderAt(<App />, `/w/${STUB_WORKSPACE.id}/new/board?parent=${DESTINATION.id}`);
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'Separate project');
+    child.unmount();
+
+    renderAt(<App />, `/items/${DESTINATION.id}/views/new/board`);
+    expect(await screen.findByRole('combobox', { name: 'What sets the columns?' })).toHaveValue(
+      'status',
+    );
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Board');
+    await user.click(screen.getByRole('button', { name: 'Add Board' }));
+    await waitFor(() => {
+      const call = vi
+        .mocked(fetch)
+        .mock.calls.find(
+          ([input, init]) => init?.method === 'POST' && requestUrl(input).endsWith('/view-setups'),
+        );
+      expect(jsonRequestBody(call?.[1])).toMatchObject({
+        properties: [],
+        views: [{ name: 'Board', groupBy: 'status', groupOrder: ['Planned', 'Shipped'] }],
+      });
     });
   });
 
@@ -517,7 +554,9 @@ describe('the guided creation studio', () => {
     await user.click(await screen.findByRole('textbox', { name: 'Name' }));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(sessionStorage.getItem('nix:create:board:root')).not.toBeNull();
+    expect(
+      sessionStorage.getItem(`nix:create:board:${STUB_WORKSPACE.id}:create:root`),
+    ).not.toBeNull();
   });
 
   it('draws Required and the publish link as checkboxes', async () => {
@@ -534,7 +573,7 @@ describe('the guided creation studio', () => {
 
   it('refuses malformed recovered data at the session boundary', async () => {
     sessionStorage.setItem(
-      'nix:create:board:root',
+      `nix:create:board:${STUB_WORKSPACE.id}:create:root`,
       JSON.stringify({ title: 42, properties: 'not-fields', view: { kind: 'execute' } }),
     );
     stubCoreApi();

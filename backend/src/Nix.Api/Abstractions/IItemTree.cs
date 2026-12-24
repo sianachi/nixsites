@@ -183,6 +183,14 @@ public interface IItemTree
         DateTimeOffset at,
         CancellationToken cancellationToken);
 
+    /// <summary>Replaces the bag only if the item is active in the same location with the same values.</summary>
+    public ValueTask<bool> TryUpdatePropertiesAsync(
+        Item original,
+        string properties,
+        Nix.Domain.Identity.PrincipalId actor,
+        DateTimeOffset at,
+        CancellationToken cancellationToken) => ValueTask.FromResult(false);
+
     /// <summary>Merges the named switches into an item's settings; a switch left out stays as it is.</summary>
     /// <param name="id">The item.</param>
     /// <param name="patch">A JSON object holding only the switches to change.</param>

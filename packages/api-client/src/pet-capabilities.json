@@ -259,6 +259,11 @@
     "method": "PUT",
     "path": "/api/v1/conversations/{itemId}/sources"
   },
+  "ChangeItemStructure": {
+    "mode": "review",
+    "method": "POST",
+    "path": "/api/v1/items/{itemId}/structure-changes"
+  },
   "ChangeWorkspaceMemberRole": {
     "mode": "human",
     "method": "PATCH",

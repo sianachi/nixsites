@@ -652,6 +652,38 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     },
   },
   {
+    id: 'ChangeItemStructure',
+    method: 'POST',
+    path: '/api/v1/items/{itemId}/structure-changes',
+    area: 'Structure',
+    summary: 'Preview, apply or undo coordinated changes to fields, values and views',
+    detail:
+      'Supply the original declared schema, proposed schema, views with expectedVersion, and explicit choice moves.',
+    pathParams: ['itemId'],
+    uuidParams: ['itemId'],
+    queryParams: [],
+    body: {
+      type: 'object',
+      properties: {
+        baseSchema: {
+          oneOf: [{ type: 'null' }, { type: 'object', required: ['properties', 'inherit'] }],
+        },
+        schema: {
+          oneOf: [{ type: 'null' }, { type: 'object', required: ['properties', 'inherit'] }],
+        },
+        views: { oneOf: [{ type: 'null' }, { type: 'object', required: ['views', 'default'] }] },
+        choices: {
+          type: ['null', 'array'],
+          items: { type: 'object', required: ['key', 'from', 'to'] },
+        },
+        fills: { oneOf: [{ type: 'null' }, { type: 'object' }] },
+        apply: { type: 'boolean' },
+        expectedPreview: { type: ['null', 'string'] },
+        undoToken: { type: ['null', 'string'] },
+      },
+    },
+  },
+  {
     id: 'ChangeWorkspaceMemberRole',
     method: 'PATCH',
     path: '/api/v1/workspaces/{workspaceId}/members/{principalId}',

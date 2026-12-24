@@ -51,6 +51,41 @@ it('opens the existing guided setup from the view bar of a plain note', async ()
   expect(await screen.findByRole('textbox', { name: 'Name' })).toBeVisible();
 });
 
+it('edits an inactive view directly without changing the active tab or default', async () => {
+  setup();
+  const user = userEvent.setup();
+  renderAt(<App />, `/?item=${parent.id}`);
+  const tabs = within(await screen.findByRole('navigation', { name: 'Views' }));
+  await user.click(await tabs.findByRole('button', { name: 'Board options' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit view settings' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Item settings' }));
+  expect(await dialog.findByRole('combobox', { name: 'View to edit' })).toHaveValue(board.id);
+  expect(dialog.getByRole('combobox', { name: 'Open as' })).toHaveValue(list.id);
+  const name = dialog.getByRole('textbox', { name: 'View name' });
+  await user.clear(name);
+  await user.type(name, 'Workflow');
+  expect(dialog.getByRole('combobox', { name: 'View to edit' })).toHaveDisplayValue(/Workflow/);
+  await user.click(dialog.getByRole('button', { name: 'Discard' }));
+  expect(name).toHaveValue(board.name);
+  await user.click(dialog.getByRole('button', { name: 'Close' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: 'Item settings' })).toBeNull();
+  });
+  expect(tabs.getByRole('button', { name: 'List' })).toHaveAttribute('aria-current', 'page');
+});
+
+it.each([390, 768])('edits the current view from the compact menu at %i px', async (width) => {
+  stubViewport(width, { touch: true, portrait: true });
+  setup();
+  const user = userEvent.setup();
+  renderAt(<App />, `/?item=${parent.id}&view=${board.id}`);
+  await user.click(await screen.findByRole('button', { name: 'View settings' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit view settings' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Item settings' }));
+  expect(await dialog.findByRole('textbox', { name: 'View name' })).toHaveValue(board.name);
+  expect(dialog.getByRole('combobox', { name: 'Open as' })).toHaveValue(list.id);
+});
+
 it('hides, restores and removes a different view without leaving the selected view', async () => {
   setup();
   const user = userEvent.setup();
@@ -80,6 +115,7 @@ it('can open the hidden Document from Item actions and restore its tab', async (
   renderAt(<App />, `/?item=${parent.id}`);
   const tabs = within(await screen.findByRole('navigation', { name: 'Views' }));
   await user.click(await tabs.findByRole('button', { name: 'Document options' }));
+  expect(screen.queryByRole('menuitem', { name: 'Edit view settings' })).not.toBeInTheDocument();
   expect(screen.queryByRole('menuitem', { name: 'Remove view' })).not.toBeInTheDocument();
   await user.click(await screen.findByRole('menuitem', { name: 'Hide from tabs' }));
   expect(tabs.queryByRole('button', { name: 'Document' })).not.toBeInTheDocument();

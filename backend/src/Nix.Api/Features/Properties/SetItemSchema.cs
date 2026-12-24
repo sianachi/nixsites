@@ -27,7 +27,12 @@ namespace Nix.Features.Properties;
 /// somebody edited a definition - is the worse failure.
 /// </para>
 /// </remarks>
-public sealed record SetItemSchema(ItemId ItemId, PropertySchema? Schema, SchemaBase? Base = null) : ICommand<PropertySchema>;
+public sealed record SetItemSchema(ItemId ItemId, PropertySchema? Schema, SchemaBase? Base = null) : ICommand<PropertySchema>
+{
+    // The structure editor may intentionally disable inheritance without adding any local fields.
+    // Legacy PUT callers still clear a declaration by supplying an empty list.
+    internal bool KeepInheritanceBoundary { get; init; }
+}
 
 /// <summary>The schema a caller edited from. When given, the write happens only if it is still what is stored.</summary>
 public sealed record SchemaBase(PropertySchema Schema);
@@ -78,7 +83,7 @@ public sealed class SetItemSchemaHandler(
             return Result.Failure<PropertySchema>(PropertyErrors.SchemaBaseChanged());
         }
 
-        if (schema is null || schema.IsEmpty)
+        if (schema is null || (schema.IsEmpty && (schema.Inherit || !command.KeepInheritanceBoundary)))
         {
             if (recordKeys is not null)
             {

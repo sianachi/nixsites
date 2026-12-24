@@ -91,9 +91,7 @@ async function openSettings(itemId: string) {
   await userEvent.click(
     await screen.findByRole('button', { name: 'Item settings' }, { timeout: 5_000 }),
   );
-  const panel = within(await screen.findByRole('complementary', { name: 'Item settings' }));
-  await userEvent.click(panel.getByRole('button', { name: 'Settings' }));
-  return panel;
+  return within(await screen.findByRole('dialog', { name: 'Item settings' }));
 }
 
 describe('the item settings pane', () => {
@@ -124,7 +122,10 @@ describe('the item settings pane', () => {
     expect(panel.getByRole('checkbox', { name: 'Suggesting' })).not.toBeChecked();
     expect(panel.getByRole('checkbox', { name: 'Full width' })).not.toBeChecked();
     expect(panel.queryByRole('checkbox', { name: 'Review states' })).toBeNull();
-    expect(panel.getByRole('combobox', { name: 'Default view' })).toBeVisible();
+    expect(panel.getByRole('button', { name: 'This item' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
     expect(panel.queryByRole('button', { name: 'Comments' })).toBeNull();
 
     await userEvent.click(panel.getByRole('checkbox', { name: 'Comments' }));
@@ -136,6 +137,19 @@ describe('the item settings pane', () => {
     expect(await panel.findByRole('button', { name: 'Comments' })).toBeVisible();
   });
 
+  it('undoes a note setting, preserving unrelated edits', async () => {
+    stubCoreApi({ items: [item({ id: NOTE, title: 'Plan' })] });
+    const calls = stubSettings();
+    const panel = await openSettings(NOTE);
+    await userEvent.click(await panel.findByRole('checkbox', { name: 'Full width' }));
+    await userEvent.click(await panel.findByRole('checkbox', { name: 'Suggesting' }));
+    await userEvent.click(await panel.findByRole('button', { name: /^Undo/ }));
+    await waitFor(() => {
+      expect(panel.getByRole('checkbox', { name: 'Suggesting' })).not.toBeChecked();
+    });
+    expect(panel.getByRole('checkbox', { name: 'Full width' })).toBeChecked();
+    expect(calls.at(-1)?.body).toMatchObject({ fullWidth: null, suggesting: false });
+  });
   it('asks before turning review states off for a file that has a public link', async () => {
     stubCoreApi({ items: [item({ id: FILE, title: 'Contract', type: 'file' })] });
     const calls = stubSettings({ link: true });

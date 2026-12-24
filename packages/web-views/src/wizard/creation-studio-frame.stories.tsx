@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { CreationStudioFrame } from './creation-studio-frame';
 import { draftFor, FALLBACK_RECIPE } from './creation-studio-model';
 import { BasicsStep, OptionsStep } from './creation-studio-steps';
+import { findStructuredRecipe, type StructuredRecipeId } from './structured-recipes';
 
 export default { title: 'Nix/Creation/Guided setup', parameters: { layout: 'fullscreen' } };
 
@@ -10,14 +11,20 @@ const noop = (): void => undefined;
 
 function Example({
   small = false,
+  recipeId = 'board',
+  quick = false,
   initialStep = 0,
   initialPreviewing = false,
 }: {
   readonly small?: boolean;
+  readonly recipeId?: StructuredRecipeId;
+  readonly quick?: boolean;
   readonly initialStep?: number;
   readonly initialPreviewing?: boolean;
 }): ReactNode {
-  const [draft, setDraft] = useState(() => draftFor(FALLBACK_RECIPE));
+  const recipe = findStructuredRecipe(recipeId) ?? FALLBACK_RECIPE;
+  const [simple, setSimple] = useState(quick);
+  const [draft, setDraft] = useState(() => draftFor(recipe));
   const [step, setStep] = useState(initialStep);
   const [previewing, setPreviewing] = useState(initialPreviewing);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +34,7 @@ function Example({
       className={`flex h-dvh ${small ? 'w-60 max-w-full' : 'w-full'}`}
     >
       <CreationStudioFrame
-        recipe={FALLBACK_RECIPE}
+        recipe={recipe}
         itemId={undefined}
         viewId={undefined}
         destination="Personal workspace"
@@ -38,6 +45,13 @@ function Example({
         previewing={previewing}
         saving={false}
         error={error}
+        onCustomize={
+          simple
+            ? () => {
+                setSimple(false);
+              }
+            : undefined
+        }
         onStepChange={setStep}
         onError={setError}
         onPreviewToggle={() => {
@@ -47,7 +61,7 @@ function Example({
         onFinish={noop}
       >
         {step === 0 ? (
-          <BasicsStep recipe={FALLBACK_RECIPE} draft={draft} onChange={setDraft} />
+          <BasicsStep showFields={!simple} recipe={recipe} draft={draft} onChange={setDraft} />
         ) : (
           <OptionsStep draft={draft} existingProperties={[]} onChange={setDraft} />
         )}
@@ -100,3 +114,45 @@ export const ConstrainedDesktopOptions = {
 };
 export const DarkSmallScreen = { ...SmallScreen, globals: { ground: 'dark' } };
 export const DarkSmallScreenOptions = { ...SmallScreenOptions, globals: { ground: 'dark' } };
+
+function checkStudioLayout({ canvasElement }: { readonly canvasElement: HTMLElement }): void {
+  checkCreationFits({ canvasElement });
+  const example = canvasElement.querySelector<HTMLElement>('[aria-label="Guided setup example"]');
+  const setup = canvasElement.querySelector<HTMLElement>('[aria-label="Guided setup"]');
+  const preview = canvasElement.querySelector<HTMLElement>('[aria-label="Live preview"]');
+  if (!setup || !preview || !example) throw new Error('Setup and preview should both be visible.');
+  const form = setup.getBoundingClientRect();
+  const sample = preview.getBoundingClientRect();
+  if (!form.height || !sample.height || preview.scrollWidth > preview.clientWidth)
+    throw new Error('A compact preview must fit across the pane.');
+  const split =
+    example.clientWidth >= 42 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  if (split ? form.right > sample.left : form.bottom > sample.top)
+    throw new Error('The preview must follow the form below or alongside it.');
+}
+
+export const PhoneBoard = {
+  render: (): ReactNode => (
+    <div className="w-sm max-w-full">
+      <Example quick />
+    </div>
+  ),
+  play: checkStudioLayout,
+};
+export const TabletCalendar = {
+  render: (): ReactNode => (
+    <div className="w-3xl max-w-full">
+      <Example recipeId="calendar" quick />
+    </div>
+  ),
+  play: checkStudioLayout,
+};
+export const SplitScreenChart = {
+  render: (): ReactNode => (
+    <div className="w-lg max-w-full">
+      <Example recipeId="chart" quick />
+    </div>
+  ),
+  play: checkStudioLayout,
+};
+export const DarkTabletCalendar = { ...TabletCalendar, globals: { ground: 'dark' } };

@@ -28,7 +28,11 @@ import { readComments } from '@nix/web-editor/editor/comment-anchors';
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import { paneClip, paneScroller } from '@nix/web-foundation/layout/regions';
 import { useBackDismiss } from '@nix/web-foundation/layout/use-back-dismiss';
-import { useNarrowViewport, useOverlayDetails } from '@nix/web-foundation/layout/viewport';
+import {
+  useLayoutKind,
+  useNarrowViewport,
+  useOverlayDetails,
+} from '@nix/web-foundation/layout/viewport';
 import { useForgetLockedBody } from '../../locks/use-forget-locked-body';
 import { useItemLock } from '../../locks/use-item-lock';
 import { recordRecentItem } from '@nix/web-foundation/lib/recent-items';
@@ -39,7 +43,7 @@ import {
   TOGGLE_ITEM_PANEL_EVENT,
   takeSitePaneRequest,
 } from '../../panel/panel-state';
-import type { Pane } from '../../panel/item-panel';
+import { isConfigurationPane, type Pane } from '../../panel/item-panel';
 import { useItemProperties } from '@nix/web-collections/properties/use-item-properties';
 import { useCanPublishSites } from '@nix/web-settings/settings/publishing/publishing-preference';
 import type { ShellContext } from '../../shell/shell-context';
@@ -141,6 +145,7 @@ function OpenItemContents({
   const kept = useIsKept(itemId);
   const toggleBookmark = useBookmarksStore((state) => state.toggle);
   const narrow = useNarrowViewport();
+  const phone = useLayoutKind() === 'phone';
   // Zen draws the item and its sync state alone. Everything it removes below is not rendered
   // rather than hidden, and every removal is a sibling of the body in a fixed position, never a
   // wrapper around it: `null` keeps the slot, so the editor is neither remounted nor re-keyed.
@@ -219,6 +224,7 @@ function OpenItemContents({
   const overlayDetails = compactDetails || onClose !== undefined || onNavigateAway !== undefined;
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelPane, setPanelPane] = useState<Pane>('details');
+  const [settingsViewId, setSettingsViewId] = useState<string>();
   const [commentThreadId, setCommentThreadId] = useState<string | null>(null);
 
   // The dialog is mounted only while it is open, so an export that was never started costs nothing
@@ -292,8 +298,10 @@ function OpenItemContents({
       : null;
 
   const togglePanel = useCallback((): void => {
+    setSettingsViewId(undefined);
     setHistoryOpen(false);
     setPanelOpen((current) => !current);
+    setPanelPane((pane) => (isConfigurationPane(pane) ? pane : 'details'));
   }, []);
 
   // The phone top row's details button; phones show one pane, so only the first answers.
@@ -331,8 +339,9 @@ function OpenItemContents({
     setPanelOpen(!panelOpen || panelPane !== 'comments');
   }
   function openDetailsPane(): void {
+    setSettingsViewId(undefined);
     setHistoryOpen(false);
-    if (panelPane === 'comments') {
+    if (!isConfigurationPane(panelPane)) {
       setPanelPane('details');
       setPanelOpen(true);
     } else setPanelOpen(!panelOpen);
@@ -405,10 +414,10 @@ function OpenItemContents({
   // strip, when the item has views (it also carries Document, so it is the one place for all three);
   // otherwise the writing dock of a note, or the bar a canvas, sheet or file draws for itself. Only
   // a body that cannot be shown - locked, or failed to load - falls back to the row.
-  const viewsHostControls = narrow && (contextTab !== undefined || views.length > 0);
+  const viewsHostControls = phone && (contextTab !== undefined || views.length > 0);
   const editorKind = bodyKind === 'canvas' || bodyKind === 'spreadsheet' || bodyKind === 'file';
   const noteDocked =
-    narrow &&
+    phone &&
     !viewsHostControls &&
     // Still loading counts: most notes open, and drawing the row only to remove it once the lock
     // answers would make it flicker. A note that turns out locked has no dock, so it gets the row.
@@ -416,8 +425,8 @@ function OpenItemContents({
     showingDocument &&
     !editorKind;
   const editorHostsControls =
-    narrow && !viewsHostControls && lock.open && showingDocument && editorKind;
-  const sectionRowShown = narrow && !viewsHostControls && !noteDocked && !editorHostsControls;
+    phone && !viewsHostControls && lock.open && showingDocument && editorKind;
+  const sectionRowShown = phone && !viewsHostControls && !noteDocked && !editorHostsControls;
 
   const askPet =
     aiConfigured && lock.open && workspace !== null && !zen ? (
@@ -530,7 +539,8 @@ function OpenItemContents({
         variant="icon"
         aria-label="Item settings"
         title="Item settings"
-        aria-expanded={panelOpen && panelPane !== 'comments'}
+        aria-haspopup="dialog"
+        aria-expanded={panelOpen && isConfigurationPane(panelPane)}
         onClick={openDetailsPane}
       >
         <Icon icon={Settings2} size="sm" />
@@ -702,7 +712,7 @@ function OpenItemContents({
             leadingHeading !== '' &&
             leadingHeading === title.trim()
           }
-          trailing={narrow || zen ? undefined : desktopControls}
+          trailing={phone || zen ? undefined : desktopControls}
         />
       </div>
 
@@ -746,6 +756,12 @@ function OpenItemContents({
                       visibleViews.some((view) => view.id !== id) ||
                       (id !== DOCUMENT_VIEW && !documentTabHidden),
                     canWrite: canManageViews,
+                    editSettings: () => {
+                      setHistoryOpen(false);
+                      setSettingsViewId(id);
+                      setPanelPane('views');
+                      setPanelOpen(true);
+                    },
                     previewTab,
                     leave: () => {
                       if (id === selectedViewId) selectView(fallbackView(id));
@@ -884,6 +900,7 @@ function OpenItemContents({
             panelOpen={panelOpen && (panelPane !== 'comments' || lock.open)}
             overlayDetails={overlayDetails}
             panelPane={panelPane}
+            initialViewId={settingsViewId}
             focusThreadId={commentThreadId}
             onPanelPaneChange={(pane) => {
               setCommentThreadId(null);
