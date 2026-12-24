@@ -16,7 +16,6 @@ import type { ShellContext } from '../shell/shell-context';
 import type { TabTransferPayload } from '../tabs/tab-transfer';
 import { useTabStore } from '@nix/web-foundation/lib/tab-store';
 import { useTabTransfer } from '../tabs/use-tab-transfer';
-import { useTemplateLibrary } from '@nix/web-templates/templates/template-library-context';
 import { PaneContents } from './editor/pane-contents';
 import { Homebase } from './homebase';
 
@@ -45,7 +44,6 @@ export { OpenItem } from './editor/open-item';
  */
 export function EditorPage(): ReactNode {
   const { tree, openImport, openStructured } = useOutletContext<ShellContext>();
-  const templateLibrary = useTemplateLibrary();
   const { panes, split, sizes, requested, closePane, setSplit, setSizes } = usePanes();
   const paneClosed = useTabStore((state) => state.paneClosed);
   const [draggedTab, setDraggedTab] = useState<TabTransferPayload | null>(null);
@@ -159,11 +157,6 @@ export function EditorPage(): ReactNode {
             }}
             onMoveTab={moveTab}
             canDockTab={canDockTab}
-            canManageTemplates={templateLibrary.capabilities.canManage}
-            canApplyTemplates={
-              templateLibrary.status === 'ready' &&
-              templateLibrary.templates.some((template) => template.capabilities.canApply)
-            }
             hiddenPanes={pane.index === 0 ? hidden : 0}
             paneLabel={
               paneCount > 1

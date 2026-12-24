@@ -122,12 +122,13 @@ public sealed class AutomationActionJsonTests
     }
 
     [Fact]
-    public void Create_from_template_is_recognised_but_unavailable_until_its_worker_lane()
+    public void A_retired_action_is_reported_as_unknown()
     {
         var parsed = AutomationActionJson.ReadAll(JsonNode.Parse(
             """[{"type":"create_from_template","templateId":"0199a000-0000-7000-8000-000000000002"}]"""));
 
         Assert.False(parsed.IsValid);
-        Assert.Contains(parsed.Violations, violation => violation.Unavailable);
+        Assert.Contains(parsed.Violations, violation => violation.Path == "actions[0].type"
+            && violation.Reason == "is not a known action" && !violation.Unavailable);
     }
 }

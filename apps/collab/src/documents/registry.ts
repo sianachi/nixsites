@@ -203,7 +203,7 @@ export function createDocumentRegistry(deps: {
 
       const inFlight = loading.get(socket.itemId);
       if (inFlight !== undefined) {
-        // A reconnect authorized after a draft-save fence must not share the stale load. It waits
+        // A reconnect authorized after a document seal must not share the stale load. It waits
         // for that load to release its ownership claim, then starts under the new generation.
         if (inFlight.generation !== generation) {
           await inFlight.promise.catch(() => undefined);
@@ -430,7 +430,7 @@ export function createDocumentRegistry(deps: {
         // Remove the dispatch target first: a frame already queued behind this request cannot
         // enter the document while the close handshake and final drain are in progress.
         forget(itemId);
-        session.closeSockets(CLOSE_CODES.revoked, 'This template draft is being saved.');
+        session.closeSockets(CLOSE_CODES.revoked, 'This document is being sealed.');
         try {
           await session.drain();
         } finally {
@@ -457,7 +457,7 @@ export function createDocumentRegistry(deps: {
         const session = sessions.get(itemId);
         if (session === undefined) continue;
         forget(itemId);
-        session.closeSockets(CLOSE_CODES.revoked, 'This template draft expired.');
+        session.closeSockets(CLOSE_CODES.revoked, 'This document is no longer available.');
         session.invalidate();
         await deps.locks.release(session.docRow.doc_id);
       }

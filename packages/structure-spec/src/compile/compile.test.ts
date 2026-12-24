@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { viewSpecSchema, type ViewSpec } from '../spec/view.js';
+import { viewSpecSchema } from '../spec/view.js';
 import type { StructureProperty } from '../types.js';
 import { compileAddView, compileCreateStructured, compileEntries } from './operations.js';
 import { isWriteStep, STEP_KINDS, type Step } from './steps.js';
-import { compileChartOptions, compileView } from './views.js';
+import { compileChartOptions } from './views.js';
 import { structuredSpecSchema } from '../spec/operations.js';
 import { validateSpec } from '../validate/spec.js';
 
@@ -333,20 +333,6 @@ describe('inherit: false', () => {
   });
 });
 
-describe('query preset', () => {
-  it('a known preset compiles its filters', () => {
-    const view = compileView({ kind: 'query', preset: 'today' }, [], new Set());
-    expect(view.filters).toEqual([{ property: 'due_date', operator: 'on', value: 'today' }]);
-  });
-
-  it('an unknown preset throws rather than compiling an unfiltered view', () => {
-    // A preset this build's SMART_LISTS registry does not know - the enum and the registry have
-    // drifted apart, which `viewSpecSchema` cannot catch by itself since it only polices the enum.
-    const drifted = { kind: 'query', preset: 'nonexistent' } as unknown as ViewSpec;
-    expect(() => compileView(drifted, [], new Set())).toThrow(/Unknown query preset/);
-  });
-});
-
 describe('saved child-view filters', () => {
   it('compiles a filtered spreadsheet with its new checkbox field key', () => {
     const spec = structuredSpecSchema.parse({
@@ -388,8 +374,8 @@ describe('STEP_KINDS and isWriteStep', () => {
       expect(isWriteStep({ kind } as Step)).toBe(true);
     }
     expect(STEP_KINDS).toContain('ensureSandbox');
-    expect(STEP_KINDS).toContain('captureTemplate');
-    expect(STEP_KINDS).toContain('applyTemplate');
+    expect(STEP_KINDS).not.toContain('captureTemplate');
+    expect(STEP_KINDS).not.toContain('applyTemplate');
   });
 });
 

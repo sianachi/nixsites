@@ -4,7 +4,6 @@ import { READ_ONLY_OPERATIONS } from '@nix/companion/tool-args';
 const receipt = z.object({
   complete: z.boolean().optional(),
   contentConfirmed: z.boolean().optional(),
-  restoreFailures: z.array(z.string()).optional(),
   truncated: z.boolean().optional(),
 });
 
@@ -26,7 +25,5 @@ export function workspacePlanOutcome(
   if (operation === 'build_blueprint' && parsed.data.complete !== true)
     return parsed.data.complete === false ? 'partial' : 'unknown';
   if (operation === 'create_note' && parsed.data.contentConfirmed === false) return 'unknown';
-  if (operation === 'save_as_template' && (parsed.data.restoreFailures?.length ?? 0) > 0)
-    return 'partial';
   return 'completed';
 }

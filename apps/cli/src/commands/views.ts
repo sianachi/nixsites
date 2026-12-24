@@ -3,9 +3,7 @@
  *
  * A view is a way of looking at a container's children; `get` says which views exist, which cannot
  * currently render (their configured property is gone or no longer fits), and which one opens by
- * default. Paired with `query`, it is how a script opens a container "in every view it offers":
- * `views get` lists them, `query` walks each. `set` replaces the whole view set from a JSON file,
- * which is how the CLI authors a query-kind view (a smart list).
+ * default. `set` replaces the whole view set from a JSON file.
  */
 
 import { readFile } from 'node:fs/promises';

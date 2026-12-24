@@ -6,8 +6,6 @@ import { createTokenValidator } from './auth/token.ts';
 import { readConfig } from './config.ts';
 import { createCoreClient } from './core/client.ts';
 import { createTouchedNotifier } from './core/touched.ts';
-import { createCoreTemplateClient } from './templates/core.ts';
-import { createTemplateService } from './templates/service.ts';
 import { connectDocumentLocks } from './db/advisory-lock.ts';
 import type { TenantScope } from './db/tenant-scope.ts';
 import { RateWindow } from './documents/limits.ts';
@@ -20,8 +18,6 @@ import { createServer } from './http/server.ts';
 import { createImportBodyService } from './imports/bodies.ts';
 import { createCoreImportClient } from './imports/core.ts';
 import { createMetrics } from './metrics.ts';
-import { createTemplateImportBodyService } from './template-imports/bodies.ts';
-import { createCoreTemplateImportClient } from './template-imports/core.ts';
 import { createSessionAuthenticator } from './ws/session-auth.ts';
 
 /**
@@ -44,11 +40,6 @@ export async function startCollab(): Promise<{ stop: () => Promise<void> }> {
 
   const metrics = createMetrics();
 
-  const coreTemplates = createCoreTemplateClient({
-    coreBaseUrl: config.coreBaseUrl,
-    internalSecret: config.internalSecret,
-  });
-
   const sessions = createSessionAuthenticator({
     tokens: createTokenValidator({ issuers: config.oidcIssuers, audiences: config.oidcAudiences }),
     authorizer: createAuthorizer({
@@ -56,14 +47,6 @@ export async function startCollab(): Promise<{ stop: () => Promise<void> }> {
       internalSecret: config.internalSecret,
       release: config.release,
     }),
-    templateItems: {
-      authorize: (token, templateId, sourceId) =>
-        coreTemplates.authorizeTemplateItem(token, templateId, sourceId),
-    },
-    draftItems: {
-      authorize: (token, templateId, operationId, sourceId) =>
-        coreTemplates.authorizeDraftItem(token, templateId, operationId, sourceId),
-    },
   });
 
   // One dedicated connection carries every ownership claim. Losing it means every claim is
@@ -144,31 +127,9 @@ export async function startCollab(): Promise<{ stop: () => Promise<void> }> {
     onTenantSeen: (scope) => {
       activeScopes.set(scope.tenantId, scope);
     },
-    templates: createTemplateService({
-      pool,
-      core: coreTemplates,
-      sealItems: (itemIds) => registry.sealItems(itemIds),
-      invalidateItems: (itemIds) => registry.invalidateItems(itemIds),
-      blockDraftAuthorization: (operationId) => {
-        sessions.blockDraftOperation(operationId);
-      },
-      completeDraftAuthorization: (operationId) => {
-        sessions.completeDraftOperation(operationId);
-      },
-      releaseDraftAuthorization: (operationId) => {
-        sessions.releaseDraftOperation(operationId);
-      },
-    }),
     importBodies: createImportBodyService({
       pool,
       core: createCoreImportClient({
-        coreBaseUrl: config.coreBaseUrl,
-        internalSecret: config.internalSecret,
-      }),
-    }),
-    templateImportBodies: createTemplateImportBodyService({
-      pool,
-      core: createCoreTemplateImportClient({
         coreBaseUrl: config.coreBaseUrl,
         internalSecret: config.internalSecret,
       }),

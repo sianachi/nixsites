@@ -28,7 +28,6 @@ import {
   WITHOUT_ASKING_SUFFIX,
   buildOutcome,
   revisionFeedback,
-  type BuildLedger,
 } from './receipts';
 import { afterWrite } from '../approval/prepare-write';
 import { PetWorkToolCard } from './tool-card';
@@ -88,7 +87,6 @@ function PetWorkToolsView({
   const [error, setError] = useState('');
   const [decisions, setDecisions] = useState<Record<string, string>>({});
   const [progress, setProgress] = useState<Record<string, string>>({});
-  const [buildLedger, setBuildLedger] = useState<BuildLedger | undefined>(undefined);
   const [readWithoutAsking, setReadWithoutAsking] = useState(() => readReadWithoutAsking());
   // A workspace set to "ask each time" shows every web search or page on a card, whatever the device's
   // "read without asking" says. Unknown counts as ask: a failed lookup never opens the web.
@@ -139,7 +137,6 @@ function PetWorkToolsView({
   // Writes this tab approved for the server to run, so the tab refreshes what they changed.
   // shortcut: touched parents are the call's own parent and item, which misses run_action's item
   // ids; upgrade by returning touchedParents in the tool state.
-  const serverLedger = useRef<BuildLedger | undefined>(undefined);
   const serverApproved = useRef(new Map<string, WorkspaceToolArgs>());
   const [ownerReasons, setOwnerReasons] = useState<Record<string, string>>({});
 
@@ -165,10 +162,6 @@ function PetWorkToolsView({
         touchedParents: [args.parentId || null, args.itemId],
         lockedContent: false,
       });
-      if (args.operation === 'build_blueprint') {
-        const build = buildOutcome(tool.result);
-        if (build?.complete) serverLedger.current = build.ledger;
-      }
     }
   }, [runtime.tools, client, workspaceId]);
 
@@ -395,10 +388,6 @@ function PetWorkToolsView({
           const { runWorkspaceTool, createCompanionBodies, defaultClock, defaultIds } =
             await import('@nix/companion');
           const args = workspaceToolSchema.parse(JSON.parse(edited?.arguments ?? tool.arguments));
-          const ledger =
-            args.operation === 'save_as_template'
-              ? (buildLedger ?? serverLedger.current)
-              : undefined;
           const source = memorySource ?? conversationMemorySource(runtime);
           const outcome = await runWorkspaceTool(
             {
@@ -431,7 +420,6 @@ function PetWorkToolsView({
               toolId: tool.id,
               claimId: requestId,
               ...(fence === undefined ? {} : { fence }),
-              ...(ledger === undefined ? {} : { buildLedger: ledger }),
               ...(reportProgress === undefined ? {} : { onProgress: reportProgress }),
             },
           );
@@ -441,10 +429,6 @@ function PetWorkToolsView({
           toolSuccess = true;
           toolLockedContent = outcome.lockedContent;
           toolReadOnly = outcome.readOnly;
-          if (args.operation === 'build_blueprint') {
-            const build = buildOutcome(outcome.text);
-            if (build?.complete) setBuildLedger(build.ledger);
-          }
           afterWrite(client, workspaceId, args, outcome);
         } catch (reason) {
           toolResult =
@@ -490,9 +474,7 @@ function PetWorkToolsView({
         const completed = build?.ledger.filter((entry) => entry.status === 'done').length;
         const outcome =
           build === undefined
-            ? args.operation === 'save_as_template'
-              ? 'Template saved.'
-              : 'Completed.'
+            ? 'Completed.'
             : build.complete
               ? `Built ${String(completed)} of ${String(build.ledger.length)}.`
               : `Stopped after ${String(completed)} of ${String(build.ledger.length)}.`;

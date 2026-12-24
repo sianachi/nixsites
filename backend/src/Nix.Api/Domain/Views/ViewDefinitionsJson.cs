@@ -178,14 +178,31 @@ public static class ViewDefinitionsJson
         }
 
         var views = ImmutableArray.CreateBuilder<ViewDefinition>(stored.Count);
+        HashSet<string>? retiredIds = null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var entry in stored)
         {
+            if (entry is JsonObject previous && ReadString(previous[KindKey]) == "query" && ReadString(previous[IdKey]) is { } oldId)
+            {
+                (retiredIds ??= new(StringComparer.Ordinal)).Add(oldId);
+                continue;
+            }
             var view = ReadView(entry);
             if (view is not null && seen.Add(view.Id))
             {
                 views.Add(view);
+            }
+        }
+
+        // Older documents can pair a current tab with a view kind no longer supported.
+        // Drop only the broken pairing so the surviving tab can still be edited and saved.
+        for (var index = 0; retiredIds is not null && index < views.Count; index++)
+        {
+            var view = views[index];
+            if (view.CompanionViewId is { } companion && retiredIds.Contains(companion) && !seen.Contains(companion))
+            {
+                views[index] = view with { CompanionViewId = null, CompanionPlacement = null };
             }
         }
 
@@ -198,7 +215,15 @@ public static class ViewDefinitionsJson
             && hide.TryGetValue(out bool hidden)
             && hidden;
 
-        return new StoredViews(views.ToImmutable(), ReadString(document[DefaultKey]), hideDocument);
+        // Guided setup validates the stored default again when it appends a tab. Normalize
+        // a retired default now so that saving the next view cannot revive it or fail.
+        var selected = ReadString(document[DefaultKey]);
+        if (selected is not null && retiredIds?.Contains(selected) == true && !seen.Contains(selected))
+        {
+            selected = hideDocument ? views[0].Id : null;
+        }
+
+        return new StoredViews(views.ToImmutable(), selected, hideDocument);
     }
 
     /// <summary>
@@ -478,9 +503,9 @@ public static class ViewDefinitionsJson
         }
 
         // Mirrored on read as well as on write: a writer that stores the column without the view
-        // endpoint (a template merge, a document import) may leave the single-key fields naming
-        // something other than the list's first key, and every reader of those fields - the query
-        // runner, an export - must still order by the primary key.
+        // endpoint (such as a document import) may leave the single-key fields naming
+        // something other than the list's first key, and every reader of those fields
+        // including an export must still order by the primary key.
         return ViewSorting.MirrorPrimary(new ViewDefinition(
             id,
             ReadString(view[NameKey]) ?? id,
@@ -620,13 +645,6 @@ public static class ViewDefinitionsJson
     /// <summary>
     /// Reads stored filter rules, dropping a malformed entry without costing the view.
     /// </summary>
-    /// <remarks>
-    /// The reader's usual contract - a malformed field is a malformed field, not a dropped
-    /// switcher entry - with one sharper guarantee downstream: a dropped rule can only ever
-    /// <em>widen</em> a query, so the execution endpoint re-validates the surviving set against
-    /// <see cref="QueryOperators"/> and refuses to run one that no longer passes. Fail-soft here,
-    /// fail-closed where the rows are.
-    /// </remarks>
     private static ImmutableArray<FilterRule> ReadFilters(JsonNode? node)
     {
         if (node is not JsonArray array)

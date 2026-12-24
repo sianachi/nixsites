@@ -1316,7 +1316,14 @@ function messageGroups() {
 
 // ---- assembly --------------------------------------------------------------------------------
 const existing = read(new URL('cases.json', chat));
-const reused = Object.fromEntries(existing.map((entry) => [entry.id, categoryOfReused(entry.id)]));
+// Only opt in chat cases that run with the stress harness's fixtures. New chat cases
+// can require extra setup, and must not displace existing stress cases on regeneration.
+const selected = read(new URL('reused.json', here));
+const reused = Object.fromEntries(
+  existing
+    .filter(({ id }) => Object.hasOwn(selected, id))
+    .map(({ id }) => [id, categoryOfReused(id)]),
+);
 const have = {};
 for (const category of Object.values(reused)) have[category] = (have[category] ?? 0) + 1;
 
@@ -1375,7 +1382,7 @@ writeFileSync(new URL('cases.json', here), `${JSON.stringify(generated, null, 2)
 writeFileSync(new URL('reused.json', here), `${JSON.stringify(reused, null, 2)}\n`);
 console.log(report.join('\n'));
 console.log(
-  `${existing.length} reused + ${generated.length} generated = ${existing.length + generated.length}`,
+  `${Object.keys(reused).length} reused + ${generated.length} generated = ${Object.keys(reused).length + generated.length}`,
 );
 void nodeTitle;
 void main;

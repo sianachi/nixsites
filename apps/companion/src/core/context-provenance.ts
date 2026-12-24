@@ -39,9 +39,7 @@ export function viewResultNeedsWriteReview(text: string): boolean {
     return (
       !isRecord(evidence) ||
       evidence.hasUnboundedProvenance !== false ||
-      (evidence.source !== 'configuration_only' &&
-        evidence.source !== 'workspace_query' &&
-        evidence.source !== 'saved_query')
+      (evidence.source !== 'configuration_only' && evidence.source !== 'workspace_query')
     );
   } catch {
     return true;

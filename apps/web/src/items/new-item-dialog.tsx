@@ -28,8 +28,6 @@ import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent
 
 import { ViewIllustration } from '@nix/web-views/core/view-illustration';
 import { LayoutOptions, recipeFields, searchRanked } from '@nix/web-views/core/view-type-picker';
-import type { TemplateLibraryStatus } from '@nix/web-templates/templates/use-templates';
-import type { TemplateSummary } from '@nix/web-templates/templates/template-api';
 import {
   RECIPE_GROUPS,
   STRUCTURED_RECIPES,
@@ -73,8 +71,6 @@ export interface NewItemDialogProps {
   readonly childDestination: { readonly id: string; readonly name: string } | null;
   readonly initialTitle: string;
   readonly insideByDefault: boolean;
-  readonly templates: readonly TemplateSummary[];
-  readonly templateStatus: TemplateLibraryStatus;
   readonly onClose: () => void;
   readonly onCreate: (parentId: string | null, title: string, type: NewItemKind) => void;
   readonly onCreateLink: (parentId: string | null, targetItemId: string, title: string) => void;
@@ -88,8 +84,6 @@ export interface NewItemDialogProps {
   readonly onRequest: (parentId: string | null, prompt: string) => void;
   readonly onUpload: (parentId: string | null) => void;
   readonly onStartStructured: (parentId: string | null, recipe: StructuredRecipeId) => void;
-  readonly onStartTemplate: (parentId: string | null, templateId: string) => void;
-  readonly onBrowseTemplates: (parentId: string | null) => void;
 }
 
 type Place = 'root' | 'inside';
@@ -105,7 +99,7 @@ function titleOf(mode: NewItemDialogMode): string {
   }
 }
 
-/** A row in the structured and template lists: a name and the sentence that explains it. */
+/** A row in the creation list: a name and the sentence that explains it. */
 function Choice(props: {
   readonly label: string;
   readonly detail: string | null;
@@ -408,7 +402,7 @@ interface Entry {
   readonly run: () => void;
 }
 
-/** Structured recipes, the plain kinds and the workspace's templates in one searchable list. */
+/** Structured layouts and plain item types in one searchable list. */
 function StructuredPicker(
   props: NewItemDialogProps & {
     readonly parentId: string | null;
@@ -417,7 +411,7 @@ function StructuredPicker(
     readonly done: (action: () => void) => void;
   },
 ): ReactNode {
-  const { parentId, placeControl, setMode, done, onClose, templates, templateStatus } = props;
+  const { parentId, placeControl, setMode, done, onClose } = props;
   const [query, setQuery] = useState('');
   const aiConfigured = useAiConfigured();
   const [asking, setAsking] = useState(false);
@@ -546,19 +540,6 @@ function StructuredPicker(
         });
       },
     ),
-    ...templates.map((template): Entry => ({
-      id: `template:${template.id}`,
-      label: template.title,
-      detail: template.description ?? '',
-      illustration: <Icon icon={LayoutTemplate} size="md" />,
-      group: 'From a template',
-      rest: [template.description ?? ''],
-      run: () => {
-        done(() => {
-          props.onStartTemplate(parentId, template.id);
-        });
-      },
-    })),
   ];
   const searching = query.trim() !== '';
   const shown = searchRanked(entries, query, (entry) => ({
@@ -639,30 +620,18 @@ function StructuredPicker(
       onClose={onClose}
       initialFocus={searchRef}
       actions={
-        <>
-          {aiConfigured ? (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setPrompt(query.trim());
-                setAsking(true);
-              }}
-            >
-              <Icon icon={Sparkles} size="sm" />
-              Ask AI
-            </Button>
-          ) : null}
+        aiConfigured ? (
           <Button
             variant="ghost"
             onClick={() => {
-              done(() => {
-                props.onBrowseTemplates(parentId);
-              });
+              setPrompt(query.trim());
+              setAsking(true);
             }}
           >
-            Manage templates
+            <Icon icon={Sparkles} size="sm" />
+            Ask AI
           </Button>
-        </>
+        ) : undefined
       }
     >
       <div className="flex min-h-0 min-w-0 flex-col gap-3 p-1">
@@ -678,11 +647,6 @@ function StructuredPicker(
           }}
           emptyMessage={`Nothing matches "${query.trim()}"`}
         />
-        {searching || templates.length > 0 || templateStatus === 'ready' ? null : (
-          <Text variant="note" tone="muted" role="status">
-            {templateStatus === 'loading' ? 'Loading templates…' : 'Templates are unavailable.'}
-          </Text>
-        )}
         <div className="shrink-0 border-t border-divider pt-3">{placeControl}</div>
       </div>
     </Dialog>

@@ -83,7 +83,7 @@ internal static class SearchEndpoints
                 "Returns up to 'limit' (default 8, at most 20) passages from every document the "
                 + "caller may read, or from one workspace when 'workspaceId' is given, ranked by "
                 + "full-text match fused with semantic similarity when the server's local "
-                + "embedding model is loaded. Locked, trashed and template content is never "
+                + "embedding model is loaded. Locked, trashed and hidden content is never "
                 + "returned. A workspace the caller cannot read returns no passages.")
             .Produces<PassagesResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
@@ -159,7 +159,7 @@ internal static class SearchEndpoints
                 "Returns up to 'limit' (default 8, at most 20) passages from this item's document "
                 + "and every readable document beneath it, ranked by full-text match fused with "
                 + "semantic similarity when the server's local embedding model is loaded. Locked, "
-                + "trashed and template content is never returned, opened or not. Passages are "
+                + "trashed and hidden content is never returned, opened or not. Passages are "
                 + "derived when a document is snapshotted, so the newest edits may not be "
                 + "searchable yet. An item the caller may not read is reported as not found.")
             .Produces<PassagesResponse>(StatusCodes.Status200OK)

@@ -1,7 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { operations, workspaces } from '@nix/api-client';
-import { executeTemplateImportCancel } from './commands/templates.ts';
 import { identifier, workspaceRole, pageInput, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
@@ -181,16 +180,6 @@ export function registerWorkspaceTools(server: McpServer, { session }: McpToolDe
           forceRefresh: true,
         }),
       ),
-  );
-
-  server.registerTool(
-    'cancel_template_archive_import',
-    {
-      description: 'Cancel a template archive import visible to the current principal.',
-      inputSchema: { importId: identifier, confirm: z.literal(true) },
-    },
-    ({ importId }) =>
-      toolResult(async () => executeTemplateImportCancel(await session(), importId)),
   );
 
   server.registerTool(

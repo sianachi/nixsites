@@ -99,16 +99,15 @@ describe('nixctl views set', () => {
   it('sends the file body to PUT and prints the resulting view set', async () => {
     const { env, dir, done } = await withProfile();
     const file = join(dir, 'views.json');
-    // A minimal smart-list authoring file; the per-view shape is the server's to validate.
-    const smartList = { ...view('due-soon', 'Due soon', 'query'), filters: [] };
-    await writeFile(file, JSON.stringify({ views: [smartList], default: 'due-soon' }), 'utf8');
+    const list = { ...view('due-soon', 'Due soon', 'list'), filters: [] };
+    await writeFile(file, JSON.stringify({ views: [list], default: 'due-soon' }), 'utf8');
 
     let sentBody: unknown;
     server.use(
       http.put(`${API}/api/v1/items/:itemId/views`, async ({ request }) => {
         sentBody = await request.json();
         return HttpResponse.json({
-          views: [view('due-soon', 'Due soon', 'query')],
+          views: [view('due-soon', 'Due soon', 'list')],
           unrenderable: [],
           default: 'due-soon',
         });
@@ -127,7 +126,7 @@ describe('nixctl views set', () => {
     expect((sentBody as { views: unknown[] }).views).toHaveLength(1);
     expect(printed.count).toBe(1);
     expect(printed.default).toBe('due-soon');
-    expect(printed.views[0]).toMatchObject({ id: 'due-soon', kind: 'query' });
+    expect(printed.views[0]).toMatchObject({ id: 'due-soon', kind: 'list' });
     await done();
   });
 

@@ -120,30 +120,6 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  nix-template-presets:
-    profiles: [maintenance]
-    image: pgvector/pgvector:pg16@sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a
-    restart: "no"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      nix-migrate:
-        condition: service_completed_successfully
-    environment:
-      PGHOST: postgres
-      PGDATABASE: nix
-      PGUSER: nix_migrator
-      PGPASSWORD: ${NIX_PG_MIGRATOR_PASSWORD:?set NIX_PG_MIGRATOR_PASSWORD}
-    command: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/seed/seed_template_presets.sql"]
-    volumes:
-      - ./seed/seed_template_presets.sql:/seed/seed_template_presets.sql:ro
-    read_only: true
-    mem_limit: 128m
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-
   # Opt-in identity bootstrap for a fresh install: deploy/compose/deploy.sh runs it after the
   # migrator when NIX_BOOTSTRAP_IDENTITY=true. See deploy/seed/bootstrap_identity.sql.
   nix-identity-bootstrap:

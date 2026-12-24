@@ -88,18 +88,6 @@ function readPhrase(args: WorkspaceToolArgs): ReadPhrase {
         progressive: "Reading an item's structure",
         past: "Read an item's structure",
       };
-    case 'list_templates':
-      return {
-        base: 'List templates',
-        progressive: 'Listing templates',
-        past: 'Listed templates',
-      };
-    case 'read_template':
-      return {
-        base: 'Read a template',
-        progressive: 'Reading a template',
-        past: 'Read a template',
-      };
     case 'read_calendar': {
       const range = calendarRangeLabel(args.specJson);
       return {

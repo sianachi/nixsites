@@ -1,5 +1,4 @@
-import { structure, templates, views, type Item, type TemplatePreflight } from '@nix/api-client';
-import { applySpecSchema, saveSpecSchema } from '@nix/structure-spec';
+import { structure, views, type Item } from '@nix/api-client';
 import type {
   Problem,
   StructureProperty,
@@ -58,15 +57,10 @@ export interface PreviewContext {
   itemValues?: Record<string, unknown>;
   inheritedFields: StructureProperty[];
   fingerprint: StructureFingerprint;
-  preflight?: TemplatePreflight;
   problems: Problem[];
   warnings?: Problem[];
   blueprintReport?: ValidationReport;
   sandboxExists?: boolean;
-  sourceItemCount?: number;
-  sampleCount?: number;
-  sourceTitle?: string;
-  captureFingerprint?: string;
   /** For a body edit (`replace_section`, `replace_passage`): what it would change. Absent when the
    * edit cannot be placed, in which case `problems` says why. */
   bodyEdit?: BodyEditPlan;
@@ -141,9 +135,8 @@ async function itemDestination(
 
 /**
  * Loads the fresh, browser-only context a structure operation is previewed or fenced against:
- * the target's (or destination's) current schema and views, and - for `apply_template` - the
- * preflight Core would run before applying it. Every id `args` names is checked against
- * `workspaceId` before anything else is read.
+ * the target's or destination's current schema and views. Check each named item against
+ * `workspaceId` before reading any associated data.
  *
  * Called twice for one write: once by the card before approval, to render the preview, and once
  * more by `run.ts` at execution time, to compare the fresh `fingerprint` against the one the
@@ -162,38 +155,6 @@ export async function loadPreviewContext(
     scope
       ? checkNoteScopedItem(ports, workspaceId, id, signal, scope)
       : checkItem(ports, workspaceId, id, signal);
-
-  if (args.operation === 'save_as_template') {
-    await check(args.itemId);
-    const spec = saveSpecSchema.parse(args.specJson.trim() ? JSON.parse(args.specJson) : {});
-    // Core hashes the complete source for the approval fence and the projected tree for
-    // capture after Sample: descendants are temporarily trashed. Read both projections so
-    // the card's count and sample note come from the same authoritative source snapshot.
-    const projected = await ports.core.query(
-      templates.previewTemplateCapture(workspaceId, args.itemId, true, true),
-      requestOptions,
-    );
-    const full = await ports.core.query(
-      templates.previewTemplateCapture(workspaceId, args.itemId, true, false),
-      requestOptions,
-    );
-    if (projected.fingerprint !== full.fingerprint)
-      throw new WorkspaceToolRefusal(
-        'The source changed while preparing the preview. Refresh and try again.',
-      );
-    return {
-      destination: { title: full.sourceTitle, path: [full.sourceTitle] },
-      inheritedFields: [],
-      fingerprint: full.fingerprint,
-      captureFingerprint: spec.includeSamples
-        ? full.captureFingerprint
-        : projected.captureFingerprint,
-      problems: [],
-      sourceTitle: full.sourceTitle,
-      sourceItemCount: spec.includeSamples ? full.itemCount : projected.itemCount,
-      sampleCount: full.itemCount - projected.itemCount,
-    };
-  }
 
   if (args.operation === 'build_blueprint') {
     const parent = args.parentId ? await check(args.parentId) : null;
@@ -228,35 +189,6 @@ export async function loadPreviewContext(
       warnings: report.warnings,
       blueprintReport: report,
       sandboxExists: sandbox !== null,
-    };
-  }
-
-  if (args.operation === 'apply_template') {
-    // Validate both externally supplied identities before any dependent reads. Template
-    // membership is checked through the workspace catalog; the destination is checked before
-    // walking its ancestors or preflighting against it.
-    const catalog = await ports.core.query(templates.listTemplates(workspaceId), requestOptions);
-    if (!catalog.templates.some((template) => template.id === args.itemId))
-      throw new WorkspaceToolRefusal('The template is outside this workspace. No action was run.');
-    if (args.parentId) await check(args.parentId);
-    const destination = args.parentId
-      ? await destinationPath(ports, workspaceId, args.parentId, signal, scope)
-      : { title: 'Workspace root', path: [] };
-    const preflight = await ports.core.execute(
-      templates.preflightTemplate(args.itemId, {
-        mode: 'create',
-        parentItemId: args.parentId || null,
-        title: args.title,
-        inputs: applySpecSchema.parse(args.specJson ? JSON.parse(args.specJson) : {}).inputs,
-      }),
-      requestOptions,
-    );
-    return {
-      destination,
-      inheritedFields: [],
-      fingerprint: structureFingerprint({ declared: [] }, []),
-      preflight,
-      problems: [],
     };
   }
 
@@ -391,8 +323,7 @@ export async function loadPreviewContext(
       'set_recurrence',
     ].includes(args.operation)
   ) {
-    if (args.itemId && !['restore_item', 'read_template'].includes(args.operation))
-      await check(args.itemId);
+    if (args.itemId && args.operation !== 'restore_item') await check(args.itemId);
     let moveTo: CrossWorkspaceMove | undefined;
     if (args.operation === 'move_item') {
       try {
@@ -414,9 +345,7 @@ export async function loadPreviewContext(
         }
       : args.parentId
         ? await destinationPath(ports, workspaceId, args.parentId, signal, scope)
-        : args.operation !== 'move_item' &&
-            args.itemId &&
-            !['restore_item', 'read_template'].includes(args.operation)
+        : args.operation !== 'move_item' && args.itemId && args.operation !== 'restore_item'
           ? await itemDestination(ports, workspaceId, args.itemId, signal, scope)
           : { title: 'Workspace root', path: [] };
     return {

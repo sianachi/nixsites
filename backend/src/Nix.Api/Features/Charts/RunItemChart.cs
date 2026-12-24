@@ -17,7 +17,7 @@ namespace Nix.Features.Charts;
 /// <remarks>
 /// <para>
 /// <b>The client names the view and never sends the grouping.</b> The stored view is the whole
-/// configuration, exactly as it is for a query view (ADR-0039) and for the same reason: what a
+/// configuration. What a
 /// chart summarises is a property of the container's configuration rather than of the request, and
 /// a request that could choose would be a request that could group by anything.
 /// </para>

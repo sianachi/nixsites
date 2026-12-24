@@ -612,17 +612,6 @@ describe('pet tools run', () => {
   });
 
   it.each([
-    [{ operation: 'list_templates', query: 'reading log' }, 0],
-    [{ operation: 'list_templates', query: '' }, 0],
-    [{ operation: 'read_template', itemId: '11111111-1111-4111-8111-111111111111' }, 0],
-    [
-      {
-        operation: 'apply_template',
-        itemId: '11111111-1111-4111-8111-111111111111',
-        title: 'Reading log',
-      },
-      1,
-    ],
     [{ operation: 'read_structure', itemId: '11111111-1111-4111-8111-111111111111' }, 0],
     [
       {
@@ -687,39 +676,6 @@ describe('pet tools run', () => {
         ),
         http.get(`${CORE}/api/v1/workspaces/:workspaceId/items`, () =>
           HttpResponse.json({ items: [], nextCursor: null }),
-        ),
-        http.get(`${CORE}/api/v1/workspaces/:workspaceId/templates`, () =>
-          HttpResponse.json({
-            templates: [
-              {
-                id: '11111111-1111-4111-8111-111111111111',
-                workspaceId: WORKSPACE,
-                title: 'Reading log',
-                description: null,
-                origin: 'user',
-                revision: 1,
-                includeBody: false,
-                includeChildren: false,
-                fieldCount: 0,
-                viewCount: 0,
-                childCount: 0,
-                viewKinds: [],
-                capabilities: { canEdit: true, canDelete: true, canExport: true, canApply: true },
-                updatedAt: '2026-08-19T09:00:00Z',
-              },
-            ],
-            capabilities: { canManage: true },
-          }),
-        ),
-        http.post(`${CORE}/api/v1/templates/:templateId/preflight`, () =>
-          HttpResponse.json({
-            templateId: '11111111-1111-4111-8111-111111111111',
-            templateRevision: 1,
-            mode: 'create',
-            additions: { fields: 0, views: 0, items: 0 },
-            conflicts: [],
-            canApply: true,
-          }),
         ),
         http.post(`${CORE}/api/v1/me/pets/runtime`, () =>
           HttpResponse.json(

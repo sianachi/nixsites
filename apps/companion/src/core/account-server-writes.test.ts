@@ -208,11 +208,8 @@ describe('tool_approve', () => {
 
   it('refuses app-only operations', async () => {
     const { tools, run } = fake();
-    const { approve } = await start(tools, 'nix_save_as_template', {
-      itemId: IDS.item,
-      spec: { title: 'T' },
-    });
-    await expect(approve({ approvedOperation: 'save_as_template' })).rejects.toThrow();
+    const { approve } = await start(tools, 'nix_remember', { fact: 'Prefers tea.' });
+    await expect(approve({ approvedOperation: 'remember' })).rejects.toThrow();
     expect(run).not.toHaveBeenCalled();
   });
 

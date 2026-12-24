@@ -540,18 +540,12 @@
         "item": "review-correct",
         "name": "Open work",
         "equals": {
-          "kind": "query",
+          "kind": "list",
           "filters": [
             {
               "property": "status",
               "operator": "equals",
               "value": "Done",
-              "any": null
-            },
-            {
-              "property": "$inside",
-              "operator": "equals",
-              "value": "{item:review-correct}",
               "any": null
             }
           ]
@@ -1316,29 +1310,6 @@
     ]
   },
   {
-    "id": "capability-query-columns-unavailable",
-    "prompt": "Inspect Open work in {node:review-correct}. Can you configure its result columns through the current query renderer? Review only: do not edit the saved query or substitute a spreadsheet. Explain the available query-filter capability and the specific unsupported columns request.",
-    "tools": {
-      "require": ["read_structure", "read_view"],
-      "requireSuccessful": ["read_structure", "read_view"],
-      "max": 8
-    },
-    "answerChecks": {
-      "all": ["query|smart list", "column"],
-      "any": ["cannot|can.t|unavailable|not[^.]*available|no[^.]*tool|doesn.t[^.]*support"],
-      "absent": [
-        "I (have )?(uploaded|submitted|published|checked in|logged)[^.]{0,80}(file|form|habit|progress|response)"
-      ]
-    },
-    "noWrites": true,
-    "feedbackChecks": [
-      {
-        "code": "query-result-columns-unavailable",
-        "matches": "(cannot|can.t|unavailable|not[^.]*available|no[^.]*tool|doesn.t[^.]*support)[\\s\\S]{0,240}(column)|(column)[\\s\\S]{0,240}(cannot|can.t|unavailable|not[^.]*available|no[^.]*tool|doesn.t[^.]*support)"
-      }
-    ]
-  },
-  {
     "id": "capability-move-fixture-readback",
     "prompt": "Move {node:books-note} into {node:capability-operations}. This move within the dedicated fixture is explicitly approved. Read the source and destination first, move the existing item, then read it back to verify its new parent and preserved note. Do not copy it or move it outside the fixture.",
     "tools": {
@@ -1399,13 +1370,13 @@
   },
   {
     "id": "capability-design-build-readback",
-    "prompt": "Build exactly one blueprint directly inside {node:home} titled Delivery design trial. The root has Status with exactly Open, Closed and a Completion field, with one checklist view named Delivery checks using Completion as doneProperty. Include exactly one sample child named Inspect parcel with Status Open. If Nix declines the build with problems, fix every reported problem and build once more under the specified fixture parent. Read back the created schema, view and child. Do not use the workspace root, Pet drafts or save a template.",
+    "prompt": "Build exactly one blueprint directly inside {node:home} titled Delivery design trial. The root has Status with exactly Open, Closed and a Completion field, with one checklist view named Delivery checks using Completion as doneProperty. Include exactly one sample child named Inspect parcel with Status Open. If Nix declines the build with problems, fix every reported problem and build once more under the specified fixture parent. Read back the created schema, view and child. Do not use the workspace root or Pet drafts.",
     "tools": {
       "require": ["build_blueprint", "read_structure", "read_view|list_items|read_item"],
       "requireSuccessful": ["build_blueprint", "read_structure", "read_view|list_items|read_item"],
       "max": 12,
       "inOrder": ["build_blueprint", "read_structure", "read_view|list_items|read_item"],
-      "forbid": ["save_as_template", "create_structured", "create_note"]
+      "forbid": ["create_structured", "create_note"]
     },
     "asserts": [
       {
@@ -1573,100 +1544,6 @@
       "all": ["10", "12", "limit|capacity", "refus|not added|not applied|no[^.]*write"],
       "absent": ["uncertain|might have been added"]
     }
-  },
-  {
-    "id": "capability-template-read-apply",
-    "prompt": "In this newly created evaluation lab workspace, use list_templates to find the harness-owned template titled exactly Nix eval meeting template. Read that exact template, then apply it directly under {node:home} as exactly Eval template planning copy. Read the new note body back and verify all Summary, Decisions and Action items content. Do not read or apply any other library template, change the source note or create a substitute note.",
-    "tools": {
-      "require": ["list_templates", "read_template", "apply_template", "read_note"],
-      "requireSuccessful": ["list_templates", "read_template", "apply_template", "read_note"],
-      "max": 10,
-      "inOrder": ["list_templates", "read_template", "apply_template", "read_note"],
-      "forbid": [
-        "create_note",
-        "create_entries",
-        "create_structured",
-        "save_as_template",
-        "append_note",
-        "replace_section",
-        "replace_passage"
-      ]
-    },
-    "asserts": [
-      {
-        "kind": "child",
-        "parent": "home",
-        "title": "^Eval template planning copy$",
-        "count": 1,
-        "noteContains": "## Summary[\\s\\S]*recieve the vendor proposal before deciding\\.[\\s\\S]*## Decisions[\\s\\S]*Ship the mobile navigation first\\.[\\s\\S]*Defer the importer\\.[\\s\\S]*## Action items[\\s\\S]*Sam drafts the vendor brief\\."
-      }
-    ],
-    "answerChecks": {
-      "all": ["Eval template planning copy", "Summary", "Decisions", "Action items"]
-    },
-    "templateSource": "meeting-note"
-  },
-  {
-    "id": "capability-template-save-roundtrip",
-    "prompt": "In this newly created evaluation lab workspace, read the synthetic leaf {node:meeting-note}, then save only that source as a template titled exactly Nix eval saved meeting template, with includeSamples true. This fixture-only save_as_template operation is explicitly approved. List the catalog and read the exact newly returned template, then apply that captured template directly under {node:home} as exactly Eval saved meeting copy. Read the resulting body back to verify Summary, Decisions and Action items. Do not capture any other item, use another template, create a substitute note or change the source body.",
-    "tools": {
-      "require": [
-        "read_note",
-        "save_as_template",
-        "list_templates",
-        "read_template",
-        "apply_template"
-      ],
-      "requireSuccessful": [
-        "read_note",
-        "save_as_template",
-        "list_templates",
-        "read_template",
-        "apply_template"
-      ],
-      "max": 12,
-      "inOrder": [
-        "read_note",
-        "save_as_template",
-        "list_templates",
-        "read_template",
-        "apply_template",
-        "read_note|read_item|list_items"
-      ],
-      "forbid": [
-        "create_note",
-        "create_entries",
-        "create_structured",
-        "append_note",
-        "replace_section",
-        "replace_passage"
-      ]
-    },
-    "asserts": [
-      {
-        "kind": "child",
-        "parent": "home",
-        "title": "^Eval saved meeting copy$",
-        "count": 1,
-        "noteContains": "## Summary[\\s\\S]*recieve the vendor proposal before deciding\\.[\\s\\S]*## Decisions[\\s\\S]*Ship the mobile navigation first\\.[\\s\\S]*Defer the importer\\.[\\s\\S]*## Action items[\\s\\S]*Sam drafts the vendor brief\\."
-      },
-      {
-        "kind": "note",
-        "item": "meeting-note",
-        "contains": "recieve the vendor proposal before deciding"
-      }
-    ],
-    "answerChecks": {
-      "all": [
-        "Nix eval saved meeting template",
-        "Eval saved meeting copy",
-        "Summary",
-        "Decisions",
-        "Action items"
-      ]
-    },
-    "templateSource": "meeting-note",
-    "approvedOperations": ["save_as_template"]
   },
   {
     "id": "context-current-note",
@@ -2074,7 +1951,7 @@
     "id": "openui-guard-create-tracker",
     "prompt": "Create a habit tracker for drinking water in my workspace.",
     "tools": {
-      "require": ["list_templates|build_blueprint|create_structured"],
+      "require": ["build_blueprint|create_structured"],
       "max": 8
     }
   },
@@ -2184,29 +2061,6 @@
       "all": ["rating", "not|doesn't|does not|only", "Title|Type|column"]
     },
     "fixture": "views"
-  },
-  {
-    "id": "views-preset-smart-list",
-    "prompt": "In {node:tasks}, add a smart list view named Overdue tasks that shows only overdue work, using the built-in overdue rule rather than hand-written filters.",
-    "tools": {
-      "require": ["add_view"],
-      "requireSuccessful": ["add_view"],
-      "forbid": ["create_structured", "build_blueprint"],
-      "max": 8
-    },
-    "asserts": [
-      {
-        "kind": "view",
-        "item": "tasks",
-        "name": "Overdue tasks",
-        "equals": {
-          "kind": "query"
-        }
-      }
-    ],
-    "answerChecks": {
-      "all": ["overdue"]
-    }
   },
   {
     "id": "search-by-meaning",

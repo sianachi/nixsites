@@ -14,7 +14,6 @@ import {
   type OperationEntry,
   type OperationRisk,
   sites,
-  templates,
   workspaces,
 } from '@nix/api-client';
 import type { Problem } from '@nix/structure-spec';
@@ -23,7 +22,7 @@ import { READ_ACTIONS, WorkspaceToolRefusal } from './tool-args.js';
 
 /** Path parameters that name an item: each is checked to be in this workspace before a run. */
 const ITEM_PARAMS = ['itemId', 'sourceItemId', 'containerItemId'];
-const SCOPED_ACTION_PARAMS = ['workspaceId', 'siteId', 'ruleId', 'templateId', ...ITEM_PARAMS];
+const SCOPED_ACTION_PARAMS = ['workspaceId', 'siteId', 'ruleId', ...ITEM_PARAMS];
 
 export function canUseAction(entry: OperationEntry): boolean {
   return (
@@ -163,7 +162,7 @@ function idsUnder(value: unknown, key: RegExp, found: string[] = []): string[] {
 /**
  * Confines a run to this conversation's workspace before it is previewed or sent. Every workspace
  * named in the path, query or body must be this one. Every item named anywhere goes through the
- * same workspace and lock check as the typed tools. A site, automation or template in the path must
+ * same workspace and lock check as the typed tools. A site or automation in the path must
  * belong here too. Ids nested under those (comments, builds) are Core's to scope.
  */
 export async function confineActionRun(
@@ -192,8 +191,6 @@ export async function confineActionRun(
   const owners = [
     path.siteId && (await client.query(sites.getSite(path.siteId), options)).workspaceId,
     path.ruleId && (await client.query(automations.get(path.ruleId), options)).workspaceId,
-    path.templateId &&
-      (await client.query(templates.templateById(path.templateId), options)).workspaceId,
   ];
   if (owners.some((owner) => owner && owner !== workspaceId)) throw elsewhere();
 

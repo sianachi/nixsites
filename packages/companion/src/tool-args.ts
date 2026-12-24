@@ -32,7 +32,6 @@ export const workspaceToolSchema = z
       'create_note',
       'list_items',
       'search',
-      'list_templates',
       'create_structured',
       'create_entries',
       'build_blueprint',
@@ -44,15 +43,7 @@ export const workspaceToolSchema = z
       'web_read',
     ];
     if (!NO_ITEM_ID_REQUIRED.includes(args.operation)) required('itemId');
-    if (
-      [
-        'create_note',
-        'rename_item',
-        'apply_template',
-        'create_structured',
-        'save_as_template',
-      ].includes(args.operation)
-    )
+    if (['create_note', 'rename_item', 'create_structured'].includes(args.operation))
       required('title');
     if (args.operation === 'append_note' || args.operation === 'remember') required('markdown');
     // Body edits: `query` carries the heading (replace_section) or the passage to find
@@ -85,27 +76,12 @@ export const workspaceToolSchema = z
         'remove_view',
         'edit_canvas',
         'set_recurrence',
+        'build_blueprint',
       ].includes(args.operation)
     ) {
       if (!args.specJson.trim()) {
         required('specJson');
       } else {
-        try {
-          const parsed: unknown = JSON.parse(args.specJson);
-          if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
-            throw new Error('specJson must be a JSON object.');
-        } catch {
-          context.addIssue({
-            code: 'custom',
-            path: ['specJson'],
-            message: 'Provide a JSON object in specJson.',
-          });
-        }
-      }
-    }
-    if (args.operation === 'build_blueprint' || args.operation === 'save_as_template') {
-      if (!args.specJson.trim() && args.operation !== 'save_as_template') required('specJson');
-      else if (args.specJson.trim()) {
         try {
           const parsed: unknown = JSON.parse(args.specJson);
           if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))

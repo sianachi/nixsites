@@ -149,7 +149,7 @@ describe('the default layout', () => {
     for (const name of ['Daily notes', 'Bookmarks', ...OTHERS]) {
       expect(within(rail()).getByRole('link', { name })).toBeVisible();
     }
-    expect(within(rail()).getByRole('button', { name: 'Smart lists' })).toBeVisible();
+    expect(within(rail()).queryByRole('button', { name: 'Smart lists' })).not.toBeInTheDocument();
   });
 
   it('keeps what someone saved from the sidebar before layouts existed', async () => {

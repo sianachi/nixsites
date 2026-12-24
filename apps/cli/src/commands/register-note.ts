@@ -8,8 +8,7 @@ import {
   restoreHistory,
   showHistory,
 } from './history.ts';
-import { runQuery } from './query.ts';
-import { runFilterQuery } from './register-records.ts';
+import { runFilterQuery, type FilterQueryOptions } from './register-records.ts';
 import { getViews, inspectViews, setViews } from './views.ts';
 import { collect, parseInteger, parseSeqArg } from './program-support.ts';
 import type { ConfirmCliOptions } from './program-support.ts';
@@ -148,48 +147,20 @@ export function registerNoteCommands(program: Command, act: Act): void {
     );
 
   program
-    .command('query [itemId]')
-    .description(
-      "With an item: run one of a container's views and print the children it shows (--view, --today). " +
-        'With --workspace: filter items by property across a workspace; rules are ANDed.',
-    )
-    .option('--view <viewId>', "which of the container's views to run")
+    .command('query')
+    .description('Filter items by property across a workspace. All filters must match.')
+    .requiredOption('--workspace <id>', 'workspace to search')
     .option('--today <yyyy-mm-dd>', "the caller's own day, for relative rules")
-    .option('--workspace <id>', 'filter across this workspace instead of running a view')
-    .option('--parent <id>', 'with --workspace: only within this collection (its whole subtree)')
+    .option('--parent <id>', 'restrict results to this collection and its descendants')
     .option(
       '--filter <property:operator[:value]>',
-      'with --workspace, e.g. status:not-equals:retired (not-equals also matches records missing the field); repeatable',
+      'e.g. status:not-equals:retired (not-equals also matches records missing the field). Repeatable.',
       collect,
       [],
     )
-    .option(
-      '--sort <property[:desc]>',
-      'with --workspace: order by a property, $created or $modified',
-    )
-    .option('--limit <n>', 'with --workspace: maximum rows (default 100, at most 500)', Number)
-    .action(
-      (
-        itemId: string | undefined,
-        options: {
-          view?: string;
-          today?: string;
-          workspace?: string;
-          parent?: string;
-          filter: string[];
-          sort?: string;
-          limit?: number;
-        },
-        command: Command,
-      ) =>
-        act(command, (profile, output) => {
-          if (options.workspace !== undefined)
-            return runFilterQuery(profile, { ...options, workspace: options.workspace }, output);
-          if (itemId === undefined || options.view === undefined || options.today === undefined)
-            throw new Error(
-              'Give an item with --view and --today, or use --workspace with --filter.',
-            );
-          return runQuery(profile, itemId, { view: options.view, today: options.today }, output);
-        }),
+    .option('--sort <property[:desc]>', 'order by a property, $created or $modified')
+    .option('--limit <n>', 'maximum rows (default 100, at most 500)', Number)
+    .action((options: FilterQueryOptions, command: Command) =>
+      act(command, (profile, output) => runFilterQuery(profile, options, output)),
     );
 }

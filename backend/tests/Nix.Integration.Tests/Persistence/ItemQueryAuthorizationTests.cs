@@ -11,7 +11,7 @@ using Nix.Messaging;
 namespace Nix.Integration.Tests.Persistence;
 
 /// <summary>
-/// A saved query returns only what the acting principal may read, filtered inside the statement,
+/// A workspace query returns only what the acting principal may read, filtered inside the statement,
 /// and its operators mean on real Postgres what they claim to mean.
 /// </summary>
 /// <remarks>
@@ -37,9 +37,6 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
 
     /// <summary>A second workspace in Alpha's tenant, which the acting principal is not a member of.</summary>
     private static readonly Guid PrivateWorkspace = new("7b7b7000-1111-4111-8111-7b7b70000000");
-
-    /// <summary>The smart list itself: holds the Overdue query view, and never lists itself.</summary>
-    private static readonly Guid SmartList = new("7b7b7000-1111-4111-8111-7b7b70000001");
 
     /// <summary>Due five days ago, never marked done. The archetypal overdue row.</summary>
     private static readonly Guid Overdue = new("7b7b7000-1111-4111-8111-7b7b70000002");
@@ -110,12 +107,11 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
     [Fact]
     public async Task The_overdue_query_matches_the_undone_past_due_rows_and_nothing_else()
     {
-        var results = await RunAsync(OverdueRules, limit: RunItemQueryHandler.MaximumResults);
+        var results = await RunAsync(OverdueRules, limit: WorkspaceQueryHandler.MaximumResults);
 
         // Overdue and ZonedOverdue share the day 2026-08-10, so the id is the tie-break (Overdue's
         // sorts first); DoneOverdue is out by its done flag whatever its date, Future and DueToday
-        // by their dates, DeletedOverdue by lifecycle, and the smart list itself by construction -
-        // its own `due` is before today precisely so this test would catch it listing itself.
+        // by their dates and DeletedOverdue by lifecycle.
         Assert.Equal(
             [ItemId.From(Overdue), ItemId.From(ZonedOverdue)],
             results.Items.Select(item => item.Id).ToArray());
@@ -127,7 +123,7 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
     {
         // Overdue has no `done` key at all. IS DISTINCT FROM is what admits it; a plain <> would
         // silently drop every item nobody ever marked, which is most of an overdue list.
-        var results = await RunAsync(OverdueRules, limit: RunItemQueryHandler.MaximumResults);
+        var results = await RunAsync(OverdueRules, limit: WorkspaceQueryHandler.MaximumResults);
 
         Assert.Contains(results.Items, item => item.Id == ItemId.From(Overdue));
     }
@@ -137,7 +133,7 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
     {
         // The value is `2026-08-10T09:00:00+00:00[Europe/London]`. A timestamptz cast would throw
         // on the suffix; left(value, 10) reads its day.
-        var results = await RunAsync(OverdueRules, limit: RunItemQueryHandler.MaximumResults);
+        var results = await RunAsync(OverdueRules, limit: WorkspaceQueryHandler.MaximumResults);
 
         Assert.Contains(results.Items, item => item.Id == ItemId.From(ZonedOverdue));
     }
@@ -147,7 +143,7 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
     {
         var results = await RunAsync(
             [new("due", "within-next", "7")],
-            limit: RunItemQueryHandler.MaximumResults);
+            limit: WorkspaceQueryHandler.MaximumResults);
 
         Assert.Equal(
             new HashSet<ItemId>
@@ -192,7 +188,7 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
     [Fact]
     public async Task Another_tenant_s_matches_never_return()
     {
-        var results = await RunAsync(OverdueRules, limit: RunItemQueryHandler.MaximumResults);
+        var results = await RunAsync(OverdueRules, limit: WorkspaceQueryHandler.MaximumResults);
 
         Assert.DoesNotContain(results.Items, item => item.Id == ItemId.From(BetaOverdue));
     }
@@ -208,12 +204,9 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
         await using (work.ConfigureAwait(false))
         {
             var results = await work.Resolve<IItemQuery>().RunAsync(
-                ItemId.From(SmartList),
-                [.. OverdueRules],
-                new QueryOrder("due", IsDay: true, Descending: false),
-                Today,
+                new QuerySpec([.. OverdueRules], new QueryOrder("due", IsDay: true, Descending: false), Today),
                 [WorkspaceId.From(M0SchemaSeed.Beta.WorkspaceId)],
-                RunItemQueryHandler.MaximumResults,
+                WorkspaceQueryHandler.MaximumResults,
                 Cancellation);
 
             Assert.Empty(results.Items);
@@ -223,8 +216,8 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
     [Fact]
     public async Task The_same_read_twice_returns_the_same_rows_in_the_same_order()
     {
-        var first = await RunAsync(OverdueRules, limit: RunItemQueryHandler.MaximumResults);
-        var second = await RunAsync(OverdueRules, limit: RunItemQueryHandler.MaximumResults);
+        var first = await RunAsync(OverdueRules, limit: WorkspaceQueryHandler.MaximumResults);
+        var second = await RunAsync(OverdueRules, limit: WorkspaceQueryHandler.MaximumResults);
 
         Assert.Equal(
             first.Items.Select(item => item.Id).ToArray(),
@@ -244,14 +237,15 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_whole_path_runs_from_the_stored_view_and_carries_the_container_title()
+    public async Task The_workspace_query_carries_the_container_title()
     {
         var work = await _fixture.Application.BeginUnitOfWorkAsync(MemberContext, Cancellation);
         await using (work.ConfigureAwait(false))
         {
             var result = await work.Resolve<NixDispatcher>()
-                .QueryAsync<RunItemQuery, Result<ItemQueryResults>>(
-                    new RunItemQuery(ItemId.From(SmartList), "overdue", TodayText),
+                .QueryAsync<RunWorkspaceQuery, Result<WorkspaceQueryResults>>(
+                    new RunWorkspaceQuery(new WorkspaceQueryInput(OpenWorkspace, null, true, null,
+                        [.. OverdueRules], null, false, null, [], TodayText), null),
                     Cancellation);
 
             Assert.True(result.IsSuccess);
@@ -259,7 +253,6 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
             var run = result.Value;
             Assert.Equal(2, run.Results.Items.Count);
             Assert.All(run.Results.Items, item => Assert.Equal("Tracker", item.ContainerTitle));
-            Assert.DoesNotContain(run.Results.Items, item => item.Id == ItemId.From(SmartList));
         }
     }
 
@@ -271,10 +264,7 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
         await using (work.ConfigureAwait(false))
         {
             return await work.Resolve<IItemQuery>().RunAsync(
-                ItemId.From(SmartList),
-                [.. rules],
-                new QueryOrder("due", IsDay: true, Descending: false),
-                Today,
+                new QuerySpec([.. rules], new QueryOrder("due", IsDay: true, Descending: false), Today),
                 [OpenWorkspace],
                 limit,
                 Cancellation);
@@ -313,13 +303,6 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
                  lifecycle_state, purge_after, created_by, last_modified_by, created_at,
                  last_modified_at)
             VALUES
-                ({{RawSql.Literal(SmartList)}}, {{tenant}}, {{openWorkspace}}, 'query', NULL, 1000,
-                 '{"title": "Overdue things", "due": "2026-01-01"}'::jsonb,
-                 '{"views":[{"id":"overdue","name":"Overdue","kind":"query","sortDescending":false,
-                   "filters":[{"property":"due","operator":"before","value":"today"},
-                              {"property":"done","operator":"not-equals","value":"true"}]}],
-                   "default":"overdue"}'::jsonb,
-                 'active', NULL, {{principal}}, {{principal}}, now(), now()),
                 ({{RawSql.Literal(Tracker)}}, {{tenant}}, {{openWorkspace}}, 'note', NULL, 2000,
                  '{"title": "Tracker"}'::jsonb, NULL,
                  'active', NULL, {{principal}}, {{principal}}, now(), now()),
@@ -367,7 +350,7 @@ public sealed class ItemQueryAuthorizationTests : IAsyncLifetime
 
             INSERT INTO item_closure (descendant_id, ancestor_id, tenant_id, workspace_id, depth)
             SELECT id, id, tenant_id, workspace_id, 0 FROM item
-             WHERE id IN ({{RawSql.Literal(SmartList)}}, {{RawSql.Literal(Tracker)}}, {{RawSql.Literal(Overdue)}},
+             WHERE id IN ({{RawSql.Literal(Tracker)}}, {{RawSql.Literal(Overdue)}},
                           {{RawSql.Literal(DoneOverdue)}}, {{RawSql.Literal(Future)}}, {{RawSql.Literal(DueToday)}},
                           {{RawSql.Literal(ZonedOverdue)}}, {{RawSql.Literal(WindowEdge)}},
                           {{RawSql.Literal(PastWindow)}}, {{RawSql.Literal(DeletedOverdue)}},

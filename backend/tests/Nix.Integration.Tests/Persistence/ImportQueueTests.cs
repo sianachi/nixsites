@@ -6,7 +6,6 @@ using Nix.Abstractions.Workers;
 using Nix.Domain.Identity;
 using Nix.Domain.Importing;
 using Nix.Features.DocumentImports;
-using Nix.Features.TemplateImports;
 using Nix.Integration.Tests.Harness;
 
 namespace Nix.Integration.Tests.Persistence;
@@ -69,39 +68,13 @@ public sealed class ImportQueueTests(NixPostgresFixture fixture) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task Template_commit_checks_the_digest_before_enqueueing_and_replays_an_attached_job()
-    {
-        var id = await BeginAsync(Templates, new BeginTemplateArchiveImportRequest(
-            TestTenants.AlphaWorkspace, "notes.nix", "application/zip", 128, "template-queue"));
-        var path = $"{Templates}/{id:D}";
-        var preview = await QueueAsync($"{path}/preview", "template.preview");
-        Assert.Equal(preview, await QueueAsync($"{path}/preview", "template.preview"));
-        await CompletePreviewAsync($"template-imports/{id:D}", preview, new
-        {
-            planSha256 = PlanDigest,
-            planByteLength = 100,
-            sourceSha256 = SourceDigest,
-            profile = new TemplateImportProfileResponse("template", 1, "notes", "Notes", "", true, false),
-            rootItemType = "note",
-            itemCount = 1,
-            bodyCount = 1,
-            viewCount = 0,
-        });
-
-        var wrong = new CommitTemplateImportRequest(PlanDigest);
-        await RefusedAsync($"{path}/commit", _owner, HttpStatusCode.Conflict, "templates.commit_not_available", wrong);
-        var commit = await QueueAsync($"{path}/commit", "template.commit", new CommitTemplateImportRequest(SourceDigest));
-        Assert.Equal(commit, await QueueAsync($"{path}/commit", "template.commit", wrong));
-        await AssertJobsAsync(id, "template", preview, commit);
-    }
-
-    [Fact]
-    public async Task Template_routes_refuse_a_document_and_preview_needs_write_scope_and_the_import_actor()
+    public async Task Retired_routes_are_absent_and_preview_needs_write_scope_and_the_import_actor()
     {
         var id = await BeginDocumentAsync();
-        await RefusedAsync($"{Templates}/{id:D}/preview", _owner, HttpStatusCode.NotFound, "templates.import_not_found");
-        await RefusedAsync($"{Templates}/{id:D}/commit", _owner, HttpStatusCode.NotFound, "templates.import_not_found",
-            new CommitTemplateImportRequest(SourceDigest));
+        using var preview = await _host.SendAsync(HttpMethod.Post, $"{Templates}/{id:D}/preview", _owner);
+        using var commit = await _host.SendAsync(HttpMethod.Post, $"{Templates}/{id:D}/commit", _owner, new { sourceSha256 = SourceDigest });
+        Assert.Equal(HttpStatusCode.NotFound, preview.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, commit.StatusCode);
         var path = $"{Documents}/{id:D}/preview";
         var reader = await _host.TokenAsync(TestTenants.AlphaContext, [AccessTokenScopes.Read]);
         await RefusedAsync(path, reader, HttpStatusCode.Forbidden, "auth.insufficient_scope");

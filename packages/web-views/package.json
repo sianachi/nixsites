@@ -3,7 +3,7 @@
   "version": "0.9.0",
   "private": true,
   "type": "module",
-  "description": "Views: the view registry and every view kind (board, calendar, chart, checklist, drive, form, gallery, habit tracker, list, matrix, outline, query, spreadsheet, timeline), suggestions and the creation wizard",
+  "description": "Views: the view registry and every view kind (board, calendar, chart, checklist, drive, form, gallery, habit tracker, list, matrix, outline, spreadsheet, timeline), suggestions and the creation wizard",
   "exports": {
     "./board/board-card": {
       "types": "./src/board/board-card.tsx",
@@ -412,18 +412,6 @@
     "./outline/outline-view": {
       "types": "./src/outline/outline-view.tsx",
       "default": "./src/outline/outline-view.tsx"
-    },
-    "./query/query-by-example": {
-      "types": "./src/query/query-by-example.tsx",
-      "default": "./src/query/query-by-example.tsx"
-    },
-    "./query/query-row-values": {
-      "types": "./src/query/query-row-values.tsx",
-      "default": "./src/query/query-row-values.tsx"
-    },
-    "./query/query-view": {
-      "types": "./src/query/query-view.tsx",
-      "default": "./src/query/query-view.tsx"
     },
     "./sheet/cell-editor": {
       "types": "./src/sheet/cell-editor.tsx",

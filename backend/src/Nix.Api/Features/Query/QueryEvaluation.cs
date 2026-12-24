@@ -6,15 +6,8 @@ using Nix.Domain.Views;
 namespace Nix.Features.Query;
 
 /// <summary>
-/// The rule handling both query paths share - the saved query view and the ad-hoc workspace query
-/// - so the rules mean the same thing whichever route sent them: one validation, one <c>me</c>
-/// resolution, one ordering rule, then one statement (<c>QuerySql</c>).
+/// Resolves filter values and ordering for workspace reads and aggregates.
 /// </summary>
-/// <remarks>
-/// Pure functions over rules rather than a service: what differs between the two paths is where
-/// the rules come from and which workspaces they run over, and both of those are the handlers'
-/// business. What must not differ is everything here.
-/// </remarks>
 internal static class QueryEvaluation
 {
     /// <summary>Reads a caller's today, exact-parsed.</summary>
@@ -119,12 +112,10 @@ internal static class QueryEvaluation
     /// <summary>
     /// How the rows are ordered: an explicit order when the caller gave one; else the first
     /// top-level date-shaped rule's property ascending - soonest first, which is what Today,
-    /// Next-7-days and Overdue all want; else the fallback (a saved view's own sort); else most
-    /// recently modified first.
+    /// Next-7-days and Overdue all want. Otherwise order by recency.
     /// </summary>
     /// <param name="rules">The rules.</param>
     /// <param name="explicitOrder">The ad-hoc request's own sort, which wins outright.</param>
-    /// <param name="fallbackOrder">A saved view's sort, which a date rule outranks.</param>
     /// <returns>The order.</returns>
     /// <remarks>
     /// Only top-level rules choose the date order: a date inside an "any of" group may not hold
@@ -132,8 +123,7 @@ internal static class QueryEvaluation
     /// </remarks>
     internal static QueryOrder ResolveOrder(
         ImmutableArray<FilterRule> rules,
-        QueryOrder? explicitOrder,
-        QueryOrder? fallbackOrder)
+        QueryOrder? explicitOrder)
     {
         if (explicitOrder is not null)
         {
@@ -151,7 +141,7 @@ internal static class QueryEvaluation
             }
         }
 
-        return fallbackOrder ?? QueryOrder.Recency;
+        return QueryOrder.Recency;
     }
 
     private static FilterRule ResolveLeaf(FilterRule rule, string callerId) =>

@@ -26,7 +26,6 @@ import { VIEW_GUTTER } from '@nix/web-collections/core/view-gutter';
 import { ClickSelectsContext } from '@nix/web-collections/core/item-open-click';
 import { ItemSelectionContext } from '@nix/web-collections/core/item-selection-context';
 import { resolveOpenMode } from '@nix/web-collections/core/open-policy';
-import { ruleConditions } from '@nix/web-collections/core/filter-rules';
 import { CleanUpTitles } from './clean-up-titles';
 import { SelectionBar } from './selection-bar';
 import {
@@ -83,7 +82,7 @@ export function ContainerView({
     narrow,
     canOpenBeside: roomForPane && onOpenBeside !== undefined,
   });
-  const recordView = view?.kind === 'list' || view?.kind === 'sheet' || view?.kind === 'query';
+  const recordView = view?.kind === 'list' || view?.kind === 'sheet';
   const calendarView = view?.kind === 'calendar' && view.dateProperty !== null;
   const timelineView = view?.kind === 'timeline' && view.dateProperty !== null;
   const galleryView = view?.kind === 'gallery' && container.itemId !== null;
@@ -109,10 +108,7 @@ export function ContainerView({
     if (openDialog === null) onOpen(itemId);
     else if (view?.kind === 'board') openDialog(itemId, { kind: 'comments' });
     else if (recordView) {
-      const fields =
-        view.kind === 'query' && view.columns.length === 0
-          ? [...new Set(ruleConditions(view.filters).map((rule) => rule.property))]
-          : view.columns;
+      const fields = view.columns;
       openDialog(itemId, { kind: 'record', fields, rows: rows ?? shown });
     } else if (calendarView && view.dateProperty !== null) {
       openDialog(itemId, {
@@ -314,7 +310,7 @@ export function ContainerViewTools({
   const viewState = useViewState();
   const descriptor = view === null ? null : findViewKind(view.kind);
   if (container.status !== 'ready' || container.locked) return null;
-  if (!(view === null || descriptor?.appliesSavedFilters === true || view.kind === 'query')) {
+  if (!(view === null || descriptor?.appliesSavedFilters === true)) {
     // A view with no search or filters still gets the extra tool, in the same row shape.
     return placement === 'row' || extra === null ? (
       extra

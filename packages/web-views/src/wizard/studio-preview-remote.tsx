@@ -1,78 +1,41 @@
-import {
-  itemGraph,
-  workspaceQuery,
-  type ItemGraph,
-  type WorkspaceQueryResults,
-} from '@nix/api-client';
+import { itemGraph, type ItemGraph } from '@nix/api-client';
 import { Text, Icon } from '@nix/ui';
 import { ArrowRight, Check, Minus } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Item, PropertyDefinition, View } from '@nix/web-collections/core/container-model';
-import { readerToday } from '@nix/web-collections/core/timestamps';
+import type { Item, View } from '@nix/web-collections/core/container-model';
 import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
-import { ruleWords } from '../query/rule-words';
 import { habitDone, habitScheduled, weekWindow } from '../habit-tracker/habit-days';
 import { useHabits } from '../habit-tracker/use-habits';
 
 interface PreviewProps {
   readonly view: View;
-  readonly fields: readonly PropertyDefinition[];
   readonly itemId?: string | null | undefined;
   readonly limit: number;
 }
 
-// Remount on a changed query so results from a previous set of rules are never
-// described as matches. Debounce typing, but clear stale matches immediately.
-export function RemotePreview(props: PreviewProps): ReactNode {
-  const workspace = useOptionalWorkspace();
-  const id = workspace?.workspaceId;
-  const { view, itemId, fields } = props;
-  const requestKey = JSON.stringify([id, itemId, view.kind, view.filters, view.graph]);
-  return (
-    <div className="grid min-w-0 gap-2">
-      {view.kind === 'query' &&
-        view.filters.map((rule, index) => (
-          <Text variant="caption" key={index}>
-            {ruleWords(rule, fields)}
-          </Text>
-        ))}
-      <Results key={requestKey} {...props} workspaceId={id} />
-    </div>
-  );
+// Remount as soon as a graph setting changes so stale links never appear in the preview.
+export function GraphPreview(props: PreviewProps): ReactNode {
+  const { itemId, view } = props;
+  return <GraphResults key={JSON.stringify([itemId, view.graph])} {...props} />;
 }
 
-function Results({
-  workspaceId,
-  view,
-  itemId,
-  limit,
-}: PreviewProps & { readonly workspaceId: string | undefined }): ReactNode {
+function GraphResults({ view, itemId, limit }: PreviewProps): ReactNode {
   const client = useOptionalApiClient();
-  const [answer, setAnswer] = useState<WorkspaceQueryResults | ItemGraph | 'error' | null>(null);
-  const { kind, filters, graph } = view;
+  const [answer, setAnswer] = useState<ItemGraph | 'error' | null>(null);
+  const { graph } = view;
   useEffect(() => {
-    if (!client || !workspaceId || (kind === 'graph' && !itemId)) return;
+    if (!client || !itemId) return;
     const controller = new AbortController();
     const { signal } = controller;
     const timer = setTimeout(() => {
-      const request =
-        kind === 'graph' && itemId
-          ? client.query(
-              itemGraph.itemGraph(itemId, {
-                depth: graph?.depth == null ? undefined : Number(graph.depth),
-                neighbours: graph?.includeNeighbours ?? false,
-              }),
-              { signal },
-            )
-          : client.execute(
-              workspaceQuery.runWorkspaceQuery(workspaceId, {
-                filters,
-                today: readerToday(),
-                limit: 6,
-              }),
-              { signal },
-            );
+      const request = client.query(
+        itemGraph.itemGraph(itemId, {
+          depth: graph?.depth == null ? undefined : Number(graph.depth),
+          neighbours: graph?.includeNeighbours ?? false,
+        }),
+        { signal },
+      );
       void request.then(
         (value) => {
           if (!signal.aborted) setAnswer(value);
@@ -86,13 +49,12 @@ function Results({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [client, workspaceId, kind, itemId, graph, filters]);
-  if (kind === 'graph' && !itemId)
-    return <Text variant="note">Links appear when items reference each other.</Text>;
-  if (!client || !workspaceId || answer === 'error')
+  }, [client, itemId, graph]);
+  if (!itemId) return <Text variant="note">Links appear when items reference each other.</Text>;
+  if (!client || answer === 'error')
     return (
       <Text variant="note" role="status">
-        Could not preview {kind === 'graph' ? 'links' : 'workspace matches'}.
+        Could not preview links.
       </Text>
     );
   if (!answer)
@@ -100,28 +62,6 @@ function Results({
       <Text variant="note" role="status">
         Loading preview…
       </Text>
-    );
-  if ('results' in answer)
-    return (
-      <>
-        <Text variant="note" role="status">
-          {answer.truncated
-            ? 'First ' + String(Math.min(limit, answer.results.length)) + ' workspace matches'
-            : String(answer.results.length) +
-              (answer.results.length === 1 ? ' workspace match' : ' workspace matches')}
-        </Text>
-        {answer.results.slice(0, limit).map((row) => (
-          <div className="grid rounded-md bg-background p-2" key={row.id}>
-            <Text variant="bodySmall">{(row.title ?? '').trim() || 'Untitled'}</Text>
-            <Text variant="caption" tone="muted">
-              {(row.containerTitle ?? '').trim() || 'Workspace root'}
-            </Text>
-          </div>
-        ))}
-        {answer.results.length > limit && !answer.truncated ? (
-          <Text variant="caption">Showing the first {limit}.</Text>
-        ) : null}
-      </>
     );
   const nodes = new Map(
     answer.nodes

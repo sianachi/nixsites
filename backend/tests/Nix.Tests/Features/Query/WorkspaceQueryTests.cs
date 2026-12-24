@@ -13,8 +13,7 @@ namespace Nix.Tests.Features.Query;
 /// <summary>
 /// What the ad-hoc workspace query does before it asks for rows: refuses what its grammar refuses
 /// before reading anything, answers a hidden workspace or container exactly as their own reads do,
-/// runs over the one workspace named and no other, and resolves its rules through the same
-/// evaluator the saved view uses. Rows are proven on real Postgres in
+/// runs over the one workspace named and resolves its rules before reading. Rows are proven in
 /// <c>WorkspaceQueryIntegrationTests</c>.
 /// </summary>
 public sealed class WorkspaceQueryTests
@@ -74,8 +73,7 @@ public sealed class WorkspaceQueryTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal<IReadOnlyList<WorkspaceId>>([Workspace], query.LastReadableWorkspaces);
-        Assert.Null(query.LastSpec!.ExcludedItemId);
-        Assert.Null(query.LastSpec.Scope);
+        Assert.Null(Assert.IsType<QuerySpec>(query.LastSpec).Scope);
     }
 
     [Fact]
@@ -187,7 +185,7 @@ public sealed class WorkspaceQueryTests
     }
 
     [Fact]
-    public async Task Each_preset_is_the_smart_list_it_names()
+    public async Task Each_preset_applies_its_workspace_filters()
     {
         var query = new RecordingQuery();
 
@@ -314,9 +312,8 @@ public sealed class WorkspaceQueryTests
     }
 
     [Fact]
-    public void The_presets_match_the_smart_lists_the_web_applies()
+    public void Workspace_filter_presets_have_stable_names_and_rules()
     {
-        // SMART_LISTS in @nix/structure-spec, spelled out: the same four names and the same rules.
         Assert.Equal(["assigned-to-me", "next-seven-days", "overdue", "today"], QueryPresets.All.Keys.Order(StringComparer.Ordinal));
         Assert.Equal([new FilterRule("due_date", "on", "today")], QueryPresets.All["today"]);
         Assert.Equal([new FilterRule("due_date", "within-next", "7")], QueryPresets.All["next-seven-days"]);

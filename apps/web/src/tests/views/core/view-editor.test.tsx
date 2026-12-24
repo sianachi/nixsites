@@ -82,7 +82,6 @@ describe('the view editor', () => {
     ['gallery', 'gallery'],
     ['sheet', 'sheet'],
     ['form', 'form'],
-    ['query', 'query'],
     ['interactive_form', 'interactive-form'],
   ])('configures an existing %s view in its wizard', async (kind, recipe) => {
     const user = userEvent.setup();

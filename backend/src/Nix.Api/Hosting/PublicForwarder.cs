@@ -15,7 +15,7 @@ internal sealed class PublicForwarder(IHttpForwarder forwarder, HttpMessageInvok
         if (request.Path.StartsWithSegments("/collab", out var path))
         {
             destination = collab;
-            if (!(path.StartsWithSegments("/documents", StringComparison.OrdinalIgnoreCase) || path.StartsWithSegments("/templates", StringComparison.OrdinalIgnoreCase)
+            if (!(path.StartsWithSegments("/documents", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWithSegments("/workspaces", StringComparison.OrdinalIgnoreCase) || path.StartsWithSegments("/public", StringComparison.OrdinalIgnoreCase)))
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;

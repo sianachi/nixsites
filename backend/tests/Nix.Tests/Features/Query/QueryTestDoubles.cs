@@ -9,8 +9,7 @@ using Nix.Domain.Views;
 
 namespace Nix.Tests.Features.Query;
 
-// The query handlers' test doubles, shared by the saved-query and the ad-hoc query tests so both
-// meet the same ports the same way.
+// The workspace query and aggregate handlers share the same test doubles.
 
 /// <summary>Finds the one prepared item, however it is asked.</summary>
 internal sealed class StubTree : IItemTree
@@ -206,8 +205,6 @@ internal sealed class RecordingQuery : IItemQuery
     internal QuerySpec? LastSpec { get; private set; }
 
     internal QueryAggregate? LastAggregate { get; private set; }
-
-    internal ItemId? LastQueryItemId => LastSpec?.ExcludedItemId;
 
     internal ImmutableArray<FilterRule> LastRules => LastSpec?.Rules ?? default;
 

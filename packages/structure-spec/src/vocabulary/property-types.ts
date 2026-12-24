@@ -37,7 +37,7 @@ export const PROPERTY_TYPES = [
   { value: 'image', label: 'Picture' },
   // The task types (goal 3.1): the type carries the meaning, the value keeps the plain shape. A
   // schema declaring one of these is saying "this property IS the due date", which is what lets a
-  // smart list or a timeline bind to the meaning instead of to a key-name convention.
+  // calendar or a timeline bind to the meaning instead of to a key-name convention.
   { value: 'due_date', label: 'Due date' },
   { value: 'start_date', label: 'Start date' },
   { value: 'completion', label: 'Completion' },
@@ -63,7 +63,7 @@ export const PROPERTY_TYPES = [
  * The value shape a type stores. The task types deliberately share their shape with the plain
  * types they refine - a due date is stored exactly as a date - so everything that handles values
  * (cell coercion, column widths, date pickers) asks for the shape and stays one switch, while
- * everything that handles meaning (smart lists, the recurrence anchor) asks for the type.
+ * everything that handles meaning (calendars, the recurrence anchor) asks for the type.
  */
 export type PropertyValueShape =
   | 'text'

@@ -4,7 +4,6 @@ using Nix.Abstractions.Files;
 using Nix.Domain.Items;
 using Nix.Domain.Links;
 using Nix.Domain.Primitives;
-using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
 using Nix.Features.Internal;
 using Nix.Features.Locks;
@@ -14,7 +13,6 @@ using Nix.Features.Views;
 using Nix.Integration.Tests.Harness;
 using Nix.Messaging;
 using Nix.Persistence;
-using Nix.Persistence.Templates;
 
 namespace Nix.Integration.Tests.Persistence;
 
@@ -354,36 +352,6 @@ public sealed class ItemLockTests(NixPostgresFixture fixture) : IAsyncLifetime
             // No foreign-key failure: with no lock, there is simply nothing to grant against.
             Assert.False(await afterRemoval.Resolve<IItemLocks>()
                 .GrantAsync(Item, LockPasswordHasher.Hash("hunter22"), DateTimeOffset.UtcNow.AddMinutes(15), Cancellation));
-        }
-    }
-
-    /// <summary>
-    /// A template carries a copy that outlives its source and is applied unlocked, so a capture that
-    /// would include a locked body - a note's text or a file's bytes - is refused before staging.
-    /// </summary>
-    [Fact]
-    public async Task A_template_cannot_be_captured_from_a_locked_item()
-    {
-        await LockAsync(Locker, "hunter22");
-
-        var work = await BeginAsync(Locker);
-        await using (work.ConfigureAwait(false))
-        {
-            // The seed carries one transfer of its own; what matters is that the capture adds none.
-            var transfersBefore = work.DbContext.TemplateFileTransfers.Count();
-            var begun = await work.Resolve<TemplateStore>().BeginCaptureAsync(
-                WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId),
-                Item,
-                "Locked template",
-                null,
-                includeBody: true,
-                includeChildren: true,
-                "capture-locked",
-                Cancellation);
-
-            Assert.True(begun.IsFailure);
-            Assert.Equal(TemplateErrors.SourceLockedCode, begun.Error.Code);
-            Assert.Equal(transfersBefore, work.DbContext.TemplateFileTransfers.Count());
         }
     }
 

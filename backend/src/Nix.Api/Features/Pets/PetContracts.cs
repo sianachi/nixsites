@@ -6,7 +6,7 @@ namespace Nix.Features.Pets;
 /// <summary>Independent appearance and communication preferences for one companion.</summary>
 /// <remarks>
 /// <c>ApplyWithoutAsking</c> is the pet's default for the conversation switch that runs clean
-/// changes without an approval click (moves, trash, template saves and external links still ask).
+/// changes without an approval click (moves, trash and external links still ask).
 /// It is a client-side convenience with no server authority: every change still runs under the
 /// owner's own permissions. Last and defaulted so stored profiles without it read as off.
 /// <c>Model</c> is the model chat uses; empty means the provider's default (Haiku class for Anthropic).

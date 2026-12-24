@@ -153,7 +153,7 @@ public static class ViewDefinitionRules
 
             // One check for every arrival of a rule set (QueryRules): the ceiling across groups,
             // one level of "any of", each rule's grammar, and structural fields on queries only.
-            if (QueryRules.Refuse(view.Filters, view.Kind == ViewKind.Query) is { } filterReason)
+            if (QueryRules.Refuse(view.Filters, query: false) is { } filterReason)
             {
                 return $"'{view.Name}': {filterReason}.";
             }

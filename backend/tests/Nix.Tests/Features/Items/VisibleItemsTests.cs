@@ -1,7 +1,6 @@
 using Nix.Abstractions;
 using Nix.Domain.Identity;
 using Nix.Domain.Items;
-using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
 using Nix.Features.Items;
 using Nix.Tests.Support;
@@ -143,7 +142,7 @@ public sealed class VisibleItemsTests
     [Fact]
     public async Task A_template_item_from_the_tree_is_a_broken_store_not_a_caller_error()
     {
-        var gate = Gate(Item(template: TemplateId.From(Guid.NewGuid())), ItemAccess.Read);
+        var gate = Gate(Item(template: Guid.NewGuid()), ItemAccess.Read);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             async () => await gate.FindAsync(TheItem, ItemAccess.Read, Cancellation));
@@ -152,7 +151,7 @@ public sealed class VisibleItemsTests
     private static VisibleItems Gate(Item? item, ItemAccess granted, bool locked = false) =>
         new(new Tree(item), new Permissions(granted), new Locks(locked));
 
-    private static Item Item(ItemLifecycleState state = ItemLifecycleState.Active, TemplateId? template = null, ItemId? parent = null) => new()
+    private static Item Item(ItemLifecycleState state = ItemLifecycleState.Active, Guid? template = null, ItemId? parent = null) => new()
     {
         Id = TheItem,
         ParentId = parent,

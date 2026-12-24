@@ -149,12 +149,7 @@ export function CreationStudioFrame({
           label="Creation steps"
           steps={STEPS.map((entry, index) => ({
             ...entry,
-            hint:
-              index === 1
-                ? STUDIO_OPTIONS[recipe.id]
-                : recipe.id === 'query'
-                  ? 'Match rules'
-                  : entry.detail,
+            hint: index === 1 ? STUDIO_OPTIONS[recipe.id] : entry.detail,
             accessibleDetail:
               index === 1 ? `${entry.detail}, ${STUDIO_OPTIONS[recipe.id]}` : entry.detail,
           }))}

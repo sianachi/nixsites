@@ -254,13 +254,13 @@ if [ "$target" = kubernetes ]; then
 
   say "deploying Nix $version"
   NIX_DEPLOY_TARGET=kubernetes REGISTRY=$registry TAG=$version DOMAIN=$host PUBLIC_ORIGIN=$origin OIDC_ISSUER=$oidc_issuer \
-    NIX_STORAGE_PROVIDER=$provider NIX_AUTH_MODE=$auth_mode OIDC_CLIENT_ID=$oidc_client_id NIX_TEMPLATE_BOOT_ENABLED=false NIX_INGRESS_CLOUDFLARE_ONLY=false \
+    NIX_STORAGE_PROVIDER=$provider NIX_AUTH_MODE=$auth_mode OIDC_CLIENT_ID=$oidc_client_id NIX_INGRESS_CLOUDFLARE_ONLY=false \
     INGRESS_NAMESPACE=${ingress_namespace:-kube-system} INGRESS_CLASS=$ingress_class STORAGE_CLASS=$storage_class STORAGE_CLASS_RETAIN=$storage_class POD_CIDR=$pod_cidr \
     INGRESS_SSL_REDIRECT=$([ "$scheme" = https ] && echo true || echo false) TLS_HOSTS=$tls_hosts bash "$src/k8s/deploy.sh"
   [ -z "$cluster_issuer" ] || kubectl -n nix annotate --overwrite ingress nix "cert-manager.io/cluster-issuer=$cluster_issuer" >/dev/null
   if [ "$auth_mode" = local ]; then
     if [ "$new_install" = true ]; then finish "$(env_get NIX_AUTH_SETUP_CODE)"; else finish -; fi
-    echo "Token for scripts and template sync: run the API image with the migrator's 'account service-token --name <name>' (see docs/install.md)."
+    echo "Token for scripts: run the API image with the migrator's 'account service-token --name <name>' (see docs/install.md)."
   else
     finish oidc
   fi
@@ -448,7 +448,6 @@ fi
 say "running migrations"
 nix_report_retired_work "${compose[@]}"
 "${compose[@]}" --profile maintenance run --rm --no-deps nix-migrate
-"${compose[@]}" --profile maintenance run --rm --no-deps nix-template-presets
 "${compose[@]}" --profile maintenance run --rm --no-deps nix-collab-migrate
 say "starting Nix $version"
 "${compose[@]}" up -d --wait --wait-timeout 300

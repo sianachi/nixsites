@@ -27,7 +27,6 @@ public sealed class CreateWorkspaceHandler(WorkspaceAdministrationStore store, T
             return Result.Failure<WorkspaceSnapshot>(WorkspaceErrors.HumansOnly());
         }
 
-        await store.SeedPresetsAsync(id, now, cancellationToken).ConfigureAwait(false);
 
         var created = await store.FindAsync(id, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("The newly created workspace could not be read back.");

@@ -31,7 +31,6 @@ import {
 } from '@nix/web-collections/core/property-types';
 import type { ViewConfiguration } from '../core/view-kinds';
 import { StructuredViewConfiguration } from '../core/structured-view-configuration';
-import { FilterRulesEditor } from '../core/filter-rules-editor';
 import {
   companionView,
   mergedFields,
@@ -41,12 +40,7 @@ import {
 } from './creation-studio-model';
 import { ViewIllustration } from '../core/view-illustration';
 import { ViewTypePicker } from '../core/view-type-picker';
-import {
-  findStructuredRecipe,
-  SMART_LIST_STARTERS,
-  keyForProperty,
-  type StructuredRecipe,
-} from './structured-recipes';
+import { findStructuredRecipe, keyForProperty, type StructuredRecipe } from './structured-recipes';
 
 export function BasicsStep({
   recipe,
@@ -132,36 +126,30 @@ export function BasicsStep({
           <LayoutChoices recipe={recipe} onChange={onLayoutChange} />
         )
       ) : null}
-      {draft.view.kind === 'query' ? (
-        <SmartListSetup draft={draft} fields={fields} onChange={onChange} />
-      ) : (
+      {quick ? (
+        <QuickSetup
+          draft={draft}
+          fields={fields}
+          onChange={onChange}
+          editProperties={editProperties}
+          showFields={showFields}
+          collapseDisplay={intent === 'add' && !!onLayoutChange && !showFields}
+        />
+      ) : null}
+      {showFields || ['form', 'sheet', 'properties'].includes(draft.view.kind) ? (
         <>
-          {quick ? (
-            <QuickSetup
-              draft={draft}
-              fields={fields}
-              onChange={onChange}
-              editProperties={editProperties}
-              showFields={showFields}
-              collapseDisplay={intent === 'add' && !!onLayoutChange && !showFields}
-            />
-          ) : null}
-          {showFields || ['form', 'sheet', 'properties'].includes(draft.view.kind) ? (
-            <>
-              {intent === 'create' ? null : (
-                <Text variant="note" tone="muted">
-                  Add fields here for the items inside. Manage existing fields in Item settings.
-                </Text>
-              )}
-              <FieldsEditor
-                properties={draft.properties}
-                existingProperties={existingProperties}
-                onChange={editProperties}
-              />
-            </>
-          ) : null}
+          {intent === 'create' ? null : (
+            <Text variant="note" tone="muted">
+              Add fields here for the items inside. Manage existing fields in Item settings.
+            </Text>
+          )}
+          <FieldsEditor
+            properties={draft.properties}
+            existingProperties={existingProperties}
+            onChange={editProperties}
+          />
         </>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -250,18 +238,15 @@ export function OptionsStep({
           Options
         </Text>
       </div>
-      {draft.view.kind === 'query' ? null : (
-        <StructuredViewConfiguration
-          view={draft.view}
-          fields={fields}
-          showColumns={['board', 'list', 'sheet', 'form', 'gallery'].includes(draft.view.kind)}
-          showSort={['list', 'sheet', 'drive'].includes(draft.view.kind)}
-          showKindFilters={false}
-          onChange={(view) => {
-            onChange({ ...draft, view });
-          }}
-        />
-      )}
+      <StructuredViewConfiguration
+        view={draft.view}
+        fields={fields}
+        showColumns={['board', 'list', 'sheet', 'form', 'gallery'].includes(draft.view.kind)}
+        showSort={['list', 'sheet', 'drive'].includes(draft.view.kind)}
+        onChange={(view) => {
+          onChange({ ...draft, view });
+        }}
+      />
       <CompanionSetup draft={draft} onChange={onChange} fields={fields} />
     </section>
   );
@@ -370,8 +355,6 @@ function setupDescription(recipe: StructuredRecipe): string {
       return 'Start with a question. Customize the form to add pages, branching and a confirmation message.';
     case 'sheet':
       return 'Each item becomes a row. Editing a cell updates the field on that item.';
-    case 'query':
-      return 'Save a search across the workspace. Matching items stay in their original locations.';
     case 'drive':
       return 'Choose how to display and sort the files and other items inside.';
     case 'habit-tracker':
@@ -958,54 +941,6 @@ function FieldsEditor({
           Add field
         </Button>
       )}
-    </div>
-  );
-}
-
-function SmartListSetup({
-  draft,
-  fields,
-  onChange,
-}: {
-  readonly draft: StudioDraft;
-  readonly fields: readonly PropertyDefinitionType[];
-  readonly onChange: (draft: StudioDraft) => void;
-}): ReactNode {
-  return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <Text variant="note" tone="muted">
-          Start with
-        </Text>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => {
-              onChange({ ...draft, view: { ...draft.view, filters: [] } });
-            }}
-          >
-            Blank
-          </Button>
-          {SMART_LIST_STARTERS.map((starter) => (
-            <Button
-              key={starter.id}
-              variant="secondary"
-              onClick={() => {
-                onChange({ ...draft, view: { ...draft.view, filters: [...starter.filters] } });
-              }}
-            >
-              {starter.label}
-            </Button>
-          ))}
-        </div>
-      </div>
-      <FilterRulesEditor
-        rules={draft.view.filters}
-        schema={fields}
-        onChange={(filters) => {
-          onChange({ ...draft, view: { ...draft.view, filters: [...filters] } });
-        }}
-      />
     </div>
   );
 }

@@ -3,18 +3,14 @@ using System.Globalization;
 using Nix.Abstractions;
 using Nix.Domain.Items;
 using Nix.Domain.Query;
-using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
 using Nix.Domain.Views;
 using Nix.Integration.Tests.Harness;
-using Nix.Persistence.Templates;
 
 namespace Nix.Integration.Tests.Persistence;
 
 /// <summary>
-/// Hidden template envelopes have two deliberately narrow escape hatches: Collab may hydrate the
-/// exact staged bodies named by an unfinished operation, and the template catalog may read active
-/// revisions. Neither permission may turn those envelopes into ordinary workspace content.
+/// Historical hidden envelopes must never become ordinary workspace content.
 /// </summary>
 [Collection(PostgresCollectionDefinition.Name)]
 public sealed class TemplateBoundarySecurityIntegrationTests : IAsyncLifetime
@@ -53,29 +49,6 @@ public sealed class TemplateBoundarySecurityIntegrationTests : IAsyncLifetime
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
-    public async Task Staging_authorization_writes_only_new_body_bearing_provisioning_targets()
-    {
-        var work = await _fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
-        await using (work.ConfigureAwait(false))
-        {
-            var store = work.Resolve<TemplateStore>();
-            var applicationId = M0SchemaSeed.Alpha.TemplateApplicationId;
-            var operationId = M0SchemaSeed.Alpha.TemplateOperationId;
-
-            await AssertWriteAsync(store, applicationId, M0SchemaSeed.Alpha.ItemId, expected: false);
-            await AssertWriteAsync(store, applicationId, ExistingPriorChild, expected: false);
-            await AssertWriteAsync(store, applicationId, ApplicationBodylessTarget, expected: false);
-            await AssertWriteAsync(store, applicationId, ApplicationBodyTarget, expected: true);
-            await AssertWriteAsync(store, applicationId, HiddenActiveRoot, expected: false);
-
-            await AssertWriteAsync(store, operationId, OperationBodylessTarget, expected: false);
-            await AssertWriteAsync(store, operationId, OperationActiveTarget, expected: false);
-            await AssertWriteAsync(store, operationId, OperationBodyTarget, expected: true);
-            await AssertWriteAsync(store, operationId, HiddenActiveRoot, expected: false);
-        }
-    }
-
-    [Fact]
     public async Task Hidden_active_and_provisioning_template_items_never_enter_ordinary_read_surfaces()
     {
         var hidden = new HashSet<ItemId>
@@ -95,8 +68,10 @@ public sealed class TemplateBoundarySecurityIntegrationTests : IAsyncLifetime
         await using (work.ConfigureAwait(false))
         {
             var tree = work.Resolve<IItemTree>();
-            Assert.Null(await tree.FindAsync(ItemId.From(HiddenActiveRoot), Cancellation));
-            Assert.Null(await tree.FindAsync(ItemId.From(HiddenProvisioningRoot), Cancellation));
+            foreach (var item in hidden)
+            {
+                Assert.Null(await tree.FindAsync(item, Cancellation));
+            }
 
             var roots = await tree.ListChildrenAsync(
                 Workspace,
@@ -137,10 +112,7 @@ public sealed class TemplateBoundarySecurityIntegrationTests : IAsyncLifetime
             Assert.DoesNotContain(calendar.Unplaceable, entry => hidden.Contains(entry.ContainerId));
 
             var query = await work.Resolve<IItemQuery>().RunAsync(
-                ItemId.From(M0SchemaSeed.Alpha.ItemId),
-                ImmutableArray<FilterRule>.Empty,
-                QueryOrder.Recency,
-                new DateOnly(2026, 8, 16),
+                new QuerySpec([], QueryOrder.Recency, new DateOnly(2026, 8, 16)),
                 [Workspace],
                 limit: 100,
                 Cancellation);
@@ -153,21 +125,6 @@ public sealed class TemplateBoundarySecurityIntegrationTests : IAsyncLifetime
             Assert.DoesNotContain(await shelf.ListAsync([Workspace], Cancellation), item => hidden.Contains(item.ItemId));
             Assert.Equal(countBefore, await shelf.CountAsync(Cancellation));
         }
-    }
-
-    private static async Task AssertWriteAsync(
-        TemplateStore store,
-        Guid operationId,
-        Guid itemId,
-        bool expected)
-    {
-        var result = await store.AuthorizeOperationItemAsync(
-            operationId,
-            ItemId.From(itemId),
-            Cancellation);
-
-        Assert.True(result.IsSuccess, result.IsSuccess ? string.Empty : result.Error.Message);
-        Assert.Equal(expected, result.Value.CanWrite);
     }
 
     private async Task SeedTemplateBoundaryAsync()

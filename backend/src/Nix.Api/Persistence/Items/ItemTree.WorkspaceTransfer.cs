@@ -116,7 +116,7 @@ public sealed partial class ItemTree
         {
             // The failed statement marks this request transaction for rollback. No partial file,
             // closure or document metadata changes can be committed by a refused command.
-            return "Finish active uploads, background jobs and template operations, and disable scoped automations before moving this item.";
+            return "Finish active uploads and background jobs, then disable scoped automations before moving this item.";
         }
 
         // A chat that left its workspace must be configured again, through the acknowledgement,

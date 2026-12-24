@@ -1,105 +1,112 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
+import { within } from '@testing-library/dom';
+import userEvent from '@testing-library/user-event';
 
-import type { View } from '@nix/web-collections/core/container-model';
-import { useViewState } from '@nix/web-collections/core/view-state';
-import { ViewSwitcher } from './view-switcher';
+import { ViewSchema } from '@nix/web-collections/core/container-model';
 import { ViewTools } from './view-tools';
+import { useViewState } from '@nix/web-collections/core/view-state';
 
-export default { title: 'Nix/Views/View tools', parameters: { layout: 'padded' } };
+export default { title: 'Nix/Views/Search and filters', parameters: { layout: 'padded' } };
 
-const VIEW: View = {
-  id: 'all',
-  name: 'All',
-  kind: 'list',
-  columns: [],
-  groupBy: null,
-  groupOrder: [],
-  dateProperty: null,
-  sortBy: null,
-  sortDescending: false,
-  mode: null,
-  coverProperty: null,
-  endDateProperty: null,
-  cardSize: null,
-  layout: null,
-  filters: [],
-};
-
-function Inner(): ReactNode {
+function Harness({ refused = false }: { readonly refused?: boolean }): ReactElement {
   const state = useViewState();
-  return (
-    <ViewTools view={VIEW} schema={[]} viewState={state} onSave={() => Promise.resolve(null)} />
+  const [view, setView] = useState(() =>
+    ViewSchema.parse({
+      id: 'by-status',
+      name: 'By status',
+      kind: 'list',
+      columns: [],
+      groupBy: null,
+      groupOrder: [],
+      dateProperty: null,
+      sortBy: null,
+      sortDescending: false,
+      mode: null,
+      coverProperty: null,
+      endDateProperty: null,
+      cardSize: null,
+      layout: null,
+      filters: [{ property: 'status', operator: 'equals', value: 'Doing' }],
+    }),
   );
-}
-
-function Tools({ url = '/' }: { readonly url?: string }): ReactNode {
   return (
-    <MemoryRouter initialEntries={[url]}>
-      <Inner />
-    </MemoryRouter>
-  );
-}
-
-const PHONE = { parameters: { viewport: { defaultViewport: 'mobile1' } } };
-
-export const Default = { render: (): ReactNode => <Tools /> };
-export const Phone = { ...PHONE, render: (): ReactNode => <Tools /> };
-/** Arriving with a search: the field and its Clear button are shown, never hidden. */
-export const PhoneSearchOpen = {
-  ...PHONE,
-  render: (): ReactNode => <Tools url="/?search=Water" />,
-};
-export const DarkPhone = { ...Phone, globals: { ground: 'dark' } };
-
-const VIEWS: View[] = [
-  VIEW,
-  { ...VIEW, id: 'board', name: 'By status', kind: 'board', groupBy: 'status' },
-  { ...VIEW, id: 'cal', name: 'Schedule', kind: 'calendar' },
-];
-
-function Switcher(): ReactNode {
-  return (
-    <ViewSwitcher views={VIEWS} unrenderable={[]} activeViewId="all" onSelect={() => undefined} />
-  );
-}
-export const SwitcherPhone = { ...PHONE, render: (): ReactNode => <Switcher /> };
-export const SwitcherDarkPhone = { ...SwitcherPhone, globals: { ground: 'dark' } };
-
-function RowInner(): ReactNode {
-  const state = useViewState();
-  return (
-    <ViewSwitcher
-      views={VIEWS}
-      unrenderable={[]}
-      activeViewId="all"
-      documentLabel="Document"
-      onSelect={() => undefined}
-      trailing={<button type="button">Details</button>}
-      tools={
-        <ViewTools
-          placement="row"
-          view={VIEW}
-          schema={[]}
-          viewState={state}
-          onSave={() => Promise.resolve(null)}
-        />
-      }
+    <ViewTools
+      view={view}
+      schema={[
+        {
+          key: 'status',
+          label: 'Status',
+          type: 'select',
+          options: ['Todo', 'Doing', 'Done'],
+          required: false,
+        },
+      ]}
+      viewState={state}
+      onSave={(filters) => {
+        if (refused) return Promise.resolve('You cannot edit this view.');
+        setView({ ...view, filters: [...filters] });
+        return Promise.resolve(null);
+      }}
     />
   );
 }
 
-function Row({ url = '/' }: { readonly url?: string }): ReactNode {
+export function Container(): ReactElement {
   return (
-    <MemoryRouter initialEntries={[url]}>
-      <RowInner />
+    <MemoryRouter>
+      <Harness />
     </MemoryRouter>
   );
 }
-/** The tools share the switcher's row: tabs, then search and options at the end. */
-export const ToolsInRow = { render: (): ReactNode => <Row /> };
-export const ToolsInRowPhone = { ...PHONE, render: (): ReactNode => <Row /> };
-export const ToolsInRowPhoneSearching = {
-  ...PHONE,
-  render: (): ReactNode => <Row url="/?search=Water" />,
+
+export const SavedFilters = {
+  render: Container,
+  play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'View options, 1 saved filters' }),
+    );
+  },
 };
+
+export const Refused = {
+  render: (): ReactElement => (
+    <MemoryRouter>
+      <Harness refused />
+    </MemoryRouter>
+  ),
+  play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'View options, 1 saved filters' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Save view filters' }));
+  },
+};
+
+export const NarrowPane = {
+  render: (): ReactElement => (
+    <section aria-label="View tools pane" className="w-64 max-w-full">
+      <MemoryRouter initialEntries={['/?search=Water&f.status=Doing']}>
+        <Harness />
+      </MemoryRouter>
+    </section>
+  ),
+  play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'View options, 1 saved filters' }));
+    const region = canvas.getByRole('region', { name: 'View tools pane' });
+    if (region.scrollWidth > region.clientWidth)
+      throw new Error('Search and filter controls must fit within a narrow pane.');
+  },
+};
+export const DarkNarrowPane = { ...NarrowPane, globals: { ground: 'dark' } };
+export const MediumPane = {
+  ...NarrowPane,
+  render: (): ReactElement => (
+    <section aria-label="View tools pane" className="w-128 max-w-full">
+      <MemoryRouter initialEntries={['/?search=Water&f.status=Doing']}>
+        <Harness />
+      </MemoryRouter>
+    </section>
+  ),
+};
+export const DarkMediumPane = { ...MediumPane, globals: { ground: 'dark' } };

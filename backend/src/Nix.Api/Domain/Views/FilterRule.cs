@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Nix.Domain.Views;
 
 /// <summary>
-/// One condition of a query view: a property, an operator, and the value the operator reads.
+/// One filter condition: a property, an operator, and the value the operator reads.
 /// </summary>
 /// <param name="Property">The property key the condition tests, matched across containers.</param>
 /// <param name="Operator">One of <see cref="QueryOperators"/>' closed set.</param>
@@ -15,7 +15,7 @@ namespace Nix.Domain.Views;
 /// </param>
 /// <remarks>
 /// <para>
-/// <b>Validated per operator, never per property type.</b> A query view spans containers, so
+/// <b>Validated per operator, never per property type.</b> A workspace query spans containers, so
 /// there is no single schema to check the key against - the same argument
 /// <c>SetContainerViewsHandler.Refuse</c> makes for a board configured before its property is
 /// declared. A rule naming a property nothing declares simply matches nothing.
@@ -55,7 +55,7 @@ public sealed record FilterRule(string Property, string Operator, string Value)
 }
 
 /// <summary>
-/// The operators a query view may use, and each one's value grammar.
+/// The operators a workspace query may use, and each one's value grammar.
 /// </summary>
 /// <remarks>
 /// A closed set, policed on write and re-checked before execution: each operator selects a fixed
@@ -125,7 +125,7 @@ public static class QueryOperators
     /// <summary>The token a stored rule keeps where a concrete day would go.</summary>
     /// <remarks>
     /// Resolved at read time from the caller's own <c>today</c> parameter, never from the server
-    /// clock: only the reader's zone decides which day "today" is, and a saved query has to stay
+    /// clock: only the reader's zone decides which day "today" is, and a relative filter has to stay
     /// saved as the rule rather than as whichever day it was written on.
     /// </remarks>
     public const string Today = "today";
@@ -165,7 +165,7 @@ public static class QueryOperators
     /// breaks: <c>today</c>'s caller is the reader's own clock, sent because only the reader's
     /// zone knows the day, but letting a client assert <em>its own identity</em> inside a filter
     /// value would make "assigned to me" mean whatever the request claimed rather than who
-    /// actually asked. <c>RunItemQueryHandler</c> resolves it from the acting principal and
+    /// actually asked. <c>WorkspaceQueryHandler</c> resolves it from the acting principal and
     /// rewrites the rule before the compiled statement ever sees it, so by the time a value
     /// reaches <c>QuerySql</c> it is already a literal - the same reason <c>QuerySql</c> carries
     /// no <c>me</c>-handling branch of its own; it is a static compiler with no session to read

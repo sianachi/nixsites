@@ -7,15 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { outputOptions } from '../output.ts';
-import { saveSpecSchema } from '@nix/structure-spec';
 import type { Session } from '../session.ts';
 import {
   blueprintBuild,
-  blueprintSave,
   blueprintValidate,
   evaluateBlueprint,
   executeBlueprintBuild,
-  prepareBlueprintSave,
 } from './blueprint.ts';
 
 const fixture = fileURLToPath(
@@ -58,75 +55,6 @@ describe('blueprint commands', () => {
     ).rejects.toThrow('--yes');
   });
 
-  it('rejects an invalid save spec before opening a session', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'nixctl-save-'));
-    try {
-      const file = join(dir, 'invalid.json');
-      await writeFile(file, JSON.stringify({ includeSamples: 'yes' }));
-      await expect(
-        blueprintSave(
-          undefined,
-          '11111111-1111-4111-8111-111111111111',
-          file,
-          { yes: true, idempotencyKey: 'save-1' },
-          output,
-        ),
-      ).rejects.toThrow();
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('requires explicit save approval and a stable retry key before reading the spec', async () => {
-    const rootId = '11111111-1111-4111-8111-111111111111';
-    const file = '/nonexistent/save-spec.json';
-    await expect(blueprintSave(undefined, rootId, file, {}, output)).rejects.toThrow('--yes');
-    await expect(blueprintSave(undefined, rootId, file, { yes: true }, output)).rejects.toThrow(
-      '--idempotency-key',
-    );
-  });
-
-  it.each([
-    [false, true, 'b'.repeat(64)],
-    [true, false, 'a'.repeat(64)],
-  ])(
-    'pins a Core capture preview for includeSamples=%s',
-    async (includeSamples, excludeSamples, expectedCapture) => {
-      const rootId = '11111111-1111-4111-8111-111111111111';
-      const workspaceId = '22222222-2222-4222-8222-222222222222';
-      const queries: { operation: string; path: string }[] = [];
-      const session = {
-        client: {
-          query: vi.fn((endpoint: { operation: string; path: string }) => {
-            queries.push(endpoint);
-            if (endpoint.operation === 'items.get')
-              return Promise.resolve({ id: rootId, workspaceId, title: 'Old title' });
-            if (endpoint.operation === 'templates.capture.preview')
-              return Promise.resolve({
-                fingerprint: 'a'.repeat(64),
-                captureFingerprint: expectedCapture,
-                sourceTitle: 'Current title',
-                itemCount: includeSamples ? 4 : 2,
-              });
-            throw new Error(`Unexpected query ${endpoint.operation}`);
-          }),
-        },
-      } as unknown as Session;
-      const approval = await prepareBlueprintSave(
-        session,
-        rootId,
-        saveSpecSchema.parse({ includeSamples }),
-      );
-      expect(queries[1]?.path).toContain(`excludeSampleDescendants=${String(excludeSamples)}`);
-      expect(approval).toEqual({
-        workspaceId,
-        title: 'Current title',
-        fingerprint: 'a'.repeat(64),
-        captureFingerprint: expectedCapture,
-      });
-    },
-  );
-
   it('validates the reading-log fixture and describes its board', async () => {
     const raw: unknown = JSON.parse(readFileSync(fixture, 'utf8'));
     const result = await evaluateBlueprint(raw, {});
@@ -138,12 +66,8 @@ describe('blueprint commands', () => {
   it('posts the reading-log board fields and view through the shared build executor', async () => {
     const fixtureBlueprint = JSON.parse(readFileSync(fixture, 'utf8')) as {
       root: { children?: unknown[] };
-      inputs?: unknown[];
-      rules?: unknown[];
     };
     fixtureBlueprint.root.children = [];
-    fixtureBlueprint.inputs = [];
-    fixtureBlueprint.rules = [];
     const writes: { operation: string; body: unknown }[] = [];
     const parent = '11111111-1111-4111-8111-111111111111';
     const workspace = '22222222-2222-4222-8222-222222222222';
@@ -185,12 +109,8 @@ describe('blueprint commands', () => {
   it('writes blueprint note bodies through the authenticated Collaboration origin', async () => {
     const blueprint = JSON.parse(readFileSync(fixture, 'utf8')) as {
       root: { children: { id: string }[] };
-      inputs: unknown[];
-      rules: unknown[];
     };
     blueprint.root.children = blueprint.root.children.filter((child) => child.id === 'notes');
-    blueprint.inputs = [];
-    blueprint.rules = [];
     const parent = '11111111-1111-4111-8111-111111111111';
     const workspace = '22222222-2222-4222-8222-222222222222';
     const root = '33333333-3333-4333-8333-333333333333';

@@ -31,7 +31,7 @@ function view(kind: string, filters: StructureFilterEntry[]): StructureView {
 const refuse = (kind: string, filters: StructureFilterEntry[]) =>
   refuseViews([view(kind, filters)], [], null);
 
-describe('query filter rules', () => {
+describe('view filter rules', () => {
   it.each([
     ['contains', 'plan'],
     ['not-contains', 'plan'],
@@ -42,8 +42,8 @@ describe('query filter rules', () => {
     ['within-last', '7'],
     ['on', 'start-of-week'],
     ['before', 'same-day-last-month'],
-  ])('accepts %s %s on a query view', (operator, value) => {
-    expect(refuse('query', [{ property: 'due', operator, value }])).toBeNull();
+  ])('accepts %s %s on a list view', (operator, value) => {
+    expect(refuse('list', [{ property: 'due', operator, value }])).toBeNull();
   });
 
   it.each([
@@ -52,17 +52,16 @@ describe('query filter rules', () => {
     ['within-last', '0'],
     ['on', 'yesterday'],
   ])('refuses %s %s', (operator, value) => {
-    expect(refuse('query', [{ property: 'due', operator, value }])).not.toBeNull();
+    expect(refuse('list', [{ property: 'due', operator, value }])).not.toBeNull();
   });
 
-  it('accepts the structural fields on a query and refuses them elsewhere', () => {
+  it('refuses workspace-only fields in saved filters', () => {
     const filters = [
       { property: '$type', operator: 'equals', value: 'task' },
       { property: '$done', operator: 'not-equals', value: 'true' },
       { property: '$inside', operator: 'equals', value: '7b7b7000-1111-4111-8111-7b7b70000001' },
       { property: '$created', operator: 'within-last', value: '7' },
     ];
-    expect(refuse('query', filters)).toBeNull();
     expect(refuse('list', filters)).toMatch(/only a query/);
   });
 
@@ -73,7 +72,7 @@ describe('query filter rules', () => {
     ['$done', 'equals', 'yes'],
     ['$whatever', 'equals', 'x'],
   ])('refuses %s %s %s', (property, operator, value) => {
-    expect(refuse('query', [{ property, operator, value }])).not.toBeNull();
+    expect(refuse('list', [{ property, operator, value }])).not.toBeNull();
   });
 
   it('accepts one level of any-of and counts its conditions toward the ceiling', () => {
@@ -93,9 +92,9 @@ describe('query filter rules', () => {
         value: '',
       }));
 
-    expect(refuse('query', [group, ...plain(6)])).toBeNull();
-    expect(refuse('query', [group, ...plain(7)])).toMatch(/at most 8/);
-    expect(refuse('query', [{ property: null, operator: null, value: null, any: [] }])).toMatch(
+    expect(refuse('list', [group, ...plain(6)])).toBeNull();
+    expect(refuse('list', [group, ...plain(7)])).toMatch(/at most 8/);
+    expect(refuse('list', [{ property: null, operator: null, value: null, any: [] }])).toMatch(
       /at least one/,
     );
   });

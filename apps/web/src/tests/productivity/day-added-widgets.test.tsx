@@ -349,10 +349,10 @@ const cases: Case[] = [
     opens: 'Plan.pdf',
   },
   {
-    name: 'Saved view',
+    name: 'Item shortcut',
     widget: () => <DaySavedView config={config} saveConfig={noop} />,
-    label: 'Saved view',
-    rows: { 'items.get': { id: ITEM, title: 'Weekly review' } },
+    label: 'Item shortcut',
+    rows: { 'items.get': { id: ITEM, workspaceId: W, title: 'Weekly review' } },
     shows: 'Weekly review',
     empty: {},
     emptyText: '',
@@ -436,11 +436,49 @@ describe('Next meeting link', () => {
   });
 });
 
-describe('Saved view choice', () => {
-  it('asks for a view when none is chosen', async () => {
+describe('Item shortcut', () => {
+  it('offers only workspace matches and saves the selected item id', async () => {
+    answers.byOperation = {
+      'search.run': {
+        results: [
+          { id: ITEM, title: 'Planning', workspaceId: W },
+          { id: PET, title: 'Other planning', workspaceId: 'elsewhere' },
+        ],
+        truncated: false,
+      },
+    };
+    const user = userEvent.setup();
+    const saved = vi.fn();
+    mount(() => (
+      <DaySavedView
+        config={{}}
+        saveConfig={(change) => {
+          saved(change({}));
+          return Promise.resolve(true);
+        }}
+      />
+    ));
+    await user.type(screen.getByRole('searchbox', { name: 'Find an item' }), 'plan');
+    const choice = await screen.findByRole('option', { name: 'Planning' });
+    expect(screen.queryByRole('option', { name: 'Other planning' })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Item to open' }), choice);
+    expect(saved).toHaveBeenCalledWith({ 'saved-view': { itemId: ITEM } });
+  });
+
+  it('does not render a title for a shortcut to an item that moved outside the workspace', async () => {
+    answers.byOperation = {
+      'items.get': { id: ITEM, workspaceId: 'elsewhere', title: 'Private plan' },
+    };
+    mount(() => <DaySavedView config={config} saveConfig={noop} />);
+    expect(await screen.findByText('This shortcut is outside this workspace.')).toBeVisible();
+    expect(screen.queryByText('Private plan')).not.toBeInTheDocument();
+  });
+
+  it('lets a person search for an item with no previous visits', async () => {
     mount(() => <DaySavedView config={{}} saveConfig={noop} />);
-    expect(await screen.findByRole('combobox', { name: 'View to show' })).toBeVisible();
-    expect(screen.getByRole('option', { name: 'No smart lists opened yet' })).toBeInTheDocument();
+    expect(await screen.findByRole('searchbox', { name: 'Find an item' })).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Item to open' })).toBeVisible();
+    expect(screen.getByRole('option', { name: 'Choose an item' })).toBeInTheDocument();
   });
 });
 

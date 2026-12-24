@@ -306,9 +306,9 @@ describe('cursor pagination', () => {
 describe('downloading a binary resource', () => {
   it('keeps authentication, cancellation, and response metadata on the typed client path', async () => {
     server.use(
-      http.get(testUrl('/templates/export'), ({ request }) => {
+      http.get(testUrl('/files/export'), ({ request }) => {
         expect(request.headers.get('authorization')).toBe('Bearer token');
-        return new HttpResponse(new Blob(['template bytes']), {
+        return new HttpResponse(new Blob(['archive bytes']), {
           headers: {
             'content-type': 'application/zip',
             'content-disposition': 'attachment; filename="planning.nix"',
@@ -319,24 +319,24 @@ describe('downloading a binary resource', () => {
 
     const result = await client.download(
       defineBinaryQuery({
-        operation: 'templates.export',
-        path: '/templates/export',
+        operation: 'files.export',
+        path: '/files/export',
       }),
     );
 
-    expect(await result.blob.text()).toBe('template bytes');
+    expect(await result.blob.text()).toBe('archive bytes');
     expect(result.headers['content-disposition']).toContain('planning.nix');
   });
 
   it('keeps problem details when a refused download arrived through the blob transport', async () => {
     server.use(
-      http.get(testUrl('/templates/export'), () =>
+      http.get(testUrl('/files/export'), () =>
         HttpResponse.json(
           {
-            title: 'Template export unavailable',
+            title: 'Archive export unavailable',
             status: 403,
-            detail: 'You cannot download this template.',
-            code: 'template.export_forbidden',
+            detail: 'You cannot download this archive.',
+            code: 'archive.export_forbidden',
           },
           { status: 403, headers: { 'content-type': 'application/problem+json' } },
         ),
@@ -346,15 +346,15 @@ describe('downloading a binary resource', () => {
     const error = await captureFailure(
       client.download(
         defineBinaryQuery({
-          operation: 'templates.export',
-          path: '/templates/export',
+          operation: 'files.export',
+          path: '/files/export',
         }),
       ),
     );
 
     expect(error.kind).toBe(NixErrorKind.Problem);
-    expect(error.code).toBe('template.export_forbidden');
-    expect(error.detail).toBe('You cannot download this template.');
+    expect(error.code).toBe('archive.export_forbidden');
+    expect(error.detail).toBe('You cannot download this archive.');
   });
 });
 
@@ -389,9 +389,9 @@ describe('commands', () => {
 
   it('forwards endpoint headers without losing JSON serialization or authentication', async () => {
     server.use(
-      http.post(testUrl('/templates/import'), async ({ request }) => {
+      http.post(testUrl('/files/import'), async ({ request }) => {
         expect(request.headers.get('authorization')).toBe('Bearer token');
-        expect(request.headers.get('x-nix-template-digest')).toBe('abc123');
+        expect(request.headers.get('x-nix-archive-digest')).toBe('abc123');
         expect(request.headers.get('content-type')).toContain('application/json');
         expect(await request.json()).toEqual({ stableKey: 'planning' });
         return HttpResponse.json({ id: ITEM_ID });
@@ -400,16 +400,16 @@ describe('commands', () => {
 
     const result = await client.execute(
       defineCommand({
-        operation: 'templates.import',
+        operation: 'files.import',
         method: 'POST',
-        path: '/templates/import',
+        path: '/files/import',
         body: { stableKey: 'planning' },
-        headers: { 'x-nix-template-digest': 'abc123' },
-        schema: itemSchema.pick({ id: true }).transform(({ id }) => ({ templateId: id })),
+        headers: { 'x-nix-archive-digest': 'abc123' },
+        schema: itemSchema.pick({ id: true }).transform(({ id }) => ({ fileId: id })),
       }),
     );
 
-    expect(result.templateId).toBe(ITEM_ID);
+    expect(result.fileId).toBe(ITEM_ID);
   });
 
   it('marks the cache keys a successful command declares as stale', async () => {

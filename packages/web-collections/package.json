@@ -25,9 +25,9 @@
       "types": "./src/items/rename-item-dialog.tsx",
       "default": "./src/items/rename-item-dialog.tsx"
     },
-    "./items/template-item-picker": {
-      "types": "./src/items/template-item-picker.tsx",
-      "default": "./src/items/template-item-picker.tsx"
+    "./items/item-picker": {
+      "types": "./src/items/item-picker.tsx",
+      "default": "./src/items/item-picker.tsx"
     },
     "./properties/field-source-editor": {
       "types": "./src/properties/field-source-editor.tsx",

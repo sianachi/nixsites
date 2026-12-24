@@ -53,7 +53,7 @@ export async function prepareWrite(
 }
 
 /** Refreshes what a completed write changed: items, the tree under each touched parent, and the
- * caches a template or a task completion also moves. */
+ * caches a task completion also moves. */
 export function afterWrite(
   client: NixClient,
   workspaceId: string,
@@ -63,7 +63,6 @@ export function afterWrite(
   if (outcome.readOnly) return;
   client.invalidate(['items']);
   for (const parent of outcome.touchedParents) notifyItemChildrenChanged(workspaceId, parent);
-  if (args.operation === 'apply_template') client.invalidate(['templates']);
   // A completed occurrence changes what the calendar draws, and its cache is keyed by workspace,
   // not by item.
   if (args.operation === 'complete_task')

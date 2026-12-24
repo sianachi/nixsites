@@ -12,7 +12,6 @@ import {
   workspaceQuery,
 } from '@nix/api-client';
 import {
-  applySpecSchema,
   entriesSpecSchema,
   fieldsSpecSchema,
   formEditSpecSchema,
@@ -24,7 +23,6 @@ import {
   updateViewSpecSchema,
   blueprintSchema,
   validateBlueprint,
-  saveSpecSchema,
 } from '@nix/structure-spec';
 import type { CompanionPorts } from './ports.js';
 import {
@@ -36,9 +34,6 @@ import {
   runAction,
 } from './action.js';
 import { crossWorkspaceMove } from './move.js';
-import { applyTemplate } from './templates/apply.js';
-import { listTemplates } from './templates/list.js';
-import { readTemplate } from './templates/read.js';
 import { bodyEditOf, loadPreviewContext } from './context.js';
 import {
   canReadOpaqueWorkspaceData,
@@ -70,7 +65,6 @@ import {
 import { MAX_WEB_READS_WITHOUT_CARD, webUrlKey } from './web-urls.js';
 import { planBuild } from './blueprint/plan.js';
 import { executeBuild } from './blueprint/build.js';
-import { saveAsTemplate } from './templates/save.js';
 import {
   BULK_ROWS,
   aggregateListQuerySchema,
@@ -160,7 +154,6 @@ function parseJsonOrNull(text: string): unknown {
 export interface RunOptions {
   toolId?: string;
   claimId?: string;
-  buildLedger?: readonly { nodeId: string; itemId?: string; status?: string }[];
   fence?: StructureFingerprint;
   onProgress?: (completed: number, total: number) => void;
   scope?: NoteToolScope;
@@ -394,11 +387,8 @@ export async function runWorkspaceTool(
     };
   }
   // Scope guards supplement, never replace, permission checks in Core and collab. Check every
-  // named item identity before loading schema, views, paths, template preflight, or bodies.
+  // named item identity before loading schema, views, paths, or bodies.
   if (
-    args.operation !== 'apply_template' &&
-    args.operation !== 'read_template' &&
-    args.operation !== 'save_as_template' &&
     args.operation !== 'restore_item' &&
     ![
       'list_items',
@@ -411,7 +401,6 @@ export async function runWorkspaceTool(
       'edit_form',
       'update_view',
       'remove_view',
-      'list_templates',
       'read_calendar',
       'remember',
       'find_action',
@@ -428,12 +417,6 @@ export async function runWorkspaceTool(
       ? await crossWorkspaceMove(ports, workspaceId, args, signal)
       : undefined;
   if (args.parentId && !crossMove) await check(args.parentId);
-  let templatePreflight;
-  if (args.operation === 'apply_template') {
-    applySpecSchema.parse(rawSpec);
-    const context = await loadPreviewContext(ports, workspaceId, args, signal, options.scope);
-    templatePreflight = context.preflight;
-  }
   if (
     [
       'create_structured',
@@ -1074,57 +1057,6 @@ export async function runWorkspaceTool(
       };
       break;
     }
-    case 'list_templates': {
-      result = await listTemplates(ports, workspaceId, args.query, signal);
-      break;
-    }
-    case 'read_template': {
-      result = await readTemplate(ports, workspaceId, args.itemId, signal);
-      break;
-    }
-    case 'apply_template': {
-      const spec = applySpecSchema.parse(rawSpec);
-      result = await applyTemplate(
-        ports,
-        workspaceId,
-        {
-          templateId: args.itemId,
-          parentId: args.parentId || null,
-          title: args.title,
-          ...(spec.inputs ? { inputs: spec.inputs } : {}),
-        },
-        { toolId: options.toolId, claimId: options.claimId },
-        signal,
-        templatePreflight,
-      );
-      break;
-    }
-    case 'save_as_template': {
-      const spec = saveSpecSchema.parse(rawSpec);
-      const context = await loadPreviewContext(ports, workspaceId, args, signal, options.scope);
-      if (
-        options.fence === undefined ||
-        context.fingerprint !== options.fence ||
-        context.captureFingerprint === undefined
-      )
-        throw new WorkspaceToolRefusal(
-          'The source changed since you approved this. Review it again before saving.',
-        );
-      result = await saveAsTemplate(
-        ports,
-        workspaceId,
-        { itemId: args.itemId, title: args.title, spec },
-        {
-          toolId: options.toolId,
-          claimId: options.claimId,
-          approvedFingerprint: options.fence,
-          captureFingerprint: context.captureFingerprint,
-          buildLedger: options.buildLedger,
-        },
-        signal,
-      );
-      break;
-    }
     default: {
       const item = await check(args.itemId);
       switch (args.operation) {
@@ -1332,14 +1264,9 @@ export async function runWorkspaceTool(
     text,
     ...(image === undefined ? {} : { image }),
     readOnly,
-    touchedParents: [
-      'create_note',
-      'move_item',
-      'apply_template',
-      'save_as_template',
-      'create_structured',
-      'create_entries',
-    ].includes(args.operation)
+    touchedParents: ['create_note', 'move_item', 'create_structured', 'create_entries'].includes(
+      args.operation,
+    )
       ? [args.parentId || null]
       : [
             'add_view',

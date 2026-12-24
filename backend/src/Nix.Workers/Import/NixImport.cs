@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Nix.Workers.Archive;
 
@@ -59,8 +60,6 @@ internal sealed record NixManifest
     public int FormatVersion { get; init; }
 
     public int SchemaVersion { get; init; }
-
-    public JsonElement? Profile { get; init; }
 
     public string ExportedAt { get; init; } = string.Empty;
 
@@ -181,6 +180,7 @@ internal static class NixImport
     {
         var parsed = Validate(source, limits, cancellationToken);
         var items = new List<ImportItem>(parsed.Items.Count);
+        var losses = parsed.Manifest.Loss.Select(value => value.Kind + ": " + value.Detail).ToList();
         var orders = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (entry, bundle) in parsed.Items)
         {
@@ -197,7 +197,7 @@ internal static class NixImport
                 Properties = bundle.Properties,
                 Recurrence = WorkerJson.Nullable(bundle.Recurrence),
                 Schema = ImportSchema(entry.Id == parsed.Manifest.Root, parsed.Manifest.RootEffectiveSchema, bundle.Schema),
-                Views = WorkerJson.Nullable(bundle.Views),
+                Views = ImportedViews(bundle.Views, entry.Id, losses),
                 FinalLifecycleState = bundle.LifecycleState,
                 Comments = WorkerJson.Nullable(bundle.Comments),
                 Body = WorkerJson.IsNull(bundle.Body) ? null : new ImportBody { Encoding = "archive", Archive = bundle.Body },
@@ -211,9 +211,61 @@ internal static class NixImport
             SourceSha256 = source.Sha256,
             Items = items,
             FileVersions = parsed.Manifest.Files,
-            Loss = [.. parsed.Manifest.Loss.Select(value => value.Kind + ": " + value.Detail)],
+            Loss = losses,
             Omissions = [.. parsed.Manifest.Omitted.Select(value => value.Reason + ": " + value.Detail)],
         };
+    }
+
+    // Older archives can contain tabs this build no longer offers. Preserve the document,
+    // its ordinary tabs and their order. Core still validates the entire surviving view set.
+    private static JsonElement? ImportedViews(JsonElement? stored, string id, List<string> losses)
+    {
+        if (stored is not { ValueKind: JsonValueKind.Object } document
+            || !document.TryGetProperty("views", out var entries) || entries.ValueKind != JsonValueKind.Array
+            || !entries.EnumerateArray().Any(view => view.ValueKind == JsonValueKind.Object
+                && view.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && kind.ValueEquals("query")))
+        {
+            return WorkerJson.Nullable(stored);
+        }
+
+        var value = JsonObject.Create(document)!;
+        var views = value["views"]!.AsArray();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var retired = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = views.Count - 1; index >= 0; index--)
+        {
+            if (views[index] is not JsonObject view || view["id"] is not JsonValue key
+                || !key.TryGetValue<string>(out var viewId) || string.IsNullOrEmpty(viewId) || !ids.Add(viewId))
+            {
+                throw new ImportPlanException("the item views have missing or duplicate identifiers");
+            }
+            if (view["kind"] is JsonValue type && type.TryGetValue<string>(out var name) && name == "query")
+            {
+                retired.Add(viewId);
+                views.RemoveAt(index);
+            }
+        }
+
+        foreach (var view in views.OfType<JsonObject>())
+        {
+            if (view["companionViewId"] is JsonValue other && other.TryGetValue<string>(out var pair) && retired.Contains(pair))
+            {
+                view.Remove("companionViewId");
+                view.Remove("companionPlacement");
+            }
+        }
+
+        if (views.Count == 0)
+        {
+            value.Remove("hideDocument");
+        }
+        if (value["default"] is JsonValue current && current.TryGetValue<string>(out var selected) && retired.Contains(selected))
+        {
+            value["default"] = value["hideDocument"] is JsonValue flag && flag.TryGetValue<bool>(out var hidden) && hidden
+                ? views[0]!["id"]!.GetValue<string>() : "document";
+        }
+        losses.Add($"Skipped {retired.Count} retired view(s) on item {id}.");
+        return WorkerJson.Parse(WorkerJson.Write(writer => value.WriteTo(writer)));
     }
 
     public static ValidatedNixArchive Validate(ImportSource source, ImportPlanLimits limits, CancellationToken cancellationToken)

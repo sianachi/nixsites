@@ -11,7 +11,6 @@ export { fieldsSpecSchema, formEditSpecSchema, recurrenceSpecSchema } from './ed
 export type { FieldsSpec, FormEditSpec, RecurrenceSpec } from './edits.js';
 
 export {
-  applySpecSchema,
   entriesSpecSchema,
   jsonValueSchema,
   structuredRecipeIdSchema,
@@ -19,7 +18,6 @@ export {
   viewSetupSpecSchema,
 } from './operations.js';
 export type {
-  ApplySpec,
   EntriesSpec,
   EntrySpec,
   JsonValue,
@@ -29,9 +27,6 @@ export type {
 
 export { resolveFieldRef } from './refs.js';
 export type { FieldRefResolution, ResolvedField } from './refs.js';
-
-export { saveSpecSchema } from './save.js';
-export type { SaveSpec } from './save.js';
 
 export { keyFor } from './keys.js';
 export { removeViewSpecSchema, updateViewSpecSchema } from './update-view.js';

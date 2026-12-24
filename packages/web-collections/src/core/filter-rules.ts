@@ -17,7 +17,7 @@ import {
  * A view's stored filter rules, evaluated against the children already loaded.
  *
  * The grammar is the server's (`QueryOperators.All` in FilterRule.cs) and so are the meanings,
- * operator for operator: a query view compiles every one of them to SQL, and a board filtered by
+ * operator for operator: a workspace query compiles every one of them to SQL, and a board filtered by
  * the same rule has to show the same items or the two views of one thing disagree. Where this goes
  * further than the SQL - an `equals` against a multi-select matches an item carrying that option
  * among others - the SQL is the one that is narrower, and the server half is the place to widen it.

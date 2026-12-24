@@ -173,7 +173,6 @@ function drawing(kind: string): ReactNode {
         </g>
       ));
     case 'checklist':
-    case 'query':
     case 'outline':
       return (
         <>
@@ -206,20 +205,12 @@ function drawing(kind: string): ReactNode {
                     />
                   ) : null}
                 </>
-              ) : kind === 'outline' ? (
-                <path d="M5 5l5 4-5 4" className="fill-none stroke-current" strokeWidth="2.5" />
               ) : (
-                <circle cx="10" cy="8" r="4" className={tone} />
+                <path d="M5 5l5 4-5 4" className="fill-none stroke-current" strokeWidth="2.5" />
               )}
               <rect x="20" y="7" width={i === 1 ? 28 : 43} height="4" rx="2" opacity=".65" />
             </g>
           ))}
-          {kind === 'query' ? (
-            <g className="stroke-series-3 fill-surface-raised" strokeWidth="5">
-              <circle cx="87" cy="39" r="13" />
-              <path d="M97 49l10 11" strokeLinecap="round" />
-            </g>
-          ) : null}
         </>
       );
     case 'habit_tracker':

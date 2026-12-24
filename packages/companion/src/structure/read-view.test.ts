@@ -31,7 +31,7 @@ function setup(overrides: Record<string, unknown> = {}, hasProtectedItems = fals
     if (endpoint.operation === 'items.get')
       return Promise.resolve({
         id: endpoint.path?.split('/').at(-1),
-        workspaceId,
+        workspaceId: endpoint.path?.endsWith('/foreign') ? 'outside' : workspaceId,
         title: 'Tasks',
         type: 'note',
       });
@@ -49,15 +49,6 @@ function setup(overrides: Record<string, unknown> = {}, hasProtectedItems = fals
         properties: [{ key: 'status', label: 'Status', type: 'select' }],
         declared: [],
         inherit: true,
-      });
-    if (endpoint.operation === 'itemQuery.get')
-      return Promise.resolve({
-        itemId,
-        viewId: 'work',
-        today: '2026-09-25',
-        results: [row],
-        limit: 500,
-        truncated: false,
       });
     if (endpoint.operation === 'chart.run')
       return Promise.resolve({
@@ -198,25 +189,26 @@ describe('pet view result evidence', () => {
     expect(result).toMatchObject({ source: 'workspace_query', appliedViewRules: true });
   });
 
-  it('runs a saved query on the reader day, scopes model rows, and never exposes a global count', async () => {
-    const fake = setup({ kind: 'query' });
-    const original = fake.query.getMockImplementation() as
-      ((endpoint: { operation: string }) => Promise<unknown>) | undefined;
-    fake.query.mockImplementation((endpoint: { operation: string }) =>
-      endpoint.operation === 'itemQuery.get'
-        ? Promise.resolve({
-            itemId,
-            viewId: 'work',
-            today: '2026-09-25',
-            results: [
-              row,
-              { ...row, id: 'foreign', workspaceId: 'outside', title: 'Private elsewhere' },
-            ],
-            limit: 500,
-            truncated: false,
-          })
-        : original?.(endpoint),
-    );
+  it('omits rows from another workspace even if a child query returns them', async () => {
+    const fake = setup({}, true);
+    fake.execute.mockResolvedValueOnce({
+      workspaceId,
+      today: '2026-09-25',
+      results: [
+        { ...row, group: 'Ready' },
+        {
+          ...row,
+          id: 'foreign',
+          workspaceId: 'outside',
+          title: 'Private elsewhere',
+          group: 'Private',
+        },
+      ],
+      limit: 25,
+      groupBy: 'status',
+      groups: [],
+      truncated: false,
+    });
     const result = await readView(
       fake.ports,
       workspaceId,
@@ -224,23 +216,10 @@ describe('pet view result evidence', () => {
       '{"viewId":"work"}',
       fake.signal,
     );
-    expect(fake.query).toHaveBeenCalledWith(
-      expect.objectContaining({
-        operation: 'itemQuery.get',
-        path: expect.stringContaining('today=2026-09-25') as unknown,
-      }),
-      { signal: fake.signal, forceRefresh: true },
-    );
-    expect(result).toMatchObject({
-      source: 'saved_query',
-      totalCount: null,
-      returned: 1,
-      truncated: false,
-    });
-    expect(result.results).toEqual([row]);
+    expect(result).toMatchObject({ source: 'workspace_query', totalCount: null, returned: 1 });
+    expect(result.results).toEqual([{ ...row, group: null }]);
     expect(JSON.stringify(result)).not.toContain('Private elsewhere');
     expect(result.groups).toBeUndefined();
-    expect(fake.execute).not.toHaveBeenCalled();
   });
 
   it('bounds chart buckets while preserving Core source totals and unplaced counts', async () => {

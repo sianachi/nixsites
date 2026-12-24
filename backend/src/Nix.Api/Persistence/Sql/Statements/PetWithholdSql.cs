@@ -59,7 +59,7 @@ public static class PetWithholdSql
 
     /// <summary>
     /// Whether the item, anything above it or anything under it carries the flag: the question a
-    /// copy of a subtree (an export, a template capture) asks. Binds <c>@tenant_id</c> and <c>@item_id</c>.
+    /// subtree export asks. Binds <c>@tenant_id</c> and <c>@item_id</c>.
     /// </summary>
     public static readonly string AnyAtAboveOrUnder = $"""
         SELECT ({WithheldAtOrAbove("@item_id")} OR EXISTS (

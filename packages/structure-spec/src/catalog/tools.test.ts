@@ -5,12 +5,10 @@ import { describe, expect, it } from 'vitest';
 import type { StructureProperty, StructureView } from '../types.js';
 import { blueprintSchema } from '../blueprint/schema.js';
 import {
-  applySpecSchema,
   entriesSpecSchema,
   fieldsSpecSchema,
   formEditSpecSchema,
   recurrenceSpecSchema,
-  saveSpecSchema,
   structuredSpecSchema,
   viewSetupSpecSchema,
   updateViewSpecSchema,
@@ -197,8 +195,6 @@ describe('buildPetTools', () => {
       ['add_fields', 'spec', fieldsSpecSchema],
       ['edit_form', 'spec', formEditSpecSchema],
       ['set_recurrence', 'spec', recurrenceSpecSchema],
-      ['apply_template', 'spec', applySpecSchema],
-      ['save_as_template', 'spec', saveSpecSchema],
     ];
     const tools = new Map(buildPetTools().map((tool) => [tool.name, tool]));
     for (const [operation, property, schema] of bySpecSchema) {
@@ -277,10 +273,14 @@ describe('flattenToolExample (TS reference implementation)', () => {
     });
   }
 
-  it('maps templateId to itemId', () => {
-    const flat = flattenToolExample('read_template', TOOL_EXAMPLES.read_template);
-    expect(flat.itemId).toBe(TOOL_EXAMPLES.read_template.templateId);
-  });
+  it.each(['list_templates', 'read_template', 'apply_template', 'save_as_template'])(
+    'omits retired operation %s from the model schema and examples',
+    (name) => {
+      expect(WORKSPACE_OPERATIONS).not.toContain(name);
+      expect(toolNames()).not.toContain('nix_' + name);
+      expect(TOOL_EXAMPLES).not.toHaveProperty(name);
+    },
+  );
 
   it('marshals properties, spec and blueprint to canonical JSON strings', () => {
     const flat = flattenToolExample('set_properties', TOOL_EXAMPLES.set_properties);

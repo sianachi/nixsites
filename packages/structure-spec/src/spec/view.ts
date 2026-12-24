@@ -20,9 +20,7 @@ export const queryOperatorSchema = z.enum([
 export type QueryOperator = z.infer<typeof queryOperatorSchema>;
 
 /**
- * One condition. `field` is a field reference, or one of the structural fields `$type`,
- * `$inside`, `$created`, `$modified`, `$done` a query view may test - passed through unresolved,
- * since they are facts about the item rather than properties.
+ * A condition on a property of the child items shown by the view.
  *
  * Plain conditions only: a stored view may also hold one level of "any of" groups (Core's
  * `QueryRules`, `StructureFilterGroup` here), but the group shape would push the pet's largest
@@ -46,7 +44,6 @@ const VIEW_KINDS = [
   'sheet',
   'form',
   'interactive_form',
-  'query',
   'chart',
   'habit_tracker',
   'checklist',
@@ -72,7 +69,7 @@ export const SORTED_VIEW_KINDS = [
 ] as const satisfies readonly ViewKind[];
 
 export function supportsViewFilters(kind: string): boolean {
-  return kind === 'query' || SORTED_VIEW_KINDS.some((renderer) => renderer === kind);
+  return SORTED_VIEW_KINDS.some((renderer) => renderer === kind);
 }
 
 /**
@@ -92,7 +89,6 @@ const KIND_EXTRA_FIELDS: Record<ViewKind, readonly string[]> = {
   calendar: ['date', 'endDate', 'mode'],
   timeline: ['date', 'endDate', 'mode'],
   gallery: ['columns', 'cover', 'cardSize'],
-  query: ['preset'],
   interactive_form: ['form', 'mode'],
   habit_tracker: [],
   checklist: ['columns', 'doneProperty'],
@@ -168,7 +164,6 @@ export const viewSpecSchema = z
     cardSize: z.enum(['small', 'medium', 'large']).optional(),
     sortBy: z.string().min(1).optional(),
     sortDescending: z.boolean().optional(),
-    preset: z.enum(['today', 'next-seven-days', 'overdue', 'assigned-to-me']).optional(),
     filters: z.array(viewFilterSpecSchema).max(8).optional(),
     measure: z.enum(['count', 'sum']).optional(),
     measureField: z.string().min(1).optional(),

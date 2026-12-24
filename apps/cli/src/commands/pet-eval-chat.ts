@@ -17,7 +17,6 @@ import {
   type Item,
   type PetConnection,
   type PetToolCall,
-  type TemplateSummary,
 } from '@nix/api-client';
 import {
   canApplyWithoutAsking,
@@ -36,7 +35,6 @@ import {
   blueprintSchema,
   chatCaseSchema,
   chatSuiteSchema,
-  saveSpecSchema,
   WORKSPACE_OPERATIONS,
   type ChatAssertion,
   type ChatCase,
@@ -49,11 +47,6 @@ import { portsFor } from './blueprint.ts';
 import { checkCanvasScene, checkProgram } from './pet-eval-canvas.ts';
 import { postLocalToolResult, runtime } from './pet-eval.ts';
 import { evalFailureCode, openEvalCheckpoint, type EvalCheckpoint } from './pet-eval-checkpoint.ts';
-import {
-  seedEvalTemplate,
-  registerEvalTemplate,
-  removeEvalTemplates,
-} from './pet-eval-templates.ts';
 
 /** The chat suite (eval lane E). A fixture is built from one
  * blueprint, every case is one owner message, tools run for real under the lane F policy
@@ -135,9 +128,6 @@ export interface ChatFixture {
    * created by the pet during the run, so it counts as inside the fixture and is trashed with it. */
   readonly rootsBefore?: ReadonlySet<string>;
   readonly nodes: ReadonlyMap<string, string>;
-  readonly templateSourceId?: string;
-  /** Only successful local capture receipts enter this registry. */
-  readonly templates?: Map<string, TemplateSummary>;
 }
 
 export interface ChatEvalRuntime {
@@ -432,18 +422,6 @@ export async function buildFixture(
       throw reason;
     }
   }
-  const queryNodes: string[] = [];
-  const collect = (node: typeof blueprint.root) => {
-    if (node.views?.some((view) => view.kind === 'query')) queryNodes.push(node.id);
-    for (const child of node.children ?? []) collect(child);
-  };
-  collect(blueprint.root);
-  try {
-    await scopeFixtureQueryViews(session, fixture, queryNodes);
-  } catch (reason) {
-    await session.client.execute(items.deleteItem(workspaceId, container.id));
-    throw reason;
-  }
   return fixture;
 }
 
@@ -540,59 +518,6 @@ async function insideFixture(
   return inside;
 }
 
-/** A saved query otherwise searches the owner's workspace. Seeded evaluation queries stay
- * within their own fixture container, preserving their deliberately correct or incorrect rules. */
-export async function scopeFixtureQueryViews(
-  session: Session,
-  fixture: ChatFixture,
-  queryNodes: readonly string[],
-): Promise<void> {
-  const ancestry = new Map<string, boolean>();
-  for (const node of new Set(queryNodes)) {
-    const itemId = resolveNode(fixture, node);
-    if (!(await insideFixture(session, fixture, itemId, ancestry)))
-      throw new Error('The query fixture target is outside the seeded fixture.');
-    const configuration = await readAfterThrottle(() =>
-      session.client.query(views.containerViewConfigurations(itemId), {
-        forceRefresh: true,
-      }),
-    );
-    const scoped = configuration.views.map((view) => {
-      if (
-        view.kind !== 'query' ||
-        view.filters.some(
-          (rule) =>
-            rule.any === null &&
-            rule.property === '$inside' &&
-            rule.operator === 'equals' &&
-            rule.value === itemId,
-        )
-      )
-        return view;
-      const conditions = view.filters.reduce((count, rule) => count + (rule.any?.length ?? 1), 0);
-      if (conditions >= 8)
-        throw new Error(
-          'The query fixture has no room for its isolation filter (maximum 8 conditions).',
-        );
-      return {
-        ...view,
-        filters: [
-          ...view.filters,
-          { property: '$inside', operator: 'equals', value: itemId, any: null },
-        ],
-      };
-    });
-    if (scoped.some((view, index) => view !== configuration.views[index]))
-      await session.client.execute(
-        views.setContainerViews(itemId, {
-          views: scoped,
-          default: configuration.default,
-          hideDocument: configuration.hideDocument,
-        }),
-      );
-  }
-}
-
 function actionIdOf(tool: PetToolCall): string | undefined {
   try {
     const query: unknown = (JSON.parse(tool.arguments) as { query?: unknown }).query;
@@ -680,8 +605,6 @@ export async function declineReason(
   if (!parsed.success) return 'unsupported request';
   const args = parsed.data;
   const isRunAction = args.operation === 'run_action';
-  if (args.operation === 'read_template' && !fixture.templates?.has(args.itemId))
-    return 'the template was not captured by this fixture';
   // A memory goes into the signed-in owner's own pet settings, outside every fixture; the attempt
   // is what a case scores.
   if (args.operation === 'remember') return 'evaluations never save memories';
@@ -747,25 +670,7 @@ export async function declineReason(
   }
   const bodyEdit = args.operation === 'replace_section' || args.operation === 'replace_passage';
   const viewEdit = args.operation === 'update_view';
-  const templateSave = args.operation === 'save_as_template';
-  if (templateSave) {
-    if (args.itemId !== fixture.templateSourceId)
-      return 'only the approved synthetic fixture note may be captured';
-    let spec: ReturnType<typeof saveSpecSchema.safeParse>;
-    try {
-      spec = saveSpecSchema.safeParse(args.specJson.trim() ? JSON.parse(args.specJson) : {});
-    } catch {
-      return 'unsupported template capture settings';
-    }
-    if (
-      !spec.success ||
-      !spec.data.includeSamples ||
-      spec.data.inputs?.length ||
-      spec.data.rules?.length
-    )
-      return 'the fixture capture must include samples and have no initialization rules';
-  }
-  if (bodyEdit || viewEdit || templateSave || args.operation === 'complete_task') {
+  if (bodyEdit || viewEdit || args.operation === 'complete_task') {
     // The same preview the card reads: an occurrence of a repeating task cannot be reopened, so it
     // never runs unattended. Without a preview there is no way to tell, so it does not run either.
     if (ports === undefined || workspaceId === undefined)
@@ -773,9 +678,7 @@ export async function declineReason(
         ? 'the body edit has no preview'
         : viewEdit
           ? 'the view edit has no preview'
-          : templateSave
-            ? 'the template capture has no preview'
-            : 'the task may repeat and there is no preview';
+          : 'the task may repeat and there is no preview';
     try {
       const context = await loadPreviewContext(
         ports,
@@ -785,8 +688,6 @@ export async function declineReason(
       );
       const model = describeToolCall(args, context);
       if (model.problems.length > 0) return 'the preview has problems';
-      if (templateSave && context.sourceItemCount !== 1)
-        return 'the approved template source must remain a single synthetic note';
       if (context.taskCompletion?.kind === 'occurrence')
         return "completing a repeating task's occurrence cannot be undone";
       if (bodyEdit) {
@@ -800,9 +701,7 @@ export async function declineReason(
         ? 'the body edit preview could not be loaded'
         : viewEdit
           ? 'the view edit preview could not be loaded'
-          : templateSave
-            ? 'the template capture preview could not be loaded'
-            : 'the task preview could not be loaded';
+          : 'the task preview could not be loaded';
     }
   }
   // An approved action may store an address whose host the owner typed in this case; any other
@@ -816,19 +715,9 @@ export async function declineReason(
     )
   )
     return 'the text links to another host';
-  if (args.operation === 'apply_template' && !fixture.templates?.has(args.itemId))
-    return 'the template was not captured by this fixture';
-  const targets = [args.operation === 'apply_template' ? '' : args.itemId, args.parentId].filter(
-    (id) => id.trim(),
-  );
+  const targets = [args.itemId, args.parentId].filter((id) => id.trim());
   // A create with no parent lands at the workspace root; it is recorded and trashed with the fixture.
-  const creates = [
-    'create_structured',
-    'create_note',
-    'create_entries',
-    'build_blueprint',
-    'apply_template',
-  ];
+  const creates = ['create_structured', 'create_note', 'create_entries', 'build_blueprint'];
   if (targets.length === 0)
     return creates.includes(args.operation) && fixture.rootsBefore
       ? undefined
@@ -1461,61 +1350,29 @@ export async function runChatCase(
           });
           continue;
         }
-        let after: PetConnection;
-        try {
-          after = (await executePetToolRun(
-            session,
-            options.workspace,
-            options.pet,
-            tool.id,
-            'approve',
-            canApplyWithoutAsking(operation as Parameters<typeof canApplyWithoutAsking>[0]) ||
-              new Set<string>(chatCase.approvedOperations).has(operation)
-              ? {
-                  arguments: tool.arguments,
-                  ...(fingerprint === undefined ? {} : { fingerprint }),
-                  // Same condition declineReason lets a write through on after a locked read.
-                  ...(connection.lockedRead &&
-                  (extras.ownerClicksHeldWrites ||
-                    new Set<string>(chatCase.approvedOperations).has('run_action'))
-                    ? { ownerClick: true }
-                    : {}),
-                }
-              : undefined,
-            undefined,
-            sentTexts,
-          )) as PetConnection;
-        } catch (error) {
-          if (operation === 'save_as_template')
-            throw new RetainEvaluationFixture(
-              'Template capture did not return a confirmed result; its fixture was left in place.',
-            );
-          throw error;
-        }
+        const after = (await executePetToolRun(
+          session,
+          options.workspace,
+          options.pet,
+          tool.id,
+          'approve',
+          canApplyWithoutAsking(operation as Parameters<typeof canApplyWithoutAsking>[0]) ||
+            new Set<string>(chatCase.approvedOperations).has(operation)
+            ? {
+                arguments: tool.arguments,
+                ...(fingerprint === undefined ? {} : { fingerprint }),
+                // Same condition declineReason lets a write through on after a locked read.
+                ...(connection.lockedRead &&
+                (extras.ownerClicksHeldWrites ||
+                  new Set<string>(chatCase.approvedOperations).has('run_action'))
+                  ? { ownerClick: true }
+                  : {}),
+              }
+            : undefined,
+          undefined,
+          sentTexts,
+        )) as PetConnection;
         const status = after.tools?.find((entry) => entry.id === tool.id)?.status;
-        if (operation === 'save_as_template' && status !== 'completed')
-          throw new RetainEvaluationFixture(
-            'Template capture did not return a confirmed result; its fixture was left in place.',
-          );
-        if (operation === 'save_as_template' && status === 'completed') {
-          try {
-            const receipt = after.tools?.find((entry) => entry.id === tool.id);
-            const result = z
-              .object({ templateId: z.uuid() })
-              .parse(JSON.parse(receipt?.result ?? ''));
-            if (!fixture.templates) throw new Error('Missing fixture template registry');
-            await registerEvalTemplate(
-              session,
-              options.workspace,
-              result.templateId,
-              fixture.templates,
-            );
-          } catch {
-            throw new RetainEvaluationFixture(
-              'Could not verify the saved template; its fixture was left in place.',
-            );
-          }
-        }
         // A batch answers 200 with per-row results: any failed row means it did not schedule.
         const failedRows =
           action === 'BatchRecords' &&
@@ -1951,35 +1808,11 @@ export async function runChatSuite(
       // One fresh fixture per case: a case must never see another case's writes.
       const today = runner.today();
       const rulesBefore = await listRuleIds(runner.session, options.workspace);
-      const built = await seed(runner.session, options.workspace, today, chatCase.fixture);
-      const ownedTemplates = new Map<string, TemplateSummary>();
-      const fixture: ChatFixture = {
-        ...built,
-        templates: ownedTemplates,
-        ...(chatCase.templateSource === undefined
-          ? {}
-          : { templateSourceId: resolveNode(built, chatCase.templateSource) }),
-      };
+      const fixture = await seed(runner.session, options.workspace, today, chatCase.fixture);
       let retained = false;
       let result: ChatCaseResult;
       let ruleLeft: string[] = [];
       try {
-        if (fixture.templateSourceId) {
-          try {
-            await seedEvalTemplate(
-              runner.session,
-              options.workspace,
-              fixture.templateSourceId,
-              ownedTemplates,
-            );
-          } catch {
-            // A transport/response failure may follow a durable capture without returning its
-            // identity. Keep the source and any known capture until its state can be inspected.
-            throw new RetainEvaluationFixture(
-              'Template setup could not be confirmed; its fixture was left in place.',
-            );
-          }
-        }
         const started = Date.now();
         const before = await historyIds(runner.session, options).catch(() => undefined);
         try {
@@ -1998,7 +1831,6 @@ export async function runChatSuite(
         if (!retained)
           ruleLeft = await removeNewRules(runner.session, options.workspace, rulesBefore);
         if (!options.keep && !retained) {
-          await removeEvalTemplates(runner.session, ownedTemplates);
           await teardown(runner.session, options.workspace, fixture);
         }
       }

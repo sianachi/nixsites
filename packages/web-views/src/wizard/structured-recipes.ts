@@ -10,7 +10,6 @@ export {
   findStructuredRecipe,
   keyForProperty,
   RECIPE_GROUPS,
-  SMART_LIST_STARTERS,
   STRUCTURED_RECIPES,
   viewForRecipe,
 } from '@nix/structure-spec';

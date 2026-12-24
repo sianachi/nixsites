@@ -196,41 +196,33 @@ it('prepares a recoverable trash target through the existing trash query', async
   expect(fake.execute).not.toHaveBeenCalled();
 });
 
-it('keeps template membership separate from item identity and permits only the readonly preflight POST', async () => {
-  const fake = setup();
-  fake.query.mockImplementation((endpoint: { operation: string }) => {
-    if (endpoint.operation === 'templates.list')
-      return Promise.resolve({ templates: [{ id: target }] });
-    throw new Error('A template ID must not be loaded as an item.');
-  });
-  fake.execute.mockResolvedValue({
-    canApply: true,
-    additions: { items: 1, fields: 0, views: 0 },
-    conflicts: [],
-  });
-  const input = JSON.stringify({
-    operation: 'apply_template',
-    itemId: target,
-    parentId: '',
-    title: 'New brief',
-    markdown: '',
-    query: '',
-    propertiesJson: '',
-    specJson: '',
-  });
-  const prepared = await prepareWorkspacePlanTool({
-    ports: fake.ports,
-    workspaceId: workspace,
-    arguments: input,
-    signal: fake.signal,
-    lockedRead: false,
-  });
-  expect(prepared.targetIds).toEqual([]);
-  expect(fake.execute).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ operation: 'templates.preflight' }),
-    expect.anything(),
-  );
-});
+it.each(['list_templates', 'read_template', 'apply_template', 'save_as_template'])(
+  'refuses stale %s plan requests before accessing the workspace',
+  async (operation) => {
+    const fake = setup();
+    const args = {
+      operation,
+      itemId: operation === 'list_templates' ? '' : target,
+      parentId: '',
+      title: 'New brief',
+      markdown: '',
+      query: '',
+      propertiesJson: '',
+      specJson: '{}',
+    };
+    await expect(
+      prepareWorkspacePlanTool({
+        ports: fake.ports,
+        workspaceId: workspace,
+        arguments: JSON.stringify(args),
+        signal: fake.signal,
+        lockedRead: false,
+      }),
+    ).rejects.toThrow();
+    expect(fake.query).not.toHaveBeenCalled();
+    expect(fake.execute).not.toHaveBeenCalled();
+  },
+);
 
 it('performs trusted discovery with query-only ports and carries exact read sources', async () => {
   const fake = setup();

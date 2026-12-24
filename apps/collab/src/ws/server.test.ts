@@ -79,22 +79,6 @@ async function listen(options: {
   authTimeoutMs?: number;
   maxPayloadBytes?: number;
   cacheTtlMs?: number;
-  draftItems?: {
-    authorize(
-      token: string,
-      templateId: string,
-      operationId: string,
-      sourceId: string,
-    ): Promise<{
-      itemId: string;
-      tenantId: string;
-      principalId: string;
-      workspaceId: string;
-      itemType: string;
-      canRead: boolean;
-      canWrite: boolean;
-    }>;
-  };
 }): Promise<Harness> {
   const server = createHttpServer();
   servers.push(server);
@@ -103,7 +87,6 @@ async function listen(options: {
     sessions: createSessionAuthenticator({
       tokens: options.tokens ?? VALID_TOKENS,
       authorizer: options.authorizer ?? { authorize: () => Promise.resolve(GRANTED) },
-      draftItems: options.draftItems,
       cacheTtlMs: options.cacheTtlMs ?? 1,
     }),
     hub: options.hub ?? acceptingHub(),
@@ -235,9 +218,14 @@ describe('the websocket handshake', () => {
     expect(await closedWith(socket)).toBe(CLOSE_CODES.notFound);
   });
 
-  it('answers a path that is not the endpoint with plain HTTP, never an upgrade', async () => {
+  it.each([
+    '/somewhere/else',
+    `/templates/${TEMPLATE}/items/${ITEM}/document`,
+    `/templates/${TEMPLATE}/items/${ITEM}/document/ws`,
+    `/templates/${TEMPLATE}/drafts/${OPERATION}/items/${DRAFT_ITEM}/ws`,
+  ])('refuses a non-document path before upgrade (%s)', async (path) => {
     const { url } = await listen({});
-    const socket = new WebSocket(`${url}/somewhere/else`);
+    const socket = new WebSocket(`${url}${path}`);
     sockets.push(socket);
 
     const failed = await new Promise<boolean>((resolve) => {
@@ -336,47 +324,6 @@ describe('the websocket handshake', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(hub.messages).toEqual([new Uint8Array([7, 8, 9])]);
-  });
-
-  it('resolves the draft WebSocket alias to its hidden provisioning body', async () => {
-    const asked: string[] = [];
-    const hub = acceptingHub();
-    const { url } = await listen({
-      hub,
-      draftItems: {
-        authorize: (token, templateId, operationId, sourceId) => {
-          asked.push(token, templateId, operationId, sourceId);
-          return Promise.resolve({
-            itemId: DRAFT_ITEM,
-            tenantId: GRANTED.tenantId,
-            principalId: GRANTED.principalId,
-            workspaceId: GRANTED.workspaceId,
-            itemType: 'note',
-            canRead: true,
-            canWrite: true,
-          });
-        },
-      },
-    });
-    const socket = new WebSocket(
-      `${url}/templates/${TEMPLATE}/drafts/${OPERATION}/items/${ITEM}/ws`,
-    );
-    sockets.push(socket);
-    socket.on('open', () => {
-      socket.send(authFrame('draft-editor-token'));
-    });
-
-    const ready = JSON.parse((await nextMessage(socket)).data.toString('utf8')) as Record<
-      string,
-      unknown
-    >;
-
-    expect(asked).toEqual(['draft-editor-token', TEMPLATE, OPERATION, ITEM]);
-    expect(ready).toMatchObject({ type: 'ready', mode: 'write', bodyKind: 'note' });
-    expect(hub.joined[0]).toMatchObject({
-      itemId: DRAFT_ITEM,
-      authorizationKey: `draft:${TEMPLATE}:${OPERATION}:${ITEM}`,
-    });
   });
 
   it('closes an expired token with 4401 and reauthorizes a fresh-token reconnect through Core', async () => {
@@ -531,30 +478,6 @@ describe('the websocket handshake', () => {
     });
 
     expect(await closedWith(socket)).toBe(CLOSE_CODES.unavailable);
-  });
-
-  it('tells a draft refusal from Core failing to answer about the draft', async () => {
-    const draftPath = (url: string) =>
-      new WebSocket(`${url}/templates/${TEMPLATE}/drafts/${OPERATION}/items/${DRAFT_ITEM}/ws`);
-    const failing = (status: number) =>
-      listen({
-        draftItems: {
-          authorize: () => Promise.reject(Object.assign(new Error('Core said no.'), { status })),
-        },
-      });
-
-    for (const [status, code] of [
-      [503, CLOSE_CODES.unavailable],
-      [404, CLOSE_CODES.notFound],
-    ] as const) {
-      const { url } = await failing(status);
-      const socket = draftPath(url);
-      sockets.push(socket);
-      socket.on('open', () => {
-        socket.send(authFrame('valid'));
-      });
-      expect(await closedWith(socket)).toBe(code);
-    }
   });
 
   it('downgrades a live writer to a reader with a notice, not a disconnect', async () => {

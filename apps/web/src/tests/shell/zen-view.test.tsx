@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe('Zen on workspace pages', () => {
-  it.each(['', '/calendar', '/settings', '/pet', '/graph', '/bookmarks', '/trash', '/templates'])(
+  it.each(['', '/calendar', '/settings', '/pet', '/graph', '/bookmarks', '/trash'])(
     'focuses content and restores navigation on %s',
     async (path) => {
       const user = userEvent.setup();

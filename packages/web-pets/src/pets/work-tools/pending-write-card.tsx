@@ -147,7 +147,6 @@ export function PendingWriteCard({
       {model ? (
         <PetStructurePreview
           model={model}
-          captureSummary={args?.operation === 'save_as_template'}
           // Security fix S1: a pending card never folds any part of the tree it is being asked
           // to approve - "Show N more", "Why", and warnings all stay open. Folding is fine again
           // once the write has an outcome, on `WriteReceiptRow`'s own receipt.

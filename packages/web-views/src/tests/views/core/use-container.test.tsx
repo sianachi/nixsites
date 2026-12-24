@@ -8,7 +8,6 @@ import { useContainer } from '@nix/web-collections/core/use-container';
 import { WorkspaceProvider } from '@nix/web-workspaces/workspaces/workspace-context';
 import { item, STUB_WORKSPACE } from '@nix/web-foundation/testing/api-stub';
 import { notifyItemChildrenChanged } from '@nix/web-foundation/lib/item-children-changed';
-import { useQueryResults } from '../../../query/use-query-results';
 import { useWorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
 import { requestUrl } from '@nix/web-foundation/testing/request-url';
 
@@ -201,59 +200,6 @@ describe('container loading', () => {
     expect(signal?.aborted).toBe(false);
     unmount();
     expect(signal?.aborted).toBe(true);
-  });
-
-  it('refreshes saved-query results after a pet mutation and unsubscribes on unmount', async () => {
-    const itemId = 'a1000000-0000-4000-8000-000000000020';
-    let title = 'Before';
-    fetchMock.mockImplementation(() =>
-      Promise.resolve(
-        new Response(
-          JSON.stringify({
-            itemId,
-            viewId: 'query',
-            today: '2026-09-06',
-            limit: 100,
-            truncated: false,
-            results: [
-              {
-                id: itemId,
-                workspaceId: STUB_WORKSPACE.id,
-                containerId: null,
-                containerTitle: null,
-                title,
-                type: 'note',
-                properties: { title },
-              },
-            ],
-          }),
-        ),
-      ),
-    );
-    const { result, unmount } = renderHook(() => useQueryResults(itemId, 'query'), {
-      wrapper: Wrapper,
-    });
-    await waitFor(() => {
-      expect(result.current.results?.results[0]?.title).toBe('Before');
-    });
-    const calls = fetchMock.mock.calls.length;
-    act(() => {
-      notifyItemChildrenChanged('another-workspace', null);
-    });
-    expect(fetchMock.mock.calls).toHaveLength(calls);
-    title = 'After';
-    act(() => {
-      notifyItemChildrenChanged(STUB_WORKSPACE.id, null);
-    });
-    await waitFor(() => {
-      expect(result.current.results?.results[0]?.title).toBe('After');
-    });
-    unmount();
-    const finalCalls = fetchMock.mock.calls.length;
-    act(() => {
-      notifyItemChildrenChanged(STUB_WORKSPACE.id, null);
-    });
-    expect(fetchMock.mock.calls).toHaveLength(finalCalls);
   });
 
   it('keeps its copy of the views current after a save, without reloading the children', async () => {

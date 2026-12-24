@@ -44,10 +44,10 @@ function onlyConfiguration(kind: string): ViewConfiguration {
 }
 
 describe('the view-kind registry', () => {
-  it('knows the nineteen this build can draw', () => {
+  it('knows the eighteen this build can draw', () => {
     // The count keeps the test's name honest: a kind added without updating this sentence fails
     // here rather than leaving a name that undercounts.
-    expect(VIEW_KINDS).toHaveLength(19);
+    expect(VIEW_KINDS).toHaveLength(18);
     expect(isKnownViewKind('habit_tracker')).toBe(true);
     expect(isKnownViewKind('list')).toBe(true);
     expect(isKnownViewKind('board')).toBe(true);
@@ -56,7 +56,7 @@ describe('the view-kind registry', () => {
     expect(isKnownViewKind('timeline')).toBe(true);
     expect(isKnownViewKind('sheet')).toBe(true);
     expect(isKnownViewKind('form')).toBe(true);
-    expect(isKnownViewKind('query')).toBe(true);
+    expect(isKnownViewKind('query')).toBe(false);
     expect(isKnownViewKind('interactive_form')).toBe(true);
     expect(isKnownViewKind('chart')).toBe(true);
     expect(isKnownViewKind('drive')).toBe(true);

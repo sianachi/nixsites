@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
-import { useKnownSmartListsStore } from '@nix/web-views/query/known-smart-lists';
 import { WorkspaceProvider } from '@nix/web-workspaces/workspaces/workspace-context';
 import { WorkspaceStory } from '../pages/workspace-story';
 import { WorkspaceMenuButton } from './workspace-menu-button';
@@ -44,29 +43,13 @@ const workspace: Workspace = {
   collaboration: true,
 };
 
-/**
- * The rail with its Smart lists section: one pinned smart list beside the Queries control, and the
- * menu (open it from the Smart lists glyph) listing every smart list this browser has opened.
- */
 function Example({
   compact = false,
-  empty = false,
   phone = false,
 }: {
   readonly compact?: boolean;
-  readonly empty?: boolean;
   readonly phone?: boolean;
 }): ReactNode {
-  useKnownSmartListsStore.setState({
-    known: empty
-      ? {}
-      : {
-          [WORKSPACE]: [
-            { id: 'shopping', title: 'Shopping', pinned: true },
-            { id: 'overdue', title: 'Overdue', pinned: false },
-          ],
-        },
-  });
   return (
     <ApiClientOverrideProvider client={client}>
       <MemoryRouter initialEntries={[`/w/${WORKSPACE}`]}>
@@ -101,13 +84,11 @@ function Example({
   );
 }
 
-export const WithQueries = { render: (): ReactNode => <Example /> };
-export const CompactWithQueries = { render: (): ReactNode => <Example compact /> };
+export const WorkspaceRail = { render: (): ReactNode => <Example /> };
+export const CompactRail = { render: (): ReactNode => <Example compact /> };
 export const PhoneMenu = { render: (): ReactNode => <Example phone /> };
-export const NoSmartListsYet = { render: (): ReactNode => <Example empty /> };
-export const DarkNoSmartListsYet = { ...NoSmartListsYet, globals: { ground: 'dark' } };
-export const DarkWithQueries = { ...WithQueries, globals: { ground: 'dark' } };
-export const DarkCompactWithQueries = { ...CompactWithQueries, globals: { ground: 'dark' } };
+export const DarkWorkspaceRail = { ...WorkspaceRail, globals: { ground: 'dark' } };
+export const DarkCompactRail = { ...CompactRail, globals: { ground: 'dark' } };
 
 export const ExpandedExplorer = {
   play: ({ canvasElement }: { canvasElement: HTMLElement }): void => {

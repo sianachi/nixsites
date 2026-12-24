@@ -303,7 +303,7 @@ describe('companion on a phone', () => {
     });
   });
 
-  it('keeps the mobile template-library deep link open in StrictMode', async () => {
+  it('keeps the mobile design conversation deep link open in StrictMode', async () => {
     stubViewport(390);
     render(
       <StrictMode>

@@ -404,8 +404,8 @@ check=next(i for i,s in enumerate(calls) if '--profile bootstrap config --format
 stop=next(i for i,s in enumerate(calls) if ' stop nix-api nix-node' in s)
 migrate=next(i for i,s in enumerate(calls) if s.endswith('run --rm --no-deps nix-migrate'))
 boot=next(i for i,s in enumerate(calls) if s.endswith('--profile bootstrap run --rm --no-deps nix-identity-bootstrap'))
-presets=next(i for i,s in enumerate(calls) if s.endswith('run --rm --no-deps nix-template-presets'))
-assert check < stop < migrate < boot < presets
+assert check < stop < migrate < boot
+assert not any('nix-template-' in s for s in calls)
 PYCODE
 for refused in missing invalid; do
  : > "$DOCKER_TEST_LOG"

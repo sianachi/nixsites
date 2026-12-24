@@ -31,7 +31,6 @@ public sealed class AdvisoryLocksTests(NixPostgresFixture fixture) : IAsyncLifet
     {
         "topology", "item", "habit", "files", "scope", "keys", "daily", "creation", "replay", "tunnel", "site",
         "quota", "import", "importKey", "upload", "uploadKey", "push", "worker",
-        "tplWorkspace", "tplStages", "tpl", "tplApplication", "tplIdempotency",
     };
 
     [Theory]
@@ -117,11 +116,6 @@ public sealed class AdvisoryLocksTests(NixPostgresFixture fixture) : IAsyncLifet
             "uploadKey" => locks.LockFileUploadKeyAsync(Tenant, Principal, "k", token),
             "push" => locks.LockPushSubscriptionAsync(Tenant, Principal, token),
             "worker" => locks.LockWorkerJobKeyAsync(Tenant, Principal, "k", token),
-            "tplWorkspace" => locks.LockTemplateWorkspaceAsync(Tenant, Target, token),
-            "tplStages" => locks.LockTemplateStagesAsync(Tenant, token),
-            "tpl" => locks.LockTemplateAsync(Tenant, Target, token),
-            "tplApplication" => locks.LockTemplateApplicationAsync(Tenant, Target, Second, token),
-            "tplIdempotency" => locks.LockTemplateIdempotencyAsync(Tenant, Principal, "k", token),
             _ => throw new ArgumentOutOfRangeException(nameof(purpose)),
         };
     }

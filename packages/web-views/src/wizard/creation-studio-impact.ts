@@ -12,7 +12,6 @@ export const STUDIO_OPTIONS: Record<StructuredRecipeId, string> = {
   list: 'Fields and order',
   form: 'Response mode',
   'interactive-form': 'Pages and sharing',
-  query: 'Companion view',
   chart: 'Measure and groups',
   drive: 'File layout',
   'habit-tracker': 'Opening habits',
@@ -43,10 +42,6 @@ function arrangement(draft: StudioDraft, existing: readonly PropertyDefinition[]
       return `${view.measure === 'sum' ? `Totals ${label(view.measureProperty)}` : 'Counts items'} by ${label(view.groupBy)}.`;
     case 'matrix':
       return `Rows by ${label(view.rowBy)}, columns by ${label(view.groupBy)}.`;
-    case 'query':
-      return view.filters.length === 0
-        ? 'Finds all readable items.'
-        : `Finds matches using ${count(view.filters.length, 'rule')}.`;
     case 'interactive_form':
       return draft.publish ? 'Publishes a public response link.' : 'No new public link.';
     case 'form':

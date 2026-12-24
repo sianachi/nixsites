@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Applies a Nix release to k3s, in the order that keeps a bad step from reaching users:
-# database -> object store -> seed -> migrations -> identity bootstrap (opt-in) -> preset reconciliation ->
-# workloads -> ingress -> worker -> managed templates.
+# database -> object store -> seed -> migrations -> identity bootstrap (opt-in) ->
+# workloads -> ingress -> worker.
 #
 # Run deploy/k8s/create-secrets.sh once per cluster before the first run of this script.
 # Run deploy/docker/build-and-push.sh first each time, with the same REGISTRY and TAG.
@@ -19,10 +19,6 @@
 # OpenID Connect provider you run yourself and needs both OIDC_ISSUER and OIDC_CLIENT_ID; this script
 # deploys and manages no identity provider.
 #
-# Managed templates need a workspace, an identity-provider project and a service-account key that a first install
-# does not have yet. Set NIX_TEMPLATE_BOOT_ENABLED=false until they exist; the step is then skipped
-# and everything else, the Ingress included, is applied. TEMPLATE_BOOT_* is required otherwise.
-#
 # NIX_BACKUP_OFFSITE (default false): true requires the nix-backup-offsite secret
 # (create-secrets.sh --backup-offsite-only) and makes the nightly backup Job fail without it.
 # The Job pushes off the node whenever that secret exists, whatever this flag says.
@@ -35,8 +31,6 @@
 # Local mode never needs it: Core's first-run setup creates the tenant when none exists.
 #
 # Passkeys registered on an older sign-in host need NIX_AUTH_PASSKEY_RP_ID, that host, and its DNS record.
-# Managed templates in local mode need TEMPLATE_BOOT_TOKEN_SECRET: a secret whose key "token" holds
-# the output of `account service-token --name <name> --scopes read,write`.
 #
 # NIX_SITES_REQUIRE_OPERATOR_APPROVAL (default true) holds a site's first publish for an operator.
 #
@@ -53,7 +47,6 @@ if [ "${NIX_DEPLOY_TARGET:-compose}" != kubernetes ]; then
   exit 2
 fi
 cd "$(dirname "$0")/../.."
-source deploy/k8s/template-boot-config.sh
 source deploy/k8s/storage.sh
 
 : "${REGISTRY:?set REGISTRY, matching what build-and-push.sh pushed to}"
@@ -86,12 +79,6 @@ case "$AUTH_MODE" in
 esac
 AUTH_PASSKEY_RP_ID="${NIX_AUTH_PASSKEY_RP_ID:-}"
 export AUTH_MODE AUTH_PASSKEY_RP_ID COLLAB_OIDC_ISSUERS COLLAB_OIDC_AUDIENCE
-NIX_TEMPLATE_BOOT_ENABLED="${NIX_TEMPLATE_BOOT_ENABLED:-true}"
-case "$NIX_TEMPLATE_BOOT_ENABLED" in
-  true) require_template_boot_config || exit 1 ;;
-  false) ;;
-  *) echo "NIX_TEMPLATE_BOOT_ENABLED must be true or false" >&2; exit 1 ;;
-esac
 # The absence of an explicit setting preserves a running integration on upgrade.
 if [[ -z ${NIX_MCP_ENABLED:-} ]]; then
   active=$(nix_resource deployment nix-mcp)
@@ -180,7 +167,7 @@ export NIX_RELEASE_VERSION
 SITES_FOREIGN_LABEL_SUFFIX="${SITES_FOREIGN_LABEL_SUFFIX--home}"
 export REGISTRY TAG OIDC_ISSUER OIDC_CLIENT_ID DOMAIN SITES_REQUIRE_OPERATOR_APPROVAL SITES_FOREIGN_LABEL_SUFFIX BACKUP_OFFSITE PUBLIC_LINKS_ENABLED
 
-render() { nix_manifest "$1" | envsubst '${NIX_STORAGE_PROVIDER} ${INITIALIZE_STORAGE} ${NIX_SITES_ENABLED} ${NODE_ROLES} ${MCP_UPSTREAM} ${OBJECT_BUCKET} ${SITES_BUCKET} ${NIX_INGRESS_CLOUDFLARE_ONLY} ${INGRESS_NAMESPACE} ${REGISTRY} ${TAG} ${OIDC_ISSUER} ${OIDC_CLIENT_ID} ${DOMAIN} ${SITES_FOREIGN_LABEL_SUFFIX} ${POD_CIDR} ${SITES_REQUIRE_OPERATOR_APPROVAL} ${PUBLIC_LINKS_ENABLED} ${BACKUP_OFFSITE} ${OBJECT_STORE_SECRET_VERSION} ${SITES_SECRET_VERSION} ${TEMPLATE_BOOT_WORKSPACE_ID} ${TEMPLATE_BOOT_OIDC_AUDIENCE} ${TEMPLATE_BOOT_OIDC_SCOPE} ${TEMPLATE_BOOT_PVC} ${TEMPLATE_BOOT_CREDENTIAL_SECRET} ${TEMPLATE_BOOT_CREDENTIAL_KEY} ${TEMPLATE_BOOT_SERVICE_KEY_FILE} ${TEMPLATE_BOOT_ACCESS_TOKEN_FILE} ${INGRESS_CLASS} ${INGRESS_MIDDLEWARES} ${STORAGE_CLASS} ${STORAGE_CLASS_RETAIN} ${INGRESS_SSL_REDIRECT} ${PUBLIC_ORIGIN} ${MCP_PUBLIC_URL} ${TLS_HOSTS} ${CLIENT_IP_HEADER} ${NIX_WEB_LANDING} ${NIX_WEB_DEMO} ${NIX_RELEASE_VERSION} ${AUTH_MODE} ${AUTH_PASSKEY_RP_ID} ${COLLAB_OIDC_ISSUERS} ${COLLAB_OIDC_AUDIENCE} ${NIX_PET_RUNS_ENABLED} ${NIX_PET_RUNS_PILOT_WORKSPACE}'; }
+render() { nix_manifest "$1" | envsubst '${NIX_STORAGE_PROVIDER} ${INITIALIZE_STORAGE} ${NIX_SITES_ENABLED} ${NODE_ROLES} ${MCP_UPSTREAM} ${OBJECT_BUCKET} ${SITES_BUCKET} ${NIX_INGRESS_CLOUDFLARE_ONLY} ${INGRESS_NAMESPACE} ${REGISTRY} ${TAG} ${OIDC_ISSUER} ${OIDC_CLIENT_ID} ${DOMAIN} ${SITES_FOREIGN_LABEL_SUFFIX} ${POD_CIDR} ${SITES_REQUIRE_OPERATOR_APPROVAL} ${PUBLIC_LINKS_ENABLED} ${BACKUP_OFFSITE} ${OBJECT_STORE_SECRET_VERSION} ${SITES_SECRET_VERSION} ${INGRESS_CLASS} ${INGRESS_MIDDLEWARES} ${STORAGE_CLASS} ${STORAGE_CLASS_RETAIN} ${INGRESS_SSL_REDIRECT} ${PUBLIC_ORIGIN} ${MCP_PUBLIC_URL} ${TLS_HOSTS} ${CLIENT_IP_HEADER} ${NIX_WEB_LANDING} ${NIX_WEB_DEMO} ${NIX_RELEASE_VERSION} ${AUTH_MODE} ${AUTH_PASSKEY_RP_ID} ${COLLAB_OIDC_ISSUERS} ${COLLAB_OIDC_AUDIENCE} ${NIX_PET_RUNS_ENABLED} ${NIX_PET_RUNS_PILOT_WORKSPACE}'; }
 
 if ! kubectl -n nix get secret nix-db >/dev/null 2>&1; then
   echo "secret nix-db not found in namespace nix - run deploy/k8s/create-secrets.sh first" >&2
@@ -269,18 +256,6 @@ if [ "$NIX_BOOTSTRAP_IDENTITY" = true ] && [ "$AUTH_MODE" = oidc ]; then
     -f - < deploy/seed/bootstrap_identity.sql
 fi
 
-echo "== Template presets (tag $TAG) =="
-kubectl -n nix delete "job/nix-template-presets-$TAG" --ignore-not-found
-kubectl -n nix create configmap nix-template-presets \
-  --from-file=seed_template_presets.sql=deploy/seed/seed_template_presets.sql \
-  --dry-run=client -o yaml | kubectl apply -f -
-render deploy/k8s/job-template-presets.yaml | kubectl apply -f -
-if ! kubectl -n nix wait --for=condition=complete "job/nix-template-presets-$TAG" --timeout=180s; then
-  kubectl -n nix describe "job/nix-template-presets-$TAG" >&2 || true
-  kubectl -n nix logs -l job-name="nix-template-presets-$TAG" --tail=200 >&2 || true
-  exit 1
-fi
-
 echo "== Workloads =="
 render deploy/k8s/api.yaml | kubectl apply -f -
 kubectl -n nix scale deployment/nix-api --replicas=1
@@ -305,27 +280,5 @@ render deploy/k8s/ingress.yaml | kubectl apply -f -
 kubectl -n nix rollout status deployment/nix-node --timeout=180s
 kubectl -n nix delete deployment/nix-web service/nix-web configmap/nix-caddy --ignore-not-found
 render deploy/k8s/backup.yaml | kubectl apply -f -
-
-if [ "$NIX_TEMPLATE_BOOT_ENABLED" = true ]; then
-  kubectl -n nix get "persistentvolumeclaim/$TEMPLATE_BOOT_PVC" >/dev/null
-  kubectl -n nix get "secret/$TEMPLATE_BOOT_CREDENTIAL_SECRET" >/dev/null
-
-  kubectl -n nix create configmap nix-template-boot-script \
-    --from-file=sync-managed-templates.mjs=deploy/template-sync/sync-managed-templates.mjs \
-    --dry-run=client -o yaml | kubectl apply -f -
-
-  echo "== Managed templates (tag $TAG) =="
-  kubectl -n nix delete "job/nix-template-boot-$TAG" --ignore-not-found
-  render deploy/k8s/job-template-sync.yaml | kubectl apply -f -
-  if ! kubectl -n nix wait --for=condition=complete "job/nix-template-boot-$TAG" --timeout=300s; then
-    kubectl -n nix describe "job/nix-template-boot-$TAG" >&2 || true
-    kubectl -n nix get pods -l job-name="nix-template-boot-$TAG" -o wide >&2 || true
-    kubectl -n nix logs -l job-name="nix-template-boot-$TAG" --all-containers --tail=200 >&2 || true
-    exit 1
-  fi
-else
-  echo "== Managed templates skipped (NIX_TEMPLATE_BOOT_ENABLED=false) =="
-fi
-
 
 echo "Deployed tag $TAG. Next: DOMAIN=$DOMAIN PUBLIC_ORIGIN=$PUBLIC_ORIGIN deploy/k8s/verify.sh"

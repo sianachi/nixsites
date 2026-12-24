@@ -389,9 +389,8 @@ internal static class LockAccess
     /// Whether the caller may see the item, which every lock operation needs.
     /// </summary>
     /// <remarks>
-    /// An item inside a template is refused like one the caller cannot see: templates are copied
-    /// and applied through their own authorization, which does not consult locks, so a lock there
-    /// would be one that does not hold.
+    /// Hidden rows from the retired library are never eligible for locking, even for an
+    /// owner who knows their identifiers.
     /// </remarks>
     internal static async ValueTask<bool> MayReadAsync(
         IVisibleItems visible,

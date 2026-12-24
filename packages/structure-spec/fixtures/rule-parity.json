@@ -1630,9 +1630,9 @@
       },
       "views": [
         {
-          "id": "query",
-          "name": "Query",
-          "kind": "query",
+          "id": "list",
+          "name": "List",
+          "kind": "list",
           "columns": [],
           "groupBy": null,
           "groupOrder": [],
@@ -1722,9 +1722,9 @@
       },
       "views": [
         {
-          "id": "query",
-          "name": "Query",
-          "kind": "query",
+          "id": "list",
+          "name": "List",
+          "kind": "list",
           "columns": [],
           "groupBy": null,
           "groupOrder": [],
@@ -1814,9 +1814,9 @@
       },
       "views": [
         {
-          "id": "query",
-          "name": "Query",
-          "kind": "query",
+          "id": "list",
+          "name": "List",
+          "kind": "list",
           "columns": [],
           "groupBy": null,
           "groupOrder": [],
@@ -1906,9 +1906,9 @@
       },
       "views": [
         {
-          "id": "query",
-          "name": "Query",
-          "kind": "query",
+          "id": "list",
+          "name": "List",
+          "kind": "list",
           "columns": [],
           "groupBy": null,
           "groupOrder": [],
@@ -1998,9 +1998,9 @@
       },
       "views": [
         {
-          "id": "query",
-          "name": "Query",
-          "kind": "query",
+          "id": "list",
+          "name": "List",
+          "kind": "list",
           "columns": [],
           "groupBy": null,
           "groupOrder": [],
@@ -4562,9 +4562,9 @@
       },
       "views": [
         {
-          "id": "query",
-          "name": "Query",
-          "kind": "query",
+          "id": "list",
+          "name": "List",
+          "kind": "list",
           "columns": [],
           "groupBy": null,
           "groupOrder": [],

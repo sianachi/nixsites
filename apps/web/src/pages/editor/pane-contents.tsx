@@ -31,8 +31,6 @@ interface PaneContentsProps {
 
   /** How many panes this address holds that this window is too narrow to draw. */
   readonly hiddenPanes: number;
-  readonly canManageTemplates: boolean;
-  readonly canApplyTemplates: boolean;
   readonly onClose: (() => void) | undefined;
   readonly paneLabel: string | undefined;
 
@@ -64,8 +62,6 @@ export function PaneContents({
   paneLabel,
   onFocused,
   hiddenPanes,
-  canManageTemplates,
-  canApplyTemplates,
 }: PaneContentsProps): ReactNode {
   const { openPreview, openPinned, openBeside } = useOpenItem();
   const tabPinned = useTabStore((state) => state.tabPinned);
@@ -144,8 +140,6 @@ export function PaneContents({
               itemId={item.id}
               title={item.title}
               bodyKind={item.type}
-              canManageTemplates={canManageTemplates}
-              canApplyTemplates={canApplyTemplates}
               onOpen={openPreview}
               onOpenBeside={(target) => {
                 openBeside(target);

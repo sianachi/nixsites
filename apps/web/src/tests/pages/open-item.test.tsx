@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -149,12 +149,8 @@ describe('an item nobody has configured', () => {
     expect(screen.getByRole('menuitem', { name: 'Export' })).toBeVisible();
   });
 
-  it('updates item template actions when the shell catalog resolves after the editor mounts', async () => {
-    let releaseCatalog = (): void => undefined;
-    const templateCatalogGate = new Promise<void>((resolve) => {
-      releaseCatalog = resolve;
-    });
-    stubCoreApi({ items: [NOTES, CHILD], canManageTemplates: true, templateCatalogGate });
+  it('keeps import and export in the item menu without library actions', async () => {
+    stubCoreApi({ items: [NOTES, CHILD] });
     renderAt(
       <StrictMode>
         <App />
@@ -166,14 +162,7 @@ describe('an item nobody has configured', () => {
     expect(screen.getByRole('menuitem', { name: 'Export' })).toBeVisible();
     expect(screen.queryByRole('menuitem', { name: 'Apply template' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Save as template' })).not.toBeInTheDocument();
-
-    await act(async () => {
-      releaseCatalog();
-      await templateCatalogGate;
-    });
-
-    expect(await screen.findByRole('menuitem', { name: 'Apply template' })).toBeVisible();
-    expect(screen.getByRole('menuitem', { name: 'Save as template' })).toBeVisible();
+    expect(screen.getByRole('menuitem', { name: 'Import' })).toBeVisible();
   });
 });
 

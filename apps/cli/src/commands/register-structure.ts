@@ -4,7 +4,6 @@ import {
   blueprintBuild,
   blueprintCatalog,
   blueprintDescribe,
-  blueprintSave,
   blueprintValidate,
 } from './blueprint.ts';
 import { type Act } from './shared.ts';
@@ -58,23 +57,6 @@ export function registerStructureCommands(program: Command, act: Act): void {
         command: Command,
       ) => act(command, (profile, output) => blueprintBuild(profile, file, options, output)),
     );
-  blueprint
-    .command('save <rootId> <spec-file>')
-    .description('Save a built item tree as a reusable template.')
-    .option('--yes', 'confirm template capture', false)
-    .requiredOption('--idempotency-key <key>', 'stable key for safe retries')
-    .action(
-      (
-        rootId: string,
-        specFile: string,
-        options: { yes?: boolean; idempotencyKey: string },
-        command: Command,
-      ) =>
-        act(command, (profile, output) =>
-          blueprintSave(profile, rootId, specFile, options, output),
-        ),
-    );
-
   schema
     .command('get <itemId>')
     .description('Read the property schema resolved at an item.')

@@ -13,8 +13,8 @@ public sealed partial class NavigationReadHttpTests
         var open = await ReadAsync($"{Workspace}/open");
         Assert.True(JsonNode.DeepEquals(await ReadAsync(Workspace), open["workspace"]));
         Assert.True(JsonNode.DeepEquals(await ReadAsync($"{Workspace}/items?limit=200"), open["roots"]));
-        Assert.True(JsonNode.DeepEquals(await ReadAsync($"{Workspace}/templates"), open["templates"]));
-        Assert.False(open["templatesDeferred"]!.GetValue<bool>());
+        Assert.False(open.AsObject().ContainsKey("templates"));
+        Assert.False(open.AsObject().ContainsKey("templatesDeferred"));
         var runs = await ReadAsync($"{Workspace}/pet-runs");
         Assert.Equal(!runs["enabled"]!.GetValue<bool>(), open["petRunsDisabled"]!.GetValue<bool>());
 

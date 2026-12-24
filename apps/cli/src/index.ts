@@ -19,7 +19,6 @@ import { outputOptions, printError, ExitCode, type OutputOptions } from './outpu
 
 import { registerAccountCommands } from './commands/register-account.ts';
 import { registerWorkspaceCommands } from './commands/register-workspace.ts';
-import { registerTemplateCommands } from './commands/register-template.ts';
 import { registerNoteCommands } from './commands/register-note.ts';
 import { registerStructureCommands } from './commands/register-structure.ts';
 import { registerApiCommands } from './commands/register-api.ts';
@@ -166,7 +165,6 @@ export function buildProgram(): Command {
       }),
     );
 
-  registerTemplateCommands(program, act);
   registerNoteCommands(program, act);
   registerStructureCommands(program, act);
   registerApiCommands(program, act);

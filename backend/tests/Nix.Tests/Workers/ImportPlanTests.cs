@@ -150,10 +150,6 @@ public sealed class ImportPlanTests
     {
         var source = Source("input." + format, format, body);
         await Assert.ThrowsAsync<ImportPlanException>(() => ImportPlanner.ParseAsync(source, Limits, Token));
-        if (format == "nix")
-        {
-            await Assert.ThrowsAsync<ImportPlanException>(() => TemplatePlanner.ParseAsync(source, Limits, Token));
-        }
     }
 
     [Fact]
@@ -162,6 +158,39 @@ public sealed class ImportPlanTests
         var source = Zip("x.docx", "docx", ("../word/document.xml", Utf8("<x/>")));
         var error = await Assert.ThrowsAsync<ImportPlanException>(() => ImportPlanner.ParseAsync(source, Limits, Token));
         Assert.Contains("unsafe or encrypted", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, "board")]
+    [InlineData(false, "document")]
+    public async Task Nix_import_preserves_the_note_and_detaches_retired_tabs(bool keepBoard, string expected)
+    {
+        var views = Element(keepBoard
+            ? """{"default":"old","hideDocument":true,"views":[{"id":"old","kind":"query"},{"id":"board","kind":"board","companionViewId":"old","companionPlacement":"below","groupBy":"status"}]}"""
+            : """{"default":"old","hideDocument":true,"views":[{"id":"old","kind":"query"}]}""");
+        var manifest = Manifest(1, [ManifestItem(Root, null, "1024", "Root", "note")]);
+        var source = Zip("workspace.nix", "nix", ("manifest.json", Json(manifest)),
+            ("items/" + Root + ".json", Json(Bundle(Root, null, "1024", "Root", "note", NoteBody(), views))));
+
+        var plan = await ImportPlanner.ParseAsync(source, Limits, Token);
+        var item = Assert.Single(plan.Items);
+        Assert.NotNull(item.Body);
+        Assert.Contains(plan.Loss, loss => loss.Contains("retired view", StringComparison.Ordinal));
+        var imported = item.Views!.Value;
+        Assert.Equal(expected, imported.GetProperty("default").GetString());
+        var tabs = imported.GetProperty("views");
+        if (keepBoard)
+        {
+            var board = Assert.Single(tabs.EnumerateArray());
+            Assert.False(board.TryGetProperty("companionViewId", out _));
+            Assert.False(board.TryGetProperty("companionPlacement", out _));
+            Assert.Equal("status", board.GetProperty("groupBy").GetString());
+        }
+        else
+        {
+            Assert.Empty(tabs.EnumerateArray());
+            Assert.False(imported.TryGetProperty("hideDocument", out _));
+        }
     }
 
     [Fact]
@@ -228,6 +257,18 @@ public sealed class ImportPlanTests
             ("items/" + Root + ".json", Json(Bundle(Root, null, "1", "Root", "note", null))));
 
         await Assert.ThrowsAsync<ImportPlanException>(() => ImportPlanner.ParseAsync(source, Limits, Token));
+    }
+
+    [Fact]
+    public async Task Nix_import_refuses_legacy_profiles_instead_of_publishing_private_contents()
+    {
+        var manifest = Manifest(1, [ManifestItem(Root, null, "1", "Root", "note")]);
+        manifest["profile"] = new { kind = "template", version = 1 };
+        var archive = Zip("source.nix", "nix",
+            ("manifest.json", Json(manifest)),
+            ("items/" + Root + ".json", Json(Bundle(Root, null, "1", "Root", "note", null))));
+
+        await Assert.ThrowsAsync<ImportPlanException>(() => ImportPlanner.ParseAsync(archive, Limits, Token));
     }
 
     [Fact]
@@ -324,7 +365,7 @@ public sealed class ImportPlanTests
     [Fact]
     public async Task Shared_typescript_v2_archive_fixture_imports()
     {
-        var source = FileSource(Path.Combine(RepoRoot(), "fixtures", "nix-archive-v2-file.nix"), "nix", "Report", "report.nix", "application/x-nix-template");
+        var source = FileSource(Path.Combine(RepoRoot(), "fixtures", "nix-archive-v2-file.nix"), "nix", "Report", "report.nix", "application/octet-stream");
 
         var plan = await ImportPlanner.ParseAsync(source, Limits, Token);
 

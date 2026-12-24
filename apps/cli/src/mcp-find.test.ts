@@ -32,8 +32,6 @@ const TABLE: readonly (readonly [string, string])[] = [
   ['leave a workspace', 'leave_workspace'],
   ['list my notifications', 'list_notifications'],
   ['mark all notifications as read', 'mark_all_notifications_read'],
-  ['apply a template', 'apply_template'],
-  ['export a template archive', 'export_template_archive'],
   ['import a document into a workspace', 'import_document'],
   ['download a file', 'download_file'],
   ['replace a file with a new version', 'replace_file'],

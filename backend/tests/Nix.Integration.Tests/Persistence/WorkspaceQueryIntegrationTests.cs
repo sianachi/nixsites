@@ -374,19 +374,15 @@ public sealed class WorkspaceQueryIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_stored_view_with_a_group_and_a_structural_rule_runs_through_the_same_statement()
+    public async Task A_group_and_a_structural_rule_run_through_the_workspace_statement()
     {
-        var work = await _fixture.Application.BeginUnitOfWorkAsync(MemberContext, Cancellation);
-        await using (work.ConfigureAwait(false))
-        {
-            var result = await work.Resolve<NixDispatcher>()
-                .QueryAsync<RunItemQuery, Result<ItemQueryResults>>(
-                    new RunItemQuery(ItemId.From(Loose), "open-tasks", TodayText),
-                    Cancellation);
-
-            Assert.True(result.IsSuccess);
-            Assert.Equal(Set(TaskA, TaskC), result.Value.Results.Items.Select(item => item.Id.Value).ToHashSet());
-        }
+        var result = await Run(Input([
+            Rule("$type", "equals", "task"),
+            Rule("$done", "not-equals", "true"),
+            FilterRule.Group([Rule("status", "equals", "Doing"), Rule("status", "equals", "Blocked")]),
+        ]));
+        Assert.True(result.IsSuccess);
+        Assert.Equal(Set(TaskA, TaskC), result.Value.Results.Items.Select(item => item.Id.Value).ToHashSet());
     }
 
     private static FilterRule Rule(string property, string @operator, string value) => new(property, @operator, value);
@@ -441,14 +437,10 @@ public sealed class WorkspaceQueryIntegrationTests : IAsyncLifetime
         var principal = RawSql.Literal(M0SchemaSeed.Alpha.PrincipalId);
         var betaPrincipal = RawSql.Literal(M0SchemaSeed.Beta.PrincipalId);
 
-        string Row(Guid id, string tenantId, string workspace, string type, Guid? parent, int seq, string properties, string created, string modified, string lifecycle = "active", string? views = null, string? actor = null) =>
+        string Row(Guid id, string tenantId, string workspace, string type, Guid? parent, int seq, string properties, string created, string modified, string lifecycle = "active", string? actor = null) =>
             $"({RawSql.Literal(id)}, {tenantId}, {workspace}, '{type}', {(parent is { } p ? RawSql.Literal(p) : "NULL")}, {seq}, "
-            + $"'{properties}'::jsonb, {(views is null ? "NULL" : $"'{views}'::jsonb")}, '{lifecycle}', NULL, "
+            + $"'{properties}'::jsonb, NULL, '{lifecycle}', NULL, "
             + $"{actor ?? principal}, {actor ?? principal}, '{created}'::timestamptz, '{modified}'::timestamptz)";
-
-        // A stored query view on Loose: open tasks, as a group and a structural rule.
-        const string openTasksView =
-            """{"views":[{"id":"open-tasks","name":"Open tasks","kind":"query","filters":[{"property":"$type","operator":"equals","value":"task"},{"property":"$done","operator":"not-equals","value":"true"},{"any":[{"property":"status","operator":"equals","value":"Doing"},{"property":"status","operator":"equals","value":"Blocked"}]}]}],"default":"open-tasks"}""";
 
         var rows = string.Join(
             ",\n",
@@ -457,7 +449,7 @@ public sealed class WorkspaceQueryIntegrationTests : IAsyncLifetime
             Row(TaskB, tenant, open, "task", Work, 3000, """{"title": "Write 50%_off copy", "status": "Todo", "points": "7", "due_date": "2026-08-20", "completion": true}""", "2026-08-14T23:30:00Z", "2026-08-14T23:30:00Z"),
             Row(Sub, tenant, open, "note", Work, 4000, """{"title": "Sub"}""", "2026-07-02T00:00:00Z", "2026-07-02T00:00:00Z"),
             Row(TaskC, tenant, open, "task", Sub, 5000, """{"title": "Review plan", "status": "Doing", "points": "lots", "notes": ""}""", "2026-08-12T12:00:00Z", "2026-08-15T09:00:00Z"),
-            Row(Loose, tenant, open, "note", null, 6000, """{"title": "Loose ends", "status": null, "points": 2.5}""", "2026-08-15T01:00:00Z", "2026-08-15T01:00:00Z", views: openTasksView),
+            Row(Loose, tenant, open, "note", null, 6000, """{"title": "Loose ends", "status": null, "points": 2.5}""", "2026-08-15T01:00:00Z", "2026-08-15T01:00:00Z"),
             Row(Deleted, tenant, open, "task", Work, 7000, """{"title": "Gone plan 50%_off", "status": "Doing", "points": 100, "tags": ["Urgent"], "due_date": "2026-08-12"}""", "2026-08-13T00:00:00Z", "2026-08-15T00:00:00Z", lifecycle: "deleted"),
             Row(PrivateFolder, tenant, closed, "note", null, 8000, """{"title": "Private"}""", "2026-08-13T00:00:00Z", "2026-08-13T00:00:00Z"),
             Row(PrivateTask, tenant, closed, "task", PrivateFolder, 9000, """{"title": "Secret plan 50%_off", "status": "Doing", "points": 1000, "tags": ["Urgent"], "due_date": "2026-08-12"}""", "2026-08-13T00:00:00Z", "2026-08-15T00:00:00Z"),

@@ -193,7 +193,11 @@ function DailyNotesForm({ initial, saving, canManage, onSave }: FormProps): Reac
           )}
         </Field>
 
-        <Field label="Template" hint="Markdown, added to each new daily note" className="max-w-xl">
+        <Field
+          label="Starting text"
+          hint="Markdown added to each new daily note"
+          className="max-w-xl"
+        >
           {(control) => (
             <Textarea
               {...control}

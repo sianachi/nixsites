@@ -113,7 +113,6 @@ nix_report_retired_work "${compose[@]}"
 if [ "$bootstrap_identity" = true ]; then
   "${compose[@]}" --profile bootstrap run --rm --no-deps nix-identity-bootstrap
 fi
-"${compose[@]}" --profile maintenance run --rm --no-deps nix-template-presets
 "${compose[@]}" --profile maintenance run --rm --no-deps nix-collab-migrate
 "${compose[@]}" up -d --no-deps --wait --wait-timeout 180 nix-api nix-node
 if (( ${#optional_services[@]} )); then

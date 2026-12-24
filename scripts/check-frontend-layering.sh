@@ -43,7 +43,7 @@
 #      calls below): web-foundation none, web-platform foundation, web-editor and web-workspaces
 #      those two, web-sites adds workspaces, web-settings adds editor and sites, web-collections
 #      foundation, platform, editor, workspaces and settings, web-views those plus web-collections,
-#      web-templates and web-pets those plus web-views (pets may also import web-settings).
+#      web-pets those plus web-views and web-settings.
 #   R8  non-test source (anything outside a tests/ or testing/ directory) imports no */testing/*
 #      module. The testing/ folders obey R6 and R7 like any other source.
 #
@@ -182,7 +182,6 @@ if [ -n "$packages" ]; then
     r7_scan web-settings "web-foundation web-platform web-editor web-workspaces web-sites"
     r7_scan web-collections "web-foundation web-platform web-editor web-workspaces web-settings"
     r7_scan web-views "web-foundation web-platform web-editor web-workspaces web-settings web-collections"
-    r7_scan web-templates "web-foundation web-platform web-editor web-workspaces web-collections web-views"
     r7_scan web-pets "web-foundation web-platform web-editor web-workspaces web-settings web-collections web-views"
   )"
   up_imports="$(printf '%s' "$up_imports" | grep -v '^$' || true)"

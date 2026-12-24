@@ -24,7 +24,7 @@
 <p>Generated from <code>backend/openapi/nix-api.json</code>. Summaries and descriptions are the server's text. Can and Cannot say what each route changes. No route in this document replaces a note, canvas, or spreadsheet body.</p>
 <p>The guide to tokens, the first request, identifiers, resources, pagination, errors, rate limits, and versioning is <a href="../markdown/api/index.md">the API guide</a>.</p>
 <label>Filter <input id="filter" type="search" placeholder="Path, summary, or operation id"></label>
-<nav><a href="#accesstokens">AccessTokens</a><a href="#admin">Admin</a><a href="#attachments">Attachments</a><a href="#automations">Automations</a><a href="#bookmarks">Bookmarks</a><a href="#calendar">Calendar</a><a href="#calendarsync">CalendarSync</a><a href="#canvas">Canvas</a><a href="#charts">Charts</a><a href="#comments">Comments</a><a href="#conversations">Conversations</a><a href="#exports">Exports</a><a href="#files">Files</a><a href="#forms">Forms</a><a href="#graph">Graph</a><a href="#groupchats">GroupChats</a><a href="#habits">Habits</a><a href="#health">Health</a><a href="#imports">Imports</a><a href="#item-locks">Item locks</a><a href="#items">Items</a><a href="#links">Links</a><a href="#localsecurity">LocalSecurity</a><a href="#me">Me</a><a href="#messages">Messages</a><a href="#notifications">Notifications</a><a href="#oauth">OAuth</a><a href="#operations">Operations</a><a href="#people">People</a><a href="#pet-connections">Pet Connections</a><a href="#pet-peers">Pet peers</a><a href="#pet-plans">Pet Plans</a><a href="#pet-runs">Pet Runs</a><a href="#pets">Pets</a><a href="#publiclinks">PublicLinks</a><a href="#query">Query</a><a href="#records">Records</a><a href="#recurrence">Recurrence</a><a href="#references">References</a><a href="#roles">Roles</a><a href="#search">Search</a><a href="#sites">Sites</a><a href="#skills">Skills</a><a href="#structure">Structure</a><a href="#template-imports">Template imports</a><a href="#templates">Templates</a><a href="#workspace-passwords">Workspace passwords</a><a href="#workspaces">Workspaces</a></nav>
+<nav><a href="#accesstokens">AccessTokens</a><a href="#admin">Admin</a><a href="#attachments">Attachments</a><a href="#automations">Automations</a><a href="#bookmarks">Bookmarks</a><a href="#calendar">Calendar</a><a href="#calendarsync">CalendarSync</a><a href="#canvas">Canvas</a><a href="#charts">Charts</a><a href="#comments">Comments</a><a href="#conversations">Conversations</a><a href="#exports">Exports</a><a href="#files">Files</a><a href="#forms">Forms</a><a href="#graph">Graph</a><a href="#groupchats">GroupChats</a><a href="#habits">Habits</a><a href="#health">Health</a><a href="#imports">Imports</a><a href="#item-locks">Item locks</a><a href="#items">Items</a><a href="#links">Links</a><a href="#localsecurity">LocalSecurity</a><a href="#me">Me</a><a href="#messages">Messages</a><a href="#notifications">Notifications</a><a href="#oauth">OAuth</a><a href="#operations">Operations</a><a href="#people">People</a><a href="#pet-connections">Pet Connections</a><a href="#pet-peers">Pet peers</a><a href="#pet-plans">Pet Plans</a><a href="#pet-runs">Pet Runs</a><a href="#pets">Pets</a><a href="#publiclinks">PublicLinks</a><a href="#query">Query</a><a href="#records">Records</a><a href="#recurrence">Recurrence</a><a href="#references">References</a><a href="#roles">Roles</a><a href="#search">Search</a><a href="#sites">Sites</a><a href="#skills">Skills</a><a href="#structure">Structure</a><a href="#workspace-passwords">Workspace passwords</a><a href="#workspaces">Workspaces</a></nav>
 </header>
 <main>
 <section id="accesstokens"><h2>AccessTokens</h2><article id="listaccesstokens" data-search="get /api/v1/me/tokens listaccesstokens the caller's personal access tokens returns every token the calling principal has issued, newest first, revoked and expired ones included: the list is an audit of what has been able to act as this principal, and an audit that forgets is not one. the secret is never here - it was shown once, at creation, and only its hash is stored. accesstokens">
@@ -951,14 +951,14 @@
 <p>Request body: <code>SubmitPublicFormRequest</code>.</p>
 <p>Responses: <code>201</code>, <code>400</code>, <code>404</code>.</p>
 </article></section>
-<section id="graph"><h2>Graph</h2><article id="getitemgraph" data-search="get /api/v1/items/{itemid}/graph getitemgraph an item's subtree as nodes and reference edges draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). with 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourids'; a link then needs only one end inside the subtree. every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or template item, anything under a lock the caller has not opened, and anything withheld from pets on a pet turn is absent from the nodes and from every link. the response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. an item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does. graph">
+<section id="graph"><h2>Graph</h2><article id="getitemgraph" data-search="get /api/v1/items/{itemid}/graph getitemgraph an item's subtree as nodes and reference edges draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). with 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourids'; a link then needs only one end inside the subtree. every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or hidden item, anything under a lock the caller has not opened, and anything withheld from pets on a pet turn is absent from the nodes and from every link. the response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. an item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does. graph">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/graph</code></h3>
 <p>An item's subtree as nodes and reference edges</p>
 <p class="id">Operation id: <code>GetItemGraph</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). With 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. Every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or template item, anything under a lock the caller has not opened, and anything withheld from pets on a pet turn is absent from the nodes and from every link. The response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. An item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does.</p>
+<p>Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). With 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. Every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or hidden item, anything under a lock the caller has not opened, and anything withheld from pets on a pet turn is absent from the nodes and from every link. The response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. An item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>depth</code> in query (optional, integer | string)</li><li><code>neighbours</code> in query (optional, boolean)</li></ul>
 
 <p>Responses: <code>200</code>, <code>404</code>, <code>423</code>.</p>
@@ -2703,19 +2703,7 @@
 
 <p>Responses: <code>302</code>, <code>404</code>.</p>
 </article></section>
-<section id="query"><h2>Query</h2><article id="runitemquery" data-search="get /api/v1/items/{itemid}/query runitemquery run one of an item's query views runs the saved query the named view stores: every active item the caller may read, in any container, whose properties satisfy the view's filters. the client names the view and never sends rules - the stored view is the whole query, and rules are edited through put /items/{itemid}/views like any other view configuration. 'today' is required, as yyyy-mm-dd in the caller's own zone, because a stored rule may say 'today' and only the caller knows which day that is. rows the caller may not read are excluded while the query runs, never filtered from its results, so the ceiling is spent only on rows that are actually returned. results are ordered by the first date-shaped filter's property soonest-first, else by the view's own sort compared as text, else most recently modified first, and always tie-broken by id so the same read returns the same rows twice. at most 500 rows are returned; 'truncated' says when more matched, which a list cannot convey on its own. each row carries its container's title so a cross-container list can say where a row lives. items under a lock the caller has not opened are left out, and a view stored on a locked item is refused with 'items.locked' (423) until it is unlocked. a query that runs past its time limit answers 'query.timed_out' (503). query">
-<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/query</code></h3>
-<p>Run one of an item's query views</p>
-<p class="id">Operation id: <code>RunItemQuery</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Runs the saved query the named view stores: every active item the caller may read, in any container, whose properties satisfy the view's filters. The client names the view and never sends rules - the stored view is the whole query, and rules are edited through PUT /items/{itemId}/views like any other view configuration. 'today' is required, as yyyy-MM-dd in the caller's own zone, because a stored rule may say 'today' and only the caller knows which day that is. Rows the caller may not read are excluded while the query runs, never filtered from its results, so the ceiling is spent only on rows that are actually returned. Results are ordered by the first date-shaped filter's property soonest-first, else by the view's own sort compared as text, else most recently modified first, and always tie-broken by id so the same read returns the same rows twice. At most 500 rows are returned; 'truncated' says when more matched, which a list cannot convey on its own. Each row carries its container's title so a cross-container list can say where a row lives. Items under a lock the caller has not opened are left out, and a view stored on a locked item is refused with 'items.locked' (423) until it is unlocked. A query that runs past its time limit answers 'query.timed_out' (503).</p>
-<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>view</code> in query (optional, string)</li><li><code>today</code> in query (optional, string)</li></ul>
-
-<p>Responses: <code>200</code>, <code>503</code>.</p>
-</article>
-<article id="getmyday" data-search="get /api/v1/workspaces/{workspaceid}/my-day getmyday load selected my day sections supply date as yyyy-mm-dd, timezone as an iana name and widgets as distinct comma-separated tasks, habits, upcoming or schedule. unavailable sections can be retried independently. query">
+<section id="query"><h2>Query</h2><article id="getmyday" data-search="get /api/v1/workspaces/{workspaceid}/my-day getmyday load selected my day sections supply date as yyyy-mm-dd, timezone as an iana name and widgets as distinct comma-separated tasks, habits, upcoming or schedule. unavailable sections can be retried independently. query">
 <h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/my-day</code></h3>
 <p>Load selected My Day sections</p>
 <p class="id">Operation id: <code>GetMyDay</code></p>
@@ -2727,14 +2715,14 @@
 
 <p>Responses: <code>200</code>, <code>400</code>, <code>404</code>, <code>429</code>.</p>
 </article>
-<article id="runworkspacequery" data-search="post /api/v1/workspaces/{workspaceid}/query runworkspacequery run an ad-hoc query over one workspace runs the rule shape a query view stores, without a saved view, over one workspace the caller may read: every active item that satisfies 'filters' (anded, with one level of 'any' groups, at most eight with the preset's), optionally beneath 'scope.parentid' (its whole subtree unless 'descendants' is false). rules may test properties or the structural fields $type, $inside, $created, $modified and $done, $habit. rows the caller may not read are excluded while the query runs, so the limit (100 by default, at most 500) is spent only on rows that are returned; 'truncated' says when more matched. with 'groupby', rows arrive group by group - in 'groupby.order', then by text, with 'no value' last - and 'groups' lists each group with its full count, so a cut list has whole groups first. rows are otherwise ordered by 'sort', else by the first date rule's property soonest first, else most recently modified first, always tie-broken by id. 'today' (yyyy-mm-dd, the caller's own day) is required when a rule uses a day token or a window. a workspace the caller cannot read answers 'workspaces.not_found'; a scope container it cannot read answers 'items.not_found', as the item read does, and a locked one 'items.locked'. a read sent as a post because rules do not fit a url: it changes nothing, a read-scoped token may call it, and it has its own per-address rate limit ('queries'), separate from writes, plus at most four in flight per person ('query.too_many_in_flight', 429). a statement past its time limit answers 'query.timed_out' (503). numbers are stored json numbers only; a string that looks like one is not compared. '$created' and '$modified' days are the caller's, in the zone their preferences name (utc when none). a list-valued property grouped on falls into the 'no value' group. query">
+<article id="runworkspacequery" data-search="post /api/v1/workspaces/{workspaceid}/query runworkspacequery run an ad-hoc query over one workspace matches rules over one workspace the caller may read: every active item that satisfies 'filters' (anded, with one level of 'any' groups, at most eight with the preset's), optionally beneath 'scope.parentid' (its whole subtree unless 'descendants' is false). rules may test properties or the structural fields $type, $inside, $created, $modified and $done, $habit. rows the caller may not read are excluded while the query runs, so the limit (100 by default, at most 500) is spent only on rows that are returned; 'truncated' says when more matched. with 'groupby', rows arrive group by group - in 'groupby.order', then by text, with 'no value' last - and 'groups' lists each group with its full count, so a cut list has whole groups first. rows are otherwise ordered by 'sort', else by the first date rule's property soonest first, else most recently modified first, always tie-broken by id. 'today' (yyyy-mm-dd, the caller's own day) is required when a rule uses a day token or a window. a workspace the caller cannot read answers 'workspaces.not_found'; a scope container it cannot read answers 'items.not_found', as the item read does, and a locked one 'items.locked'. a read sent as a post because rules do not fit a url: it changes nothing, a read-scoped token may call it, and it has its own per-address rate limit ('queries'), separate from writes, plus at most four in flight per person ('query.too_many_in_flight', 429). a statement past its time limit answers 'query.timed_out' (503). numbers are stored json numbers only; a string that looks like one is not compared. '$created' and '$modified' days are the caller's, in the zone their preferences name (utc when none). a list-valued property grouped on falls into the 'no value' group. query">
 <h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/query</code></h3>
 <p>Run an ad-hoc query over one workspace</p>
 <p class="id">Operation id: <code>RunWorkspaceQuery</code></p>
 <p><strong>Can.</strong> Read. The call is a POST because the input does not fit in a URL.</p>
 <p><strong>Cannot.</strong> Change stored data, including a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Runs the rule shape a query view stores, without a saved view, over one workspace the caller may read: every active item that satisfies 'filters' (ANDed, with one level of 'any' groups, at most eight with the preset's), optionally beneath 'scope.parentId' (its whole subtree unless 'descendants' is false). Rules may test properties or the structural fields $type, $inside, $created, $modified and $done, $habit. Rows the caller may not read are excluded while the query runs, so the limit (100 by default, at most 500) is spent only on rows that are returned; 'truncated' says when more matched. With 'groupBy', rows arrive group by group - in 'groupBy.order', then by text, with 'no value' last - and 'groups' lists each group with its full count, so a cut list has whole groups first. Rows are otherwise ordered by 'sort', else by the first date rule's property soonest first, else most recently modified first, always tie-broken by id. 'today' (yyyy-MM-dd, the caller's own day) is required when a rule uses a day token or a window. A workspace the caller cannot read answers 'workspaces.not_found'; a scope container it cannot read answers 'items.not_found', as the item read does, and a locked one 'items.locked'. A read sent as a POST because rules do not fit a URL: it changes nothing, a read-scoped token may call it, and it has its own per-address rate limit ('queries'), separate from writes, plus at most four in flight per person ('query.too_many_in_flight', 429). A statement past its time limit answers 'query.timed_out' (503). Numbers are stored JSON numbers only; a string that looks like one is not compared. '$created' and '$modified' days are the caller's, in the zone their preferences name (UTC when none). A list-valued property grouped on falls into the 'no value' group.</p>
+<p>Matches rules over one workspace the caller may read: every active item that satisfies 'filters' (ANDed, with one level of 'any' groups, at most eight with the preset's), optionally beneath 'scope.parentId' (its whole subtree unless 'descendants' is false). Rules may test properties or the structural fields $type, $inside, $created, $modified and $done, $habit. Rows the caller may not read are excluded while the query runs, so the limit (100 by default, at most 500) is spent only on rows that are returned; 'truncated' says when more matched. With 'groupBy', rows arrive group by group - in 'groupBy.order', then by text, with 'no value' last - and 'groups' lists each group with its full count, so a cut list has whole groups first. Rows are otherwise ordered by 'sort', else by the first date rule's property soonest first, else most recently modified first, always tie-broken by id. 'today' (yyyy-MM-dd, the caller's own day) is required when a rule uses a day token or a window. A workspace the caller cannot read answers 'workspaces.not_found'; a scope container it cannot read answers 'items.not_found', as the item read does, and a locked one 'items.locked'. A read sent as a POST because rules do not fit a URL: it changes nothing, a read-scoped token may call it, and it has its own per-address rate limit ('queries'), separate from writes, plus at most four in flight per person ('query.too_many_in_flight', 429). A statement past its time limit answers 'query.timed_out' (503). Numbers are stored JSON numbers only; a string that looks like one is not compared. '$created' and '$modified' days are the caller's, in the zone their preferences name (UTC when none). A list-valued property grouped on falls into the 'no value' group.</p>
 <ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>WorkspaceQueryRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>400</code>, <code>404</code>, <code>413</code>, <code>423</code>, <code>429</code>, <code>503</code>.</p>
@@ -2931,14 +2919,14 @@
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
 </article>
-<article id="getpassages" data-search="get /api/v1/items/{itemid}/passages getpassages the passages of a note and the notes under it that best answer a query returns up to 'limit' (default 8, at most 20) passages from this item's document and every readable document beneath it, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. locked, trashed and template content is never returned, opened or not. passages are derived when a document is snapshotted, so the newest edits may not be searchable yet. an item the caller may not read is reported as not found. search">
+<article id="getpassages" data-search="get /api/v1/items/{itemid}/passages getpassages the passages of a note and the notes under it that best answer a query returns up to 'limit' (default 8, at most 20) passages from this item's document and every readable document beneath it, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. locked, trashed and hidden content is never returned, opened or not. passages are derived when a document is snapshotted, so the newest edits may not be searchable yet. an item the caller may not read is reported as not found. search">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/passages</code></h3>
 <p>The passages of a note and the notes under it that best answer a query</p>
 <p class="id">Operation id: <code>GetPassages</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Returns up to 'limit' (default 8, at most 20) passages from this item's document and every readable document beneath it, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. Locked, trashed and template content is never returned, opened or not. Passages are derived when a document is snapshotted, so the newest edits may not be searchable yet. An item the caller may not read is reported as not found.</p>
+<p>Returns up to 'limit' (default 8, at most 20) passages from this item's document and every readable document beneath it, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. Locked, trashed and hidden content is never returned, opened or not. Passages are derived when a document is snapshotted, so the newest edits may not be searchable yet. An item the caller may not read is reported as not found.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>q</code> in query (optional, string)</li><li><code>limit</code> in query (optional, integer | string)</li></ul>
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
@@ -2979,14 +2967,14 @@
 <p>Request body: <code>MentionsRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>400</code>, <code>413</code>, <code>429</code>.</p>
 </article>
-<article id="searchpassages" data-search="get /api/v1/search/passages searchpassages the passages across the caller's workspaces that best answer a query returns up to 'limit' (default 8, at most 20) passages from every document the caller may read, or from one workspace when 'workspaceid' is given, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. locked, trashed and template content is never returned. a workspace the caller cannot read returns no passages. search">
+<article id="searchpassages" data-search="get /api/v1/search/passages searchpassages the passages across the caller's workspaces that best answer a query returns up to 'limit' (default 8, at most 20) passages from every document the caller may read, or from one workspace when 'workspaceid' is given, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. locked, trashed and hidden content is never returned. a workspace the caller cannot read returns no passages. search">
 <h3><span class="verb">GET</span> <code>/api/v1/search/passages</code></h3>
 <p>The passages across the caller's workspaces that best answer a query</p>
 <p class="id">Operation id: <code>SearchPassages</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Returns up to 'limit' (default 8, at most 20) passages from every document the caller may read, or from one workspace when 'workspaceId' is given, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. Locked, trashed and template content is never returned. A workspace the caller cannot read returns no passages.</p>
+<p>Returns up to 'limit' (default 8, at most 20) passages from every document the caller may read, or from one workspace when 'workspaceId' is given, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. Locked, trashed and hidden content is never returned. A workspace the caller cannot read returns no passages.</p>
 <ul><li><code>q</code> in query (optional, string)</li><li><code>workspaceId</code> in query (optional, string (uuid))</li><li><code>limit</code> in query (optional, integer | string)</li></ul>
 
 <p>Responses: <code>200</code>, <code>503</code>.</p>
@@ -3531,26 +3519,26 @@
 <p>Request body: <code>ReplaceViewSetupRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
 </article>
-<article id="getcontainerviews" data-search="get /api/v1/items/{itemid}/views getcontainerviews the views a container offers returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. a board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. a kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom' and 'graph') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item. structure">
+<article id="getcontainerviews" data-search="get /api/v1/items/{itemid}/views getcontainerviews the views a container offers returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. a board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. a kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom' and 'graph') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item. structure">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/views</code></h3>
 <p>The views a container offers</p>
 <p class="id">Operation id: <code>GetContainerViews</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom' and 'graph') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.</p>
+<p>Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom' and 'graph') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 
 <p>Responses: <code>200</code>, <code>404</code>, <code>423</code>.</p>
 </article>
-<article id="setcontainerviews" data-search="put /api/v1/items/{itemid}/views setcontainerviews replace the views a container offers a whole-set replacement, because the order is part of what is being edited. a view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'graph', 'matrix' or 'chart'. what a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. fails with 'views.invalid' when a view is not storable. 'hidedocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. replacing the set with no views clears the flag. an optional expectedversion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement. structure">
+<article id="setcontainerviews" data-search="put /api/v1/items/{itemid}/views setcontainerviews replace the views a container offers a whole-set replacement, because the order is part of what is being edited. a view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'graph', 'matrix' or 'chart'. what a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. fails with 'views.invalid' when a view is not storable. 'hidedocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. replacing the set with no views clears the flag. an optional expectedversion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement. structure">
 <h3><span class="verb">PUT</span> <code>/api/v1/items/{itemId}/views</code></h3>
 <p>Replace the views a container offers</p>
 <p class="id">Operation id: <code>SetContainerViews</code></p>
 <p><strong>Can.</strong> Replace the views saved on a container (list, board, calendar, and the rest).</p>
 <p><strong>Cannot.</strong> Change the children themselves or edit a body. Views are ways of reading the same children.</p>
 <p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-<p>A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'graph', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.</p>
+<p>A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'graph', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>SetViewsRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
@@ -3566,138 +3554,6 @@
 <ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>CreateStructuredItemRequest</code>.</p>
 <p>Responses: <code>201</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
-</article></section>
-<section id="template-imports"><h2>Template imports</h2><article id="begintemplateimport" data-search="post /api/v1/template-imports begintemplateimport   template imports">
-<h3><span class="verb">POST</span> <code>/api/v1/template-imports</code></h3>
-<p></p>
-<p class="id">Operation id: <code>BeginTemplateImport</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-
-<p>Request body: <code>BeginTemplateArchiveImportRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>400</code>, <code>404</code>, <code>409</code>, <code>503</code>.</p>
-</article>
-<article id="gettemplateimport" data-search="get /api/v1/template-imports/{importid} gettemplateimport   template imports">
-<h3><span class="verb">GET</span> <code>/api/v1/template-imports/{importId}</code></h3>
-<p></p>
-<p class="id">Operation id: <code>GetTemplateImport</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-<ul><li><code>importId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>, <code>404</code>.</p>
-</article>
-<article id="canceltemplateimport" data-search="delete /api/v1/template-imports/{importid} canceltemplateimport   template imports">
-<h3><span class="verb">DELETE</span> <code>/api/v1/template-imports/{importId}</code></h3>
-<p></p>
-<p class="id">Operation id: <code>CancelTemplateImport</code></p>
-<p><strong>Can.</strong> Delete or revoke what the summary names.</p>
-<p><strong>Cannot.</strong> Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>importId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>204</code>, <code>404</code>, <code>409</code>.</p>
-</article>
-<article id="committemplateimport" data-search="post /api/v1/template-imports/{importid}/commit committemplateimport   template imports">
-<h3><span class="verb">POST</span> <code>/api/v1/template-imports/{importId}/commit</code></h3>
-<p></p>
-<p class="id">Operation id: <code>CommitTemplateImport</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>importId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>CommitTemplateImportRequest</code>.</p>
-<p>Responses: <code>202</code>, <code>404</code>, <code>409</code>.</p>
-</article>
-<article id="previewtemplateimport" data-search="post /api/v1/template-imports/{importid}/preview previewtemplateimport   template imports">
-<h3><span class="verb">POST</span> <code>/api/v1/template-imports/{importId}/preview</code></h3>
-<p></p>
-<p class="id">Operation id: <code>PreviewTemplateImport</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>importId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>202</code>, <code>404</code>, <code>409</code>.</p>
-</article></section>
-<section id="templates"><h2>Templates</h2><article id="gettemplate" data-search="get /api/v1/templates/{templateid} gettemplate   templates">
-<h3><span class="verb">GET</span> <code>/api/v1/templates/{templateId}</code></h3>
-<p></p>
-<p class="id">Operation id: <code>GetTemplate</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-<ul><li><code>templateId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>, <code>404</code>.</p>
-</article>
-<article id="deletetemplate" data-search="delete /api/v1/templates/{templateid} deletetemplate   templates">
-<h3><span class="verb">DELETE</span> <code>/api/v1/templates/{templateId}</code></h3>
-<p></p>
-<p class="id">Operation id: <code>DeleteTemplate</code></p>
-<p><strong>Can.</strong> Delete or revoke what the summary names.</p>
-<p><strong>Cannot.</strong> Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>templateId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>204</code>, <code>404</code>, <code>409</code>.</p>
-</article>
-<article id="gettemplateitem" data-search="get /api/v1/templates/{templateid}/items/{sourceid} gettemplateitem   templates">
-<h3><span class="verb">GET</span> <code>/api/v1/templates/{templateId}/items/{sourceId}</code></h3>
-<p></p>
-<p class="id">Operation id: <code>GetTemplateItem</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-<ul><li><code>templateId</code> in path (required, string (uuid))</li><li><code>sourceId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>, <code>404</code>.</p>
-</article>
-<article id="preflighttemplateapplication" data-search="post /api/v1/templates/{templateid}/preflight preflighttemplateapplication   templates">
-<h3><span class="verb">POST</span> <code>/api/v1/templates/{templateId}/preflight</code></h3>
-<p></p>
-<p class="id">Operation id: <code>PreflightTemplateApplication</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>templateId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>TemplatePreflightRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>404</code>, <code>422</code>.</p>
-</article>
-<article id="listtemplates" data-search="get /api/v1/workspaces/{workspaceid}/templates listtemplates templates available in a workspace  templates">
-<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/templates</code></h3>
-<p>Templates available in a workspace</p>
-<p class="id">Operation id: <code>ListTemplates</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>, <code>404</code>.</p>
-</article>
-<article id="previewtemplatecapture" data-search="get /api/v1/workspaces/{workspaceid}/templates/capture-preview/{sourceitemid} previewtemplatecapture   templates">
-<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/templates/capture-preview/{sourceItemId}</code></h3>
-<p></p>
-<p class="id">Operation id: <code>PreviewTemplateCapture</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>sourceItemId</code> in path (required, string (uuid))</li><li><code>includeChildren</code> in query (required, boolean)</li><li><code>excludeSampleDescendants</code> in query (optional, boolean)</li></ul>
-
-<p>Responses: <code>200</code>, <code>404</code>.</p>
 </article></section>
 <section id="workspace-passwords"><h2>Workspace passwords</h2><article id="joinworkspace" data-search="post /api/v1/workspaces/{workspaceid}/join joinworkspace join a workspace with its password adds the signed-in person to the workspace as a viewer, when the workspace has a password, is active and is open to new members, and unlocks it for this session. every failure for somebody who is not yet a member - no such workspace, no password, closed to new members, wrong password - returns the same 'workspaces.join_refused' response, so the route cannot be used to find workspaces. workspace passwords">
 <h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/join</code></h3>
@@ -4047,14 +3903,14 @@
 
 <p>Responses: <code>204</code>, <code>404</code>, <code>409</code>.</p>
 </article>
-<article id="getworkspaceopen" data-search="get /api/v1/workspaces/{workspaceid}/open getworkspaceopen enter an unlocked workspace returns the visible workspace, up to 200 roots with the usual continuation, and up to 128 template summaries. a deferred catalog uses listtemplates. a null catalog without deferral is unavailable. unless petrunsdisabled is true, use the existing workspace run feed. interactive sessions only. workspaces">
+<article id="getworkspaceopen" data-search="get /api/v1/workspaces/{workspaceid}/open getworkspaceopen enter an unlocked workspace returns the visible workspace and up to 200 roots with the usual continuation. unless petrunsdisabled is true, use the existing workspace run feed. interactive sessions only. workspaces">
 <h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/open</code></h3>
 <p>Enter an unlocked workspace</p>
 <p class="id">Operation id: <code>GetWorkspaceOpen</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Returns the visible workspace, up to 200 roots with the usual continuation, and up to 128 template summaries. A deferred catalog uses ListTemplates. A null catalog without deferral is unavailable. Unless petRunsDisabled is true, use the existing workspace run feed. Interactive sessions only.</p>
+<p>Returns the visible workspace and up to 200 roots with the usual continuation. Unless petRunsDisabled is true, use the existing workspace run feed. Interactive sessions only.</p>
 <ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
 
 <p>Responses: <code>200</code>, <code>403</code>, <code>404</code>.</p>

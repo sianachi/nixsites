@@ -34,13 +34,13 @@ internal sealed record QuerySortContract(string? Property, bool? Descending);
 /// </param>
 internal sealed record QueryGroupByContract(string? Property, IReadOnlyList<string>? Order);
 
-/// <summary>An ad-hoc query over one workspace: the saved query view's rule shape, without a saved view.</summary>
+/// <summary>An ad-hoc query over one workspace: a set of filters scoped to the caller's readable items.</summary>
 /// <param name="Scope">Where to look; the whole workspace when absent.</param>
 /// <param name="Preset">
 /// A starting rule set, ANDed with <paramref name="Filters"/>: <c>today</c>,
-/// <c>next-seven-days</c>, <c>overdue</c> or <c>assigned-to-me</c> - the shipped smart lists.
+/// <c>next-seven-days</c>, <c>overdue</c> or <c>assigned-to-me</c>.
 /// </param>
-/// <param name="Filters">The rules, in the grammar the query view stores. At most eight with the preset's, groups included.</param>
+/// <param name="Filters">The filters to apply. At most eight with the preset's, groups included.</param>
 /// <param name="Sort">The order; when absent, the first date rule's property soonest first, else most recently modified first.</param>
 /// <param name="GroupBy">Group the rows; every row of a group arrives before the next group, and groups come before the limit.</param>
 /// <param name="Limit">The most rows to return: 100 when absent, never more than 500.</param>

@@ -106,7 +106,7 @@ internal static class PetPlanExecution
                 foreach (var property in value.EnumerateObject())
                 {
                     if (property.Name is "operation" or "operationId" or "path" or "query" or "itemId" or "parentId"
-                        or "workspaceId" or "templateId" or "id" or "kind" or "type" || property.Name.EndsWith("Id", StringComparison.Ordinal))
+                        or "workspaceId" or "id" or "kind" or "type" || property.Name.EndsWith("Id", StringComparison.Ordinal))
                     {
                         continue;
                     }

@@ -337,7 +337,7 @@ export function PetWorkToolCard({
     const applied =
       (ranWithoutAsking(submitted) || bodyEditDone) && model ? (
         <div className="flex flex-col gap-2">
-          <PetStructurePreview model={model} captureSummary={false}>
+          <PetStructurePreview model={model}>
             {model.bodyEdit ? (
               <PetBodyEditPreview
                 edit={model.bodyEdit}

@@ -40,6 +40,18 @@ describe('dev-only commands', () => {
   });
 });
 
+describe('workspace query command', () => {
+  it('rejects the retired item and view arguments before opening a session', async () => {
+    const program = buildProgram();
+    overrideExitRecursively(program);
+    await expect(
+      program.parseAsync(['query', 'item', '--view', 'old', '--today', '2026-10-01'], {
+        from: 'user',
+      }),
+    ).rejects.toThrow(/--workspace|--view/);
+  });
+});
+
 describe('public health command', () => {
   it('passes an explicit Core origin to the anonymous health probe', async () => {
     const healthModule = await import('./commands/health.ts');

@@ -671,7 +671,7 @@ export interface paths {
     };
     /**
      * Enter an unlocked workspace
-     * @description Returns the visible workspace, up to 200 roots with the usual continuation, and up to 128 template summaries. A deferred catalog uses ListTemplates. A null catalog without deferral is unavailable. Unless petRunsDisabled is true, use the existing workspace run feed. Interactive sessions only.
+     * @description Returns the visible workspace and up to 200 roots with the usual continuation. Unless petRunsDisabled is true, use the existing workspace run feed. Interactive sessions only.
      */
     get: operations['GetWorkspaceOpen'];
     put?: never;
@@ -1429,70 +1429,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/template-imports': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['BeginTemplateImport'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/template-imports/{importId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['GetTemplateImport'];
-    put?: never;
-    post?: never;
-    delete: operations['CancelTemplateImport'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/template-imports/{importId}/preview': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['PreviewTemplateImport'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/template-imports/{importId}/commit': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['CommitTemplateImport'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/v1/exports/formats': {
     parameters: {
       query?: never;
@@ -1936,12 +1872,12 @@ export interface paths {
     };
     /**
      * The views a container offers
-     * @description Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom' and 'graph') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.
+     * @description Returns the views in switcher order, plus the identifiers of any whose configured property no longer exists or no longer fits. A board grouping by a deleted property would otherwise render as an empty board, which is indistinguishable from an item with nothing in it. A kind that needs nothing from the schema ('list', 'chat', 'habit_tracker', 'gallery', 'sheet', 'form', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom' and 'graph') is never listed there: it needs no property to draw its items, so a gallery whose cover property is gone reports the missing cover and still shows every item.
      */
     get: operations['GetContainerViews'];
     /**
      * Replace the views a container offers
-     * @description A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'query', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'graph', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.
+     * @description A whole-set replacement, because the order is part of what is being edited. A view's kind is one of 'list', 'chat', 'habit_tracker', 'board', 'calendar', 'gallery', 'timeline', 'sheet', 'form', 'interactive_form', 'drive', 'checklist', 'outline', 'properties', 'custom', 'graph', 'matrix' or 'chart'. What a kind must name is checked here (a board needs a property to group by, a calendar needs a date property, a timeline needs a date to start from, a matrix needs a property for its columns and a chart needs a property to group by), but whether that property exists is not: a view may be configured before the property is declared, and the read path reports the mismatch instead. Fails with 'views.invalid' when a view is not storable. 'hideDocument' hides the document tab and nothing else: it is not an access control, and the body stays readable everywhere it already was. Absent leaves the stored flag as it is; true makes the first view open when the default was the document, and fails with 'views.document_cannot_be_hidden' when there are no views or the default explicitly names the document. Replacing the set with no views clears the flag. An optional expectedVersion from the views read atomically rejects stale replacements with views.version_conflict (409); absent preserves legacy unconditional replacement.
      */
     put: operations['SetContainerViews'];
     post?: never;
@@ -2048,7 +1984,7 @@ export interface paths {
     };
     /**
      * The passages across the caller's workspaces that best answer a query
-     * @description Returns up to 'limit' (default 8, at most 20) passages from every document the caller may read, or from one workspace when 'workspaceId' is given, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. Locked, trashed and template content is never returned. A workspace the caller cannot read returns no passages.
+     * @description Returns up to 'limit' (default 8, at most 20) passages from every document the caller may read, or from one workspace when 'workspaceId' is given, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. Locked, trashed and hidden content is never returned. A workspace the caller cannot read returns no passages.
      */
     get: operations['SearchPassages'];
     put?: never;
@@ -2128,7 +2064,7 @@ export interface paths {
     };
     /**
      * The passages of a note and the notes under it that best answer a query
-     * @description Returns up to 'limit' (default 8, at most 20) passages from this item's document and every readable document beneath it, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. Locked, trashed and template content is never returned, opened or not. Passages are derived when a document is snapshotted, so the newest edits may not be searchable yet. An item the caller may not read is reported as not found.
+     * @description Returns up to 'limit' (default 8, at most 20) passages from this item's document and every readable document beneath it, ranked by full-text match fused with semantic similarity when the server's local embedding model is loaded. Locked, trashed and hidden content is never returned, opened or not. Passages are derived when a document is snapshotted, so the newest edits may not be searchable yet. An item the caller may not read is reported as not found.
      */
     get: operations['GetPassages'];
     put?: never;
@@ -3429,7 +3365,7 @@ export interface paths {
     };
     /**
      * An item's subtree as nodes and reference edges
-     * @description Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). With 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. Every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or template item, anything under a lock the caller has not opened, and anything withheld from pets on a pet turn is absent from the nodes and from every link. The response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. An item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does.
+     * @description Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). With 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. Every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or hidden item, anything under a lock the caller has not opened, and anything withheld from pets on a pet turn is absent from the nodes and from every link. The response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. An item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does.
      */
     get: operations['GetItemGraph'];
     put?: never;
@@ -3590,26 +3526,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/items/{itemId}/query': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Run one of an item's query views
-     * @description Runs the saved query the named view stores: every active item the caller may read, in any container, whose properties satisfy the view's filters. The client names the view and never sends rules - the stored view is the whole query, and rules are edited through PUT /items/{itemId}/views like any other view configuration. 'today' is required, as yyyy-MM-dd in the caller's own zone, because a stored rule may say 'today' and only the caller knows which day that is. Rows the caller may not read are excluded while the query runs, never filtered from its results, so the ceiling is spent only on rows that are actually returned. Results are ordered by the first date-shaped filter's property soonest-first, else by the view's own sort compared as text, else most recently modified first, and always tie-broken by id so the same read returns the same rows twice. At most 500 rows are returned; 'truncated' says when more matched, which a list cannot convey on its own. Each row carries its container's title so a cross-container list can say where a row lives. Items under a lock the caller has not opened are left out, and a view stored on a locked item is refused with 'items.locked' (423) until it is unlocked. A query that runs past its time limit answers 'query.timed_out' (503).
-     */
-    get: operations['RunItemQuery'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/v1/workspaces/{workspaceId}/my-day': {
     parameters: {
       query?: never;
@@ -3641,7 +3557,7 @@ export interface paths {
     put?: never;
     /**
      * Run an ad-hoc query over one workspace
-     * @description Runs the rule shape a query view stores, without a saved view, over one workspace the caller may read: every active item that satisfies 'filters' (ANDed, with one level of 'any' groups, at most eight with the preset's), optionally beneath 'scope.parentId' (its whole subtree unless 'descendants' is false). Rules may test properties or the structural fields $type, $inside, $created, $modified and $done, $habit. Rows the caller may not read are excluded while the query runs, so the limit (100 by default, at most 500) is spent only on rows that are returned; 'truncated' says when more matched. With 'groupBy', rows arrive group by group - in 'groupBy.order', then by text, with 'no value' last - and 'groups' lists each group with its full count, so a cut list has whole groups first. Rows are otherwise ordered by 'sort', else by the first date rule's property soonest first, else most recently modified first, always tie-broken by id. 'today' (yyyy-MM-dd, the caller's own day) is required when a rule uses a day token or a window. A workspace the caller cannot read answers 'workspaces.not_found'; a scope container it cannot read answers 'items.not_found', as the item read does, and a locked one 'items.locked'. A read sent as a POST because rules do not fit a URL: it changes nothing, a read-scoped token may call it, and it has its own per-address rate limit ('queries'), separate from writes, plus at most four in flight per person ('query.too_many_in_flight', 429). A statement past its time limit answers 'query.timed_out' (503). Numbers are stored JSON numbers only; a string that looks like one is not compared. '$created' and '$modified' days are the caller's, in the zone their preferences name (UTC when none). A list-valued property grouped on falls into the 'no value' group.
+     * @description Matches rules over one workspace the caller may read: every active item that satisfies 'filters' (ANDed, with one level of 'any' groups, at most eight with the preset's), optionally beneath 'scope.parentId' (its whole subtree unless 'descendants' is false). Rules may test properties or the structural fields $type, $inside, $created, $modified and $done, $habit. Rows the caller may not read are excluded while the query runs, so the limit (100 by default, at most 500) is spent only on rows that are returned; 'truncated' says when more matched. With 'groupBy', rows arrive group by group - in 'groupBy.order', then by text, with 'no value' last - and 'groups' lists each group with its full count, so a cut list has whole groups first. Rows are otherwise ordered by 'sort', else by the first date rule's property soonest first, else most recently modified first, always tie-broken by id. 'today' (yyyy-MM-dd, the caller's own day) is required when a rule uses a day token or a window. A workspace the caller cannot read answers 'workspaces.not_found'; a scope container it cannot read answers 'items.not_found', as the item read does, and a locked one 'items.locked'. A read sent as a POST because rules do not fit a URL: it changes nothing, a read-scoped token may call it, and it has its own per-address rate limit ('queries'), separate from writes, plus at most four in flight per person ('query.too_many_in_flight', 429). A statement past its time limit answers 'query.timed_out' (503). Numbers are stored JSON numbers only; a string that looks like one is not compared. '$created' and '$modified' days are the caller's, in the zone their preferences name (UTC when none). A list-valued property grouped on falls into the 'no value' group.
      */
     post: operations['RunWorkspaceQuery'];
     delete?: never;
@@ -4219,87 +4135,6 @@ export interface paths {
      * @description Adds the signed-in person to the workspace as a viewer, when the workspace has a password, is active and is open to new members, and unlocks it for this session. Every failure for somebody who is not yet a member - no such workspace, no password, closed to new members, wrong password - returns the same 'workspaces.join_refused' response, so the route cannot be used to find workspaces.
      */
     post: operations['JoinWorkspace'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/workspaces/{workspaceId}/templates': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Templates available in a workspace */
-    get: operations['ListTemplates'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/workspaces/{workspaceId}/templates/capture-preview/{sourceItemId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['PreviewTemplateCapture'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/templates/{templateId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['GetTemplate'];
-    put?: never;
-    post?: never;
-    delete: operations['DeleteTemplate'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/templates/{templateId}/preflight': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['PreflightTemplateApplication'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/templates/{templateId}/items/{sourceId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['GetTemplateItem'];
-    put?: never;
-    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -5199,15 +5034,6 @@ export interface components {
       byteLength: number | string;
       idempotencyKey: string;
     };
-    BeginTemplateArchiveImportRequest: {
-      /** Format: uuid */
-      workspaceId: string;
-      fileName: string;
-      mediaType: string;
-      /** Format: int64 */
-      byteLength: number | string;
-      idempotencyKey: string;
-    };
     BrowserChangeRequest: {
       /** Format: int64 */
       inbox: null | number | string;
@@ -5467,9 +5293,6 @@ export interface components {
       resolvedBy: null | string;
       resolvedByName: null | string;
       comments: components['schemas']['CommentDto'][];
-    };
-    CommitTemplateImportRequest: {
-      expectedDigest: string;
     };
     CompleteOccurrenceRequest: {
       occurredOn: string;
@@ -7443,28 +7266,6 @@ export interface components {
       /** Format: int64 */
       count: number | string;
     };
-    QueryResultResponse: {
-      /** Format: uuid */
-      id: string;
-      /** Format: uuid */
-      workspaceId: string;
-      /** Format: uuid */
-      containerId: null | string;
-      containerTitle: null | string;
-      title: null | string;
-      type: string;
-      properties: components['schemas']['JsonObject'];
-    };
-    QueryResultsResponse: {
-      /** Format: uuid */
-      itemId: string;
-      viewId: string;
-      today: string;
-      results: components['schemas']['QueryResultResponse'][];
-      /** Format: int32 */
-      limit: number | string;
-      truncated: boolean;
-    };
     QueryScopeContract: {
       /** Format: uuid */
       parentId: null | string;
@@ -7991,314 +7792,6 @@ export interface components {
     SystemVersionsResponse: {
       services: components['schemas']['ServiceVersionResponse'][];
     };
-    TemplateAdditionsResponse: {
-      /** Format: int32 */
-      fields: number | string;
-      /** Format: int32 */
-      views: number | string;
-      /** Format: int32 */
-      items: number | string;
-    };
-    /** @enum {unknown} */
-    TemplateApplicationModeResponse: 'merge' | 'create';
-    TemplateCapabilitiesResponse: {
-      canEdit: boolean;
-      canDelete: boolean;
-      canExport: boolean;
-      canApply: boolean;
-    };
-    TemplateCapturePreviewResponse: {
-      fingerprint: string;
-      captureFingerprint: string;
-      sourceTitle: string;
-      /** Format: int32 */
-      itemCount: number | string;
-    };
-    TemplateCatalogResponse: {
-      templates: components['schemas']['TemplateSummaryResponse'][];
-      capabilities: components['schemas']['TemplateLibraryCapabilitiesResponse'];
-    };
-    TemplateDetailResponse: {
-      /** Format: uuid */
-      id: string;
-      /** Format: uuid */
-      workspaceId: string;
-      title: string;
-      description: null | string;
-      origin: components['schemas']['TemplateOriginResponse'];
-      /** Format: int32 */
-      revision: number | string;
-      includeBody: boolean;
-      includeChildren: boolean;
-      /** Format: int32 */
-      fieldCount: number | string;
-      /** Format: int32 */
-      viewCount: number | string;
-      /** Format: int32 */
-      childCount: number | string;
-      viewKinds: string[];
-      capabilities: components['schemas']['TemplateCapabilitiesResponse'];
-      /** Format: date-time */
-      updatedAt: string;
-      initialization: components['schemas']['TemplateInitialization'];
-      root: components['schemas']['TemplateItemResponse'];
-    };
-    TemplateFilterResponse: {
-      property: string;
-      operator: string;
-      value: string;
-    };
-    TemplateFormBlockResponse: {
-      id: string;
-      kind: string;
-      propertyKey: null | string;
-      text: string;
-      help: null | string;
-      required: boolean;
-      identityRole: null | string;
-      visibleWhen: components['schemas']['TemplateFormConditionResponse'][];
-    };
-    TemplateFormConditionResponse: {
-      fieldBlockId: string;
-      operator: string;
-      value: null | string;
-    };
-    TemplateFormPageResponse: {
-      id: string;
-      title: string;
-      description: null | string;
-      visibleWhen: components['schemas']['TemplateFormConditionResponse'][];
-      blocks: components['schemas']['TemplateFormBlockResponse'][];
-    };
-    TemplateImportPreviewResponse: {
-      profile: components['schemas']['TemplateImportProfileResponse'];
-      digest: string;
-      rootItemType: string;
-      /** Format: int32 */
-      itemCount: number | string;
-      /** Format: int32 */
-      bodyCount: number | string;
-      /** Format: int32 */
-      viewCount: number | string;
-    };
-    TemplateImportProfileResponse: {
-      kind: string;
-      /** Format: int32 */
-      version: number | string;
-      key: string;
-      name: string;
-      description: string;
-      includeBody: boolean;
-      includeChildren: boolean;
-      initialization?: unknown;
-    };
-    TemplateImportResponse: {
-      /** Format: uuid */
-      id: string;
-      /** Format: uuid */
-      workspaceId: string;
-      status: string;
-      /** Format: uuid */
-      previewOperationId: null | string;
-      /** Format: uuid */
-      commitOperationId: null | string;
-      preview: null | components['schemas']['TemplateImportPreviewResponse'];
-      result: null | components['schemas']['TemplateImportResultResponse'];
-      failureCode: null | string;
-      /** Format: date-time */
-      expiresAt: string;
-      /** Format: date-time */
-      completedAt: null | string;
-    };
-    TemplateImportResultResponse: {
-      /** Format: uuid */
-      operationId: null | string;
-      /** Format: uuid */
-      templateId: string;
-      stableKey: string;
-      digest: string;
-      unchanged: boolean;
-      writtenTargetItemIds: string[];
-    };
-    TemplateImportUploadResponse: {
-      /** Format: uuid */
-      id: string;
-      status: string;
-      /** Format: uri */
-      uploadUrl: null | string;
-      /** Format: date-time */
-      capabilityExpiresAt: null | string;
-      /** Format: date-time */
-      expiresAt: string;
-    };
-    TemplateInitialization: {
-      /** Format: int32 */
-      version: number | string;
-      inputs: components['schemas']['TemplateInitializationInput'][];
-      rules: components['schemas']['TemplateInitializationRule'][];
-      references: components['schemas']['TemplateReferenceRule'][];
-    };
-    TemplateInitializationInput: {
-      key: string;
-      label: string;
-      type: components['schemas']['TemplateInitializationInputType'];
-      required: boolean;
-      defaultValue?: null | string;
-    };
-    TemplateInitializationInputType: unknown;
-    TemplateInitializationPreviewResponse: {
-      /** Format: uuid */
-      sourceId: string;
-      title: string;
-      properties: null | components['schemas']['JsonObject'];
-      recurrence: null | components['schemas']['JsonObject'];
-    };
-    TemplateInitializationRule: {
-      /** Format: uuid */
-      sourceId: string;
-      propertyKey: string;
-      kind: components['schemas']['TemplateInitializationRuleKind'];
-      value?: unknown;
-      inputKey?: null | string;
-      /** Format: int32 */
-      offsetDays?: null | number | string;
-      timeOfDay?: null | string;
-      timeZone?: null | string;
-    };
-    TemplateInitializationRuleKind: unknown;
-    TemplateInteractiveFormResponse: {
-      pages: components['schemas']['TemplateFormPageResponse'][];
-      titleMode: string;
-      titleFieldBlockId: null | string;
-      confirmationTitle: string;
-      confirmationMessage: string;
-    };
-    TemplateItemResponse: {
-      /** Format: uuid */
-      sourceId: string;
-      itemType: string;
-      title: string;
-      seq: string;
-      properties: null | components['schemas']['JsonObject'];
-      schema: null | components['schemas']['TemplatePropertySchemaResponse'];
-      views: null | components['schemas']['TemplateStoredViewsResponse'];
-      recurrence: null | components['schemas']['JsonObject'];
-      hasBody: boolean;
-      children: components['schemas']['TemplateItemResponse'][];
-    };
-    TemplateLibraryCapabilitiesResponse: {
-      canManage: boolean;
-    };
-    /** @enum {unknown} */
-    TemplateOriginResponse: 'seed' | 'user' | 'managed';
-    TemplatePreflightRequest: {
-      mode: components['schemas']['TemplateApplicationModeResponse'];
-      /** Format: uuid */
-      targetItemId: null | string;
-      /** Format: uuid */
-      parentItemId: null | string;
-      title: null | string;
-      inputs?: null | {
-        [key: string]: string;
-      };
-      /** Format: int32 */
-      expectedRevision?: null | number | string;
-    };
-    TemplatePreflightResponse: {
-      /** Format: uuid */
-      templateId: string;
-      /** Format: int32 */
-      templateRevision: number | string;
-      mode: components['schemas']['TemplateApplicationModeResponse'];
-      additions: components['schemas']['TemplateAdditionsResponse'];
-      conflicts: string[];
-      canApply: boolean;
-      resolvedInputs: {
-        [key: string]: string;
-      };
-      initializationPreview: components['schemas']['TemplateInitializationPreviewResponse'][];
-      textBindings: {
-        [key: string]: string;
-      };
-      referenceMappings: {
-        [key: string]: null | string;
-      };
-    };
-    TemplatePropertyDefinitionResponse: {
-      key: string;
-      label: string;
-      type: string;
-      options: string[];
-      required: boolean;
-      expression: null | string;
-      aggregate: null | string;
-      source: null | string;
-      choiceSource?: null | components['schemas']['PropertyChoiceSource'];
-    };
-    TemplatePropertySchemaResponse: {
-      properties: components['schemas']['TemplatePropertyDefinitionResponse'][];
-      declared: components['schemas']['TemplatePropertyDefinitionResponse'][];
-      inherit: boolean;
-    };
-    TemplateReferencePolicy: unknown;
-    TemplateReferenceRule: {
-      /** Format: uuid */
-      sourceItemId: string;
-      policy: components['schemas']['TemplateReferencePolicy'];
-      inputKey?: null | string;
-    };
-    TemplateStoredViewsResponse: {
-      views: components['schemas']['TemplateViewResponse'][];
-      default: null | string;
-    };
-    TemplateSummaryResponse: {
-      /** Format: uuid */
-      id: string;
-      /** Format: uuid */
-      workspaceId: string;
-      title: string;
-      description: null | string;
-      origin: components['schemas']['TemplateOriginResponse'];
-      /** Format: int32 */
-      revision: number | string;
-      includeBody: boolean;
-      includeChildren: boolean;
-      /** Format: int32 */
-      fieldCount: number | string;
-      /** Format: int32 */
-      viewCount: number | string;
-      /** Format: int32 */
-      childCount: number | string;
-      viewKinds: string[];
-      capabilities: components['schemas']['TemplateCapabilitiesResponse'];
-      /** Format: date-time */
-      updatedAt: string;
-    };
-    TemplateViewResponse: {
-      id: string;
-      name: string;
-      kind: string;
-      columns: string[];
-      groupBy: null | string;
-      groupOrder: string[];
-      dateProperty: null | string;
-      sortBy: null | string;
-      sortDescending: boolean;
-      mode: null | string;
-      coverProperty: null | string;
-      endDateProperty: null | string;
-      cardSize: null | string;
-      filters: components['schemas']['TemplateFilterResponse'][];
-      companionViewId: null | string;
-      companionPlacement: null | string;
-      interactiveForm: null | components['schemas']['TemplateInteractiveFormResponse'];
-      layout?: null | string;
-      sorts?: null | components['schemas']['ViewSortContract'][];
-      collapsedGroups?: null | string[];
-      groupLimits?: null | components['schemas']['ViewGroupLimitContract'][];
-      aggregates?: null | components['schemas']['ViewAggregateContract'][];
-      open?: null | string;
-    };
     TenantSettingsResponse: {
       mcpEnabled: boolean;
       publicLinksEnabled: boolean;
@@ -8610,8 +8103,6 @@ export interface components {
     WorkspaceOpenResponse: {
       workspace: components['schemas']['WorkspaceResponse'];
       roots: components['schemas']['CursorPageOfItemResponse'];
-      templates: null | components['schemas']['TemplateCatalogResponse'];
-      templatesDeferred: boolean;
       petRunsDisabled: boolean;
     };
     WorkspacePasswordRequest: {
@@ -12717,219 +12208,6 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
-    responses: {
-      /** @description Accepted */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['OperationResponse'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
-  BeginTemplateImport: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['BeginTemplateArchiveImportRequest'];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TemplateImportUploadResponse'];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
-  GetTemplateImport: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        importId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TemplateImportResponse'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
-  CancelTemplateImport: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        importId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No Content */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
-  PreviewTemplateImport: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        importId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Accepted */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['OperationResponse'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
-  CommitTemplateImport: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        importId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CommitTemplateImportRequest'];
-      };
-    };
     responses: {
       /** @description Accepted */
       202: {
@@ -17441,40 +16719,6 @@ export interface operations {
       };
     };
   };
-  RunItemQuery: {
-    parameters: {
-      query?: {
-        view?: string;
-        today?: string;
-      };
-      header?: never;
-      path: {
-        itemId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['QueryResultsResponse'];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
   GetMyDay: {
     parameters: {
       query?: {
@@ -19511,217 +18755,6 @@ export interface operations {
       };
       /** @description Service Unavailable */
       503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
-  ListTemplates: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        workspaceId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TemplateCatalogResponse'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
-  PreviewTemplateCapture: {
-    parameters: {
-      query: {
-        includeChildren: boolean;
-        excludeSampleDescendants?: boolean;
-      };
-      header?: never;
-      path: {
-        workspaceId: string;
-        sourceItemId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TemplateCapturePreviewResponse'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
-  GetTemplate: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        templateId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TemplateDetailResponse'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
-  DeleteTemplate: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        templateId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No Content */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
-  PreflightTemplateApplication: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        templateId: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['TemplatePreflightRequest'];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TemplatePreflightResponse'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['ProblemDetails'];
-        };
-      };
-    };
-  };
-  GetTemplateItem: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        templateId: string;
-        sourceId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TemplateItemResponse'];
-        };
-      };
-      /** @description Not Found */
-      404: {
         headers: {
           [name: string]: unknown;
         };

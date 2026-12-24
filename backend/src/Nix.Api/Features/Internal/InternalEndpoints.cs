@@ -5,7 +5,6 @@ using Nix.Features.DocumentImports;
 using Nix.Features.Exports;
 using Nix.Features.Files.Publication;
 using Nix.Features.Sites;
-using Nix.Features.TemplateImports;
 using Nix.Http;
 
 namespace Nix.Features.Internal;
@@ -43,8 +42,6 @@ internal static class InternalEndpoints
         WorkerDispatchEndpoints.Map(group);
         FilePublicationEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
         DocumentImportWorkerEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
-        TemplateImportWorkerEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
-        TemplateFileTransferEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
         ExportWorkerEndpoints.MapWorkerExecutions(group.MapGroup("/worker-executions"));
         ObjectCleanupEndpoints.Map(group.MapGroup("/worker-executions"));
         WorkspacePurgeEndpoints.Map(group.MapGroup("/worker-executions"));

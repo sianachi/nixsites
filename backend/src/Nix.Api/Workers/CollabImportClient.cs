@@ -20,10 +20,6 @@ public sealed class CollabImportClient(HttpClient client, Uri baseUrl, string in
     public Task WriteDocumentBodiesAsync<TBody>(WorkerExecution execution, Guid importId, TBody body, JsonTypeInfo<TBody> info, CancellationToken cancellationToken) =>
         SendAsync<TBody, object>(execution, $"/internal/imports/{importId:D}/bodies", body, info, null, cancellationToken);
 
-    /// <summary>Template import bodies: <c>POST /internal/worker-executions/template-imports/{id}/bodies</c>, answering the written targets.</summary>
-    public Task<TResponse?> WriteTemplateBodiesAsync<TBody, TResponse>(WorkerExecution execution, Guid importId, TBody body, JsonTypeInfo<TBody> info, JsonTypeInfo<TResponse> responseInfo, CancellationToken cancellationToken) =>
-        SendAsync(execution, $"/internal/worker-executions/template-imports/{importId:D}/bodies", body, info, responseInfo, cancellationToken);
-
     private async Task<TResponse?> SendAsync<TBody, TResponse>(WorkerExecution execution, string path, TBody body, JsonTypeInfo<TBody> info, JsonTypeInfo<TResponse>? responseInfo, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(execution);

@@ -47,22 +47,9 @@ export type { CacheEntry, CacheKey } from './cache.js';
 export {
   KNOWN_ITEM_TYPES,
   itemChartSchema,
-  itemQueryResultsSchema,
   viewConfigurationSchema,
   itemSchema,
   propertyDefinitionSchema,
-  emptyTemplateInitialization,
-  templateApplicationRequestSchema,
-  templateCaptureRequestSchema,
-  templateDraftItemPatchSchema,
-  templateDraftMetadataPatchSchema,
-  templateInitializationRuleSchema,
-  templateInitializationSchema,
-  templateInputSchema,
-  templateCatalogSchema,
-  templateDetailSchema,
-  templateImportPreviewSchema,
-  templateSummarySchema,
   dailyNoteSettingsSchema,
 } from './schemas/index.js';
 export type {
@@ -71,12 +58,10 @@ export type {
   EffectiveSchema,
   ChartBucket,
   ItemChart,
-  ItemQueryResults,
   QueryGroup,
   WorkspaceAggregate,
   PropertyDefinition,
   ViewConfiguration,
-  QueryResultRow,
   SearchHit,
   SearchResults,
   Mention,
@@ -92,23 +77,6 @@ export type {
   Backlink,
   Backlinks,
   References,
-  TemplateInitialization,
-  TemplateInitializationRule,
-  TemplateInput,
-  TemplateReferenceRule,
-  TemplateApplicationRequest,
-  TemplateCaptureRequest,
-  TemplateCaptureResult,
-  TemplateDraft,
-  TemplateCatalog,
-  TemplateDetail,
-  TemplateImport,
-  TemplateImportPreview,
-  TemplateImportProfile,
-  TemplateImportResult,
-  TemplateItem,
-  TemplatePreflight,
-  TemplateSummary,
   WorkspaceCalendar,
   MyCalendar,
   MyCalendarEntry,
@@ -239,7 +207,6 @@ export {
 } from './resources/suggestions.js';
 export * as canvasLibrary from './resources/canvas-library.js';
 export * as itemChart from './resources/item-chart.js';
-export * as itemQuery from './resources/item-query.js';
 export * as workspaceQuery from './resources/workspace-query.js';
 export type { WorkspaceQueryResults } from './schemas/workspace-query.js';
 export type { WorkspaceAggregateQuery, WorkspaceQueryMatch } from './resources/workspace-query.js';
@@ -247,9 +214,6 @@ export * as workspaceCalendar from './resources/workspace-calendar.js';
 export * as workspaceGraph from './resources/workspace-graph.js';
 export * as itemGraph from './resources/item-graph.js';
 export type { ItemGraphOptions } from './resources/item-graph.js';
-export * as templates from './resources/templates.js';
-export * as templateImports from './resources/template-imports.js';
-export type { BeginTemplateImportInput } from './resources/template-imports.js';
 export * as recurrence from './resources/recurrence.js';
 export * as files from './resources/files.js';
 export * as imports from './resources/imports.js';

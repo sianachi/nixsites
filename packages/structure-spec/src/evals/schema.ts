@@ -6,7 +6,6 @@ const predicateSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('fieldKey'), key: z.string().min(1) }).strict(),
   z.object({ kind: z.literal('recurrence') }).strict(),
   z.object({ kind: z.literal('habit') }).strict(),
-  z.object({ kind: z.literal('inputs') }).strict(),
   z.object({ kind: z.literal('maxDepth'), value: z.number().int().positive() }).strict(),
   z.object({ kind: z.literal('declines') }).strict(),
 ]);

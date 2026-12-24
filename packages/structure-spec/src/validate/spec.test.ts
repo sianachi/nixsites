@@ -870,13 +870,6 @@ describe('validateSpec create_entries', () => {
   });
 });
 
-describe('validateSpec apply_template', () => {
-  it('accepts an empty inputs object', () => {
-    const report = validateSpec('apply_template', {}, context());
-    expect(report.ok).toBe(true);
-  });
-});
-
 describe('validateSpec edit operations', () => {
   it('refuses add_fields that collide with the effective schema', () => {
     const report = validateSpec(

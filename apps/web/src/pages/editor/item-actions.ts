@@ -4,13 +4,11 @@ import {
   Download,
   FileText,
   Globe,
-  LayoutTemplate,
   Lock,
   LockOpen,
   MessageSquare,
   Network,
   PanelRightClose,
-  Save,
   Upload,
 } from 'lucide-react';
 import type { NavigateFunction } from 'react-router';
@@ -18,7 +16,6 @@ import type { NavigateFunction } from 'react-router';
 import type { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import type { useItemLock } from '../../locks/use-item-lock';
 import type { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
-import { workspaceRootPath } from '@nix/web-foundation/lib/item-link';
 import type { ItemDialogName } from './item-dialogs';
 import { clockTime } from './lock-copy';
 
@@ -36,8 +33,6 @@ export interface ItemActionArgs {
   readonly hasSite: boolean | null;
   readonly openSitePane: () => void;
   readonly openDocument?: (() => void) | undefined;
-  readonly canApplyTemplates: boolean;
-  readonly canManageTemplates: boolean;
   readonly historyOpen: boolean;
   readonly setHistoryOpen: (open: boolean) => void;
   readonly openDialog: (name: ItemDialogName) => void;
@@ -58,8 +53,6 @@ export function itemActionEntries({
   hasSite,
   openSitePane,
   openDocument,
-  canApplyTemplates,
-  canManageTemplates,
   historyOpen,
   setHistoryOpen,
   openDialog,
@@ -139,34 +132,6 @@ export function itemActionEntries({
         openDialog('import');
       },
     },
-    ...(canApplyTemplates
-      ? [
-          {
-            key: 'apply-template',
-            label: 'Apply template',
-            icon: LayoutTemplate,
-            onSelect: () => {
-              void navigate(
-                `${workspaceRootPath(workspace?.workspaceId)}/templates?target=${encodeURIComponent(itemId)}`,
-              );
-            },
-          },
-        ]
-      : []),
-    ...(canManageTemplates
-      ? [
-          {
-            key: 'save-template',
-            label: 'Save as template',
-            icon: Save,
-            onSelect: () => {
-              void navigate(
-                `${workspaceRootPath(workspace?.workspaceId)}/templates/new?sourceItem=${encodeURIComponent(itemId)}`,
-              );
-            },
-          },
-        ]
-      : []),
     ...(lock.open
       ? [
           {

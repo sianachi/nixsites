@@ -283,6 +283,19 @@ it('retains the exact review and stops approval after a stale decision response'
   expect(requests).toHaveBeenCalledTimes(1);
 });
 
+it('refuses stale workspace operations even when their old preview still parses', () => {
+  const plan = run.plan;
+  const step = plan?.steps[1];
+  if (plan == null || step == null) throw new Error('Fixture requires a workspace operation');
+  const { requests } = setup({
+    ...run,
+    plan: { ...plan, steps: [{ ...step, capability: 'workspace.apply_template' }] },
+  });
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  expect(requests).not.toHaveBeenCalled();
+});
+
 it('keeps unknown preview values complete and read only', () => {
   const longText = `literal {"keep":true}\n${'Complete content. '.repeat(150)}\nLast line`;
   const plan = run.plan;

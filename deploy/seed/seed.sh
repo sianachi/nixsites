@@ -74,8 +74,6 @@ psql_super -d "$db_name" -v db_name="$db_name" -f /nix-seed/seed_database.sql
 if [ "$(psql_super -d "$db_name" -tAc "SELECT to_regclass('public.local_account') IS NOT NULL")" = "t" ]; then
   echo "seed: applying application data"
   psql_super -d "$db_name" -f /nix-seed/seed_application_data.sql
-  echo "seed: provisioning shipped template presets"
-  psql_super -d "$db_name" -f /nix-seed/seed_template_presets.sql
   echo "seed: sign in as dev@nix.localhost with the development password nix-dev-password"
 else
   echo "seed: schema not present, skipping application data"

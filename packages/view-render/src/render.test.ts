@@ -74,7 +74,6 @@ describe('drawing any view', () => {
       'list',
       'matrix',
       'outline',
-      'query',
       'sheet',
       'timeline',
     ]);

@@ -15,7 +15,6 @@ import { registerExportRoutes } from './routes/exports.ts';
 import { registerHistoryRoutes } from './routes/history.ts';
 import { registerInternalImportRoutes } from './routes/internal-imports.ts';
 import { registerMarkdownRoutes } from './routes/markdown.ts';
-import { registerTemplateRoutes } from './routes/templates.ts';
 import { registerUpdateRoutes } from './routes/updates.ts';
 
 export type { ServerDependencies } from './context.ts';
@@ -117,10 +116,6 @@ export function createServer(deps: ServerDependencies): FastifyInstance {
     app.get('/metrics', async (_request: FastifyRequest, reply: FastifyReply) => {
       return reply.type(metrics.registry.contentType).send(await metrics.registry.metrics());
     });
-  }
-
-  if (deps.templates !== undefined) {
-    registerTemplateRoutes(app, routes, deps.templates);
   }
 
   registerConversationBodyRoutes(app, routes);

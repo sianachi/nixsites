@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,6 +43,33 @@ beforeEach(() => {
 });
 
 describe('workspace-scoped routing', () => {
+  it.each(['templates', `templates/${NOTE.id}/create`])(
+    'returns to Homebase from an old %s link without loading a library',
+    async (path) => {
+      const user = userEvent.setup();
+      stubCoreApi({ items: [NOTE] });
+      renderAt(<App />, `/w/${STUB_WORKSPACE.id}/${path}`);
+
+      await user.click(await screen.findByRole('button', { name: 'Back to workspace' }));
+      expect(await screen.findByRole('heading', { name: 'Start something' })).toBeInTheDocument();
+      expect(apiPaths('GET').some((url) => url.includes('/templates'))).toBe(false);
+    },
+  );
+
+  it('closes an obsolete setup link without running a saved query or creating an item', async () => {
+    stubCoreApi({ items: [NOTE] });
+    renderAt(<App />, `/w/${STUB_WORKSPACE.id}/new/query`);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Guided setup' });
+    expect(dialog).toHaveTextContent('This guided setup is not available.');
+    // jsdom does not translate Escape into the native dialog cancellation event.
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(await screen.findByRole('heading', { name: 'Start something' })).toBeInTheDocument();
+    expect(apiPaths('GET').some((url) => url.endsWith('/query'))).toBe(false);
+    expect(apiPaths('POST').some((url) => url.endsWith('/items'))).toBe(false);
+  });
+
   it('loads a direct note with the account bootstrap and one read per selected note', async () => {
     const user = userEvent.setup();
     const next = item({ id: '22222222-2222-4222-8222-222222222222', title: 'Next note' });

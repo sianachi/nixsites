@@ -138,7 +138,6 @@ public static class AutomationActionJson
                 "create_item" => ReadCreateItem(entry, path, violations),
                 "notify" => ReadNotify(entry, path, violations),
                 StartPetRunAction.Type => ReadStartPetRun(entry, path, violations),
-                "create_from_template" => Unavailable(path, violations),
                 _ => Unknown(path, violations),
             };
             if (violations.Count == before && action is not null)
@@ -450,12 +449,6 @@ public static class AutomationActionJson
         AutomationItemReferenceKind.Scope => JsonValue.Create("scope"),
         _ => new JsonObject { ["itemId"] = reference.ItemId!.Value.ToString("D") },
     };
-
-    private static AutomationAction? Unavailable(string path, List<AutomationViolation> violations)
-    {
-        violations.Add(new AutomationViolation($"{path}.type", "create_from_template is not available yet", Unavailable: true));
-        return null;
-    }
 
     private static AutomationAction? Unknown(string path, List<AutomationViolation> violations)
     {

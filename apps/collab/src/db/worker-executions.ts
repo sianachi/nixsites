@@ -2,15 +2,12 @@ import type { ScopedQuery } from './tenant-scope.ts';
 
 /**
  * Which worker execution a write is being made by, and the kind of job it must be running.
- *
- * The kind is part of the question, not a description of the caller: a lease on an import job
- * proves nothing about the right to commit a template, so each write names the one kind of job
- * that may make it and the fence refuses any other.
+ * Only the worker holding the current import commit lease can initialize document bodies.
  */
 export interface WorkerExecutionFence {
   readonly jobId: string;
   readonly executionId: string;
-  readonly kind: 'import.commit' | 'template.commit';
+  readonly kind: 'import.commit';
 }
 
 /**
@@ -20,9 +17,6 @@ export interface WorkerExecutionFence {
  * The function locks the job row until that transaction ends, so a lease cannot be lost and
  * handed to another execution between this answer and the commit of the write it guards. The
  * answer is a boolean rather than a throw so each caller refuses in its own vocabulary.
- *
- * Here rather than beside any one caller because every worker-driven body write asks it - staged
- * imports and template imports - and neither of them owns it.
  */
 export async function workerExecutionHeld(
   sql: ScopedQuery,

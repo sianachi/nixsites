@@ -123,15 +123,6 @@ describe('describeToolCall - legacy operations', () => {
     );
   });
 
-  it('apply_template', () => {
-    expect(
-      describeToolCall(
-        args({ operation: 'apply_template', title: 'Reading log', parentId: 'p1' }),
-        context(),
-      ).headline,
-    ).toBe('I will create “Reading log” from the linked template inside the linked destination.');
-  });
-
   it('complete_task names the task, what it becomes, and a repeating occurrence', () => {
     const plain = describeToolCall(
       args({ operation: 'complete_task', specJson: '{"completed":true}' }),
@@ -196,48 +187,11 @@ describe('describeToolCall - legacy operations', () => {
   });
 });
 
-describe('describeToolCall - new template copy and read_structure', () => {
-  it('list_templates', () => {
-    expect(describeToolCall(args({ operation: 'list_templates' }), context()).headline).toBe(
-      'I will list the templates this workspace can apply.',
-    );
-  });
-
-  it('read_template', () => {
-    expect(describeToolCall(args({ operation: 'read_template' }), context()).headline).toBe(
-      'I will read the outline of the linked template.',
-    );
-  });
-
+describe('describeToolCall - read_structure', () => {
   it('read_structure', () => {
     expect(describeToolCall(args({ operation: 'read_structure' }), context()).headline).toBe(
       "I will read the linked item's fields, views and how many children it has.",
     );
-  });
-
-  it('apply_template carries the preflight additions and conflicts as notes and a problem', () => {
-    const model = describeToolCall(
-      args({ operation: 'apply_template', title: 'Reading log' }),
-      context({
-        preflight: {
-          templateId: '11111111-1111-4111-8111-111111111111',
-          templateRevision: 1,
-          mode: 'create',
-          additions: { fields: 2, views: 1, items: 3 },
-          conflicts: ['A field named Status already exists'],
-          canApply: false,
-          initializationPreview: [],
-          resolvedInputs: {},
-          textBindings: {},
-          referenceMappings: {},
-        },
-      }),
-    );
-    expect(model.notes).toEqual([
-      'Adds 3 items, 2 fields and 1 views.',
-      'Conflicts: A field named Status already exists.',
-    ]);
-    expect(model.problems).toHaveLength(1);
   });
 });
 

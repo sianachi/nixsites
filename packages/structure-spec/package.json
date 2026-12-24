@@ -4,7 +4,7 @@
   "sideEffects": false,
   "private": true,
   "type": "module",
-  "description": "The pure structure vocabulary and blueprint specs the pet's structure tools and the web wizards share: property types, structured recipes, smart-list presets and schema-merge rules, with no dependency on a browser or a Core client",
+  "description": "The pure structure vocabulary and blueprint specs the pet's structure tools and the web wizards share: property types, structured recipes and schema-merge rules, with no dependency on a browser or a Core client",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

@@ -4,7 +4,6 @@ using Nix.Abstractions.Files;
 using Nix.Abstractions.Importing;
 using Nix.Domain.Importing;
 using Nix.Domain.Items;
-using Nix.Domain.Templates;
 using Nix.Domain.Workers;
 using Nix.Persistence.ObjectStorage;
 using Npgsql;
@@ -16,7 +15,7 @@ public sealed partial class DocumentImportStore(
     IItemTree tree,
     IPermissionResolver permissions,
     INixSessionContextAccessor session,
-    TemplateDefinitionValidator validator,
+    DocumentImportValidator validator,
     IItemLocks locks,
     TimeProvider clock) : IDocumentImportStore
 {
@@ -33,16 +32,6 @@ public sealed partial class DocumentImportStore(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Purpose is not (DocumentImportPurposes.Workspace
-                or DocumentImportPurposes.TemplateUser
-                or DocumentImportPurposes.TemplateManaged)
-            || (DocumentImportPurposes.IsTemplate(request.Purpose) && request.ParentId is not null)
-            || (request.Purpose == DocumentImportPurposes.TemplateManaged
-                ? string.IsNullOrWhiteSpace(request.ManagedSource) || request.ManagedSource.Length > 500
-                : request.ManagedSource is not null))
-        {
-            return null;
-        }
         var context = Context;
         await LockIdempotencyAsync(request.IdempotencyKey, cancellationToken).ConfigureAwait(false);
         var existing = await database.DocumentImports.AsNoTracking().SingleOrDefaultAsync(
@@ -55,8 +44,7 @@ public sealed partial class DocumentImportStore(
             return existing.WorkspaceId == request.WorkspaceId
                 && existing.UploadId == request.UploadId
                 && existing.ParentId == request.ParentId
-                && string.Equals(existing.Purpose, request.Purpose, StringComparison.Ordinal)
-                && string.Equals(existing.ManagedSource, request.ManagedSource, StringComparison.Ordinal)
+                && existing.Purpose == DocumentImportPurposes.Workspace
                 && string.Equals(existing.Format, request.Format, StringComparison.Ordinal)
                 && string.Equals(existing.Title, request.Title, StringComparison.Ordinal)
                     ? ToRecord(existing)
@@ -68,11 +56,8 @@ public sealed partial class DocumentImportStore(
                 && candidate.ActorId == context.PrincipalId
                 && candidate.Id == request.UploadId,
             cancellationToken).ConfigureAwait(false);
-        var expectedUploadPurpose = DocumentImportPurposes.IsTemplate(request.Purpose)
-            ? FileUploadPurposes.TemplateImport
-            : FileUploadPurposes.DocumentImport;
         if (upload is null
-            || upload.Purpose != expectedUploadPurpose
+            || upload.Purpose != FileUploadPurposes.DocumentImport
             || upload.WorkspaceId != request.WorkspaceId
             || upload.ParentId != request.ParentId
             || upload.Status != "pending_upload"
@@ -81,16 +66,14 @@ public sealed partial class DocumentImportStore(
             return null;
         }
         if (!await permissions.CanWriteWorkspaceAsync(request.WorkspaceId, cancellationToken).ConfigureAwait(false)
-            || (request.Purpose == DocumentImportPurposes.Workspace
-                && !await ValidParentAsync(request.WorkspaceId, request.ParentId, cancellationToken).ConfigureAwait(false)))
+            || !await ValidParentAsync(request.WorkspaceId, request.ParentId, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
 
         // An import into a closed lock is refused like any other item created there. Asked only
         // here, of the person who starts it: the worker that stages and finalizes holds no unlock.
-        if (request.Purpose == DocumentImportPurposes.Workspace
-            && request.ParentId is { } parent
+        if (request.ParentId is { } parent
             && !await locks.MayReadBodyAsync(parent, cancellationToken).ConfigureAwait(false))
         {
             return null;
@@ -106,8 +89,7 @@ public sealed partial class DocumentImportStore(
             ActorId = context.PrincipalId,
             UploadId = request.UploadId,
             ParentId = request.ParentId,
-            Purpose = request.Purpose,
-            ManagedSource = request.ManagedSource,
+            Purpose = DocumentImportPurposes.Workspace,
             Format = request.Format,
             Title = request.Title,
             IdempotencyKey = request.IdempotencyKey,
@@ -126,12 +108,8 @@ public sealed partial class DocumentImportStore(
         DocumentImportId id,
         CancellationToken cancellationToken)
     {
-        var context = Context;
-        var operation = await database.DocumentImports.AsNoTracking().SingleOrDefaultAsync(
-            candidate => candidate.TenantId == context.TenantId
-                && candidate.ActorId == context.PrincipalId
-                && candidate.Id == id,
-            cancellationToken).ConfigureAwait(false);
+        var operation = await OwnedWorkspaceImport(id).AsNoTracking()
+            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         return operation is null ? null : ToRecord(operation);
     }
 
@@ -139,15 +117,11 @@ public sealed partial class DocumentImportStore(
         DocumentImportId id,
         CancellationToken cancellationToken)
     {
-        var context = Context;
         var result = await (
-            from operation in database.DocumentImports.AsNoTracking()
+            from operation in OwnedWorkspaceImport(id).AsNoTracking()
             join upload in database.FileUploads.AsNoTracking()
                 on new { operation.TenantId, operation.UploadId }
                 equals new { upload.TenantId, UploadId = upload.Id }
-            where operation.TenantId == context.TenantId
-                && operation.ActorId == context.PrincipalId
-                && operation.Id == id
             select new { Operation = operation, Upload = upload })
             .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         return result is null
@@ -195,7 +169,6 @@ public sealed partial class DocumentImportStore(
         operation.AssetCount = request.AssetCount;
         operation.Loss = request.Loss;
         operation.Omissions = request.Omissions;
-        operation.TemplatePreview = request.TemplatePreview;
         operation.Status = DocumentImportStatuses.PreviewReady;
         operation.UpdatedAt = clock.GetUtcNow();
         await database.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -298,8 +271,7 @@ public sealed partial class DocumentImportStore(
             .ToArray();
         var cleanup = new DocumentImportCleanupRecord(
             operation.WorkspaceId.Value,
-            objectKeys,
-            operation.TemplateOperationId?.Value);
+            objectKeys);
         if (operation.Status is DocumentImportStatuses.Cancelled or DocumentImportStatuses.Failed)
         {
             return cleanup;
@@ -348,17 +320,21 @@ public sealed partial class DocumentImportStore(
             && !Nix.Features.Records.RecordKeys.DeclaresUnique(parent.Schema);
     }
 
-    private async ValueTask<DocumentImport?> OwnedTrackingAsync(
-        DocumentImportId id,
-        CancellationToken cancellationToken)
+    // Legacy imports can share both an owner and a workspace with ordinary imports.
+    // Scope the operation before reading its mappings or issuing file and body capabilities.
+    private IQueryable<DocumentImport> OwnedWorkspaceImport(DocumentImportId id)
     {
         var context = Context;
-        return await database.DocumentImports.AsTracking().SingleOrDefaultAsync(
-            candidate => candidate.TenantId == context.TenantId
-                && candidate.ActorId == context.PrincipalId
-                && candidate.Id == id,
-            cancellationToken).ConfigureAwait(false);
+        return database.DocumentImports.Where(candidate => candidate.TenantId == context.TenantId
+            && candidate.ActorId == context.PrincipalId
+            && candidate.Purpose == DocumentImportPurposes.Workspace
+            && candidate.Id == id);
     }
+
+    private async ValueTask<DocumentImport?> OwnedTrackingAsync(
+        DocumentImportId id,
+        CancellationToken cancellationToken) =>
+        await OwnedWorkspaceImport(id).AsTracking().SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
     private NixSessionContext Context => session.Current
         ?? throw new InvalidOperationException("No session context; the pipeline must establish one.");
@@ -369,7 +345,6 @@ public sealed partial class DocumentImportStore(
         value.UploadId.Value,
         value.ParentId?.Value,
         value.Purpose,
-        value.ManagedSource,
         value.Format,
         value.Title,
         value.IdempotencyKey,
@@ -384,13 +359,6 @@ public sealed partial class DocumentImportStore(
         value.AssetCount,
         value.Loss,
         value.Omissions,
-        value.TemplatePreview,
-        value.TemplateOperationId?.Value,
-        value.TemplateId?.Value,
-        value.TemplateStableKey,
-        value.TemplateDigest,
-        value.TemplateUnchanged,
-        value.TemplateWrittenTargetItemIds,
         value.RootItemId?.Value,
         value.FailureCode,
         value.ExpiresAt,

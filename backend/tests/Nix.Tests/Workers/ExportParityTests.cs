@@ -17,6 +17,11 @@ public sealed class ExportParityTests
 {
     private static readonly StreamLimits Limits = new(100L << 20, 4 << 20, 100_000);
 
+    // The recordings predate retirement of saved queries. Compare every other word and
+    // require the new wording in all three human-readable formats.
+    private static string CurrentCopy(string recorded) =>
+        recorded.Replace("Saved queries, filters,", "Filters,", StringComparison.Ordinal);
+
     public static TheoryData<string> Scenarios()
     {
         var data = new TheoryData<string>();
@@ -44,7 +49,7 @@ public sealed class ExportParityTests
         {
             written = written.Replace(mark, string.Empty, StringComparison.Ordinal);
         }
-        Assert.Equal((await File.ReadAllTextAsync(Path.Combine(directory, "expected.markdown"), TestContext.Current.CancellationToken)).Replace("==", string.Empty, StringComparison.Ordinal), written);
+        Assert.Equal(CurrentCopy(await File.ReadAllTextAsync(Path.Combine(directory, "expected.markdown"), TestContext.Current.CancellationToken)).Replace("==", string.Empty, StringComparison.Ordinal), written);
         var expectedLosses = JsonSerializer.Deserialize<string[][]>(await File.ReadAllTextAsync(Path.Combine(directory, "expected-losses.json"), TestContext.Current.CancellationToken))!;
         Assert.Equal(expectedLosses.Select(list => string.Join("\n", list)), losses.Select(list => string.Join("\n", list)));
     }
@@ -65,7 +70,7 @@ public sealed class ExportParityTests
         Assert.Equal(expected.Keys.Append("word/footer1.xml").Order(StringComparer.Ordinal), actual.Keys);
         // The ticked box is Word's "☒" now, and the tone label of a callout is capitalised.
         // Empty paragraphs are not content (short table rows are padded to the grid now).
-        Assert.Equal(DocumentText(expected["word/document.xml"]).Select(text => text.Replace('☑', '☒')).Where(text => text.Length > 0), DocumentText(actual["word/document.xml"]).Where(text => text.Length > 0), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(DocumentText(expected["word/document.xml"]).Select(CurrentCopy).Select(text => text.Replace('☑', '☒')).Where(text => text.Length > 0), DocumentText(actual["word/document.xml"]).Where(text => text.Length > 0), StringComparer.OrdinalIgnoreCase);
         foreach (var (name, bytes) in expected.Where(entry => entry.Key.StartsWith("word/media/", StringComparison.Ordinal)))
         {
             // A diagram raster comes from a different SVG engine; its name, use and size class are what match.
@@ -99,7 +104,7 @@ public sealed class ExportParityTests
         // Checkboxes and bullets are drawn as shapes now, so the "?" and "•" the Go fonts printed for them are gone.
         Assert.True(actualPages >= 1 && expectedPages >= 1);
         // List numbering restarts by depth now (1. a. i.), so list markers are left out of the comparison.
-        Assert.Equal(Words(expectedText).Where(word => word is not ("?" or "•") && !IsMarker(word)).Order(StringComparer.OrdinalIgnoreCase), Words(actualText).Where(word => word != "?" && !IsMarker(word) && !word.Contains('\uFFFD', StringComparison.Ordinal)).Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(Words(CurrentCopy(string.Join(" ", Words(expectedText)))).Where(word => word is not ("?" or "•") && !IsMarker(word)).Order(StringComparer.OrdinalIgnoreCase), Words(actualText).Where(word => word != "?" && !IsMarker(word) && !word.Contains('\uFFFD', StringComparison.Ordinal)).Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
     }
 
     [Fact]

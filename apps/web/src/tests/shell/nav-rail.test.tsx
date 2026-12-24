@@ -161,8 +161,7 @@ describe('the navigation rail', () => {
     const notes = within(rail()).getByRole('link', { name: 'Homebase' });
     const calendar = within(rail()).getByRole('link', { name: 'Calendar' });
     const bookmarks = within(rail()).getByRole('link', { name: 'Bookmarks' });
-    const templates = within(rail()).getByRole('link', { name: 'Templates' });
-    const queries = within(rail()).getByRole('button', { name: 'Smart lists' });
+    expect(within(rail()).queryByRole('link', { name: 'Templates' })).not.toBeInTheDocument();
     const attachments = within(rail()).getByRole('link', { name: 'Attachments' });
     const trash = within(rail()).getByRole('link', { name: 'Trash' });
     const importControl = within(rail()).getByRole('button', { name: 'Import' });
@@ -173,8 +172,6 @@ describe('the navigation rail', () => {
     expect(calendar).toHaveAttribute('tabindex', '0');
     expect(graph).toHaveAttribute('tabindex', '-1');
     expect(bookmarks).toHaveAttribute('tabindex', '-1');
-    expect(templates).toHaveAttribute('tabindex', '-1');
-    expect(queries).toHaveAttribute('tabindex', '-1');
     expect(attachments).toHaveAttribute('tabindex', '-1');
     expect(trash).toHaveAttribute('tabindex', '-1');
     expect(importControl).toHaveAttribute('tabindex', '-1');
@@ -203,8 +200,7 @@ describe('the navigation rail', () => {
     const notes = within(rail()).getByRole('link', { name: 'Homebase' });
     const daily = within(rail()).getByRole('link', { name: 'Daily notes' });
     const calendar = within(rail()).getByRole('link', { name: 'Calendar' });
-    const templates = within(rail()).getByRole('link', { name: 'Templates' });
-    const queries = within(rail()).getByRole('button', { name: 'Smart lists' });
+    const chats = within(rail()).getByRole('link', { name: 'Chats' });
     const workspaces = within(rail()).getByRole('link', { name: 'Workspaces' });
     const attachments = within(rail()).getByRole('link', { name: 'Attachments' });
     const trash = within(rail()).getByRole('link', { name: 'Trash' });
@@ -241,11 +237,7 @@ describe('the navigation rail', () => {
     await user.keyboard('{ArrowDown}');
     expect(graph).toHaveFocus();
 
-    templates.focus();
-    await user.keyboard('{ArrowDown}');
-    expect(queries).toHaveFocus();
-
-    // The Smart lists menu participates in the same arrow-key order.
+    chats.focus();
     await user.keyboard('{ArrowDown}');
     expect(within(rail()).getByRole('button', { name: /^Inbox/ })).toHaveFocus();
     await user.keyboard('{ArrowDown}');
@@ -338,7 +330,7 @@ describe('workspace pages on a phone', () => {
     );
   }
 
-  it('keeps Templates and Import available in the phone menu under a minimal layout', async () => {
+  it('keeps Import available in the phone menu under a minimal layout', async () => {
     stubViewport(false);
     stubCoreApi({
       uiSettings: { 'shell.layout': { preset: 'essentials', overrides: {} } },
@@ -347,7 +339,7 @@ describe('workspace pages on a phone', () => {
 
     await screen.findByRole('button', { name: /^test person/i });
     await userEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    expect(screen.getByRole('menuitem', { name: 'Templates' })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: 'Templates' })).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Import' })).toBeVisible();
   });
 

@@ -130,9 +130,8 @@ describe('instructions', () => {
     );
     expect(text).toContain('Select relevant records by title and fields before opening bodies');
     expect(text).toContain('only for specific evidence still missing');
-    expect(skill('design')).toContain(
-      'Refer to templates by title without generating item links for them',
-    );
+    expect(skill('design')).toContain('nix_build_blueprint');
+    expect(skill('design')).not.toMatch(/template/i);
   });
 
   it('explains enabled pet jobs while preserving direct chat scope and approvals', () => {

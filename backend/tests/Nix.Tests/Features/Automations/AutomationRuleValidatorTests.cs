@@ -119,13 +119,13 @@ public sealed class AutomationRuleValidatorTests
     }
 
     [Fact]
-    public void An_unavailable_action_is_reported_with_its_own_code()
+    public void A_retired_action_is_rejected_as_an_unknown_action()
     {
         var result = AutomationRuleValidator.Validate(Input(
             """{"type":"property_changed","key":"status"}""",
             """[{"type":"create_from_template","templateId":"0199a000-0000-7000-8000-0000000000c1"}]"""));
 
-        Assert.Equal(AutomationErrors.ActionUnavailableCode, result.Error.Code);
+        Assert.Equal(AutomationErrors.InvalidCode, result.Error.Code);
     }
 
     [Fact]

@@ -4,12 +4,10 @@ using Nix.Abstractions;
 using Nix.Contracts;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
-using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
 using Nix.Features.BrowserAuth;
 using Nix.Features.Items;
 using Nix.Features.PetRuns;
-using Nix.Features.Templates;
 using Nix.Messaging;
 using Nix.Persistence.Workspaces;
 
@@ -21,8 +19,6 @@ internal sealed record GetWorkspaceOpen(WorkspaceId WorkspaceId, bool CanCheckRu
 internal sealed record WorkspaceOpenResponse(
     WorkspaceResponse Workspace,
     CursorPage<ItemResponse> Roots,
-    TemplateCatalogResponse? Templates,
-    bool TemplatesDeferred,
     bool PetRunsDisabled);
 
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1812", Justification = "Created by scoped dependency injection.")]
@@ -33,8 +29,6 @@ internal sealed class GetWorkspaceOpenHandler(
     IWorkspaceLocks locks,
     IConfiguration configuration) : IQueryHandler<GetWorkspaceOpen, Result<WorkspaceOpenResponse>>
 {
-    private const int InlineTemplateLimit = 128;
-
     public async ValueTask<Result<WorkspaceOpenResponse>> HandleAsync(
         GetWorkspaceOpen query, CancellationToken cancellationToken)
     {
@@ -62,11 +56,6 @@ internal sealed class GetWorkspaceOpenHandler(
 
         var roots = await ItemProjection.PageAsync(
             id, null, page.Value, limit, dispatcher, cancellationToken).ConfigureAwait(false);
-        var library = await dispatcher.QueryAsync<ListTemplates, Result<TemplateLibrarySnapshot>>(
-            new ListTemplates(id), cancellationToken).ConfigureAwait(false);
-        var deferred = !library.IsFailure && library.Value.Templates.Count > InlineTemplateLimit;
-        var templates = library.IsFailure || deferred ? null : TemplateMapping.Catalog(library.Value);
-
         // Enabled pilots need the normal per-run scope checks and polling. Only
         // suppress the extra call if the original handler confirms the disabled state.
         var disabled = false;
@@ -84,7 +73,7 @@ internal sealed class GetWorkspaceOpenHandler(
         }
 
         return Result.Success(new WorkspaceOpenResponse(
-            WorkspaceEndpoints.ToResponse(workspace), roots, templates, deferred, disabled));
+            WorkspaceEndpoints.ToResponse(workspace), roots, disabled));
     }
 
     private static Result<WorkspaceOpenResponse> Missing() =>

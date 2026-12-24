@@ -1,7 +1,6 @@
 using Nix.Domain.Files;
 using Nix.Domain.Identity;
 using Nix.Domain.Items;
-using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
 using Nix.Domain.Workers;
 
@@ -17,7 +16,6 @@ public sealed class DocumentImport
     public required FileUploadId UploadId { get; init; }
     public ItemId? ParentId { get; init; }
     public required string Purpose { get; init; }
-    public string? ManagedSource { get; init; }
     public required string Format { get; init; }
     public required string Title { get; init; }
     public required string IdempotencyKey { get; init; }
@@ -32,13 +30,6 @@ public sealed class DocumentImport
     public int? AssetCount { get; set; }
     public string? Loss { get; set; }
     public string? Omissions { get; set; }
-    public string? TemplatePreview { get; set; }
-    public TemplateOperationId? TemplateOperationId { get; set; }
-    public TemplateId? TemplateId { get; set; }
-    public string? TemplateStableKey { get; set; }
-    public string? TemplateDigest { get; set; }
-    public bool? TemplateUnchanged { get; set; }
-    public string? TemplateWrittenTargetItemIds { get; set; }
     public ItemId? RootItemId { get; set; }
     public string? FailureCode { get; set; }
     public required DateTimeOffset ExpiresAt { get; init; }
@@ -64,9 +55,4 @@ public static class DocumentImportStatuses
 public static class DocumentImportPurposes
 {
     public const string Workspace = "workspace";
-    public const string TemplateUser = "template_user";
-    public const string TemplateManaged = "template_managed";
-
-    public static bool IsTemplate(string purpose) =>
-        purpose is TemplateUser or TemplateManaged;
 }

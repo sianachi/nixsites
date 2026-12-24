@@ -9,7 +9,7 @@ using Nix.Workers;
 
 namespace Nix.Tests.Workers;
 
-/// <summary>The object cleanup, template file copy and file publish jobs against a scripted Core and object store (ports of the Go handler tests).</summary>
+/// <summary>The object cleanup and file publish jobs against a scripted Core and object store (ports of the Go handler tests).</summary>
 public sealed class ImportFamilyHandlerTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 1, 12, 0, 0, TimeSpan.Zero);
@@ -47,93 +47,6 @@ public sealed class ImportFamilyHandlerTests
         Assert.Equal("cleanup_not_ready", failure.Code);
         Assert.True(failure.Retryable);
         Assert.Empty(core.Requests);
-    }
-
-    [Fact]
-    public async Task Template_file_copy_verifies_and_acknowledges_each_transfer_only_after_verified_bytes()
-    {
-        var owner = Guid.NewGuid();
-        var transfer = Guid.Parse("99999999-9999-4999-8999-999999999999");
-        var bytes = Encoding.UTF8.GetBytes("%PDF-1.5\nfirst version");
-        var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        byte[]? uploaded = null;
-        var acknowledged = new List<Guid>();
-        using var core = new ScriptedCore(async (request, body) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path == $"/internal/worker-executions/template-file-transfers/{ScriptedCore.JobId:D}/plan")
-            {
-                return ScriptedCore.Json(new
-                {
-                    jobId = ScriptedCore.JobId,
-                    ownerKind = "operation",
-                    ownerId = owner,
-                    transfers = new[] { new { transferId = transfer, sourceItemId = Guid.NewGuid(), targetItemId = Guid.NewGuid(), targetVersion = 1, downloadUrl = "http://objects/source", uploadUrl = "http://objects/target", verifyUrl = "http://objects/target", fileName = "brief.pdf", mediaType = "application/pdf", byteLength = bytes.Length, sha256 = digest, ready = false } },
-                    observedAt = Now,
-                    nextAfterTransferId = (Guid?)null,
-                    complete = true,
-                });
-            }
-            if (path == $"/internal/worker-executions/template-file-transfers/{ScriptedCore.JobId:D}/complete")
-            {
-                Assert.NotNull(uploaded);
-                acknowledged.AddRange(JsonElement.Parse(body).GetProperty("transferIds").EnumerateArray().Select(id => id.GetGuid()));
-                return ScriptedCore.Json(new { jobId = ScriptedCore.JobId, completed = true });
-            }
-            if (path == "/source")
-            {
-                return ScriptedCore.Bytes(bytes);
-            }
-            if (path == "/target" && request.Method == HttpMethod.Put)
-            {
-                Assert.Equal("*", request.Headers.GetValues("If-None-Match").Single());
-                Assert.NotEmpty(request.Headers.GetValues("X-Amz-Checksum-Sha256"));
-                uploaded = body;
-                return ScriptedCore.Status(HttpStatusCode.NoContent);
-            }
-            if (path == "/target")
-            {
-                return uploaded is null ? ScriptedCore.Status(HttpStatusCode.NotFound) : ScriptedCore.Bytes(uploaded);
-            }
-            await Task.CompletedTask;
-            return null;
-        });
-        var handler = new TemplateFileCopyHandler(core.Core(), core.Objects());
-
-        var result = await handler.HandleAsync(ScriptedCore.Execution("template.files.copy", JsonSerializer.Serialize(new { ownerKind = "operation", ownerId = owner })), TestContext.Current.CancellationToken);
-
-        Assert.Equal(bytes, uploaded);
-        Assert.Equal([transfer], acknowledged);
-        Assert.Equal(1, JsonElement.Parse(result!).GetProperty("transfersVerified").GetInt32());
-    }
-
-    [Fact]
-    public async Task Template_file_copy_fails_permanently_when_the_destination_holds_different_bytes()
-    {
-        var owner = Guid.NewGuid();
-        var bytes = Encoding.UTF8.GetBytes("declared");
-        using var core = new ScriptedCore((request, _) => Task.FromResult<HttpResponseMessage?>(request.RequestUri!.AbsolutePath switch
-        {
-            var path when path.EndsWith("/plan", StringComparison.Ordinal) => ScriptedCore.Json(new
-            {
-                jobId = ScriptedCore.JobId,
-                ownerKind = "operation",
-                ownerId = owner,
-                transfers = new[] { new { transferId = Guid.Parse("99999999-9999-4999-8999-999999999999"), sourceItemId = Guid.NewGuid(), targetItemId = Guid.NewGuid(), targetVersion = 1, downloadUrl = "http://objects/source", uploadUrl = "http://objects/target", verifyUrl = "http://objects/target", fileName = "a.bin", mediaType = "application/octet-stream", byteLength = bytes.Length, sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), ready = false } },
-                observedAt = Now,
-                nextAfterTransferId = (Guid?)null,
-                complete = true,
-            }),
-            "/target" when request.Method == HttpMethod.Get => ScriptedCore.Bytes(Encoding.UTF8.GetBytes("other!!!")),
-            _ => null,
-        }));
-        var handler = new TemplateFileCopyHandler(core.Core(), core.Objects());
-
-        var failure = await Assert.ThrowsAsync<WorkerJobException>(() => handler.HandleAsync(ScriptedCore.Execution("template.files.copy", JsonSerializer.Serialize(new { ownerKind = "operation", ownerId = owner })), TestContext.Current.CancellationToken));
-
-        Assert.Equal("template_file_copy_failed", failure.Code);
-        Assert.False(failure.Retryable);
-        Assert.DoesNotContain(core.Requests, request => request.Path.EndsWith("/complete", StringComparison.Ordinal));
     }
 
     [Fact]

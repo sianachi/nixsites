@@ -64,7 +64,7 @@ export const WIDGET_NAMES: Record<DayWidget, string> = {
   'pet-spend': 'Pet spend this month',
   automations: 'Automation runs and failures',
   'recent-files': 'Recent files',
-  'saved-view': 'Saved view',
+  'saved-view': 'Item shortcut',
   countdown: 'Countdown to a date',
 };
 

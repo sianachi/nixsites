@@ -1,12 +1,7 @@
 import type { Export, NixClient } from '@nix/api-client';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  fileNameFrom,
-  requestArchive,
-  saveArchive,
-  type ArchiveOutcome,
-} from '../../export/export-archive';
+import { requestArchive, saveArchive, type ArchiveOutcome } from '../../export/export-archive';
 
 const EXPORT_ID = 'a1111111-1111-4111-8111-111111111111';
 const ITEM_ID = 'a2222222-2222-4222-8222-222222222222';
@@ -241,15 +236,5 @@ describe('saveArchive', () => {
     expect(anchor?.download).toBe('notes.nix');
     expect(anchor?.referrerPolicy).toBe('no-referrer');
     expect(fetch).not.toHaveBeenCalled();
-  });
-});
-
-describe('fileNameFrom', () => {
-  it('keeps the legacy template archive name parser bounded to one quoted filename', () => {
-    expect(fileNameFrom('attachment; filename="quarterly-review.nix"')).toBe(
-      'quarterly-review.nix',
-    );
-    expect(fileNameFrom(null)).toBe('export.nix');
-    expect(fileNameFrom('attachment', 'pdf')).toBe('export.pdf');
   });
 });

@@ -128,7 +128,7 @@ function Companion({
   readonly jobsNeedDecision: boolean;
   readonly suspendDialog: boolean;
 }) {
-  // `?pet=design` (the template library's "Design one with your pet") opens the conversation.
+  // `?pet=design` opens the conversation.
   const [search] = useSearchParams();
   const designEntry = search.get('pet') === 'design';
   const navigate = useNavigate();

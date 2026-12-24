@@ -10,7 +10,7 @@ import type { Command } from 'commander';
 import { resolveProfile } from '../config.ts';
 import type { OutputOptions } from '../output.ts';
 import { openSession, type FetchImpl, type Session } from '../session.ts';
-import { isUuid } from '@nix/api-client';
+import { createDirectCollabClient, isUuid, type NixClient } from '@nix/api-client';
 
 /** The seams a command exposes for tests: a fetch to stub, and a config environment to redirect. */
 export interface SessionDeps {
@@ -113,4 +113,11 @@ export function parseTimeOfDay(value: string, flag: string): string {
 export function parseUuid(value: string, flag: string): string {
   if (!isUuid(value)) throw new Error(`${flag} must be a UUID - got '${value}'.`);
   return value.toLowerCase();
+}
+
+export function collabClientFor(session: Session): NixClient {
+  return createDirectCollabClient({
+    baseUrl: session.endpoints.collabUrl,
+    tokens: session.tokens,
+  });
 }

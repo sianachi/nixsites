@@ -1,4 +1,3 @@
-import { SMART_LISTS } from '../vocabulary/smart-lists.js';
 import { keyFor } from '../spec/keys.js';
 import type { StructureProperty } from '../types.js';
 import type { Problem } from '../validate/report.js';
@@ -84,24 +83,6 @@ export function collectWarnings(
       });
     }
 
-    (node.views ?? []).forEach((view, index) => {
-      if (view.kind !== 'query' || view.filters === undefined) return;
-      const filters = canonicalFilters(
-        view.filters.map((filter) => ({
-          property: filter.field,
-          operator: filter.op,
-          value: filter.value,
-        })),
-      );
-      if (SMART_LISTS.some((preset) => same(filters, canonicalFilters(preset.filters)))) {
-        warnings.push({
-          path: `${path}.views[${String(index)}]`,
-          code: 'warn.query_duplicates_smart_list',
-          message: 'These filters match a smart list preset; consider using that preset.',
-        });
-      }
-    });
-
     children.forEach((child, index) => {
       visit(child, `${path}.children[${String(index)}]`);
     });
@@ -109,12 +90,6 @@ export function collectWarnings(
 
   visit(blueprint.root, 'root');
   return warnings;
-}
-
-function canonicalFilters(
-  filters: readonly { property: string; operator: string; value: string }[],
-): string[] {
-  return filters.map((filter) => `${filter.property}\0${filter.operator}\0${filter.value}`).sort();
 }
 
 function same<T>(left: readonly T[], right: readonly T[]): boolean {

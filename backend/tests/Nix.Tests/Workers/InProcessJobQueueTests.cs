@@ -12,7 +12,9 @@ public sealed class InProcessJobQueueTests
         Assert.Equal(kinds.Length, kinds.Distinct(StringComparer.Ordinal).Count());
         Assert.All(kinds, kind => Assert.NotNull(JobFamilies.Of(kind)));
         Assert.Equal(JobFamilies.Import, JobFamilies.Of("object.cleanup"));
-        Assert.Equal(JobFamilies.Import, JobFamilies.Of("template.files.copy"));
+        Assert.Null(JobFamilies.Of("template.files.copy"));
+        Assert.Null(JobFamilies.Of("template.preview"));
+        Assert.Null(JobFamilies.Of("template.commit"));
         Assert.Null(JobFamilies.Of("site.build"));
     }
 

@@ -111,60 +111,12 @@ export {
 } from './access-tokens.js';
 export { itemChartSchema, type ChartBucket, type ItemChart } from './item-chart.js';
 export {
-  itemQueryResultsSchema,
-  type ItemQueryResults,
-  type QueryResultRow,
-} from './item-query.js';
-export {
   workspaceAggregateSchema,
   workspaceQueryResultsSchema,
   type QueryGroup,
   type WorkspaceAggregate,
   type WorkspaceQueryResults,
 } from './workspace-query.js';
-export {
-  emptyTemplateInitialization,
-  templateApplicationRequestSchema,
-  templateApplicationResultSchema,
-  templateCaptureRequestSchema,
-  templateCaptureResultSchema,
-  templateCapturePreviewSchema,
-  templateDraftItemPatchSchema,
-  templateDraftMetadataPatchSchema,
-  templateDraftSchema,
-  templateInitializationRuleSchema,
-  templateInitializationSchema,
-  templateInputSchema,
-  templateCatalogSchema,
-  templateDetailSchema,
-  templateItemSchema,
-  templatePreflightRequestSchema,
-  templatePreflightSchema,
-  templateSummarySchema,
-  type TemplateInitialization,
-  type TemplateInitializationRule,
-  type TemplateInput,
-  type TemplateReferenceRule,
-  type TemplateApplicationRequest,
-  type TemplateApplicationResult,
-  type TemplateCaptureRequest,
-  type TemplateCapturePreview,
-  type TemplateCaptureResult,
-  type TemplateDraft,
-  type TemplateCatalog,
-  type TemplateDetail,
-  type TemplateItem,
-  type TemplatePreflight,
-  type TemplatePreflightInput,
-  type TemplateSummary,
-} from './templates.js';
-export {
-  templateImportPreviewSchema,
-  type TemplateImport,
-  type TemplateImportPreview,
-  type TemplateImportProfile,
-  type TemplateImportResult,
-} from './template-imports.js';
 export {
   completeOccurrenceResultSchema,
   setRecurrenceResultSchema,

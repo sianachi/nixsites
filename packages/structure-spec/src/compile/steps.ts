@@ -37,9 +37,6 @@ export type StepTarget = { itemId: string } | { nodeId: string };
  * target against the ids it has created so far, and turns each into the matching Core or Collab
  * call. The card this array is rendered from before approval (architecture 1.2) is built from the
  * same `Step[]`, so what is previewed is exactly what runs.
- *
- * `captureTemplate` and `applyTemplate` are reserved here with no extra fields yet: their shapes
- * are filled in by tasks A.5 and D.2, which extend this union rather than declaring their own.
  */
 export type Step =
   | {
@@ -97,9 +94,7 @@ export type Step =
   | { kind: 'appendBody'; target: StepTarget; markdown: string }
   | { kind: 'setRecurrence'; target: StepTarget; rule: CompiledRecurrenceRule }
   | { kind: 'setHabit'; target: StepTarget; settings: CompiledHabitSettings }
-  | { kind: 'ensureSandbox' }
-  | { kind: 'captureTemplate' }
-  | { kind: 'applyTemplate' };
+  | { kind: 'ensureSandbox' };
 
 /**
  * Every `Step` kind exists here as a key, `satisfies Record<Step['kind'], true>` - so a variant
@@ -118,8 +113,6 @@ const STEP_KIND_KEYS = {
   setRecurrence: true,
   setHabit: true,
   ensureSandbox: true,
-  captureTemplate: true,
-  applyTemplate: true,
 } satisfies Record<Step['kind'], true>;
 
 export const STEP_KINDS: readonly Step['kind'][] = Object.keys(STEP_KIND_KEYS) as Step['kind'][];

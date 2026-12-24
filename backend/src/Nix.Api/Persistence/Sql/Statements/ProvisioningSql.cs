@@ -7,10 +7,10 @@ public static class ProvisioningSql
     public const string InsertPrincipal = """
         INSERT INTO principal
             (principal_id, tenant_id, external_subject, external_issuer, kind, display_name,
-             email, email_normalized, email_verified, status, can_manage_templates)
+             email, email_normalized, email_verified, status)
         VALUES
             (@principal_id, @tenant_id, @subject, @issuer, 'user', @display_name,
-             @email, @email_normalized, @email_verified, 'active', false)
+             @email, @email_normalized, @email_verified, 'active')
         -- Both the issuer-qualified identity and its deterministic UUID are uniqueness guards.
         -- Catch either conflict: PostgreSQL may report the primary-key arbiter first when two
         -- first-login transactions race. ReadPrincipal below still requires the exact external
@@ -79,61 +79,6 @@ public static class ProvisioningSql
         VALUES
             (@tenant_id, @workspace_id, @daily_root_id, @daily_root_id, 0)
         ON CONFLICT (ancestor_id, descendant_id) DO NOTHING
-        """;
-
-    /// <summary>Creates the three shipped preset catalog entries and hidden roots.</summary>
-    public const string SeedPresets = """
-        WITH preset(template_id, root_id, source_id, stable_key, title, description,
-                    schema_json, views_json) AS (
-            VALUES
-            (@kanban_template_id::uuid, @kanban_root_id::uuid, @kanban_source_id::uuid,
-             'seed.kanban', 'Kanban', 'A To do, Doing, and Done workflow.',
-             '{"inherit":true,"properties":[{"key":"status","label":"Status","type":"select","options":["To do","Doing","Done"],"required":false}]}'::jsonb,
-             '{"views":[{"id":"board","name":"Board","kind":"board","columns":["title","status"],"groupBy":"status","groupOrder":["To do","Doing","Done"],"sortDescending":false}],"default":"board"}'::jsonb),
-            (@calendar_template_id::uuid, @calendar_root_id::uuid, @calendar_source_id::uuid,
-             'seed.calendar', 'Calendar', 'A week calendar backed by a Starts timestamp.',
-             '{"inherit":true,"properties":[{"key":"starts","label":"Starts","type":"timestamp","required":false}]}'::jsonb,
-             '{"views":[{"id":"calendar","name":"Calendar","kind":"calendar","columns":["title","starts"],"dateProperty":"starts","mode":"week","sortDescending":false}],"default":"calendar"}'::jsonb),
-            (@list_template_id::uuid, @list_root_id::uuid, @list_source_id::uuid,
-             'seed.list', 'List', 'A list with Done and Owner fields.',
-             '{"inherit":true,"properties":[{"key":"done","label":"Done","type":"checkbox","required":false},{"key":"owner","label":"Owner","type":"text","required":false}]}'::jsonb,
-             '{"views":[{"id":"list","name":"All","kind":"list","columns":["title","done","owner"],"sortDescending":false}],"default":"list"}'::jsonb)
-        ), inserted_catalog AS (
-            INSERT INTO workspace_template
-                (template_id, tenant_id, workspace_id, stable_key, profile_key, origin,
-                 title, description, include_body, include_children, state, revision,
-                 created_by, last_modified_by, created_at, last_modified_at)
-            SELECT template_id, @tenant_id, @workspace_id, stable_key, stable_key, 'seed',
-                   title, description, false, false, 'active', 1,
-                   @principal_id, @principal_id, @now, @now
-              FROM preset
-            ON CONFLICT (tenant_id, workspace_id, stable_key) DO NOTHING
-            RETURNING template_id
-        ), inserted_item AS (
-            INSERT INTO item
-                (id, tenant_id, workspace_id, type, parent_id, seq, properties, schema, views,
-                 template_id, template_source_id, lifecycle_state, created_by, last_modified_by,
-                 created_at, last_modified_at)
-            SELECT root_id, @tenant_id, @workspace_id, 'note', NULL, 0,
-                   jsonb_build_object('title', title), schema_json, views_json,
-                   template_id, source_id, 'active', @principal_id, @principal_id, @now, @now
-              FROM preset
-            ON CONFLICT (id) DO NOTHING
-            RETURNING id, template_id
-        ), inserted_closure AS (
-            INSERT INTO item_closure
-                (tenant_id, workspace_id, ancestor_id, descendant_id, depth)
-            SELECT @tenant_id, @workspace_id, id, id, 0
-              FROM inserted_item
-            ON CONFLICT (ancestor_id, descendant_id) DO NOTHING
-        )
-        UPDATE workspace_template catalog
-           SET root_item_id = preset.root_id
-          FROM preset
-         WHERE catalog.tenant_id = @tenant_id
-           AND catalog.workspace_id = @workspace_id
-           AND catalog.template_id = preset.template_id
-           AND catalog.root_item_id IS NULL
         """;
 
     /// <summary>Audits the three durable facts created by first-login provisioning.</summary>

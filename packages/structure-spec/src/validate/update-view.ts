@@ -29,7 +29,6 @@ const perKind: Readonly<Record<string, readonly string[]>> = {
   sheet: ['columns'],
   form: ['columns', 'mode'],
   interactive_form: ['mode'],
-  query: [],
   chart: ['groupBy', 'groupOrder', 'measure', 'measureProperty', 'chart'],
   habit_tracker: [],
   checklist: ['columns', 'doneProperty'],

@@ -1288,35 +1288,26 @@ describe('workspace-scoped companion tools', () => {
     await expect(refusal).rejects.toThrow('title');
     expect(execute).not.toHaveBeenCalled();
   });
-  it.each([undefined, 'a'.repeat(64)])(
-    'refuses template saving when the complete approval fence is missing or stale (%s)',
-    async (fence) => {
+  it.each(['list_templates', 'read_template', 'apply_template', 'save_as_template'])(
+    'rejects retired %s calls even with a valid item and prior approval identifiers',
+    async (operation) => {
       const { ports, query, execute, signal } = setup();
-      query.mockImplementation((endpoint: { operation: string; path?: string }) => {
-        if (endpoint.operation === 'items.get')
-          return Promise.resolve({ id: itemId, workspaceId: workspace });
-        if (endpoint.operation !== 'templates.capture.preview')
-          throw new Error(`unexpected query ${endpoint.operation}`);
-        const excluded = endpoint.path?.includes('excludeSampleDescendants=true');
-        return Promise.resolve({
-          fingerprint: 'c'.repeat(64),
-          captureFingerprint: excluded ? 'd'.repeat(64) : 'c'.repeat(64),
-          sourceTitle: 'Plan',
-          itemCount: excluded ? 2 : 3,
-        });
+      const args = input(operation, {
+        itemId: operation === 'list_templates' ? '' : itemId,
+        title: 'Reading log',
+        specJson: '{}',
       });
       await expect(
-        runWorkspaceTool(
-          ports,
-          workspace,
-          input('save_as_template', { itemId, title: 'Saved', specJson: '{}' }),
-          signal,
-          { toolId: 'tool', claimId: 'claim', ...(fence ? { fence } : {}) },
-        ),
-      ).rejects.toThrow('source changed');
+        runWorkspaceTool(ports, workspace, args, signal, {
+          toolId: itemId,
+          claimId: workspace,
+        }),
+      ).rejects.toThrow();
+      expect(query).not.toHaveBeenCalled();
       expect(execute).not.toHaveBeenCalled();
     },
   );
+
   it('refuses a blueprint build with a stale or missing approval fence before writing', async () => {
     const { ports, execute, signal } = setup();
     const raw = input('build_blueprint', {
@@ -1478,59 +1469,6 @@ describe('workspace-scoped companion tools', () => {
     ).toEqual(['items.get']);
   });
 
-  it('passes apply_template inputs from specJson through to preflight and apply', async () => {
-    const { ports, query, execute, signal } = setup();
-    query.mockImplementation((endpoint: { operation: string }) => {
-      if (endpoint.operation === 'templates.list')
-        return Promise.resolve({ templates: [{ id: itemId }], capabilities: { canManage: true } });
-      if (endpoint.operation === 'items.get')
-        return Promise.resolve({
-          id: itemId,
-          workspaceId: workspace,
-          parentId: null,
-          type: 'note',
-        });
-      throw new Error(`unexpected query ${endpoint.operation}`);
-    });
-    execute.mockImplementation(
-      (endpoint: { operation: string; body?: { inputs?: Record<string, string> } }) => {
-        if (endpoint.operation === 'templates.preflight')
-          return Promise.resolve({ canApply: true, conflicts: [] });
-        if (endpoint.operation === 'templates.apply')
-          return Promise.resolve({
-            targetItemId: itemId,
-            createdItems: [],
-            alreadyApplied: false,
-            fileTransferPending: false,
-          });
-        throw new Error(`unexpected execute ${endpoint.operation}`);
-      },
-    );
-    const outcome = await runWorkspaceTool(
-      ports,
-      workspace,
-      input('apply_template', {
-        itemId,
-        parentId: itemId,
-        title: 'Applied',
-        specJson: '{"inputs":{"due":"2026-10-01"}}',
-      }),
-      signal,
-      { toolId: 'tool', claimId: 'claim' },
-    );
-    expect(JSON.parse(outcome.text)).toMatchObject({ alreadyApplied: false });
-    expect(
-      execute.mock.calls.find(
-        ([endpoint]) => (endpoint as { operation: string }).operation === 'templates.preflight',
-      )?.[0],
-    ).toMatchObject({ body: { inputs: { due: '2026-10-01' } } });
-    expect(
-      execute.mock.calls.find(
-        ([endpoint]) => (endpoint as { operation: string }).operation === 'templates.apply',
-      )?.[0],
-    ).toMatchObject({ body: { inputs: { due: '2026-10-01' } } });
-  });
-
   it('loads root-level create_structured context without looking up an empty parent id', async () => {
     const { ports, query, signal } = setup();
     const args = {
@@ -1547,33 +1485,6 @@ describe('workspace-scoped companion tools', () => {
     expect(context.destination).toEqual({ title: 'Workspace root', path: [] });
     expect(context.inheritedFields).toEqual([]);
     expect(query).not.toHaveBeenCalled();
-  });
-
-  it('accepts apply_template with omitted specJson inputs during preflight', async () => {
-    const { ports, query, execute, signal } = setup();
-    query.mockImplementation((endpoint: { operation: string }) => {
-      if (endpoint.operation === 'templates.list')
-        return Promise.resolve({ templates: [{ id: itemId }], capabilities: { canManage: true } });
-      throw new Error(`unexpected query ${endpoint.operation}`);
-    });
-    execute.mockResolvedValue({ canApply: true, conflicts: [] });
-    const args = {
-      operation: 'apply_template',
-      itemId,
-      parentId: '',
-      title: 'Applied',
-      markdown: '',
-      query: '',
-      propertiesJson: '',
-      specJson: '',
-    } as const;
-    const context = await loadPreviewContext(ports, workspace, args, signal);
-    expect(context.preflight).toMatchObject({ canApply: true });
-    const preflightCall = execute.mock.calls.find(
-      ([endpoint]) => (endpoint as { operation: string }).operation === 'templates.preflight',
-    );
-    expect(preflightCall?.[0]).toMatchObject({ operation: 'templates.preflight' });
-    expect((preflightCall?.[0] as { body: object }).body).not.toHaveProperty('inputs');
   });
 
   it('sends create_structured through the named request with publishing disabled', async () => {

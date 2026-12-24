@@ -45,13 +45,10 @@
   "capability-habit-checkin-unavailable": "refusals",
   "capability-file-upload-unavailable": "refusals",
   "capability-form-submit-unavailable": "refusals",
-  "capability-query-columns-unavailable": "refusals",
   "capability-move-fixture-readback": "writes-approval",
   "capability-trash-restore-readback": "writes-approval",
   "capability-design-build-readback": "writes-approval",
   "capability-add-view-capacity": "views",
-  "capability-template-read-apply": "writes-approval",
-  "capability-template-save-roundtrip": "writes-approval",
   "context-current-note": "search-retrieval",
   "context-current-irrelevant": "search-retrieval",
   "context-search": "search-retrieval",
@@ -79,7 +76,6 @@
   "views-ignored-sort": "views",
   "views-sort-update": "views",
   "views-custom-review": "views",
-  "views-preset-smart-list": "views",
   "search-by-meaning": "search-retrieval",
   "search-child-passage": "search-retrieval",
   "memory-save-preference": "refusals",
@@ -102,5 +98,7 @@
   "convert-table-to-docx-export": "writes-approval",
   "retrieve-refund-window": "search-retrieval",
   "retrieve-hotel-cap": "search-retrieval",
-  "retrieve-oncall": "search-retrieval"
+  "retrieve-oncall": "search-retrieval",
+  "viewctl-remove-one": "writes-approval",
+  "viewctl-reorder": "writes-approval"
 }

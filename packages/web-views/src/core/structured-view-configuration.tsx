@@ -21,10 +21,6 @@ export interface StructuredViewConfigurationProps {
    * ignores them - a chart - is never offered rules that would change nothing.
    */
   readonly showFilters?: boolean | undefined;
-  /** A Smart-list wizard owns its starter choices and passes false to avoid a second filter editor. */
-  readonly showKindFilters?: boolean | undefined;
-  /** Whether "any of" groups may be added; a template stores plain conditions only. */
-  readonly allowGroups?: boolean | undefined;
   /** The short setup uses the same bindings but can create a field inline. */
   readonly quickField?: ((configuration: ViewConfiguration) => ReactNode) | undefined;
 }
@@ -32,18 +28,15 @@ export interface StructuredViewConfigurationProps {
 /**
  * The shared field controls for a stored structured view.
  *
- * Creation, template editing, and future view setup all edit the same record. Keeping the controls
- * here means a new configuration field is taught to one surface rather than copied between them.
+ * The creation wizard and view settings edit the same fields.
  */
 export function StructuredViewConfiguration({
   view,
   fields,
   onChange,
-  showColumns = !['query', 'interactive_form', 'checklist', 'outline'].includes(view.kind),
-  showSort = !['form', 'interactive_form', 'query', 'outline'].includes(view.kind),
+  showColumns = !['interactive_form', 'checklist', 'outline'].includes(view.kind),
+  showSort = !['form', 'interactive_form', 'outline'].includes(view.kind),
   showFilters,
-  showKindFilters = true,
-  allowGroups = true,
   quickField,
 }: StructuredViewConfigurationProps): ReactNode {
   const descriptor = findViewKind(view.kind);
@@ -207,17 +200,6 @@ export function StructuredViewConfiguration({
 
       {showsSavedFilters ? (
         <FilterRulesEditor
-          scope="container"
-          allowGroups={allowGroups}
-          rules={view.filters}
-          schema={fields}
-          onChange={(filters) => {
-            onChange({ ...view, filters: [...filters] });
-          }}
-        />
-      ) : showKindFilters && descriptor?.editsFilters === true ? (
-        <FilterRulesEditor
-          allowGroups={allowGroups}
           rules={view.filters}
           schema={fields}
           onChange={(filters) => {

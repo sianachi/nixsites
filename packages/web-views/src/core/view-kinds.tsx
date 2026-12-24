@@ -197,16 +197,6 @@ export interface ViewKindDescriptor {
   readonly configurationEditor?: (props: ViewConfigurationEditorProps) => ReactNode;
 
   /**
-   * Whether the editor offers this kind the filter-rules block.
-   *
-   * A capability flag rather than a `kind === 'query'` check in the editor, so "adding a kind is
-   * one entry" survives the first kind whose configuration is neither a property slot nor a
-   * closed token. The block itself lives with the query feature; the registry only says who gets
-   * it.
-   */
-  readonly editsFilters?: true;
-
-  /**
    * Whether this kind applies the filters saved on it to its own children (ADR-0054), and so
    * whether the editor offers them. A kind whose renderer ignores them - a chart's bars are counted
    * on the server without them - must not offer rules that would change nothing on screen.

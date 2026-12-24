@@ -5,7 +5,7 @@
  * read from the same source instead of restating it three times.
  *
  * These are facts about what Core and the compiler accept, not facts about the vocabulary
- * already carried by `property-types.ts`, `recipes.ts` or `smart-lists.ts` - `build.ts` composes
+ * already carried by `property-types.ts` or `recipes.ts` - `build.ts` composes
  * both kinds into one catalog.
  */
 
@@ -105,13 +105,6 @@ export const VIEW_KIND_RULES = [
     requires: null,
     optional: [{ field: 'mode', shape: 'saved or temporary' }],
     description: 'A multi-page, conditional form; answers stay temporary or create a child.',
-  },
-  {
-    kind: 'query',
-    label: 'Smart list',
-    requires: null,
-    optional: [],
-    description: 'Saved query rows show filter fields; columns are not configurable.',
   },
   {
     kind: 'chart',
@@ -243,8 +236,6 @@ export interface CatalogLimits {
   readonly sampleEntries: number;
   readonly plannedWritesPerBuild: number;
   readonly entriesPerCreateEntries: number;
-  readonly inputsPerBlueprint: number;
-  readonly initRulesPerBlueprint: number;
   readonly formulaLength: number;
   readonly toolResultChars: number;
 }
@@ -270,23 +261,9 @@ export const LIMITS = {
   sampleEntries: 30,
   plannedWritesPerBuild: 80,
   entriesPerCreateEntries: 25,
-  inputsPerBlueprint: 10,
-  initRulesPerBlueprint: 100,
   formulaLength: 1024,
   toolResultChars: 16_000,
 } as const satisfies CatalogLimits;
-
-/** The two kinds of value a template input may collect. */
-export const TEMPLATE_INPUT_TYPES = ['text', 'date'] as const satisfies readonly string[];
-
-/** The five ways a blueprint's init rules may set a field when a template is applied. */
-export const INIT_RULE_KINDS = [
-  'keep',
-  'clear',
-  'set',
-  'input',
-  'relativeDate',
-] as const satisfies readonly string[];
 
 export interface RecurrenceRules {
   readonly frequencies: readonly string[];
@@ -323,10 +300,8 @@ export const NEVER_OPERATIONS = [
 ] as const satisfies readonly string[];
 
 /**
- * The typed tool operations that build or extend an item's structure - as opposed to the plain
- * item operations (`create_note`, `set_properties`, ...) and the template operations
- * (`list_templates`, `read_template`, `apply_template`) - named once so the catalog text
- * (`build.ts`) states them instead of a hand-typed sentence.
+ * The typed tools that build or extend an item's structure. The catalog text
+ * in `build.ts` uses these names directly.
  *
  * This package is the source of truth for the list.
  */
@@ -378,11 +353,7 @@ export const WORKSPACE_OPERATIONS = [
   'update_view',
   'remove_view',
   'set_recurrence',
-  'list_templates',
-  'read_template',
-  'apply_template',
   'build_blueprint',
-  'save_as_template',
   'read_calendar',
   'complete_task',
   'remember',
@@ -407,8 +378,6 @@ export const READ_ONLY_OPERATION_NAMES = [
   'look',
   // The elements of a canvas, paged; writes nothing.
   'read_canvas',
-  'list_templates',
-  'read_template',
   'read_calendar',
   // Writes nothing in the workspace: only the owner's private memory, shown in Settings.
   'remember',

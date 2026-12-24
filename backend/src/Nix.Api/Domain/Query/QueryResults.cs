@@ -4,7 +4,7 @@ using Nix.Domain.Tenancy;
 namespace Nix.Domain.Query;
 
 /// <summary>
-/// One item a saved query matched, with enough of its surroundings to say where it lives.
+/// One item a workspace query matched, with enough of its surroundings to say where it lives.
 /// </summary>
 /// <param name="Id">The item.</param>
 /// <param name="WorkspaceId">The workspace it lives in.</param>
@@ -30,7 +30,7 @@ public sealed record QueryResultItem(
 }
 
 /// <summary>
-/// What a saved query answered: the rows, and whether the ceiling cut them.
+/// What a workspace query answered: the rows, and whether the ceiling cut them.
 /// </summary>
 /// <param name="Items">The matches, in the statement's stable order.</param>
 /// <param name="Truncated">

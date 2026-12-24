@@ -1,6 +1,5 @@
 import { isTitleColumnReference, type ViewSpec } from '../spec/view.js';
 import { TYPE_GROUP_KEY } from '../vocabulary/property-types.js';
-import { findSmartList } from '../vocabulary/smart-lists.js';
 import type {
   StructureChartOptions,
   StructureFilter,
@@ -30,27 +29,12 @@ function nextViewId(kind: string, usedIds: ReadonlySet<string>): string {
   return `${base}-${suffix.toString()}`;
 }
 
-/**
- * A view's filters: the smart-list preset's filters when `preset` is
- * given, followed by the view spec's own explicit filters, each resolved to a property key. An
- * unrecognised preset id throws, the same way an unknown recipe does in `operations.ts` - `preset`
- * is a closed enum in `viewSpecSchema`, so reaching one `findSmartList` does not know is itself a
- * sign the two lists have drifted apart, not something to compile as an empty filter set.
- */
 function compileFilters(
   spec: ViewSpec,
   effective: readonly StructureProperty[],
   addedKeys: ReadonlySet<string> | undefined,
 ): StructureFilterEntry[] {
   const filters: StructureFilterEntry[] = [];
-
-  if (spec.preset !== undefined) {
-    const preset = findSmartList(spec.preset);
-    if (preset === null) {
-      throw new Error(`Unknown query preset "${spec.preset}".`);
-    }
-    filters.push(...preset.filters.map((filter) => ({ ...filter })));
-  }
 
   const condition = (filter: { field: string; op: string; value: string }): StructureFilter => ({
     // A structural field (`$type`, `$inside`, ...) is a fact about the item, not a property, so

@@ -2,9 +2,7 @@
  * A container's views, as `GET /items/{id}/views` returns them — the summary a caller needs to
  * decide what to open.
  *
- * **A summary on purpose, not the whole `ViewResponse`.** A view's full configuration — its columns,
- * grouping, filters, form — is what `query` runs, not what a caller listing a container's views
- * reads; so this parses each view down to its identity (id, name, kind) and the two container-level
+ * Each view is reduced to its identity (id, name and kind) and the two container-level
  * facts (which views cannot currently render, and which one opens by default). The `satisfies` ties
  * below are to a `Pick` of the generated contract, so a rename of any field we *do* read fails this
  * package's build, while the fields we deliberately drop cost nothing to carry.

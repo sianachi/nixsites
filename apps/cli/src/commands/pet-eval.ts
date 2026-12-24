@@ -12,7 +12,7 @@ import {
 } from '@nix/structure-spec';
 import { printResult, printTable, type OutputOptions } from '../output.ts';
 import type { Session } from '../session.ts';
-import { executePetToolRun, petSessionFor } from './pets.ts';
+import { petSessionFor } from './pets.ts';
 import type { SessionDeps } from './shared.ts';
 
 const SCENARIOS = [
@@ -277,11 +277,6 @@ async function runDesignScenario(
               false,
             );
           }
-        }
-        if (operation === 'list_templates' || operation === 'read_template') {
-          await executePetToolRun(session, options.workspace, options.pet, tool.id, 'approve');
-          handledTools.add(tool.id);
-          continue;
         }
         await postLocalToolResult(
           session,

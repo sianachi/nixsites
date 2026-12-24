@@ -12,8 +12,6 @@ using Nix.Features.Operations;
 using Nix.Features.PetPeers;
 using Nix.Features.PetRuns;
 using Nix.Features.Pets;
-using Nix.Features.TemplateImports;
-using Nix.Features.Templates;
 using Nix.Serialization;
 
 namespace Nix.Hosting;
@@ -66,9 +64,6 @@ internal static class ApiJson
             options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.Skills.SkillJson.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(LockJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(WorkspaceLockJsonContext.Default);
-            options.SerializerOptions.TypeInfoResolverChain.Add(TemplateJsonContext.Default);
-            options.SerializerOptions.TypeInfoResolverChain.Add(TemplateFileTransfersJsonContext.Default);
-            options.SerializerOptions.TypeInfoResolverChain.Add(TemplateImportsJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(TokensJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(BrowserAuthJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.OAuth.OAuthJsonContext.Default);

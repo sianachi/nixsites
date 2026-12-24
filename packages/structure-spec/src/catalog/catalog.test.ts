@@ -28,13 +28,13 @@ describe('the capability catalog', () => {
     expect(text).toContain('- board: groupBy');
   });
 
-  it('discloses call limits, fixed task keys, and actual Gallery, Query and Habit settings', () => {
+  it('discloses call limits, fixed task keys, and actual Gallery and Habit settings', () => {
     const text = renderCatalog(buildCatalog(), readPatterns());
     expect(text).toContain('create_structured 6 views, add_view 4; 12 total per item');
     expect(text).toContain(
       'Task field keys equal their type: due_date, start_date, completion, priority, estimate, reminder',
     );
-    expect(text).toContain('columns are not configurable');
+    expect(text).not.toMatch(/smart lists?/i);
     expect(text).toContain('not column mappings');
     expect(text).toContain('columns (field keys)');
     expect(text).toContain(
@@ -55,17 +55,7 @@ describe('the capability catalog', () => {
     const catalog = buildCatalog();
     expect(
       catalog.viewKinds.filter((kind) => kind.supportsFilters).map((kind) => kind.kind),
-    ).toEqual([
-      'list',
-      'board',
-      'calendar',
-      'timeline',
-      'gallery',
-      'sheet',
-      'query',
-      'checklist',
-      'matrix',
-    ]);
+    ).toEqual(['list', 'board', 'calendar', 'timeline', 'gallery', 'sheet', 'checklist', 'matrix']);
     expect(renderCatalog(catalog, readPatterns())).toContain(
       'Saved filters and sorting apply to list, board, calendar, timeline, gallery, sheet',
     );

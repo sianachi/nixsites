@@ -28,7 +28,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// <para>
 /// No index is added for these statements. The bag predicates (<c>ILIKE</c>, the guarded number,
 /// emptiness) are not leakproof, so under RLS no expression index over the bag could serve them -
-/// <c>QuerySql</c>'s remarks record the measurement that settled that for the saved query. What
+/// <c>QuerySql</c>'s remarks record the measurement that settled that for the workspace query. What
 /// must hold is that the scope and <c>$inside</c> read the closure through its index rather than a
 /// sequential pass, and that grouping and folding stay one pass over the match.
 /// </para>

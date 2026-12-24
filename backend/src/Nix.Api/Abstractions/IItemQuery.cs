@@ -9,8 +9,7 @@ namespace Nix.Abstractions;
 
 /// <summary>
 /// Runs a query: rules compiled and executed server-side, filtered by what the caller may read
-/// while the statement runs. The saved query view and the ad-hoc workspace query both arrive here,
-/// so there is one statement builder and one rule engine.
+/// while the statement runs.
 /// </summary>
 /// <remarks>
 /// A port for the same reason <see cref="IWorkspaceCalendar"/> is one: the implementation is
@@ -50,48 +49,12 @@ public interface IItemQuery
         CancellationToken cancellationToken);
 }
 
-/// <summary>The saved-view call shape, kept so callers that run a smart list read as they did.</summary>
-public static class ItemQueryExtensions
-{
-    /// <summary>Runs a smart list's rules: everything readable except the smart list itself.</summary>
-    /// <param name="query">The port.</param>
-    /// <param name="queryItemId">The smart list itself, which never lists itself.</param>
-    /// <param name="rules">The re-validated rules. Empty matches everything readable.</param>
-    /// <param name="order">How the rows are ordered.</param>
-    /// <param name="today">The caller's own today, resolving the day tokens.</param>
-    /// <param name="readableWorkspaces">Every workspace the caller may read; the predicate.</param>
-    /// <param name="limit">The most rows to return.</param>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The matches and whether the limit cut them.</returns>
-    public static ValueTask<QueryResults> RunAsync(
-        this IItemQuery query,
-        ItemId queryItemId,
-        ImmutableArray<FilterRule> rules,
-        QueryOrder order,
-        DateOnly today,
-        IReadOnlyList<WorkspaceId> readableWorkspaces,
-        int limit,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-
-        return query.RunAsync(
-            new QuerySpec(rules, order, today) { ExcludedItemId = queryItemId },
-            readableWorkspaces,
-            limit,
-            cancellationToken);
-    }
-}
-
 /// <summary>Everything one query asks, except whose permissions it runs under.</summary>
 /// <param name="Rules">The re-validated rules, ANDed, with at most one level of "any of" groups.</param>
 /// <param name="Order">How the rows are ordered within their group.</param>
 /// <param name="Today">The caller's own today, resolving the day tokens and windows.</param>
 public sealed record QuerySpec(ImmutableArray<FilterRule> Rules, QueryOrder Order, DateOnly Today)
 {
-    /// <summary>An item never to return - the smart list running its own query - or null.</summary>
-    public ItemId? ExcludedItemId { get; init; }
-
     /// <summary>Where to look beneath, or null for every readable workspace in the predicate.</summary>
     public QueryScope? Scope { get; init; }
 
@@ -144,7 +107,7 @@ public sealed record QueryGrouping(string Key, ImmutableArray<string> Order);
 /// </remarks>
 public sealed record QueryOrder(string? Key, bool IsDay, bool Descending)
 {
-    /// <summary>Most recently modified first - what an unconfigured query view shows.</summary>
+    /// <summary>Most recently modified first.</summary>
     public static readonly QueryOrder Recency = new(null, false, false);
 }
 

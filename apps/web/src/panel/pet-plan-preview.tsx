@@ -1,5 +1,5 @@
 import type { PetPlanPreparedStep } from '@nix/api-client';
-import type { PreviewModel, PreviewNode } from '@nix/structure-spec';
+import { WORKSPACE_OPERATIONS, type PreviewModel, type PreviewNode } from '@nix/structure-spec';
 import { Text, focusRing } from '@nix/ui';
 import { ValueFields } from '@nix/web-pets/pets/approval/value-fields';
 import { PetBodyEditPreview } from '@nix/web-pets/pets/pet-body-edit-preview';
@@ -82,10 +82,12 @@ const rename = z.strictObject({
   itemId: z.uuid().nullish(),
   revision: z.union([z.number(), z.string()]).optional(),
 });
+// Historical plans can reference capabilities the current catalog no longer offers.
+// Their arguments may use itemId for another resource. Never turn those into item links.
+const workspaceCapabilities = new Set<string>(WORKSPACE_OPERATIONS.map((op) => `workspace.${op}`));
 const targets = z.object({
   itemId: z.uuid().optional(),
   parentId: z.uuid().optional(),
-  templateId: z.uuid().optional(),
 });
 
 export function hasTypedPlanPreview(step: PetPlanPreparedStep): boolean {
@@ -99,6 +101,7 @@ export function hasTypedPlanPreview(step: PetPlanPreparedStep): boolean {
 
 export function validPlanPreview(step: PetPlanPreparedStep): boolean {
   if (!step.capability.startsWith('workspace.')) return true;
+  if (!workspaceCapabilities.has(step.capability)) return false;
   const parsed = workspace.safeParse(step.effect.parameters);
   return parsed.success && parsed.data.preview.problems.length === 0;
 }
@@ -164,7 +167,7 @@ export function PetPlanStepPreview({
         {Object.entries(parsed.data.values)
           .filter(
             ([key]) =>
-              !['itemId', 'parentId', 'templateId'].includes(key) &&
+              !['itemId', 'parentId'].includes(key) &&
               !(key === 'markdown' && parsed.data.preview.bodyEdit !== undefined),
           )
           .map(([key, value]) => (
@@ -194,7 +197,9 @@ export function PetPlanTargetLinks({
 }: {
   readonly step: PetPlanPreparedStep;
   readonly workspaceId: string;
-}): ReactElement {
+}): ReactElement | null {
+  if (step.capability.startsWith('workspace.') && !workspaceCapabilities.has(step.capability))
+    return null;
   const parsed = workspace.safeParse(step.effect.parameters);
   const values = targets.safeParse(parsed.success ? parsed.data.values : step.arguments);
   const effectTarget = z.object({ itemId: z.uuid() }).safeParse(step.effect.parameters);
@@ -205,31 +210,19 @@ export function PetPlanTargetLinks({
     : [];
   if (effectTarget.success && !entries.some(([, id]) => id === effectTarget.data.itemId))
     entries.push(['itemId', effectTarget.data.itemId]);
-  const templateItem = ['workspace.read_template', 'workspace.apply_template'].includes(
-    step.capability,
-  );
   return (
     <div className="flex flex-wrap gap-2">
-      {entries.map(([key, id]) => {
-        const template = key === 'templateId' || (key === 'itemId' && templateItem);
-        return (
-          <a
-            key={`${key}:${id}`}
-            href={
-              template ? `/w/${workspaceId}/templates/${id}/create` : `/w/${workspaceId}?item=${id}`
-            }
-            className={`inline-flex min-h-(--control-lg) items-center underline ${focusRing}`}
-          >
-            <Text as="span" variant="note">
-              {template
-                ? 'Review template'
-                : key === 'parentId'
-                  ? 'Inspect destination'
-                  : 'Inspect target item'}
-            </Text>
-          </a>
-        );
-      })}
+      {entries.map(([key, id]) => (
+        <a
+          key={`${key}:${id}`}
+          href={`/w/${workspaceId}?item=${id}`}
+          className={`inline-flex min-h-(--control-lg) items-center underline ${focusRing}`}
+        >
+          <Text as="span" variant="note">
+            {key === 'parentId' ? 'Inspect destination' : 'Inspect target item'}
+          </Text>
+        </a>
+      ))}
     </div>
   );
 }

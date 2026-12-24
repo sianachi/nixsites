@@ -70,10 +70,8 @@ namespace Nix.Features.Views;
 /// <param name="Program">Custom views: the openui-lang program the browser draws.</param>
 /// <param name="Graph">Graph views: depth, neighbours, type filter, colouring and saved item positions.</param>
 /// <param name="Filters">
-/// The conditions a view's items must meet, AND-combined. Empty means no conditions - for a query
-/// view, everything the reader can see, newest first. A query view compiles them across the
-/// workspace; a list, board, calendar, timeline, gallery or sheet applies them to the container's
-/// own children. A chart stores them without applying them (ADR-0054).
+/// Conditions a container's children must meet. All conditions must match. An empty
+/// collection leaves the child list unfiltered.
 /// </param>
 /// <remarks>
 /// <b>There is no placement or layout field, and there will not be one.</b> Where a card sits is
@@ -153,9 +151,9 @@ internal sealed record ViewAggregateContract(string Property, string Function);
 /// <c>within-next</c>/<c>within-last</c>; a literal for <c>contains</c>/<c>not-contains</c>,
 /// matched as a case-insensitive substring of text or as one multi-select option exactly; a
 /// finite number for <c>greater-than</c>/<c>less-than</c>, compared with stored JSON numbers
-/// only (a query view; a container view's browser evaluation also reads numeric text); empty for <c>is-empty</c>/<c>is-not-empty</c> (absent, null, empty
+/// only (a workspace query; a container view's browser evaluation also reads numeric text); empty for <c>is-empty</c>/<c>is-not-empty</c> (absent, null, empty
 /// text and an empty list are all empty). Tokens are resolved at read time from the caller's own
-/// today, so a saved query stays a rule rather than a date. Absent on a group.
+/// today, so a relative filter stays a rule rather than a date. Absent on a group.
 /// </param>
 /// <param name="Any">
 /// Set only on an "any of" group: the conditions, at least one of which must hold. Groups do not
@@ -282,8 +280,7 @@ internal sealed record SetViewsRequest(
 /// outside the set is refused.
 /// </param>
 /// <param name="Filters">
-/// Query views: the conditions to store, AND-combined; each is checked against the closed
-/// operator grammar. Null and empty both mean no conditions.
+/// Conditions on the container's children. Null and empty both mean no conditions.
 /// </param>
 /// <param name="DoneProperty">Checklist views: the checkbox each line ticks, or null for the default.</param>
 /// <param name="RowBy">Matrix views: the property whose values become rows.</param>

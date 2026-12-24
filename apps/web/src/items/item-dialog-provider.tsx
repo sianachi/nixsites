@@ -4,7 +4,6 @@ import { useLocation } from 'react-router';
 import { OpenItem } from '../pages/editor-page';
 import { PaneProvider } from '@nix/web-platform/panes/pane-context';
 import { useOpenItem } from '../tabs/use-open-item';
-import { useTemplateLibrary } from '@nix/web-templates/templates/template-library-context';
 import { LocalViewStateContext } from '@nix/web-collections/core/view-state';
 import type { WorkspaceTree } from '@nix/web-collections/items/use-workspace-tree';
 import {
@@ -100,7 +99,6 @@ function ItemDialog({
   readonly onNavigateAway: () => void;
 }): ReactNode {
   const [params, setParams] = useState(() => new URLSearchParams());
-  const templates = useTemplateLibrary();
   const item = tree.find(itemId);
   const reveal = tree.revealOf(itemId);
   const record = view?.kind === 'record' ? view : null;
@@ -223,10 +221,6 @@ function ItemDialog({
                         ),
                       }
                 }
-                canManageTemplates={templates.capabilities.canManage}
-                canApplyTemplates={templates.templates.some(
-                  (template) => template.capabilities.canApply,
-                )}
                 onOpen={onOpen}
                 onClose={undefined}
                 onNavigateAway={onNavigateAway}

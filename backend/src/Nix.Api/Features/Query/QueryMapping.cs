@@ -7,36 +7,6 @@ namespace Nix.Features.Query;
 /// <summary>Maps a run's results onto the published shape.</summary>
 internal static class QueryMapping
 {
-    /// <summary>Maps one run.</summary>
-    /// <param name="itemId">The smart list that was run.</param>
-    /// <param name="run">What it answered.</param>
-    /// <returns>The published shape.</returns>
-    internal static QueryResultsResponse ToResponse(Guid itemId, ItemQueryResults run)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-
-        var results = new List<QueryResultResponse>(run.Results.Items.Count);
-        foreach (var item in run.Results.Items)
-        {
-            results.Add(new QueryResultResponse(
-                item.Id.Value,
-                item.WorkspaceId.Value,
-                item.ContainerId?.Value,
-                item.ContainerTitle,
-                item.Title,
-                item.Type,
-                ReadProperties(item.PropertiesJson)));
-        }
-
-        return new QueryResultsResponse(
-            itemId,
-            run.ViewId,
-            run.Today,
-            results,
-            run.Limit,
-            run.Results.Truncated);
-    }
-
     /// <summary>Maps one ad-hoc run.</summary>
     /// <param name="workspaceId">The workspace that was queried.</param>
     /// <param name="run">What it answered.</param>

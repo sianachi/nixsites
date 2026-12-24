@@ -1,5 +1,4 @@
 using Nix.Domain.Identity;
-using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
 
 namespace Nix.Domain.Items;
@@ -17,8 +16,7 @@ namespace Nix.Domain.Items;
 /// </para>
 /// <para>
 /// Content bodies (<c>content_doc</c>) and file bodies (<c>file_version</c>) live in their own
-/// tables. Property schemas and views are columns here, per ADR-0006. Saved cross-folder queries
-/// (<c>query</c>) arrive with the phase that builds them, in that phase's own migration.
+/// tables. Property schemas and views are columns here, per ADR-0006.
 /// </para>
 /// </remarks>
 public sealed class Item
@@ -122,17 +120,8 @@ public sealed class Item
     /// </remarks>
     public string? DueDay { get; init; }
 
-    /// <summary>
-    /// Gets the catalog template this hidden item belongs to, or <see langword="null"/> for an
-    /// ordinary workspace item.
-    /// </summary>
-    public TemplateId? TemplateId { get; init; }
-
-    /// <summary>
-    /// Gets this node's stable identity inside a template, preserved when a managed revision is
-    /// replaced so applications never match children by title.
-    /// </summary>
-    public Guid? TemplateSourceId { get; init; }
+    /// <summary>Historical catalog ownership. These rows remain private when the library is retired.</summary>
+    public Guid? TemplateId { get; init; }
 
     /// <summary>
     /// Gets whether the item is protected from deletion: it cannot be trashed, and neither can an

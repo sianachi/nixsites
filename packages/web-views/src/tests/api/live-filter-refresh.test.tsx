@@ -12,14 +12,14 @@ import { z } from 'zod';
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
 import { onItemChildrenChanged } from '@nix/web-foundation/lib/item-children-changed';
 import { ViewSchema } from '@nix/web-collections/core/container-model';
+import { applyRules } from '@nix/web-collections/core/filter-rules';
 import { useContainer } from '@nix/web-collections/core/use-container';
-import { useQueryResults } from '../../query/use-query-results';
 import { WorkspaceProvider } from '@nix/web-workspaces/workspaces/workspace-context';
 import { item, STUB_WORKSPACE } from '@nix/web-foundation/testing/api-stub';
 
 const PARENT = item({
   id: 'a6000000-0000-4000-8000-000000000001',
-  title: 'Project smart list',
+  title: 'Projects',
   hasChildren: true,
 });
 const TODO = item({
@@ -34,14 +34,14 @@ const DONE = item({
   parentId: PARENT.id,
   properties: { status: 'Done' },
 });
-const QUERY = viewConfigurationSchema.parse({
+const FILTERED_LIST = viewConfigurationSchema.parse({
   id: 'projects',
   name: 'Projects',
-  kind: 'query',
+  kind: 'list',
   filters: [{ property: 'status', operator: 'equals', value: 'Todo' }],
 });
-const UPDATED_QUERY = ViewSchema.parse({
-  ...QUERY,
+const UPDATED_FILTERED_LIST = ViewSchema.parse({
+  ...FILTERED_LIST,
   filters: [{ property: 'status', operator: 'equals', value: 'Done' }],
 });
 const OTHER_VIEW = viewConfigurationSchema.parse({
@@ -58,7 +58,7 @@ function response(body: unknown): Response {
 }
 
 describe('saved filters after a shared API write', () => {
-  it('refreshes query results and view metadata once through the coalesced workspace bridge', async () => {
+  it('refreshes a list’s saved filters once through the coalesced workspace bridge', async () => {
     const client = createNixClient({
       baseUrl: window.location.origin,
       tokens: createInMemoryTokenStore({
@@ -66,11 +66,13 @@ describe('saved filters after a shared API write', () => {
         refresh: () => Promise.resolve(null),
       }),
     });
-    let storedViews = { views: [QUERY, OTHER_VIEW], unrenderable: [], default: OTHER_VIEW.id };
+    let storedViews = {
+      views: [FILTERED_LIST, OTHER_VIEW],
+      unrenderable: [],
+      default: OTHER_VIEW.id,
+    };
     const requests: Request[] = [];
-    const queriedStatuses: string[] = [];
     const viewsPath = `/api/v1/items/${PARENT.id}/views`;
-    const queryPath = `/api/v1/items/${PARENT.id}/query`;
 
     vi.stubGlobal(
       'fetch',
@@ -88,26 +90,6 @@ describe('saved filters after a shared API write', () => {
             storedViews = { ...configuration, unrenderable: [] };
           }
           return response(storedViews);
-        }
-        if (url.pathname === queryPath) {
-          const filter = storedViews.views[0]?.filters[0];
-          if (filter?.property !== 'status' || filter.value === null)
-            throw new Error('The stored status filter is missing.');
-          queriedStatuses.push(filter.value);
-          return response({
-            itemId: PARENT.id,
-            viewId: url.searchParams.get('view'),
-            today: url.searchParams.get('today'),
-            results: [TODO, DONE]
-              .filter((row) => row.properties.status === filter.value)
-              .map((row) => ({
-                ...row,
-                containerId: PARENT.id,
-                containerTitle: PARENT.title,
-              })),
-            limit: 500,
-            truncated: false,
-          });
         }
         if (url.pathname === `/api/v1/items/${PARENT.id}/schema`)
           return response({ properties: [], declared: [], inherit: true });
@@ -146,54 +128,54 @@ describe('saved filters after a shared API write', () => {
       );
     }
 
-    const { result } = renderHook(
-      () => ({
-        container: useContainer(PARENT.id),
-        query: useQueryResults(PARENT.id, QUERY.id),
-      }),
-      { wrapper: Wrapper },
-    );
+    const { result } = renderHook(() => useContainer(PARENT.id), { wrapper: Wrapper });
+    const visibleIds = (): string[] =>
+      applyRules(result.current.children, result.current.views?.views[0]?.filters ?? [], {
+        today: '2026-12-24',
+        principalId: null,
+      }).map((child) => child.id);
+
     await waitFor(() => {
-      expect(result.current.container.status).toBe('ready');
-      expect(result.current.query.results?.results.map((row) => row.id)).toEqual([TODO.id]);
+      expect(result.current.status).toBe('ready');
+      expect(result.current.views?.views[0]?.filters).toEqual(
+        ViewSchema.parse(FILTERED_LIST).filters,
+      );
+      expect(visibleIds()).toEqual([TODO.id]);
     });
     const getCount = (path: string): number =>
       requests.filter(
         (request) => request.method === 'GET' && new URL(request.url).pathname === path,
       ).length;
     const metadataReads = getCount(viewsPath);
-    const queryReads = getCount(queryPath);
     const changed = vi.fn();
     const stop = onItemChildrenChanged(changed);
     try {
       await act(async () => {
         expect(
-          await result.current.container.setViews([UPDATED_QUERY, ViewSchema.parse(OTHER_VIEW)]),
+          await result.current.setViews([UPDATED_FILTERED_LIST, ViewSchema.parse(OTHER_VIEW)]),
         ).toBeNull();
       });
-      expect(storedViews.views[0]?.filters).toMatchObject(UPDATED_QUERY.filters);
+      expect(storedViews.views[0]?.filters).toEqual(
+        viewConfigurationSchema.parse(UPDATED_FILTERED_LIST).filters,
+      );
       expect(storedViews.views[1]).toEqual(OTHER_VIEW);
       expect(storedViews.default).toBe(OTHER_VIEW.id);
       await waitFor(() => {
-        expect(result.current.query.results?.results.map((row) => row.id)).toEqual([DONE.id]);
-        expect(result.current.container.views?.views[0]?.filters).toEqual(UPDATED_QUERY.filters);
-        expect(result.current.container.refreshing).toBe(false);
-        expect(result.current.container.refreshError).toBeNull();
+        expect(result.current.views?.views[0]?.filters).toEqual(UPDATED_FILTERED_LIST.filters);
+        expect(visibleIds()).toEqual([DONE.id]);
+        expect(result.current.refreshing).toBe(false);
+        expect(result.current.refreshError).toBeNull();
       });
       await act(async () => {
         await new Promise<void>((resolve) => setTimeout(resolve, 1_050));
       });
 
       expect(changed).toHaveBeenCalledTimes(1);
-      expect(queriedStatuses).toEqual(['Todo', 'Done']);
-      expect(getCount(queryPath) - queryReads).toBe(1);
       expect(getCount(viewsPath) - metadataReads).toBe(1);
       expect(requests.filter((request) => request.method === 'PUT')).toHaveLength(1);
-      expect(result.current.container.views?.views[0]?.filters).toEqual(UPDATED_QUERY.filters);
-      expect(result.current.container.views?.views[1]).toEqual(ViewSchema.parse(OTHER_VIEW));
-      expect(result.current.container.views?.default).toBe(OTHER_VIEW.id);
-      expect(result.current.query.error).toBeNull();
-      expect(result.current.query.refreshError).toBeNull();
+      expect(result.current.views?.views[0]?.filters).toEqual(UPDATED_FILTERED_LIST.filters);
+      expect(result.current.views?.views[1]).toEqual(ViewSchema.parse(OTHER_VIEW));
+      expect(result.current.views?.default).toBe(OTHER_VIEW.id);
     } finally {
       stop();
     }

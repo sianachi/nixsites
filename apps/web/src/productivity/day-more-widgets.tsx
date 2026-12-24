@@ -1,10 +1,10 @@
 import { readTrackerPages } from '@nix/web-views/habit-tracker/read-tracker-pages';
 import { attachments, automations, items } from '@nix/api-client';
-import { Button, Field, Input, Select, Text, useUndo } from '@nix/ui';
+import { Button, Field, Input, Text, useUndo } from '@nix/ui';
 import { useState, type ReactNode } from 'react';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { dateText, shiftedDay } from '@nix/web-views/habit-tracker/habit-days';
-import { useKnownSmartLists } from '@nix/web-views/query/known-smart-lists';
+import { WorkspaceItemPicker } from '@nix/web-collections/items/item-picker';
 import { useDayReads } from './day-reads';
 import { DayData, DayRows, type DayRow } from './day-widget-parts';
 import type { DayWidgetConfig } from './use-my-day-widgets';
@@ -146,20 +146,20 @@ function withChoice<K extends keyof DayWidgetConfig>(
   return Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined));
 }
 
-/** One smart list this browser has opened, picked in place; the row opens it. */
+/** A shortcut opens an item's default view. Existing choices store the same item id. */
 export function DaySavedView({ config, saveConfig }: ConfigProps): ReactNode {
   const { workspaceId } = useWorkspace();
-  const lists = useKnownSmartLists(workspaceId);
+  const [editing, setEditing] = useState(false);
   const undo = useUndo();
   const chosen = config['saved-view']?.itemId;
 
-  async function choose(itemId: string): Promise<void> {
+  async function choose(itemId: string | null): Promise<void> {
     const previous = config['saved-view'];
-    const title = lists.find((list) => list.id === itemId)?.title ?? 'view';
-    const next = itemId === '' ? undefined : { itemId };
+    const next = itemId === null ? undefined : { itemId };
     const saved = await saveConfig((current) => withChoice(current, 'saved-view', next));
     if (!saved) return;
-    undo.push(next === undefined ? 'Cleared the saved view' : `Showing ${title}`, async () => {
+    setEditing(false);
+    undo.push(next === undefined ? 'Cleared the shortcut' : 'Updated the shortcut', async () => {
       await saveConfig((current) => withChoice(current, 'saved-view', previous));
     });
   }
@@ -169,35 +169,37 @@ export function DaySavedView({ config, saveConfig }: ConfigProps): ReactNode {
       {chosen === undefined ? null : (
         <DayData
           key={chosen}
-          label="Saved view"
+          label="Item shortcut"
           load={async (client, signal): Promise<DayRow[]> => {
             const item = await client.query(items.itemById(chosen), { signal });
+            if (item.workspaceId !== workspaceId) return [];
             return [{ id: item.id, itemId: item.id, title: item.title }];
           }}
         >
-          {(rows) => <DayRows rows={rows} empty="" />}
+          {(rows) => <DayRows rows={rows} empty="This shortcut is outside this workspace." />}
         </DayData>
       )}
-      <Field label="View to show">
-        {(control) => (
-          <Select
-            {...control}
-            value={chosen ?? ''}
-            onChange={(event) => {
-              void choose(event.target.value);
-            }}
-          >
-            <option value="">
-              {lists.length === 0 ? 'No smart lists opened yet' : 'Choose a view'}
-            </option>
-            {lists.map((list) => (
-              <option key={list.id} value={list.id}>
-                {list.title || 'Untitled'}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
+      {chosen === undefined || editing ? (
+        <WorkspaceItemPicker
+          label="Find an item"
+          hint="Open its default view from My Day."
+          value={chosen ?? ''}
+          loadedItems={[]}
+          onChange={(value) => void choose(value)}
+          choiceLabel="Item to open"
+          noneLabel={chosen === undefined ? 'Choose an item' : 'Clear shortcut'}
+        />
+      ) : null}
+      {chosen !== undefined ? (
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setEditing(!editing);
+          }}
+        >
+          {editing ? 'Cancel' : 'Change shortcut'}
+        </Button>
+      ) : null}
     </div>
   );
 }

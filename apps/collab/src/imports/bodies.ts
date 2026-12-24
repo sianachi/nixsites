@@ -3,7 +3,7 @@ import { documentFromRender, parseRenderDocument, type ItemBody } from '@nix/exp
 import { markdownToDocument } from '@nix/markdown';
 import type { Pool } from 'pg';
 
-import { TemplateBodyError, writeArchiveBodies } from '../templates/bodies.ts';
+import { ArchiveBodyError, writeArchiveBodies } from './archive-bodies.ts';
 import type { CoreImportClient, ImportBodyAuthorizationItem } from './core.ts';
 import { isRecord } from '@nix/editor-schema';
 
@@ -198,10 +198,10 @@ function sourceId(value: unknown): value is string {
 
 export function importBodyProblem(error: unknown): ImportBodyError | null {
   if (error instanceof ImportBodyError) return error;
-  if (error instanceof TemplateBodyError) {
+  if (error instanceof ArchiveBodyError) {
     return new ImportBodyError(
-      error.code === 'template.execution_lost' ? 409 : 422,
-      error.code.replace(/^template\./, 'import.'),
+      error.code === 'import.execution_lost' ? 409 : 422,
+      error.code,
       error.message,
     );
   }

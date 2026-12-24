@@ -23,8 +23,6 @@ function Options(): ReactNode {
           initialTitle=""
           childDestination={{ id: 'launch', name: 'Autumn launch' }}
           insideByDefault
-          templates={[]}
-          templateStatus="ready"
           onClose={() => {
             setOpen(false);
           }}
@@ -49,12 +47,6 @@ function Options(): ReactNode {
           }}
           onStartStructured={(_, recipe) => {
             setSelected(recipe);
-          }}
-          onStartTemplate={(_, template) => {
-            setSelected(template);
-          }}
-          onBrowseTemplates={() => {
-            setSelected('Templates');
           }}
         />
       ) : null}

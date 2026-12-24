@@ -55,7 +55,6 @@ import { ContainerViewTools, ViewToolSlot } from '@nix/web-views/core/container-
 import { useContainer } from '@nix/web-collections/core/use-container';
 import { useViewState } from '@nix/web-collections/core/view-state';
 import { ViewSwitcher } from '@nix/web-views/core/view-switcher';
-import { useRememberSmartList } from '@nix/web-views/query/known-smart-lists';
 import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { workspaceRootPath } from '@nix/web-foundation/lib/item-link';
 import { itemActionEntries } from './item-actions';
@@ -95,8 +94,6 @@ interface OpenItemProps {
         readonly render: (details: ItemProperties) => ReactNode;
       }
     | undefined;
-  readonly canManageTemplates: boolean;
-  readonly canApplyTemplates: boolean;
   readonly onOpen: (itemId: string) => void;
 
   /** Opens an item in another pane, for views set to open beside. */
@@ -132,8 +129,6 @@ function OpenItemContents({
   bodyKind,
   defaultToComments = false,
   contextView,
-  canManageTemplates,
-  canApplyTemplates,
   onOpen,
   onOpenBeside,
   onOpenPinned,
@@ -167,9 +162,7 @@ function OpenItemContents({
   );
 
   const container = useContainer(itemId, createChild);
-  // An item whose default view is a query is a smart list, which the rail's Queries section lists.
   const workspace = useOptionalWorkspace();
-  useRememberSmartList(workspace?.workspaceId ?? null, itemId, title, container.views);
   const {
     hidden,
     entries: viewActions,
@@ -487,8 +480,6 @@ function OpenItemContents({
             selectView(DOCUMENT_VIEW);
           }
         : undefined,
-    canApplyTemplates,
-    canManageTemplates,
     historyOpen,
     setHistoryOpen: (open) => {
       if (open) setPanelOpen(false);

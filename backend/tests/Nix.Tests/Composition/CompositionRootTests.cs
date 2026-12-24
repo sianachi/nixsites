@@ -117,57 +117,15 @@ public sealed class CompositionRootTests
     }
 
     [Fact]
-    public void Every_template_operation_has_a_resolvable_handler()
-    {
-        var templateHandlers = DiscoverHandlerTypes()
-            .Where(type => string.Equals(
-                type.Namespace,
-                "Nix.Features.Templates",
-                StringComparison.Ordinal))
-            .ToHashSet();
-        Assert.Equal(29, templateHandlers.Count);
-
-        var services = new ServiceCollection();
-        services.AddNixPersistence(RuntimeConnectionString);
-        services.AddNixObjectStorage(new ConfigurationBuilder().Build());
-        var handlerServices = services
-            .Where(descriptor => descriptor.ImplementationType is { } implementation
-                && templateHandlers.Contains(implementation))
-            .Select(descriptor => descriptor.ServiceType)
-            .ToArray();
-        Assert.Equal(templateHandlers.Count, handlerServices.Length);
-
-        using var provider = services.BuildServiceProvider(validateScopes: true);
-        using var scope = provider.CreateScope();
-        foreach (var serviceType in handlerServices)
-        {
-            Assert.NotNull(scope.ServiceProvider.GetRequiredService(serviceType));
-        }
-    }
-
-    [Fact]
-    public void Template_endpoints_depend_only_on_the_dispatcher()
+    public void Retired_template_endpoints_handlers_and_stores_are_absent()
     {
         var assembly = typeof(NixPersistenceServiceCollectionExtensions).Assembly;
-        var endpointTypes = assembly.GetTypes()
-            .Where(type => type is { Namespace: "Nix.Features.Templates", IsAbstract: true, IsSealed: true }
-                && type.Name.EndsWith("Endpoints", StringComparison.Ordinal))
-            .ToArray();
-        var concreteStore = assembly.GetType("Nix.Persistence.Templates.TemplateStore");
-        Assert.True(endpointTypes.Length >= 2, "Expected the public and internal template endpoint classes.");
-        Assert.NotNull(concreteStore);
-        var routeMethods = endpointTypes
-            .SelectMany(type => type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic))
-            .Where(method => method.ReturnType == typeof(Task<IResult>))
-            .ToArray();
-
-        Assert.Equal(28, routeMethods.Length);
-        Assert.All(routeMethods, method =>
+        var retiredNamespaces = new[]
         {
-            var dependencies = method.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
-            Assert.Contains(typeof(NixDispatcher), dependencies);
-            Assert.DoesNotContain(concreteStore, dependencies);
-        });
+            "Nix.Features.Templates", "Nix.Features.TemplateImports",
+            "Nix.Persistence.Templates", "Nix.Domain.Templates",
+        };
+        Assert.DoesNotContain(assembly.GetTypes(), type => retiredNamespaces.Contains(type.Namespace));
     }
 
     private static List<Type> DiscoverHandlerTypes() =>

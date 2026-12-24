@@ -187,6 +187,22 @@ describe('the calendar', () => {
   });
 });
 
+it('saves Markdown from Starting text to the existing daily note setting', async () => {
+  const user = userEvent.setup();
+  const writes = stubCoreApi({ items: [NOTE] });
+  renderAt(<App />, `/w/${STUB_WORKSPACE.id}/settings?tab=daily-notes`);
+
+  const startingText = await screen.findByRole('textbox', { name: 'Starting text' });
+  await user.type(startingText, '## Today{enter}- Plan');
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+
+  await screen.findByText(/Daily note settings saved for this workspace/);
+  expect(writes.dailyNoteSettingsWrites).toMatchObject([
+    { workspaceId: STUB_WORKSPACE.id, settings: { enabled: true, template: '## Today\n- Plan' } },
+  ]);
+  expect(startingText).toHaveValue('## Today\n- Plan');
+});
+
 describe('switching daily notes on and off', () => {
   it('updates the rail as soon as the Daily notes tab saves, without a reload', async () => {
     const user = userEvent.setup();

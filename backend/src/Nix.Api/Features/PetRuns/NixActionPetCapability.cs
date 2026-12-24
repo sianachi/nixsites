@@ -8,11 +8,9 @@ using Microsoft.AspNetCore.Http.Metadata;
 using Nix.Abstractions;
 using Nix.Abstractions.Automations;
 using Nix.Abstractions.PetRuns;
-using Nix.Abstractions.Templates;
 using Nix.Authentication;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
-using Nix.Domain.Templates;
 using Nix.Features.Items;
 using Nix.Workers;
 
@@ -26,7 +24,6 @@ internal sealed partial class NixActionPetCapability(
     IPermissionResolver permissions,
     ISiteStore sites,
     IAutomationRuleStore rules,
-    ITemplateCatalogStore templates,
     ItemBodyClient notes,
     SelfIssuedTokenService credentials,
     WorkerLoopbackClient loopback,
@@ -36,7 +33,7 @@ internal sealed partial class NixActionPetCapability(
     internal static void Register(IServiceCollection services) => services.AddScoped<IPetRunCapability>(provider => new NixActionPetCapability(
         provider.GetRequiredService<EndpointDataSource>(), provider.GetRequiredService<IItemTree>(),
         provider.GetRequiredService<IItemLocks>(), provider.GetRequiredService<IPermissionResolver>(), provider.GetRequiredService<ISiteStore>(),
-        provider.GetRequiredService<IAutomationRuleStore>(), provider.GetRequiredService<ITemplateCatalogStore>(),
+        provider.GetRequiredService<IAutomationRuleStore>(),
         provider.GetRequiredService<ItemBodyClient>(), provider.GetRequiredService<SelfIssuedTokenService>(),
         provider.GetRequiredService<WorkerLoopbackClient>(), provider.GetRequiredService<IHttpClientFactory>(), provider));
 
@@ -434,14 +431,6 @@ internal sealed partial class NixActionPetCapability(
                     }
                     scoped = true;
                     break;
-                case "templateId" when request.Definition.Path!.Contains("{templateId}", StringComparison.Ordinal):
-                    var template = await templates.DetailAsync(TemplateId.From(Id(value)), cancellationToken).ConfigureAwait(false);
-                    if (template.IsFailure || template.Value.Template.WorkspaceId != run.WorkspaceId)
-                    {
-                        throw new InvalidPetActionException("The template is outside this run's workspace.");
-                    }
-                    scoped = true;
-                    break;
             }
         }
         return scoped;
@@ -602,8 +591,8 @@ internal sealed partial class NixActionPetCapability(
     {
         // Aggregates and facets can carry protected values without returning the contributing IDs.
         if (ContainsCredential(result)
-            || (request.Definition.Id is "AggregateWorkspaceQuery" or "RunWorkspaceQuery" or "RunItemQuery" or "RunItemChart"
-                or "GetSiteBuild" or "GetTemplateItem" or "PreviewTemplateCapture" or "GetWorkspaceSyncSnapshot"
+            || (request.Definition.Id is "AggregateWorkspaceQuery" or "RunWorkspaceQuery" or "RunItemChart"
+                or "GetSiteBuild" or "GetWorkspaceSyncSnapshot"
                 && (!run.WorkspaceScope || await tree.AnyItemsWithheldFromPetsAsync(run.WorkspaceId, cancellationToken).ConfigureAwait(false)
                     || await locks.AnyInWorkspaceAsync(run.WorkspaceId, cancellationToken).ConfigureAwait(false))))
         {

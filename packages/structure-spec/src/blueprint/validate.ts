@@ -19,7 +19,7 @@ import type {
   StructureProperty,
   StructureView,
 } from '../types.js';
-import { isDateShaped, TYPE_GROUP_KEY, valueShapeOf } from '../vocabulary/property-types.js';
+import { TYPE_GROUP_KEY, valueShapeOf } from '../vocabulary/property-types.js';
 import { refuseSchema } from '../validate/schema-rules.js';
 import { refuseViews } from '../validate/view-rules.js';
 import { validateValue } from '../validate/values.js';
@@ -258,13 +258,11 @@ function compileViewForValidation(
     (ref, index) => resolveRef(ref, scope, `${path}.columns[${String(index)}]`, problems) ?? ref,
   );
 
-  // A smart list can query properties from other containers. Child views use this node's schema.
   const filters = (view.filters ?? []).map((filter, index) => ({
-    property:
-      view.kind === 'query' || filter.field.startsWith('$')
-        ? filter.field
-        : (resolveRef(filter.field, scope, `${path}.filters[${String(index)}].field`, problems) ??
-          filter.field),
+    property: filter.field.startsWith('$')
+      ? filter.field
+      : (resolveRef(filter.field, scope, `${path}.filters[${String(index)}].field`, problems) ??
+        filter.field),
     operator: filter.op,
     value: filter.value,
   }));
@@ -612,104 +610,6 @@ function walkTree(
   return stats;
 }
 
-/** Architecture 4 check 12: template inputs and initialization rules. */
-function checkTemplateInputsAndRules(
-  bp: Blueprint,
-  effectiveMap: Map<string, StructureProperty[]>,
-  problems: Problem[],
-): void {
-  const inputs = bp.inputs ?? [];
-  const inputByKey = new Map<string, (typeof inputs)[number]>();
-  inputs.forEach((input, index) => {
-    if (inputByKey.has(input.key)) {
-      problems.push({
-        path: `inputs[${String(index)}].key`,
-        code: 'duplicate-input-key',
-        message: `Input key '${input.key}' is declared more than once.`,
-      });
-    }
-    inputByKey.set(input.key, input);
-  });
-
-  const rules = bp.rules ?? [];
-  const seenNodeField = new Set<string>();
-
-  rules.forEach((rule, index) => {
-    const rulePath = `rules[${String(index)}]`;
-    const targetEffective = effectiveMap.get(rule.node);
-    if (targetEffective === undefined) {
-      problems.push({
-        path: `${rulePath}.node`,
-        code: 'unknown-node',
-        message: `'${rule.node}' does not name a node in this blueprint.`,
-      });
-      return;
-    }
-
-    const resolution = resolveFieldRef(rule.field, { existing: targetEffective, added: [] });
-    if (!resolution.ok) {
-      problems.push({
-        path: `${rulePath}.field`,
-        code: resolution.code,
-        message:
-          resolution.code === 'unknown'
-            ? `'${rule.field}' does not name a field on '${rule.node}'.`
-            : `'${rule.field}' could mean ${resolution.candidates.join(' or ')}; say which.`,
-      });
-      return;
-    }
-
-    const dedupeKey = `${rule.node}:${resolution.key}`;
-    if (seenNodeField.has(dedupeKey)) {
-      problems.push({
-        path: rulePath,
-        code: 'duplicate-rule',
-        message: `'${rule.node}' already has an initialization rule for this field.`,
-      });
-    }
-    seenNodeField.add(dedupeKey);
-
-    if (rule.kind !== 'input' && rule.kind !== 'relativeDate') {
-      return;
-    }
-
-    const input = rule.input !== undefined ? inputByKey.get(rule.input) : undefined;
-    if (input === undefined) {
-      problems.push({
-        path: `${rulePath}.input`,
-        code: 'unknown-input',
-        message: `'${rule.input ?? ''}' does not name a template input.`,
-      });
-      return;
-    }
-
-    if (rule.kind === 'relativeDate' && input.type !== 'date') {
-      problems.push({
-        path: `${rulePath}.input`,
-        code: 'relative-date-needs-date-input',
-        message: `A relative date rule needs a date input; '${input.key}' is ${input.type}.`,
-      });
-    }
-
-    if (rule.kind === 'input') {
-      // An `input` rule writes the input's answer straight into the field, so the two must agree
-      // in shape: a date-shaped field needs a date input, and every other field needs text -
-      // architecture 2.3 gives `TemplateInputSpec` only these two types, so "matching type" can
-      // only mean this one split.
-      const targetField = targetEffective.find((property) => property.key === resolution.key);
-      const expectedType =
-        targetField !== undefined && isDateShaped(targetField.type) ? 'date' : 'text';
-      if (input.type !== expectedType) {
-        problems.push({
-          path: `${rulePath}.input`,
-          code: 'input-type-mismatch',
-          message: `'${input.key}' is a ${input.type} input, but '${rule.field}' needs a ${expectedType} input.`,
-        });
-      }
-    }
-  });
-}
-
 function pushLimitProblem(problems: Problem[], code: string, message: string): void {
   problems.push({ path: 'root', code, message });
 }
@@ -721,7 +621,7 @@ function pushLimitProblem(problems: Problem[], code: string, message: string): v
  * like a Zod issue's own, matching `validateSpec`'s own convention), the effective-schema merge
  * (`effective.ts`, reusing `mergeProperties`), and the ported rule-parity functions `refuseSchema`
  * and `refuseViews` from A.1c, plus this module's own tree-shaped checks - rollups against
- * children, values, recurrence/habit, samples, template inputs and rules, and the tree-wide
+ * children, values, recurrence/habit, samples, and the tree-wide
  * limits (architecture 2.4).
  *
  * Formula validation and non-blocking blueprint design warnings are folded into the same report.
@@ -743,7 +643,6 @@ export function validateBlueprint(bp: unknown, context: ValidationContext): Vali
 
   const effectiveMap = effectiveSchemaPerNode(blueprint, context.inheritedFields);
   const stats = walkTree(blueprint, effectiveMap, problems);
-  checkTemplateInputsAndRules(blueprint, effectiveMap, problems);
   problems.push(...validateFormulas(blueprint, effectiveMap));
   warnings.push(...collectWarnings(blueprint, effectiveMap));
 

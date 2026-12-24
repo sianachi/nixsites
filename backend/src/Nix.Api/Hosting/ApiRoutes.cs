@@ -34,8 +34,6 @@ using Nix.Features.References;
 using Nix.Features.Roles;
 using Nix.Features.Search;
 using Nix.Features.Sites;
-using Nix.Features.TemplateImports;
-using Nix.Features.Templates;
 using Nix.Features.Tokens;
 using Nix.Features.Views;
 using Nix.Features.WorkspaceLocks;
@@ -63,7 +61,6 @@ internal static class ApiRoutes
         app.MapItemEndpoints();
         app.MapFileEndpoints();
         app.MapDocumentImportEndpoints();
-        app.MapTemplateImportEndpoints();
         app.MapExportEndpoints();
         app.MapOperationEndpoints();
     }
@@ -123,7 +120,6 @@ internal static class ApiRoutes
         app.MapLockEndpoints();
         app.MapWorkspaceLockEndpoints();
         app.MapPublicFormEndpoints();
-        app.MapTemplateEndpoints();
         app.MapTokenEndpoints();
         app.MapTokenExchangeEndpoints();
         Nix.Features.OAuth.OAuthEndpoints.MapOAuthEndpoints(app);

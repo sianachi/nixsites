@@ -2,7 +2,6 @@ import type {
   AppendViewSetupRequestContract,
   CreateItemRequestContract,
   CreateStructuredItemRequestContract,
-  TemplatePreflight,
 } from '@nix/api-client';
 import type { Problem, Step, StructureProperty, StructureView } from '@nix/structure-spec';
 import { describe, expect, it } from 'vitest';
@@ -16,7 +15,6 @@ interface DescribePreviewContext {
     views: readonly StructureView[];
   };
   inheritedFields: readonly StructureProperty[];
-  preflight?: TemplatePreflight;
   problems: Problem[];
   warnings?: Problem[];
 }
