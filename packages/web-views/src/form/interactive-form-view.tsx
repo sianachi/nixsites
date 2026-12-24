@@ -116,7 +116,7 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
         ref={pageHeaderRef}
         tabIndex={-1}
         aria-live="polite"
-        className="flex min-w-0 w-full max-w-xl flex-col gap-2 rounded-md border border-divider p-3"
+        className="flex min-w-0 w-full max-w-xl flex-col gap-2 rounded-md border border-divider bg-view-row p-3"
       >
         <Text variant="h3" as="h2" className="wrap-anywhere">
           {completion === 'saved' ? definition.confirmationTitle : 'Results ready'}
@@ -299,7 +299,7 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
     <form
       ref={formRef}
       aria-label={view.name}
-      className="flex min-w-0 w-full max-w-xl flex-col gap-5"
+      className="flex min-w-0 w-full max-w-xl flex-col gap-5 rounded-md border border-accent/20 bg-surface-raised bg-linear-to-b from-accent/8 to-transparent to-40% p-3 shadow-sm sm:p-4"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -420,7 +420,7 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
       {outcome === null ? null : (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-2 rounded-md border border-divider p-3"
+          className="flex flex-wrap items-center gap-2 rounded-md border border-divider bg-view-row p-3"
         >
           <Text variant="bodySmall" className="min-w-0 flex-1 wrap-anywhere">
             {outcome}
@@ -438,7 +438,7 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
           )}
         </div>
       )}
-      <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-divider bg-background py-2">
+      <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-divider bg-surface-raised py-2">
         {step === 0 ? null : (
           <Button
             type="button"

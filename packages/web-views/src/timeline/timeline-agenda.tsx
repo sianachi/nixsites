@@ -96,7 +96,7 @@ function AgendaRow({
 
 function AgendaHeading({ text }: { readonly text: string }): ReactNode {
   return (
-    <li className="mt-3 border-b border-divider pb-1 first:mt-0">
+    <li className="mt-3 rounded-md bg-view-header px-2 py-1 first:mt-0">
       <Text as="h3" variant="h6">
         {text}
       </Text>

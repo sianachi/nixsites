@@ -308,6 +308,16 @@
   --space-8: 27.2px;
 }
 
+/* Opaque fills keep scrolling content out of sticky headings and pinned cells.
+   Resolve the mix at the element so a palette preview uses its own surfaces. */
+@theme inline {
+  /* A small highlight separates the raised surface from the brightest part of a tint on ink. */
+  --color-view-card: color-mix(in srgb, var(--color-surface-raised) 95%, var(--color-neutral-100));
+  --color-view-header: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface));
+  --color-view-row: color-mix(in srgb, var(--color-accent) 4%, var(--color-background));
+  --color-view-selected: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface-raised));
+}
+
 /* ══ The browser's half of the theme ═══════════════════════════════════
    Scrollbars, the canvas behind the document, and every native control - a
    date picker, a select's dropdown, a checkbox - are drawn by the browser

@@ -159,7 +159,7 @@ export function ItemCard(props: ItemCardProps): ReactNode {
               clearDragged();
             }}
             className={cn(
-              'flex min-w-0 flex-1 items-start gap-1 border border-divider bg-surface px-1',
+              'flex min-w-0 flex-1 items-start gap-1 rounded-md border border-divider bg-view-row px-1',
               edgeClass,
             )}
           >

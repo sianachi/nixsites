@@ -445,7 +445,9 @@ export function HabitTrackerView({
             className="block w-full border-collapse @lg:table"
             aria-label={todayOnly ? 'Today habit check-ins' : 'Weekly habit check-ins'}
           >
-            <thead className={todayOnly ? 'sr-only' : 'block @lg:table-header-group'}>
+            <thead
+              className={todayOnly ? 'sr-only' : 'block bg-view-header @lg:table-header-group'}
+            >
               <tr className={todayOnly ? '' : 'grid grid-cols-7 @lg:table-row'}>
                 <th scope="col" className="p-2 text-left @max-lg:sr-only">
                   <Text variant="caption">Habit</Text>
@@ -458,7 +460,7 @@ export function HabitTrackerView({
                       'p-2 text-center',
                       day === dateText(new Date()) &&
                         (!todayOnly || viewDay === null) &&
-                        'rounded-t-md bg-accent/10 text-accent',
+                        'rounded-t-md bg-view-selected text-accent-text',
                     )}
                   >
                     <Text variant="caption">

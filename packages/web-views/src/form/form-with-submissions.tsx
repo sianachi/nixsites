@@ -47,7 +47,7 @@ export function FormWithSubmissions(props: ViewRendererProps): ReactNode {
   };
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-md bg-view-header p-2">
         <Segmented
           label="Form workspace"
           options={view.kind === 'interactive_form' ? INTERACTIVE_TABS : TABS}

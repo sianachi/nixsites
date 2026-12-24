@@ -358,7 +358,10 @@ export function QueryView(props: ViewRendererProps): ReactNode {
         </div>
       ) : null}
       {visible.length === unhidden.length ? null : (
-        <div className="flex flex-wrap items-center gap-2" role="status">
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-md bg-view-header px-3 py-2"
+          role="status"
+        >
           <Text variant="note" tone="muted">
             {visible.length === 0
               ? 'No loaded results match this title search.'
@@ -409,7 +412,7 @@ export function QueryView(props: ViewRendererProps): ReactNode {
                 <FlashRow
                   {...target}
                   changed={JSON.stringify(row.properties)}
-                  className="flex min-w-0 items-start gap-2 border-b border-divider py-2 sm:gap-3"
+                  className="flex min-w-0 items-start gap-2 border-b border-divider p-2 even:bg-view-row sm:gap-3"
                 >
                   <div className="flex min-w-0 flex-1 flex-col">
                     <div className="flex items-start gap-2">

@@ -1,8 +1,9 @@
 import { Select, Text, cn, focusRing } from '@nix/ui';
 import type { ReactNode } from 'react';
 
+import { viewColour } from '../../core/view-colour';
 import type { PropertyDefinition } from '@nix/web-collections/core/container-model';
-import { NO_KIND, colourOf } from '../model/kind-colors';
+import { NO_KIND } from '../model/kind-colors';
 
 export interface LegendKind {
   readonly value: string;
@@ -68,7 +69,10 @@ export function KindLegend(props: KindLegendProps): ReactNode {
               >
                 <span
                   aria-hidden="true"
-                  className={cn('size-2.5 rounded-full', colourOf(index).dot)}
+                  className={cn(
+                    'size-2.5 rounded-full',
+                    viewColour(kind.value === NO_KIND ? -1 : index).dot,
+                  )}
                 />
                 {name}
                 <span className="text-muted">{kind.count}</span>

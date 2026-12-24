@@ -44,7 +44,7 @@ export function PhoneAgenda(props: PhoneAgendaProps): ReactNode {
 
       {days.map(([date, dated]) => (
         <section key={date} aria-label={agendaDayLabel(date)}>
-          <Text as="h3" variant="h6">
+          <Text as="h3" variant="h6" className="mb-2 rounded-md bg-view-header px-2 py-1">
             {agendaDayLabel(date)}
           </Text>
           {dated.length === 0 ? (

@@ -73,7 +73,7 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
   };
 
   return (
-    <div className="overflow-hidden border-b border-divider bg-surface">
+    <div className="overflow-hidden border-b border-divider bg-view-header">
       <div className="relative" style={headerStripStyle}>
         {/* The corner above the row numbers: selects every cell. Pinned like the title column. */}
         <button
@@ -82,7 +82,7 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
           title="Select all"
           onClick={onSelectAll}
           className={cn(
-            'absolute left-0 top-0 z-[2] border-r border-divider bg-surface text-muted hover:bg-hover',
+            'absolute left-0 top-0 z-[2] border-r border-divider bg-view-header text-muted hover:bg-hover',
             focusRing,
           )}
           style={cornerStyle}
@@ -129,7 +129,7 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
                   );
                 }}
                 className={cn(
-                  col === 0 && column.key === TITLE_COLUMN_KEY ? 'z-[1] bg-surface' : '',
+                  col === 0 && column.key === TITLE_COLUMN_KEY ? 'z-[1] bg-view-header' : '',
                   'absolute top-0 flex cursor-default items-center gap-1 truncate border-r border-divider pl-2 pr-8 any-pointer-coarse:pr-11 text-left text-sm font-semibold',
                   sorted ? 'text-accent-text' : 'text-foreground',
                   focusRing,

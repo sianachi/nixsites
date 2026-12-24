@@ -3,8 +3,9 @@ import { Blueprint, Button, Text, useUndo } from '@nix/ui';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { viewColour } from '../core/view-colour';
 import { KindLegend } from './toolbar/kind-legend';
-import { NO_KIND, colourOf, colourable, kindOf, useColourBy } from './model/kind-colors';
+import { NO_KIND, colourable, kindOf, useColourBy } from './model/kind-colors';
 
 import { ShownItems } from '@nix/web-collections/core/item-selection-context';
 import type { Item, PropertyValue, View } from '@nix/web-collections/core/container-model';
@@ -195,12 +196,13 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
   // does not follow a `const` into a function that is created later in the body.
   const dateProperty: string = chrome.drawable;
   const colourChoices = colourable(container.schema?.properties);
-  const colourKey = colourChoices.find((property) => property.key === colourBy)?.key ?? null;
+  const colourProperty = colourChoices.find((property) => property.key === colourBy);
+  const colourKey = colourProperty?.key ?? null;
   const kinds =
     colourKey === null
       ? []
       : [
-          ...(colourChoices.find((property) => property.key === colourKey)?.options ?? []),
+          ...(colourProperty?.options ?? []),
           ...(chrome.items.some((item) => kindOf(item, colourKey) === NO_KIND) ? [NO_KIND] : []),
         ];
   // The legend's counts are of everything the view holds; what it hides leaves every grain below.
@@ -209,7 +211,9 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
       ? chrome.items
       : chrome.items.filter((item) => !hiddenKinds.has(kindOf(item, colourKey)));
   const edge = (item: Item): string =>
-    colourKey === null ? '' : colourOf(kinds.indexOf(kindOf(item, colourKey))).edge;
+    colourKey === null
+      ? ''
+      : viewColour(colourProperty?.options.indexOf(kindOf(item, colourKey)) ?? -1).event;
 
   // Read before the buckets are filled, because which day a timestamp falls on is a question about
   // the reader, not about the value.

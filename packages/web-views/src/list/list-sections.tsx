@@ -2,9 +2,11 @@ import { Icon, Text, cn, focusRing } from '@nix/ui';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 
+import { viewColour } from '../core/view-colour';
 import type { AxisGroup } from '@nix/web-collections/core/view-axis';
 
 interface ListSectionsProps {
+  readonly declared: readonly string[];
   readonly sections: readonly AxisGroup[];
   readonly collapsed: ReadonlySet<string>;
   readonly onToggle: (group: string) => void;
@@ -30,6 +32,7 @@ export function ListSections(props: ListSectionsProps): ReactNode {
   return (
     <div className="flex flex-col gap-4">
       {sections.map((section, index) => {
+        const colour = viewColour(props.declared.indexOf(section.group));
         const open = !collapsed.has(section.group);
         const bodyId = `${baseId}-section-${String(index)}`;
         return (
@@ -43,11 +46,16 @@ export function ListSections(props: ListSectionsProps): ReactNode {
                   onToggle(section.group);
                 }}
                 className={cn(
-                  'flex w-full items-center gap-2 text-left pointer-coarse:min-h-(--control-lg)',
+                  'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left pointer-coarse:min-h-(--control-lg)',
+                  colour.heading,
                   focusRing,
                 )}
               >
                 <Icon icon={open ? ChevronDown : ChevronRight} size="sm" />
+                <span
+                  aria-hidden="true"
+                  className={cn('size-2.5 shrink-0 rounded-full', colour.dot)}
+                />
                 <span className="min-w-0">{section.label}</span>
                 <Text as="span" variant="caption" tone="muted">
                   {section.items.length}

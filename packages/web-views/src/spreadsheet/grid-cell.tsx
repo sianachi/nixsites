@@ -82,8 +82,10 @@ export function GridCell(props: GridCellProps): ReactNode {
       className={cn(
         'absolute overflow-hidden text-ellipsis whitespace-nowrap border-b border-r border-divider px-2 py-1.5 text-sm',
         column.type === 'number' ? 'text-right' : 'text-left',
-        isTitle ? 'z-[1] bg-background font-semibold' : '',
+        isTitle && 'z-[1] bg-background font-semibold',
+        row % 2 === 1 && 'bg-view-row',
         inRange ? gridRangeCell : '',
+        (isActive || (isTitle && inRange)) && 'bg-view-selected',
         isActive ? 'outline-2 -outline-offset-2 outline-accent' : '',
       )}
       style={cellStyle}

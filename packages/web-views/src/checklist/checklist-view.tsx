@@ -372,7 +372,7 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
           Nothing on this checklist yet.
         </Text>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 rounded-md bg-view-header p-3">
           <div
             role="progressbar"
             aria-label="Progress"
@@ -593,8 +593,8 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
           data-enter={entering ? '' : undefined}
           data-leave={leaving ? '' : undefined}
           className={cn(
-            'group flex flex-col',
-            isSelected && 'bg-accent/10',
+            'group flex flex-col px-2',
+            isSelected ? 'bg-view-selected' : done && 'bg-view-row',
             reorder?.dragging === true && 'opacity-45',
           )}
           onDragOver={

@@ -144,8 +144,8 @@ export function HabitRow({
         scope="row"
         className={
           compact
-            ? 'col-span-7 p-3 text-left align-top @lg:sticky @lg:left-0 @lg:z-10 @lg:table-cell @lg:min-w-40 @lg:bg-background'
-            : 'block p-3 text-left align-middle @lg:table-cell'
+            ? 'col-span-7 p-3 text-left align-top @lg:sticky @lg:left-0 @lg:z-10 @lg:table-cell @lg:min-w-40 bg-view-row'
+            : 'block bg-view-row p-3 text-left align-middle @lg:table-cell'
         }
       >
         <ContextMenu

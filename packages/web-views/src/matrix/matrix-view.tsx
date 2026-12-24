@@ -329,7 +329,11 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
         <div className="flex flex-col gap-3">
           {rowGroups.map((row) => (
             <section key={row.group} aria-label={row.label} className="flex flex-col gap-2">
-              <Text as="h3" variant="h6" className="sticky top-0 z-10 bg-background py-1">
+              <Text
+                as="h3"
+                variant="h6"
+                className="sticky top-0 z-10 rounded-md bg-view-header px-2 py-1"
+              >
                 {row.label}
               </Text>
               <LoadLine items={row.items} total={total} field={field} />
@@ -370,7 +374,7 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
             <caption className="sr-only">
               {`${view.name}: ${rows.label} in rows, ${columns.label} in columns`}
             </caption>
-            <thead>
+            <thead className="bg-view-header">
               <tr>
                 <td className="border border-divider p-3 align-bottom">
                   <div className="flex flex-col items-start gap-1">
@@ -391,7 +395,10 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
             <tbody>
               {rowGroups.map((row) => (
                 <tr key={row.group}>
-                  <th scope="row" className="border border-divider p-3 text-left align-top">
+                  <th
+                    scope="row"
+                    className="border border-divider bg-view-row p-3 text-left align-top"
+                  >
                     <Text as="span" variant="h6">
                       {row.label}
                     </Text>

@@ -28,7 +28,8 @@ import { FormResults } from './form-results';
 import { readKept, writeKept } from './form-keep';
 import { reportFormValidity } from './form-validity';
 
-const FORM_LAYOUT = 'grid min-w-0 gap-6 md:grid-cols-[minmax(0,36rem)_minmax(0,18rem)] md:gap-8'; // design-token-exempt: the form's reading measure beside the added-entries column.
+const FORM_LAYOUT =
+  'grid min-w-0 gap-6 @3xl/entry:grid-cols-[minmax(0,36rem)_minmax(0,18rem)] @3xl/entry:gap-8'; // design-token-exempt: the form's reading measure beside the added-entries column.
 
 /**
  * The form view: schema inputs and formula results, with a choice to save each entry.
@@ -77,7 +78,11 @@ export function FormView(props: ViewRendererProps): ReactNode {
     return loadState;
   }
 
-  return <EntryForm container={container} view={view} />;
+  return (
+    <div className="@container/entry min-w-0">
+      <EntryForm container={container} view={view} />
+    </div>
+  );
 }
 
 /** How the fields resolve: the shared column rule, with this view's answer for the gaps. */
@@ -412,7 +417,7 @@ function EntryForm({
       <form
         ref={formRef}
         aria-label={view.name}
-        className="flex min-w-0 w-full max-w-xl flex-col gap-4"
+        className="flex min-w-0 w-full max-w-xl flex-col gap-4 rounded-md border border-accent/20 bg-surface-raised bg-linear-to-b from-accent/8 to-transparent to-40% p-3 shadow-sm sm:p-4"
         // The form owns its validation - the per-field sentences below - and the design language
         // never shows browser default bubbles. Without this the controls' own `required` attributes
         // would block submission before the handler could say anything.
@@ -594,15 +599,15 @@ function EntryForm({
         {/* aria-disabled rather than disabled: disabling the focused element throws focus to the
           body, and each outcome decides where focus goes instead. The double-submit guard is the
           early return in submit(). */}
-        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 bg-background py-2 md:static md:py-0">
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 bg-surface-raised py-2 @3xl/entry:static @3xl/entry:py-0">
           <Button
             type="submit"
             aria-disabled={sending}
             aria-keyshortcuts="Control+Enter Meta+Enter"
           >
             {saveResponse ? 'Add entry' : 'Calculate'}
-            <span aria-hidden="true" className="ms-2 opacity-70 pointer-coarse:hidden">
-              <Text as="span" variant="caption">
+            <span aria-hidden="true" className="ms-2 pointer-coarse:hidden">
+              <Text as="span" variant="caption" className="text-inherit">
                 {shortcutHint}
               </Text>
             </span>
@@ -666,7 +671,7 @@ function EntryForm({
                 key={entry.id}
                 data-enter=""
                 data-leave={entry.leaving ? '' : undefined}
-                className="rounded-md border border-divider px-3 py-2"
+                className="rounded-md border border-divider bg-view-row px-3 py-2"
               >
                 <Text variant="bodySmall">{entry.title}</Text>
                 {offered

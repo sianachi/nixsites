@@ -415,7 +415,11 @@ export function ChartBody({
                 : 'There is nothing to draw.'}
           </Text>
         ) : (
-          <div key={kind} data-enter="">
+          <div
+            key={kind}
+            data-enter=""
+            className="rounded-md border border-accent/20 bg-surface-raised p-3 shadow-sm"
+          >
             <Drawing
               chart={chart}
               kind={kind}
@@ -437,7 +441,7 @@ export function ChartBody({
           ref={panel}
           aria-label="Items"
           aria-live="polite"
-          className="flex min-h-18 flex-col gap-2 rounded-md border border-divider bg-surface p-3 lg:sticky lg:top-4 lg:max-h-[80vh] lg:overflow-auto"
+          className="flex min-h-18 flex-col gap-2 rounded-md border border-accent/20 bg-surface bg-linear-to-b from-accent/8 to-transparent p-3 lg:sticky lg:top-4 lg:max-h-[80vh] lg:overflow-auto"
         >
           {pick === null ? (
             <Text variant="bodySmall" tone="muted">
