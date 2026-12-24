@@ -42,7 +42,8 @@ async function openNew(
   const capture = await screen.findByRole('dialog', { name: 'New note' });
   if (initialTitle)
     await user.type(within(capture).getByRole('textbox', { name: 'Note title' }), initialTitle);
-  await user.click(within(capture).getByRole('button', { name: 'List, board or tracker' }));
+  await user.click(within(capture).getByRole('button', { name: 'New note, choose format' }));
+  await user.click(within(capture).getByRole('button', { name: 'More options' }));
   const picker = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
   const choice = { 'New canvas': /^Canvas/, 'New sheet': /^Sheet/ }[entry];
   if (choice === undefined) return picker;
@@ -149,6 +150,47 @@ describe('creating an item', () => {
 });
 
 describe('the new-item menu', () => {
+  it('keeps the title and destination when switching to board setup', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ items: [PARENT] });
+    renderAt(<App />);
+    await user.click(await screen.findByRole('button', { name: 'New note in Explorer' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New note' }));
+    const title = dialog.getByRole('textbox', { name: 'Note title' });
+    expect(title).toHaveFocus();
+    expect(dialog.queryByRole('group', { name: 'Choose a format' })).toBeNull();
+    await user.type(title, 'Release plan');
+    await user.click(dialog.getByRole('button', { name: 'Create in: Workspace' }));
+    await user.click(dialog.getByRole('button', { name: 'Engineering' }));
+    await user.click(dialog.getByRole('button', { name: 'New note, choose format' }));
+    expect(dialog.queryByRole('region', { name: 'Destination' })).toBeNull();
+    expect(dialog.getByRole('button', { name: 'Note', pressed: true })).toBeVisible();
+    await user.click(dialog.getByRole('button', { name: 'Board' }));
+    expect(dialog.getByRole('textbox', { name: 'Board title' })).toHaveFocus();
+    expect(dialog.getByRole('button', { name: 'Set up board' })).toBeVisible();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(/creating in engineering/i)).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Release plan');
+    expect(screen.getByRole('combobox', { name: 'What sets the columns?' })).toBeVisible();
+  });
+
+  it('can switch back to a note and submit the original title with Enter', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ items: [PARENT] });
+    renderAt(<App />);
+    await user.click(await screen.findByRole('button', { name: 'New note in Explorer' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New note' }));
+    await user.type(dialog.getByRole('textbox', { name: 'Note title' }), 'My ideas');
+    for (const name of ['List', 'Habit tracker', 'Note']) {
+      await user.click(dialog.getByRole('button', { name: /choose format/ }));
+      await user.click(dialog.getByRole('button', { name }));
+      expect(dialog.getByRole('textbox')).toHaveValue('My ideas');
+      expect(dialog.getByRole('textbox')).toHaveFocus();
+    }
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('button', { name: 'My ideas' })).toBeVisible();
+  });
+
   it('offers note naming and the structured picker from the same Add button', async () => {
     stubCoreApi({ items: [PARENT], petSettings: STUB_AI_ON });
     renderAt(<App />, `/?item=${PARENT.id}`);
@@ -157,7 +199,7 @@ describe('the new-item menu', () => {
     const user = userEvent.setup();
     const dialog = await openNew(
       user,
-      'List, board or tracker',
+      'More options',
       'New list, board or tracker',
       'Planning chat',
     );
@@ -195,7 +237,7 @@ describe('the new-item menu', () => {
     await screen.findByRole('button', { name: 'Engineering' });
     const dialog = await openNew(
       user,
-      'List, board or tracker',
+      'More options',
       'New list, board or tracker',
       'Launch planning',
     );
@@ -218,7 +260,7 @@ describe('the new-item menu', () => {
     await screen.findByRole('button', { name: 'Engineering' });
     const dialog = await openNew(
       user,
-      'List, board or tracker',
+      'More options',
       'New list, board or tracker',
       'Launch tracker',
     );

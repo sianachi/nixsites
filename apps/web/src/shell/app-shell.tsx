@@ -415,10 +415,10 @@ function WorkspaceShell({
     },
   );
 
-  function openFlow(path: string, parentId: string | null, creating = false): void {
+  function openFlow(path: string, parentId: string | null, creation?: typeof structuredOpen): void {
     const search = parentId === null ? '' : `?parent=${encodeURIComponent(parentId)}`;
-    const newTab = creating && structuredOpen?.source === 'tab';
-    const initialTitle = creating ? structuredOpen?.title : undefined;
+    const newTab = creation?.source === 'tab';
+    const initialTitle = creation?.title;
     void navigate(`/w/${workspaceId}/${path}${search}`, {
       state: {
         ...(newTab ? { newTab: true, previousItemId: selectedId } : {}),
@@ -433,11 +433,15 @@ function WorkspaceShell({
     undo.notify(message);
   }
 
-  const startStructured = (parentId: string | null, recipe: StructuredRecipeId): void => {
-    openFlow(`new/${recipe}`, parentId, true);
+  const startStructured = (
+    parentId: string | null,
+    recipe: StructuredRecipeId,
+    creation = structuredOpen,
+  ): void => {
+    openFlow(`new/${recipe}`, parentId, creation);
   };
   const startTemplate = (parentId: string | null, templateId: string): void => {
-    openFlow(`templates/${templateId}/create`, parentId, true);
+    openFlow(`templates/${templateId}/create`, parentId, structuredOpen);
   };
   const browseTemplates = (parentId: string | null): void => {
     openFlow('templates', parentId);
@@ -1159,9 +1163,10 @@ function WorkspaceShell({
             },
           );
         }}
-        onOpenStructured={(title, parentId) => {
+        onOpenStructured={(title, parentId, recipe) => {
           setCaptureOpen(false);
-          setStructuredOpen({ source: 'picker', title, parentId });
+          if (recipe) startStructured(parentId, recipe, { source: 'picker', title });
+          else setStructuredOpen({ source: 'picker', title, parentId });
         }}
       />
 

@@ -98,6 +98,7 @@ it('keeps a dismissed capture title and creates in the selected destination', as
   await userEvent.click(screen.getByRole('button', { name: 'New note' }));
   dialog = screen.getByRole('dialog', { name: 'New note' });
   expect(within(dialog).getByRole('textbox', { name: 'Note title' })).toHaveValue('Captured idea');
+  expect(within(dialog).getByText('Draft restored')).toBeVisible();
   await userEvent.click(within(dialog).getByRole('button', { name: 'Create in: Workspace' }));
   await userEvent.click(within(dialog).getByRole('button', { name: 'Project' }));
   await userEvent.click(within(dialog).getByRole('button', { name: 'Create note' }));
@@ -168,7 +169,8 @@ it('opens the structured picker from mobile capture', async () => {
   renderAt(<App />, `/?item=${root.id}`);
   await screen.findByRole('textbox', { name: 'Note title' });
   await user.click(screen.getByRole('button', { name: 'New note' }));
-  await user.click(screen.getByRole('button', { name: 'List, board or tracker' }));
+  await user.click(screen.getByRole('button', { name: 'New note, choose format' }));
+  await user.click(screen.getByRole('button', { name: 'More options' }));
   const picker = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
   expect(within(picker).getByRole('combobox', { name: 'Search what to create' })).toBeVisible();
   expect(within(picker).getByRole('button', { name: 'Ask AI' })).toBeVisible();

@@ -38,6 +38,8 @@ import {
   type StructuredRecipeId,
 } from '@nix/web-views/wizard/structured-recipes';
 
+import { captureLayouts } from './capture-formats';
+
 type NewItemKind = 'canvas' | 'spreadsheet';
 
 type NewItemDialogMode =
@@ -388,7 +390,7 @@ export function NewItemDialog(props: NewItemDialogProps): ReactNode {
 }
 
 /** Common layouts first: the three most-made structures, with the sentence that sells each. */
-const COMMON: readonly StructuredRecipeId[] = ['list', 'board', 'habit-tracker'];
+const COMMON: readonly StructuredRecipeId[] = captureLayouts;
 const COMMON_DETAIL: Readonly<Record<string, string>> = {
   list: 'Keep track of tasks or ideas',
   board: 'Move cards from To do to Done',
