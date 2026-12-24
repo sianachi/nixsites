@@ -95,7 +95,10 @@ function MobileRow(props: {
     <li
       {...target}
       {...flash}
-      className={cn('flex min-w-0 items-center gap-2 py-2', selected && 'bg-accent/10')}
+      className={cn(
+        'flex min-w-0 items-center gap-2 rounded-sm px-2 py-2',
+        selected ? 'bg-view-selected' : 'even:bg-view-row',
+      )}
     >
       {selectColumn?.cell(item)}
       <div className="min-w-0 flex-1">{columns[0]?.cell(item)}</div>

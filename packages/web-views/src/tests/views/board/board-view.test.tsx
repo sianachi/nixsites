@@ -156,6 +156,12 @@ async function moveViaMenu(
 }
 
 describe('the board view', () => {
+  it('keeps field colours when columns are reordered or omitted', () => {
+    renderAt(boardWith({ items: [DOING, DONE], view: viewOf({ groupOrder: ['Done', 'Doing'] }) }));
+    expect(screen.getByRole('region', { name: 'Done' })).toHaveClass('from-series-5/10');
+    expect(screen.getByRole('region', { name: 'Doing' })).toHaveClass('from-series-2/10');
+  });
+
   it('keeps a 3,200-card board DOM bounded across its columns', () => {
     const statuses = ['Backlog', 'Doing', 'Done'] as const;
     const many = Array.from({ length: 3_200 }, (_unused, index) =>

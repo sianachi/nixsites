@@ -1,6 +1,7 @@
 import { ContextMenu, Icon, Text, blueprintFrame, cn, focusRing } from '@nix/ui';
 import type { ReactNode } from 'react';
 
+import { accentPanel } from '../core/view-colour';
 import { useOptionalItemSelection } from '@nix/web-collections/core/item-selection-context';
 import { SelectCheckbox } from '../core/select-checkbox';
 import { rowGestures } from '@nix/web-collections/core/use-item-selection';
@@ -32,7 +33,10 @@ export function DriveGrid(props: RowsProps): ReactNode {
     <ul
       role="list"
       aria-label="This drive's contents"
-      className="grid min-w-0 grid-cols-2 gap-3 @3xl/drive:grid-cols-3 @5xl/drive:grid-cols-4 @7xl/drive:grid-cols-6"
+      className={cn(
+        accentPanel,
+        'grid min-w-0 grid-cols-2 gap-3 @3xl/drive:grid-cols-3 @5xl/drive:grid-cols-4 @7xl/drive:grid-cols-6',
+      )}
     >
       {rows.map((item) => {
         const info = fileInfo.get(item.id);
@@ -73,8 +77,8 @@ export function DriveGrid(props: RowsProps): ReactNode {
                 }}
                 className={cn(
                   blueprintFrame,
-                  'group relative flex min-w-0 flex-col items-center gap-2 bg-surface p-3',
-                  isSelected && 'bg-accent/10',
+                  'group relative flex min-w-0 flex-col items-center gap-2 bg-view-card p-3 shadow-sm',
+                  isSelected && 'bg-view-selected outline-2 -outline-offset-2 outline-accent',
                   dropTargetRow === item.id && 'outline-2 -outline-offset-2 outline-accent',
                 )}
               >

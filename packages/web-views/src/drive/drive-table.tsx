@@ -44,7 +44,7 @@ export function DriveTable(
     <div className="min-w-0 overflow-x-auto">
       <table className="w-full table-fixed border-collapse text-left @2xl/drive:table-auto">
         <caption className="sr-only">This drive's contents</caption>
-        <thead>
+        <thead className="bg-view-header">
           <tr>
             <th scope="col" className="w-(--control-lg) border-b border-divider p-2">
               {selection === null ? null : (
@@ -118,7 +118,7 @@ export function DriveTable(
                     }}
                     className={cn(
                       'group',
-                      isSelected && 'bg-accent/10',
+                      isSelected ? 'bg-view-selected' : 'hover:bg-view-row',
                       dropTargetRow === item.id && 'outline-2 -outline-offset-2 outline-accent',
                     )}
                   >

@@ -1,7 +1,8 @@
 import { files as fileResources } from '@nix/api-client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { Button, Icon, Select, useUndo } from '@nix/ui';
+import { viewColour, viewPanel, accentPanel } from '../core/view-colour';
+import { Button, Icon, Select, useUndo, cn } from '@nix/ui';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
@@ -488,33 +489,42 @@ export function GalleryView(props: ViewRendererProps): ReactNode {
         selected={selection?.selected.size ?? 0}
       />
 
-      {groups === null
-        ? gridFor(chrome.items, view.name)
-        : groups.map((group) => {
-            const foldKey = `${groupProperty?.key ?? ''}\u0000${group.key}`;
-            const folded = collapsed.includes(foldKey);
-            return (
-              <section key={group.key} className="flex flex-col gap-2">
-                <h2>
-                  <Button
-                    variant="subtle"
-                    aria-expanded={!folded}
-                    onClick={() => {
-                      const next = folded
-                        ? collapsed.filter((key) => key !== foldKey)
-                        : [...collapsed, foldKey];
-                      setCollapsed(next);
-                      writeCollapsedGroups(view.id, next);
-                    }}
-                  >
-                    <Icon icon={folded ? ChevronRight : ChevronDown} size="sm" />
-                    {`${group.label} · ${String(group.items.length)}`}
-                  </Button>
-                </h2>
-                {folded ? null : gridFor(group.items, `${view.name}: ${group.label}`)}
-              </section>
-            );
-          })}
+      {groups === null ? (
+        <div className={cn('@container/gallery', accentPanel)}>
+          {gridFor(chrome.items, view.name)}
+        </div>
+      ) : (
+        groups.map((group) => {
+          const colour = viewColour(groupProperty?.options.indexOf(group.key) ?? -1);
+          const foldKey = `${groupProperty?.key ?? ''}\u0000${group.key}`;
+          const folded = collapsed.includes(foldKey);
+          return (
+            <section
+              key={group.key}
+              className={cn('@container/gallery flex flex-col gap-2', viewPanel, colour.panel)}
+            >
+              <h2>
+                <Button
+                  variant="subtle"
+                  aria-expanded={!folded}
+                  onClick={() => {
+                    const next = folded
+                      ? collapsed.filter((key) => key !== foldKey)
+                      : [...collapsed, foldKey];
+                    setCollapsed(next);
+                    writeCollapsedGroups(view.id, next);
+                  }}
+                >
+                  <Icon icon={folded ? ChevronRight : ChevronDown} size="sm" />
+                  <span aria-hidden="true" className={cn('size-2.5 rounded-full', colour.dot)} />
+                  {`${group.label} · ${String(group.items.length)}`}
+                </Button>
+              </h2>
+              {folded ? null : gridFor(group.items, `${view.name}: ${group.label}`)}
+            </section>
+          );
+        })
+      )}
 
       <CreateItemControl
         label="Add an item"

@@ -60,7 +60,7 @@ export function OutlineToolbar(props: OutlineToolbarProps): ReactNode {
       role="group"
       aria-label="Outline actions"
       aria-busy={busy}
-      className="flex flex-wrap items-center gap-1"
+      className="flex flex-wrap items-center gap-1 rounded-md bg-view-header p-1"
     >
       <Button variant="icon" aria-label="Add item" onClick={onAdd} disabled={busy}>
         <Icon icon={Plus} size="sm" />

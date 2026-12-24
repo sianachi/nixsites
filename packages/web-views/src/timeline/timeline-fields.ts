@@ -1,5 +1,6 @@
 import { initialsOf } from '@nix/ui';
 
+import { viewColour } from '../core/view-colour';
 import type { Item, PropertyDefinition } from '@nix/web-collections/core/container-model';
 import { dueSignal } from '@nix/web-collections/properties/due-signal';
 import { announce } from './timeline-text';
@@ -56,26 +57,6 @@ export function daysLate(placed: Placed, today: string, fields: TimelineFields):
   return signal?.kind === 'overdue' ? daysBetween(day, today) : null;
 }
 
-/** A tint per status option, in the order the schema lists them: the shared series colours. */
-const TINTS = [
-  'bg-series-1/25 hover:bg-series-1/35 active:bg-series-1/45',
-  'bg-series-2/25 hover:bg-series-2/35 active:bg-series-2/45',
-  'bg-series-3/25 hover:bg-series-3/35 active:bg-series-3/45',
-  'bg-series-4/25 hover:bg-series-4/35 active:bg-series-4/45',
-  'bg-series-5/25 hover:bg-series-5/35 active:bg-series-5/45',
-  'bg-series-6/25 hover:bg-series-6/35 active:bg-series-6/45',
-] as const;
-const DOTS = [
-  'bg-series-1',
-  'bg-series-2',
-  'bg-series-3',
-  'bg-series-4',
-  'bg-series-5',
-  'bg-series-6',
-] as const;
-
-export const tintOf = (index: number): string => TINTS[index % TINTS.length] ?? TINTS[0];
-export const dotOf = (index: number): string => DOTS[index % DOTS.length] ?? DOTS[0];
 export const LATE_TINT = 'bg-danger/20 hover:bg-danger/30 active:bg-danger/40';
 export const DONE_TINT = 'bg-foreground/8 hover:bg-foreground/12 active:bg-foreground/18';
 
@@ -106,8 +87,8 @@ export function cueOf(placed: Placed, today: string, fields: TimelineFields): Ba
     .filter((part) => part !== null)
     .join(', ');
   return {
-    tint: late !== null ? LATE_TINT : done ? DONE_TINT : index >= 0 ? tintOf(index) : null,
-    dot: late !== null ? 'bg-danger' : index >= 0 && !done ? dotOf(index) : null,
+    tint: late !== null ? LATE_TINT : done ? DONE_TINT : index >= 0 ? viewColour(index).bar : null,
+    dot: late !== null ? 'bg-danger' : index >= 0 && !done ? viewColour(index).dot : null,
     done,
     late,
     initials: owner === '' ? null : initialsOf(owner),

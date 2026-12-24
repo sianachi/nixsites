@@ -43,7 +43,7 @@ function ColumnHeading({ column, isToday }: ColumnHeadingProps): ReactNode {
         isToday ? 'bg-accent/18' : '',
       )}
     >
-      <Text variant="kicker" as="span" tone={isToday ? 'accent' : 'muted'}>
+      <Text variant="kicker" as="span" tone={isToday ? 'default' : 'muted'}>
         {column.label}
       </Text>
     </th>
@@ -89,7 +89,7 @@ function TimelineRow({ placed, columns, aside, virtualIndex }: TimelineRowProps)
             scope="row"
             className={cn(
               LABEL_COLUMN,
-              'border-b border-divider bg-surface p-1 text-left font-normal',
+              'border-b border-divider bg-view-row p-1 text-left font-normal',
             )}
           >
             <div className="flex items-center justify-between gap-2">
@@ -232,7 +232,7 @@ function GroupHeader({
   const done = group.done === null ? '' : `, ${String(group.done)} done`;
   return (
     <tr>
-      <td colSpan={columns + 1} className="border-b border-divider bg-foreground/4 p-0">
+      <td colSpan={columns + 1} className="border-b border-divider bg-view-header p-0">
         <button
           type="button"
           aria-expanded={open}
@@ -280,7 +280,10 @@ function PlaceRow({
     >
       <th
         scope="row"
-        className={cn(LABEL_COLUMN, 'border-b border-divider bg-surface p-1 text-left font-normal')}
+        className={cn(
+          LABEL_COLUMN,
+          'border-b border-divider bg-view-row p-1 text-left font-normal',
+        )}
       >
         <Text variant="caption" tone="muted">
           {`Pick a day for "${titleOf(placed.item)}". Escape cancels.`}
@@ -349,9 +352,9 @@ function TimelineTableContent(
         {`${name}: ${axis.label}, each item drawn across the days between its start and its end`}
       </Text>
 
-      <thead>
+      <thead className="bg-view-header">
         <tr>
-          <th scope="col" className={cn(LABEL_COLUMN, 'bg-surface p-1 text-left')}>
+          <th scope="col" className={cn(LABEL_COLUMN, 'bg-view-header p-1 text-left')}>
             <Text variant="kicker" as="span" tone="muted">
               Item
             </Text>

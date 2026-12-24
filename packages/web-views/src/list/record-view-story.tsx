@@ -35,6 +35,28 @@ const client = {
     },
   }),
   query<T>(endpoint: QueryEndpoint<T>): Promise<T> {
+    if (endpoint.operation === 'itemQuery.get') {
+      return Promise.resolve(
+        endpoint.schema.parse({
+          itemId: '44444444-4444-4444-8444-444444444444',
+          viewId: 'query',
+          today: '2026-01-01',
+          limit: 500,
+          truncated: false,
+          results: ['Plan the week', 'Book the venue', 'Review the invitations'].map(
+            (title, index) => ({
+              id: `55555555-5555-4555-8555-55555555555${String(index)}`,
+              workspaceId: WORKSPACE,
+              title,
+              containerId: null,
+              containerTitle: null,
+              type: 'note',
+              properties: {},
+            }),
+          ),
+        }),
+      );
+    }
     if (endpoint.operation === 'files.get') {
       return Promise.resolve(
         endpoint.schema.parse({

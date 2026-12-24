@@ -1,6 +1,7 @@
 import { Button, Segmented, Text } from '@nix/ui';
 import { useState, type ReactNode } from 'react';
 
+import { accentPanel } from '../core/view-colour';
 import {
   ShownItems,
   useOptionalItemSelection,
@@ -109,9 +110,7 @@ export function PropertiesView(props: ViewRendererProps): ReactNode {
         </Button>
       </div>
       <ul
-        className={
-          prefs.oneAtATime ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'
-        }
+        className={`${accentPanel} grid grid-cols-1 gap-3 ${prefs.oneAtATime ? '' : 'sm:grid-cols-2'}`}
       >
         {shown.map((item) => (
           <PropertiesCard

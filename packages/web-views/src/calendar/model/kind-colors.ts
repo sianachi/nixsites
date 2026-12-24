@@ -11,21 +11,8 @@ import type { Item, PropertyDefinition } from '@nix/web-collections/core/contain
  */
 const PREFIX = 'nix.view.calendar-colour:';
 
-/** The chart series colours, written out whole so the stylesheet scan finds every class. */
-const PALETTE = [
-  { dot: 'bg-series-1', edge: 'border-l-2 border-l-series-1' },
-  { dot: 'bg-series-2', edge: 'border-l-2 border-l-series-2' },
-  { dot: 'bg-series-3', edge: 'border-l-2 border-l-series-3' },
-  { dot: 'bg-series-4', edge: 'border-l-2 border-l-series-4' },
-] as const;
-const NO_COLOUR = { dot: 'bg-foreground/40', edge: '' };
-
 /** The kind of items that hold no value for the property. */
 export const NO_KIND = '';
-
-export function colourOf(index: number): { readonly dot: string; readonly edge: string } {
-  return PALETTE[index] ?? NO_COLOUR;
-}
 
 /** The properties a calendar can be coloured by. */
 export function colourable(

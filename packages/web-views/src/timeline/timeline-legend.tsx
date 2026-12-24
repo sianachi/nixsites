@@ -1,7 +1,8 @@
 import { Text, cn } from '@nix/ui';
 import type { ReactNode } from 'react';
 
-import { canBeDone, dotOf, type TimelineFields } from './timeline-fields';
+import { viewColour } from '../core/view-colour';
+import { canBeDone, type TimelineFields } from './timeline-fields';
 
 function Entry({ swatch, label }: { readonly swatch: string; readonly label: string }): ReactNode {
   return (
@@ -21,7 +22,7 @@ export function TimelineLegend({ fields }: { readonly fields: TimelineFields }):
   return (
     <ul aria-label="Bar colours" className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {options.map((option, index) => (
-        <Entry key={option} swatch={dotOf(index)} label={option} />
+        <Entry key={option} swatch={viewColour(index).dot} label={option} />
       ))}
       {canBeDone(fields) ? (
         <>

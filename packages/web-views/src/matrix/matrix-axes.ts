@@ -66,12 +66,24 @@ export function cellValue(address: CellAddress): string {
  */
 const TINTS = [
   [
-    { cell: 'bg-series-1/7 border-t-2 border-t-series-1', card: 'border-l-2 border-l-series-1' },
-    { cell: 'bg-series-2/7 border-t-2 border-t-series-2', card: 'border-l-2 border-l-series-2' },
+    {
+      cell: 'bg-surface bg-linear-to-b from-series-1/10 to-transparent border-t-2 border-t-series-1',
+      card: 'border-l-2 border-l-series-1',
+    },
+    {
+      cell: 'bg-surface bg-linear-to-b from-series-2/10 to-transparent border-t-2 border-t-series-2',
+      card: 'border-l-2 border-l-series-2',
+    },
   ],
   [
-    { cell: 'bg-series-3/7 border-t-2 border-t-series-3', card: 'border-l-2 border-l-series-3' },
-    { cell: 'bg-series-4/7 border-t-2 border-t-series-4', card: 'border-l-2 border-l-series-4' },
+    {
+      cell: 'bg-surface bg-linear-to-b from-series-3/10 to-transparent border-t-2 border-t-series-3',
+      card: 'border-l-2 border-l-series-3',
+    },
+    {
+      cell: 'bg-surface bg-linear-to-b from-series-4/10 to-transparent border-t-2 border-t-series-4',
+      card: 'border-l-2 border-l-series-4',
+    },
   ],
 ] as const;
 const NO_TINT = { cell: '', card: '' };

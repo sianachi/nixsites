@@ -6,6 +6,7 @@ import { useVirtualWindow } from '@nix/web-collections/core/use-virtual-window';
 import { virtualSpacers } from '@nix/web-collections/core/virtual-window';
 import type { ListColumn } from './list-columns';
 
+const tableColour = '[&>thead]:bg-view-header [&>tbody>tr[aria-selected=false]:hover]:bg-view-row';
 const VIRTUALIZATION_THRESHOLD = 100;
 const ESTIMATED_ROW_HEIGHT = 45;
 
@@ -49,6 +50,7 @@ export function ListRows(props: ListRowsProps): ReactNode {
   if (items.length <= VIRTUALIZATION_THRESHOLD) {
     return (
       <Table<Item>
+        className={tableColour}
         caption={caption}
         captionHidden
         columns={columns}
@@ -90,6 +92,7 @@ function VirtualListRows(props: ListRowsProps): ReactNode {
 
   return (
     <Table<Item>
+      className={tableColour}
       tableRef={rootRef}
       caption={caption}
       columns={columns}

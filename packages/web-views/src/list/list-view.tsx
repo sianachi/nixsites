@@ -698,6 +698,7 @@ export function ListView(props: ListViewProps): ReactNode {
       ) : (
         <ListSections
           sections={sections}
+          declared={sectioning.kind === 'ready' ? sectioning.axis.declared : []}
           collapsed={collapsed}
           onToggle={toggleSection}
           renderRows={(section) => rowsFor(section.items, section.label)}

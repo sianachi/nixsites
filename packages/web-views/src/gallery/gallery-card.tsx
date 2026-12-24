@@ -82,7 +82,7 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
   });
 
   return (
-    // `blueprintFrame` composed directly rather than `<Blueprint className="bg-surface">`: that
+    // `blueprintFrame` composed directly rather than `<Blueprint className="bg-view-card">`: that
     // component's `className` is documented as layout only, with its border, corners and
     // *transparency* being its contract, so passing a fill through it is the restyle the doc
     // forbids. `Card` in packages/ui composes the frame the same way for the same reason.
@@ -142,8 +142,8 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
           data-item-id={item.id}
           className={cn(
             blueprintFrame,
-            'group relative flex min-w-0 flex-col gap-2 bg-surface p-3 shadow-sm',
-            isSelected && 'bg-accent/10 outline-2 -outline-offset-2 outline-accent',
+            'group relative flex min-w-0 flex-col gap-2 bg-view-card p-3 shadow-sm',
+            isSelected && 'bg-view-selected outline-2 -outline-offset-2 outline-accent',
             dropping && 'outline-2 -outline-offset-2 outline-dashed outline-accent',
           )}
         >
@@ -153,7 +153,7 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
           <SelectCheckbox
             item={item}
             className={cn(
-              'absolute left-2 top-2 z-20 rounded-md bg-surface',
+              'absolute left-2 top-2 z-20 rounded-md bg-view-card',
               compact && 'any-pointer-coarse:opacity-100',
             )}
           />
@@ -202,9 +202,9 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
           tap - there is no hover state on a touch screen - which was the whole of the complaint
           this answers: "no easy way to put images on grids". `z-20` clears the title button's
           stretched hit area above it (see the `z-10` note on the fields below, which faces the
-          same problem one layer down) and the `bg-surface` wrapper is what keeps a transparent
+          same problem one layer down) and the `bg-view-card` wrapper is what keeps a transparent
           icon button legible sitting on top of an arbitrary photograph. */}
-          <div className="absolute right-2 top-2 z-20 flex rounded-md bg-surface">
+          <div className="absolute right-2 top-2 z-20 flex rounded-md bg-view-card">
             <Button
               variant="subtle"
               aria-label={`Preview ${item.title || 'Untitled'}`}

@@ -2,6 +2,7 @@ import { ChevronsLeft } from 'lucide-react';
 import { Button, Icon, Text, cn, focusRing } from '@nix/ui';
 import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 
+import { viewColour, viewPanel } from '../core/view-colour';
 import { CreateItemControl } from '../core/create-item-control';
 import { useVirtualWindow } from '@nix/web-collections/core/use-virtual-window';
 import { boardCard, type BoardCardListProps } from './board-card';
@@ -78,6 +79,7 @@ export function BoardColumnPanel(props: BoardColumnPanelProps): ReactNode {
     onToggleCollapse,
   } = props;
 
+  const colour = viewColour(column.value === null ? -1 : property.options.indexOf(column.value));
   const [dropTarget, setDropTarget] = useState(false);
   const [insertAfter, setInsertAfter] = useState<string | null | undefined>(undefined);
 
@@ -129,7 +131,9 @@ export function BoardColumnPanel(props: BoardColumnPanelProps): ReactNode {
         // schema and view editors' draft rows - pads at p-3. A column was the one place this rhythm
         // had drifted, and cards inside it sat visibly closer to the frame than the same shape does
         // everywhere else it appears.
-        'flex w-full min-w-0 shrink-0 flex-col gap-2 rounded-md border border-divider p-3',
+        'flex w-full min-w-0 shrink-0 flex-col gap-2',
+        viewPanel,
+        colour.panel,
         collapsed ? 'items-center sm:w-12 sm:p-1' : compact ? '' : 'sm:w-80',
         dropTarget && dragged !== null ? 'outline-2 -outline-offset-2 outline-accent' : '',
       )}
@@ -156,8 +160,9 @@ export function BoardColumnPanel(props: BoardColumnPanelProps): ReactNode {
         <div className={cn('flex items-baseline justify-between gap-2', compact && 'sr-only')}>
           {/* `break-words` is `Text`'s default now; `min-w-0` is what lets a flex child actually
               shrink and wrap instead of pushing the count beside it out of the fixed-width column. */}
-          <Text variant="h6" as="h3" className="min-w-0">
-            {column.label}
+          <Text variant="h6" as="h3" className="flex min-w-0 items-center gap-2">
+            <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', colour.dot)} />
+            <span className="min-w-0">{column.label}</span>
           </Text>
           <span className="flex items-center gap-1">
             <Text variant="caption" tone="muted" as="span">

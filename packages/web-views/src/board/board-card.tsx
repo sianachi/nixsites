@@ -1,5 +1,15 @@
 import { ArrowRightLeft, Circle, CircleCheck, GripVertical } from 'lucide-react';
-import { Button, ContextMenu, Blueprint, Icon, Menu, Text, cn, focusRing, useFlash } from '@nix/ui';
+import {
+  Button,
+  ContextMenu,
+  blueprintFrame,
+  Icon,
+  Menu,
+  Text,
+  cn,
+  focusRing,
+  useFlash,
+} from '@nix/ui';
 import { useContext, useRef, type ReactNode } from 'react';
 
 import { ZenPresentationContext } from '@nix/web-foundation/layout/zen-presentation';
@@ -242,11 +252,12 @@ function BoardCard(props: BoardCardProps): ReactNode {
               'after:absolute after:inset-x-0 after:-bottom-1.5 after:h-0.5 after:bg-accent',
           )}
         >
-          <Blueprint
+          <div
             className={cn(
-              'flex flex-col gap-1.5 bg-background p-3',
+              blueprintFrame,
+              'flex flex-col gap-1.5 bg-view-card border-foreground/10 p-3 shadow-sm',
               dragging ? 'opacity-45' : '',
-              isSelected && 'bg-accent/10 outline-2 -outline-offset-2 outline-accent',
+              isSelected && 'bg-view-selected outline-2 -outline-offset-2 outline-accent',
             )}
           >
             <div className="relative flex items-start gap-2">
@@ -256,7 +267,7 @@ function BoardCard(props: BoardCardProps): ReactNode {
                 item={item}
                 className={cn(
                   !selecting &&
-                    'absolute left-0 top-0 z-10 bg-background pointer-events-none focus-within:pointer-events-auto group-hover:pointer-events-auto pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100',
+                    'absolute left-0 top-0 z-10 bg-view-card pointer-events-none focus-within:pointer-events-auto group-hover:pointer-events-auto pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100',
                 )}
               />
               <div
@@ -359,7 +370,7 @@ function BoardCard(props: BoardCardProps): ReactNode {
               className="-mx-2 flex flex-col"
               onWrite={onWrite}
             />
-          </Blueprint>
+          </div>
         </li>
       )}
     </ContextMenu>

@@ -34,7 +34,7 @@ export function RulesBar(props: {
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-md bg-view-header px-3 py-2">
         <Text variant="note" as="span" role="status" className="font-semibold">
           {count}
         </Text>

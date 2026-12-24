@@ -32,7 +32,10 @@ export function MonthDots(props: MonthDotsProps): ReactNode {
 
   return (
     <div role="group" aria-label={monthLabel(month)} className="flex flex-col">
-      <div aria-hidden="true" className="grid grid-cols-7 text-center">
+      <div
+        aria-hidden="true"
+        className="grid grid-cols-7 rounded-md bg-view-header py-1 text-center"
+      >
         {WEEKDAY_ABBREVIATIONS.map((abbreviation) => (
           <Text key={abbreviation} variant="kicker" as="span" tone="muted">
             {abbreviation}

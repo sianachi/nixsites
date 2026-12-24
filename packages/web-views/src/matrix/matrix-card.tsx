@@ -1,4 +1,14 @@
-import { Blueprint, Button, ContextMenu, Icon, Menu, Text, cn, focusRing, useFlash } from '@nix/ui';
+import {
+  blueprintFrame,
+  Button,
+  ContextMenu,
+  Icon,
+  Menu,
+  Text,
+  cn,
+  focusRing,
+  useFlash,
+} from '@nix/ui';
 import { ArrowRightLeft, GripVertical } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -74,12 +84,13 @@ export function MatrixCard(props: MatrixCardProps): ReactNode {
           data-enter={entering ? '' : undefined}
           className="min-w-0"
         >
-          <Blueprint
+          <div
             className={cn(
-              'group flex flex-col gap-1.5 bg-background p-3',
+              blueprintFrame,
+              'group flex flex-col gap-1.5 bg-view-card border-foreground/10 p-3 shadow-sm',
               tint,
               dragging ? 'opacity-45' : '',
-              isSelected && 'outline-2 -outline-offset-2 outline-accent',
+              isSelected && 'bg-view-selected outline-2 -outline-offset-2 outline-accent',
             )}
           >
             <div className="flex items-start gap-1">
@@ -148,7 +159,7 @@ export function MatrixCard(props: MatrixCardProps): ReactNode {
               className="-mx-2 flex flex-col"
               onWrite={onWrite}
             />
-          </Blueprint>
+          </div>
         </li>
       )}
     </ContextMenu>

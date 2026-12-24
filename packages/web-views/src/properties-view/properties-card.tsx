@@ -1,5 +1,5 @@
 import { Button, Text, cn, focusRing, useUndo } from '@nix/ui';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { Item, PropertyDefinition } from '@nix/web-collections/core/container-model';
 import { PropertyPanel } from '@nix/web-collections/properties/property-panel';
@@ -31,6 +31,7 @@ export interface PropertiesCardProps {
 /** One item: title, how filled in it is, and its fields; each edit goes on the undo history. */
 export function PropertiesCard(props: PropertiesCardProps): ReactNode {
   const { item, properties, selected, locked, hideEmpty, grid, onOpen, setProperties } = props;
+  const titleId = useId();
   const undo = useUndo();
   const ref = useRef<HTMLLIElement>(null);
   const focusKey = useRef<string | null>(null);
@@ -81,8 +82,8 @@ export function PropertiesCard(props: PropertiesCardProps): ReactNode {
     <li
       ref={ref}
       className={cn(
-        'group flex flex-col gap-3 rounded-md border border-divider bg-surface p-3',
-        selected && 'bg-accent/10 outline-2 -outline-offset-2 outline-accent',
+        'group flex flex-col gap-3 rounded-md border border-divider bg-view-card p-3 shadow-sm',
+        selected && 'bg-view-selected outline-2 -outline-offset-2 outline-accent',
       )}
     >
       <div className="flex items-start gap-2">
@@ -94,7 +95,7 @@ export function PropertiesCard(props: PropertiesCardProps): ReactNode {
           }}
           className={`w-fit text-left hover:underline pointer-coarse:min-h-(--control-lg) ${focusRing}`}
         >
-          <Text variant="h6" as="span">
+          <Text variant="h6" as="span" id={titleId}>
             {item.title === '' ? 'Untitled' : item.title}
           </Text>
         </button>
@@ -114,6 +115,7 @@ export function PropertiesCard(props: PropertiesCardProps): ReactNode {
       ) : null}
       {shown.length > 0 ? (
         <PropertyPanel
+          itemTitleId={titleId}
           item={item}
           properties={shown}
           onChange={change}

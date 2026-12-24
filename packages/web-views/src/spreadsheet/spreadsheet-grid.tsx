@@ -502,7 +502,7 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
                         'absolute left-0 z-[2] border-b border-r border-divider',
                         row >= range.startRow && row <= range.endRow
                           ? gridRangeCell
-                          : 'bg-surface text-muted',
+                          : 'bg-view-header text-muted',
                       )}
                       style={gutterCellStyle(row)}
                     >

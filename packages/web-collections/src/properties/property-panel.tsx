@@ -27,6 +27,8 @@ import { WithCopy } from './copy-value';
 
 export interface PropertyPanelProps {
   readonly item: Item;
+  /** Within a collection, label the field group with its card title instead of repeating a landmark. */
+  readonly itemTitleId?: string;
 
   /** The effective schema's properties: what this item declares plus what it inherits. */
   readonly properties: readonly PropertyDefinition[];
@@ -176,7 +178,10 @@ export function PropertyPanel(props: PropertyPanelProps): ReactNode {
     <section
       ref={panelRef}
       tabIndex={-1}
-      aria-labelledby={headingId}
+      role={props.itemTitleId === undefined ? undefined : 'group'}
+      aria-labelledby={
+        props.itemTitleId === undefined ? headingId : `${props.itemTitleId} ${headingId}`
+      }
       aria-busy={saving !== null}
       className={cn('flex flex-col gap-4', className)}
     >

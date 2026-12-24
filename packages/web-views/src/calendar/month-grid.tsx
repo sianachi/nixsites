@@ -197,7 +197,7 @@ export function MonthGrid(props: MonthGridProps): ReactNode {
             {`${monthLabel(month)}, items placed on the day their date names`}
           </Text>
 
-          <thead>
+          <thead className="bg-view-header">
             <tr>
               {WEEKDAY_NAMES.map((name, index) => (
                 <th

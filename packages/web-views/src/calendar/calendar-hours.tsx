@@ -234,7 +234,7 @@ export function HourGrid(props: HourGridProps): ReactNode {
               frozen header a spreadsheet gives its column titles. Both rows sit inside one sticky
               block, rather than each being sticky on its own, so nothing has to know the header's
               rendered height to place the all-day band directly under it. */}
-          <div className="sticky top-0 z-20 bg-surface">
+          <div className="sticky top-0 z-20 bg-view-header">
             <div className="flex">
               <span aria-hidden="true" className={HOUR_GUTTER} />
 

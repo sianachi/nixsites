@@ -254,7 +254,7 @@ export function OutlineRowView(props: OutlineRowViewProps): ReactNode {
           }}
           className={cn(
             'group flex border-y-2 border-transparent min-h-(--control-sm) min-w-0 flex-wrap items-center gap-1 rounded-sm py-1 pointer-coarse:min-h-(--control-lg)',
-            id === activeId ? 'bg-foreground/7' : '',
+            id === activeId ? 'bg-view-selected' : 'hover:bg-view-row',
             drag?.id === id && 'opacity-40',
             dropMark === 'before' && 'border-t-accent',
             dropMark === 'after' && 'border-b-accent',

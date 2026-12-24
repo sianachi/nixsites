@@ -73,7 +73,7 @@ export function HabitMonth({
             : `${String(done)} of ${String(total)} scheduled check-ins done`}
         </Text>
       </div>
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-1 rounded-md bg-view-row p-2">
         {WEEKDAYS.map((name) => (
           <Text key={name} variant="caption" tone="muted" className="text-center">
             {name.slice(0, 3)}

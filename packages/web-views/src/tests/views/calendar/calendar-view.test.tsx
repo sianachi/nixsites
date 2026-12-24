@@ -859,7 +859,7 @@ describe('colouring items by a select property', () => {
 
     await user().selectOptions(screen.getByLabelText('Colour by'), 'status');
 
-    expect(chip).toHaveClass('border-l-series-1');
+    expect(chip).toHaveClass('border-l-series-1', 'bg-series-1/15');
     expect(screen.getByRole('button', { name: 'Blocked work' }).closest('[draggable]')).toHaveClass(
       'border-l-series-2',
     );
