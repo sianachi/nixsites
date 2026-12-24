@@ -3,6 +3,7 @@ import type { Comment, CommentThread } from '@nix/api-client';
 
 import { demoChanges, demoDay, demoPath, type DemoItem } from './demo-navigation';
 import { createDemoAi } from './demo-ai';
+import { demoStructures, type DemoStructure } from './demo-structure';
 import { createDemoMessages, seedThread } from './demo-messages';
 import { seededUpdate } from './demo-collab';
 import { createDemoHabits, type DemoHabit } from './demo-habits';
@@ -426,10 +427,7 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
   });
   const bookmarks = new Map<string, string>();
   const trashed = new Set<string>();
-  const structure = new Map<
-    string,
-    { properties: Json[]; views: Json[]; default: string; hideDocument?: boolean }
-  >(
+  const structure = new Map<string, DemoStructure>(
     Object.entries(STRUCTURE).map(([id, { properties, views }]) => [
       id,
       {
@@ -461,6 +459,7 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
     live()
       .filter((entry) => entry.parentId === parentId)
       .sort((a, b) => a.seq - b.seq);
+  const changeStructure = demoStructures(structure, siblingsOf);
   const itemAt = (id: string | undefined): DemoItem | undefined =>
     id === undefined ? undefined : items.get(id);
   const structureOf = (id: string | undefined) =>
@@ -715,8 +714,13 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
         if (typeof property.key === 'string' && !effective.has(property.key))
           effective.set(property.key, property);
       }
+      if (structureOf(current).inherit === false) break;
     }
-    return { properties: [...effective.values()], declared, inherit: true };
+    return {
+      properties: [...effective.values()],
+      declared,
+      inherit: structureOf(id).inherit ?? true,
+    };
   };
   const commentsOf = (id: string | undefined): Json => ({
     revision: commentRevision,
@@ -1233,11 +1237,20 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
         const original = decodeURIComponent(viewId);
         const views = (field(body, 'views') as Json[] | undefined) ?? [];
         const at = current.views.findIndex((existing) => existing.id === original);
-        const kept = current.views.filter((existing) => existing.id !== original);
+        const priorCompanion = current.views.find((v) => v.id === original)?.companionViewId;
+        const kept = current.views.filter(
+          (existing) => existing.id !== original && existing.id !== priorCompanion,
+        );
         kept.splice(at < 0 ? kept.length : at, 0, ...views);
         structure.set(entry.id, {
-          properties:
-            propertiesIn(field(field(body, 'schema'), 'properties')) ?? current.properties,
+          ...current,
+          properties: [
+            ...current.properties.filter(
+              (p) =>
+                !(field(body, 'originalPropertyKeys') as unknown[] | undefined)?.includes(p.key),
+            ),
+            ...(propertiesIn(field(field(body, 'schema'), 'properties')) ?? []),
+          ],
           views: kept,
           default:
             current.default === original && typeof views[0]?.id === 'string'
@@ -1365,6 +1378,11 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
     ],
     ['GET', /^\/api\/v1\/items\/[^/]+\/lock$/, () => json(lock)],
     ['GET', /^\/api\/v1\/items\/([^/]+)\/schema$/, (_, [, id]) => json(schemaOf(id))],
+    [
+      'POST',
+      /^\/api\/v1\/items\/([^/]+)\/structure-changes$/,
+      ({ body }, [, id]) => (id && itemAt(id) ? json(changeStructure(id, body)) : null),
+    ],
     [
       'PUT',
       /^\/api\/v1\/items\/([^/]+)\/schema$/,

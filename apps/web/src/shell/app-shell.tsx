@@ -272,7 +272,8 @@ function WorkspaceShell({
   );
   const announcement = useAnnouncement();
   const narrow = useDrawerNavigation();
-  const keyboardVisible = useMobileKeyboard(narrow);
+  const inCreationStudio = /^\/w\/[^/]+\/(?:new|items\/[^/]+\/views)\//.test(location.pathname);
+  const keyboardVisible = useMobileKeyboard(narrow || inCreationStudio);
   const demoGuide = use(DemoGuideContext);
   const templateLibrary = useTemplates();
   // One claim covers every workspace route, including pages without an open item.
@@ -312,7 +313,9 @@ function WorkspaceShell({
   // The companion page owns a phone screen: chrome would otherwise squeeze the message list to a
   // sliver.
   const chatOwnsScreen = narrow && /^\/w\/[^/]+\/pet\/?$/.test(location.pathname);
-  const visibleHeight = useVisualViewportHeight(chatOwnsScreen && keyboardVisible);
+  const visibleHeight = useVisualViewportHeight(
+    (chatOwnsScreen || inCreationStudio) && keyboardVisible,
+  );
   // The installed app's Search shortcut lands here with a request to open search over whatever
   // is showing. Taken during render, once per history entry (React's pattern for state that
   // follows a changed input), then cleared from history so Back and a reload do not reopen it.
@@ -794,6 +797,7 @@ function WorkspaceShell({
     <div
       style={visibleHeight === null ? undefined : { height: visibleHeight }} // design-token-exempt: the keyboard-reduced visual viewport height is measured at runtime.
       className="group/workspace has-[[data-desktop-writing-tools]]:[--desktop-note-toolbar-clearance:calc(var(--spacing)*20)] flex h-dvh flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] font-body text-foreground data-[zen-insert=hide]:[&_[data-zen-tool=insert]]:hidden data-[zen-advanced=hide]:[&_[data-zen-tool=advanced]]:hidden data-[zen-view=hide]:[&_[data-zen-tool=view]]:hidden"
+      data-keyboard-visible={keyboardVisible || undefined}
       data-zen-insert={presentation?.noteInsert === false ? 'hide' : undefined}
       data-zen-advanced={presentation?.noteAdvanced === false ? 'hide' : undefined}
       data-zen-view={presentation?.collectionTools === false ? 'hide' : undefined}

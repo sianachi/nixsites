@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it } from 'vitest';
 import { App } from '../../app';
@@ -39,15 +39,18 @@ it.each([
 it.each([768, 1024, 1180])(
   'opens tablet settings as a dismissible overlay at %ipx',
   async (width) => {
-    stubViewport(width);
+    stubViewport(width, { touch: true, portrait: width < 1024 });
     renderAt(<App />, `/?item=${note.id}`);
     await screen.findByRole('textbox', { name: 'Note title' });
     expect(screen.queryByRole('button', { name: 'Children' })).not.toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: 'Item settings' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Item settings' }));
-    const dialog = screen.getByRole('dialog', { name: 'Item details' });
+    const settings = await screen.findByRole('button', { name: 'Item settings' });
+    await userEvent.click(settings);
+    const dialog = screen.getByRole('dialog', { name: 'Item settings' });
     expect(within(dialog).getByRole('complementary', { name: 'Item settings' })).toBeVisible();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    if (width === 1024) window.history.back();
+    else await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(settings).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Note title' })).toHaveValue('Tablet document');
   },

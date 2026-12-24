@@ -145,6 +145,10 @@
       "types": "./src/core/editor-shell.tsx",
       "default": "./src/core/editor-shell.tsx"
     },
+    "./core/field-impact": {
+      "types": "./src/core/field-impact.tsx",
+      "default": "./src/core/field-impact.tsx"
+    },
     "./core/filter-rules-editor": {
       "types": "./src/core/filter-rules-editor.tsx",
       "default": "./src/core/filter-rules-editor.tsx"
@@ -157,6 +161,10 @@
       "types": "./src/core/opens-as-section.tsx",
       "default": "./src/core/opens-as-section.tsx"
     },
+    "./core/schema-choices": {
+      "types": "./src/core/schema-choices.tsx",
+      "default": "./src/core/schema-choices.tsx"
+    },
     "./core/schema-editor": {
       "types": "./src/core/schema-editor.tsx",
       "default": "./src/core/schema-editor.tsx"
@@ -168,6 +176,10 @@
     "./core/selection-bar": {
       "types": "./src/core/selection-bar.tsx",
       "default": "./src/core/selection-bar.tsx"
+    },
+    "./core/structure-draft": {
+      "types": "./src/core/structure-draft.tsx",
+      "default": "./src/core/structure-draft.tsx"
     },
     "./core/structured-view-configuration": {
       "types": "./src/core/structured-view-configuration.tsx",
@@ -528,6 +540,14 @@
     "./wizard/creation-studio-steps": {
       "types": "./src/wizard/creation-studio-steps.tsx",
       "default": "./src/wizard/creation-studio-steps.tsx"
+    },
+    "./wizard/studio-preview-layouts": {
+      "types": "./src/wizard/studio-preview-layouts.tsx",
+      "default": "./src/wizard/studio-preview-layouts.tsx"
+    },
+    "./wizard/studio-preview-remote": {
+      "types": "./src/wizard/studio-preview-remote.tsx",
+      "default": "./src/wizard/studio-preview-remote.tsx"
     },
     "./*": {
       "types": "./src/*.ts",

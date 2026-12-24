@@ -1273,7 +1273,7 @@
 <p>Changes the item's own fields. Moving and deleting are separate operations.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>UpdateItemRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>404</code>.</p>
+<p>Responses: <code>200</code>, <code>404</code>, <code>409</code>.</p>
 </article>
 <article id="deleteitem" data-search="delete /api/v1/items/{itemid} deleteitem soft-delete an item marks the item deleted. the subtree stays intact and its descendants become invisible by derivation rather than being rewritten, so restoring is a single flag flip. purging is a separate, retention-driven operation. fails with 'items.delete_protected' (409) when the item, or an item beneath it, is protected from deletion, and 'items.pinned' (409) when a file at or below it is pinned by a reference. items">
 <h3><span class="verb">DELETE</span> <code>/api/v1/items/{itemId}</code></h3>
@@ -3494,6 +3494,18 @@
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>SetSchemaRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
+</article>
+<article id="changeitemstructure" data-search="post /api/v1/items/{itemid}/structure-changes changeitemstructure preview, apply or undo coordinated changes to fields, values and views supply the original declared schema, proposed schema, views with expectedversion, and explicit choice moves. preview first. to apply, resubmit the same draft with apply and expectedpreview. for undo, send only the returned undotoken. stale edits are refused. a preview includes at most 200 accessible descendants and flags partial results. structure">
+<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/structure-changes</code></h3>
+<p>Preview, apply or undo coordinated changes to fields, values and views</p>
+<p class="id">Operation id: <code>ChangeItemStructure</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+<p>Supply the original declared schema, proposed schema, views with expectedVersion, and explicit choice moves. Preview first. To apply, resubmit the same draft with apply and expectedPreview. For undo, send only the returned undoToken. Stale edits are refused. A preview includes at most 200 accessible descendants and flags partial results.</p>
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>StructureChangeRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>423</code>.</p>
 </article>
 <article id="appendviewsetup" data-search="post /api/v1/items/{itemid}/view-setups appendviewsetup   structure">
 <h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/view-setups</code></h3>

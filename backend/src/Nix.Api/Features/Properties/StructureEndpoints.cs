@@ -33,6 +33,21 @@ internal static class StructureEndpoints
 
         var items = endpoints.MapGroup("/api/v1/items").WithTags("Structure");
 
+        items.MapPost("/{itemId:guid}/structure-changes", ChangeItemStructureEndpoint.Handle)
+            .WithName("ChangeItemStructure")
+            .WithSummary("Preview, apply or undo coordinated changes to fields, values and views")
+            .WithDescription(
+                "Supply the original declared schema, proposed schema, views with expectedVersion, and explicit choice moves. "
+                + "Preview first. To apply, resubmit the same draft with apply and expectedPreview. "
+                + "For undo, send only the returned undoToken. Stale edits are refused. "
+                + "A preview includes at most 200 accessible descendants and flags partial results.")
+            .Produces<StructureChangeResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status423Locked)
+            .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
+
         endpoints.MapPost(
                 "/api/v1/workspaces/{workspaceId:guid}/structured-items",
                 StructuredItemSetupEndpoints.Create)
@@ -161,8 +176,9 @@ internal static class StructureEndpoints
                 or PropertyErrors.InvalidSchemaCode
                 or PropertyErrors.InvalidViewsCode
                 or PropertyErrors.DocumentCannotBeHiddenCode => StatusCodes.Status422UnprocessableEntity,
-            PropertyErrors.SetupCollisionCode or PropertyErrors.ViewVersionConflictCode => StatusCodes.Status409Conflict,
-            ItemEndpoints.LifecycleConflictCode => StatusCodes.Status409Conflict,
+            PropertyErrors.SetupCollisionCode or PropertyErrors.ViewVersionConflictCode
+                or PropertyErrors.SchemaBaseChangedCode => StatusCodes.Status409Conflict,
+            ItemEndpoints.LifecycleConflictCode or ItemEndpoints.PropertiesChangedCode => StatusCodes.Status409Conflict,
             ItemEndpoints.LockedCode => StatusCodes.Status423Locked,
             _ => StatusCodes.Status404NotFound,
         };

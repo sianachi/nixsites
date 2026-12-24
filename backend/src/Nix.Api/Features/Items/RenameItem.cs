@@ -79,9 +79,10 @@ public sealed class RenameItemHandler(
         var now = clock.GetUtcNow();
         var properties = ItemProperties.WithTitle(item.Properties, title);
 
-        await _tree
-            .UpdatePropertiesAsync(itemId, properties, context.PrincipalId, now, cancellationToken)
-            .ConfigureAwait(false);
+        if (!await _tree.TryUpdatePropertiesAsync(item, properties, context.PrincipalId, now, cancellationToken).ConfigureAwait(false))
+        {
+            return Result.Failure<Item>(ItemErrors.PropertiesChanged());
+        }
 
         // A file item's display name and its stored file name are two different things that
         // happen to start out equal. Left alone after a rename, the file page's own bar (which

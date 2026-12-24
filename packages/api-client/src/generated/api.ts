@@ -1831,6 +1831,26 @@ export interface paths {
     patch: operations['PatchUiSettings'];
     trace?: never;
   };
+  '/api/v1/items/{itemId}/structure-changes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Preview, apply or undo coordinated changes to fields, values and views
+     * @description Supply the original declared schema, proposed schema, views with expectedVersion, and explicit choice moves. Preview first. To apply, resubmit the same draft with apply and expectedPreview. For undo, send only the returned undoToken. Stale edits are refused. A preview includes at most 200 accessible descendants and flags partial results.
+     */
+    post: operations['ChangeItemStructure'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/items/{itemId}/view-setups': {
     parameters: {
       query?: never;
@@ -5874,6 +5894,11 @@ export interface components {
     ExternalCalendarsResponse: {
       calendars: components['schemas']['ExternalCalendarResponse'][];
     };
+    FieldChoiceChange: {
+      key: string;
+      from: string;
+      to: null | string;
+    };
     FileDownloadCapabilityResponse: {
       /** Format: uri */
       url: string;
@@ -7916,11 +7941,41 @@ export interface components {
       includeTargetText?: null | boolean;
       afterMessageId?: null | string;
     };
+    StructureChangeRequest: {
+      baseSchema?: null | components['schemas']['SetSchemaRequest'];
+      schema?: null | components['schemas']['SetSchemaRequest'];
+      views?: null | components['schemas']['SetViewsRequest'];
+      choices?: null | components['schemas']['FieldChoiceChange'][];
+      fills?: null | components['schemas']['JsonObject'];
+      /** @default false */
+      apply: boolean;
+      expectedPreview?: null | string;
+      undoToken?: null | string;
+    };
+    StructureChangeResponse: {
+      version: string;
+      items: components['schemas']['StructureImpactRow'][];
+      truncated: boolean;
+      issues: string[];
+      undoToken: null | string;
+    };
     StructuredItemResponse: {
       item: components['schemas']['ItemResponse'];
       schema: components['schemas']['EffectiveSchemaResponse'];
       views: components['schemas']['ContainerViewsResponse'];
       publicForm: null | components['schemas']['PublicFormLinkResponse'];
+    };
+    StructureImpactRow: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      parentId: null | string;
+      title: string;
+      /** Format: int32 */
+      depth: number | string;
+      before: components['schemas']['JsonObject'];
+      after: components['schemas']['JsonObject'];
+      issues: string[];
     };
     SubmitPublicFormRequest: {
       answers: null | Record<string, never>;
@@ -11501,6 +11556,15 @@ export interface operations {
           'application/problem+json': components['schemas']['ProblemDetails'];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
     };
   };
   ListItemMoveWorkspaces: {
@@ -13558,6 +13622,68 @@ export interface operations {
       };
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  ChangeItemStructure: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StructureChangeRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StructureChangeResponse'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };

@@ -1,6 +1,6 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { App } from '../../../app';
 import { setZenMode } from '@nix/web-foundation/lib/zen-mode';
@@ -52,4 +52,66 @@ it('names the setup steps and lets the keyboard toggle preview without losing th
   expect(screen.getByRole('region', { name: 'Guided setup' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Exit Zen mode' })).toBeInTheDocument();
+});
+
+it.each([390, 820, 1280])(
+  'returns from an expanded preview to the same draft at %ipx',
+  async (width) => {
+    stubViewport(width, { touch: width < 1280 });
+    const user = userEvent.setup();
+    renderAt(<App />, '/new/board');
+    const title = await screen.findByRole('textbox', { name: 'Name' });
+    await user.clear(title);
+    await user.type(title, 'Launch plan');
+    expect(screen.getByText(/Groups cards by Status\. Adds Status as a new field\./)).toBeVisible();
+    const toggle = screen.getByRole('button', { name: 'Preview' });
+    const live = screen.getByLabelText('Live preview');
+    await user.click(toggle);
+    expect(screen.getByLabelText('Live preview')).toBe(live);
+    await user.keyboard('{Escape}');
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(title).toHaveValue('Launch plan');
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBe(title);
+  },
+);
+
+it('lets the system back gesture close just the expanded preview', async () => {
+  const user = userEvent.setup();
+  renderAt(<App />, '/new/calendar');
+  const preview = await screen.findByRole('button', { name: 'Preview' });
+  await user.click(preview);
+  expect(preview).toHaveAttribute('aria-expanded', 'true');
+  act(() => {
+    window.history.back();
+  });
+  await waitFor(() => {
+    expect(preview).toHaveAttribute('aria-expanded', 'false');
+  });
+  expect(screen.getByRole('heading', { name: 'New Calendar' })).toBeVisible();
+});
+
+it('reserves the visual viewport for editing above the software keyboard in tablet landscape', async () => {
+  stubViewport(1180, { touch: true, portrait: false });
+  const viewport = Object.assign(new EventTarget(), { height: 820, scale: 1 });
+  vi.stubGlobal('innerHeight', 820);
+  vi.stubGlobal('visualViewport', viewport);
+  vi.stubGlobal('scrollTo', vi.fn());
+  renderAt(<App />, '/new/board');
+  const title = await screen.findByRole('textbox', { name: 'Name' });
+  act(() => {
+    title.focus();
+    viewport.height = 410;
+    viewport.dispatchEvent(new Event('resize'));
+  });
+  await waitFor(() => {
+    expect(title.closest('[data-keyboard-visible]')).toHaveStyle({ height: '410px' });
+  });
+  expect(title).toHaveFocus();
+  act(() => {
+    title.blur();
+  });
+  await waitFor(() => {
+    expect(title.closest('[data-keyboard-visible]')).toBeNull();
+  });
 });

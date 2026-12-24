@@ -29,6 +29,12 @@ internal abstract class ThrowingItemTree : IItemTree
 
     public virtual ValueTask UpdatePropertiesAsync(ItemId id, string properties, PrincipalId actor, DateTimeOffset at, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+    public virtual async ValueTask<bool> TryUpdatePropertiesAsync(Item original, string properties, PrincipalId actor, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        await UpdatePropertiesAsync(original.Id, properties, actor, at, cancellationToken);
+        return true;
+    }
+
     public virtual ValueTask UpdateSchemaAsync(ItemId id, string? schema, PrincipalId actor, DateTimeOffset at, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public virtual ValueTask UpdateViewsAsync(ItemId id, string? views, PrincipalId actor, DateTimeOffset at, CancellationToken cancellationToken) => throw new NotSupportedException();

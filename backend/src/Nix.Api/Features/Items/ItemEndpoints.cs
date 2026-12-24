@@ -31,6 +31,8 @@ internal static class ItemEndpoints
     /// <summary>Stable code for an operation that is not valid in the item's lifecycle state.</summary>
     internal const string LifecycleConflictCode = "items.lifecycle_conflict";
 
+    internal const string PropertiesChangedCode = "items.properties_changed";
+
     /// <summary>
     /// Stable code for a move ordered after a sibling that is not a child of the destination.
     /// </summary>
@@ -173,6 +175,7 @@ internal static class ItemEndpoints
             .WithDescription("Changes the item's own fields. Moving and deleting are separate operations.")
             .Produces<ItemResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
 
         items.MapGet("/{itemId:guid}/move-workspaces", ListItemMoveWorkspacesEndpoint.Handle)
@@ -355,7 +358,7 @@ internal static class ItemEndpoints
         var status = Records.RecordErrors.StatusOf(error.Code) ?? error.Code switch
         {
             Properties.PropertyErrors.InvalidPropertiesCode => StatusCodes.Status422UnprocessableEntity,
-            CycleCode or LifecycleConflictCode or SiblingNotInDestinationCode
+            CycleCode or LifecycleConflictCode or PropertiesChangedCode or SiblingNotInDestinationCode
                 or DeleteProtectedCode or "items.pinned" or ChildrenProtectedCode or ProtectionManagedCode or ReadOnlyCode
                 or BodyConflictCode
                 or "items.transfer_conflict" or "items.idempotency_conflict" =>

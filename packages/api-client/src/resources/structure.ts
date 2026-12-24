@@ -7,6 +7,8 @@
  * views; a schema write additionally invalidates the item's schema key.
  */
 
+import { z } from 'zod';
+import type { components } from '../generated/api.js';
 import {
   defineCommand,
   defineQuery,
@@ -74,3 +76,55 @@ export const setItemProperties = (
     body: strict === undefined ? { properties } : { properties, strict },
     invalidates: [itemKey(itemId)],
   });
+
+export interface FieldMigration {
+  readonly key: string;
+  readonly from: string;
+  readonly to: string | null;
+}
+
+export interface StructurePlan {
+  readonly fills?: Readonly<Record<string, unknown>>;
+  readonly baseSchema: components['schemas']['SetSchemaRequest'];
+  readonly schema: components['schemas']['SetSchemaRequest'];
+  readonly views: components['schemas']['SetViewsRequest'];
+  readonly choices: readonly FieldMigration[];
+}
+
+const structureImpact = z.object({
+  version: z.string(),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      parentId: z.string().nullable(),
+      depth: z.number().int().nonnegative(),
+      before: z.record(z.string(), z.unknown()),
+      after: z.record(z.string(), z.unknown()),
+      issues: z.array(z.string()),
+    }),
+  ),
+  truncated: z.boolean(),
+  issues: z.array(z.string()),
+  undoToken: z.string().nullable(),
+});
+
+export type StructureImpact = z.infer<typeof structureImpact>;
+
+/** Previews carry a draft, so they bypass the query cache without invalidating live items. */
+export function changeStructure(
+  itemId: string,
+  input:
+    | (StructurePlan & { apply: false })
+    | (StructurePlan & { apply: true; expectedPreview: string })
+    | { undoToken: string },
+): CommandEndpoint<StructureImpact> {
+  return defineCommand({
+    operation: 'structure.change',
+    method: 'POST',
+    path: `/api/v1/items/${itemId}/structure-changes`,
+    schema: structureImpact,
+    body: input,
+    invalidates: 'apply' in input && !input.apply ? [] : [['items']],
+  });
+}

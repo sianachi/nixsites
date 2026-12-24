@@ -1,6 +1,6 @@
 import { isNixApiError, views as coreViews } from '@nix/api-client';
 import { useUndo, type MenuEntry } from '@nix/ui';
-import { Eye, EyeOff, Pin, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Pin, Settings2, Trash2 } from 'lucide-react';
 import { useCallback, useSyncExternalStore } from 'react';
 
 import {
@@ -30,6 +30,7 @@ interface ViewActionOptions {
   readonly stored: ContainerViews | null;
   readonly canHide: boolean;
   readonly canWrite: boolean;
+  readonly editSettings: () => void;
   readonly previewTab?: { readonly id: string; readonly label: string } | undefined;
   readonly leave: () => void;
   readonly restoreViews: readonly { readonly id: string; readonly name: string }[];
@@ -186,12 +187,16 @@ export function useItemViewActions(
     stored,
     canHide,
     canWrite,
+    editSettings,
     previewTab,
     leave,
     restoreViews,
   }: ViewActionOptions): MenuEntry[] {
     const name = view?.name ?? 'Document';
     const actions: MenuEntry[] = [];
+    if (canWrite && view !== undefined) {
+      actions.push({ label: 'Edit view settings', icon: Settings2, onSelect: editSettings });
+    }
     if (key !== null && (view !== undefined || id === DOCUMENT_VIEW) && !hidden.has(id)) {
       actions.push({
         label: 'Hide from tabs',

@@ -103,7 +103,8 @@ describe('an item nobody has configured', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Item settings' }));
     const settings = within(await screen.findByRole('complementary', { name: 'Item settings' }));
     await userEvent.click(settings.getByRole('button', { name: 'Comments' }));
-    expect(await settings.findByRole('textbox', { name: 'New comment' })).toBeVisible();
+    const tools = within(await screen.findByRole('complementary', { name: 'Item tools' }));
+    expect(await tools.findByRole('textbox', { name: 'New comment' })).toBeVisible();
   });
 
   it('offers its own properties and views to configure, even so', async () => {

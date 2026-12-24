@@ -546,6 +546,7 @@ public static class NixPersistenceServiceCollectionExtensions
 
         services.AddScoped<IQueryHandler<GetEffectiveSchema, Result<EffectiveSchema>>, GetEffectiveSchemaHandler>();
         services.AddScoped<ICommandHandler<SetItemSchema, PropertySchema>, SetItemSchemaHandler>();
+        services.AddScoped<ICommandHandler<ChangeItemStructure, StructureChangeResponse>, ChangeItemStructureHandler>();
         services.AddScoped<ICommandHandler<SetItemProperties, Item>, SetItemPropertiesHandler>();
         services.AddScoped<IQueryHandler<ItemRollups, IReadOnlyDictionary<ItemId, JsonObject>>, ItemRollupsHandler>();
         services.AddScoped<IQueryHandler<RunItemChart, Result<ItemChart>>, RunItemChartHandler>();

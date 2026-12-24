@@ -7,14 +7,6 @@ import { STUB_WORKSPACE, item, stubCoreApi } from '@nix/web-foundation/testing/a
 import { usePublishingPreference } from '@nix/web-settings/settings/publishing/publishing-preference';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 
-/**
- * The settings panel.
- *
- * Two ghost buttons opening two modals became one control opening one panel with three panes. The
- * rename inside it is the substantive part: "Properties" named both the values on an item and the
- * schema it gives its children, which are different questions that happened to share a word.
- */
-
 let stored: Map<string, string>;
 
 beforeEach(() => {
@@ -48,31 +40,53 @@ describe('the settings panel', () => {
     renderAt(<App />, `/?item=${NOTE.id}`);
 
     await user.click(await screen.findByRole('button', { name: /settings/i }));
-    const panel = await screen.findByRole('complementary', { name: /item settings/i });
+    const panel = await screen.findByRole('dialog', { name: 'Item settings' });
 
     await user.click(within(panel).getByRole('button', { name: 'Views' }));
 
-    expect(await within(panel).findByRole('button', { name: /save views/i })).toBeVisible();
+    expect(await within(panel).findByRole('combobox', { name: 'Open as' })).toBeVisible();
+    expect(await within(panel).findByRole('button', { name: 'Apply changes' })).toBeVisible();
     expect(within(panel).queryByRole('button', { name: /cancel/i })).not.toBeInTheDocument();
   });
 
-  it('switches to the Backlinks and Outline tabs', async () => {
+  it('keeps a pending field while switching panes, with one shared discard action', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ items: [NOTE] });
+    renderAt(<App />, `/?item=${NOTE.id}`);
+    await user.click(await screen.findByRole('button', { name: 'Item settings' }));
+    const panel = within(await screen.findByRole('dialog', { name: 'Item settings' }));
+    await user.click(panel.getByRole('button', { name: 'Fields' }));
+    await user.click(await panel.findByRole('button', { name: 'Add field' }));
+    await user.type(await panel.findByRole('textbox', { name: 'Name' }), 'Owner');
+    await user.click(panel.getByRole('button', { name: 'Views' }));
+    expect(panel.getByRole('button', { name: 'Add a view' })).toBeDisabled();
+    await user.click(panel.getByRole('button', { name: 'This item' }));
+    expect(panel.getByRole('button', { name: 'Discard' })).toBeVisible();
+    await user.click(panel.getByRole('button', { name: 'Fields' }));
+    expect(await panel.findByRole('textbox', { name: 'Name' })).toHaveValue('Owner');
+    await user.click(panel.getByRole('button', { name: 'Discard' }));
+    expect(panel.queryByRole('textbox', { name: 'Name' })).toBeNull();
+    expect(panel.getByRole('button', { name: 'Apply changes' })).toBeDisabled();
+  });
+
+  it('switches to the Backlinks and Outline tools', async () => {
     const user = userEvent.setup();
     stubCoreApi({ items: [NOTE] });
     renderAt(<App />, `/?item=${NOTE.id}`);
 
     await user.click(await screen.findByRole('button', { name: /settings/i }));
-    const panel = await screen.findByRole('complementary', { name: /item settings/i });
+    const panel = await screen.findByRole('dialog', { name: 'Item settings' });
 
     await user.click(within(panel).getByRole('button', { name: 'Backlinks' }));
-    expect(await within(panel).findByText(/nothing links here yet/i)).toBeVisible();
+    const tools = await screen.findByRole('complementary', { name: 'Item tools' });
+    expect(await within(tools).findByText(/nothing links here yet/i)).toBeVisible();
 
-    await user.click(within(panel).getByRole('button', { name: 'Outline' }));
-    expect(within(panel).getByRole('button', { name: 'Outline' })).toHaveAttribute(
+    await user.click(within(tools).getByRole('button', { name: 'Outline' }));
+    expect(within(tools).getByRole('button', { name: 'Outline' })).toHaveAttribute(
       'aria-current',
       'true',
     );
-    expect(await within(panel).findByText(/no headings yet|open a note/i)).toBeVisible();
+    expect(await within(tools).findByText(/no headings yet|open a note/i)).toBeVisible();
   });
 
   it('offers the Site entry on a note by default', async () => {
@@ -99,7 +113,7 @@ describe('the settings panel', () => {
     await user.keyboard('{Escape}');
 
     await user.click(screen.getByRole('button', { name: /settings/i }));
-    const panel = await screen.findByRole('complementary', { name: /item settings/i });
+    const panel = await screen.findByRole('dialog', { name: 'Item settings' });
     expect(within(panel).queryByRole('button', { name: 'Site' })).not.toBeInTheDocument();
   });
 
@@ -110,7 +124,7 @@ describe('the settings panel', () => {
 
     await user.click(await screen.findByRole('button', { name: /item actions/i }));
     await user.click(await screen.findByRole('menuitem', { name: /site/i }));
-    const panel = await screen.findByRole('complementary', { name: /item settings/i });
+    const panel = await screen.findByRole('complementary', { name: 'Item tools' });
 
     expect(within(panel).getByRole('button', { name: 'Site' })).toHaveAttribute(
       'aria-current',
@@ -124,7 +138,7 @@ describe('the settings panel', () => {
     renderAt(<App />, `/?item=${NOTE.id}`);
 
     await user.click(await screen.findByRole('button', { name: /settings/i }));
-    const panel = await screen.findByRole('complementary', { name: /item settings/i });
+    const panel = await screen.findByRole('dialog', { name: 'Item settings' });
     await user.click(within(panel).getByRole('button', { name: 'Views' }));
 
     expect(await within(panel).findByText(/no child-item views yet/i)).toBeVisible();

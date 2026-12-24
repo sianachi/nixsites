@@ -1,8 +1,9 @@
 import { Button, Icon, Text, cn, focusRing } from '@nix/ui';
-import { ArrowLeft, ArrowRight, Check, Eye } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, Check, Expand, Shrink } from 'lucide-react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 
-import type { PropertyDefinition } from '@nix/web-collections/core/container-model';
+import type { Item, PropertyDefinition } from '@nix/web-collections/core/container-model';
+import { useBackDismiss } from '@nix/web-foundation/layout/use-back-dismiss';
 import { useZenActive } from '@nix/web-foundation/lib/zen-mode';
 import {
   STEPS,
@@ -12,6 +13,7 @@ import {
   type StudioIntent,
 } from './creation-studio-model';
 import type { StructuredRecipe } from './structured-recipes';
+import { STUDIO_OPTIONS, studioImpact } from './creation-studio-impact';
 import { StudioPreview } from './creation-studio-preview';
 
 export function CreationStudioFrame({
@@ -24,6 +26,8 @@ export function CreationStudioFrame({
   onCustomize,
   draft,
   existingProperties,
+  previewItems,
+  previewTruncated,
   previewing,
   saving,
   error,
@@ -43,6 +47,8 @@ export function CreationStudioFrame({
   readonly onCustomize?: (() => void) | undefined;
   readonly draft: StudioDraft;
   readonly existingProperties: readonly PropertyDefinition[];
+  readonly previewItems?: readonly Item[] | undefined;
+  readonly previewTruncated?: boolean | undefined;
   readonly previewing: boolean;
   readonly saving: boolean;
   readonly error: string | null;
@@ -57,6 +63,30 @@ export function CreationStudioFrame({
   const stepMainRef = useRef<HTMLElement>(null);
   const previousStage = useRef({ step, simplified: onCustomize !== undefined });
   const refusal = validateDraft(draft, existingProperties);
+  const impact = studioImpact(draft, intent, existingProperties);
+  const previewToggle = useRef<HTMLButtonElement>(null);
+  const panes = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
+
+  // CSS owns the split threshold. A narrow split-screen pane on a desktop also needs compact rows.
+  useEffect(() => {
+    const node = panes.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      setStacked(getComputedStyle(node).flexDirection === 'column');
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  function closePreview(): void {
+    onPreviewToggle();
+    previewToggle.current?.focus({ preventScroll: true });
+  }
+
+  useBackDismiss(previewing, closePreview);
 
   useEffect(() => {
     const simplified = onCustomize !== undefined;
@@ -69,15 +99,19 @@ export function CreationStudioFrame({
     heading.focus();
   }, [onCustomize, step]);
 
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || saving) return;
+    if (previewing) {
+      event.preventDefault();
+      closePreview();
+    } else onCancel();
+  });
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !event.defaultPrevented) onCancel();
-    };
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [onCancel]);
+  }, []);
 
   function focusFirstField(): void {
     queueMicrotask(() => {
@@ -111,7 +145,14 @@ export function CreationStudioFrame({
       <header
         className={`flex min-w-0 shrink-0 items-center gap-2 border-b border-divider px-3 py-2 ${zen ? 'pr-16' : ''}`}
       >
-        <Button variant="icon" aria-label="Cancel guided setup" onClick={onCancel}>
+        <Button
+          variant="icon"
+          aria-label="Cancel guided setup"
+          title="Cancel guided setup"
+          className={previewing ? 'hidden' : ''}
+          disabled={saving}
+          onClick={onCancel}
+        >
           <Icon icon={ArrowLeft} size="sm" />
         </Button>
         <div className="min-w-0 flex-1">
@@ -119,7 +160,7 @@ export function CreationStudioFrame({
             {itemId === undefined
               ? `New ${recipe.label}`
               : viewId === undefined
-                ? `Add ${recipe.label} view`
+                ? `Add ${recipe.label}${recipe.label.endsWith(' view') ? '' : ' view'}`
                 : `Edit ${recipe.label}`}
           </Text>
           <Text variant="note" tone="muted" className="mt-0.5 block truncate">
@@ -134,30 +175,38 @@ export function CreationStudioFrame({
           </Text>
         </div>
         <Button
-          variant="icon"
-          className="shrink-0 @4xl/studio:hidden"
+          ref={previewToggle}
+          variant="ghost"
+          className="shrink-0"
+          title={previewing ? 'Return to setup' : 'Expand preview'}
           aria-label={previewing ? 'Hide preview' : 'Preview'}
           aria-expanded={previewing}
           aria-controls="creation-studio-preview"
           onClick={onPreviewToggle}
         >
-          <Icon icon={Eye} size="sm" />
+          <Icon icon={previewing ? Shrink : Expand} size="sm" />
+          <span className="hidden @xs/studio:inline">
+            {previewing ? 'Hide preview' : 'Preview'}
+          </span>
         </Button>
       </header>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col @4xl/studio:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col @5xl/studio:flex-row">
         {onCustomize === undefined ? (
           <nav
             aria-label="Creation steps"
-            className="min-w-0 shrink-0 border-b border-divider bg-surface p-2 @4xl/studio:w-44 @4xl/studio:border-b-0 @4xl/studio:border-r"
+            className={cn(
+              'min-w-0 shrink-0 border-b border-divider bg-surface p-2 @5xl/studio:w-52 @5xl/studio:border-b-0 @5xl/studio:border-r group-data-[keyboard-visible]/workspace:hidden',
+              previewing && 'hidden',
+            )}
           >
-            <ol className="grid grid-cols-2 gap-1 @4xl/studio:flex @4xl/studio:flex-col @4xl/studio:gap-2">
+            <ol className="grid grid-cols-2 gap-1 @5xl/studio:flex @5xl/studio:flex-col @5xl/studio:gap-2">
               {STEPS.map((entry, index) => (
                 <li key={entry.id} className="min-w-0">
                   <button
                     type="button"
                     aria-current={step === index ? 'step' : undefined}
-                    aria-label={`${entry.label}: ${entry.detail}`}
+                    aria-label={`${entry.label}: ${entry.detail}${index === 1 ? `, ${STUDIO_OPTIONS[recipe.id]}` : ''}`}
                     onClick={() => {
                       goToStep(index);
                     }}
@@ -178,9 +227,13 @@ export function CreationStudioFrame({
                         as="span"
                         // Muted ink fails contrast on the selected fill, so the selected step's detail takes ink too.
                         tone={step === index ? 'default' : 'muted'}
-                        className="hidden truncate @4xl/studio:block"
+                        className="hidden @2xl/studio:block"
                       >
-                        {entry.detail}
+                        {index === 1
+                          ? STUDIO_OPTIONS[recipe.id]
+                          : recipe.id === 'query'
+                            ? 'Match rules'
+                            : entry.detail}
                       </Text>
                     </span>
                   </button>
@@ -190,69 +243,71 @@ export function CreationStudioFrame({
           </nav>
         ) : null}
 
-        <section
-          aria-label="Guided setup"
-          ref={stepMainRef}
-          className={cn(
-            'min-h-0 min-w-0 flex-1 overflow-y-auto p-3 sm:p-5',
-            previewing ? 'hidden @4xl/studio:block' : '',
-          )}
-        >
-          <div className="mx-auto flex min-w-0 max-w-xl flex-col gap-4">
-            {children}
-
-            {error === null ? null : (
-              <Text
-                variant="bodySmall"
-                role="alert"
-                className="rounded-md border border-divider p-3"
-              >
-                {error}
-              </Text>
+        <div ref={panes} className="flex min-h-0 min-w-0 flex-1 flex-col @2xl/studio:flex-row">
+          <section
+            aria-label="Guided setup"
+            ref={stepMainRef}
+            className={cn(
+              'min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-3 @2xl/studio:p-5',
+              previewing && 'hidden',
             )}
-          </div>
-        </section>
-
-        <aside
-          id="creation-studio-preview"
-          aria-label="Live preview"
-          className={cn(
-            'min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain border-t border-divider bg-surface p-4',
-            '@4xl/studio:flex-none @4xl/studio:shrink-0 @4xl/studio:border-l @4xl/studio:border-t-0 @4xl/studio:w-80 @5xl/studio:w-96',
-            previewing ? 'block' : 'hidden @4xl/studio:block',
-          )}
-        >
-          <Text variant="note" as="div" tone="muted" className="mb-3">
-            Preview
-          </Text>
-          <StudioPreview draft={draft} />
-        </aside>
+          >
+            <div className="mx-auto flex min-w-0 max-w-xl flex-col gap-4">{children}</div>
+          </section>
+          <aside
+            id="creation-studio-preview"
+            aria-label="Live preview"
+            className={cn(
+              'min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-surface p-3 @2xl/studio:p-5 @4xl/studio:flex-none',
+              previewing
+                ? 'w-full'
+                : 'max-h-[40%] border-t border-divider @2xl/studio:max-h-none @2xl/studio:border-l @2xl/studio:border-t-0 @4xl/studio:w-1/2 group-data-[keyboard-visible]/workspace:@max-2xl/studio:not-focus-within:hidden group-data-[keyboard-visible]/workspace:@max-2xl/studio:focus-within:max-h-none',
+            )}
+          >
+            <StudioPreview
+              draft={draft}
+              itemId={itemId}
+              previewItems={previewItems}
+              previewTruncated={previewTruncated}
+              existingProperties={existingProperties}
+              compact={stacked && !previewing}
+            />
+          </aside>
+        </div>
       </div>
 
-      <footer className="shrink-0 border-t border-divider px-3 py-2">
-        {refusal === null ? null : (
-          <div className="mx-auto mb-2 max-w-xl">
-            <Text variant="note" tone="muted" as="p">
-              {refusal}
-            </Text>
+      {/* Keep save errors reachable when the form is behind the expanded preview. */}
+      <footer className="shrink-0 border-t border-divider px-3 pt-2 pb-[max(env(safe-area-inset-bottom),var(--spacing)*2)]">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 @2xl/studio:flex-row @2xl/studio:items-center @2xl/studio:justify-between">
+          <div
+            className={cn(
+              'max-h-20 min-w-0 overflow-y-auto',
+              !refusal && !error && 'group-data-[keyboard-visible]/workspace:hidden',
+            )}
+          >
+            {error !== null ? (
+              <Text variant="bodySmall" role="alert">
+                {error}
+              </Text>
+            ) : refusal !== null || impact.length > 0 ? (
+              <Text variant="note" tone={refusal ? 'default' : 'muted'} as="p" role="status">
+                {refusal ?? impact}
+              </Text>
+            ) : null}
           </div>
-        )}
-        <div className="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2">
-          {step > 0 ? (
-            <Button
-              variant="secondary"
-              disabled={saving}
-              onClick={() => {
-                goToStep(step - 1);
-              }}
-            >
-              Back
-            </Button>
-          ) : (
-            <span />
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {onCustomize !== undefined ? (
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 @2xl/studio:shrink-0">
+            {previewing ? null : step > 0 ? (
+              <Button
+                variant="secondary"
+                disabled={saving}
+                onClick={() => {
+                  goToStep(step - 1);
+                }}
+              >
+                Back
+              </Button>
+            ) : null}
+            {previewing ? null : onCustomize !== undefined ? (
               <Button variant="secondary" onClick={onCustomize} disabled={saving}>
                 Customize
               </Button>
