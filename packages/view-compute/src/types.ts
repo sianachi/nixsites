@@ -62,8 +62,6 @@ export interface ViewSource {
   readonly principalId?: string;
   /** The caller's preferred IANA zone; null when they set none (UTC); undefined when unknown. */
   readonly timeZone?: string | null;
-  /** Every workspace the caller may read. */
-  readonly workspaceIds?: () => Promise<readonly string[]>;
 }
 
 export interface ViewRequest {

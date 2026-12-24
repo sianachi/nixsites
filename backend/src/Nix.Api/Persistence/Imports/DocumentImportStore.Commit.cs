@@ -36,7 +36,6 @@ public sealed partial class DocumentImportStore
         await LockImportAsync(request.ImportId, cancellationToken).ConfigureAwait(false);
         var operation = await OwnedTrackingAsync(request.ImportId, cancellationToken).ConfigureAwait(false);
         if (operation is null
-            || operation.Purpose != DocumentImportPurposes.Workspace
             || operation.ExpiresAt <= clock.GetUtcNow()
             || operation.PlanSha256 != request.PlanSha256
             || operation.SourceSha256 != request.SourceSha256
@@ -365,14 +364,9 @@ public sealed partial class DocumentImportStore
         DocumentImportId id,
         CancellationToken cancellationToken)
     {
-        var context = Context;
-        var operation = await database.DocumentImports.AsNoTracking().SingleOrDefaultAsync(
-            value => value.TenantId == context.TenantId
-                && value.ActorId == context.PrincipalId
-                && value.Id == id
-                && value.Status == DocumentImportStatuses.Staging
-                && value.ExpiresAt > clock.GetUtcNow(),
-            cancellationToken).ConfigureAwait(false);
+        var operation = await OwnedWorkspaceImport(id).AsNoTracking()
+            .SingleOrDefaultAsync(value => value.Status == DocumentImportStatuses.Staging
+                && value.ExpiresAt > clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         return operation is null ? null : await ReadStageAsync(operation, cancellationToken).ConfigureAwait(false);
     }
 
@@ -383,7 +377,7 @@ public sealed partial class DocumentImportStore
         var context = Context;
         await LockImportAsync(id, cancellationToken).ConfigureAwait(false);
         var operation = await OwnedTrackingAsync(id, cancellationToken).ConfigureAwait(false);
-        if (operation is null || operation.Purpose != DocumentImportPurposes.Workspace)
+        if (operation is null)
         {
             return null;
         }

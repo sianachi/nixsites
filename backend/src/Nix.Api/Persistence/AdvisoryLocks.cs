@@ -115,21 +115,6 @@ public sealed class AdvisoryLocks(NixDbContext database) : IStructuralLock, IHab
     public ValueTask LockWorkerJobKeyAsync(Guid tenantId, Guid actorId, string idempotencyKey, CancellationToken cancellationToken) =>
         LockAsync(AdvisoryLockKeys.WorkerJobKey(tenantId, actorId, idempotencyKey), cancellationToken);
 
-    public ValueTask LockTemplateWorkspaceAsync(Guid tenantId, Guid workspaceId, CancellationToken cancellationToken) =>
-        LockAsync(AdvisoryLockKeys.TemplateWorkspace(tenantId, workspaceId), cancellationToken);
-
-    public ValueTask LockTemplateStagesAsync(Guid tenantId, CancellationToken cancellationToken) =>
-        LockAsync(AdvisoryLockKeys.TemplateStages(tenantId), cancellationToken);
-
-    public ValueTask LockTemplateAsync(Guid tenantId, Guid templateId, CancellationToken cancellationToken) =>
-        LockAsync(AdvisoryLockKeys.Template(tenantId, templateId), cancellationToken);
-
-    public ValueTask LockTemplateApplicationAsync(Guid tenantId, Guid templateId, Guid targetItemId, CancellationToken cancellationToken) =>
-        LockAsync(AdvisoryLockKeys.TemplateApplication(tenantId, templateId, targetItemId), cancellationToken);
-
-    public ValueTask LockTemplateIdempotencyAsync(Guid tenantId, Guid principalId, string idempotencyKey, CancellationToken cancellationToken) =>
-        LockAsync(AdvisoryLockKeys.TemplateIdempotency(tenantId, principalId, idempotencyKey), cancellationToken);
-
     private void RequireTransaction()
     {
         if (database.Database.CurrentTransaction is null)
@@ -160,7 +145,7 @@ public static class AdvisoryLockKeys
 
     public static string Habit(Guid itemId) => $"habit:{itemId:D}";
 
-    /// <summary>Bare workspace id: file publication, imports, template file copies and workspace transfers share it.</summary>
+    /// <summary>Bare workspace id: file publication, imports and workspace transfers share it.</summary>
     public static string WorkspaceFiles(Guid workspaceId) => workspaceId.ToString();
 
     public static string RecordScope(Guid tenantId, Guid scopeId) => $"record-scope:{tenantId:D}:{scopeId:D}";
@@ -198,16 +183,4 @@ public static class AdvisoryLockKeys
 
     public static string WorkerJobKey(Guid tenantId, Guid actorId, string idempotencyKey) =>
         $"worker-job-key:{tenantId:N}:{actorId:N}:{idempotencyKey}";
-
-    public static string TemplateWorkspace(Guid tenantId, Guid workspaceId) => $"template-workspace:{tenantId:N}:{workspaceId:N}";
-
-    public static string TemplateStages(Guid tenantId) => $"template-stages:{tenantId:N}";
-
-    public static string Template(Guid tenantId, Guid templateId) => $"template:{tenantId:N}:{templateId:N}";
-
-    public static string TemplateApplication(Guid tenantId, Guid templateId, Guid targetItemId) =>
-        $"template-application:{tenantId:N}:{templateId:N}:{targetItemId:N}";
-
-    public static string TemplateIdempotency(Guid tenantId, Guid principalId, string idempotencyKey) =>
-        $"template-idempotency:{tenantId:N}:{principalId:N}:{idempotencyKey}";
 }

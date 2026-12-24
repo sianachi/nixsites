@@ -241,8 +241,6 @@ export const chatCaseSchema = z
     /** Builds `evals/chat/fixture-<name>.json` instead of the main fixture, which is at the
      * blueprint size limits. */
     fixture: nodeRef.optional(),
-    /** Captures this deterministic synthetic fixture leaf before template cases. */
-    templateSource: nodeRef.optional(),
     tools: chatToolExpectationsSchema.default({
       require: [],
       requireSuccessful: [],
@@ -292,7 +290,7 @@ export const chatCaseSchema = z
     workspaceAccess: z.boolean().default(true),
     /** An explicit fixture-only approval, honoured only together with --allow-writes. */
     approvedOperations: z
-      .array(z.enum(['update_view', 'move_item', 'trash_item', 'save_as_template', 'run_action']))
+      .array(z.enum(['update_view', 'move_item', 'trash_item', 'run_action']))
       .max(4)
       .default([]),
     /** With `run_action` approved: the only action ids it may run, on fixture items only. */
@@ -308,18 +306,6 @@ export const chatCaseSchema = z
   })
   .strict()
   .superRefine((item, context) => {
-    if (item.templateSource && !item.workspaceAccess)
-      context.addIssue({
-        code: 'custom',
-        path: ['templateSource'],
-        message: 'Template cases require workspace access.',
-      });
-    if (item.approvedOperations.includes('save_as_template') && !item.templateSource)
-      context.addIssue({
-        code: 'custom',
-        path: ['approvedOperations'],
-        message: 'Template captures require a synthetic fixture source.',
-      });
     if (item.approvedOperations.includes('run_action') !== item.approvedActions.length > 0)
       context.addIssue({
         code: 'custom',

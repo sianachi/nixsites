@@ -34,12 +34,6 @@ namespace Nix.Integration.Tests.Persistence;
 [Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class TaskSemanticsPlanEvidenceTests : IAsyncLifetime
 {
-    /// <summary>
-    /// The saved-query exclusion, present so the measured statement is the smart list's own; the
-    /// test binds <c>@query_item_id</c> itself, so the id only selects the predicate.
-    /// </summary>
-    private static readonly Nix.Domain.Items.ItemId SmartListPlaceholder = Nix.Domain.Items.ItemId.From(Guid.Empty);
-
     private const int AlphaChildren = 49_950;
     private const int Containers = 50;
     private const int BetaItems = 5_000;
@@ -78,10 +72,7 @@ public sealed class TaskSemanticsPlanEvidenceTests : IAsyncLifetime
                 new FilterRule("completion", "not-equals", "true"),
             ],
                 new QueryOrder("due_date", IsDay: true, Descending: false),
-                QueryDay)
-            {
-                ExcludedItemId = SmartListPlaceholder,
-            });
+                QueryDay));
 
         var plan = await ExplainAsRuntimeRoleAsync(compiled.Sql, compiled.Parameters);
         _output.WriteLine("Overdue, {0} readable rows, runtime role:", AlphaChildren + Containers);
@@ -114,10 +105,7 @@ public sealed class TaskSemanticsPlanEvidenceTests : IAsyncLifetime
             new QuerySpec(
                 [new FilterRule("due_date", "within-next", "7")],
                 new QueryOrder("due_date", IsDay: true, Descending: false),
-                QueryDay)
-            {
-                ExcludedItemId = SmartListPlaceholder,
-            });
+                QueryDay));
 
         var plan = await ExplainAsRuntimeRoleAsync(compiled.Sql, compiled.Parameters);
         _output.WriteLine("Next 7 days, runtime role:");
@@ -145,16 +133,13 @@ public sealed class TaskSemanticsPlanEvidenceTests : IAsyncLifetime
     /// ordered index, which is linear in the window and is what this records rather than forbids.
     /// </remarks>
     [Fact]
-    public async Task With_every_container_locked_the_saved_query_reads_the_closed_subtrees_once()
+    public async Task With_every_container_locked_the_workspace_query_reads_the_closed_subtrees_once()
     {
         var compiled = QuerySql.Compile(
             new QuerySpec(
                 [new FilterRule("due_date", "within-next", "7")],
                 new QueryOrder("due_date", IsDay: true, Descending: false),
-                QueryDay)
-            {
-                ExcludedItemId = SmartListPlaceholder,
-            });
+                QueryDay));
         var closed = new List<Guid>(await ContainerIdsAsync());
         for (var index = 0; index < 2000; index++)
         {
@@ -413,7 +398,6 @@ public sealed class TaskSemanticsPlanEvidenceTests : IAsyncLifetime
             "workspace_ids",
             NpgsqlDbType.Array | NpgsqlDbType.Uuid,
             new[] { M0SchemaSeed.Alpha.WorkspaceId });
-        AddIfMissing("query_item_id", NpgsqlDbType.Uuid, Guid.Empty);
         AddIfMissing("limit", NpgsqlDbType.Integer, 501);
 
         // Nothing closed: the common case, in which the lock filter folds away at plan time and
@@ -577,7 +561,7 @@ public sealed class TaskSemanticsPlanEvidenceTests : IAsyncLifetime
             WHERE child.tenant_id = {{alphaTenant}}
               AND child.seq >= 300001;
 
-            -- One lock, on a leaf task, so the lock filters the saved query and the calendar carry
+            -- One lock, on a leaf task, so the lock filters the workspace query and the calendar carry
             -- run against a real row. A leaf's lock hides nothing from these reads - it has no
             -- children and declares no calendar - so every expected result is unchanged.
             INSERT INTO item_lock (item_id, tenant_id, password_hash, locked_by, locked_at)

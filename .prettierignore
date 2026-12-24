@@ -16,5 +16,3 @@ packages/structure-spec/evals/openui-library.json
 packages/companion/src/generated/openui-library.ts
 # Recorded scenarios replayed byte for byte, never reformat.
 fixtures/parity/
-# Written by the template-catalog build; a reformatted copy would differ from every rebuild.
-packages/template-catalog/templates/index.json

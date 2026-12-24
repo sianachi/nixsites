@@ -211,16 +211,12 @@ export interface Order {
 export const RECENCY: Order = { key: null, isDay: false, descending: false };
 
 /** `QueryEvaluation.ResolveOrder`. */
-export function resolveOrder(
-  rules: readonly Rule[],
-  explicit: Order | null,
-  fallback: Order | null,
-): Order {
+export function resolveOrder(rules: readonly Rule[], explicit: Order | null): Order {
   if (explicit !== null) return explicit;
   for (const rule of rules)
     if (!isGroup(rule) && isDateShaped(rule.operator))
       return { key: rule.property, isDay: true, descending: false };
-  return fallback ?? RECENCY;
+  return RECENCY;
 }
 
 /** `QueryEvaluation.TryParseToday`: exact yyyy-MM-dd between 1900-01-01 and 9000-12-31. */

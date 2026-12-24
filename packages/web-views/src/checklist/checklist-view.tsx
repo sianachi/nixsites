@@ -45,7 +45,7 @@ import { DueChip, LineButton } from './line-controls';
  *
  * **The box is a property write, nothing else.** Ticking a line writes the checkbox the view
  * names, or - named nothing - a checkbox keyed `done`, or the schema's task completion. So a line
- * ticked here is ticked in the list, on the board and in every smart list that asks, exactly as a
+ * ticked here is ticked in the list and on the board, exactly as a
  * board's column is its property value and not a placement of its own.
  *
  * **Made for a phone in a shop.** The add field stays open and keeps focus after each line, so a

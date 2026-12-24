@@ -61,6 +61,44 @@ public sealed class ViewArrangementHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_retired_default_is_ignored_when_appending_a_view_to_an_existing_item()
+    {
+        var token = await AccessTokenAsync("view-arrangement-retired");
+        var itemId = await CreateScratchItemAsync(token);
+        var path = $"/api/v1/items/{itemId}";
+        await using (var connection = await _fixture.OpenMigratorConnectionAsync())
+        {
+            Assert.Equal(1, await RawSql.ExecuteAsync(connection, null, $$"""
+                UPDATE item SET views = '{"views":[{"id":"old","kind":"query","name":"Old"},
+                   {"id":"tasks","kind":"list","name":"Tasks","companionViewId":"old","companionPlacement":"below"}],
+                   "default":"old","hideDocument":true}'::jsonb
+                 WHERE id = {{RawSql.Literal(Guid.Parse(itemId))}}
+                """));
+        }
+
+        using var run = await SendRawAsync(HttpMethod.Get, path + "/query?view=old&today=2026-12-24", token, null);
+        Assert.Equal(HttpStatusCode.NotFound, run.StatusCode);
+        using var save = await SendRawAsync(HttpMethod.Put, path + "/views", token, """
+            {"views":[{"id":"old","name":"Old","kind":"query","columns":[],"groupOrder":[],"sortDescending":false}],"default":"old"}
+            """);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, save.StatusCode);
+        Assert.Equal("views.invalid", await HttpProblem.CodeAsync(save));
+
+        using var append = await SendRawAsync(HttpMethod.Post, path + "/view-setups", token, """
+            {"properties":[],"views":[{"id":"more","name":"More","kind":"list","columns":[],"groupOrder":[],"sortDescending":false}],
+             "makeDefault":false,"publishInteractiveFormViewId":null}
+            """);
+        Assert.Equal(HttpStatusCode.OK, append.StatusCode);
+        using var get = await SendRawAsync(HttpMethod.Get, path + "/views", token, null);
+        Assert.Equal(HttpStatusCode.OK, get.StatusCode);
+        using var body = JsonDocument.Parse(await get.Content.ReadAsStringAsync(Cancellation));
+        var current = body.RootElement;
+        Assert.Equal("tasks", current.GetProperty("default").GetString());
+        Assert.True(current.GetProperty("hideDocument").GetBoolean());
+        Assert.Equal(["tasks", "more"], current.GetProperty("views").EnumerateArray().Select(view => view.GetProperty("id").GetString()!).ToArray());
+    }
+
+    [Fact]
     public async Task An_arranged_view_round_trips_and_its_first_sort_is_mirrored_into_sortBy()
     {
         var token = await AccessTokenAsync("view-arrangement-round-trip");

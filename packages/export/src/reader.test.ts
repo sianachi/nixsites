@@ -15,37 +15,23 @@ import {
   MAX_ARCHIVE_FILE_VERSIONS_PER_ITEM,
   MAX_ARCHIVE_ITEMS,
   MANIFEST_ENTRY,
-  MAX_TEMPLATE_ARCHIVE_ENTRIES,
-  MAX_TEMPLATE_ARCHIVE_ITEMS,
-  TEMPLATE_PROFILE_VERSION,
   itemEntryName,
   fileVersionEntryName,
   type ArchiveManifest,
   type ItemBundle,
 } from './manifest.js';
-import {
-  parseArchiveObject,
-  readArchive,
-  requireTemplateProfile,
-  validateTemplateArchive,
-  parseStoredViewsObject,
-} from './reader.js';
+import { parseArchiveObject, readArchive, parseStoredViewsObject } from './reader.js';
 
-it('keeps Go and TypeScript Nix archive profiles aligned with the shared limits fixture', () => {
+it('keeps the Nix archive ceilings aligned with the shared limits fixture', () => {
   const limits = JSON.parse(
     readFileSync(new URL('../../../fixtures/nix-archive-v2-limits.json', import.meta.url), 'utf8'),
   ) as {
     ordinary: { maxArchiveEntries: number; maxItems: number };
-    template: { maxArchiveEntries: number; maxItems: number };
     maxFileVersionsPerItem: number;
   };
   expect(limits.ordinary).toEqual({
     maxArchiveEntries: MAX_ARCHIVE_ENTRIES,
     maxItems: MAX_ARCHIVE_ITEMS,
-  });
-  expect(limits.template).toEqual({
-    maxArchiveEntries: MAX_TEMPLATE_ARCHIVE_ENTRIES,
-    maxItems: MAX_TEMPLATE_ARCHIVE_ITEMS,
   });
   expect(limits.maxFileVersionsPerItem).toBe(MAX_ARCHIVE_FILE_VERSIONS_PER_ITEM);
 });
@@ -59,15 +45,6 @@ function manifest(): ArchiveManifest {
     format: ARCHIVE_FORMAT,
     formatVersion: ARCHIVE_FORMAT_VERSION,
     schemaVersion: SCHEMA_VERSION,
-    profile: {
-      kind: 'template',
-      version: TEMPLATE_PROFILE_VERSION,
-      key: 'team.project',
-      name: 'Team project',
-      description: 'A shared starting point.',
-      includeBody: true,
-      includeChildren: true,
-    },
     exportedAt: '2026-08-16T12:00:00.000Z',
     root: ROOT,
     rootEffectiveSchema: null,
@@ -274,7 +251,18 @@ describe('the hostile archive reader', () => {
         {
           ...original,
           properties: { $chat_config: config },
-          views: { default: 'chat', views: [{ ...firstView, id: 'chat', kind: 'chat' }] },
+          views: {
+            default: 'chat',
+            views: [
+              {
+                ...firstView,
+                id: 'chat',
+                kind: 'chat',
+                companionViewId: null,
+                companionPlacement: null,
+              },
+            ],
+          },
         },
         {
           ...bundle(CHILD),
@@ -567,12 +555,9 @@ describe('the hostile archive reader', () => {
     ).toThrowError(expect.objectContaining({ code: 'archive.schema_invalid' }) as Error);
   });
 
-  it('reads a chunked template archive and preserves modern view configuration', async () => {
+  it('reads a chunked archive and preserves modern view configuration', async () => {
     const bytes = await collect(writeArchive({ manifest: manifest(), bundles: bundles() }));
     const read = await readArchive(pieces(bytes));
-    const profile = validateTemplateArchive(read);
-
-    expect(profile.key).toBe('team.project');
     expect(read.bundles).toHaveLength(2);
     expect(read.bundles[0]?.views?.views[0]).toMatchObject({
       filters: [{ property: 'status', operator: 'equals', value: 'Open' }],
@@ -589,61 +574,22 @@ describe('the hostile archive reader', () => {
         prosemirror: { type: 'doc', content: [{ type: 'paragraph' }] },
       },
     };
-    const current = manifest();
-    if (current.profile === undefined)
-      throw new Error('The fixture must contain a template profile.');
-    const rootExcluded: ArchiveManifest = {
-      ...current,
-      profile: { ...current.profile, includeBody: false },
-    };
     // eslint-disable-next-line @typescript-eslint/require-await -- the archive writer consumes an async source.
     async function* selectedBundles(): AsyncGenerator<ItemBundle> {
       yield bundle(ROOT);
       yield childBody;
     }
-    const bytes = await collect(
-      writeArchive({ manifest: rootExcluded, bundles: selectedBundles() }),
-    );
+    const bytes = await collect(writeArchive({ manifest: manifest(), bundles: selectedBundles() }));
     const read = await readArchive(pieces(bytes));
 
-    expect(validateTemplateArchive(read).includeBody).toBe(false);
+    expect(read.bundles[0]?.body).toBeNull();
     expect(read.bundles[1]?.body).not.toBeNull();
-  });
-
-  it('refuses a root body when the profile says the root body was excluded', async () => {
-    const current = manifest();
-    if (current.profile === undefined)
-      throw new Error('The fixture must contain a template profile.');
-    const rootExcluded: ArchiveManifest = {
-      ...current,
-      profile: { ...current.profile, includeBody: false },
-    };
-    const rootWithBody: ItemBundle = {
-      ...bundle(ROOT),
-      body: {
-        schemaVersion: SCHEMA_VERSION,
-        prosemirror: { type: 'doc', content: [{ type: 'paragraph' }] },
-      },
-    };
-    // eslint-disable-next-line @typescript-eslint/require-await -- the archive writer consumes an async source.
-    async function* selectedBundles(): AsyncGenerator<ItemBundle> {
-      yield rootWithBody;
-      yield bundle(CHILD);
-    }
-    const bytes = await collect(
-      writeArchive({ manifest: rootExcluded, bundles: selectedBundles() }),
-    );
-    const read = await readArchive(pieces(bytes));
-
-    expect(() => validateTemplateArchive(read)).toThrowError(
-      expect.objectContaining({ code: 'template.body_mismatch' }) as Error,
-    );
   });
 
   it('refuses a path traversal before reading its payload', async () => {
     const bytes = zipSync({
       [MANIFEST_ENTRY]: strToU8(JSON.stringify(manifest())),
-      '../template.json': strToU8('{}'),
+      '../outside.json': strToU8('{}'),
     });
 
     await expect(readArchive(pieces(bytes))).rejects.toMatchObject({
@@ -763,103 +709,22 @@ describe('the hostile archive reader', () => {
     });
   });
 
-  it('refuses an ordinary archive at the template boundary without rejecting archive v1 itself', async () => {
-    const ordinary = { ...manifest() };
-    delete ordinary.profile;
-    const bytes = await collect(writeArchive({ manifest: ordinary, bundles: bundles() }));
-    const read = await readArchive(pieces(bytes));
-
-    expect(() => requireTemplateProfile(read.manifest)).toThrowError('it is not a template file');
-  });
-
-  it('refuses template profile text outside the persisted catalog bounds', async () => {
-    const invalid = {
-      ...manifest(),
-      profile: { ...manifest().profile, description: 'x'.repeat(1001) },
-    };
-    const bytes = zipSync({ [MANIFEST_ENTRY]: strToU8(JSON.stringify(invalid)) });
-    await expect(readArchive(pieces(bytes))).rejects.toMatchObject({
-      code: 'template.profile_invalid',
-    });
-  });
-
-  it('preserves the versioned initialization profile and refuses rules outside the template tree', async () => {
-    const baseManifest = manifest();
-    if (baseManifest.profile === undefined) throw new Error('The fixture must contain a profile.');
-    const initialized: ArchiveManifest = {
-      ...baseManifest,
-      profile: {
-        ...baseManifest.profile,
-        initialization: {
-          version: 1 as const,
-          inputs: [
-            { key: 'project_name', label: 'Project name', type: 'text' as const, required: true },
-          ],
-          rules: [
-            {
-              sourceId: ROOT,
-              propertyKey: 'name',
-              kind: 'input' as const,
-              inputKey: 'project_name',
-            },
-          ],
-          references: [{ sourceItemId: WORKSPACE, policy: 'omit' as const }],
-        },
-      },
-    };
-    const bytes = await collect(
-      writeArchive({
-        manifest: initialized,
-        bundles: bundles(),
-      }),
-    );
-    const archive = await readArchive(pieces(bytes));
-    const profile = validateTemplateArchive(archive);
-
-    expect(profile.initialization?.rules[0]?.sourceId).toBe(ROOT);
-    expect(profile.initialization?.references[0]?.policy).toBe('omit');
-
-    const initialization = profile.initialization;
-    if (initialization == null)
-      throw new Error('The fixture must preserve initialization metadata.');
-    const outsideTree = {
-      ...archive,
-      manifest: {
-        ...archive.manifest,
-        profile: {
-          ...profile,
-          initialization: {
-            ...initialization,
-            rules: [
-              {
-                sourceId: WORKSPACE,
-                propertyKey: 'name',
-                kind: 'input' as const,
-                inputKey: 'project_name',
-              },
-            ],
-          },
-        },
-      },
-    };
-    expect(() => validateTemplateArchive(outsideTree)).toThrowError(
-      expect.objectContaining({ code: 'template.initialization_invalid' }) as Error,
-    );
-  });
-
-  it('refuses unknown initialization keys instead of silently dropping profile data', async () => {
-    const invalid = {
-      ...manifest(),
-      profile: {
-        ...manifest().profile,
-        initialization: { version: 1, inputs: [], rules: [], references: [], undeclared: true },
-      },
-    };
-    const bytes = zipSync({ [MANIFEST_ENTRY]: strToU8(JSON.stringify(invalid)) });
-    await expect(readArchive(pieces(bytes))).rejects.toMatchObject({
-      code: 'template.initialization_invalid',
-    });
-  });
+  it.each([{ kind: 'template', version: 1 }, null, { kind: 'unknown' }])(
+    'refuses an unsupported profile at every archive boundary (%j)',
+    async (profile) => {
+      const archived = { ...manifest(), profile };
+      const bytes = zipSync({ [MANIFEST_ENTRY]: strToU8(JSON.stringify(archived)) });
+      await expect(readArchive(pieces(bytes))).rejects.toMatchObject({
+        code: 'archive.unsupported_profile',
+      });
+      expect(() => parseArchiveObject({ manifest: archived, bundles: [] })).toThrowError(
+        expect.objectContaining({ code: 'archive.unsupported_profile' }) as Error,
+      );
+      await expect(
+        collect(writeArchive({ manifest: archived, bundles: bundles() })),
+      ).rejects.toThrow('This archive profile is no longer supported.');
+    },
+  );
 
   it('refuses a duplicate zip entry', async () => {
     const encoded = strToU8(JSON.stringify(manifest()));
@@ -926,6 +791,28 @@ describe('the hostile archive reader', () => {
     expect(views[3]).toMatchObject({ layout: 'grid' });
     expect(views[4]).toMatchObject({ program: 'root = Text("Hi")' });
     expect(views[5]).not.toHaveProperty('rowBy');
+  });
+
+  it('detaches retired tabs from both stored views and older archive bundles', () => {
+    const root = bundle(ROOT);
+    const first = root.views?.views[0];
+    if (!first) throw new Error('Expected fixture view');
+    const retired = { ...first, id: 'old', kind: 'query' };
+    const kept = { ...first, companionViewId: 'old', companionPlacement: 'below' };
+    const views = { default: 'old', hideDocument: true, views: [retired, kept] };
+    expect(parseStoredViewsObject(views, ROOT)).toMatchObject({
+      default: first.id,
+      views: [{ id: first.id, companionViewId: null, companionPlacement: null }],
+    });
+    const restored = parseArchiveObject({
+      manifest: manifest(),
+      bundles: [{ ...root, views: { default: 'old', views: [retired] } }, bundle(CHILD)],
+    });
+    expect(restored.bundles[0]?.views).toEqual({ default: 'document', views: [] });
+    expect(restored.bundles[0]?.body).toEqual(root.body);
+    expect(() =>
+      parseStoredViewsObject({ ...views, views: [retired, { ...first, id: 'old' }] }, ROOT),
+    ).toThrow();
   });
 
   it('refuses unsupported view vocabulary inside an item bundle', async () => {
@@ -1061,10 +948,9 @@ describe('the hostile archive reader', () => {
       [MANIFEST_ENTRY]: strToU8(JSON.stringify(one)),
       [itemEntryName(ROOT)]: strToU8(JSON.stringify(invalid)),
     });
-    const read = await readArchive(pieces(bytes));
-    expect(() => validateTemplateArchive(read)).toThrowError(
-      expect.objectContaining({ code: 'template.body_schema_mismatch' }) as Error,
-    );
+    await expect(readArchive(pieces(bytes))).rejects.toMatchObject({
+      code: 'archive.body_schema_mismatch',
+    });
   });
 
   it('refuses a ProseMirror body pinned below the nodes it contains', async () => {
@@ -1348,10 +1234,9 @@ describe('the hostile archive reader', () => {
       [MANIFEST_ENTRY]: strToU8(JSON.stringify(one)),
       [itemEntryName(ROOT)]: strToU8(JSON.stringify(invalid)),
     });
-    const read = await readArchive(pieces(bytes));
-    expect(() => validateTemplateArchive(read)).toThrowError(
-      expect.objectContaining({ code: 'template.form_invalid' }) as Error,
-    );
+    await expect(readArchive(pieces(bytes))).rejects.toMatchObject({
+      code: 'archive.form_invalid',
+    });
   });
 
   it('refuses when expanded entries cross the archive total', async () => {

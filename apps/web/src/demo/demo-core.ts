@@ -1,4 +1,3 @@
-import { computeView, type ViewSource } from '@nix/view-compute';
 import type { Comment, CommentThread } from '@nix/api-client';
 
 import { demoChanges, demoDay, demoPath, type DemoItem } from './demo-navigation';
@@ -316,10 +315,6 @@ const STRUCTURE: Record<string, { readonly properties: Json[]; readonly views: J
       view('chart', 'chart', { groupBy: 'status', chart: { kind: 'column' } }),
       view('outline', 'outline'),
       view('form', 'form', { columns: ['priority', 'due_date', 'status'] }),
-      view('smart', 'query', {
-        filters: [{ property: 'priority', operator: 'equals', value: 'High' }],
-        columns: ['status', 'due_date'],
-      }),
       view('drive', 'drive'),
       view('guided', 'interactive_form', { interactiveForm: CHECK_IN_FORM }),
       view('custom', 'custom', { program: CUSTOM_PROGRAM }),
@@ -367,8 +362,6 @@ type Handler = (
   request: DemoRequest,
   match: RegExpMatchArray,
 ) => Response | Promise<Response | null> | null;
-
-type MirrorItem = NonNullable<Awaited<ReturnType<ViewSource['item']>>>;
 
 interface DemoTaskEvents {
   readonly onTaskChanged: () => void;
@@ -475,50 +468,6 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
       ((config.hideDocument ?? true) ? config.views[0] : undefined)
     );
   };
-  // The sample items as the offline view engine reads them.
-  const toMirror = (entry: DemoItem): MirrorItem => {
-    const shaped = structure.get(entry.id);
-    return {
-      id: entry.id,
-      workspaceId: DEMO_WORKSPACE,
-      parentId: entry.parentId,
-      type: entry.type,
-      title: entry.title,
-      seq: entry.seq,
-      revision: '1',
-      lifecycleState: 'active',
-      // Core keeps the title among the properties too, which is where query results read it.
-      properties: { ...entry.properties, title: entry.title },
-      computedProperties: null,
-      schema: shaped === undefined ? null : { properties: shaped.properties },
-      views: shaped === undefined ? null : { views: shaped.views, default: shaped.default },
-      recurrence: null,
-      noDelete: false,
-      noChildren: false,
-      managedBy: null,
-      createdAt: CREATED,
-      updatedAt: entry.updatedAt,
-      canWrite: true,
-      locked: false,
-      canPersistBody: true,
-      metadataExpiresAt: null,
-      bodyDocId: null,
-      bodyHeadSeq: null,
-      file: null,
-    };
-  };
-  const viewSource = (): ViewSource => ({
-    item: (id) => {
-      const entry = itemAt(id);
-      return Promise.resolve(entry === undefined || trashed.has(id) ? undefined : toMirror(entry));
-    },
-    workspaceItems: () => Promise.resolve([...live()].sort((a, b) => a.seq - b.seq).map(toMirror)),
-    now: () => new Date(),
-    // Relative dates ("Next 7 days"), "assigned to me" and the readable workspaces.
-    principalId: DEMO_PRINCIPAL,
-    workspaceIds: () => Promise.resolve([DEMO_WORKSPACE]),
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  });
   const viewsOf = (id: string | undefined): Json => {
     const { views, hideDocument } = structureOf(id);
     return {
@@ -769,15 +718,12 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
     },
     json,
   });
-  const templates = { templates: [], capabilities: { canManage: false } };
   const inbox = { items: [], nextCursor: null, unread: 0, revision: 0 };
   const arrangement = { revision: 0, groups: [], pinnedWorkspaceIds: [] };
   const lock = { locked: false, unlockedUntil: null, lockItemId: null, selfLocked: false };
   const openWorkspace = () => ({
     workspace: WORKSPACE,
     roots: page(siblingsOf(null).map(toItem)),
-    templates,
-    templatesDeferred: false,
     petRunsDisabled: true,
   });
 
@@ -1038,7 +984,6 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
           ]),
         ),
     ],
-    ['GET', /^\/api\/v1\/workspaces\/[^/]+\/templates$/, () => json(templates)],
     ['GET', /^\/api\/v1\/workspaces\/[^/]+\/automations$/, () => json({ items: [] })],
     [
       'GET',
@@ -1353,23 +1298,6 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
         });
       },
     ],
-    [
-      'GET',
-      /^\/api\/v1\/items\/([^/]+)\/query$/,
-      // The same engine the query fixtures replay against Core, over the sample items: filters and sorts apply.
-      async ({ path, query }) => {
-        const answer = await computeView(viewSource(), {
-          method: 'GET',
-          url: new URL(`${path}?${query.toString()}`, 'https://demo.invalid'),
-          body: null,
-        });
-        return answer === null
-          ? problem(501, 'demo.unsupported', 'Not in the demo')
-          : 'body' in answer
-            ? json(answer.body)
-            : problem(answer.status, answer.code, answer.detail);
-      },
-    ],
     ['GET', /^\/api\/v1\/me\/canvas-library$/, () => json({ items: [] })],
     [
       'PUT',
@@ -1474,6 +1402,12 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
     const method = (init?.method ?? 'GET').toUpperCase();
     const body: unknown =
       typeof init?.body === 'string' && init.body.length > 0 ? JSON.parse(init.body) : null;
+    // Stale clients can still post retired tabs in a setup or nested structured item.
+    const setup = field(body, 'views');
+    const submitted = Array.isArray(setup) ? setup : field(setup, 'views');
+    if (Array.isArray(submitted) && submitted.some((view) => field(view, 'kind') === 'query')) {
+      return problem(422, 'views.invalid', 'This view type is no longer available.');
+    }
     const request: DemoRequest = {
       method,
       path: url.pathname,

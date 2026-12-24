@@ -608,14 +608,46 @@ public sealed class ViewDefinitionsJsonTests
     }
 
     [Fact]
-    public void A_query_view_stores_its_filters_and_reads_them_back()
+    public void A_retired_view_never_hides_the_document_or_leaves_a_broken_pairing()
+    {
+        Assert.False(ViewKinds.TryParse("query", out _));
+        var empty = ViewDefinitionsJson.Read("""
+            {"views":[{"id":"old","name":"Old","kind":"query"}],"default":"old","hideDocument":true}
+            """);
+        Assert.Empty(empty.Views);
+        Assert.False(empty.HideDocument);
+        Assert.Null(empty.Default);
+        Assert.Equal("document", empty.Resolve());
+
+        var visible = ViewDefinitionsJson.Read("""
+            {"views":[{"id":"old","name":"Old","kind":"query"},{"id":"kept","name":"Tasks","kind":"list"}],"default":"old"}
+            """);
+        Assert.Null(visible.Default);
+        Assert.Equal("document", visible.Resolve());
+        Assert.Null(ViewDefinitionRules.Refuse(visible.Views, visible.Default));
+
+        var mixed = ViewDefinitionsJson.Read("""
+            {"views":[{"id":"old","name":"Old","kind":"query"},
+                {"id":"kept","name":"Tasks","kind":"list","companionViewId":"old","companionPlacement":"below"}],
+                "default":"old","hideDocument":true}
+            """);
+        var kept = Assert.Single(mixed.Views);
+        Assert.Equal("kept", mixed.Default);
+        Assert.Equal("kept", mixed.Resolve());
+        Assert.Null(kept.CompanionViewId);
+        Assert.Null(kept.CompanionPlacement);
+        Assert.Null(ViewDefinitionRules.Refuse(mixed.Views, mixed.Default));
+    }
+
+    [Fact]
+    public void A_list_view_stores_its_filters_and_reads_them_back()
     {
         ImmutableArray<ViewDefinition> views =
         [
             new ViewDefinition(
                 "overdue",
                 "Overdue",
-                ViewKind.Query,
+                ViewKind.List,
                 [],
                 null,
                 [],
@@ -700,7 +732,7 @@ public sealed class ViewDefinitionsJsonTests
         // empty, so a later reader never has to tell the two apart.
         ImmutableArray<ViewDefinition> views =
         [
-            new ViewDefinition("all", "All", ViewKind.Query, [], null, [], null, null, false),
+            new ViewDefinition("all", "All", ViewKind.List, [], null, [], null, null, false),
         ];
 
         var written = Assert.IsType<JsonObject>(JsonNode.Parse(ViewDefinitionsJson.Write(views)!));
@@ -713,12 +745,9 @@ public sealed class ViewDefinitionsJsonTests
     [Fact]
     public void A_malformed_filter_entry_is_dropped_without_costing_the_view()
     {
-        // Fail-soft here, fail-closed at execution: a dropped rule can only widen a query, so the
-        // endpoint re-validates the surviving set and refuses to run one that no longer passes.
-        // This asserts the reader's half of that pair.
         var read = ReadViews(
             """
-            {"views":[{"id":"v1","name":"Q","kind":"query","filters":[
+            {"views":[{"id":"v1","name":"Q","kind":"list","filters":[
                 {"property":"due","operator":"before","value":"today"},
                 {"property":"","operator":"equals","value":"x"},
                 "not an object",

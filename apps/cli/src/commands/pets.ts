@@ -19,8 +19,7 @@ import {
 } from '@nix/companion';
 import { printResult, type OutputOptions } from '../output.ts';
 import { openSession, type Session } from '../session.ts';
-import { collabClientFor } from './templates.ts';
-import { resolveSession, type SessionDeps } from './shared.ts';
+import { collabClientFor, resolveSession, type SessionDeps } from './shared.ts';
 
 const RUNTIME_OPERATIONS = [
   'status',

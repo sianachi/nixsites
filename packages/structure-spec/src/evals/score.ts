@@ -42,8 +42,6 @@ function matches(predicate: Predicate, bp: Blueprint, nodes: Node[], depths: num
       return nodes.some((node) => node.recurrence !== undefined);
     case 'habit':
       return nodes.some((node) => node.habit !== undefined);
-    case 'inputs':
-      return (bp.inputs?.length ?? 0) > 0;
     case 'maxDepth':
       return Math.max(...depths) <= predicate.value;
     case 'declines':

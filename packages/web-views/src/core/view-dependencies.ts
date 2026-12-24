@@ -332,7 +332,7 @@ export function invalidViewDependencies(
       ...(view.sorts ?? []).map((sort) => sort.property),
       ...(view.aggregates ?? []).map((a) => a.property),
       ...questions(view).map((block) => block.propertyKey),
-      ...(view.kind === 'query' ? [] : conditions(view).map((rule) => rule.property)),
+      ...conditions(view).map((rule) => rule.property),
     ]);
     for (const key of keys) {
       if (

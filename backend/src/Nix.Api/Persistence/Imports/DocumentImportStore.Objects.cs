@@ -19,6 +19,14 @@ public sealed partial class DocumentImportStore
         }
 
         var context = Context;
+        var operation = await OwnedWorkspaceImport(id).AsNoTracking()
+            .SingleOrDefaultAsync(value => value.Status == DocumentImportStatuses.Staging
+                && value.ExpiresAt > clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        if (operation is null || !await permissions.CanWriteWorkspaceAsync(operation.WorkspaceId, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
         var query = database.DocumentImportFileVersions.AsTracking().Where(value =>
             value.TenantId == context.TenantId && value.ImportId == id);
         if (afterTransferId is { } cursor)
@@ -30,14 +38,7 @@ public sealed partial class DocumentImportStore
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var hasMore = fetched.Count > limit;
         var rows = fetched.Take(limit).ToArray();
-        var operation = await database.DocumentImports.AsNoTracking().SingleOrDefaultAsync(value =>
-            value.TenantId == context.TenantId && value.ActorId == context.PrincipalId && value.Id == id
-            && value.Status == DocumentImportStatuses.Staging && value.ExpiresAt > clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
-        if (operation is null || rows.Length == 0)
-        {
-            return null;
-        }
-        if (!await permissions.CanWriteWorkspaceAsync(operation.WorkspaceId, cancellationToken).ConfigureAwait(false))
+        if (rows.Length == 0)
         {
             return null;
         }
@@ -165,19 +166,15 @@ public sealed partial class DocumentImportStore
         string sourceId,
         CancellationToken cancellationToken)
     {
-        var context = Context;
         return await (
-            from operation in database.DocumentImports.AsNoTracking()
+            from operation in OwnedWorkspaceImport(id).AsNoTracking()
             join item in database.DocumentImportItems.AsNoTracking()
                 on new { operation.TenantId, ImportId = operation.Id }
                 equals new { item.TenantId, item.ImportId }
             join version in database.FileVersions.AsNoTracking()
                 on new { item.TenantId, Id = item.FileVersionId!.Value }
                 equals new { version.TenantId, version.Id }
-            where operation.TenantId == context.TenantId
-                && operation.ActorId == context.PrincipalId
-                && operation.Id == id
-                && operation.Status == DocumentImportStatuses.Staging
+            where operation.Status == DocumentImportStatuses.Staging
                 && operation.ExpiresAt > clock.GetUtcNow()
                 && item.SourceId == sourceId
                 && item.FileVersionId != null

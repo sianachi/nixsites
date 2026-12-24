@@ -7,7 +7,6 @@ import type { FieldSpec } from '../spec/field.js';
 import { fieldsSpecSchema, formEditSpecSchema, recurrenceSpecSchema } from '../spec/edits.js';
 import {
   type EntriesSpec,
-  applySpecSchema,
   entriesSpecSchema,
   structuredSpecSchema,
   viewSetupSpecSchema,
@@ -36,7 +35,6 @@ export type SpecOperation =
   | 'update_view'
   | 'remove_view'
   | 'create_entries'
-  | 'apply_template'
   | 'add_fields'
   | 'edit_fields'
   | 'edit_form'
@@ -409,15 +407,6 @@ function validateCreateEntries(raw: unknown, context: ValidationContext): Valida
   return report(problems, { ...stats, entries: spec.entries.length });
 }
 
-function validateApplyTemplate(raw: unknown): ValidationReport {
-  const stats = statsFromRaw(raw);
-  const parsed = applySpecSchema.safeParse(raw);
-  if (!parsed.success) {
-    return report(zodIssuesToProblems(parsed.error), stats);
-  }
-  return report([], stats);
-}
-
 function validateAddFields(raw: unknown, context: ValidationContext): ValidationReport {
   const stats = statsFromRaw(raw);
   const parsed = fieldsSpecSchema.safeParse(raw);
@@ -545,8 +534,6 @@ export function validateSpec(
       return validateRemoveView(spec, context);
     case 'create_entries':
       return validateCreateEntries(spec, context);
-    case 'apply_template':
-      return validateApplyTemplate(spec);
     case 'edit_fields':
       return validateEditFields(spec, context);
     case 'add_fields':

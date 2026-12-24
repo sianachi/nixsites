@@ -117,7 +117,7 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
     {
       description:
         'Most Nix tools are not listed: find them here by plain-language query (views, canvas, history, ' +
-        'members, reminders, templates, automations, files, pets, credentials, anything else). ' +
+        'members, reminders, automations, files, pets, credentials, anything else). ' +
         'Returns tools (run with run_nix_action tool+arguments) and raw operations (run with operationId).',
       inputSchema: {
         query: z.string().min(1).max(300),

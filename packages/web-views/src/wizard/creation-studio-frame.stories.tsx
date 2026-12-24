@@ -53,7 +53,7 @@ function Example({
   const [recipe, setRecipe] = useState(findStructuredRecipe(recipeId) ?? FALLBACK_RECIPE);
   const [makeDefault, setMakeDefault] = useState(false);
   const [customizing, setCustomizing] = useState(!quick);
-  const simple = !customizing && recipe.id !== 'query';
+  const simple = !customizing;
   const [draft, setDraft] = useState(() =>
     add ? draftToAdd(recipe, fields, []) : draftFor(recipe),
   );

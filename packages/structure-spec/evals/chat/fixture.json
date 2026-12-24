@@ -384,7 +384,7 @@
             "date": "start_date"
           },
           {
-            "kind": "query",
+            "kind": "list",
             "name": "Open work",
             "filters": [
               {

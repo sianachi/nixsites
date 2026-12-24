@@ -126,7 +126,6 @@ public sealed class AccessTokenScopePolicyTests
         ["GetFileText"] = Requirement.Read,
         ["GetDocumentImport"] = Requirement.Read,
         ["AuthorizeDocumentImportPreview"] = Requirement.Read,
-        ["GetTemplateImport"] = Requirement.Read,
         ["ListExportFormats"] = Requirement.Read,
         ["GetExport"] = Requirement.Read,
         ["AuthorizeExportDownload"] = Requirement.Read,
@@ -134,7 +133,6 @@ public sealed class AccessTokenScopePolicyTests
         ["GetBacklinks"] = Requirement.Read,
         ["GetPassages"] = Requirement.Read,
         ["SearchPassages"] = Requirement.Read,
-        ["RunItemQuery"] = Requirement.Read,
 
         // Reads sent as POSTs because rules do not fit a URL; they change nothing, so a write-only
         // ingest token must not be able to use them to read the workspace out.
@@ -206,10 +204,6 @@ public sealed class AccessTokenScopePolicyTests
         ["ListWorkspaceInvitations"] = Requirement.Read,
         ["GetAccessTokenSigningKeys"] = Requirement.Read,
         ["GetPublicForm"] = Requirement.Read,
-        ["ListTemplates"] = Requirement.Read,
-        ["PreviewTemplateCapture"] = Requirement.Read,
-        ["GetTemplate"] = Requirement.Read,
-        ["GetTemplateItem"] = Requirement.Read,
 
         // Writes: content and structure, but never who-sees-what.
         ["UpdateItem"] = Requirement.Write,
@@ -283,7 +277,6 @@ public sealed class AccessTokenScopePolicyTests
         ["CreateStructuredItem"] = Requirement.Write,
         ["SubmitPublicForm"] = Requirement.Write,
         ["ExchangeAccessToken"] = Requirement.Write,
-        ["DeleteTemplate"] = Requirement.Write,
         ["CreateWorkspace"] = Requirement.Write,
         ["RenameWorkspace"] = Requirement.Write,
         ["OpenDailyNote"] = Requirement.Write,
@@ -296,10 +289,6 @@ public sealed class AccessTokenScopePolicyTests
         ["PreviewDocumentImport"] = Requirement.Write,
         ["CommitDocumentImport"] = Requirement.Write,
         ["CancelDocumentImport"] = Requirement.Write,
-        ["BeginTemplateImport"] = Requirement.Write,
-        ["PreviewTemplateImport"] = Requirement.Write,
-        ["CommitTemplateImport"] = Requirement.Write,
-        ["CancelTemplateImport"] = Requirement.Write,
         ["BeginExport"] = Requirement.Write,
 
         ["CancelExport"] = Requirement.Write,
@@ -308,7 +297,6 @@ public sealed class AccessTokenScopePolicyTests
         // A POST that only previews an application; classified Write because it is not a GET, which
         // over-restricts a read-only token from previewing rather than under-restricting - the
         // policy's deliberate one-sided failure mode.
-        ["PreflightTemplateApplication"] = Requirement.Write,
 
         // Admin: what changes or exposes who can see what - the public-link
         // surface whichever method reaches it (its GET reads back a live anonymous-write URL), and

@@ -100,27 +100,6 @@ export function collectOption(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
 
-export function parseTemplateInputPairs(
-  entries: readonly string[],
-): Readonly<Record<string, string>> {
-  const values: Record<string, string> = {};
-  for (const entry of entries) {
-    const separator = entry.indexOf('=');
-    if (separator < 1) {
-      throw new Error(`Template input '${entry}' must use key=value syntax.`);
-    }
-    const key = entry.slice(0, separator);
-    if (Object.hasOwn(values, key)) {
-      throw new Error(`Template input '${key}' was supplied more than once.`);
-    }
-    values[key] = entry.slice(separator + 1);
-  }
-  if (Object.keys(values).length > 100) {
-    throw new Error('A template accepts at most 100 inputs.');
-  }
-  return values;
-}
-
 export interface ImportCliOptions {
   readonly workspace: string;
   readonly parent?: string;

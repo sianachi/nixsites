@@ -271,7 +271,7 @@ public static class ItemLockSql
     /// <b>Why the lock ids arrive as an array.</b> Two earlier shapes were measured and failed. A
     /// join from the tenant's locks through the closure let the planner guess each locked subtree
     /// at a handful of rows, then rescan a materialised copy of it for every outer row: about a
-    /// second for a saved query over ten thousand locked items. A <c>NOT IN</c> took a flat half
+    /// second for a workspace query over ten thousand locked items. A <c>NOT IN</c> took a flat half
     /// off the row estimate and pushed the query off its ordered index. Here each row costs one
     /// probe of the closure primary key <c>(descendant_id, ancestor_id)</c>, bounded by the
     /// number of closed locks rather than the size of what they cover, and with no closed lock the

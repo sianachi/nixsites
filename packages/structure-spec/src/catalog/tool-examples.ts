@@ -8,7 +8,7 @@ import type { WorkspaceOperation } from './tables.js';
  * `@nix/companion`'s `workspaceToolSchema`.
  *
  * A sample UUID that satisfies Zod's `z.uuid()` (a `4` in
- * the version nibble, an `8` in the variant nibble) stands in for every item, template and
+ * the version nibble, an `8` in the variant nibble) stands in for every item and
  * parent id.
  */
 export const EXAMPLE_ITEM_ID = '11111111-1111-4111-8111-111111111111';
@@ -96,11 +96,7 @@ export const TOOL_EXAMPLES: Readonly<
     },
   },
   set_recurrence: { itemId: EXAMPLE_ITEM_ID, spec: { frequency: 'weekly', interval: 1 } },
-  list_templates: {},
-  read_template: { templateId: EXAMPLE_ITEM_ID },
-  apply_template: { templateId: EXAMPLE_ITEM_ID, title: 'New from template' },
   build_blueprint: { blueprint: EXAMPLE_BLUEPRINT, parentId: '' },
-  save_as_template: { itemId: EXAMPLE_ITEM_ID, title: 'Reading log template' },
   read_calendar: { from: '2026-10-05', to: '2026-10-11' },
   complete_task: { itemId: EXAMPLE_ITEM_ID, completed: true },
   remember: { fact: 'Prefers metric units.' },
@@ -138,7 +134,7 @@ export interface FlatWorkspaceToolArgs {
 /**
  * Translates one typed `nix_<operation>` call's native-JSON arguments back
  * into the flat shape `workspaceToolSchema` and `@nix/companion/run.ts` have always parsed.
- * `templateId` maps to `itemId`; `heading` and `find` map to `query` and `replace` to `markdown`
+ * `heading` and `find` map to `query` and `replace` to `markdown`
  * (the body edits), and `fact` to `markdown` (remember); `properties` marshals to `propertiesJson`; `spec` and `blueprint` both
  * marshal to `specJson` (as does a canvas `plan`); the scalar `SPEC_FIELD_PARAMETERS` gather into one `specJson` object;
  * every other flat field defaults to `""`. Used by
@@ -177,9 +173,6 @@ export function flattenToolExample(
         if (typeof value !== 'object' && typeof value !== 'string')
           throw new Error('query must be text or an object.');
         flat.query = typeof value === 'object' ? JSON.stringify(value) : value;
-        break;
-      case 'templateId':
-        flat.itemId = String(value);
         break;
       case 'heading':
       case 'find':

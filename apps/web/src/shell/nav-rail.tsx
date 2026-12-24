@@ -24,9 +24,6 @@ import {
   House,
   Inbox,
   Layers,
-  LayoutTemplate,
-  ListFilter,
-  ListFilterPlus,
   Maximize2,
   Menu as MenuIcon,
   Network,
@@ -45,13 +42,6 @@ import {
 import { useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { toggleZenMode } from '@nix/web-foundation/lib/zen-mode';
-
-import {
-  useForgetDeletedSmartLists,
-  useKnownSmartLists,
-  useKnownSmartListsStore,
-  type KnownSmartList,
-} from '@nix/web-views/query/known-smart-lists';
 
 import { petAttentionText } from '@nix/web-pets/pets/pet-attention';
 import { useSelectedItem } from '@nix/web-platform/routing/selected-item';
@@ -128,23 +118,12 @@ interface RailDestination extends RailItemBase {
   readonly kind: 'destination';
   /** The route. Also the identity used to decide which destination is current. */
   readonly to: string;
-  /** Nested screens such as the template studio still belong to their parent destination. */
   readonly includesChildren?: boolean;
-
-  /**
-   * A pinned smart list's initial, drawn over its glyph: every pinned list shares one icon, so
-   * the letter is what tells two of them apart before the label is read.
-   */
-  readonly monogram?: string;
 }
 
 interface RailAction extends RailItemBase {
   readonly kind: 'action';
-  /**
-   * `import` opens the import dialog; `queries` opens the Smart lists menu - the smart lists this
-   * browser has opened, pin and unpin, and "New smart list" (plan 1.8).
-   */
-  readonly action: 'import' | 'queries' | 'inbox';
+  readonly action: 'import' | 'inbox';
 }
 
 type RailItem = RailDestination | RailAction;
@@ -163,19 +142,6 @@ type RailItem = RailDestination | RailAction;
  * sequence, with a direction - and the link graph has neither. `Network`'s undirected nodes and
  * edges are what the view actually shows.
  */
-/**
- * The Smart lists control: a menu rather than a destination, because smart lists are items and each
- * already has an address - what the rail adds is a way to reach them from anywhere and to keep the
- * ones somebody uses every day one press away, as pinned entries beside it.
- */
-const QUERIES_ITEM: RailAction = {
-  kind: 'action',
-  action: 'queries',
-  label: 'Smart lists',
-  icon: ListFilterPlus,
-  group: 'workspace',
-};
-
 const page = (
   group: RailItemBase['group'],
   to: string,
@@ -202,8 +168,6 @@ const ITEMS: readonly RailItem[] = [
   page('workspace', '/graph', 'Graph', Network),
   page('workspace', '/bookmarks', 'Bookmarks', Bookmark),
   page('workspace', '/chats', 'Chats', MessagesSquare),
-  page('workspace', '/templates', 'Templates', LayoutTemplate, true),
-  QUERIES_ITEM,
   page('utility', '/workspaces', 'Workspaces', Layers),
   page('utility', '/attachments', 'Attachments', Paperclip),
   page('utility', '/trash', 'Trash', Trash2),
@@ -271,7 +235,7 @@ export function NavRail({
     : ITEMS.filter((item) => item.kind !== 'destination' || item.to !== '/daily');
   // The pet page is offered only while this device's preference and a switched-on companion call
   // for it, so it is added to the list rather than declared in it. It sits after Bookmarks, the
-  // last of the whole-workspace views, ahead of Templates and the tools.
+  // last of the whole-workspace views, ahead of the tools.
   const petItems: readonly RailItem[] = petEntry
     ? dailyItems.flatMap((item) =>
         item.kind === 'destination' && item.to === '/bookmarks'
@@ -288,11 +252,6 @@ export function NavRail({
           : [item],
       )
     : dailyItems;
-  // Pinned smart lists sit right after the Smart lists control, as destinations of their own: an item
-  // address rather than a route, so none is ever "current" by pathname, which is right - the item
-  // page is Notes, whichever list it was reached from.
-  const smartLists = useKnownSmartLists(workspaceId);
-  useForgetDeletedSmartLists();
   // The page the person is on stays in the rail even if their layout hides it, so it is never
   // taken from under them.
   const isCurrent = (item: RailItem): boolean =>
@@ -308,7 +267,7 @@ export function NavRail({
     const id = preferenceFor(item);
     return (
       id === null ||
-      (phoneMenu !== undefined && (id === 'templates' || id === 'import')) ||
+      (phoneMenu !== undefined && id === 'import') ||
       !hiddenDestinations.includes(id) ||
       isCurrent(item)
     );
@@ -331,8 +290,7 @@ export function NavRail({
   }
   const { layout, save } = useContext(SidebarOrder);
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
-  const ordered = withPinnedQueries(destinations, smartLists);
-  const rows = ordered
+  const rows = destinations
     .filter((item) => !isFooter(item))
     .map((item) => ({
       id: item.kind === 'destination' ? `page:${item.to}` : item.action,
@@ -343,8 +301,8 @@ export function NavRail({
   const sorted = inOrder(rows, layout.shortcuts);
   const items =
     expanded || layout.shortcuts.length > 0
-      ? [...sorted.map((row) => row.item), ...ordered.filter(isFooter)]
-      : ordered;
+      ? [...sorted.map((row) => row.item), ...destinations.filter(isFooter)]
+      : destinations;
   const footerAt = items.findIndex(isFooter);
 
   // Which control is the rail's single tab stop. Null until somebody has actually put focus in here,
@@ -407,30 +365,18 @@ export function NavRail({
     const currentItem = items[currentIndex];
     const currentHref =
       currentItem?.kind === 'destination' ? `${workspaceRoot}${currentItem.to}` : null;
-    // The compact menu is already a menu, so the Smart lists control's own entries are folded into it
-    // at the end rather than nested as a second menu inside the first.
     const entries: MenuEntry[] = [
-      ...items.flatMap((item): MenuEntry[] =>
-        item.kind === 'destination' && item.monogram !== undefined
-          ? []
-          : item.kind === 'destination'
-            ? [
-                {
-                  kind: 'link',
-                  label: item.label,
-                  icon: item.icon,
-                  href: `${workspaceRoot}${item.to}`,
-                  onSelect: () => {
-                    onNavigate?.();
-                  },
-                },
-              ]
-            : item.action === 'queries'
-              ? []
-              : [{ kind: 'action', label: item.label, icon: item.icon, onSelect: onImport }],
+      ...items.map((item): MenuEntry =>
+        item.kind === 'destination'
+          ? {
+              kind: 'link',
+              label: item.label,
+              icon: item.icon,
+              href: `${workspaceRoot}${item.to}`,
+              onSelect: () => onNavigate?.(),
+            }
+          : { kind: 'action', label: item.label, icon: item.icon, onSelect: onImport },
       ),
-      { kind: 'separator' },
-      ...queriesMenuEntries(workspaceId, workspaceRoot, smartLists, onNavigate),
     ];
     const unread = phoneMenu?.unreadNotifications ?? 0;
     if (phoneMenu) {
@@ -581,24 +527,11 @@ export function NavRail({
             to={`${workspaceRoot}${item.to}`}
             aria-current={current ? 'page' : undefined}
             onClick={onNavigate}
-            className={item.monogram === undefined ? className : `group relative ${className}`}
+            className={className}
             {...sharedProps}
           >
             <span className="relative shrink-0">
-              {item.monogram === undefined ? (
-                <Icon icon={item.icon} size="md" />
-              ) : (
-                // The list's initial in place of the shared glyph, so two pinned lists are
-                // told apart at a glance; the label below is what is announced.
-                <span
-                  aria-hidden="true"
-                  className="inline-flex size-4 items-center justify-center rounded-sm border border-current"
-                >
-                  <Text as="span" variant="kicker">
-                    {item.monogram}
-                  </Text>
-                </span>
-              )}
+              <Icon icon={item.icon} size="md" />
               {item.attention ? (
                 <span
                   aria-hidden="true"
@@ -618,43 +551,6 @@ export function NavRail({
               {item.attention ? <span className="sr-only">, {item.attention}</span> : null}
             </Text>
           </Link>
-        ) : item.action === 'queries' ? (
-          <Menu
-            label="Smart lists"
-            items={queriesMenuEntries(workspaceId, workspaceRoot, smartLists, onNavigate)}
-            renderLink={({ href, ...props }) => <Link to={href} {...props} />}
-          >
-            {(trigger) => (
-              <button
-                {...trigger}
-                ref={(node) => {
-                  controlRefs.current[index] = node;
-                  trigger.ref.current = node;
-                }}
-                className={className}
-                {...sharedProps}
-                onKeyDown={(event) => {
-                  // The rail's arrows move between its controls; every other key - Enter,
-                  // Space - is the menu trigger's own.
-                  if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-                    onKeyDown(event, index);
-                  } else {
-                    trigger.onKeyDown(event);
-                  }
-                }}
-              >
-                <Icon icon={item.icon} size="md" className="shrink-0" />
-                <Text
-                  as="span"
-                  variant="body"
-                  truncate
-                  className={expanded ? 'font-medium' : 'sr-only'}
-                >
-                  {item.label}
-                </Text>
-              </button>
-            )}
-          </Menu>
         ) : (
           <button
             ref={(node) => {
@@ -733,88 +629,4 @@ export function NavRail({
       </ul>
     </nav>
   );
-}
-
-/** The rail's items with each pinned smart list placed right after the Smart lists control. */
-function withPinnedQueries(
-  items: readonly RailItem[],
-  smartLists: readonly KnownSmartList[],
-): readonly RailItem[] {
-  const pinned: RailDestination[] = smartLists
-    .filter((list) => list.pinned)
-    .map((list) => ({
-      kind: 'destination',
-      to: `?item=${encodeURIComponent(list.id)}`,
-      label: list.title.length > 0 ? list.title : 'Untitled smart list',
-      icon: ListFilter,
-      group: 'workspace',
-      monogram: (list.title.trim()[0] ?? '?').toUpperCase(),
-    }));
-  return items.flatMap((item) =>
-    item.kind === 'action' && item.action === 'queries' ? [item, ...pinned] : [item],
-  );
-}
-
-/**
- * What the Smart lists menu offers: the smart lists this browser has opened, a pin or unpin for
- * each, and "New smart list". The first entry always says the list is the ones opened here - see
- * `known-smart-lists.ts` for why there is no workspace-wide read behind it yet.
- */
-function queriesMenuEntries(
-  workspaceId: string,
-  workspaceRoot: string,
-  smartLists: readonly KnownSmartList[],
-  onNavigate: (() => void) | undefined,
-): MenuEntry[] {
-  const { setPinned } = useKnownSmartListsStore.getState();
-  const named = (list: KnownSmartList): string =>
-    list.title.length > 0 ? list.title : 'Untitled smart list';
-  return [
-    // Always first, and disabled: the list is the smart lists this browser has opened, never the
-    // workspace's complete set, and this says so before anything else in the menu. A disabled
-    // command rather than a heading, because free content would turn the menu into a dialog.
-    {
-      kind: 'action',
-      key: 'queries-scope',
-      label:
-        smartLists.length === 0
-          ? 'Smart lists opened in this browser: none yet'
-          : 'Smart lists opened in this browser',
-      disabled: true,
-      onSelect: () => undefined,
-    },
-    ...smartLists.map((list): MenuEntry => ({
-      kind: 'link',
-      key: `open-${list.id}`,
-      label: named(list),
-      icon: ListFilter,
-      href: `${workspaceRoot}?item=${encodeURIComponent(list.id)}`,
-      onSelect: () => {
-        onNavigate?.();
-      },
-    })),
-    ...(smartLists.length === 0 ? [] : [{ kind: 'separator' } as const]),
-    ...smartLists.map((list): MenuEntry => ({
-      kind: 'action',
-      key: `pin-${list.id}`,
-      label: list.pinned
-        ? `Unpin ${named(list)} from this browser's rail`
-        : `Pin ${named(list)} to this browser's rail`,
-      onSelect: () => {
-        setPinned(workspaceId, list.id, !list.pinned);
-        onNavigate?.();
-      },
-    })),
-    { kind: 'separator' },
-    {
-      kind: 'link',
-      key: 'new-query',
-      label: 'New smart list',
-      icon: ListFilterPlus,
-      href: `${workspaceRoot}/new/query`,
-      onSelect: () => {
-        onNavigate?.();
-      },
-    },
-  ];
 }

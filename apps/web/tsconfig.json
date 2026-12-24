@@ -40,9 +40,6 @@
       "path": "../../packages/web-views"
     },
     {
-      "path": "../../packages/web-templates"
-    },
-    {
       "path": "../../packages/web-pets"
     }
   ]

@@ -9,7 +9,6 @@ import {
   FilePlus,
   FolderInput,
   ChevronRight,
-  LayoutTemplate,
   Settings,
   type LucideIcon,
 } from 'lucide-react';
@@ -165,13 +164,6 @@ export function Homebase({
       detail: 'Choose a layout for tasks, habits or forms',
       icon: Columns2,
       onSelect: onOpenStructured,
-    },
-    {
-      key: 'templates',
-      label: 'Templates',
-      detail: 'Start from a saved structure',
-      icon: LayoutTemplate,
-      to: `${home}/templates`,
     },
     {
       key: 'import',

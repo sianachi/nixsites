@@ -54,8 +54,7 @@ internal static class WorkspaceEndpoints
             .WithName("GetWorkspaceOpen")
             .WithSummary("Enter an unlocked workspace")
             .WithDescription(
-                "Returns the visible workspace, up to 200 roots with the usual continuation, and up to 128 template "
-                + "summaries. A deferred catalog uses ListTemplates. A null catalog without deferral is unavailable. "
+                "Returns the visible workspace and up to 200 roots with the usual continuation. "
                 + "Unless petRunsDisabled is true, use the existing workspace run feed. Interactive sessions only.")
             .Produces<WorkspaceOpenResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status403Forbidden)

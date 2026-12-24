@@ -4,7 +4,7 @@ namespace Nix.Domain.Views;
 
 /// <summary>
 /// The one check over a whole rule set: the ceiling, the single level of "any of" groups, and each
-/// rule's grammar. Shared by the view write path, the saved-query run and the ad-hoc query, so a
+/// rule's grammar. Shared by view configuration and workspace queries, so a
 /// rule set means the same thing - and is refused for the same reason - wherever it arrives.
 /// </summary>
 public static class QueryRules
@@ -64,7 +64,7 @@ public static class QueryRules
     /// <summary>The sentence refusing a rule set, or null when it may be stored and run.</summary>
     /// <param name="rules">The set.</param>
     /// <param name="query">
-    /// Whether the set belongs to a query (a query view, or the ad-hoc query endpoint). Only a
+    /// Whether the set belongs to an ad-hoc workspace query. Only a
     /// query may test the structural <c>$</c> fields; see <see cref="QueryFields"/>.
     /// </param>
     /// <returns>How to finish "'&lt;view name&gt;': ...", or <see langword="null"/>.</returns>

@@ -111,7 +111,7 @@ describe('the guided creation studio', () => {
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Untitled list');
   });
 
-  it('restores customized columns after comparing the board with a Smart list', async () => {
+  it('restores customized columns after comparing the board with a calendar', async () => {
     const user = userEvent.setup();
     stubCoreApi();
     renderAt(<App />, '/new/board');
@@ -120,8 +120,8 @@ describe('the guided creation studio', () => {
     await user.clear(options);
     await user.type(options, 'Queued{Enter}Shipped');
     await user.click(screen.getByRole('button', { name: 'Change layout' }));
-    await user.keyboard('smart list{Enter}');
-    expect(await screen.findByRole('heading', { name: 'New Smart list' })).toBeVisible();
+    await user.keyboard('calendar{Enter}');
+    expect(await screen.findByRole('heading', { name: 'New Calendar' })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Change layout' }));
     await user.keyboard('kanban{Enter}');
     expect(await screen.findByRole('heading', { name: 'New Board' })).toBeVisible();

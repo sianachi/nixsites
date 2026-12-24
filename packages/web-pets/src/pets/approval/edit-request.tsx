@@ -34,7 +34,7 @@ function json(text: string): unknown {
 const TITLE_RULES = '{required: true, maxLength: 240}';
 
 /** The values of a request the owner may correct, by operation. Spec-based writes (blueprints,
- * views, fields, templates) are read-only on the card in this pass. */
+ * views and fields) are read-only on the card in this pass. */
 function editFields(args: WorkspaceToolArgs): readonly EditField[] {
   const title: EditField = {
     label: 'Title',

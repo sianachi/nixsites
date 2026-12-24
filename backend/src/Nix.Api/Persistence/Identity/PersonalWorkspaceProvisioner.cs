@@ -16,7 +16,6 @@ public sealed class PersonalWorkspaceProvisioner(
     TimeProvider clock)
     : IPersonalWorkspaceProvisioner
 {
-    private static readonly string[] PresetKeys = ["seed.kanban", "seed.calendar", "seed.list"];
 
     /// <summary>Creates or observes the one winner for an externally validated identity.</summary>
     public async ValueTask<AuthenticatedPrincipal> ProvisionAsync(
@@ -86,8 +85,6 @@ public sealed class PersonalWorkspaceProvisioner(
             ],
             cancellationToken).ConfigureAwait(false);
 
-        await SeedPresetsAsync(tenantId, principalId, workspaceId, now, cancellationToken)
-            .ConfigureAwait(false);
         await InsertAuditAsync(tenantId, principalId, workspaceId, now, cancellationToken)
             .ConfigureAwait(false);
 
@@ -152,33 +149,6 @@ public sealed class PersonalWorkspaceProvisioner(
         }
 
         throw new PersonalWorkspaceProvisioningInvariantException();
-    }
-
-    private async ValueTask SeedPresetsAsync(
-        TenantId tenantId,
-        PrincipalId principalId,
-        WorkspaceId workspaceId,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        var parameters = new List<NpgsqlParameter>
-        {
-            Uuid("tenant_id", tenantId.Value),
-            Uuid("principal_id", principalId.Value),
-            Uuid("workspace_id", workspaceId.Value),
-            Timestamp("now", now),
-        };
-
-        foreach (var key in PresetKeys)
-        {
-            var prefix = key[5..];
-            parameters.Add(Uuid($"{prefix}_template_id", DeterministicProvisioningId.PresetObject(workspaceId, key, "template")));
-            parameters.Add(Uuid($"{prefix}_root_id", DeterministicProvisioningId.PresetObject(workspaceId, key, "root")));
-            parameters.Add(Uuid($"{prefix}_source_id", DeterministicProvisioningId.PresetObject(workspaceId, key, "source-root")));
-        }
-
-        await sql.ExecuteAsync(ProvisioningSql.SeedPresets, [.. parameters], cancellationToken)
-            .ConfigureAwait(false);
     }
 
     private async ValueTask InsertAuditAsync(

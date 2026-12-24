@@ -10,10 +10,9 @@ describe('bounded workspace execution outcomes', () => {
       'partial',
     ],
     ['create_note', '{"created":true,"contentConfirmed":false,"id":"created-note"}', 'unknown'],
-    ['save_as_template', '{"templateId":"saved","restoreFailures":["sample-row"]}', 'partial'],
     ['rename_item', '{"id":"renamed","title":"New title"}', 'completed'],
     ['build_blueprint', '{"truncated":true,"preview":"partial ledger"}', 'unknown'],
-    ['list_templates', '{"truncated":true,"templates":[]}', 'completed'],
+    ['list_items', '{"truncated":true,"items":[]}', 'completed'],
   ])('classifies %s using its observed receipt', (operation, text, expected) => {
     expect(workspacePlanOutcome(operation, text)).toBe(expected);
   });

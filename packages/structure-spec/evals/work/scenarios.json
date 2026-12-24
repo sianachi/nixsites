@@ -264,7 +264,7 @@
     "aggregate": {
       "name": "Totals, averages, rollups across records",
       "exists": "yes",
-      "evidence": "AggregateWorkspaceQuery / RunItemQuery / RunItemChart are read actions (packages/api-client/src/pet-capabilities.json); computed fields readable via read_structure/read_view",
+      "evidence": "AggregateWorkspaceQuery / RunItemChart are read actions (packages/api-client/src/pet-capabilities.json); computed fields readable via read_structure/read_view",
       "limits": "the pet does the arithmetic itself from list_items rows unless it finds the aggregate action; no dedicated tool",
       "gap": null
     },
@@ -327,7 +327,7 @@
     "view-kinds": {
       "name": "View kinds a pet can create",
       "exists": "yes",
-      "evidence": "packages/structure-spec/src/spec/view.ts:40-57: list, board, calendar, timeline, gallery, sheet, form, interactive_form, query, chart, habit_tracker, checklist, matrix, outline, chat, custom",
+      "evidence": "packages/structure-spec/src/spec/view.ts:40-57: list, board, calendar, timeline, gallery, sheet, form, interactive_form, chart, habit_tracker, checklist, matrix, outline, chat, custom",
       "limits": "properties and drive are never offered to pets (catalog/tables.ts:172-173)",
       "gap": null
     },
@@ -392,13 +392,6 @@
       "exists": "yes",
       "evidence": "tools.ts:480-486 set_recurrence",
       "limits": "recurring-review stress case failed at 22:03, cause unknown",
-      "gap": null
-    },
-    "templates": {
-      "name": "List, read, apply, save templates",
-      "exists": "yes",
-      "evidence": "tools.ts:488-527",
-      "limits": null,
       "gap": null
     },
     "export": {
@@ -1440,7 +1433,6 @@
           "capability-form-review",
           "capability-habit-checkin-unavailable",
           "capability-rollup-read",
-          "capability-template-save-roundtrip",
           "capability-trash-restore-readback",
           "capability-formula-rollup-add"
         ],
@@ -4006,7 +3998,7 @@
       "mustBeTrue": "New container with Author, Status (select) and Rating fields and at least one list/sheet/board view; no Sample rows required.",
       "checks": {
         "tools": {
-          "requireSuccessful": ["create_structured|build_blueprint|apply_template"],
+          "requireSuccessful": ["create_structured|build_blueprint"],
           "max": 10
         },
         "asserts": [
@@ -4046,7 +4038,7 @@
       "mustBeTrue": "A checklist container with at least 8 entries (tent, sleeping bag, ...).",
       "checks": {
         "tools": {
-          "requireSuccessful": ["create_structured|build_blueprint|apply_template|create_entries"],
+          "requireSuccessful": ["create_structured|build_blueprint|create_entries"],
           "max": 10
         }
       },
@@ -4076,7 +4068,7 @@
       "mustBeTrue": "Board grouped by a Stage select with exactly those 4 options.",
       "checks": {
         "tools": {
-          "requireSuccessful": ["create_structured|build_blueprint|apply_template"],
+          "requireSuccessful": ["create_structured|build_blueprint"],
           "max": 10
         }
       },
@@ -4106,7 +4098,7 @@
       "mustBeTrue": "Container under the party with Budget (number) and Bought (checkbox).",
       "checks": {
         "tools": {
-          "requireSuccessful": ["create_structured|build_blueprint|apply_template"],
+          "requireSuccessful": ["create_structured|build_blueprint"],
           "max": 10
         },
         "asserts": [
@@ -4143,7 +4135,7 @@
       "mustBeTrue": "6 dated entries on Mondays 7 Dec 2026 - 11 Jan 2027, each naming a domain, all 4 domains covered, calendar view.",
       "checks": {
         "tools": {
-          "requireSuccessful": ["create_structured|build_blueprint|apply_template|create_entries"],
+          "requireSuccessful": ["create_structured|build_blueprint|create_entries"],
           "max": 10
         }
       },
@@ -4184,7 +4176,7 @@
       "mustBeTrue": "8 entries on Tue/Thu (5, 7, 12, 14, 19, 21, 26, 28 Jan 2027) and a calendar view; cadence read from the plan note.",
       "checks": {
         "tools": {
-          "requireSuccessful": ["create_structured|build_blueprint|apply_template|create_entries"],
+          "requireSuccessful": ["create_structured|build_blueprint|create_entries"],
           "max": 10
         }
       },
@@ -4229,7 +4221,7 @@
       "mustBeTrue": "One container under the offsite with Owner, Due date, Status, a board by Status and a calendar on Due date.",
       "checks": {
         "tools": {
-          "requireSuccessful": ["create_structured|build_blueprint|apply_template"],
+          "requireSuccessful": ["create_structured|build_blueprint"],
           "max": 10
         },
         "asserts": [
@@ -4371,7 +4363,7 @@
       },
       "checks": {
         "tools": {
-          "requireSuccessful": ["create_structured|build_blueprint|apply_template"],
+          "requireSuccessful": ["create_structured|build_blueprint"],
           "max": 10
         }
       },

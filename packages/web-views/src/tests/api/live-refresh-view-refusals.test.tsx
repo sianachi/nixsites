@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
 import { useContainer } from '@nix/web-collections/core/use-container';
-import { useQueryResults } from '../../query/use-query-results';
 import { WorkspaceProvider } from '@nix/web-workspaces/workspaces/workspace-context';
 import { item, STUB_WORKSPACE } from '@nix/web-foundation/testing/api-stub';
 import { aView } from '@nix/web-collections/testing/view-fixture';
@@ -77,26 +76,7 @@ function successful(input: RequestInfo | URL) {
     ? schema
     : url.pathname.endsWith('/views')
       ? views
-      : url.pathname.endsWith('/query')
-        ? {
-            itemId: CONTAINER,
-            viewId: 'view-1',
-            today: url.searchParams.get('today'),
-            results: [
-              {
-                id: child.id,
-                workspaceId: child.workspaceId,
-                containerId: CONTAINER,
-                containerTitle: 'Previously readable container',
-                title: child.title,
-                type: child.type,
-                properties: child.properties,
-              },
-            ],
-            limit: 500,
-            truncated: false,
-          }
-        : { items: [child], nextCursor: null };
+      : { items: [child], nextCursor: null };
   return new Response(JSON.stringify(payload), { headers: { 'Content-Type': 'application/json' } });
 }
 
@@ -151,48 +131,6 @@ describe('view readers after cache invalidation', () => {
         expect(result.current.children).toEqual([]);
         expect(result.current.schema).toBeNull();
         expect(result.current.views).toBeNull();
-        expect(result.current.error).not.toBeNull();
-        expect(result.current.refreshError).toBeNull();
-      }
-      expect(result.current.refreshing).toBe(false);
-    },
-  );
-
-  it.each([403, 404, 423, 503])(
-    'handles a fresh query %s after a successful read',
-    async (status) => {
-      let fail = false;
-      vi.stubGlobal(
-        'fetch',
-        vi.fn((input: RequestInfo | URL) =>
-          Promise.resolve(fail ? refused(status) : successful(input)),
-        ),
-      );
-      const { client, Wrapper } = setup();
-      const { result } = renderHook(() => useQueryResults(CONTAINER, 'view-1'), {
-        wrapper: Wrapper,
-      });
-      await waitFor(() => {
-        expect(result.current.status).toBe('ready');
-      });
-      expect(result.current.results?.results[0]?.title).toBe(child.title);
-      const previous = result.current.results;
-      fail = true;
-      act(() => {
-        client.invalidate(['workspaces', STUB_WORKSPACE.id, 'items']);
-      });
-
-      if (status === 503) {
-        await waitFor(() => {
-          expect(result.current.refreshError).not.toBeNull();
-        });
-        expect(result.current.status).toBe('ready');
-        expect(result.current.results).toBe(previous);
-      } else {
-        await waitFor(() => {
-          expect(result.current.status).toBe('error');
-        });
-        expect(result.current.results).toBeNull();
         expect(result.current.error).not.toBeNull();
         expect(result.current.refreshError).toBeNull();
       }

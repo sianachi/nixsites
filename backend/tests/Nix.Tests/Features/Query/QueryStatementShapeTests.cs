@@ -204,18 +204,6 @@ public sealed class QueryStatementShapeTests
     }
 
     [Fact]
-    public void The_smart_list_exclusion_appears_only_when_a_smart_list_is_running()
-    {
-        Assert.DoesNotContain("@query_item_id", Compile().Sql, StringComparison.Ordinal);
-
-        var saved = QuerySql.Compile(new QuerySpec([], QueryOrder.Recency, Today)
-        {
-            ExcludedItemId = ItemId.From(Guid.NewGuid()),
-        });
-        Assert.Contains("item.id <> @query_item_id", saved.Sql, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void A_subtree_scope_reads_the_closure_and_a_children_scope_reads_the_parent_column()
     {
         var parent = ItemId.From(Guid.NewGuid());

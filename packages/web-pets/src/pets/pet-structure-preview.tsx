@@ -19,12 +19,10 @@ function countValue(count: number, singular: string, plural = `${singular}s`): s
 
 export function PetStructurePreview({
   model,
-  captureSummary = false,
   pending = false,
   children,
 }: {
   readonly model: PreviewModel;
-  readonly captureSummary?: boolean;
   /** True on a still-pending approval card: nothing here may fold behind a click, so tree nodes
    * never collapse to "Show N more", every "Why" stays open, and warnings stay expanded (security
    * fix S1). False (the default) is a post-decision receipt, where folding is fine. */
@@ -33,18 +31,13 @@ export function PetStructurePreview({
    * notes and before the warnings, so a warning about it reads after the text it is about. */
   readonly children?: ReactNode;
 }): ReactElement {
-  const countsLine = captureSummary
-    ? [
-        countValue(model.counts.items, 'item to copy', 'items to copy'),
-        countValue(model.counts.writes, 'template write', 'template writes'),
-      ]
-    : [
-        countValue(model.counts.items, 'item'),
-        countValue(model.counts.fields, 'field'),
-        countValue(model.counts.views, 'view'),
-        countValue(model.counts.entries, 'entry'),
-        countValue(model.counts.writes, 'write'),
-      ];
+  const countsLine = [
+    countValue(model.counts.items, 'item'),
+    countValue(model.counts.fields, 'field'),
+    countValue(model.counts.views, 'view'),
+    countValue(model.counts.entries, 'entry'),
+    countValue(model.counts.writes, 'write'),
+  ];
   const counts = countsLine.filter((value): value is string => value !== undefined);
   return (
     <div className="flex min-w-0 flex-col gap-2 wrap-anywhere">

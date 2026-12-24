@@ -5,8 +5,6 @@ import {
   ARCHIVE_FORMAT,
   MAX_ARCHIVE_ENTRIES,
   MAX_ARCHIVE_ITEMS,
-  MAX_TEMPLATE_ARCHIVE_ENTRIES,
-  MAX_TEMPLATE_ARCHIVE_ITEMS,
   MANIFEST_ENTRY,
   isArchiveSafeId,
   fileVersionEntryName,
@@ -49,15 +47,17 @@ export async function* writeArchive(input: {
     throw new Error(`An archive manifest must declare format '${ARCHIVE_FORMAT}'.`);
   }
 
-  const templateProfile = manifest.profile !== undefined;
-  const maxItems = templateProfile ? MAX_TEMPLATE_ARCHIVE_ITEMS : MAX_ARCHIVE_ITEMS;
-  const maxEntries = templateProfile ? MAX_TEMPLATE_ARCHIVE_ENTRIES : MAX_ARCHIVE_ENTRIES;
-  if (manifest.items.length < 1 || manifest.items.length > maxItems) {
-    throw new Error(`A Nix archive must contain between 1 and ${String(maxItems)} items.`);
+  if ('profile' in manifest) {
+    throw new Error('This archive profile is no longer supported.');
+  }
+  if (manifest.items.length < 1 || manifest.items.length > MAX_ARCHIVE_ITEMS) {
+    throw new Error(`A Nix archive must contain between 1 and ${String(MAX_ARCHIVE_ITEMS)} items.`);
   }
   const entryCount = 1 + manifest.items.length + (manifest.files?.length ?? 0);
-  if (entryCount > maxEntries) {
-    throw new Error(`A Nix archive cannot contain more than ${String(maxEntries)} entries.`);
+  if (entryCount > MAX_ARCHIVE_ENTRIES) {
+    throw new Error(
+      `A Nix archive cannot contain more than ${String(MAX_ARCHIVE_ENTRIES)} entries.`,
+    );
   }
 
   // Archive v1 has no file-byte entry. Check the manifest before constructing the zip so a file

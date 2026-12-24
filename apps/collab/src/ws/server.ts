@@ -96,10 +96,6 @@ export interface WebSocketOptions {
 
 const WS_PATH =
   /^\/documents\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/ws$/i;
-const TEMPLATE_WS_PATH =
-  /^\/templates\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/items\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/document(?:\/ws)?$/i;
-const DRAFT_WS_PATH =
-  /^\/templates\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/drafts\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/items\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/ws)?$/i;
 
 /**
  * Attaches the WebSocket endpoint to an HTTP server: `GET /documents/:itemId/ws`, upgraded.
@@ -124,9 +120,7 @@ export function attachWebSocketServer(
   httpServer.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const path = new URL(request.url ?? '/', 'http://placeholder').pathname;
     const match = WS_PATH.exec(path);
-    const templateMatch = TEMPLATE_WS_PATH.exec(path);
-    const draftMatch = DRAFT_WS_PATH.exec(path);
-    if (match === null && templateMatch === null && draftMatch === null) {
+    if (match === null) {
       // Refused before the upgrade completes: a path that is not the endpoint gets HTTP's
       // answer, not a WebSocket close code on a connection that should never have opened.
       socket.write('HTTP/1.1 404 Not Found\r\nconnection: close\r\n\r\n');
@@ -134,12 +128,7 @@ export function attachWebSocketServer(
       return;
     }
 
-    const authorizationKey =
-      match !== null
-        ? (match[1] ?? '').toLowerCase()
-        : draftMatch !== null
-          ? `draft:${draftMatch[1] ?? ''}:${draftMatch[2] ?? ''}:${draftMatch[3] ?? ''}`.toLowerCase()
-          : `template:${templateMatch?.[1] ?? ''}:${templateMatch?.[2] ?? ''}`.toLowerCase();
+    const authorizationKey = (match[1] ?? '').toLowerCase();
     wss.handleUpgrade(request, socket, head, (ws) => {
       handleConnection(ws, authorizationKey, options, authTimeoutMs, pingMs);
     });
@@ -299,21 +288,13 @@ function handleConnection(
     const authorization = result.value;
     const candidate: SocketSession = {
       socket,
-      itemId: authorization.resolvedItemId ?? authorizationKey,
+      itemId: authorizationKey,
       authorizationKey,
       clientSchemaVersion: frame.schemaVersion,
       token: frame.token,
       authorization,
       mode: authorization.canWrite ? 'write' : 'read',
     };
-
-    // Authorization and room loading are separate awaits. Recheck the synchronous operation
-    // generation between them so a Save fence cannot be crossed by a result delivered just before
-    // the block; once join starts, the registry generation cancels a concurrent seal.
-    if (!sessions.isCurrent(authorizationKey, authorization)) {
-      close(CLOSE_CODES.notFound, 'No such document.');
-      return;
-    }
 
     const joined = await hub.join(candidate);
     if (isClosed()) {
@@ -441,13 +422,6 @@ function handleConnection(
       fresh.tenantId !== current.authorization.tenantId
     ) {
       close(CLOSE_CODES.unauthenticated, 'The token belongs to another account. Reconnect.');
-      return;
-    }
-    if (fresh.resolvedItemId !== undefined && fresh.resolvedItemId !== current.itemId) {
-      close(
-        CLOSE_CODES.revoked,
-        'This template revision changed. Reconnect to the current revision.',
-      );
       return;
     }
     if (fresh.workspaceId !== current.authorization.workspaceId) {

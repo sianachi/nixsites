@@ -290,7 +290,6 @@ const more: readonly Preview[] = [
   { id: 'checklist', label: 'Checklist', caption: 'Check off tasks as you finish them.' },
   { id: 'outline', label: 'Outline', caption: 'Expand a task to see the work underneath it.' },
   { id: 'form', label: 'Form', caption: 'Add tasks to the project with a quick form.' },
-  { id: 'smart', label: 'Smart list', caption: 'Save a search to keep matching tasks together.' },
   { id: 'drive', label: 'Drive', caption: 'Browse project files from the workspace.' },
   { id: 'guided', label: 'Interactive form', caption: 'Collect a response one page at a time.' },
   {

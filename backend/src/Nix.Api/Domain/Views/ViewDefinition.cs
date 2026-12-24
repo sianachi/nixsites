@@ -72,15 +72,6 @@ public enum ViewKind
     /// </remarks>
     Form = 6,
 
-    /// <summary>A saved cross-container query: the view's filters, run server-side.</summary>
-    /// <remarks>
-    /// The smart-list kind (goal 3.4). Unlike every other kind it does not draw the item's own
-    /// children - its results come from <c>GET /items/{id}/query</c>, which compiles the stored
-    /// <see cref="ViewDefinition.Filters"/> into SQL filtered by the reader's own reach. The
-    /// client never sends rules; the stored view is the whole query. ADR-0039 records the design.
-    /// </remarks>
-    Query = 7,
-
     /// <summary>A multi-page, conditional form whose answers create a child item.</summary>
     InteractiveForm = 8,
 
@@ -99,8 +90,7 @@ public enum ViewKind
     /// timeline share their date property.
     /// </para>
     /// <para>
-    /// <b>Its buckets come from the server, not from the loaded page.</b> Like <see cref="Query"/>
-    /// and unlike every other kind, it does not draw what the client already holds: a chart over a
+    /// <b>Its buckets come from the server.</b> A chart over a
     /// container whose children are only partly loaded would be a picture of the first page
     /// presented as a picture of the whole. <c>GET /items/{id}/chart</c> is where the buckets come
     /// from, and ADR-0044 records why the aggregate is computed where the rows are.
@@ -282,7 +272,6 @@ public static class ViewKinds
         // Requirement-free because the requirement mechanism reads one string field and this
         // kind's configuration is the Filters array - policed in SetContainerViewsHandler.Refuse
         // instead. An empty filter set is valid and means "everything readable, newest first".
-        new ViewKindDescriptor(ViewKind.Query, "query", Requirement: null),
 
         new ViewKindDescriptor(ViewKind.InteractiveForm, "interactive_form", Requirement: null),
 
@@ -530,11 +519,8 @@ public static class GalleryCardSizes
 /// existed has always looked like.
 /// </param>
 /// <param name="Filters">
-/// The conditions a view's items must meet, AND-combined; default and empty both mean none. A query
-/// view compiles them to SQL across the workspace; a list, board, calendar, timeline, gallery or
-/// sheet applies them to its own children (ADR-0054, which reverses the earlier "stored and
-/// ignored"). A chart stores them without applying them: its buckets are folded on the server,
-/// which does not read them.
+/// Filters on the children of this item. Empty and default both mean all children.
+/// A chart uses its own server-side aggregation rules.
 /// </param>
 /// <remarks>
 /// <para>
@@ -619,12 +605,7 @@ public sealed record ViewDefinition(
     // strays are defaulted.
     string? CardSize = null,
 
-    // Last and defaulted like every field added since the record was first cut. For a query view:
-    // the conditions the server compiles and runs, AND-combined, each policed on write against
-    // QueryOperators' closed grammar. Default (unset) and empty both mean "no conditions" - for a
-    // query view that is "everything readable, newest first", and for every other kind the field
-    // is stored and ignored (ADR-0020: cheap to ignore, expensive to police). ADR-0039 records
-    // why this is a structured field rather than a packed string.
+    // Empty and default both mean no filters.
     ImmutableArray<FilterRule> Filters = default,
     string? CompanionViewId = null,
     string? CompanionPlacement = null,

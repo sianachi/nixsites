@@ -36,7 +36,7 @@ describe('formatFullDate', () => {
 });
 
 describe('formatDateTime', () => {
-  it('matches the exact options template-studio-steps.tsx used to hand-build', () => {
+  it('formats a medium date and a short time in the current locale', () => {
     const expected = new Intl.DateTimeFormat(undefined, {
       dateStyle: 'medium',
       timeStyle: 'short',

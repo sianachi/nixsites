@@ -53,7 +53,7 @@ public sealed class PersonalWorkspaceProvisionerIntegrationTests : IAsyncLifetim
                 $"SELECT count(*) FROM workspace_member WHERE workspace_id = '{workspaceId:D}'::uuid AND subject_id = '{principalId:D}'::uuid AND role = 'owner'"));
             Assert.Equal(1, await RawSql.CountAsync(connection, null,
                 $"SELECT count(*) FROM item WHERE id = '{DeterministicProvisioningId.DailyNotesRoot(WorkspaceId.From(workspaceId)):D}'::uuid"));
-            Assert.Equal(3, await RawSql.CountAsync(connection, null,
+            Assert.Equal(0, await RawSql.CountAsync(connection, null,
                 $"SELECT count(*) FROM workspace_template WHERE workspace_id = '{workspaceId:D}'::uuid AND origin = 'seed' AND state = 'active'"));
             Assert.Equal(3, await RawSql.CountAsync(connection, null,
                 $"SELECT count(*) FROM audit_event WHERE actor_id = '{principalId:D}'::uuid AND action IN ('principal.provisioned', 'workspace.created', 'workspace.ownership_granted')"));

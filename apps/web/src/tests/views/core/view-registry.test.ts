@@ -21,7 +21,6 @@ const KINDS_IN_PICKER_ORDER = [
   'timeline',
   'sheet',
   'form',
-  'query',
   'interactive_form',
   'chart',
   'habit_tracker',

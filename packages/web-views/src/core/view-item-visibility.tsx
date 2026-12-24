@@ -26,8 +26,7 @@ export function ViewItemVisibility({
   if (
     !visibility.enabled ||
     container.locked ||
-    (view !== null &&
-      ['chart', 'graph', 'query', 'form', 'interactive_form', 'chat'].includes(view.kind))
+    (view !== null && ['chart', 'graph', 'form', 'interactive_form', 'chat'].includes(view.kind))
   )
     return children(container);
   const count = container.children.length - visible.length;

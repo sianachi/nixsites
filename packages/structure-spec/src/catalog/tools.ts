@@ -4,12 +4,10 @@ import { blueprintSchema } from '../blueprint/schema.js';
 import { TASK_SEMANTIC_FIELD_TYPES } from '../spec/field.js';
 import { PROPERTY_FORMULA_GUIDANCE } from './formulas.js';
 import {
-  applySpecSchema,
   entriesSpecSchema,
   fieldsSpecSchema,
   formEditSpecSchema,
   recurrenceSpecSchema,
-  saveSpecSchema,
   structuredSpecSchema,
   viewSetupSpecSchema,
   updateViewSpecSchema,
@@ -244,7 +242,6 @@ function booleanProperty(description: string): JsonObject {
 const ITEM_ID_DESCRIPTION =
   'The exact item UUID. Discover it with nix_list_items or nix_search first if not already known.';
 const PARENT_ID_DESCRIPTION = 'Parent, or root.';
-const TEMPLATE_ID_DESCRIPTION = 'The template item UUID.';
 
 interface ToolBuild {
   readonly description: string;
@@ -256,12 +253,8 @@ interface ToolBuild {
  * One entry per `WorkspaceOperation` (see `tables.ts`), in that same order. This is the mapping
  * table L1.1 describes: what a typed tool's own parameters are, and - by construction, since
  * `@nix/companion/run.ts` reads the identical flat shape regardless of how the argument arrived -
- * how each maps back onto it. A tool's own parameter names differ from the flat shape only where
- * that removes an ambiguity the flat shape lives with: `read_template` and `apply_template` take
- * `templateId`, not `itemId`, because the id they need is a template's, and `set_properties`,
- * `create_structured`, `add_view`, `create_entries`, `add_fields`, `edit_form`, `set_recurrence`,
- * `apply_template` and `save_as_template` take `properties`/`spec`/`blueprint` as a native JSON
- * value, not a JSON-encoded string. `read_calendar`'s `from`/`to` and `complete_task`'s
+ * how each maps back onto it. Structured parameters such as `properties`, `spec` and
+ * `blueprint` are native JSON values. `read_calendar`'s `from`/`to` and `complete_task`'s
  * `completed` are plain scalar parameters that the worker gathers into one `specJson` object
  * (`SPEC_FIELD_PARAMETERS` in `tool-examples.ts`), so the flat shape gains no new field.
  */
@@ -562,28 +555,6 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
     },
     required: ['itemId', 'spec'],
   }),
-  list_templates: () => ({
-    description:
-      'List templates available in this workspace, optionally filtered by query. Read-only.',
-    properties: { query: stringProperty('Optional filter text.') },
-    required: [],
-  }),
-  read_template: () => ({
-    description: "Read one template's details. Read-only.",
-    properties: { templateId: stringProperty(TEMPLATE_ID_DESCRIPTION) },
-    required: ['templateId'],
-  }),
-  apply_template: () => ({
-    description:
-      'Apply a template to create a new item under parentId (omit for the workspace root), filling any inputs the template declares. Shown for approval before it runs.',
-    properties: {
-      templateId: stringProperty(TEMPLATE_ID_DESCRIPTION),
-      title: stringProperty(),
-      parentId: stringProperty(PARENT_ID_DESCRIPTION),
-      spec: jsonSchemaOf(applySpecSchema),
-    },
-    required: ['templateId', 'title'],
-  }),
   build_blueprint: () => ({
     description: `Build a whole design (items, fields, views and samples) in one approval, under Pet drafts unless parentId names a parent. Nix checks it before the owner sees it: a design with problems comes back declined with every problem listed; fix them all and call once more. Up to ${String(LIMITS.viewsPerNode)} views per node, ${String(LIMITS.viewsPerBlueprint)} per blueprint.${TASK_KEYS_DESCRIPTION}${HABIT_DESCRIPTION}${FORM_MODE_DESCRIPTION}`,
     properties: {
@@ -591,16 +562,6 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
       parentId: stringProperty('Parent UUID; default Pet drafts.'),
     },
     required: ['blueprint'],
-  }),
-  save_as_template: () => ({
-    description:
-      'Save an item and its children as a reusable template named title. Excludes descendants titled "Sample: ..." by default.',
-    properties: {
-      itemId: stringProperty('The source item UUID.'),
-      title: stringProperty('The template name.'),
-      spec: jsonSchemaOf(saveSpecSchema),
-    },
-    required: ['itemId', 'title'],
   }),
   read_calendar: () => ({
     description:

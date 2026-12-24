@@ -7,8 +7,6 @@ import type { TenantScope } from '../db/tenant-scope.ts';
 import type { RateWindow } from '../documents/limits.ts';
 import type { ImportBodyService } from '../imports/bodies.ts';
 import type { CollabMetrics } from '../metrics.ts';
-import type { TemplateImportBodyService } from '../template-imports/bodies.ts';
-import type { TemplateService } from '../templates/service.ts';
 import type { SessionHub } from '../ws/server.ts';
 import type { SessionAuthenticator } from '../ws/session-auth.ts';
 import type { ConversationBodyAuthorizer } from './routes/conversation-bodies.ts';
@@ -55,9 +53,7 @@ export interface ServerDependencies {
   readonly rateWindow?: RateWindow | undefined;
   readonly newDocId?: (() => string) | undefined;
   readonly metrics?: CollabMetrics | undefined;
-  readonly templates?: TemplateService | undefined;
   readonly importBodies?: ImportBodyService | undefined;
-  readonly templateImportBodies?: TemplateImportBodyService | undefined;
 
   /** The document layer behind the sockets. Defaults to the handshake-only hub. */
   readonly hub?: SessionHub | undefined;

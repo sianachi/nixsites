@@ -48,7 +48,6 @@ const DRAWERS: Readonly<Record<string, (request: RenderRequest) => Drawing>> = {
   sheet: drawList,
   form: drawForm,
   interactive_form: drawInteractiveForm,
-  query: drawList,
   habit_tracker: drawHabitTracker,
   matrix: drawMatrix,
   chart: drawChart,

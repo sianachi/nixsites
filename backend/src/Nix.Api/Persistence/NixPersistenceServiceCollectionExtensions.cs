@@ -8,13 +8,11 @@ using Nix.Abstractions;
 using Nix.Abstractions.Files;
 using Nix.Abstractions.Importing;
 using Nix.Abstractions.PetRuns;
-using Nix.Abstractions.Templates;
 using Nix.Abstractions.Workers;
 using Nix.Domain.Identity;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Domain.Properties;
-using Nix.Domain.Templates;
 using Nix.Domain.Views;
 using Nix.Features.Admin;
 using Nix.Features.Bookmarks;
@@ -43,8 +41,6 @@ using Nix.Features.Query;
 using Nix.Features.Recurrence;
 using Nix.Features.Search;
 using Nix.Features.Sites;
-using Nix.Features.TemplateImports;
-using Nix.Features.Templates;
 using Nix.Features.Tokens;
 using Nix.Features.Views;
 using Nix.Features.Workspaces;
@@ -72,7 +68,6 @@ using Nix.Persistence.Search;
 using Nix.Persistence.Settings;
 using Nix.Persistence.Sites;
 using Nix.Persistence.Sql;
-using Nix.Persistence.Templates;
 using Nix.Persistence.Tokens;
 using Nix.Persistence.Workspaces;
 using Npgsql;
@@ -471,16 +466,7 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<IQueryHandler<ListComments, Result<CommentsResponse>>, CommentHandler>();
         services.AddScoped<IQueryHandler<WatchComments, Result<CommentsResponse>>, CommentHandler>();
         services.AddScoped<WorkspacePrincipalDirectoryStore>();
-        services.AddSingleton<TemplateDefinitionValidator>();
-        services.AddSingleton<TemplateMergePlanner>();
-        services.AddScoped<TemplateStore>();
-        services.AddScoped<ITemplateCatalogStore>(provider => provider.GetRequiredService<TemplateStore>());
-        services.AddScoped<ITemplateDraftStore>(provider => provider.GetRequiredService<TemplateStore>());
-        services.AddScoped<ITemplateStagingStore>(provider => provider.GetRequiredService<TemplateStore>());
-        services.AddScoped<ITemplateApplicationStore>(provider => provider.GetRequiredService<TemplateStore>());
-        services.AddScoped<ITemplateManagedStore>(provider => provider.GetRequiredService<TemplateStore>());
-        services.AddScoped<ITemplateAuthorizationStore>(provider => provider.GetRequiredService<TemplateStore>());
-        services.AddScoped<ITemplateFileTransferStore>(provider => provider.GetRequiredService<TemplateStore>());
+        services.AddSingleton<Nix.Domain.Importing.DocumentImportValidator>();
 
         // The use cases below take a clock, so this registration owes them one. TryAdd rather than
         // Add: a host that wants a controllable clock registers its own first and keeps it, while a
@@ -541,7 +527,6 @@ public static class NixPersistenceServiceCollectionExtensions
 
         services.AddFileHandlers();
         services.AddDocumentImportHandlers();
-        services.AddTemplateImportHandlers();
         services.AddExportHandlers();
 
         services.AddScoped<IQueryHandler<GetEffectiveSchema, Result<EffectiveSchema>>, GetEffectiveSchemaHandler>();
@@ -581,7 +566,6 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<IQueryHandler<GetMyCalendar, Result<MyCalendarResults>>, GetMyCalendarHandler>();
         services.AddScoped<ICommandHandler<SetItemRecurrence, Item>, SetItemRecurrenceHandler>();
         services.AddScoped<ICommandHandler<CompleteRecurrenceOccurrence, Item>, CompleteRecurrenceOccurrenceHandler>();
-        services.AddScoped<IQueryHandler<RunItemQuery, Result<ItemQueryResults>>, RunItemQueryHandler>();
         services.TryAddSingleton<QueryConcurrencyLimiter>();
         services.AddScoped<IQueryHandler<RunWorkspaceQuery, Result<WorkspaceQueryResults>>, WorkspaceQueryHandler>();
         services.AddScoped<IQueryHandler<GetMyDay, Result<MyDayResponse>>, GetMyDayHandler>();
@@ -632,36 +616,6 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<ICommandHandler<OpenDailyNote, DailyNoteResponse>, OpenDailyNoteHandler>();
         services.AddScoped<IQueryHandler<GetDailyNoteSettings, Nix.Domain.Tenancy.DailyNoteSettings?>, GetDailyNoteSettingsHandler>();
         services.AddScoped<ICommandHandler<SaveDailyNoteSettings, Nix.Domain.Tenancy.DailyNoteSettings>, SaveDailyNoteSettingsHandler>();
-
-        services.AddScoped<IQueryHandler<ListTemplates, Result<TemplateLibrarySnapshot>>, ListTemplatesHandler>();
-        services.AddScoped<IQueryHandler<PreviewTemplateCapture, Result<TemplateCaptureSnapshot>>, PreviewTemplateCaptureHandler>();
-        services.AddScoped<IQueryHandler<GetTemplate, Result<TemplateDetailSnapshot>>, GetTemplateHandler>();
-        services.AddScoped<IQueryHandler<GetTemplateItem, Result<TemplateItemSnapshot>>, GetTemplateItemHandler>();
-        services.AddScoped<ICommandHandler<DeleteTemplate, bool>, DeleteTemplateHandler>();
-        services.AddScoped<IQueryHandler<PreflightTemplateApplication, Result<TemplatePreflight>>, PreflightTemplateApplicationHandler>();
-        services.AddScoped<IQueryHandler<ExportTemplate, Result<TemplateExportSnapshot>>, ExportTemplateHandler>();
-        services.AddScoped<IQueryHandler<ExportTemplateFiles, Result<TemplateExportFilesPage>>, ExportTemplateFilesHandler>();
-        services.AddScoped<IQueryHandler<AuthorizeTemplateExportFile, TemplateExportFileDownload?>, AuthorizeTemplateExportFileHandler>();
-        services.AddScoped<ICommandHandler<BeginTemplateDraft, TemplateDraftPlan>, BeginTemplateDraftHandler>();
-        services.AddScoped<IQueryHandler<GetTemplateDraft, Result<TemplateDraftPlan>>, GetTemplateDraftHandler>();
-        services.AddScoped<ICommandHandler<UpdateTemplateDraft, TemplateDraftPlan>, UpdateTemplateDraftHandler>();
-        services.AddScoped<ICommandHandler<UpdateTemplateDraftItem, TemplateItemSnapshot>, UpdateTemplateDraftItemHandler>();
-        services.AddScoped<IQueryHandler<AuthorizeTemplateDraftItem, Result<TemplateItemAuthorization>>, AuthorizeTemplateDraftItemHandler>();
-        services.AddScoped<ICommandHandler<SaveTemplateDraft, TemplateId>, SaveTemplateDraftHandler>();
-        services.AddScoped<ICommandHandler<DiscardTemplateDraft, bool>, DiscardTemplateDraftHandler>();
-        services.AddScoped<ICommandHandler<BeginTemplateCapture, TemplateCapturePlan>, BeginTemplateCaptureHandler>();
-        services.AddScoped<ICommandHandler<BeginTemplateImport, TemplateImportPlan>, BeginTemplateImportHandler>();
-        services.AddScoped<ICommandHandler<FinalizeTemplateOperation, TemplateId>, FinalizeTemplateOperationHandler>();
-        services.AddScoped<ICommandHandler<AbortTemplateOperation, bool>, AbortTemplateOperationHandler>();
-        services.AddScoped<ICommandHandler<BeginTemplateApplication, TemplateApplicationPlan>, BeginTemplateApplicationHandler>();
-        services.AddScoped<ICommandHandler<FinalizeTemplateApplication, ItemId>, FinalizeTemplateApplicationHandler>();
-        services.AddScoped<ICommandHandler<AbortTemplateApplication, bool>, AbortTemplateApplicationHandler>();
-        services.AddScoped<ICommandHandler<FinalizeManagedTemplates, ManagedTemplateBatchResult>, FinalizeManagedTemplatesHandler>();
-        services.AddScoped<ICommandHandler<SweepExpiredTemplateStages, TemplateStageSweepResult>, SweepExpiredTemplateStagesHandler>();
-        services.AddScoped<IQueryHandler<AuthorizeTemplateImport, Result<TemplateWorkspaceAuthorization>>, AuthorizeTemplateImportHandler>();
-        services.AddScoped<IQueryHandler<AuthorizeTemplateOperationItem, Result<TemplateOperationAuthorization>>, AuthorizeTemplateOperationItemHandler>();
-        services.AddScoped<IQueryHandler<AuthorizeTemplateOperationWrites, Result<TemplateOperationWriteAuthorization>>, AuthorizeTemplateOperationWritesHandler>();
-        services.AddScoped<IQueryHandler<AuthorizeTemplateItem, Result<TemplateItemAuthorization>>, AuthorizeTemplateItemHandler>();
 
         // Sites (ADR-0063). The options and the sites-bucket signer are read from configuration the
         // host already registered, so a host with no sites configuration gets a disabled feature

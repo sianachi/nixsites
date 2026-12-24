@@ -17,19 +17,8 @@ export const TrashPage = lazy(async () => ({
 export const CreationStudioPage = lazy(async () => ({
   default: (await import('../pages/creation-studio-page')).CreationStudioPage,
 }));
-export const TemplateStudioPage = lazy(async () => ({
-  default: (await import('../pages/template-studio-page')).TemplateStudioPage,
-}));
 export const PetActivityPage = lazy(async () => ({
   default: (await import('../pages/pet-activity-page')).PetActivityPage,
-}));
-export const TemplateLibraryPage = lazy(async () => ({
-  default: (await import('@nix/web-templates/templates/library/template-library-page'))
-    .TemplateLibraryPage,
-}));
-export const TemplateImportPage = lazy(async () => ({
-  default: (await import('@nix/web-templates/templates/import/template-import-page'))
-    .TemplateImportPage,
 }));
 export const ImportDialog = lazy(async () => ({
   default: (await import('@nix/web-workspaces/import/import-dialog')).ImportDialog,

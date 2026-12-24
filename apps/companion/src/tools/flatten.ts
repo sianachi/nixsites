@@ -23,7 +23,7 @@ const f = (flat: string): ArgMapping => ({ flat, kind: 'specField' });
 /**
  * Which native-JSON arguments each nix_<operation> tool accepts and which flat field each maps
  * onto: packages/structure-spec's TOOL_BUILDS table, stricter than its flattenToolExample.
- * templateId maps to itemId; the body edits reuse query for what they locate and markdown for
+ * The body edits reuse query for what they locate and markdown for
  * what replaces it; "spec"/"blueprint"/"properties" marshal to specJson/propertiesJson.
  */
 const TOOL_ARG_SPECS: Readonly<Record<string, Readonly<Record<string, ArgMapping>>>> = {
@@ -62,16 +62,7 @@ const TOOL_ARG_SPECS: Readonly<Record<string, Readonly<Record<string, ArgMapping
   add_fields: { itemId: s('itemId'), spec: o('specJson') },
   edit_form: { itemId: s('itemId'), spec: o('specJson') },
   set_recurrence: { itemId: s('itemId'), spec: o('specJson') },
-  list_templates: { query: s('query') },
-  read_template: { templateId: s('itemId') },
-  apply_template: {
-    templateId: s('itemId'),
-    title: s('title'),
-    parentId: s('parentId'),
-    spec: o('specJson'),
-  },
   build_blueprint: { blueprint: o('specJson'), parentId: s('parentId') },
-  save_as_template: { itemId: s('itemId'), title: s('title'), spec: o('specJson') },
   read_calendar: { from: f('specJson'), to: f('specJson') },
   complete_task: { itemId: s('itemId'), completed: f('specJson') },
   find_action: { query: s('query') },
@@ -202,8 +193,6 @@ const READ_ONLY = new Set([
   'read_view',
   'look',
   'read_canvas',
-  'list_templates',
-  'read_template',
   'read_calendar',
   'remember',
   'find_action',
@@ -248,11 +237,6 @@ export function toolIdentity(raw: string): { fingerprint: string; readOnly: bool
 const FLAT_KEYS = ['operation', 'workspaceId', ...FLAT_STRING_FIELDS];
 export const CALENDAR_MAX_DAYS = 31;
 
-/** itemId is called templateId by the two template operations. */
-function modelParamForItemId(operation: string): string {
-  return operation === 'read_template' || operation === 'apply_template' ? 'templateId' : 'itemId';
-}
-
 function parseDay(value: unknown): number | undefined {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
   const ms = Date.parse(`${value}T00:00:00Z`);
@@ -271,7 +255,6 @@ const NEEDS_ITEM = new Set([
   'set_properties',
   'trash_item',
   'restore_item',
-  'read_template',
 ]);
 const SPEC_ITEM_OPS = new Set([
   'edit_canvas',
@@ -301,9 +284,8 @@ export function validateToolArguments(raw: string): string {
   const query = p.query ?? '';
   const properties = p.propertiesJson ?? '';
   const spec = p.specJson ?? '';
-  const itemParam = modelParamForItemId(operation);
   const needsItem = (name = operation): string =>
-    `nix_${name} requires the exact ${itemParam} UUID. Discover it with nix_list_items or nix_search if it is not already known.`;
+    `nix_${name} requires the exact itemId UUID. Discover it with nix_list_items or nix_search if it is not already known.`;
   const specRequired = (name = operation): string => `nix_${name} requires spec (a JSON object).`;
 
   if (operation === 'replace_passage' && byteLen(query) > 240) {
@@ -324,7 +306,7 @@ export function validateToolArguments(raw: string): string {
   if (parentId !== '' && !UUID.test(parentId)) {
     return 'parentId must be a Nix item UUID or empty for the workspace root.';
   }
-  if (itemId !== '' && !UUID.test(itemId)) return `${itemParam} must be a Nix item UUID.`;
+  if (itemId !== '' && !UUID.test(itemId)) return 'itemId must be a Nix item UUID.';
 
   switch (operation) {
     case 'remember': {
@@ -344,7 +326,6 @@ export function validateToolArguments(raw: string): string {
       return '';
     }
     case 'list_items':
-    case 'list_templates':
       return '';
     case 'search':
       return query.trim() === '' ? 'nix_search requires a nonempty query.' : '';
@@ -388,17 +369,8 @@ export function validateToolArguments(raw: string): string {
     case 'set_recurrence':
       if (!UUID.test(itemId)) return needsItem();
       return isJsonObject(spec) ? '' : specRequired();
-    case 'apply_template':
-      if (!UUID.test(itemId)) return needsItem();
-      if (title.trim() === '') return 'nix_apply_template requires a title.';
-      return spec !== '' && !isJsonObject(spec)
-        ? 'nix_apply_template requires spec (a JSON object) when supplied.'
-        : '';
     case 'build_blueprint':
       return isJsonObject(spec) ? '' : 'nix_build_blueprint requires blueprint (a JSON object).';
-    case 'save_as_template':
-      if (!UUID.test(itemId)) return needsItem();
-      return title.trim() === '' ? 'nix_save_as_template requires a title.' : '';
     case 'read_calendar': {
       const window = parseObject(spec);
       const from = parseDay(window?.from);

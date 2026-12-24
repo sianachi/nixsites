@@ -199,13 +199,12 @@ describe('fieldSpecSchema', () => {
 });
 
 describe('viewSpecSchema', () => {
-  it('accepts Gallery card fields and refuses ignored Smart list columns', () => {
+  it('accepts Gallery card fields and rejects retired view definitions', () => {
     expect(
       viewSpecSchema.safeParse({ kind: 'gallery', columns: ['title', 'status'] }).success,
     ).toBe(true);
-    const query = viewSpecSchema.safeParse({ kind: 'query', columns: ['status'] });
-    expect(query.success).toBe(false);
-    if (!query.success) expect(query.error.issues[0]?.path).toEqual(['columns']);
+    expect(viewSpecSchema.safeParse({ kind: 'query' }).success).toBe(false);
+    expect(viewSpecSchema.safeParse({ kind: 'list', preset: 'today' }).success).toBe(false);
   });
 
   it('board views only accept groupBy and groupOrder', () => {

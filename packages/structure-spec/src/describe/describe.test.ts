@@ -241,8 +241,6 @@ describe('describeStep', () => {
       },
     },
     ensureSandbox: { kind: 'ensureSandbox' },
-    captureTemplate: { kind: 'captureTemplate' },
-    applyTemplate: { kind: 'applyTemplate' },
   };
 
   it('describes every step kind', () => {

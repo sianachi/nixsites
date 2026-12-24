@@ -339,7 +339,7 @@ function refuseChartOptions(
  * Ports `QueryOperators.Refuse` and `QueryFields.Refuse`
  * (`backend/src/Nix.Api/Domain/Views/FilterRule.cs`, `QueryFields.cs`): grammar only. Whether
  * `filter.property` names a real property is deliberately not asked here, for the same reason Core
- * does not ask it - a query view spans containers and a rule naming a property nothing declares
+ * does not ask it - a workspace query spans containers and a rule naming a property nothing declares
  * simply matches nothing.
  */
 function refuseFilter(filter: StructureFilter): string | null {
@@ -416,7 +416,7 @@ function refuseStructuralFilter(filter: StructureFilter): string | null {
  * Ports `QueryRules.Refuse` (`backend/src/Nix.Api/Domain/Views/QueryRules.cs`): the ceiling across
  * groups, one level of "any of", each condition's grammar, and structural fields on queries only.
  */
-function refuseFilters(filters: readonly StructureFilterEntry[], query: boolean): string | null {
+function refuseFilters(filters: readonly StructureFilterEntry[]): string | null {
   const count = filters.reduce(
     (total, entry) => total + ('any' in entry ? entry.any.length : 1),
     0,
@@ -437,7 +437,7 @@ function refuseFilters(filters: readonly StructureFilterEntry[], query: boolean)
       if (reason !== null) {
         return reason;
       }
-      if (!query && condition.property.startsWith('$')) {
+      if (condition.property.startsWith('$')) {
         return `only a query can filter by '${condition.property}'; a view filters its own children by their properties`;
       }
     }
@@ -729,7 +729,7 @@ export function refuseViews(
     }
 
     if (view.filters.length > 0) {
-      const reason = refuseFilters(view.filters, view.kind === 'query');
+      const reason = refuseFilters(view.filters);
       if (reason !== null) {
         return `'${view.name}': ${reason}.`;
       }

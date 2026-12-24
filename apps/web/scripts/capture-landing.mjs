@@ -125,7 +125,6 @@ async function capture(scheme, deviceName) {
     'checklist',
     'outline',
     'form',
-    'smart',
     'drive',
     'guided',
     'custom',

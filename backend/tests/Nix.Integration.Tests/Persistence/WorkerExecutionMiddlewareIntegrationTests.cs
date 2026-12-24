@@ -96,7 +96,7 @@ public sealed class WorkerExecutionMiddlewareIntegrationTests(NixPostgresFixture
             Guid jobId,
             string owner,
             CancellationToken cancellationToken) => ValueTask.FromResult<WorkerExecutionAuthorization?>(
-                new WorkerExecutionAuthorization(TenantId, WorkspaceId, ActorId, "template.commit"));
+                new WorkerExecutionAuthorization(TenantId, WorkspaceId, ActorId, "import.commit"));
 
         public ValueTask<IReadOnlyList<DispatchedWorkerJob>> LeaseJobsAsync(string? kind, string owner, int limit, int leaseSeconds, CancellationToken cancellationToken) => throw new NotSupportedException();
         public ValueTask<DispatchedWorkerJob?> ClaimJobAsync(Guid jobId, string owner, int leaseSeconds, CancellationToken cancellationToken) => throw new NotSupportedException();

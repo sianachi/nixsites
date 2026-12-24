@@ -90,10 +90,6 @@ public static class PetTurnPolicy
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(token);
-        if (token.PlanRead is not null && IsPlanReadPreflight(request))
-        {
-            return !IsHumanOnly(request);
-        }
         return !IsHumanOnly(request) && AccessTokenScopePolicy.Classify(request.Method, request.Path) switch
         {
             AccessTokenScopePolicy.Requirement.Read => true,
@@ -101,16 +97,6 @@ public static class PetTurnPolicy
             AccessTokenScopePolicy.Requirement.Admin => token.MayAdminister,
             _ => false,
         };
-    }
-
-    internal static bool IsPlanReadPreflight(HttpRequest request)
-    {
-        const string prefix = "/api/v1/templates/";
-        const string suffix = "/preflight";
-        var path = request.Path.Value ?? "";
-        return HttpMethods.IsPost(request.Method) && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-            && path.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) && path.Length == prefix.Length + 36 + suffix.Length
-            && Guid.TryParseExact(path.AsSpan(prefix.Length, 36), "D", out var id) && id != Guid.Empty;
     }
 
     private static Regex Rule(string pattern) =>

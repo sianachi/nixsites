@@ -182,15 +182,15 @@ public sealed class InternalSurfaceContractTests(ContractHostFactory factory)
     }
 
     [Fact]
-    public async Task Template_metadata_has_no_direct_public_patch_bypass()
+    public async Task Retired_template_operations_are_absent_from_the_public_api()
     {
         var document = await File.ReadAllTextAsync(
             PublishedContract.Path(),
             TestContext.Current.CancellationToken);
-        var templatePath = JsonNode.Parse(document)?["paths"]?["/api/v1/templates/{templateId}"]?.AsObject()
-            ?? throw new InvalidOperationException("The published template resource path is missing.");
+        var paths = JsonNode.Parse(document)?["paths"]?.AsObject()
+            ?? throw new InvalidOperationException("The published contract has no paths.");
 
-        Assert.False(templatePath.ContainsKey("patch"));
+        Assert.DoesNotContain(paths, path => path.Key.Contains("template", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

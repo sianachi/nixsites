@@ -237,12 +237,11 @@ export function workload(name, client, fixture, target) {
       const workspaceId = ws;
       const loadSpace = async () => {
         if (!baseline) return read('GetWorkspaceOpen', { workspaceId });
-        const [roots, templates, runs] = await Promise.all([
+        const [roots, runs] = await Promise.all([
           read('ListItems', { workspaceId }, { limit: 200 }),
-          read('ListTemplates', { workspaceId }),
           read('ListWorkspacePetRuns', { workspaceId }),
         ]);
-        return { roots, templates, petRunsDisabled: !runs.enabled };
+        return { roots, petRunsDisabled: !runs.enabled };
       };
       const loadStart = async () => {
         if (!baseline) return read('GetAppBootstrap', {}, { workspaceId });
@@ -279,7 +278,7 @@ export function workload(name, client, fixture, target) {
         const app = name === 'launch' ? await loadStart() : null;
         const current = app ? app.initialWorkspace : await loadSpace();
         assert.equal(current.roots.items.length, 12);
-        assert.ok(current.petRunsDisabled && current.templates);
+        assert.ok(current.petRunsDisabled);
         assert.ok(current.roots.items.some((r) => r.id === fixture.Atlas.Landing));
         if (app) {
           assert.ok(

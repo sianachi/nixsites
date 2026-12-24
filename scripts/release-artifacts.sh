@@ -31,7 +31,7 @@ case "$kind" in
       --filter "@nix/companion-service..." --filter "@nix/sites..."
     tar -czf "$out/nix-node-$tag.tar.gz" \
       package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json THIRD-PARTY-NOTICES.txt \
-      node_modules packages deploy/template-sync \
+      node_modules packages \
       apps/collab apps/companion apps/sites apps/node-host
     ;;
   core)

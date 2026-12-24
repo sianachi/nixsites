@@ -23,6 +23,30 @@ describe('the ui-settings resource', () => {
 });
 
 describe('the ui-settings schemas', () => {
+  it.each([
+    { stored: ['daily', 'templates', 'queries', 'chats'], expected: { daily: true, chats: true } },
+    {
+      stored: { daily: false, templates: true, queries: false, chats: true },
+      expected: { daily: false, chats: true },
+    },
+  ])(
+    'keeps current sidebar choices when reading old settings ($stored)',
+    ({ stored, expected }) => {
+      const parsed = uiSettingsResponseSchema.parse({
+        settings: { 'shell.sidebarHidden': stored, 'editor.pageGuides': true },
+        revision: 12,
+      });
+      expect(parsed.settings).toEqual({
+        'shell.sidebarHidden': expected,
+        'editor.pageGuides': true,
+      });
+      expect(uiSettingsPatchSchema.safeParse({ 'shell.sidebarHidden': stored }).success).toBe(
+        false,
+      );
+      expect(uiSettingsPatchSchema.parse(parsed.settings)).toEqual(parsed.settings);
+    },
+  );
+
   it('accept the allow-listed keys with their value types and drop unknown stored keys', () => {
     const parsed = uiSettingsResponseSchema.parse({
       settings: { 'editor.pageGuides': false, 'graph.openMode': 'beside', future: 1 },

@@ -20,8 +20,6 @@ export const sidebarDestinationSchema = z.enum([
   'chats',
   'graph',
   'bookmarks',
-  'templates',
-  'queries',
   'workspaces',
   'attachments',
   'import',
@@ -106,7 +104,29 @@ const settingShapes = {
 } as const;
 
 /** Stored settings: a key the person never set is absent, and keys a newer server adds are dropped. */
-const uiSettingsSchema = z.object(settingShapes).partial();
+const uiSettingsSchema = z
+  .object({
+    ...settingShapes,
+    // Old clients saved the retired shortcuts in both array and map form. Keep the other choices
+    // while reading an existing profile. Writes still accept only current destinations.
+    'shell.sidebarHidden': z.preprocess((stored) => {
+      if (Array.isArray(stored)) {
+        const destinations: unknown[] = stored;
+        return destinations.filter((id) => id !== 'templates' && id !== 'queries');
+      }
+      if (
+        stored !== null &&
+        typeof stored === 'object' &&
+        ('templates' in stored || 'queries' in stored)
+      ) {
+        return Object.fromEntries(
+          Object.entries(stored).filter(([key]) => key !== 'templates' && key !== 'queries'),
+        );
+      }
+      return stored;
+    }, sidebarHiddenSchema),
+  })
+  .partial();
 
 /** A patch: a value sets the key, `null` deletes it, an absent key is left alone. */
 export const uiSettingsPatchSchema = z.object({

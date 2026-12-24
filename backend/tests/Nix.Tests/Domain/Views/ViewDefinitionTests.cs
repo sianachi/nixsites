@@ -40,7 +40,6 @@ public sealed class ViewDefinitionTests
     [InlineData(ViewKind.Timeline, "timeline")]
     [InlineData(ViewKind.Sheet, "sheet")]
     [InlineData(ViewKind.Form, "form")]
-    [InlineData(ViewKind.Query, "query")]
     [InlineData(ViewKind.Checklist, "checklist")]
     [InlineData(ViewKind.Matrix, "matrix")]
     [InlineData(ViewKind.Outline, "outline")]

@@ -2,8 +2,6 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import type { TemplateSummary } from '@nix/web-templates/templates/template-api';
-
 import { NewItemDialog } from '../../items/new-item-dialog';
 
 const ai = vi.hoisted(() => ({ configured: true }));
@@ -22,8 +20,6 @@ it('offers Group chat beside Chat and closes after choosing it', async () => {
       childDestination={null}
       initialTitle=""
       insideByDefault={false}
-      templates={[]}
-      templateStatus="ready"
       onClose={onClose}
       onCreate={vi.fn()}
       onCreateLink={vi.fn()}
@@ -33,8 +29,6 @@ it('offers Group chat beside Chat and closes after choosing it', async () => {
       onRequest={vi.fn()}
       onUpload={vi.fn()}
       onStartStructured={vi.fn()}
-      onStartTemplate={vi.fn()}
-      onBrowseTemplates={vi.fn()}
     />,
   );
   expect(screen.getByRole('option', { name: /^Chat/ })).toBeVisible();
@@ -50,8 +44,6 @@ it('creates a link from a pasted item link of another workspace', async () => {
       childDestination={null}
       initialTitle=""
       insideByDefault={false}
-      templates={[]}
-      templateStatus="ready"
       onClose={vi.fn()}
       onCreate={vi.fn()}
       onCreateLink={onCreateLink}
@@ -61,8 +53,6 @@ it('creates a link from a pasted item link of another workspace', async () => {
       onRequest={vi.fn()}
       onUpload={vi.fn()}
       onStartStructured={vi.fn()}
-      onStartTemplate={vi.fn()}
-      onBrowseTemplates={vi.fn()}
     />,
   );
   const user = userEvent.setup();
@@ -84,8 +74,6 @@ it('finds the target by name and names the link after it', async () => {
       childDestination={null}
       initialTitle=""
       insideByDefault={false}
-      templates={[]}
-      templateStatus="ready"
       onClose={vi.fn()}
       onCreate={vi.fn()}
       onCreateLink={onCreateLink}
@@ -95,8 +83,6 @@ it('finds the target by name and names the link after it', async () => {
       onRequest={vi.fn()}
       onUpload={vi.fn()}
       onStartStructured={vi.fn()}
-      onStartTemplate={vi.fn()}
-      onBrowseTemplates={vi.fn()}
     />,
   );
   const user = userEvent.setup();
@@ -107,20 +93,16 @@ it('finds the target by name and names the link after it', async () => {
   expect(onCreateLink).toHaveBeenCalledWith(null, hit.id, 'Budget');
 });
 
-function setup(templates: readonly TemplateSummary[] = []) {
+function setup() {
   const handlers = {
     onStartStructured: vi.fn(),
-    onStartTemplate: vi.fn(),
     onRequest: vi.fn(),
-    onBrowseTemplates: vi.fn(),
   };
   render(
     <NewItemDialog
       childDestination={{ id: 'parent-1', name: 'Projects' }}
       initialTitle=""
       insideByDefault
-      templates={templates}
-      templateStatus="ready"
       onClose={vi.fn()}
       onCreate={vi.fn()}
       onCreateLink={vi.fn()}
@@ -134,16 +116,10 @@ function setup(templates: readonly TemplateSummary[] = []) {
   return { ...handlers, user: userEvent.setup() };
 }
 
-const template = {
-  id: 'tpl-1',
-  title: 'Weekly review',
-  description: 'Look back at the week',
-} as TemplateSummary;
-
-it('finds a template by name and a Sheet by spreadsheet', async () => {
-  const { user, onStartTemplate } = setup([template]);
-  await user.keyboard('weekly rev{Enter}');
-  expect(onStartTemplate).toHaveBeenCalledWith('parent-1', 'tpl-1');
+it('finds a layout by name and keeps the selected parent', async () => {
+  const { user, onStartStructured } = setup();
+  await user.keyboard('board{Enter}');
+  expect(onStartStructured).toHaveBeenCalledWith('parent-1', 'board');
 });
 
 it('asks AI as its own step, carrying the search, and can go back', async () => {

@@ -47,7 +47,7 @@ Reviewing an existing setup
 
 After a build or view change
 
-- After a successful structural build, template apply or view change, read back the affected structure and use nix_read_view on the relevant resulting views. Assess the result against the owner's goal, report any unverified part, and suggest at most a few useful refinements; do not change anything further during that review. A write success does not prove that a view returns useful data.
+- After a successful structural build or view change, read back the affected structure and use nix_read_view on the relevant resulting views. Assess the result against the owner's goal, report any unverified part, and suggest at most a few useful refinements; do not change anything further during that review. A write success does not prove that a view returns useful data.
 - When a tool cannot inspect or implement something, give concrete product feedback: the requested capability, the affected item/view, the returned error or missing setting, its effect on the owner's goal, and a supported next step. Keep blocked capability feedback separate from design preferences; do not advertise unsupported work as available.
 
 Reply rule (1) of the reply-form order in the main instructions

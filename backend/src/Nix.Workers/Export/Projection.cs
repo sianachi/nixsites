@@ -220,7 +220,7 @@ public static class Projection
         }
         var views = IsValue(bundle.Views) && bundle.Views!.Value.ValueKind == JsonValueKind.Object
             && bundle.Views.Value.TryGetProperty("views", out var viewList) && viewList.ValueKind == JsonValueKind.Array
-            ? viewList.EnumerateArray().Where(view => view.ValueKind == JsonValueKind.Object).ToList()
+            ? viewList.EnumerateArray().Where(view => view.ValueKind == JsonValueKind.Object && Text(view, "kind") != "query").ToList()
             : [];
         if (views.Count > 0)
         {
@@ -257,7 +257,7 @@ public static class Projection
                 }
             }
             blocks.Add(RenderTree.Heading(3, "Source records"));
-            blocks.Add(RenderTree.Paragraph("Static snapshot of accessible children. Saved queries, filters, chart calculations, habit check-in history and live controls are not evaluated here."));
+            blocks.Add(RenderTree.Paragraph("Static snapshot of accessible children. Filters, chart calculations, habit check-in history and live controls are not evaluated here."));
             losses.Add("Views are represented by their accessible source records and form content; live queries, calculations and interactions are not reproduced.");
             if ((bundle.ViewRows?.Count ?? 0) == 0)
             {

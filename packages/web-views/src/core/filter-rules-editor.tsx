@@ -10,33 +10,15 @@ import {
   type ViewFilterRule,
 } from '@nix/web-collections/core/container-model';
 import { operatorTakesValue, ruleConditions } from '@nix/web-collections/core/filter-rules';
-import { isComputedType } from '@nix/web-collections/core/property-types';
 
-/**
- * The smallest honest editor for a view's filters: one row per condition - property, operator,
- * value - with add and remove, and one level of "any of" groups.
- *
- * **The property is free text with the local schema as suggestions, and the hint says why.** A
- * query spans containers, and other containers declare properties this one does not; a `<Select>`
- * over the local schema would make cross-container filtering impossible from the very editor that
- * exists for it. A query also offers the structural fields (`$type`, `$inside`, ...) as
- * suggestions; Core refuses them on any other view.
- *
- * **The operator select offers the closed set this build knows, but the field preserves a token
- * it does not.** A rule written by a newer build round-trips through this editor untouched unless
- * somebody changes it - only the server executes, and the select gains the stray token as an extra
- * option rather than silently rewriting it.
- */
+/** Edit child filters and preserve unknown operators until the person changes them. */
 
 interface OperatorChoice {
   readonly value: string;
   readonly label: string;
 }
 
-/**
- * Every operator Core defines (`QueryOperators.All`), with the words a person sees. Since the
- * queries plan (1.2) a query compiles all of them, so both scopes offer the same set.
- */
+/** Operators a view can apply to its children. */
 const OPERATORS: readonly OperatorChoice[] = [
   { value: 'equals', label: 'is' },
   { value: 'not-equals', label: 'is not' },
@@ -51,15 +33,6 @@ const OPERATORS: readonly OperatorChoice[] = [
   { value: 'less-than', label: 'is less than' },
   { value: 'is-empty', label: 'is empty' },
   { value: 'is-not-empty', label: 'is not empty' },
-];
-
-/** The structural fields a query may test, offered as suggestions beside the schema's keys. */
-const STRUCTURAL_FIELDS: readonly { readonly key: string; readonly label: string }[] = [
-  { key: '$type', label: 'Item type' },
-  { key: '$inside', label: 'Inside (an item id)' },
-  { key: '$created', label: 'Created on' },
-  { key: '$modified', label: 'Last changed on' },
-  { key: '$done', label: 'Done' },
 ];
 
 /** The most conditions one view holds, counting those inside groups (Core's `QueryRules`). */
@@ -114,24 +87,12 @@ export interface FilterRulesEditorProps {
   readonly schema: readonly PropertyDefinition[];
 
   readonly onChange: (rules: readonly ViewFilterRule[]) => void;
-
-  /** Query views span readable containers; ordinary views filter only their own children. */
-  readonly scope?: 'query' | 'container';
-
-  /** Whether "any of" groups may be added; a template stores plain conditions only. */
-  readonly allowGroups?: boolean;
 }
 
 export function FilterRulesEditor(props: FilterRulesEditorProps): ReactNode {
-  const { rules, schema, onChange, scope = 'query', allowGroups = true } = props;
+  const { rules, schema, onChange } = props;
   const listId = useId();
   const full = ruleConditions(rules).length >= MAXIMUM_CONDITIONS;
-  const testedKeys = new Set(ruleConditions(rules).map((rule) => rule.property));
-  const computedRules =
-    scope === 'query'
-      ? schema.filter((property) => isComputedType(property.type) && testedKeys.has(property.key))
-      : [];
-
   function replace(index: number, next: ViewFilterRule | null): void {
     onChange(
       next === null
@@ -143,33 +104,15 @@ export function FilterRulesEditor(props: FilterRulesEditorProps): ReactNode {
   return (
     <div className="@container flex min-w-0 flex-col gap-2">
       <Text variant="note" tone="muted" as="p">
-        {scope === 'query'
-          ? 'Searches across items you can read. Items must match every separate filter and at least one filter in each group. To filter by formula or rollup results, use a view in the original note.'
-          : 'Items must match every separate filter and at least one filter in each group. These filters apply only to this view.'}
+        Items must match every separate filter and at least one filter in each group. These filters
+        apply only to this view.
       </Text>
-      {computedRules.length === 0 ? null : (
-        <Text variant="note" tone="accent" role="status">
-          Filters on {computedRules.map((property) => property.label).join(', ')} compare stored
-          values only. The computed values shown in this container are not searched by a smart list.
-        </Text>
-      )}
-
       <datalist id={listId}>
-        {/* Query filters compare stored values; container filters read decorated child values. */}
-        {schema
-          .filter((property) => scope === 'container' || !isComputedType(property.type))
-          .map((property) => (
-            <option key={property.key} value={property.key}>
-              {property.label}
-            </option>
-          ))}
-        {scope === 'query'
-          ? STRUCTURAL_FIELDS.map((field) => (
-              <option key={field.key} value={field.key}>
-                {field.label}
-              </option>
-            ))
-          : null}
+        {schema.map((property) => (
+          <option key={property.key} value={property.key}>
+            {property.label}
+          </option>
+        ))}
       </datalist>
 
       {rules.map((rule, index) =>
@@ -246,17 +189,15 @@ export function FilterRulesEditor(props: FilterRulesEditorProps): ReactNode {
         >
           Add a filter
         </Button>
-        {allowGroups ? (
-          <Button
-            variant="secondary"
-            disabled={full}
-            onClick={() => {
-              onChange([...rules, filterGroup([EMPTY_CONDITION])]);
-            }}
-          >
-            Add alternative filters
-          </Button>
-        ) : null}
+        <Button
+          variant="secondary"
+          disabled={full}
+          onClick={() => {
+            onChange([...rules, filterGroup([EMPTY_CONDITION])]);
+          }}
+        >
+          Add alternative filters
+        </Button>
         {full ? (
           <Text variant="note" tone="muted" as="p">
             A view holds at most {MAXIMUM_CONDITIONS} filters, counting those in groups.

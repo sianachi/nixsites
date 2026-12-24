@@ -78,8 +78,6 @@ import { useSidebar } from '@nix/web-foundation/layout/use-sidebar';
 import { ZenPresentationContext } from '@nix/web-foundation/layout/zen-presentation';
 import { useEdgeSwipeOpen } from '@nix/web-foundation/layout/use-edge-swipe';
 import type { StructuredRecipeId } from '@nix/web-views/wizard/structured-recipes';
-import { useTemplates } from '@nix/web-templates/templates/use-templates';
-import { TemplateLibraryProvider } from '@nix/web-templates/templates/template-library-context';
 import { ShellHeader, type HeaderAccount } from './shell-header';
 import { PhoneNavbar } from './phone/phone-navbar';
 import { PhoneTopRow } from './phone/phone-top-row';
@@ -276,7 +274,6 @@ function WorkspaceShell({
   const inStudio = routeDialog?.kind === 'studio';
   const keyboardVisible = useMobileKeyboard(narrow || inStudio);
   const demoGuide = use(DemoGuideContext);
-  const templateLibrary = useTemplates();
   // One claim covers every workspace route, including pages without an open item.
   useLayoutEffect(claimZenSurface, []);
   const zen = useZenActive();
@@ -414,11 +411,15 @@ function WorkspaceShell({
     },
   );
 
-  function openFlow(path: string, parentId: string | null, creation?: typeof structuredOpen): void {
+  function startStructured(
+    parentId: string | null,
+    recipe: StructuredRecipeId,
+    creation = structuredOpen,
+  ): void {
     const search = parentId === null ? '' : `?parent=${encodeURIComponent(parentId)}`;
     const newTab = creation?.source === 'tab';
     const initialTitle = creation?.title;
-    void navigate(`/w/${workspaceId}/${path}${search}`, {
+    void navigate(`/w/${workspaceId}/new/${recipe}${search}`, {
       state: {
         ...(newTab ? { newTab: true, previousItemId: selectedId } : {}),
         ...(initialTitle ? { initialTitle } : {}),
@@ -431,20 +432,6 @@ function WorkspaceShell({
   function notify(message: string): void {
     undo.notify(message);
   }
-
-  const startStructured = (
-    parentId: string | null,
-    recipe: StructuredRecipeId,
-    creation = structuredOpen,
-  ): void => {
-    openFlow(`new/${recipe}`, parentId, creation);
-  };
-  const startTemplate = (parentId: string | null, templateId: string): void => {
-    openFlow(`templates/${templateId}/create`, parentId, structuredOpen);
-  };
-  const browseTemplates = (parentId: string | null): void => {
-    openFlow('templates', parentId);
-  };
 
   // Where focus goes after a delete: the row that held it is gone, and the tree's own scroll region
   // inside `<WorkspaceSidebar>` is the nearest thing still guaranteed to be there.
@@ -1011,49 +998,43 @@ function WorkspaceShell({
                       inert={narrow && sidebar.visible && !zen && !routeDialogOpen}
                       className={`isolate flex flex-1 ${paneClip}`}
                     >
-                      {/* Mutable server-owned template state has its own subscribed context. Router
-                  Outlet context is retained for shell-owned navigation state only, so an async
-                  catalog response cannot leave a mounted screen holding the initial capability
-                  snapshot. */}
-                      <TemplateLibraryProvider library={templateLibrary}>
-                        <ItemDialogProvider tree={tree}>
-                          <ZenPresentationContext value={presentation}>
-                            <SettingsNavigationContext.Provider
-                              value={{
-                                close: closeSettings,
-                                openPreferences: (section) => {
-                                  closeSettings?.();
-                                  zenLayout.open(section);
-                                },
-                              }}
-                            >
-                              <Outlet
-                                context={
-                                  {
-                                    tree,
-                                    selectedId,
-                                    openExplorer: () => {
-                                      if (!sidebar.visible) sidebar.toggle();
-                                      requestAnimationFrame(() => {
-                                        if (narrow) sidebarToggleRef.current?.focus();
-                                        else explorerSearchRef.current?.focus();
-                                      });
-                                    },
-                                    openStructured: () => {
-                                      setStructuredOpen({ source: 'picker' });
-                                    },
-                                    openImport: () => {
-                                      setWorkspaceImportOpen(true);
-                                    },
-                                  } satisfies ShellContext
-                                }
-                              />
-                              {/* Route dialogs share the workspace providers with the outlet. */}
-                              <RouteDialog tree={tree} />
-                            </SettingsNavigationContext.Provider>
-                          </ZenPresentationContext>
-                        </ItemDialogProvider>
-                      </TemplateLibraryProvider>
+                      <ItemDialogProvider tree={tree}>
+                        <ZenPresentationContext value={presentation}>
+                          <SettingsNavigationContext.Provider
+                            value={{
+                              close: closeSettings,
+                              openPreferences: (section) => {
+                                closeSettings?.();
+                                zenLayout.open(section);
+                              },
+                            }}
+                          >
+                            <Outlet
+                              context={
+                                {
+                                  tree,
+                                  selectedId,
+                                  openExplorer: () => {
+                                    if (!sidebar.visible) sidebar.toggle();
+                                    requestAnimationFrame(() => {
+                                      if (narrow) sidebarToggleRef.current?.focus();
+                                      else explorerSearchRef.current?.focus();
+                                    });
+                                  },
+                                  openStructured: () => {
+                                    setStructuredOpen({ source: 'picker' });
+                                  },
+                                  openImport: () => {
+                                    setWorkspaceImportOpen(true);
+                                  },
+                                } satisfies ShellContext
+                              }
+                            />
+                            {/* Route dialogs share the workspace providers with the outlet. */}
+                            <RouteDialog tree={tree} />
+                          </SettingsNavigationContext.Provider>
+                        </ZenPresentationContext>
+                      </ItemDialogProvider>
                     </main>
                     {statusBarShown ? <StatusBar tree={tree} itemId={selectedId} /> : null}
                   </div>
@@ -1206,14 +1187,10 @@ function WorkspaceShell({
           initialTitle={structuredOpen.title ?? ''}
           insideByDefault={structuredOpen.parentId != null}
           childDestination={structuredDestination}
-          templates={templateLibrary.templates.filter((template) => template.capabilities.canApply)}
-          templateStatus={templateLibrary.status}
           onClose={() => {
             setStructuredOpen(null);
           }}
           onStartStructured={startStructured}
-          onStartTemplate={startTemplate}
-          onBrowseTemplates={browseTemplates}
           onChat={(parentId) => {
             setChatDestination({ parentId, title: structuredOpen.title ?? '' });
           }}

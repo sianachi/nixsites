@@ -39,7 +39,6 @@ internal sealed class FakeItemTree(FakeItemRow? row) : IItemTree
         Views = row.Base.Views,
         Recurrence = row.RecurrenceJson,
         DueDay = row.Base.DueDay,
-        TemplateSourceId = row.Base.TemplateSourceId,
         LifecycleState = row.Base.LifecycleState,
         PurgeAfter = row.Base.PurgeAfter,
         CreatedBy = row.Base.CreatedBy,

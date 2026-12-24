@@ -10,7 +10,7 @@ using Npgsql;
 namespace Nix.Persistence.Sql.Statements;
 
 /// <summary>
-/// Compiles a query - a saved query view's rules or an ad-hoc workspace query - into one statement:
+/// Compiles a workspace query into one permission-filtered statement.
 /// every readable, active item that satisfies the rules, with its parent's title riding along, or
 /// the same match folded into an aggregate.
 /// </summary>
@@ -94,8 +94,7 @@ public static class QuerySql
     /// <returns>The statement and its rule parameters.</returns>
     /// <remarks>
     /// The fixed parameters the statement also binds - <c>@tenant_id</c>, <c>@workspace_ids</c>,
-    /// <c>@limit</c>, the lock filter's <c>@closed_lock_ids</c>, and <c>@query_item_id</c> /
-    /// <c>@scope_parent_id</c> when the spec names them - are the reader's to supply. Rows are
+    /// <c>@limit</c>, the lock filter and any scope parent are supplied by the reader. Rows are
     /// ordered by group first, so grouping happens before the limit and a cut list has whole
     /// groups first.
     /// </remarks>
@@ -288,11 +287,6 @@ public static class QuerySql
               AND item.template_id IS NULL
               AND item.type <> 'message'
             """);
-
-        if (spec.ExcludedItemId is not null)
-        {
-            sql.Append("\n  AND item.id <> @query_item_id");
-        }
 
         // No hidden proper ancestor.
         sql.Append("\n  AND ");
@@ -719,8 +713,7 @@ public static class QuerySql
     {
         if (order.Key is null)
         {
-            // Recency: what an unconfigured query view shows. Newest change first, because a
-            // smart list with no date rule is a "what moved" list.
+            // Show the newest change first when no sort key or date rule is given.
             sql.Append("item.last_modified_at DESC, item.id");
             return;
         }

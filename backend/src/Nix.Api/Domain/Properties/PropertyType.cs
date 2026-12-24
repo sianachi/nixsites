@@ -81,7 +81,7 @@ public enum PropertyType
     /// <para>
     /// <b>The five task types (this one through <see cref="Estimate"/>) carry their meaning in the
     /// type, deliberately, because that is what goal 3.1 replaces:</b> before them, "the due date"
-    /// was a key-name convention (<c>due</c>) that smart lists, seeds and tests each restated. A
+    /// was a key-name convention (<c>due</c>) that queries, seeds and tests each restated. A
     /// schema that declares a property <em>is</em> the due date lets every view bind to the
     /// meaning and lets a workspace call the key whatever it likes. At most one property of each
     /// task type may be declared per schema - "the" due date cannot be two properties - and
@@ -144,7 +144,7 @@ public enum PropertyType
     /// </para>
     /// <para>
     /// <b>Task-semantic</b>, taking the reserved key <c>assignee</c> under ADR-0042's rule: a
-    /// cross-workspace smart list for "assigned to me" compiles against a key, the same argument
+    /// workspace query for "assigned to me" compiles against a key, the same argument
     /// that reserves <see cref="DueDate"/>'s.
     /// </para>
     /// </remarks>
@@ -253,7 +253,7 @@ public enum PropertyType
     /// not a property value; it belongs in the item's body, which is what holds long-form content.
     /// </para>
     /// <para>
-    /// Not usable as a form respondent identity or as a template text input: those need a short,
+    /// A form respondent identity needs a short,
     /// single-line value, which is what <see cref="Text"/> is for.
     /// </para>
     /// </remarks>

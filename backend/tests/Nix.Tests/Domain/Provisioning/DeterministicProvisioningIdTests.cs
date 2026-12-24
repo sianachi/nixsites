@@ -26,9 +26,6 @@ public sealed class DeterministicProvisioningIdTests
         Assert.Equal(
             Guid.Parse("ccf9ed8d-7ee0-83e4-81f8-afeb647964b1"),
             DeterministicProvisioningId.DatedDailyNote(workspace, "2026-08-30"));
-        Assert.Equal(
-            Guid.Parse("3f5ff704-5fc3-86ea-8eca-1ffd2c24ae36"),
-            DeterministicProvisioningId.PresetObject(workspace, "seed.kanban", "template"));
     }
 
     [Fact]

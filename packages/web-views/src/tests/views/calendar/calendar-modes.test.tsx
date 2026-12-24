@@ -77,7 +77,6 @@ describe('choosing a grain', () => {
   it('takes the grain the view was configured with', () => {
     render({}, viewOf({ mode: 'week' }));
 
-    // A template that ships "Calendar (week)" is impossible unless the view can carry this.
     expect(screen.getByRole('button', { name: 'Week' })).toHaveAttribute('aria-current', 'true');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });

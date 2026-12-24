@@ -213,7 +213,7 @@ export function Composer({
           <div className="flex min-w-0 flex-col">
             <Text variant="note">Applying changes without asking</Text>
             <Text variant="note" tone="muted">
-              Moves, trash, template saves and external links still ask.
+              Moves, trash and external links still ask.
             </Text>
           </div>
           <Button

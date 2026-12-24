@@ -45,7 +45,7 @@ internal static partial class ImportArchive
 
     private static int MaxEntries(ImportPlanLimits limits, bool allowNixFileVersions) => !allowNixFileVersions
         ? limits.MaxItems + 100
-        : limits.MaxItems <= NixArchive.MaxTemplateArchiveItems ? NixArchive.MaxTemplateArchiveEntries : NixArchive.MaxArchiveEntries;
+        : NixArchive.MaxArchiveEntries;
 
     /// <summary>
     /// Counts central directory records the way ZipArchive reads them (from the end record's offset,

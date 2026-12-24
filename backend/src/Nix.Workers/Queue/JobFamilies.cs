@@ -2,7 +2,7 @@ namespace Nix.Workers.Queue;
 
 /// <summary>
 /// The job families, one per hosted worker loop, and the kinds each one owns. The grouping is
-/// the one the Go roles had: the import role also ran template, file and object-cleanup jobs.
+/// the one the Go roles had: the import role also ran file and object-cleanup jobs.
 /// </summary>
 public static class JobFamilies
 {
@@ -29,7 +29,7 @@ public static class JobFamilies
         Import =>
         [
             .. Nix.Workers.Import.ImportPlanner.PreviewKinds,
-            "import.commit", "template.preview", "template.commit", "template.files.copy", "file.publish", "object.cleanup",
+            "import.commit", "file.publish", "object.cleanup",
         ],
         _ => [],
     };

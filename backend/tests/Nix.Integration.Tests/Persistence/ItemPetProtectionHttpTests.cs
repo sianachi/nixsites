@@ -213,7 +213,7 @@ public sealed class ItemPetProtectionHttpTests(NixPostgresFixture fixture)
         Assert.DoesNotContain(secret, petRows);
         Assert.DoesNotContain(under, petRows);
 
-        // Capture preview: the route names the item as sourceItemId, and a tree holding a withheld item is not there either.
+        // Retired capture routes must reveal nothing, even to a workspace owner.
         using var previewSecret = await host.SendAsync(
             HttpMethod.Get, workspace + $"/templates/capture-preview/{under:D}?includeChildren=false", pet);
         using var previewTree = await host.SendAsync(
@@ -224,7 +224,7 @@ public sealed class ItemPetProtectionHttpTests(NixPostgresFixture fixture)
             HttpMethod.Get, workspace + $"/templates/capture-preview/{folderId:D}?includeChildren=true", owner);
         Assert.Equal(HttpStatusCode.NotFound, previewSecret.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, previewTree.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, previewOpen.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, previewOwner.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, previewOpen.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, previewOwner.StatusCode);
     }
 }

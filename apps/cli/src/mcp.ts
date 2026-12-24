@@ -1,12 +1,10 @@
 /** Workspace administration tools exposed over the Model Context Protocol. */
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { registerTemplateDraftTools } from './mcp-template-drafts.ts';
 import { registerWorkspaceTools } from './mcp-workspaces.ts';
 import { registerHabitAndCommentTools } from './mcp-habits-comments.ts';
 import { registerMemberTools } from './mcp-members.ts';
 import { registerDocumentAndFileTools } from './mcp-files.ts';
-import { registerTemplateTools } from './mcp-templates.ts';
 import { registerPetTools } from './mcp-pets.ts';
 import { registerStructureAndBlueprintTools } from './mcp-blueprints.ts';
 import { registerMessageTools } from './mcp-messages.ts';
@@ -43,12 +41,10 @@ export async function createWorkspaceMcpServer(
   // Tools that touch the MCP host's filesystem or saved profiles; removed again over HTTP.
   const hostOnly: RegisteredTool[] = [];
 
-  registerTemplateDraftTools(server, deps);
   registerWorkspaceTools(server, deps);
   registerHabitAndCommentTools(server, deps);
   registerMemberTools(server, deps);
   hostOnly.push(...registerDocumentAndFileTools(server, deps));
-  hostOnly.push(...registerTemplateTools(server, deps));
   hostOnly.push(...registerPetTools(server, deps));
   registerStructureAndBlueprintTools(server, deps);
   registerMessageTools(server, deps);

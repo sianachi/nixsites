@@ -194,10 +194,7 @@ describe('Homebase', () => {
       'href',
       `${HOME}/calendar`,
     );
-    expect(within(more).getByRole('link', { name: /templates/i })).toHaveAttribute(
-      'href',
-      `${HOME}/templates`,
-    );
+    expect(within(more).queryByRole('link', { name: /templates/i })).not.toBeInTheDocument();
     expect(within(more).queryByRole('link', { name: /automations/i })).not.toBeInTheDocument();
     expect(within(more).getByRole('link', { name: /settings/i })).toHaveAttribute(
       'href',

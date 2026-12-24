@@ -5,8 +5,6 @@ import {
   type WorkspaceToolArgs,
 } from '@nix/companion/tool-args';
 
-export type BuildLedger = readonly { nodeId: string; itemId?: string; status?: string }[];
-
 export interface BuildOutcome {
   complete: boolean;
   rootId: string | null;

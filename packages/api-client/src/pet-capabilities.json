@@ -123,11 +123,6 @@
     "method": "POST",
     "path": "/api/v1/files/uploads"
   },
-  "BeginTemplateImport": {
-    "mode": "review",
-    "method": "POST",
-    "path": "/api/v1/template-imports"
-  },
   "CancelConversation": {
     "mode": "human",
     "method": "POST",
@@ -162,11 +157,6 @@
     "mode": "human",
     "method": "POST",
     "path": "/api/v1/items/{itemId}/pet-runs/{runId}/cancel"
-  },
-  "CancelTemplateImport": {
-    "mode": "review",
-    "method": "DELETE",
-    "path": "/api/v1/template-imports/{importId}"
   },
   "canvas.arrow": {
     "mode": "review",
@@ -278,11 +268,6 @@
     "mode": "review",
     "method": "POST",
     "path": "/api/v1/imports/{importId}/commit"
-  },
-  "CommitTemplateImport": {
-    "mode": "review",
-    "method": "POST",
-    "path": "/api/v1/template-imports/{importId}/commit"
   },
   "CompleteFileUpload": {
     "mode": "review",
@@ -464,11 +449,6 @@
     "mode": "review",
     "method": "DELETE",
     "path": "/api/v1/sites/{siteId}"
-  },
-  "DeleteTemplate": {
-    "mode": "review",
-    "method": "DELETE",
-    "path": "/api/v1/templates/{templateId}"
   },
   "DeleteWorkspaceSkill": {
     "mode": "human",
@@ -745,21 +725,6 @@
     "method": "GET",
     "path": "/api/v1/system/versions"
   },
-  "GetTemplate": {
-    "mode": "read",
-    "method": "GET",
-    "path": "/api/v1/templates/{templateId}"
-  },
-  "GetTemplateImport": {
-    "mode": "read",
-    "method": "GET",
-    "path": "/api/v1/template-imports/{importId}"
-  },
-  "GetTemplateItem": {
-    "mode": "read",
-    "method": "GET",
-    "path": "/api/v1/templates/{templateId}/items/{sourceId}"
-  },
   "GetTenantSettings": {
     "mode": "human",
     "method": "GET",
@@ -999,11 +964,6 @@
     "mode": "read",
     "method": "GET",
     "path": "/api/v1/sites/{siteId}/pages"
-  },
-  "ListTemplates": {
-    "mode": "read",
-    "method": "GET",
-    "path": "/api/v1/workspaces/{workspaceId}/templates"
   },
   "ListTenantRoles": {
     "mode": "read",
@@ -1344,11 +1304,6 @@
     "method": "POST",
     "path": "/api/v1/items/{itemId}/messages"
   },
-  "PreflightTemplateApplication": {
-    "mode": "review",
-    "method": "POST",
-    "path": "/api/v1/templates/{templateId}/preflight"
-  },
   "PreviewDocumentImport": {
     "mode": "review",
     "method": "POST",
@@ -1358,16 +1313,6 @@
     "mode": "human",
     "method": "POST",
     "path": "/api/v1/oauth/consent/preview"
-  },
-  "PreviewTemplateCapture": {
-    "mode": "read",
-    "method": "GET",
-    "path": "/api/v1/workspaces/{workspaceId}/templates/capture-preview/{sourceItemId}"
-  },
-  "PreviewTemplateImport": {
-    "mode": "review",
-    "method": "POST",
-    "path": "/api/v1/template-imports/{importId}/preview"
   },
   "PublishPublicForm": {
     "mode": "human",
@@ -1609,11 +1554,6 @@
     "mode": "read",
     "method": "GET",
     "path": "/api/v1/items/{itemId}/chart"
-  },
-  "RunItemQuery": {
-    "mode": "read",
-    "method": "GET",
-    "path": "/api/v1/items/{itemId}/query"
   },
   "RunWorkspaceQuery": {
     "mode": "read",

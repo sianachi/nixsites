@@ -94,18 +94,14 @@ public static class WorkersServiceCollectionExtensions
         services.TryAddSingleton<IWorkerCapabilityRegistry, WorkerCapabilityRegistry>();
         services.AddSingleton<IHostedService, ExportCapabilityAdvertiser>();
 
-        // Import family: uploads, imports, template imports and copies move bytes through object
+        // Import family: uploads and imports move bytes through object
         // storage capabilities; note bodies go to Collab with the execution proof.
         services.AddSingleton<IWorkerJobHandler>(provider => new ObjectCleanupHandler(
             provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider), provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IWorkerJobHandler>(provider => new TemplateFileCopyHandler(
-            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider)));
         services.AddSingleton<IWorkerJobHandler>(provider => new FilePublishHandler(
             provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider), provider.GetRequiredService<IOptions<WorkerOptions>>(),
             provider.GetRequiredService<TimeProvider>(), provider.GetService<ILogger<FilePublishHandler>>()));
         services.AddSingleton<IWorkerJobHandler>(provider => new DocumentImportHandler(
-            provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider), CollabClient(provider, configuration), provider.GetRequiredService<IOptions<WorkerOptions>>()));
-        services.AddSingleton<IWorkerJobHandler>(provider => new TemplateImportHandler(
             provider.GetRequiredService<WorkerLoopbackClient>(), ObjectTransfer(provider), CollabClient(provider, configuration), provider.GetRequiredService<IOptions<WorkerOptions>>()));
         services.AddSingleton<IInterruptedJobCleanup, InterruptedImportCleanup>();
         services.AddSingleton<IHostedService, SpoolSweeper>();

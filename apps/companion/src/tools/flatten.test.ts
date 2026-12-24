@@ -100,11 +100,7 @@ describe('flattenToolCall', () => {
     expect(result.operation).toBe('set_properties');
   });
 
-  it('maps templateId to itemId, heading and find to query, replace and fact to markdown', () => {
-    expect(ok('nix_read_template', { templateId: ID })).toMatchObject({
-      operation: 'read_template',
-      itemId: ID,
-    });
+  it('maps heading and find to query, replace and fact to markdown', () => {
     expect(ok('nix_replace_section', { itemId: ID, heading: 'Plan', markdown: 'x' })).toMatchObject(
       { query: 'Plan', markdown: 'x' },
     );
@@ -163,12 +159,6 @@ describe('validateToolArguments', () => {
     );
     expect(validateToolArguments(flat('read_note'))).toContain(
       'nix_read_note requires the exact itemId UUID',
-    );
-    expect(validateToolArguments(flat('read_template', { itemId: 'nope' }))).toBe(
-      'templateId must be a Nix item UUID.',
-    );
-    expect(validateToolArguments(flat('apply_template', { title: 't' }))).toContain(
-      'exact templateId UUID',
     );
     expect(validateToolArguments(flat('create_note', { title: 't', parentId: 'nope' }))).toContain(
       'parentId must be a Nix item UUID or empty',
@@ -246,9 +236,9 @@ describe('validateToolArguments', () => {
     expect(validateToolArguments(flat('build_blueprint', { specJson: '' }))).toContain(
       'requires blueprint',
     );
-    expect(
-      validateToolArguments(flat('apply_template', { itemId: ID, title: 't', specJson: '[]' })),
-    ).toContain('when supplied');
+    expect(validateToolArguments(flat('build_blueprint', { specJson: '[]' }))).toContain(
+      'requires blueprint',
+    );
     expect(validateToolArguments(flat('read_view', { itemId: ID, query: 'x' }))).toContain(
       'exact viewId',
     );
@@ -339,8 +329,6 @@ describe('toolIdentity', () => {
       'read_view',
       'look',
       'read_canvas',
-      'list_templates',
-      'read_template',
       'read_calendar',
       'remember',
       'find_action',

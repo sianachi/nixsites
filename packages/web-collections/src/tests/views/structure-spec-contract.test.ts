@@ -62,6 +62,23 @@ void tiesBothWays;
 
 describe('the structure-spec contract tie', () => {
   it('carries every recipe the creation studio and the pet share', () => {
-    expect(STRUCTURED_RECIPES).toHaveLength(17);
+    expect(STRUCTURED_RECIPES.map(({ id }) => id).sort()).toEqual([
+      'board',
+      'calendar',
+      'chart',
+      'checklist',
+      'drive',
+      'form',
+      'gallery',
+      'graph',
+      'habit-tracker',
+      'interactive-form',
+      'list',
+      'matrix',
+      'outline',
+      'properties',
+      'sheet',
+      'timeline',
+    ]);
   });
 });

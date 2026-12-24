@@ -7,7 +7,7 @@ import { useAuth } from '@nix/web-platform/auth/auth-provider';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { createCanvasBinding, type CanvasElement } from './canvas-binding';
 import { documentScope } from '@nix/web-foundation/lib/body-cache';
-import { startCollabSync, type CollabSync } from './collab-sync';
+import { startCollabSync } from './collab-sync';
 import { useConnectedBody } from './use-connected-body';
 import { sceneFingerprint } from './nix-canvas-model';
 import { PresenceList } from './presence-list';
@@ -29,8 +29,6 @@ const NixCanvas = lazy(async () => {
 
 export interface CanvasEditorProps {
   readonly itemId: string;
-  readonly documentPath?: string | undefined;
-  readonly onSync?: ((sync: CollabSync | null) => void) | undefined;
   /**
    * Keep a local copy of this body so reopening it paints at once (see `body-cache.ts`). Off
    * unless the page says so: only a page that has read the item's lock state knows the body
@@ -43,13 +41,11 @@ export interface CanvasEditorProps {
 
 /** A document identity change must replace the Y.Doc, not reconnect a new item to the old scene. */
 export function CanvasEditor(props: CanvasEditorProps): ReactNode {
-  return <CanvasEditorSession key={props.documentPath ?? props.itemId} {...props} />;
+  return <CanvasEditorSession key={props.itemId} {...props} />;
 }
 
 function CanvasEditorSession({
   itemId,
-  documentPath,
-  onSync,
   cacheBody = false,
   itemControls,
 }: CanvasEditorProps): ReactNode {
@@ -88,9 +84,8 @@ function CanvasEditorSession({
 
     const sync = startCollabSync({
       itemId,
-      documentPath,
       cacheScope: cacheBody
-        ? documentScope(profile?.subject, workspaceId, itemId, documentPath ?? 'canvas')
+        ? documentScope(profile?.subject, workspaceId, itemId, 'canvas')
         : undefined,
       doc,
       awareness,
@@ -120,26 +115,13 @@ function CanvasEditorSession({
         else setRefusal(notice.detail || 'The last change to this canvas could not be saved.');
       },
     });
-    onSync?.(sync);
 
     return () => {
-      onSync?.(null);
       bindingRef.current = null;
       binding.destroy();
       sync.destroy();
     };
-  }, [
-    awareness,
-    doc,
-    documentPath,
-    getAccessToken,
-    itemId,
-    onSync,
-    profile?.subject,
-    workspaceId,
-    cacheBody,
-    report,
-  ]);
+  }, [awareness, doc, getAccessToken, itemId, profile?.subject, workspaceId, cacheBody, report]);
 
   useEffect(() => {
     awareness.setLocalStateField('user', {
@@ -216,7 +198,6 @@ function CanvasEditorSession({
                 parentItemId={itemId}
                 awareness={awareness}
                 readOnly={readOnly || stale}
-                allowFileUploads={documentPath === undefined}
                 onChange={(nextElements) => {
                   if (readOnly || stale) return;
                   const binding = bindingRef.current;

@@ -46,15 +46,6 @@ public sealed class AdvisoryLocksTests
             AdvisoryLockKeys.PushSubscription(Tenant, Principal));
         Assert.Equal("worker-job-key:11111111aaaa4aaa8aaa111111111111:22222222bbbb4bbb8bbb222222222222:k",
             AdvisoryLockKeys.WorkerJobKey(Tenant, Principal, "k"));
-        Assert.Equal("template-workspace:11111111aaaa4aaa8aaa111111111111:33333333cccc4ccc8ccc333333333333",
-            AdvisoryLockKeys.TemplateWorkspace(Tenant, Other));
-        Assert.Equal("template-stages:11111111aaaa4aaa8aaa111111111111", AdvisoryLockKeys.TemplateStages(Tenant));
-        Assert.Equal("template:11111111aaaa4aaa8aaa111111111111:33333333cccc4ccc8ccc333333333333",
-            AdvisoryLockKeys.Template(Tenant, Other));
-        Assert.Equal("template-application:11111111aaaa4aaa8aaa111111111111:33333333cccc4ccc8ccc333333333333:44444444dddd4ddd8ddd444444444444",
-            AdvisoryLockKeys.TemplateApplication(Tenant, Other, Extra));
-        Assert.Equal("template-idempotency:11111111aaaa4aaa8aaa111111111111:22222222bbbb4bbb8bbb222222222222:k",
-            AdvisoryLockKeys.TemplateIdempotency(Tenant, Principal, "k"));
         Assert.Equal(0x4e69_785f_5365_7475L, AdvisoryLocks.SetupKey);
     }
 
@@ -78,7 +69,6 @@ public sealed class AdvisoryLocksTests
     {
         "topology", "item", "habit", "files", "transfer", "scope", "keys", "setup", "daily", "creation", "replay",
         "tunnel", "site", "quota", "import", "importKey", "upload", "uploadKey", "push", "worker",
-        "tplWorkspace", "tplStages", "tpl", "tplApplication", "tplIdempotency",
     };
 
     [Theory]
@@ -114,11 +104,6 @@ public sealed class AdvisoryLocksTests
             "uploadKey" => locks.LockFileUploadKeyAsync(Tenant, Principal, "k", token),
             "push" => locks.LockPushSubscriptionAsync(Tenant, Principal, token),
             "worker" => locks.LockWorkerJobKeyAsync(Tenant, Principal, "k", token),
-            "tplWorkspace" => locks.LockTemplateWorkspaceAsync(Tenant, Other, token),
-            "tplStages" => locks.LockTemplateStagesAsync(Tenant, token),
-            "tpl" => locks.LockTemplateAsync(Tenant, Other, token),
-            "tplApplication" => locks.LockTemplateApplicationAsync(Tenant, Other, Extra, token),
-            "tplIdempotency" => locks.LockTemplateIdempotencyAsync(Tenant, Principal, "k", token),
             _ => throw new ArgumentOutOfRangeException(nameof(which)),
         };
 

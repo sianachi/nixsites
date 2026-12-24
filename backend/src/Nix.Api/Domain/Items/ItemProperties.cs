@@ -294,8 +294,7 @@ public static class ItemProperties
         node is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;
 
     /// <summary>
-    /// Re-attributes a bag copied from another source (a template application, a document
-    /// import) to the principal performing the copy: any set-by value the source carried is
+    /// Re-attributes imported properties to the importing principal. Existing set-by values are
     /// dropped, and each scheduled key that survived the copy is stamped with
     /// <paramref name="principalId"/>.
     /// </summary>
@@ -322,7 +321,7 @@ public static class ItemProperties
                 return bag;
             }
 
-            // A copy never inherits an expiry: stamping it would let an import or template trash
+            // A copy never inherits an expiry. Stamping it would let an import trash
             // itself on arrival, so both keys are dropped instead.
             document.Remove(ExpiryKey);
             document.Remove(ExpirySetByKey);
@@ -434,8 +433,8 @@ public static class ItemProperties
     /// </para>
     /// <para>
     /// A bag naming a member twice is returned unchanged, without the title: it cannot be
-    /// rewritten, and every caller that can receive one (document and template imports, template
-    /// drafts) validates the result with <c>TemplateDefinitionValidator.ValidateEnvelope</c>, which
+    /// rewritten. The document import path validates the result with
+    /// <c>DocumentImportValidator.ValidateEnvelope</c>, which
     /// refuses it - a 4xx, never an unhandled exception.
     /// </para>
     /// </remarks>

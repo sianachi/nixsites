@@ -33,11 +33,8 @@ export {
   FILE_ARCHIVE_FORMAT_VERSION,
   MAX_ARCHIVE_ENTRIES,
   MAX_ARCHIVE_ITEMS,
-  MAX_TEMPLATE_ARCHIVE_ENTRIES,
-  MAX_TEMPLATE_ARCHIVE_ITEMS,
   MANIFEST_ENTRY,
   MAX_ARCHIVE_FILE_VERSIONS_PER_ITEM,
-  TEMPLATE_PROFILE_VERSION,
   isArchiveSafeId,
   fileVersionEntryName,
   itemEntryName,
@@ -45,11 +42,6 @@ export {
   type ArchiveFileVersionEntry,
   type ArchiveManifest,
   type ItemBody,
-  type TemplateArchiveProfile,
-  type TemplateInitialization,
-  type TemplateInitializationInput,
-  type TemplateInitializationRule,
-  type TemplateReferenceRule,
   type CommentSnapshot,
   type CommentThreadSnapshot,
   type ItemBundle,
@@ -62,13 +54,9 @@ export {
   type ViewsSnapshot,
 } from './manifest.js';
 export {
-  TEMPLATE_ARCHIVE_LIMITS,
-  TEMPLATE_IMPORT_REQUEST_BYTES,
   parseArchiveObject,
   parseStoredViewsObject,
   readArchive,
-  requireTemplateProfile,
-  validateTemplateArchive,
   type ReadArchiveResult,
 } from './reader.js';
 export { readBundleStream, readBundleStreamAsync, type BundleStream } from './bundle-stream.js';

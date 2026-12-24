@@ -82,7 +82,7 @@ import { MoveBlock } from './move-block';
 import { useKeyboardModeStore } from './keyboard-mode-store';
 import { useLayoutKind } from '@nix/web-foundation/layout/viewport';
 import { documentScope } from '@nix/web-foundation/lib/body-cache';
-import { FRAGMENT_NAME, startCollabSync, type CollabSync, type SyncState } from './collab-sync';
+import { FRAGMENT_NAME, startCollabSync, type SyncState } from './collab-sync';
 import { PresenceList } from './presence-list';
 import { remoteCursor } from './remote-cursor';
 import { DocumentIssueDialog, LOCAL_COPY_STALE } from './document-issue-dialog';
@@ -147,8 +147,6 @@ export interface NoteEditorProps {
   readonly mobileActions?: ((close: () => void) => ReactNode) | undefined;
   /** The details panel's toggle, docked with the writing tools on a phone. */
   readonly mobileDetails?: MobileNoteDetails | undefined;
-  readonly documentPath?: string | undefined;
-  readonly onSync?: ((sync: CollabSync | null) => void) | undefined;
   readonly onLeadingHeadingChange?: ((heading: string | null) => void) | undefined;
   /**
    * Hands the page a way to read the note's text on demand (for a title suggestion), and whether
@@ -513,8 +511,6 @@ const MARKDOWN_BLOCKED = 'Accept or reject the suggestions to use Markdown mode'
 
 export function NoteEditor({
   itemId,
-  documentPath,
-  onSync,
   onLeadingHeadingChange,
   onBody,
   mobileActions,
@@ -999,7 +995,7 @@ export function NoteEditor({
   // The phrase suggestions' view of this note. `learnable` is the body cache's own permission:
   // only a body the page may keep a local copy of may be learned into the session library.
   useEffect(() => {
-    const scope = documentScope(subject, workspaceId, itemId, documentPath ?? 'note');
+    const scope = documentScope(subject, workspaceId, itemId, 'note');
     setGhostTextContext(editor, {
       enabled: ghostSetting === 'on' && !stale,
       subject,
@@ -1016,7 +1012,7 @@ export function NoteEditor({
     return () => {
       controller.abort();
     };
-  }, [cacheBody, documentPath, editor, ghostSetting, itemId, subject, stale, workspaceId]);
+  }, [cacheBody, editor, ghostSetting, itemId, subject, stale, workspaceId]);
 
   useEffect(() => {
     let described: HTMLElement | null = null;
@@ -1124,10 +1120,9 @@ export function NoteEditor({
   }, [doc, fragment]);
 
   useEffect(() => {
-    const scope = documentScope(subject, workspaceId, itemId, documentPath ?? 'note');
+    const scope = documentScope(subject, workspaceId, itemId, 'note');
     const sync = startCollabSync({
       itemId,
-      documentPath,
       cacheScope: cacheBody ? scope : undefined,
       ...(scope === undefined ? {} : { draftScope: scope, onDraftState: setDraftState }),
       doc,
@@ -1165,23 +1160,11 @@ export function NoteEditor({
         }
       },
     });
-    onSync?.(sync);
 
     return () => {
-      onSync?.(null);
       sync.destroy();
     };
-  }, [
-    awareness,
-    cacheBody,
-    doc,
-    documentPath,
-    getAccessToken,
-    itemId,
-    onSync,
-    subject,
-    workspaceId,
-  ]);
+  }, [awareness, cacheBody, doc, getAccessToken, itemId, subject, workspaceId]);
 
   // Who this cursor belongs to, told to everyone else. The color is picked by client
   // identifier so two tabs of the same person still read as two cursors.
@@ -1426,7 +1409,7 @@ export function NoteEditor({
             ) : null}
             <WritingSurface hideToolbar={hideToolbar || bodyUnavailable}>
               <PaneViewport
-                scrollKey={`${workspaceId ?? ''}:${itemId}:${documentPath ?? 'body'}`}
+                scrollKey={`${workspaceId ?? ''}:${itemId}:body`}
                 className={`min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain px-5 pt-4 sm:px-8 sm:pt-6 ${
                   narrow && !hideToolbar ? 'pb-4' : 'pb-24 lg:pb-6'
                 }`}

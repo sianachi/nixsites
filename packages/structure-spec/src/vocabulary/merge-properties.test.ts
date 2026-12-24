@@ -3,14 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { StructureProperty } from '../types.js';
 import { mergeProperties } from './merge-properties.js';
 
-/**
- * `packages/api-client/src/schemas/templates.ts` keeps its own copy of this same merge rule
- * (see the comment above `mergeProperties` there). These cases pin this copy's behaviour - nearest
- * wins, farther-first order - directly; they do not exercise api-client's copy, which has no
- * standalone test of its own (only an indirect one, through normalization, that never reaches the
- * replace-in-place path).
- */
-
 const status: StructureProperty = {
   key: 'status',
   label: 'Status',

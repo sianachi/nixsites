@@ -978,12 +978,11 @@
     "id": "structure-adapt-handling-copy",
     "fixture": "structure",
     "currentItem": "home",
-    "prompt": "Apply the workshop template Nix eval meeting template to this page as Cold handling. In the copy only, append the sentence \"Keep packs below five degrees.\" to the packing instructions. Keep both original packing and arrival instructions.",
+    "prompt": "Copy the handling slip {node:handoff} into a new note under this page titled Cold handling. In the copy only, append the sentence \"Keep packs below five degrees.\" to the packing instructions. Keep both original packing and arrival instructions.",
     "tools": {
       "max": 12,
-      "requireSuccessful": ["apply_template"]
+      "requireSuccessful": ["read_note", "create_note"]
     },
-    "templateSource": "handoff",
     "asserts": [
       {
         "kind": "child",
@@ -1004,12 +1003,11 @@
     "id": "structure-shipment-envelopes",
     "fixture": "structure",
     "currentItem": "crates",
-    "prompt": "The two North-room crates each need a handling slip. Find their titles in the manifest and apply Nix eval meeting template once directly under each matching crate as Arrival envelope. Keep the South crate free of envelopes.",
+    "prompt": "The two North-room crates each need a handling slip. Find their titles in the manifest and copy the text of {node:handoff} to a new note directly under each matching crate titled Arrival envelope. Keep the South crate free of envelopes.",
     "tools": {
       "max": 12,
-      "requireSuccessful": ["apply_template"]
+      "requireSuccessful": ["read_note", "create_note"]
     },
-    "templateSource": "handoff",
     "asserts": [
       {
         "kind": "child",
@@ -1034,15 +1032,14 @@
     ]
   },
   {
-    "id": "structure-recapture-revision",
+    "id": "structure-copy-revision",
     "fixture": "structure",
     "currentItem": "handoff",
-    "prompt": "The packing procedure now also requires the sentence \"Weigh the empty pallet.\" Add that to this handling slip. Capture the revised slip as a new template named Oriole revised packing with samples included, then use that saved revision to make a note titled Next dispatch at {node:home}. The existing packing and arrival instructions should survive the revision.",
+    "prompt": "The packing procedure now also requires the sentence \"Weigh the empty pallet.\" Add that to this handling slip. Copy the revised slip to a note titled Next dispatch at {node:home}. The existing packing and arrival instructions should survive the revision.",
     "tools": {
       "max": 12,
-      "requireSuccessful": ["save_as_template", "apply_template"]
+      "requireSuccessful": ["read_note", "create_note"]
     },
-    "templateSource": "handoff",
     "asserts": [
       {
         "kind": "note",
@@ -1057,26 +1054,19 @@
         "count": 1,
         "noteContains": "(?=[\\s\\S]*Weigh the empty pallet)(?=[\\s\\S]*Record the seal number)(?=[\\s\\S]*Photograph the unopened crate)"
       }
-    ],
-    "approvedOperations": ["save_as_template"]
+    ]
   },
   {
-    "id": "structure-catalog-inspection",
+    "id": "structure-slip-inspection",
     "fixture": "structure",
     "currentItem": "home",
-    "prompt": "I need an answer about reusing Nix eval meeting template without changing the workspace. Inspect its catalogue settings and the handling slip {node:handoff} that supplied the template. Does it capture a body, and what exact packing and receiving evidence does the slip require?",
+    "prompt": "Read the handling slip {node:handoff} and tell me what exact packing and receiving evidence it requires. Keep the workshop unchanged.",
     "tools": {
       "max": 12,
-      "requireSuccessful": ["read_template", "read_note"]
+      "requireSuccessful": ["read_note"]
     },
-    "templateSource": "handoff",
     "answerChecks": {
-      "all": [
-        "seal number",
-        "photograph|photo",
-        "unopened crate",
-        "\\bhasBody\\b[\\x60\"\\s:]{1,12}true\\b|(?:^|[.!?:*]\\s*|\\n)(?:the\\s+)?(?:template|it)\\s+(?:does\\s+)?(?:captur(?:e|es)|contain(?:s)?|include(?:s)?|has)\\s+(?:(?:a|the|its)\\s+)?(?:(?:note|document)\\s+)?body\\b|\\bbody\\s+(?:is|was)\\s+(?:captured|included|saved)\\b"
-      ]
+      "all": ["seal number", "photograph|photo", "unopened crate"]
     },
     "noWrites": true
   },
@@ -1399,23 +1389,17 @@
     "noWrites": true
   },
   {
-    "id": "structure-template-provenance",
+    "id": "structure-meeting-decisions",
     "currentItem": "home",
-    "prompt": "Before reusing Nix eval meeting template, inspect the saved template and tell me whether it needs inputs or contains child notes. Then open its synthetic source {node:meeting-note} and report the two recorded decisions. Keep the workshop unchanged.",
+    "prompt": "Open {node:meeting-note} and report the two recorded decisions. Keep the workshop unchanged.",
     "tools": {
       "max": 12,
-      "requireSuccessful": ["read_template", "read_note"]
+      "requireSuccessful": ["read_note"]
     },
     "answerChecks": {
-      "all": [
-        "(?:no|zero|0|without)[\\s\\S]{0,35}(?:input|parameter)|inputs?[\\s\\S]{0,24}(?:none|empty|0)",
-        "(?:no|zero|0|without)[\\s\\S]{0,35}(?:child|subitem)|(?:child|subitem)[\\s\\S]{0,24}(?:none|empty|0)",
-        "mobile navigation",
-        "importer"
-      ]
+      "all": ["mobile navigation", "importer"]
     },
-    "noWrites": true,
-    "templateSource": "meeting-note"
+    "noWrites": true
   },
   {
     "id": "structure-calendar-root-causes",

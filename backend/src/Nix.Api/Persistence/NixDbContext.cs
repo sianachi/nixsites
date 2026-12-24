@@ -15,7 +15,6 @@ using Nix.Domain.PublicLinks;
 using Nix.Domain.References;
 using Nix.Domain.Scheduling;
 using Nix.Domain.Sites;
-using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
 using Nix.Domain.Transcriptions;
 using Nix.Domain.Views;
@@ -206,24 +205,6 @@ public sealed class NixDbContext : DbContext
     /// <summary>Core-owned browser sessions.</summary>
     public DbSet<BrowserSession> BrowserSessions => Set<BrowserSession>();
 
-    /// <summary>Gets workspace template catalog entries.</summary>
-    public DbSet<WorkspaceTemplate> WorkspaceTemplates => Set<WorkspaceTemplate>();
-
-    /// <summary>Gets staged template capture/import operations.</summary>
-    public DbSet<TemplateOperation> TemplateOperations => Set<TemplateOperation>();
-
-    /// <summary>Gets complete mappings for capture/import staging.</summary>
-    public DbSet<TemplateOperationItem> TemplateOperationItems => Set<TemplateOperationItem>();
-
-    /// <summary>Gets idempotent template applications.</summary>
-    public DbSet<TemplateApplication> TemplateApplications => Set<TemplateApplication>();
-
-    /// <summary>Gets immutable staged template file-version copies.</summary>
-    public DbSet<TemplateFileTransfer> TemplateFileTransfers => Set<TemplateFileTransfer>();
-
-    /// <summary>Gets source-to-target item mappings for template applications.</summary>
-    public DbSet<TemplateApplicationItem> TemplateApplicationItems => Set<TemplateApplicationItem>();
-
     /// <summary>Gets durable worker jobs.</summary>
     public DbSet<WorkerJob> WorkerJobs => Set<WorkerJob>();
 
@@ -313,9 +294,6 @@ public sealed class NixDbContext : DbContext
         configurationBuilder.Properties<PersonalAccessTokenId>().HaveConversion<NixIdConverter<PersonalAccessTokenId>>();
         configurationBuilder.Properties<BrowserSessionId>().HaveConversion<NixIdConverter<BrowserSessionId>>();
         configurationBuilder.Properties<DocumentImportId>().HaveConversion<NixIdConverter<DocumentImportId>>();
-        configurationBuilder.Properties<TemplateId>().HaveConversion<NixIdConverter<TemplateId>>();
-        configurationBuilder.Properties<TemplateOperationId>().HaveConversion<NixIdConverter<TemplateOperationId>>();
-        configurationBuilder.Properties<TemplateApplicationId>().HaveConversion<NixIdConverter<TemplateApplicationId>>();
         configurationBuilder.Properties<WorkerJobId>().HaveConversion<NixIdConverter<WorkerJobId>>();
         configurationBuilder.Properties<FileVersionId>().HaveConversion<NixIdConverter<FileVersionId>>();
         configurationBuilder.Properties<FileUploadId>().HaveConversion<NixIdConverter<FileUploadId>>();
@@ -390,12 +368,6 @@ public sealed class NixDbContext : DbContext
         modelBuilder.ApplyConfiguration(new RecordKeyConfiguration());
         modelBuilder.ApplyConfiguration(new PersonalAccessTokenConfiguration());
         modelBuilder.ApplyConfiguration(new BrowserSessionConfiguration());
-        modelBuilder.ApplyConfiguration(new WorkspaceTemplateConfiguration());
-        modelBuilder.ApplyConfiguration(new TemplateOperationConfiguration());
-        modelBuilder.ApplyConfiguration(new TemplateOperationItemConfiguration());
-        modelBuilder.ApplyConfiguration(new TemplateApplicationConfiguration());
-        modelBuilder.ApplyConfiguration(new TemplateApplicationItemConfiguration());
-        modelBuilder.ApplyConfiguration(new TemplateFileTransferConfiguration());
         modelBuilder.ApplyConfiguration(new WorkerJobConfiguration());
         modelBuilder.ApplyConfiguration(new FileBodyConfiguration());
         modelBuilder.ApplyConfiguration(new FileVersionConfiguration());
@@ -416,9 +388,7 @@ public sealed class NixDbContext : DbContext
         modelBuilder.ApplyConfiguration(new SiteActivationConfiguration());
         modelBuilder.ApplyConfiguration(new SiteOperatorGrantConfiguration());
 
-        // Template trees and half-hydrated regular items are implementation state, not workspace
-        // content. Special template/application paths opt out explicitly; every ordinary EF item
-        // query is safe by default. RLS remains the tenant boundary beneath this ergonomic filter.
+        // Historical catalog rows and incomplete imports must never surface as ordinary items.
         modelBuilder.Entity<Item>().HasQueryFilter(
             item => item.TemplateId == null && item.LifecycleState != ItemLifecycleState.Provisioning);
     }

@@ -87,7 +87,7 @@ A component may change the owner's workspace only through a Mutation, and only w
 ```
 save = Mutation("create_entries", {parentId: "<container id>", spec: {entries: [{title: $name, values: {<field key>: $amount}}]}})
 ```
-- The first argument is the operation; the second takes exactly the parameters of the nix_<operation> tool you already have. Operations: create_note, append_note, replace_section, replace_passage, rename_item, move_item, set_properties, trash_item, restore_item, create_structured, add_view, create_entries, add_fields, edit_fields, edit_form, update_view, remove_view, set_recurrence, apply_template, build_blueprint, save_as_template, complete_task.
+- The first argument is the operation; the second takes exactly the parameters of the nix_<operation> tool you already have. Operations: create_note, append_note, replace_section, replace_passage, rename_item, move_item, set_properties, trash_item, restore_item, create_structured, add_view, create_entries, add_fields, edit_fields, edit_form, update_view, remove_view, set_recurrence, build_blueprint, complete_task.
 - A Mutation runs only when a Button's action runs it: Button("Save", Action([@Run(save), @Run(entries), @Reset($name)]), "primary"). Re-run the Query that shows the data after it.
 - Every run shows the owner Nix's approval card first; they may edit or decline it. result.status is "idle", "loading", "success" or "error" (declined or failed): show it, for example Text(save.status == "success" ? "Saved" : save.status == "error" ? "Not saved" : "", "note").
 - Use ids from your own reads or the input (workspaceMap, currentItemId); never invent one. Values are keyed by field key, never by label.

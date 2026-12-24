@@ -12,7 +12,6 @@ using Nix.Features.Items;
 using Nix.Features.Locks;
 using Nix.Integration.Tests.Harness;
 using Nix.Messaging;
-using Nix.Persistence.Templates;
 using Nix.Persistence.Workspaces;
 using Npgsql;
 
@@ -338,25 +337,6 @@ public sealed class WorkspaceItemMoveTests(NixPostgresFixture fixture) : IAsyncL
         await WaitForDatabaseLockAsync(pid);
         await transfer.CommitAsync(Cancellation);
         Assert.True((await pending).IsFailure);
-    }
-
-    [Fact]
-    public async Task Template_capture_waiting_for_transfer_refuses_the_moved_source()
-    {
-        var alpha = M0SchemaSeed.Alpha;
-        await using var transfer = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
-        var moved = await transfer.Resolve<NixDispatcher>().SendAsync<MoveItem, Item>(
-            new MoveItem(ItemId.From(alpha.ItemId), null, null, Destination), Cancellation);
-        Assert.True(moved.IsSuccess, moved.IsFailure ? moved.Error.Message : null);
-        await using var capturing = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
-        var pid = ((NpgsqlConnection)capturing.DbContext.Database.GetDbConnection()).ProcessID;
-        var pending = capturing.Resolve<TemplateStore>().BeginCaptureAsync(WorkspaceId.From(alpha.WorkspaceId),
-            ItemId.From(alpha.ItemId), "Capture race", null, false, false, "move-capture-race", Cancellation).AsTask();
-        await WaitForDatabaseLockAsync(pid);
-        await transfer.CommitAsync(Cancellation);
-        Assert.True((await pending).IsFailure);
-        Assert.DoesNotContain(await capturing.DbContext.TemplateOperations.AsNoTracking().ToArrayAsync(Cancellation),
-            operation => operation.IdempotencyKey == "move-capture-race");
     }
 
     [Fact]

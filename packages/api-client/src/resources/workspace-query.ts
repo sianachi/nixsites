@@ -5,7 +5,7 @@
  * invalidate nothing, a read-scoped token may call them, and they share their own per-address
  * rate limit (`queries`), separate from writes; wait out a 429's `Retry-After`.
  *
- * The rules are the grammar a query view stores (`ViewFilterRule`): ANDed, with one level of
+ * The rules use `ViewFilterRule`: ANDed, with one level of
  * `{ any: [...] }` groups, at most eight conditions with the preset's. Items the caller may not
  * read are excluded while the query runs, so they never appear and never count in an aggregate.
  * A workspace the caller cannot read answers `workspaces.not_found`; a scope container it cannot
@@ -26,7 +26,7 @@ import type { components } from '../generated/api.js';
 /** One condition, or an "any of" group of conditions - the generated wire shape. */
 export type QueryFilterRule = components['schemas']['FilterRuleContract'];
 
-/** The shipped smart lists a query may start from. */
+/** Built-in filters for workspace queries. */
 export type QueryPreset = 'today' | 'next-seven-days' | 'overdue' | 'assigned-to-me';
 
 /** The folds an aggregate may ask for. */

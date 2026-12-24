@@ -265,11 +265,6 @@ public sealed class ItemQueryReader(
         parameters.Add(NixParameter.Uuid("tenant_id", Tenant.Value));
         parameters.Add(NixParameter.UuidArray("workspace_ids", identifiers));
 
-        if (spec.ExcludedItemId is { } excluded)
-        {
-            parameters.Add(NixParameter.Uuid("query_item_id", excluded.Value));
-        }
-
         if (spec.Scope is { } scope)
         {
             parameters.Add(NixParameter.Uuid("scope_parent_id", scope.ParentId.Value));

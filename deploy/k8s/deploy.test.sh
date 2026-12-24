@@ -8,9 +8,7 @@ trap 'rm -rf "$test_root"' EXIT
 fake_bin="$test_root/bin"
 mkdir -p "$fake_bin"
 export KUBECTL_LOG="$test_root/kubectl.log"
-export RENDERED_PRESET_JOB="$test_root/template-presets.yaml"
 export RENDERED_API="$test_root/api.yaml"
-export RENDERED_TEMPLATE_SYNC="$test_root/template-sync.yaml"
 export RENDERED_WORKERS="$test_root/workers.yaml"
 export RENDERED_SITES="$test_root/sites.yaml"
 export RENDERED_INGRESS="$test_root/ingress.yaml"
@@ -139,14 +137,8 @@ if [[ " $* " == *" apply -f - "* ]]; then
     -e 's/^metadata: \{ name: ([^,}]+).*$/\1/p' \
     -e 's/^  name: ([^ ]+)$/\1/p' | paste -sd, -)"
   printf 'apply-stdin:%s\n' "$names" >> "$KUBECTL_LOG"
-  if [[ "$payload" == *"nix-template-presets-"* ]]; then
-    printf '%s\n' "$payload" > "$RENDERED_PRESET_JOB"
-  fi
   if [[ "$payload" == *"name: nix-api-data-protection"* ]]; then
     printf '%s\n' "$payload" > "$RENDERED_API"
-  fi
-  if [[ "$payload" == *"name: nix-template-boot-render-order"* ]]; then
-    printf '%s\n' "$payload" > "$RENDERED_TEMPLATE_SYNC"
   fi
   if [[ "$payload" == *"kind: Deployment"* && "$payload" == *"name: nix-node, namespace"* ]]; then
     printf '%s\n' "$payload" > "$RENDERED_WORKERS"
@@ -208,22 +200,6 @@ TAG=render-order \
 OIDC_ISSUER="${OIDC_ISSUER-https://identity.example.test}" \
 OIDC_CLIENT_ID=web-client \
 DOMAIN=nix.example.test NIX_AUTH_PASSKEY_RP_ID=auth.nix.example.test \
-TEMPLATE_BOOT_WORKSPACE_ID=11111111-1111-4111-8111-111111111111 \
-TEMPLATE_BOOT_OIDC_AUDIENCE=project-id \
-TEMPLATE_BOOT_PVC=template-files \
-TEMPLATE_BOOT_SERVICE_KEY_SECRET=template-service-key \
-NIX_DEPLOY_TARGET=kubernetes bash "$repo_root/deploy/k8s/deploy.sh" >/dev/null
-
-}
-# A first install has no template workspace, identity-provider project or service key yet.
-run_first_install() {
-PATH="$fake_bin:$PATH" \
-REGISTRY=registry.example.test \
-TAG=render-order \
-OIDC_ISSUER=https://identity.example.test \
-OIDC_CLIENT_ID=web-client \
-DOMAIN=nix.example.test NIX_AUTH_PASSKEY_RP_ID=auth.nix.example.test \
-NIX_TEMPLATE_BOOT_ENABLED=false \
 NIX_DEPLOY_TARGET=kubernetes bash "$repo_root/deploy/k8s/deploy.sh" >/dev/null
 }
 run_deploy
@@ -251,39 +227,18 @@ assert_before() {
 assert_before "wait:-n nix wait --for=condition=complete job/nix-migrate-render-order" "apply-stdin:nix-migrate-documents-render-order"
 assert_before \
   "wait:-n nix wait --for=condition=complete job/nix-migrate-documents-render-order" \
-  "create-configmap:nix-template-presets"
-assert_before \
-  "create-configmap:nix-template-presets" \
-  "apply-stdin:nix-template-presets-render-order"
-assert_before \
-  "apply-stdin:nix-template-presets-render-order" \
-  "wait:-n nix wait --for=condition=complete job/nix-template-presets-render-order"
-assert_before \
-  "wait:-n nix wait --for=condition=complete job/nix-template-presets-render-order" \
   "apply-stdin:nix-api-data-protection,nix-api,nix-api"
 assert_before \
   "apply-stdin:nix-api-data-protection,nix-api,nix-api" \
   "rollout:-n nix rollout status deployment/nix-api"
 
-grep -Fq 'name: nix-template-presets-render-order' "$RENDERED_PRESET_JOB"
-grep -Fq 'runAsGroup: 999' "$RENDERED_PRESET_JOB"
-grep -Fq 'fsGroup: 999' "$RENDERED_PRESET_JOB"
-grep -Fq 'automountServiceAccountToken: false' "$RENDERED_PRESET_JOB"
-grep -Fq 'configMap: { name: nix-template-presets }' "$RENDERED_PRESET_JOB"
-grep -Fq 'name: PGUSER, value: nix_migrator' "$RENDERED_PRESET_JOB"
 test "$(grep -Fc 'nix.io/object-store-secret-version: "67890"' "$RENDERED_API")" -eq 1
 grep -Fq 'name: Nix__ObjectStorage__PublicOrigin' "$RENDERED_API"
 grep -Fq 'key: public-origin' "$RENDERED_API"
 # Core refuses a plain-HTTP endpoint off loopback, so it never gets the in-cluster one.
 grep -A1 -F 'name: Nix__ObjectStorage__Endpoint' "$RENDERED_API" | grep -Fq 'key: public-origin }'
-if grep -Eq 'nix-media|/media:' "$KUBECTL_LOG" "$RENDERED_TEMPLATE_SYNC"; then
+if grep -Eq 'nix-media|/media:' "$KUBECTL_LOG" "$RENDERED_ALL"; then
   echo 'Deployment still references the retired Media service.' >&2
-  exit 1
-fi
-grep -Fq 'image: registry.example.test/collab:render-order' "$RENDERED_TEMPLATE_SYNC"
-grep -Fq 'name: NIX_TEMPLATE_BOOT_CORE_URL, value: http://nix-api:8080' "$RENDERED_TEMPLATE_SYNC"
-if grep -Fq 'NIX_TEMPLATE_BOOT_MEDIA_URL' "$RENDERED_TEMPLATE_SYNC"; then
-  echo 'Template sync still uses the retired Media URL.' >&2
   exit 1
 fi
 grep -Fq 'name: NIX_COMPANION_DATA_DIR' "$RENDERED_WORKERS"
@@ -393,33 +348,17 @@ if NIX_SITES_REQUIRE_OPERATOR_APPROVAL=maybe run_deploy 2>/dev/null; then
   echo 'Deployment accepted an invalid operator-approval flag.' >&2
   exit 1
 fi
-# The template sync job receives every variable its script requires.
-test -n "$(sed -nE "s/.*required\\('(NIX_TEMPLATE_BOOT_[A-Z_]+)'\\).*/\\1/p" "$repo_root/deploy/template-sync/sync-managed-templates.mjs")"
-for required_variable in $(sed -nE "s/.*required\('(NIX_TEMPLATE_BOOT_[A-Z_]+)'\).*/\1/p" "$repo_root/deploy/template-sync/sync-managed-templates.mjs"); do
-  if ! grep -Fq "name: $required_variable" "$RENDERED_TEMPLATE_SYNC"; then
-    echo "Template sync job does not set $required_variable." >&2
-    exit 1
-  fi
-done
-grep -A1 -F 'name: NIX_TEMPLATE_BOOT_REVISION' "$RENDERED_TEMPLATE_SYNC" | grep -Fq 'value: "render-order"'
-grep -Fq 'value: "$(NIX_OBJECT_STORE_ENDPOINT),$(NIX_OBJECT_STORE_PUBLIC_ORIGIN)"' "$RENDERED_TEMPLATE_SYNC"
-# A first install skips managed templates and still applies the origin lock and Ingress.
 : > "$KUBECTL_LOG"
 rm -f "$RENDERED_INGRESS"
-run_first_install
-if grep -Fq 'nix-template-boot' "$KUBECTL_LOG"; then
-  echo 'A first install ran the managed-template step.' >&2
+run_deploy
+if grep -Fq 'nix-template-' "$KUBECTL_LOG"; then
+  echo 'Deployment provisioned a retired job.' >&2
   exit 1
 fi
 test "$(grep -A1 -xF 'apply-file:deploy/k8s/cloudflare-only.yaml' "$KUBECTL_LOG" | tail -n 1)" = 'apply-stdin:nix,nix-sites,nix-sites-custom-hosts'
 grep -Fq 'host: "auth.nix.example.test"' "$RENDERED_INGRESS"
-if (PATH="$fake_bin:$PATH" REGISTRY=r TAG=t OIDC_ISSUER=https://i OIDC_CLIENT_ID=c DOMAIN=nix.example.test \
-  NIX_DEPLOY_TARGET=kubernetes bash "$repo_root/deploy/k8s/deploy.sh" >/dev/null 2>&1); then
-  echo 'Deployment ran without template configuration while managed templates are enabled.' >&2
-  exit 1
-fi
 # With no sign-in setting at all, an existing install is refused rather than switched to local mode.
-if (PATH="$fake_bin:$PATH" REGISTRY=r TAG=t DOMAIN=nix.example.test NIX_TEMPLATE_BOOT_ENABLED=false \
+if (PATH="$fake_bin:$PATH" REGISTRY=r TAG=t DOMAIN=nix.example.test \
   NIX_DEPLOY_TARGET=kubernetes bash "$repo_root/deploy/k8s/deploy.sh" >/dev/null 2>&1); then
   echo 'Deployment over an existing install ran without a sign-in mode.' >&2
   exit 1
@@ -435,7 +374,6 @@ awk 'BEGIN { RS = "\n---\n" } /name: nix-node, namespace/ && /kind: Deployment/ 
 : > "$KUBECTL_LOG"
 run_deploy
 assert_before "apply-file:deploy/k8s/cloudflare-only.yaml" "rollout:-n nix rollout status deployment/nix-node"
-assert_before "rollout:-n nix rollout status deployment/nix-node" "apply-stdin:nix-template-boot,nix-template-boot-render-order"
 # auth.$DOMAIN must not fall to the sites wildcard: it sits in its own lowest-priority Ingress.
 awk 'BEGIN { RS = "\n---\n" } /name: nix-sites\n/ && /host: "\*\.nix\.example\.test"/ && /router.priority: "1"/ && !/host: "auth\./ { found = 1 } END { exit !found }' "$RENDERED_INGRESS"
 awk 'BEGIN { RS = "\n---\n" } /name: nix\n/ && /host: "auth\.nix\.example\.test"/ && !/host: "\*\./ { found = 1 } END { exit !found }' "$RENDERED_INGRESS"
@@ -665,7 +603,7 @@ if (PATH="$fake_bin:$PATH" RESTIC_REPOSITORY=r bash "$repo_root/deploy/k8s/creat
   echo 'create-secrets.sh accepted incomplete offsite credentials.' >&2
   exit 1
 fi
-# Identity bootstrap is opt-in, runs after migrations and before presets, and needs its values.
+# Identity bootstrap is opt-in, runs after migrations and before workloads, and needs its values.
 : > "$KUBECTL_LOG"
 run_deploy
 if grep -Fq 'exec:' "$KUBECTL_LOG"; then
@@ -675,7 +613,7 @@ fi
 : > "$KUBECTL_LOG"
 NIX_BOOTSTRAP_IDENTITY=true NIX_BOOTSTRAP_TENANT_NAME='Example Tenant' NIX_BOOTSTRAP_OIDC_PROJECT_ID=project-id run_deploy
 assert_before "wait:-n nix wait --for=condition=complete job/nix-migrate-documents-render-order" "exec:-n nix exec -i statefulset/postgres"
-assert_before "exec:-n nix exec -i statefulset/postgres" "create-configmap:nix-template-presets"
+assert_before "exec:-n nix exec -i statefulset/postgres" "apply-stdin:nix-api-data-protection,nix-api,nix-api"
 grep -Fq 'exec:-n nix exec -i statefulset/postgres -c postgres -- psql -X -v ON_ERROR_STOP=1 -U postgres -d nix -v tenant_name=Example Tenant -v tenant_id= -v oidc_issuer=https://identity.example.test -v oidc_client_id=web-client -v oidc_project_id=project-id -f -' "$KUBECTL_LOG"
 cmp -s "$EXEC_STDIN" "$repo_root/deploy/seed/bootstrap_identity.sql"
 for incomplete in NIX_BOOTSTRAP_TENANT_NAME NIX_BOOTSTRAP_OIDC_PROJECT_ID; do
@@ -696,7 +634,7 @@ fi
 # A generic cluster (deploy/install.sh --kubernetes): no Cloudflare origin lock, any ingress class.
 : > "$KUBECTL_LOG"
 INGRESS_CLASS=nginx NIX_INGRESS_CLOUDFLARE_ONLY=false STORAGE_CLASS=standard STORAGE_CLASS_RETAIN=standard \
-  run_first_install
+  run_deploy
 grep -Fq 'ingressClassName: nginx' "$RENDERED_INGRESS"
 grep -Fq 'ssl-redirect: "true"' "$RENDERED_INGRESS"
 grep -Fq 'value: "https://nix.example.test"' "$RENDERED_API"
@@ -728,7 +666,7 @@ if NIX_MCP_ENABLED=yes run_deploy 2>/dev/null; then
 fi
 run_local() {
   PATH="$fake_bin:$PATH" REGISTRY=registry.example.test TAG=render-order DOMAIN=nix.example.test \
-    NIX_AUTH_MODE=local NIX_TEMPLATE_BOOT_ENABLED="${NIX_TEMPLATE_BOOT_ENABLED:-false}" NIX_DEPLOY_TARGET=kubernetes \
+    NIX_AUTH_MODE=local NIX_DEPLOY_TARGET=kubernetes \
     bash "$repo_root/deploy/k8s/deploy.sh" >/dev/null
 }
 # Local mode hands Core the passkey host and routes only the related-origins document on auth.$DOMAIN to Core.
@@ -802,18 +740,6 @@ ENDPOINT=https://store.example.test NIX_SITES_ENABLED=false run_local
 if grep -Eq 'nix-versitygw|nix-storage-init|name: nix-sites,' "$RENDERED_ALL"; then
   echo 'External storage created a local gateway or required a Sites secret.' >&2; exit 1
 fi
-# Managed templates in local mode take a Core access token instead of a machine key.
-: > "$KUBECTL_LOG"; rm -f "$RENDERED_TEMPLATE_SYNC"
-export TEMPLATE_BOOT_WORKSPACE_ID=11111111-1111-4111-8111-111111111111 TEMPLATE_BOOT_PVC=template-files
-if NIX_TEMPLATE_BOOT_ENABLED=true run_local 2>/dev/null; then
-  echo 'Local mode ran managed templates without a token secret.' >&2
-  exit 1
-fi
-test ! -s "$KUBECTL_LOG"
-NIX_TEMPLATE_BOOT_ENABLED=true TEMPLATE_BOOT_TOKEN_SECRET=template-token run_local
-grep -A1 -F 'name: NIX_TEMPLATE_BOOT_ACCESS_TOKEN_FILE' "$RENDERED_TEMPLATE_SYNC" | grep -Fq '/var/run/secrets/nix/credential'
-grep -Fq 'secretName: "template-token"' "$RENDERED_TEMPLATE_SYNC"
-grep -Fq 'key: "token"' "$RENDERED_TEMPLATE_SYNC"
 run_cold_backup() {
   : > "$KUBECTL_LOG"
   PATH="$fake_bin:$PATH" NIX_DEPLOY_TARGET=kubernetes COLD_TEST=true \

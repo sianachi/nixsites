@@ -5,7 +5,7 @@ import { fieldSpecSchema } from './field.js';
 import { viewSpecSchema } from './view.js';
 
 /**
- * Any JSON value, for a field value a pet supplies on an entry or a template input it fills.
+ * Any JSON value, for a field value a pet supplies on an entry.
  * Recursive, so it is declared with `z.lazy`; the TS type is written out by hand because Zod
  * cannot infer a recursive type through `z.infer` without one.
  */
@@ -42,7 +42,6 @@ export const STRUCTURED_SPEC_RECIPE_IDS = [
   'timeline',
   'gallery',
   'habit-tracker',
-  'query',
   'chart',
   'checklist',
   'matrix',
@@ -89,10 +88,3 @@ export const entriesSpecSchema = z
   })
   .strict();
 export type EntriesSpec = z.infer<typeof entriesSpecSchema>;
-
-export const applySpecSchema = z
-  .object({
-    inputs: z.record(z.string(), z.string()).optional(),
-  })
-  .strict();
-export type ApplySpec = z.infer<typeof applySpecSchema>;

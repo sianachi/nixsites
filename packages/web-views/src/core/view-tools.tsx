@@ -210,7 +210,6 @@ export function ViewTools({
                 </Text>
                 <fieldset disabled={saving} className="min-w-0">
                   <FilterRulesEditor
-                    scope={view.kind === 'query' ? 'query' : 'container'}
                     rules={draft ?? view.filters}
                     schema={schema}
                     onChange={setDraft}

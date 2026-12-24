@@ -21,30 +21,9 @@ public static class QueryErrors
     public static NixError InvalidToday(string detail) =>
         new(QueryEndpoints.InvalidTodayCode, detail);
 
-    /// <summary>The item has no such query view.</summary>
-    /// <remarks>
-    /// Covers both "no view with that id" and "a view with that id that is not a query" - the
-    /// detail tells them apart, the status does not need to. 404: the caller addressed a resource
-    /// that is not there.
-    /// </remarks>
-    public static NixError ViewNotFound(string detail) =>
-        new(QueryEndpoints.ViewNotFoundCode, detail);
-
-    /// <summary>The stored rules no longer pass validation, so the query was not run.</summary>
-    /// <remarks>
-    /// The fail-closed line: the stored-JSON reader drops a malformed rule fail-soft, and a
-    /// dropped rule can only widen a query - so a set that no longer validates refuses to run
-    /// rather than silently disclosing more than the saved query asked for. 422: the resource
-    /// exists, its state cannot be processed.
-    /// </remarks>
-    public static NixError InvalidRules(string detail) =>
-        new(QueryEndpoints.InvalidRulesCode, detail);
-
     /// <summary>An ad-hoc query or aggregate asked for something its grammar does not allow.</summary>
     /// <remarks>
-    /// 400, kept apart from <see cref="InvalidRules"/> (422): there the rules were stored and have
-    /// stopped validating, here the caller sent them and can correct them. Checked before anything
-    /// is read, so the refusal is a function of the request alone and says nothing about the data.
+    /// Validated before any read so the refusal discloses nothing about the data.
     /// </remarks>
     public static NixError InvalidRequest(string detail) =>
         new(QueryEndpoints.InvalidRequestCode, detail);

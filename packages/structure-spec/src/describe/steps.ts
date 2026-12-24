@@ -79,7 +79,6 @@ const VIEW_KIND_WORDS: Record<string, string> = {
   sheet: 'sheet',
   form: 'form',
   interactive_form: 'form',
-  query: 'list',
   chart: 'chart',
   habit_tracker: 'habit tracker',
   checklist: 'checklist',
@@ -285,12 +284,6 @@ export function describeStep(step: Step, context: DescribeContext): PreviewNode 
         children: [],
       };
     }
-    case 'captureTemplate': {
-      return { label: 'Capture template', detail: [], children: [] };
-    }
-    case 'applyTemplate': {
-      return { label: 'Apply template', detail: [], children: [] };
-    }
   }
 }
 
@@ -330,8 +323,6 @@ function countSteps(steps: readonly Step[]): PreviewModel['counts'] {
       case 'setRecurrence':
       case 'setHabit':
       case 'ensureSandbox':
-      case 'captureTemplate':
-      case 'applyTemplate':
         break;
     }
   }

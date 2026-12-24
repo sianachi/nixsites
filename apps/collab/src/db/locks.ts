@@ -9,7 +9,7 @@ import type { ScopedQuery } from './tenant-scope.ts';
  *
  * **Only for the paths that read bodies below the item Core authorized.** A live session, the
  * updates route and history all ask Core about the one item they serve, and Core refuses a locked
- * body there. A subtree export and a template capture read their descendants straight from the
+ * body there. Subtree exports read their descendants straight from the
  * content tables, so they ask this instead and leave locked bodies out.
  *
  * Deliberately not "which of these has the caller unlocked": that is a per-credential grant Core

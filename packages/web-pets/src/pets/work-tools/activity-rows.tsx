@@ -210,7 +210,7 @@ export function ReadActivityRow({
 
 /** UX fix U14: the status word a write's receipt shows, mapped from `tool.status` rather than a
  * raw enum - "Done", never "completed"; "Stopped", never "interrupted" - and never the richer
- * internal receipt text a build or a template save also tracks for its own bookkeeping. */
+ * internal receipt text a build tracks for its own bookkeeping. */
 function writeStatusText(
   tool: PetToolCall,
   declinedForProblems: boolean,

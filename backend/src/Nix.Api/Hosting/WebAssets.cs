@@ -15,7 +15,7 @@ internal sealed partial class WebAssets
     [
         "/w", "/workspaces", "/launch", "/forms", "/links", "/sign-in", "/setup", "/account-link",
         "/join", "/oauth/authorize", "/demo", "/settings", "/calendar", "/bookmarks", "/graph",
-        "/daily", "/pet", "/templates", "/trash", "/attachments", "/habits", "/chats", "/my-day",
+        "/daily", "/pet", "/trash", "/attachments", "/habits", "/chats", "/my-day",
     ];
 
     [GeneratedRegex(@"^/assets/[^/]+-[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9.]+$", RegexOptions.CultureInvariant)]

@@ -163,8 +163,6 @@ describe('note-scoped workspace tools', () => {
   it.each([
     args('read_view', { itemId: rootId, query: '{"viewId":"list-1"}' }),
     args('read_calendar', { specJson: '{"from":"2026-10-01","to":"2026-10-11"}' }),
-    args('list_templates'),
-    args('read_template', { itemId: childId }),
   ])('refuses reads without a safe subtree contract', async (tool) => {
     const fake = setup();
     await expect(

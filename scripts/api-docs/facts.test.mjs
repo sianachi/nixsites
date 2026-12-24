@@ -61,13 +61,12 @@ test('the auth guide quotes token lifetime, expiry, and the live-token ceiling',
 
 test('the pagination guide quotes the cursor and query ceilings', () => {
   const cursor = source('backend/src/Nix.Api/Contracts/CursorPage.cs');
-  const query = source('backend/src/Nix.Api/Features/Query/RunItemQuery.cs');
   const workspaceQuery = source('backend/src/Nix.Api/Features/Query/RunWorkspaceQuery.cs');
   const guide = source('docs/site/nix-docs/markdown/api/pagination.md');
   const page = capture(cursor, /public const int DefaultLimit = (\d+);/);
   const max = capture(cursor, /public const int MaximumLimit = (\d+);/);
   const queryDefault = capture(workspaceQuery, /public const int DefaultLimit = (\d+);/);
-  const queryMax = capture(query, /public const int MaximumResults = (\d+);/);
+  const queryMax = capture(workspaceQuery, /public const int MaximumResults = (\d+);/);
   assert.ok(guide.includes(`default ${page}`));
   assert.ok(guide.includes(`at most ${max}`));
   assert.ok(guide.includes(`default ${queryDefault}`));

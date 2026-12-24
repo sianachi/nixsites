@@ -1,4 +1,3 @@
-import type { TemplatePreflight } from '@nix/api-client';
 import {
   compileAddView,
   compileAddFields,
@@ -28,7 +27,6 @@ import {
   type Step,
   type ValidationContext,
 } from '@nix/structure-spec';
-import type { Problem } from '@nix/structure-spec';
 import { describeActionRun } from './action.js';
 import { canvasPlanSchema } from './canvas-plan.js';
 import { checkCustomProgram } from './custom-program.js';
@@ -238,31 +236,6 @@ function describeSpecOperation(
   };
 }
 
-function applyTemplateNotes(preflight: TemplatePreflight | undefined): string[] {
-  if (preflight === undefined) return [];
-  const notes = [
-    `Adds ${String(preflight.additions.items)} items, ${String(preflight.additions.fields)} fields and ${String(preflight.additions.views)} views.`,
-  ];
-  if (preflight.conflicts.length > 0) {
-    notes.push(`Conflicts: ${preflight.conflicts.join('; ')}.`);
-  }
-  return notes;
-}
-
-function applyTemplateProblems(preflight: TemplatePreflight | undefined): Problem[] {
-  if (preflight === undefined || preflight.canApply) return [];
-  return [
-    {
-      path: 'template',
-      code: 'conflict',
-      message: `This template cannot be applied here: ${preflight.conflicts.join('; ')}.`,
-    },
-  ];
-}
-
-/** Sentences kept byte-for-byte from `packages/web-pets/src/pets/work-tools/pet-work-tools.tsx`'s
- * `describeWorkspaceAction` (lines 226-255), with `read_structure` using the architecture's
- * structure-aware description. `list_templates` and `read_template` use this task card's copy. */
 function legacyHeadline(args: PreviewToolArgs): string {
   switch (args.operation) {
     case 'list_items':
@@ -307,12 +280,6 @@ function legacyHeadline(args: PreviewToolArgs): string {
       return 'I will move the linked item to Trash. It can be restored later.';
     case 'restore_item':
       return 'I will restore the linked item from Trash.';
-    case 'list_templates':
-      return 'I will list the templates this workspace can apply.';
-    case 'read_template':
-      return 'I will read the outline of the linked template.';
-    case 'apply_template':
-      return `I will create “${args.title}” from the linked template${args.parentId ? ' inside the linked destination' : ' at the top level of this workspace'}.`;
     case 'read_calendar':
       return 'I will read what is on this workspace’s calendars for the dates asked.';
     case 'complete_task':
@@ -335,7 +302,6 @@ function legacyHeadline(args: PreviewToolArgs): string {
     case 'remove_view':
     case 'set_recurrence':
     case 'build_blueprint':
-    case 'save_as_template':
       throw new Error(`${args.operation} is a spec operation and has no legacy headline.`);
   }
 }
@@ -402,9 +368,6 @@ function describeLegacyOperation(args: PreviewToolArgs, context: PreviewContext)
       neverDoes: NEVER_DOES.slice(),
     };
   }
-  const notes = args.operation === 'apply_template' ? applyTemplateNotes(context.preflight) : [];
-  const templateProblems =
-    args.operation === 'apply_template' ? applyTemplateProblems(context.preflight) : [];
   return {
     headline: legacyHeadline(args),
     destination: context.destination,
@@ -413,9 +376,9 @@ function describeLegacyOperation(args: PreviewToolArgs, context: PreviewContext)
       writes: READ_ONLY_PREVIEW_OPERATIONS.has(args.operation) ? 0 : 1,
     },
     tree: [],
-    notes,
+    notes: [],
     warnings: context.warnings ?? [],
-    problems: [...context.problems, ...templateProblems],
+    problems: context.problems,
     neverDoes: NEVER_DOES.slice(),
   };
 }
@@ -428,31 +391,6 @@ function describeLegacyOperation(args: PreviewToolArgs, context: PreviewContext)
  * problems are surfaced directly instead.
  */
 export function describeToolCall(args: PreviewToolArgs, context: PreviewContext): PreviewModel {
-  if (args.operation === 'save_as_template') {
-    const spec = (args.specJson.trim() ? JSON.parse(args.specJson) : {}) as {
-      includeSamples?: boolean;
-      inputs?: { label: string }[];
-    };
-    const sourceTitle = context.sourceTitle ?? 'the linked item';
-    const sampleNote =
-      (spec.includeSamples ?? false)
-        ? 'Example entries are included.'
-        : `${String(context.sampleCount ?? 0)} example entries are left out.`;
-    const inputLabels = (spec.inputs ?? []).map((input) => input.label);
-    return {
-      headline: `I will save “${sourceTitle}” and ${String(Math.max(0, (context.sourceItemCount ?? 1) - 1))} children as the template “${args.title}”. Bodies are included. ${sampleNote}`,
-      destination: context.destination,
-      counts: { ...emptyCounts(), items: context.sourceItemCount ?? 1, writes: 1 },
-      tree: [],
-      notes: [
-        ...(inputLabels.length ? [`It will ask for: ${inputLabels.join(', ')}.`] : []),
-        'Anyone who can see this workspace’s templates can apply it.',
-      ],
-      warnings: [],
-      problems: [],
-      neverDoes: NEVER_DOES.slice(),
-    };
-  }
   if (args.operation === 'build_blueprint') {
     // Validate the raw spec before parsing it, so a wrong shape becomes listed problems the pet
     // can fix rather than a preview that fails to load.

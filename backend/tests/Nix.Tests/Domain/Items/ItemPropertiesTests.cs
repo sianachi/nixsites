@@ -367,7 +367,7 @@ public sealed class ItemPropertiesStampSetByTests
 
         Assert.Equal(duplicated, ItemProperties.WithTitle(duplicated, "Title"));
         Assert.Equal(duplicated, ItemProperties.RestampCopiedSetBy(duplicated, "00000000-0000-0000-0000-000000000002"));
-        Assert.NotNull(new Nix.Domain.Templates.TemplateDefinitionValidator().ValidateEnvelope(duplicated, null, null));
+        Assert.NotNull(new Nix.Domain.Importing.DocumentImportValidator().ValidateEnvelope(duplicated, null, null));
     }
 
     [Theory]

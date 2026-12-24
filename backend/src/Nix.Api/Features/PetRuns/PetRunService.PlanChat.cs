@@ -415,7 +415,7 @@ internal sealed partial class PetRunService
             }
             catch (JsonException)
             {
-                // A truncated receipt cannot establish a template mapping.
+                // A truncated receipt cannot establish a node mapping.
             }
         }
         return verified;

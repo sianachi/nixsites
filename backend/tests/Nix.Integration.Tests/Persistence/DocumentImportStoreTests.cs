@@ -5,14 +5,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Nix.Abstractions;
 using Nix.Abstractions.Files;
 using Nix.Abstractions.Importing;
-using Nix.Abstractions.Templates;
 using Nix.Abstractions.Workers;
 using Nix.Domain.Files;
 using Nix.Domain.Importing;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Domain.Properties;
-using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
 using Nix.Features.Conversations;
 using Nix.Features.Pets;
@@ -36,6 +34,29 @@ public sealed class DocumentImportStoreTests(NixPostgresFixture fixture) : IAsyn
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task An_older_private_stage_cannot_be_read_written_or_finalized_through_workspace_imports()
+    {
+        var row = M0SchemaSeed.Alpha;
+        var id = DocumentImportId.From(row.TemplateOperationId);
+        await using var connection = await fixture.OpenMigratorConnectionAsync();
+        await RawSql.ExecuteAsync(connection, null, $"""
+            UPDATE document_import SET purpose = 'template_user', status = 'staging',
+                   root_item_id = NULL, completed_at = NULL WHERE import_id = '{id.Value:D}';
+            UPDATE document_import_item SET item_type = 'file', file_version_id = '{row.TemplateSourceId:D}',
+                   object_key = 'files/seed/alpha' WHERE import_id = '{id.Value:D}';
+            """);
+        await using var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        var store = work.Resolve<IDocumentImportStore>();
+        Assert.Null(await store.GetAsync(id, Cancellation));
+        Assert.Null(await store.GetExecutionAsync(id, Cancellation));
+        Assert.Null(await store.AuthorizeBodyWritesAsync(id, Cancellation));
+        Assert.Null(await store.AuthorizeObjectUploadAsync(id, "root", Cancellation));
+        Assert.Null(await store.AuthorizeFileVersionsAsync(id, "old-worker", null, 20, Cancellation));
+        Assert.Null(await store.FinalizeAsync(id, Cancellation));
+        Assert.Null(await store.CancelAsync(id, Cancellation));
+    }
 
     [Theory]
     [InlineData(false)]
@@ -283,11 +304,11 @@ public sealed class DocumentImportStoreTests(NixPostgresFixture fixture) : IAsyn
         var keys = Enumerable.Range(0, 10_003)
             .Select(index => $"tenant/{TestTenants.Alpha:D}/file-version/{index:D5}")
             .ToArray();
-        var excludedPublishedKey = "tenant/published-template/file-version/keep";
+        var excludedPublishedKey = "tenant/published/file-version/keep";
         var jobs = work.Resolve<IWorkerJobStore>();
         var queued = await ObjectCleanupJobs.QueueBatchedAsync(
             jobs, TestTenants.AlphaContext.TenantId, TestTenants.AlphaContext.PrincipalId,
-            WorkspaceId.From(TestTenants.AlphaWorkspace), "template-delete", ownerId,
+            WorkspaceId.From(TestTenants.AlphaWorkspace), "document-delete", ownerId,
             DateTimeOffset.UtcNow, keys, Cancellation);
 
         Assert.Equal(2, queued.Count);
@@ -300,7 +321,7 @@ public sealed class DocumentImportStoreTests(NixPostgresFixture fixture) : IAsyn
 
         var replay = await ObjectCleanupJobs.QueueBatchedAsync(
             jobs, TestTenants.AlphaContext.TenantId, TestTenants.AlphaContext.PrincipalId,
-            WorkspaceId.From(TestTenants.AlphaWorkspace), "template-delete", ownerId,
+            WorkspaceId.From(TestTenants.AlphaWorkspace), "document-delete", ownerId,
             DateTimeOffset.UtcNow, keys, Cancellation);
         Assert.Equal(queued.Select(job => job.Id), replay.Select(job => job.Id));
     }
@@ -689,228 +710,6 @@ public sealed class DocumentImportStoreTests(NixPostgresFixture fixture) : IAsyn
     }
 
     [Fact]
-    public async Task A_template_attempt_tracks_its_hidden_stage_until_the_catalog_is_published()
-    {
-        await using var work = await fixture.Application.BeginUnitOfWorkAsync(
-            TestTenants.AlphaContext,
-            Cancellation);
-        var files = work.Resolve<IFileStore>();
-        var imports = work.Resolve<IDocumentImportStore>();
-        var jobs = work.Resolve<IWorkerJobStore>();
-        var templates = work.Resolve<ITemplateStagingStore>();
-        var templateCatalog = work.Resolve<ITemplateCatalogStore>();
-        var digest = new string('a', 64);
-        var upload = Assert.IsType<FileUploadRecord>(await files.BeginAsync(
-            new BeginFileUpload(
-                WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId),
-                ParentId: null,
-                TargetItemId: null,
-                "portable.nix",
-                "application/zip",
-                128,
-                "template-archive-attempt",
-                FileUploadPurposes.TemplateImport),
-            Cancellation));
-        var attempt = Assert.IsType<DocumentImportRecord>(await imports.BeginAsync(
-            new BeginDocumentImport(
-                WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId),
-                ParentId: null,
-                FileUploadId.From(upload.Id),
-                "nix",
-                "portable.nix",
-                "template-archive-attempt",
-                DocumentImportPurposes.TemplateUser),
-            Cancellation));
-        var previewJob = await jobs.CreateAsync(
-            TenantId.From(M0SchemaSeed.Alpha.TenantId),
-            Nix.Domain.Identity.PrincipalId.From(M0SchemaSeed.Alpha.PrincipalId),
-            WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId),
-            "template.preview",
-            "template-preview-attempt",
-            "{}",
-            Cancellation);
-        Assert.NotNull(await imports.AttachPreviewJobAsync(
-            DocumentImportId.From(attempt.Id),
-            Nix.Domain.Workers.WorkerJobId.From(previewJob.Id),
-            Cancellation));
-        Assert.NotNull(await imports.CompletePreviewAsync(
-            new CompleteDocumentImportPreview(
-                DocumentImportId.From(attempt.Id),
-                new string('b', 64),
-                PlanByteLength: 256,
-                digest,
-                ItemCount: 1,
-                AssetCount: 0,
-                "[]",
-                "[]",
-                "{\"profile\":{\"kind\":\"template\"}}"),
-            Cancellation));
-        var commitJob = await jobs.CreateAsync(
-            TenantId.From(M0SchemaSeed.Alpha.TenantId),
-            Nix.Domain.Identity.PrincipalId.From(M0SchemaSeed.Alpha.PrincipalId),
-            WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId),
-            "template.commit",
-            "template-commit-attempt",
-            "{}",
-            Cancellation);
-        Assert.NotNull(await imports.AttachCommitJobAsync(
-            DocumentImportId.From(attempt.Id),
-            Nix.Domain.Workers.WorkerJobId.From(commitJob.Id),
-            Cancellation));
-
-        var sourceId = Guid.NewGuid();
-        var sourceFileId = Guid.NewGuid();
-        var stagedResult = await templates.BeginImportAsync(
-            WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId),
-            "template-archive-attempt",
-            new TemplateImportDescriptor(
-                "portable-template",
-                "Portable template",
-                null,
-                TemplateOrigin.User,
-                null,
-                digest,
-                IncludeBody: false,
-                IncludeChildren: false),
-            [
-                new TemplateImportItem(sourceId, null, "note", "Portable template", 1024, null, null, null, false),
-                new TemplateImportItem(sourceFileId, sourceId, "file", "Attachment", 1, null, null, null, false),
-            ],
-            Cancellation);
-        Assert.True(stagedResult.IsSuccess, stagedResult.Error.Message);
-        var staged = stagedResult.Value;
-        var stagingAttempt = Assert.IsType<DocumentImportRecord>(await imports.AttachTemplateStageAsync(
-            new AttachTemplateImportStage(
-                DocumentImportId.From(attempt.Id),
-                staged.OperationId,
-                staged.TemplateId,
-                "portable-template",
-                digest,
-                staged.Unchanged),
-            Cancellation));
-        Assert.Equal(DocumentImportStatuses.Staging, stagingAttempt.Status);
-        Assert.Equal(staged.OperationId?.Value, stagingAttempt.TemplateOperationId);
-
-        var filePlan = new ImportFileVersionPlan(sourceFileId.ToString("D"), 1, "attachment.bin",
-            "application/octet-stream", 8, new string('c', 64), false, null, null);
-        var targetPairs = staged.ItemMappings.Select(mapping =>
-            (mapping.SourceId.ToString("D"), mapping.ItemId)).ToArray();
-        var fileMappings = Assert.IsAssignableFrom<IReadOnlyList<DocumentImportFileVersionMapping>>(
-            await imports.StageTemplateFileVersionsAsync(DocumentImportId.From(attempt.Id),
-                [filePlan], targetPairs, Cancellation));
-        await work.CommitAsync(Cancellation);
-
-        await using var replayWork = await fixture.Application.BeginUnitOfWorkAsync(
-            TestTenants.AlphaContext, Cancellation);
-        var replayImports = replayWork.Resolve<IDocumentImportStore>();
-        var replayTemplates = replayWork.Resolve<ITemplateStagingStore>();
-        var replayCatalog = replayWork.Resolve<ITemplateCatalogStore>();
-        var replayedFileMappings = Assert.IsAssignableFrom<IReadOnlyList<DocumentImportFileVersionMapping>>(
-            await replayImports.StageTemplateFileVersionsAsync(DocumentImportId.From(attempt.Id),
-                [filePlan], targetPairs, Cancellation));
-        Assert.Equal(fileMappings, replayedFileMappings);
-        var authorization = Assert.IsType<DocumentImportFileVersionsPage>(await replayImports.AuthorizeFileVersionsAsync(
-            DocumentImportId.From(attempt.Id), "template-commit-attempt", null, 100, Cancellation));
-        Assert.Single(authorization.Files);
-        Assert.False(authorization.Files[0].ObjectReady);
-        Assert.True(await replayImports.CompleteFileVersionsAsync(DocumentImportId.From(attempt.Id),
-            "template-commit-attempt", [authorization.Files[0].TransferId], Cancellation));
-        Assert.True(await replayWork.DbContext.FileVersions.AsNoTracking().AnyAsync(
-            version => version.ItemId == ItemId.From(fileMappings[0].TargetItemId) && version.ObjectReady,
-            Cancellation));
-
-        if (staged.OperationId is { } operationId)
-        {
-            var finalized = await replayTemplates.FinalizeOperationAsync(operationId, [], Cancellation);
-            Assert.True(finalized.IsSuccess, finalized.Error.Message);
-        }
-        var completed = Assert.IsType<DocumentImportRecord>(await replayImports.CompleteTemplateAsync(
-            new CompleteTemplateImport(DocumentImportId.From(attempt.Id), [], Managed: false),
-            Cancellation));
-        Assert.Equal(DocumentImportStatuses.Completed, completed.Status);
-        Assert.Equal(staged.TemplateId.Value, completed.TemplateId);
-        Assert.Equal("portable-template", completed.TemplateStableKey);
-        Assert.Equal(digest, completed.TemplateDigest);
-        Assert.Equal("[]", completed.TemplateWrittenTargetItemIds);
-
-        var deleted = await replayCatalog.DeleteAsync(staged.TemplateId, Cancellation);
-        Assert.True(deleted.IsSuccess, deleted.Error.Message);
-        Assert.False(await replayWork.DbContext.WorkspaceTemplates.AnyAsync(
-            template => template.Id == staged.TemplateId,
-            Cancellation));
-        var retainedHistory = Assert.IsType<DocumentImportRecord>(await replayImports.GetAsync(
-            DocumentImportId.From(attempt.Id),
-            Cancellation));
-        Assert.Equal(staged.TemplateId.Value, retainedHistory.TemplateId);
-    }
-
-    [Fact]
-    public async Task Expiry_reaps_a_linked_template_stage_even_after_the_actor_is_suspended()
-    {
-        DocumentImportRecord attempt;
-        TemplateImportPlan stage;
-        await using (var work = await fixture.Application.BeginUnitOfWorkAsync(
-            TestTenants.AlphaContext,
-            Cancellation))
-        {
-            (attempt, stage) = await PrepareTemplateStageAsync(work, "expired-template-stage");
-            await work.CommitAsync(Cancellation);
-        }
-
-        var connection = await fixture.OpenMigratorConnectionAsync();
-        await using (connection.ConfigureAwait(false))
-        {
-            var command = new NpgsqlCommand(
-                """
-                UPDATE document_import
-                   SET expires_at = now() - interval '1 minute'
-                 WHERE import_id = @import_id;
-                UPDATE principal
-                   SET status = 'suspended'
-                 WHERE tenant_id = @tenant_id
-                   AND principal_id = @principal_id;
-                """,
-                connection);
-            await using (command.ConfigureAwait(false))
-            {
-                command.Parameters.AddWithValue("import_id", attempt.Id);
-                command.Parameters.AddWithValue("tenant_id", M0SchemaSeed.Alpha.TenantId);
-                command.Parameters.AddWithValue("principal_id", M0SchemaSeed.Alpha.PrincipalId);
-                await command.ExecuteNonQueryAsync(Cancellation);
-            }
-        }
-
-        await using (var scope = fixture.Application.CreateUnscopedScope())
-        {
-            Assert.Equal(1, await scope.ServiceProvider
-                .GetRequiredService<AbandonedObjectReaper>()
-                .ReapOnceAsync(Cancellation));
-        }
-
-        await using var verify = await fixture.Application.BeginUnitOfWorkAsync(
-            TestTenants.AlphaContext,
-            Cancellation);
-        var durable = Assert.IsType<DocumentImportRecord>(await verify.Resolve<IDocumentImportStore>()
-            .GetAsync(DocumentImportId.From(attempt.Id), Cancellation));
-        Assert.Equal(DocumentImportStatuses.Failed, durable.Status);
-        Assert.Equal("import_expired", durable.FailureCode);
-        Assert.False(await verify.DbContext.TemplateOperations.AnyAsync(
-            value => value.Id == stage.OperationId,
-            Cancellation));
-        var targets = stage.ItemMappings.Select(value => value.ItemId).ToArray();
-        Assert.False(await verify.DbContext.Items.IgnoreQueryFilters().AnyAsync(
-            value => targets.Contains(value.Id),
-            Cancellation));
-        Assert.False(await verify.DbContext.WorkspaceTemplates.AnyAsync(
-            value => value.Id == stage.TemplateId,
-            Cancellation));
-        Assert.Single(await verify.DbContext.WorkerJobs.Where(
-            job => job.Kind == "object.cleanup"
-                && job.IdempotencyKey == $"object.cleanup:document-import:{attempt.Id:D}")
-            .ToListAsync(Cancellation));
-    }
-
-    [Fact]
     public async Task Import_operations_never_cross_tenants()
     {
         Guid betaImportId;
@@ -1013,100 +812,6 @@ public sealed class DocumentImportStoreTests(NixPostgresFixture fixture) : IAsyn
             Nix.Domain.Workers.WorkerJobId.From(commitJob.Id),
             Cancellation));
         return (imports, operation, digest);
-    }
-
-    private static async Task<(DocumentImportRecord Attempt, TemplateImportPlan Stage)> PrepareTemplateStageAsync(
-        NixUnitOfWork work,
-        string idempotencyKey)
-    {
-        var files = work.Resolve<IFileStore>();
-        var imports = work.Resolve<IDocumentImportStore>();
-        var jobs = work.Resolve<IWorkerJobStore>();
-        var templates = work.Resolve<ITemplateStagingStore>();
-        var digest = new string('a', 64);
-        var upload = Assert.IsType<FileUploadRecord>(await files.BeginAsync(
-            new BeginFileUpload(
-                WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId),
-                ParentId: null,
-                TargetItemId: null,
-                "expired.nix",
-                "application/zip",
-                128,
-                idempotencyKey,
-                FileUploadPurposes.TemplateImport),
-            Cancellation));
-        var attempt = Assert.IsType<DocumentImportRecord>(await imports.BeginAsync(
-            new BeginDocumentImport(
-                WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId),
-                ParentId: null,
-                FileUploadId.From(upload.Id),
-                "nix",
-                "expired.nix",
-                idempotencyKey,
-                DocumentImportPurposes.TemplateUser),
-            Cancellation));
-        var preview = await jobs.CreateAsync(
-            TenantId.From(M0SchemaSeed.Alpha.TenantId),
-            Nix.Domain.Identity.PrincipalId.From(M0SchemaSeed.Alpha.PrincipalId),
-            WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId),
-            "template.preview",
-            $"{idempotencyKey}:preview",
-            "{}",
-            Cancellation);
-        Assert.NotNull(await imports.AttachPreviewJobAsync(
-            DocumentImportId.From(attempt.Id),
-            Nix.Domain.Workers.WorkerJobId.From(preview.Id),
-            Cancellation));
-        Assert.NotNull(await imports.CompletePreviewAsync(
-            new CompleteDocumentImportPreview(
-                DocumentImportId.From(attempt.Id),
-                new string('b', 64),
-                PlanByteLength: 256,
-                digest,
-                ItemCount: 1,
-                AssetCount: 0,
-                "[]",
-                "[]",
-                "{\"profile\":{\"kind\":\"template\"}}"),
-            Cancellation));
-        var commit = await jobs.CreateAsync(
-            TenantId.From(M0SchemaSeed.Alpha.TenantId),
-            Nix.Domain.Identity.PrincipalId.From(M0SchemaSeed.Alpha.PrincipalId),
-            WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId),
-            "template.commit",
-            $"{idempotencyKey}:commit",
-            "{}",
-            Cancellation);
-        Assert.NotNull(await imports.AttachCommitJobAsync(
-            DocumentImportId.From(attempt.Id),
-            Nix.Domain.Workers.WorkerJobId.From(commit.Id),
-            Cancellation));
-        var sourceId = Guid.NewGuid();
-        var staged = await templates.BeginImportAsync(
-            WorkspaceId.From(M0SchemaSeed.Alpha.WorkspaceId),
-            idempotencyKey,
-            new TemplateImportDescriptor(
-                idempotencyKey,
-                "Expired template",
-                null,
-                TemplateOrigin.User,
-                null,
-                digest,
-                IncludeBody: false,
-                IncludeChildren: false),
-            [new TemplateImportItem(sourceId, null, "note", "Expired", 1024, null, null, null, false)],
-            Cancellation);
-        Assert.True(staged.IsSuccess, staged.Error.Message);
-        attempt = Assert.IsType<DocumentImportRecord>(await imports.AttachTemplateStageAsync(
-            new AttachTemplateImportStage(
-                DocumentImportId.From(attempt.Id),
-                staged.Value.OperationId,
-                staged.Value.TemplateId,
-                idempotencyKey,
-                digest,
-                staged.Value.Unchanged),
-            Cancellation));
-        return (attempt, staged.Value);
     }
 
     private async Task WriteCollaborationBodyAsync(Guid itemId)

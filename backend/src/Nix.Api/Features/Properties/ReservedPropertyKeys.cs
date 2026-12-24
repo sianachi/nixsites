@@ -17,8 +17,7 @@ namespace Nix.Features.Properties;
 /// <c>$type</c> could never be filtered on as itself, and one such as <c>$habit_x</c> would
 /// impersonate a system key, so a generic write may not set any of them. Exactly three paths
 /// refuse here: a schema declaration (<c>PropertySchemaRules</c>), <c>CreateItem</c> and
-/// <c>SetItemProperties</c>. The template draft edit, template capture and template and document
-/// import paths do not refuse; they drop every <c>$</c> key outside
+/// <c>SetItemProperties</c>. Document imports drop every <c>$</c> key outside
 /// <c>ReservedPropertyContent</c>'s habit allowlist, which is validated on apply.
 /// </para>
 /// <para>

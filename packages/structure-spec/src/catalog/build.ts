@@ -13,11 +13,9 @@ import { STRUCTURED_RECIPES } from '../vocabulary/recipes.js';
 import { TASK_SEMANTIC_FIELD_TYPES } from '../spec/field.js';
 import { SORTED_VIEW_KINDS, supportsViewFilters } from '../spec/view.js';
 import { PROPERTY_FORMULA_GUIDANCE } from './formulas.js';
-import { SMART_LISTS } from '../vocabulary/smart-lists.js';
 import {
   FORM_RULES,
   HABIT,
-  INIT_RULE_KINDS,
   LIMITS,
   NEVER_OPERATIONS,
   NEVER_PET_PROPERTY_TYPE,
@@ -25,7 +23,6 @@ import {
   QUERY_OPERATORS,
   RECURRENCE,
   STRUCTURE_OPERATIONS,
-  TEMPLATE_INPUT_TYPES,
   VIEW_KIND_RULES,
   type CatalogLimits,
   type FormRules,
@@ -56,12 +53,6 @@ export interface CatalogRecipe {
   readonly viewKind: string;
 }
 
-export interface CatalogSmartList {
-  readonly id: string;
-  readonly label: string;
-  readonly detail: string;
-}
-
 export interface CatalogRollupAggregate {
   readonly value: string;
   readonly label: string;
@@ -83,14 +74,11 @@ export interface Catalog {
   readonly propertyTypes: readonly CatalogPropertyType[];
   readonly rollupAggregates: readonly CatalogRollupAggregate[];
   readonly recipes: readonly CatalogRecipe[];
-  readonly smartLists: readonly CatalogSmartList[];
   readonly viewKinds: readonly CatalogViewKind[];
   readonly queryOperators: readonly QueryOperatorRule[];
   readonly formRules: FormRules;
   readonly structureOperations: readonly string[];
   readonly limits: CatalogLimits;
-  readonly templateInputTypes: readonly string[];
-  readonly initRuleKinds: readonly string[];
   readonly recurrence: RecurrenceRules;
   readonly habit: HabitRules;
   readonly neverOperations: readonly string[];
@@ -116,12 +104,6 @@ export function buildCatalog(): Catalog {
     viewKind: recipe.viewKind,
   }));
 
-  const smartLists: CatalogSmartList[] = SMART_LISTS.map((preset) => ({
-    id: preset.id,
-    label: preset.label,
-    detail: preset.detail,
-  }));
-
   const rollupAggregates: CatalogRollupAggregate[] = ROLLUP_AGGREGATES.map((entry) => ({
     value: entry.value,
     label: entry.label,
@@ -131,14 +113,11 @@ export function buildCatalog(): Catalog {
     propertyTypes,
     rollupAggregates,
     recipes,
-    smartLists,
     viewKinds: VIEW_KIND_RULES.map(withAccepts),
     queryOperators: QUERY_OPERATORS,
     formRules: FORM_RULES,
     structureOperations: STRUCTURE_OPERATIONS,
     limits: LIMITS,
-    templateInputTypes: TEMPLATE_INPUT_TYPES,
-    initRuleKinds: INIT_RULE_KINDS,
     recurrence: RECURRENCE,
     habit: HABIT,
     neverOperations: NEVER_OPERATIONS,
@@ -195,8 +174,8 @@ function viewKindLine(kind: CatalogViewKind): string {
 
 /**
  * The pet's catalog text: field types, view kinds and their requirements, recipes, the
- * never-ops, formulas, rollups, form rules, smart lists, recurrence, habits, the template
- * vocabulary, the blueprint schema summary and the efficiency patterns, at most 13000
+ * never-ops, formulas, rollups, form rules, recurrence, habits,
+ * the blueprint schema summary and the efficiency patterns, at most 13000
  * characters. One conversation both refines existing structure and designs whole systems, so it
  * carries the full vocabulary.
  */
@@ -216,10 +195,10 @@ export function renderCatalog(catalog: Catalog, patterns: string): string {
     'After building or changing views, read each one that changed with nix_read_view, not only the structure, and name the items its results show.',
   );
   lines.push(
-    `Saved filters and sorting apply to ${SORTED_VIEW_KINDS.join(', ')} and smart lists (query). Set the sort with sortBy (a field key) and sortDescending.`,
+    `Saved filters and sorting apply to ${SORTED_VIEW_KINDS.join(', ')}. Set the sort with sortBy (a field key) and sortDescending.`,
   );
   lines.push(
-    'On new views, each filter is {field, op, value}, and all must match. Use a property key and an op from Query operators. Only query supports a preset and structural fields $type, $inside, $created, $modified and $done. Chart and form views ignore saved filters. Use the editor to add "any of" groups to a new view.',
+    'On new views, each filter is {field, op, value}, and all must match. Use a property key and an op from Query operators. Chart and form views ignore saved filters. Use the editor to add "any of" groups to a new view.',
   );
   lines.push(
     'Formula and rollup fields cannot be filtered or sorted when read. nix_read_view reports whether it applied the saved rules (appliedViewRules) and what it ignored or could not read (limits): read both before explaining an order, a total or a missing item.',
@@ -255,14 +234,6 @@ export function renderCatalog(catalog: Catalog, patterns: string): string {
   for (const operator of catalog.queryOperators) {
     lines.push(`- ${operator.op}: ${operator.grammar}`);
   }
-  lines.push('');
-
-  lines.push('Section: Smart lists');
-  lines.push(
-    catalog.smartLists
-      .map((preset) => `${preset.id}: ${preset.label} - ${preset.detail}`)
-      .join('\n'),
-  );
   lines.push('');
 
   lines.push('Section: Rollup aggregates');
@@ -302,15 +273,9 @@ export function renderCatalog(catalog: Catalog, patterns: string): string {
   );
   lines.push('');
 
-  lines.push('Section: Templates');
-  lines.push(`Input types: ${catalog.templateInputTypes.join(', ')}`);
-  lines.push(`Init rule kinds: ${catalog.initRuleKinds.join(', ')}`);
-  lines.push('');
-
   lines.push('Section: Blueprint schema');
   lines.push(
-    `A blueprint is version 1, a title, a one-paragraph summary, a root node, up to ${String(catalog.limits.inputsPerBlueprint)} inputs ` +
-      `and up to ${String(catalog.limits.initRulesPerBlueprint)} init rules. A node has an id, a title, up to ${String(catalog.limits.fieldsPerNode)} fields, ` +
+    `A blueprint is version 1, a title, a one-paragraph summary and a root node. A node has an id, a title, up to ${String(catalog.limits.fieldsPerNode)} fields, ` +
       `up to ${String(catalog.limits.viewsPerNode)} views (a node with views is a container), markdown, recurrence, habit ` +
       `settings, values and children. Limits: ${String(catalog.limits.blueprintNodes)} nodes total, ` +
       `${String(catalog.limits.blueprintNonSampleNodes)} non-sample, depth ${String(catalog.limits.blueprintDepth)}, ` +

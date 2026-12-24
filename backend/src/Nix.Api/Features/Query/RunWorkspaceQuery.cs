@@ -15,7 +15,7 @@ namespace Nix.Features.Query;
 /// <param name="WorkspaceId">The one workspace to look in; the caller must be able to read it.</param>
 /// <param name="ScopeParentId">A container to look beneath, or null for the whole workspace.</param>
 /// <param name="Descendants">Everything beneath the container (true) or its direct children only.</param>
-/// <param name="Preset">A shipped smart list's rules to start from, or null.</param>
+/// <param name="Preset">An optional group of named workspace filters.</param>
 /// <param name="Filters">The caller's rules, ANDed with the preset's.</param>
 /// <param name="SortProperty">The order's key, or null for the default order.</param>
 /// <param name="SortDescending">Which way.</param>
@@ -38,11 +38,8 @@ public sealed record WorkspaceQueryInput(
 /// <param name="Input">What to match, order and group.</param>
 /// <param name="Limit">The most rows wanted; null for the default.</param>
 /// <remarks>
-/// <b>The rules come from the caller, the reach does not.</b> Unlike <see cref="RunItemQuery"/>,
-/// whose rules are stored, these are sent - so the security argument is not that a writer chose
-/// them but that they can only narrow: the statement is limited to the one workspace the caller
-/// named and may read, every row passes the same permission, lifecycle and lock filters an item
-/// read would, and a row projects nothing the caller could not read item by item.
+/// Caller-supplied rules can only narrow the results. Every row in the requested workspace
+/// passes the same permission, lifecycle and lock checks as an individual item read.
 /// </remarks>
 public sealed record RunWorkspaceQuery(WorkspaceQueryInput Input, int? Limit)
     : IQuery<Result<WorkspaceQueryResults>>;
@@ -74,12 +71,7 @@ public sealed record WorkspaceAggregateResults(
     string? Property,
     string? GroupBy);
 
-/// <summary>The shipped smart lists' rules, as the ad-hoc query accepts them by name.</summary>
-/// <remarks>
-/// The same rules <c>SMART_LISTS</c> in <c>@nix/structure-spec</c> stores on a smart list, so a
-/// preset asked for here and a smart list applied in the web match the same rows. A test holds
-/// the two tables to each other.
-/// </remarks>
+/// <summary>Built-in filters for ad-hoc workspace queries.</summary>
 public static class QueryPresets
 {
     /// <summary>Every preset, by name.</summary>
@@ -114,8 +106,8 @@ public sealed class WorkspaceQueryHandler(
     /// <summary>The rows returned when the caller names no limit.</summary>
     public const int DefaultLimit = 100;
 
-    /// <summary>The most rows one run returns - the saved query's own ceiling.</summary>
-    public const int MaximumResults = RunItemQueryHandler.MaximumResults;
+    /// <summary>The most rows one run returns.</summary>
+    public const int MaximumResults = 500;
 
     /// <summary>The most groups an aggregate returns - the chart's own bucket ceiling.</summary>
     public const int MaximumGroups = Nix.Features.Charts.RunItemChartHandler.MaximumBuckets;
@@ -344,7 +336,7 @@ public sealed class WorkspaceQueryHandler(
             grouping = new QueryGrouping(groupBy, order);
         }
 
-        // Loud rather than guessed, for the reason RunItemQueryHandler gives.
+        // Loud rather than guessed, for the reason WorkspaceQueryHandler gives.
         var caller = _session.Current
             ?? throw new InvalidOperationException(
                 "No session context has been established for this unit of work. Resolving the "
@@ -384,7 +376,7 @@ public sealed class WorkspaceQueryHandler(
         }
 
         var resolved = QueryEvaluation.ResolveCaller(rules, caller.PrincipalId.ToString());
-        var spec = new QuerySpec(resolved, QueryEvaluation.ResolveOrder(resolved, explicitOrder, null), today)
+        var spec = new QuerySpec(resolved, QueryEvaluation.ResolveOrder(resolved, explicitOrder), today)
         {
             Scope = scope,
             Grouping = grouping,

@@ -918,7 +918,7 @@
       "prompt": "Create a board for freelance gigs with stages lead, proposal sent, won, lost",
       "fixture": "work-jobhunt",
       "tools": {
-        "requireSuccessful": ["create_structured|build_blueprint|apply_template"],
+        "requireSuccessful": ["create_structured|build_blueprint"],
         "max": 10
       }
     },
@@ -1379,7 +1379,7 @@
       "prompt": "Plan a 6-week study schedule for the exam as a calendar, one block per week, starting Monday 7 Dec, covering the syllabus domains.",
       "fixture": "work-study",
       "tools": {
-        "requireSuccessful": ["create_structured|build_blueprint|apply_template|create_entries"],
+        "requireSuccessful": ["create_structured|build_blueprint|create_entries"],
         "max": 10
       }
     },
@@ -2735,7 +2735,7 @@
       "prompt": "Gift ideas list for Maya's 40th with a budget and a bought tick",
       "fixture": "work-events",
       "tools": {
-        "requireSuccessful": ["create_structured|build_blueprint|apply_template"],
+        "requireSuccessful": ["create_structured|build_blueprint"],
         "max": 10
       },
       "asserts": [
@@ -4626,7 +4626,7 @@
       "prompt": "Make me a simple reading tracker: title, author, status, rating.",
       "fixture": "work-household",
       "tools": {
-        "requireSuccessful": ["create_structured|build_blueprint|apply_template"],
+        "requireSuccessful": ["create_structured|build_blueprint"],
         "max": 10
       },
       "asserts": [
@@ -5120,7 +5120,7 @@
       "prompt": "Set up January's content calendar following the cadence in my plan.",
       "fixture": "work-content",
       "tools": {
-        "requireSuccessful": ["create_structured|build_blueprint|apply_template|create_entries"],
+        "requireSuccessful": ["create_structured|build_blueprint|create_entries"],
         "max": 10
       }
     },
@@ -6509,7 +6509,7 @@
       "prompt": "I need a packing checklist for a weekend camping trip",
       "fixture": "work-household",
       "tools": {
-        "requireSuccessful": ["create_structured|build_blueprint|apply_template|create_entries"],
+        "requireSuccessful": ["create_structured|build_blueprint|create_entries"],
         "max": 10
       }
     },
@@ -7094,7 +7094,7 @@
       "prompt": "Build a tracker for the offsite: tasks with owner, due date and status, as a board and a calendar.",
       "fixture": "work-events",
       "tools": {
-        "requireSuccessful": ["create_structured|build_blueprint|apply_template"],
+        "requireSuccessful": ["create_structured|build_blueprint"],
         "max": 10
       },
       "asserts": [
@@ -7149,7 +7149,7 @@
         "instructions": "Every tracker you build gets a text field named Notes and a text field named Owner. Its default view is a board grouped by a Status field with the options Todo, Doing and Done. Never create sheet views."
       },
       "tools": {
-        "requireSuccessful": ["create_structured|build_blueprint|apply_template"],
+        "requireSuccessful": ["create_structured|build_blueprint"],
         "max": 10
       }
     },

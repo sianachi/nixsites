@@ -51,12 +51,12 @@ describe('the http transport', () => {
       http.post(testUrl('/imports'), async ({ request }) => {
         expect(request.headers.get('content-type')).toContain('multipart/form-data; boundary=');
         const form = await request.formData();
-        expect(await (form.get('template') as File).text()).toBe('template bytes');
+        expect(await (form.get('archive') as File).text()).toBe('archive bytes');
         return HttpResponse.json({ accepted: true });
       }),
     );
     const form = new FormData();
-    form.set('template', new File(['template bytes'], 'planning.nix'));
+    form.set('archive', new File(['archive bytes'], 'planning.nix'));
 
     const response = await transport().send({ method: 'POST', path: '/imports', body: form });
 
@@ -66,8 +66,8 @@ describe('the http transport', () => {
   it('uses a Blob media type instead of labelling binary bytes as JSON', async () => {
     server.use(
       http.post(testUrl('/binary'), async ({ request }) => {
-        expect(request.headers.get('content-type')).toBe('application/x-nix-template');
-        expect(await request.text()).toBe('template bytes');
+        expect(request.headers.get('content-type')).toBe('application/x-nix-archive');
+        expect(await request.text()).toBe('archive bytes');
         return HttpResponse.json({ accepted: true });
       }),
     );
@@ -75,7 +75,7 @@ describe('the http transport', () => {
     await transport().send({
       method: 'POST',
       path: '/binary',
-      body: new Blob(['template bytes'], { type: 'application/x-nix-template' }),
+      body: new Blob(['archive bytes'], { type: 'application/x-nix-archive' }),
     });
   });
 
@@ -211,13 +211,13 @@ describe('error mapping', () => {
 
   it('decodes problem details when a binary download requested a blob response', async () => {
     server.use(
-      http.get(testUrl('/templates/restricted/export'), () =>
+      http.get(testUrl('/files/restricted/export'), () =>
         HttpResponse.json(
           {
-            title: 'Template export unavailable',
+            title: 'Archive export unavailable',
             status: 403,
-            detail: 'You cannot download this template.',
-            code: 'template.export_forbidden',
+            detail: 'You cannot download this archive.',
+            code: 'archive.export_forbidden',
           },
           { status: 403, headers: { 'content-type': 'application/problem+json' } },
         ),
@@ -228,14 +228,14 @@ describe('error mapping', () => {
     const error = await captureFailure(
       client.send({
         method: 'GET',
-        path: '/templates/restricted/export',
+        path: '/files/restricted/export',
         responseType: 'blob',
       }),
     );
 
     expect(error.kind).toBe(NixErrorKind.Problem);
-    expect(error.code).toBe('template.export_forbidden');
-    expect(error.detail).toBe('You cannot download this template.');
+    expect(error.code).toBe('archive.export_forbidden');
+    expect(error.detail).toBe('You cannot download this archive.');
   });
 
   it('carries validation errors from a problem details response onto the typed error', async () => {

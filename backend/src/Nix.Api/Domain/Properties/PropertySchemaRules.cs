@@ -30,7 +30,7 @@ public static class PropertySchemaRules
                 return $"'{property.Key}' is declared more than once; a property cannot mean two things.";
             }
 
-            // A task type names a role, and the role's key is the role's name. A smart list that
+            // A task type names a role, and the role's key is the role's name. A workspace query that
             // means "the due date" is compiled cross-workspace against a key, so a workspace-chosen
             // key would leave 3.4 replacing one convention with another - and the storage
             // projection in the migration (item.due_day) can only be generated from a key that is

@@ -5,13 +5,11 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Nix.Abstractions;
 using Nix.Abstractions.PetRuns;
-using Nix.Abstractions.Templates;
 using Nix.Abstractions.Workers;
 using Nix.Authentication;
 using Nix.Domain.Identity;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
-using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
 using Nix.Features.Pets;
 using Nix.Messaging;
@@ -42,11 +40,11 @@ internal sealed record PetPlanSettleRequest(string Token, Guid RequestId, int St
     string? DispatchPermit = null);
 
 [SuppressMessage("Performance", "CA1812", Justification = "Created by scoped dependency injection.")]
-internal sealed partial class PetPlanDispatchService(IPetRunStore runs, IIsolatedUnitOfWork isolated,
+internal sealed class PetPlanDispatchService(IPetRunStore runs, IIsolatedUnitOfWork isolated,
     INixSessionContextAccessor session, SelfIssuedTokenService tokens, IWorkerDispatchStore dispatch,
     IWorkerExecutionFence fence, IPermissionResolver permissions, IWorkspaceLocks workspaceLocks,
     IItemLocks itemLocks, IItemTree items, IEnumerable<IPetRunCapability> capabilities, IIdentityDirectory identities,
-    ITemplateCatalogStore templates, NixDispatcher dispatcher, PetPlanSourceGuard sourceGuard, TimeProvider clock)
+    NixDispatcher dispatcher, PetPlanSourceGuard sourceGuard, TimeProvider clock)
 {
     private NixSessionContext Caller => session.Current ?? throw new InvalidOperationException("A plan dispatch requires an actor scope.");
 
@@ -290,8 +288,7 @@ internal sealed partial class PetPlanDispatchService(IPetRunStore runs, IIsolate
     internal async Task<bool> AuthorizeReadAsync(HttpContext http, string runText, CancellationToken cancellationToken)
     {
         if (!Guid.TryParseExact(runText, "N", out var runId)
-            || AccessTokenScopePolicy.Classify(http.Request.Method, http.Request.Path) != AccessTokenScopePolicy.Requirement.Read
-                && !PetTurnPolicy.IsPlanReadPreflight(http.Request))
+            || AccessTokenScopePolicy.Classify(http.Request.Method, http.Request.Path) != AccessTokenScopePolicy.Requirement.Read)
         {
             return false;
         }
@@ -307,12 +304,6 @@ internal sealed partial class PetPlanDispatchService(IPetRunStore runs, IIsolate
             : readState.PlanRequest.SourceScope.Kind == "workspace" && readState.PlanRequest.ChatSource?.RootItemId is null;
         var sourceIds = readState.PlanRequest?.SourceScope.ItemIds ?? run.SourceItemIds;
         var readOnlyWorkspaces = readState.PlanRequest?.SourceScope.ReadOnlyWorkspaceIds ?? [];
-        if (http.Request.RouteValues.GetValueOrDefault("templateId")?.ToString() is { } rawTemplate && Guid.TryParse(rawTemplate, out var templateId))
-        {
-            var template = await templates.DetailAsync(TemplateId.From(templateId), cancellationToken).ConfigureAwait(false);
-            return template.IsSuccess && (workspaceScope && template.Value.Template.WorkspaceId == run.WorkspaceId
-                || readOnlyWorkspaces.Contains(template.Value.Template.WorkspaceId.Value));
-        }
         var raw = http.Request.RouteValues.GetValueOrDefault("itemId")?.ToString();
         if (raw is null && path.StartsWith("/internal/authz/items/", StringComparison.Ordinal))
         {
@@ -340,6 +331,10 @@ internal sealed partial class PetPlanDispatchService(IPetRunStore runs, IIsolate
         }
         return workspaceScope && path == "/api/v1/actions";
     }
+
+    internal static bool IsConsumedCollabAuthorization(HttpRequest request) => HttpMethods.IsGet(request.Method)
+        && Regex.IsMatch(request.Path.Value ?? "", @"^/internal/authz/items/[0-9a-fA-F-]{36}$",
+            RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     internal async Task<bool> AuthorizeConsumedCollabAsync(HttpContext http, ValidatedPetTurnToken token, CancellationToken cancellationToken)
     {

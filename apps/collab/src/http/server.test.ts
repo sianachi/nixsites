@@ -10,9 +10,6 @@ import type { Authorizer } from '../auth/authorize.ts';
 import type { TokenValidator } from '../auth/token.ts';
 import type { CoreClient } from '../core/client.ts';
 import type { ImportBodyService } from '../imports/bodies.ts';
-import type { TemplateImportBodyService } from '../template-imports/bodies.ts';
-import type { TemplateService } from '../templates/service.ts';
-import { TemplateBodyError } from '../templates/bodies.ts';
 import type { SessionHub } from '../ws/server.ts';
 import { createSessionAuthenticator } from '../ws/session-auth.ts';
 import { createServer } from './server.ts';
@@ -66,8 +63,6 @@ function server(overrides: {
   pool?: Pool;
   core?: CoreClient;
   importBodies?: ImportBodyService;
-  templateImportBodies?: TemplateImportBodyService;
-  templates?: TemplateService;
   hub?: SessionHub;
 }) {
   return createServer({
@@ -81,10 +76,6 @@ function server(overrides: {
     core: overrides.core ?? silentCore,
     internalSecret: INTERNAL_SECRET,
     ...(overrides.importBodies === undefined ? {} : { importBodies: overrides.importBodies }),
-    ...(overrides.templateImportBodies === undefined
-      ? {}
-      : { templateImportBodies: overrides.templateImportBodies }),
-    ...(overrides.templates === undefined ? {} : { templates: overrides.templates }),
     ...(overrides.hub === undefined ? {} : { hub: overrides.hub }),
   });
 }
@@ -280,60 +271,27 @@ describe('the collaboration service HTTP surface', () => {
     expect(response.statusCode).toBe(404);
   });
 
-  it('forwards an approved capture fingerprint to the template service', async () => {
-    let captured: unknown;
-    const templates = {
-      capture: (_token: string, request: unknown) => {
-        captured = request;
-        return Promise.resolve({ templateId: ITEM });
-      },
-    } as unknown as TemplateService;
-    const app = track(server({ templates }));
-    const response = await app.inject({
-      method: 'POST',
-      url: '/templates/captures',
-      headers: { authorization: 'Bearer test-token' },
-      payload: {
-        workspaceId: GRANTED.workspaceId,
-        sourceItemId: ITEM,
-        title: 'Pinned capture',
-        includeBody: true,
-        includeChildren: true,
-        idempotencyKey: 'pinned-capture',
-        expectedFingerprint: 'approved-snapshot',
-      },
-    });
-    expect(response.statusCode).toBe(201);
-    expect(captured).toMatchObject({ expectedFingerprint: 'approved-snapshot' });
-  });
-
-  it('returns a conflict when a pinned capture source body changed', async () => {
-    const templates = {
-      capture: () =>
-        Promise.reject(
-          new TemplateBodyError(
-            'templates.conflict',
-            'The source body changed since capture began.',
-          ),
-        ),
-    } as unknown as TemplateService;
-    const app = track(server({ templates }));
-    const response = await app.inject({
-      method: 'POST',
-      url: '/templates/captures',
-      headers: { authorization: 'Bearer valid' },
-      payload: {
-        workspaceId: GRANTED.workspaceId,
-        sourceItemId: ITEM,
-        title: 'Pinned capture',
-        includeBody: true,
-        includeChildren: false,
-        idempotencyKey: 'pinned-capture',
-      },
-    });
-    expect(response.statusCode).toBe(409);
-    expect(response.json()).toMatchObject({ code: 'templates.conflict' });
-  });
+  it.each([
+    ['POST', '/templates/captures'],
+    ['PATCH', `/templates/${ITEM}/drafts/${ITEM}`],
+    ['GET', `/templates/${ITEM}/archive`],
+    ['POST', `/internal/worker-executions/template-imports/${ITEM}/bodies`],
+  ] as const)(
+    'does not expose retired route %s %s even with worker credentials',
+    async (method, url) => {
+      const response = await track(server({})).inject({
+        method,
+        url,
+        headers: {
+          'x-nix-internal-secret': INTERNAL_SECRET,
+          'x-nix-worker-job-id': ITEM,
+          'x-nix-worker-execution-id': 'worker:execution',
+          authorization: 'Bearer valid',
+        },
+      });
+      expect(response.statusCode).toBe(404);
+    },
+  );
 
   it('reports its schema version on the health endpoint', async () => {
     const app = track(server({}));
@@ -342,40 +300,6 @@ describe('the collaboration service HTTP surface', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ status: 'healthy' });
-  });
-
-  it('forwards draft initialization through the authenticated template HTTP route', async () => {
-    const initialization = {
-      version: 1 as const,
-      inputs: [
-        {
-          key: 'lead',
-          label: 'Project lead',
-          type: 'member' as const,
-          required: true,
-          defaultValue: ITEM,
-        },
-      ],
-      rules: [],
-      references: [],
-    };
-    let patchReceived: unknown;
-    const templates = {
-      patchDraft: (_token: string, _templateId: string, _operationId: string, body: unknown) => {
-        patchReceived = body;
-        return Promise.resolve({ initialization });
-      },
-    } as unknown as TemplateService;
-    const app = track(server({ templates }));
-    const response = await app.inject({
-      method: 'PATCH',
-      url: `/templates/${ITEM}/drafts/${ITEM}`,
-      headers: { authorization: 'Bearer valid' },
-      payload: { initialization },
-    });
-    expect(response.statusCode).toBe(200);
-    expect(patchReceived).toEqual({ initialization });
-    expect(response.json()).toEqual({ initialization });
   });
 
   it('refuses a request with no bearer token', async () => {
@@ -655,93 +579,6 @@ describe('staged import bodies', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ written: 1 });
-    expect(seen).toEqual([
-      {
-        importId: ITEM,
-        jobId: ITEM,
-        executionId: 'worker:execution',
-        body,
-      },
-    ]);
-  });
-});
-
-describe('worker-fenced template import bodies', () => {
-  it('requires the internal secret and both worker execution headers', async () => {
-    let called = false;
-    const app = track(
-      server({
-        templateImportBodies: {
-          write: () => {
-            called = true;
-            return Promise.resolve({ writtenTargetItemIds: [ITEM] });
-          },
-        },
-      }),
-    );
-    const body = { writes: [] };
-
-    const responses = await Promise.all([
-      app.inject({
-        method: 'POST',
-        url: `/internal/worker-executions/template-imports/${ITEM}/bodies`,
-        headers: {
-          'x-nix-worker-job-id': ITEM,
-          'x-nix-worker-execution-id': 'worker:execution',
-        },
-        payload: body,
-      }),
-      app.inject({
-        method: 'POST',
-        url: `/internal/worker-executions/template-imports/${ITEM}/bodies`,
-        headers: {
-          'x-nix-internal-secret': INTERNAL_SECRET,
-          'x-nix-worker-execution-id': 'worker:execution',
-        },
-        payload: body,
-      }),
-      app.inject({
-        method: 'POST',
-        url: `/internal/worker-executions/template-imports/${ITEM}/bodies`,
-        headers: {
-          'x-nix-internal-secret': INTERNAL_SECRET,
-          'x-nix-worker-job-id': ITEM,
-        },
-        payload: body,
-      }),
-    ]);
-
-    expect(responses.map((response) => response.statusCode)).toEqual([404, 404, 404]);
-    expect(called).toBe(false);
-  });
-
-  it('accepts exact worker proof without requiring a bearer token', async () => {
-    const seen: unknown[] = [];
-    const app = track(
-      server({
-        templateImportBodies: {
-          write: (input) => {
-            seen.push(input);
-            return Promise.resolve({ writtenTargetItemIds: [ITEM] });
-          },
-        },
-      }),
-    );
-    const body = { writes: [{ sourceId: 'root', body: { schemaVersion: 2 } }] };
-
-    const response = await app.inject({
-      method: 'POST',
-      url: `/internal/worker-executions/template-imports/${ITEM}/bodies`,
-      headers: {
-        'x-nix-internal-secret': INTERNAL_SECRET,
-        'x-nix-worker-job-id': ITEM,
-        'x-nix-worker-execution-id': 'worker:execution',
-      },
-      payload: body,
-    });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ writtenTargetItemIds: [ITEM] });
     expect(seen).toEqual([
       {
         importId: ITEM,

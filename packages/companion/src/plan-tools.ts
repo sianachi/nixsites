@@ -6,7 +6,7 @@ import { checkItem, isPetItemWithheld } from './guards.js';
 import type { CompanionPorts } from './ports.js';
 import { describeToolCall } from './preview.js';
 import { anyUnderLock } from './read/locks.js';
-import { runWorkspaceTool, type RunOptions, type WorkspaceToolOutcome } from './run.js';
+import { runWorkspaceTool, type WorkspaceToolOutcome } from './run.js';
 import type { NoteToolScope } from './scope.js';
 import { workspaceToolSchema, WorkspaceToolRefusal, READ_ONLY_OPERATIONS } from './tool-args.js';
 
@@ -67,12 +67,9 @@ function readPorts(ports: CompanionPorts): CompanionPorts {
       ...ports.core,
       execute: (endpoint, options) => {
         if (
-          ![
-            'templates.preflight',
-            'workspaceQuery.run',
-            'workspaceQuery.aggregate',
-            'chart.run',
-          ].includes(endpoint.operation)
+          !['workspaceQuery.run', 'workspaceQuery.aggregate', 'chart.run'].includes(
+            endpoint.operation,
+          )
         )
           return refuse();
         return ports.core.execute(endpoint, options);
@@ -113,10 +110,7 @@ export async function prepareWorkspacePlanTool(input: {
   const preview = describeToolCall(args, context);
   if (preview.problems.length > 0)
     throw new WorkspaceToolRefusal(preview.problems.map((problem) => problem.message).join('\n'));
-  const itemTarget = ['read_template', 'apply_template'].includes(args.operation)
-    ? ''
-    : args.itemId;
-  const targetIds = [...new Set([itemTarget, args.parentId].filter((id) => id !== ''))];
+  const targetIds = [...new Set([args.itemId, args.parentId].filter((id) => id !== ''))];
   const targets = await Promise.all(
     targetIds.map(async (id) => {
       let item: Item | undefined;
@@ -203,7 +197,6 @@ export async function runPreparedWorkspacePlanTool(input: {
     prepared: PreparedWorkspacePlanTool,
   ) => Promise<CompanionPorts>;
   scope?: NoteToolScope;
-  buildLedger?: RunOptions['buildLedger'];
 }): Promise<WorkspaceToolOutcome> {
   const prepared = preparedWorkspacePlanToolSchema.parse(input.prepared);
   const execution = workspacePlanExecutionContextSchema.parse(input.executionContext);
@@ -236,7 +229,6 @@ export async function runPreparedWorkspacePlanTool(input: {
     claimId: execution.claimId,
     fence: context.fingerprint,
     ...(input.scope === undefined ? {} : { scope: input.scope }),
-    ...(input.buildLedger === undefined ? {} : { buildLedger: input.buildLedger }),
   });
 }
 

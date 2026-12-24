@@ -93,77 +93,37 @@ describe('companion work approvals', () => {
     useRealRun();
     sessionStorage.clear();
   });
-  it('passes the complete approved source fingerprint for template saving', async () => {
-    const fingerprint = 'a'.repeat(64);
-    const saveRuntime = {
-      ...runtime,
-      tools: (runtime.tools ?? []).map((tool) => ({
+  it.each(['save_as_template', 'apply_template', 'read_template', 'list_templates'])(
+    'blocks a stale %s request before fetching a preview or claiming the tool',
+    async (operation) => {
+      const tools = (runtime.tools ?? []).map((tool) => ({
         ...tool,
         arguments: JSON.stringify({
-          operation: 'save_as_template',
+          operation,
           itemId: '33333333-3333-4333-8333-333333333333',
           parentId: '',
-          title: 'Job hunt',
+          title: 'Reading log',
           markdown: '',
           query: '',
           propertiesJson: '',
           specJson: '{}',
         }),
-      })),
-    };
-    client.query.mockImplementation((endpoint: { operation: string; path: string }) => {
-      if (endpoint.operation === 'items.get')
-        return Promise.resolve({
-          id: '33333333-3333-4333-8333-333333333333',
-          workspaceId: '11111111-1111-4111-8111-111111111111',
-        });
-      if (endpoint.operation !== 'templates.capture.preview')
-        throw new Error(`Unexpected preview query: ${endpoint.operation}`);
-      const excluded = endpoint.path.includes('excludeSampleDescendants=true');
-      return Promise.resolve({
-        fingerprint,
-        captureFingerprint: excluded ? 'b'.repeat(64) : fingerprint,
-        sourceTitle: 'Applications',
-        itemCount: excluded ? 2 : 3,
-      });
-    });
-    client.execute.mockImplementation(
-      (endpoint: { body: { operation: string; requestId: string } }) =>
-        Promise.resolve({
-          ...saveRuntime,
-          tools: saveRuntime.tools.map((tool) => ({
-            ...tool,
-            status: endpoint.body.operation === 'tool_result' ? 'completed' : 'claimed',
-            claimId: endpoint.body.requestId,
-          })),
-        }),
-    );
-    runWorkspaceToolSpy.mockResolvedValueOnce({
-      text: 'saved',
-      readOnly: false,
-      touchedParents: [],
-    });
-    render(
-      <PetWorkTools
-        client={client as unknown as NixClient}
-        runtime={saveRuntime}
-        workspaceId="11111111-1111-4111-8111-111111111111"
-        petId="22222222-2222-4222-8222-222222222222"
-        onChange={vi.fn()}
-      />,
-      { wrapper: MemoryRouter },
-    );
-    expect(await screen.findByText(/I will save “Applications” and 1 children/)).toBeVisible();
-    expect(screen.getByText('2 items to copy, 1 template write')).toBeVisible();
-    expect(screen.queryByText(/0 fields, 0 views/)).not.toBeInTheDocument();
-    await approveRequest('Save template');
-    await waitFor(() => {
-      expect(runWorkspaceToolSpy).toHaveBeenCalledOnce();
-    });
-    expect(runWorkspaceToolSpy.mock.calls[0]?.[4]).toMatchObject({
-      fence: fingerprint,
-    });
-  });
+      }));
+      render(
+        <PetWorkTools
+          client={client as unknown as NixClient}
+          runtime={{ ...runtime, tools }}
+          workspaceId="11111111-1111-4111-8111-111111111111"
+          petId="22222222-2222-4222-8222-222222222222"
+          onChange={vi.fn()}
+        />,
+        { wrapper: MemoryRouter },
+      );
+      expect(await screen.findByText('Unsupported tool request')).toBeVisible();
+      expect(client.query).not.toHaveBeenCalled();
+      expect(client.execute).not.toHaveBeenCalled();
+    },
+  );
   it('never executes when the server claim is uncertain', async () => {
     client.execute.mockRejectedValue(new Error('lost claim response'));
     show();
@@ -649,41 +609,12 @@ describe('companion work approvals', () => {
     expect(client.execute).not.toHaveBeenCalled();
   });
 
-  it.each([
-    // Both read-only - list_templates and read_template are never previewed (see
-    // `isAutoReadOperation`), so each is announced by its own one-line sentence rather than a
-    // headline built from the preview model. Both auto-run (the default device preference), so
-    // the sentence is already in its present-progressive form while the claim is in flight
-    // (UX fix U3).
-    [{ operation: 'list_templates', query: 'reading' }, /^Listing templates$/],
-    [{ operation: 'list_templates', query: '' }, /^Listing templates$/],
-    [
-      { operation: 'read_template', itemId: '33333333-3333-4333-8333-333333333333' },
-      /^Reading a template$/,
-    ],
-    [
-      {
-        operation: 'apply_template',
-        itemId: '33333333-3333-4333-8333-333333333333',
-        title: 'Reading log',
-      },
-      /I will create “Reading log” from the linked template at the top level/,
-    ],
-    [
-      { operation: 'read_calendar', specJson: '{"from":"2026-10-05","to":"2026-10-11"}' },
-      /^Reading the calendar from 2026-10-05 to 2026-10-11$/,
-    ],
-  ])('describes a template operation in plain language: %o', async (overrides, pattern) => {
-    if ('operation' in overrides && overrides.operation === 'apply_template') {
-      client.query.mockResolvedValue({
-        templates: [{ id: '33333333-3333-4333-8333-333333333333' }],
-      });
-      client.execute.mockResolvedValue({
-        additions: { items: 1, fields: 0, views: 0 },
-        conflicts: [],
-        canApply: true,
-      });
-    }
+  it('describes a calendar read while the claim is in flight', async () => {
+    const overrides = {
+      operation: 'read_calendar',
+      specJson: '{"from":"2026-10-05","to":"2026-10-11"}',
+    };
+    const pattern = /^Reading the calendar from 2026-10-05 to 2026-10-11$/;
     render(
       <PetWorkTools
         client={client as unknown as NixClient}
@@ -1237,64 +1168,6 @@ describe('companion work approvals', () => {
     });
   });
 
-  it('invalidates the template catalog after a successful template application', async () => {
-    const templateId = '33333333-3333-4333-8333-333333333333';
-    const applyRuntime = {
-      ...runtime,
-      tools: (runtime.tools ?? []).map((tool) => ({
-        ...tool,
-        arguments: JSON.stringify({
-          operation: 'apply_template',
-          itemId: templateId,
-          parentId: '',
-          title: 'Reading log copy',
-          markdown: '',
-          query: '',
-          propertiesJson: '',
-          specJson: '',
-        }),
-      })),
-    };
-    client.query.mockResolvedValue({ templates: [{ id: templateId }] });
-    client.execute.mockImplementation(
-      (endpoint: { operation: string; body: { operation?: string; requestId?: string } }) => {
-        if (endpoint.operation === 'templates.preflight')
-          return Promise.resolve({
-            additions: { items: 1, fields: 2, views: 1 },
-            conflicts: [],
-            canApply: true,
-          });
-        return Promise.resolve({
-          ...applyRuntime,
-          tools: applyRuntime.tools.map((tool) => ({
-            ...tool,
-            status: endpoint.body.operation === 'tool_result' ? 'completed' : 'claimed',
-            claimId: endpoint.body.requestId,
-          })),
-        });
-      },
-    );
-    runWorkspaceToolSpy.mockResolvedValueOnce({
-      text: 'applied',
-      readOnly: false,
-      touchedParents: [null],
-    });
-    render(
-      <PetWorkTools
-        client={client as unknown as NixClient}
-        runtime={applyRuntime}
-        workspaceId="11111111-1111-4111-8111-111111111111"
-        petId="22222222-2222-4222-8222-222222222222"
-        onChange={vi.fn()}
-      />,
-      { wrapper: MemoryRouter },
-    );
-    await approveRequest('Apply template');
-    await waitFor(() => {
-      expect(client.invalidate).toHaveBeenCalledWith(['templates']);
-    });
-  });
-
   it('announces blueprint step progress and stores only outcome counts in the receipt', async () => {
     const buildId = '33333333-3333-4333-8333-333333333333';
     const buildRuntime = {
@@ -1525,24 +1398,6 @@ describe('companion work approvals', () => {
         },
       );
       expect(await screen.findByText(help)).toBeVisible();
-    });
-
-    it('shows a save_as_template description', async () => {
-      const description = 'd'.repeat(390);
-      showWrite('save_as_template', JSON.stringify({ description }), {
-        itemId: '33333333-3333-4333-8333-333333333333',
-        title: 'Job hunt',
-      });
-      expect(await screen.findByText(description)).toBeVisible();
-    });
-
-    it('shows an apply_template input value', async () => {
-      const value = 'v'.repeat(150);
-      showWrite('apply_template', JSON.stringify({ inputs: { start_date: value } }), {
-        itemId: '33333333-3333-4333-8333-333333333333',
-        title: 'Reading log copy',
-      });
-      expect(await screen.findByText(value)).toBeVisible();
     });
 
     it('shows an edit_form confirmation message', async () => {

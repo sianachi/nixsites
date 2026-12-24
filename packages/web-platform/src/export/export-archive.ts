@@ -141,19 +141,6 @@ function exportFailure(reason: unknown): string {
   return reason instanceof Error ? reason.message : 'The export could not be prepared.';
 }
 
-/**
- * The file name from a legacy authenticated binary response.
- *
- * Template archives still use the direct binary boundary. Durable item exports get their name
- * from Core's capability response and do not need to parse a header in the browser.
- */
-export function fileNameFrom(header: string | null, extension = 'nix'): string {
-  const match = header === null ? null : /filename="([^"]+)"/.exec(header);
-  const name = match?.[1];
-
-  return name === undefined || name.length === 0 ? `export.${extension}` : name;
-}
-
 interface BlobDownload {
   readonly fileName: string;
   readonly blob: Blob;

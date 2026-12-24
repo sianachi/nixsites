@@ -19,7 +19,7 @@ namespace Nix.Integration.Tests.ViewCompute;
 [Collection(PostgresSecondaryCollectionDefinition.Name)]
 public sealed class QueryFixtureReplayTests : IAsyncLifetime
 {
-    private static readonly Assembly Core = typeof(RunItemQuery).Assembly;
+    private static readonly Assembly Core = typeof(RunWorkspaceQuery).Assembly;
     private readonly NixPostgresFixture _fixture;
 
     public QueryFixtureReplayTests(NixPostgresFixture fixture) => _fixture = fixture;
@@ -81,23 +81,12 @@ public sealed class QueryFixtureReplayTests : IAsyncLifetime
         var json = (JsonSerializerContext)Core.GetType("Nix.Serialization.QueryJsonContext")!
             .GetProperty("Default", BindingFlags.Static | BindingFlags.Public)!.GetValue(null)!;
 
-        // /api/v1/items/{id}/query  |  /api/v1/workspaces/{id}/query[/aggregate]
+        Assert.Equal("POST", method);
         var id = Guid.Parse(segments[3]);
-        object[] arguments;
-        string endpoint;
-        if (method == "GET")
-        {
-            var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
-            endpoint = "RunItemQueryEndpoint";
-            arguments = [id, query["view"]!, query["today"]!, context, dispatcher];
-        }
-        else
-        {
-            var aggregate = segments.Length > 5;
-            endpoint = aggregate ? "AggregateWorkspaceQueryEndpoint" : "RunWorkspaceQueryEndpoint";
-            var requestType = Core.GetType(aggregate ? "Nix.Features.Query.WorkspaceAggregateRequest" : "Nix.Features.Query.WorkspaceQueryRequest")!;
-            arguments = [id, JsonSerializer.Deserialize(body ?? "{}", requestType, json)!, context, dispatcher];
-        }
+        var aggregate = segments.Length > 5;
+        var endpoint = aggregate ? "AggregateWorkspaceQueryEndpoint" : "RunWorkspaceQueryEndpoint";
+        var requestType = Core.GetType(aggregate ? "Nix.Features.Query.WorkspaceAggregateRequest" : "Nix.Features.Query.WorkspaceQueryRequest")!;
+        object[] arguments = [id, JsonSerializer.Deserialize(body ?? "{}", requestType, json)!, context, dispatcher];
 
         var handle = Core.GetType("Nix.Features.Query." + endpoint)!
             .GetMethod("Handle", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;

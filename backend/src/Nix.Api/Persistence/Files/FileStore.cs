@@ -43,8 +43,7 @@ public sealed class FileStore(
                     : null;
         }
         if (request.Purpose is not (FileUploadPurposes.File
-            or FileUploadPurposes.DocumentImport
-            or FileUploadPurposes.TemplateImport))
+            or FileUploadPurposes.DocumentImport))
         {
             throw new InvalidOperationException("The file upload purpose is invalid.");
         }

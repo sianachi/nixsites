@@ -3,7 +3,7 @@ import { Field, Select, Text } from '@nix/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
-import { TemplateItemPicker } from '../items/template-item-picker';
+import { WorkspaceItemPicker } from '../items/item-picker';
 import type { PropertyDefinition } from '../core/container-model';
 
 export function FieldSourceEditor({
@@ -75,7 +75,7 @@ export function FieldSourceEditor({
         )}
       </Field>
       {mode === 'other' && client ? (
-        <TemplateItemPicker
+        <WorkspaceItemPicker
           label="Source note"
           choiceLabel={`Source note for ${property.label}`}
           value={sourceId ?? ''}

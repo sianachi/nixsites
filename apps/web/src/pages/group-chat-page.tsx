@@ -2,7 +2,7 @@ import { isNixApiError, items, skills, type PetProfile } from '@nix/api-client';
 import { Button, Checkbox, Field, Input, Text, focusRing } from '@nix/ui';
 import { PetAvatar } from '@nix/web-pets/pets/pet-avatar';
 import { SkillChecklist } from '@nix/web-pets/pets/chat/chat-skills';
-import { TemplateItemPicker } from '@nix/web-collections/items/template-item-picker';
+import { WorkspaceItemPicker } from '@nix/web-collections/items/item-picker';
 import { paneScroller } from '@nix/web-foundation/layout/regions';
 import { isAborted } from '@nix/web-foundation/lib/guards';
 import { notifyItemChildrenChanged } from '@nix/web-foundation/lib/item-children-changed';
@@ -180,7 +180,7 @@ function GroupChatForm({
         />
       </fieldset>
       <fieldset disabled={busy} className="flex flex-col gap-3">
-        <TemplateItemPicker
+        <WorkspaceItemPicker
           label="Find a location"
           choiceLabel="Save chat under"
           noneLabel="Workspace top level"

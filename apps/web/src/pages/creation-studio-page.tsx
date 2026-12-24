@@ -141,7 +141,7 @@ function StudioTarget(): ReactNode {
       draftScope={scope}
       carriedTitle={carriedTitle}
       onCustomize={
-        customizing || viewId !== undefined || recipe.id === 'query'
+        customizing || viewId !== undefined
           ? undefined
           : () => {
               setCustomizing(true);

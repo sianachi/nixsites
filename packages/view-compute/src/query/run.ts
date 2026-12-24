@@ -36,7 +36,6 @@ export interface Spec {
   readonly rules: readonly Rule[];
   readonly order: Order;
   readonly today: number;
-  readonly excludedItemId?: string;
   readonly scope?: { readonly parentId: string; readonly descendants: boolean };
   readonly grouping?: { readonly key: string; readonly order: readonly string[] };
   /** IANA zone for `$created` / `$modified`; null is UTC. */
@@ -284,7 +283,6 @@ function matches(row: Row, spec: Spec, byId: Map<string, MirrorItem>): boolean {
 export function match(rows: Map<string, Row>, byId: Map<string, MirrorItem>, spec: Spec): Row[] {
   const out: Row[] = [];
   for (const row of rows.values()) {
-    if (spec.excludedItemId !== undefined && row.item.id === spec.excludedItemId) continue;
     if (spec.scope !== undefined) {
       const { parentId, descendants } = spec.scope;
       if (descendants ? !isInside(row, parentId, byId) : row.item.parentId !== parentId) continue;

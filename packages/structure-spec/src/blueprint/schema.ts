@@ -1,102 +1,12 @@
 import { z } from 'zod';
 
-import { HABIT, INIT_RULE_KINDS, RECURRENCE, TEMPLATE_INPUT_TYPES } from '../catalog/tables.js';
+import { HABIT, RECURRENCE } from '../catalog/tables.js';
 import { fieldSpecSchema, type FieldSpec } from '../spec/field.js';
 import { jsonValueSchema, type JsonValue } from '../spec/operations.js';
 import { viewSpecSchema, type ViewSpec } from '../spec/view.js';
 
 /** A blueprint node's own id: local to the blueprint, never a server-assigned one. */
 export const NODE_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
-
-/**
- * A value the pet asks the owner to fill in when a template built from a blueprint is applied
- * (architecture 2.3's `TemplateInputSpec`). `member` and `item` inputs are excluded on purpose -
- * member resolution and external references stay owner-only in the studio (architecture 2.3's
- * closing note) - so this is a narrower enum than `templateInputSchema`'s own four types
- * (`packages/api-client/src/schemas/templates.ts`), not the same schema reused: that one also
- * carries a server-assigned `defaultValue` shape this spec does not need yet.
- */
-export const templateInputSpecSchema = z
-  .object({
-    key: z
-      .string()
-      .min(1)
-      .max(64)
-      .regex(/^[a-z][a-z0-9_-]*$/),
-    label: z.string().min(1).max(80),
-    type: z.enum(TEMPLATE_INPUT_TYPES),
-    required: z.boolean().optional(),
-    default: z.string().optional(),
-  })
-  .strict();
-export type TemplateInputSpec = z.infer<typeof templateInputSpecSchema>;
-
-/**
- * One instruction for what happens to a node's field when a template built from this blueprint is
- * applied (architecture 2.3's `InitRuleSpec`). Shaped like a narrower
- * `templateInitializationRuleSchema` (`packages/api-client/src/schemas/templates.ts`) - the same
- * five kinds, but naming a blueprint node and a `FieldRef` rather than a captured item's UUID and a
- * stored property key, because a blueprint rule is written before any of that exists. The semantic
- * constraints `templateInitializationSchema` enforces at the same layer - unique input keys, a rule
- * naming a real node and field, `relativeDate` needing a date input, one rule per node and field,
- * and an `input` rule naming an input of the matching type - are `validateBlueprint`'s job
- * (architecture 4 check 12): a rule can only be checked against the blueprint it lives in, which
- * this schema alone does not have in view.
- */
-export const initRuleSpecSchema = z
-  .object({
-    node: z.string().regex(NODE_ID_PATTERN),
-    field: z.string().min(1),
-    kind: z.enum(INIT_RULE_KINDS),
-    value: jsonValueSchema.optional(),
-    input: z.string().min(1).max(64).optional(),
-    offsetDays: z.number().int().min(-36_500).max(36_500).optional(),
-  })
-  .strict()
-  .superRefine((rule, context) => {
-    if (rule.kind === 'set' && rule.value === undefined) {
-      context.addIssue({ code: 'custom', path: ['value'], message: "A 'set' rule needs a value." });
-    }
-    if (rule.kind !== 'set' && rule.value !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['value'],
-        message: "Only a 'set' rule takes a value.",
-      });
-    }
-
-    const takesInput = rule.kind === 'input' || rule.kind === 'relativeDate';
-    if (takesInput && rule.input === undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['input'],
-        message: `A '${rule.kind}' rule needs an input.`,
-      });
-    }
-    if (!takesInput && rule.input !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['input'],
-        message: "Only 'input' and 'relativeDate' rules take an input.",
-      });
-    }
-
-    if (rule.kind === 'relativeDate' && rule.offsetDays === undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['offsetDays'],
-        message: "A 'relativeDate' rule needs an offset in days.",
-      });
-    }
-    if (rule.kind !== 'relativeDate' && rule.offsetDays !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['offsetDays'],
-        message: "Only a 'relativeDate' rule takes an offset.",
-      });
-    }
-  });
-export type InitRuleSpec = z.infer<typeof initRuleSpecSchema>;
 
 /**
  * A node's recurrence, shaped exactly as architecture 2.3's `RecurrenceSpec` - the same fields
@@ -195,8 +105,6 @@ export const blueprintSchema = z
     title: z.string().min(1).max(120),
     summary: z.string().max(400),
     root: nodeSchema,
-    inputs: z.array(templateInputSpecSchema).max(10).optional(),
-    rules: z.array(initRuleSpecSchema).max(100).optional(),
   })
   .strict();
 export type Blueprint = z.infer<typeof blueprintSchema>;

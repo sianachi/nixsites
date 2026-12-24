@@ -216,20 +216,6 @@ describe('validateBlueprint', () => {
         views: [{ kind: 'list' }],
       },
     },
-    {
-      code: 'warn.query_duplicates_smart_list',
-      title: 'query duplicating a smart list preset',
-      trigger: {
-        id: 'root',
-        title: 'Root',
-        views: [{ kind: 'query', filters: [{ field: 'due_date', op: 'on', value: 'today' }] }],
-      },
-      clear: {
-        id: 'root',
-        title: 'Root',
-        views: [{ kind: 'query', filters: [{ field: 'due_date', op: 'before', value: 'today' }] }],
-      },
-    },
   ];
 
   for (const warningCase of warningCases) {
@@ -338,10 +324,11 @@ describe('validateBlueprint', () => {
     const bp = blueprint({
       id: 'root',
       title: 'Root',
+      fields: [{ label: 'Due', type: 'date' }],
       views: [
         {
-          kind: 'query',
-          filters: [{ field: 'anything', op: 'within-next', value: 'soon' }],
+          kind: 'list',
+          filters: [{ field: 'Due', op: 'within-next', value: 'soon' }],
         },
       ],
     });
@@ -558,63 +545,20 @@ describe('validateBlueprint', () => {
     expect(validateBlueprint(bp, context()).ok).toBe(true);
   });
 
-  it('check 12: a rule naming an unknown node is refused', () => {
-    const bp = blueprint(
-      { id: 'root', title: 'Root', fields: [{ label: 'Status', type: 'text' }] },
-      { rules: [{ node: 'nowhere', field: 'status', kind: 'keep' }] },
-    );
-    const report = validateBlueprint(bp, context());
+  it.each([
+    { inputs: [{ key: 'owner', label: 'Owner', type: 'text' }] },
+    { rules: [{ node: 'root', field: 'status', kind: 'keep' }] },
+    { inputs: [], rules: [] },
+  ])('refuses obsolete initialization instructions even with a valid root (%o)', (extra) => {
+    const bp = blueprint({
+      id: 'root',
+      title: 'Root',
+      fields: [{ label: 'Status', type: 'text' }],
+    });
+    expect(validateBlueprint(bp, context()).ok).toBe(true);
+    const report = validateBlueprint({ ...bp, ...extra }, context());
     expect(report.ok).toBe(false);
-    expect(findProblem(report.problems, 'unknown-node')?.path).toBe('rules[0].node');
-  });
-
-  it('check 12: two rules on the same node and field fail', () => {
-    const bp = blueprint(
-      { id: 'root', title: 'Root', fields: [{ label: 'Status', type: 'text' }] },
-      {
-        rules: [
-          { node: 'root', field: 'status', kind: 'keep' },
-          { node: 'root', field: 'status', kind: 'clear' },
-        ],
-      },
-    );
-    const report = validateBlueprint(bp, context());
-    expect(report.ok).toBe(false);
-    expect(findProblem(report.problems, 'duplicate-rule')?.path).toBe('rules[1]');
-  });
-
-  it('check 12: a relativeDate rule needs a date input', () => {
-    const bp = blueprint(
-      { id: 'root', title: 'Root', fields: [{ label: 'Due', type: 'due_date' }] },
-      {
-        inputs: [{ key: 'reader_name', label: 'Reader name', type: 'text' }],
-        rules: [
-          {
-            node: 'root',
-            field: 'due_date',
-            kind: 'relativeDate',
-            input: 'reader_name',
-            offsetDays: 7,
-          },
-        ],
-      },
-    );
-    const report = validateBlueprint(bp, context());
-    expect(report.ok).toBe(false);
-    expect(findProblem(report.problems, 'relative-date-needs-date-input')).toBeDefined();
-  });
-
-  it('check 12: an input rule needs an input of the matching type', () => {
-    const bp = blueprint(
-      { id: 'root', title: 'Root', fields: [{ label: 'Due', type: 'due_date' }] },
-      {
-        inputs: [{ key: 'reader_name', label: 'Reader name', type: 'text' }],
-        rules: [{ node: 'root', field: 'due_date', kind: 'input', input: 'reader_name' }],
-      },
-    );
-    const report = validateBlueprint(bp, context());
-    expect(report.ok).toBe(false);
-    expect(findProblem(report.problems, 'input-type-mismatch')).toBeDefined();
+    expect(report.problems[0]?.message).toContain('Unrecognized key');
   });
 
   it('check 13: a sample node with children fails', () => {

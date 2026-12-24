@@ -7,7 +7,6 @@ const everyOperation = workspaceToolSchema.shape.operation.options;
 const alwaysAsk = [
   'trash_item',
   'move_item',
-  'save_as_template',
   'update_view',
   'remove_view',
   'edit_fields',

@@ -290,14 +290,8 @@ export const ViewSchema = z.object({
   layout: z.string().nullable(),
 
   /**
-   * For a query: the conditions the server compiles and runs, AND-combined, with one level of
-   * "any of" groups among them.
-   *
-   * The operator is an open string, matching `mode` and for the same reason: the server polices
-   * the closed set on write and re-validates at execution, and an editor meeting a token from a
-   * newer build must preserve it rather than fail the parse - only the server executes. Empty is
-   * the ordinary state on every other kind, and on a query view it means "everything readable,
-   * newest first".
+   * Filters for this view's children. All conditions must match, with one level of
+   * "any of" groups. Preserve unknown operators from newer clients until a user edits them.
    */
   filters: z
     .array(z.union([ViewFilterConditionSchema, ViewFilterGroupSchema]))

@@ -20,7 +20,6 @@ public static class FileUploadPurposes
 {
     public const string File = "file";
     public const string DocumentImport = "document_import";
-    public const string TemplateImport = "template_import";
 }
 
 public sealed record CompleteFileUpload(
@@ -42,7 +41,7 @@ public sealed record FileVersionRecord(Guid Id, int Version, string FileName, st
 public sealed record FileThumbnailRecord(int Width, int Height);
 /// <summary>What the thumbnail capability is signed from: the version's own key plus the thumbnail's facts.</summary>
 public sealed record FileThumbnailDownloadRecord(string VersionObjectKey, int Width, int Height, int ByteLength, string State, DateTimeOffset? StateChangedAt, Guid? VersionId = null);
-/// <summary>Exact immutable source metadata used to authorize a streamed archive or template copy.</summary>
+/// <summary>Exact immutable source metadata used to authorize a streamed archive copy.</summary>
 public sealed record FileVersionSourceRecord(Guid Id, int Version, string ObjectKey, string FileName, string MediaType, long ByteLength, string Sha256, bool Previewable, int? PixelWidth, int? PixelHeight, bool Current);
 public sealed record FileRecord(Guid ItemId, Guid WorkspaceId, FileVersionRecord Current, IReadOnlyList<FileVersionRecord> Versions, Guid? ShownVersionId = null);
 /// <param name="StoredMediaType">The media type the version was stored with; <c>MediaType</c> may be resolved from the file name.</param>

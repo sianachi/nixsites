@@ -38,7 +38,7 @@ public sealed class PropertySchemaRulesTests
         PropertyType type,
         string requiredKey)
     {
-        // A task type names a role, and a smart list that means "the due date" compiles
+        // A task type names a role, and a workspace query that means "the due date" compiles
         // cross-workspace against the key - so the key is the role's name, everywhere, and the
         // refusal points at the label as the place for the workspace's own word.
         var schema = SchemaOf(Property("deadline", type, "Deadline"));

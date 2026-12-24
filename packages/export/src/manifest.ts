@@ -26,71 +26,12 @@ export const FILE_ARCHIVE_FORMAT_VERSION = 2;
 /** Shared Nix archive ceilings; ZIP entry count includes its manifest and item bundles. */
 export const MAX_ARCHIVE_ENTRIES = 100_001;
 export const MAX_ARCHIVE_ITEMS = 10_000;
-export const MAX_TEMPLATE_ARCHIVE_ENTRIES = 20_201;
-export const MAX_TEMPLATE_ARCHIVE_ITEMS = 200;
 
 /** A single item cannot contribute an unbounded number of historical file versions to an archive. */
 export const MAX_ARCHIVE_FILE_VERSIONS_PER_ITEM = 100;
 
 /** The manifest's entry name. Always the first entry written, so a reader can stream. */
 export const MANIFEST_ENTRY = 'manifest.json';
-
-/** The first file-backed template profile. Kept independent from the archive format version. */
-export const TEMPLATE_PROFILE_VERSION = 1;
-
-/**
- * Marks an ordinary `.nix` archive as a reusable template.
- *
- * Optional on the manifest so every archive written before templates remains a valid v1 archive.
- * The flags state what the author chose to capture; a reader never infers that choice from an
- * absent body or a one-item spine, because either can also mean the source simply had none.
- */
-export interface TemplateArchiveProfile {
-  readonly kind: 'template';
-  readonly version: typeof TEMPLATE_PROFILE_VERSION;
-  /** Portable identity metadata; authoritative only for a managed boot directory. */
-  readonly key: string;
-  readonly name: string;
-  readonly description: string;
-  /** Whether the template root's own body was captured; descendants retain their selected bodies. */
-  readonly includeBody: boolean;
-  readonly includeChildren: boolean;
-  /** Additive initialization metadata; absent/null means an older uninitialized template. */
-  readonly initialization?: TemplateInitialization | null;
-}
-
-/** Portable template initialization metadata; Core remains authoritative for semantic validation. */
-export interface TemplateInitialization {
-  readonly version: 1;
-  readonly inputs: readonly TemplateInitializationInput[];
-  readonly rules: readonly TemplateInitializationRule[];
-  readonly references: readonly TemplateReferenceRule[];
-}
-
-export interface TemplateInitializationInput {
-  readonly key: string;
-  readonly label: string;
-  readonly type: 'text' | 'date' | 'member' | 'item';
-  readonly required: boolean;
-  readonly defaultValue?: string | null | undefined;
-}
-
-export interface TemplateInitializationRule {
-  readonly sourceId: string;
-  readonly propertyKey: string;
-  readonly kind: 'keep' | 'clear' | 'set' | 'input' | 'relativeDate';
-  readonly value?: unknown;
-  readonly inputKey?: string | null | undefined;
-  readonly offsetDays?: number | null | undefined;
-  readonly timeOfDay?: string | null | undefined;
-  readonly timeZone?: string | null | undefined;
-}
-
-export interface TemplateReferenceRule {
-  readonly sourceItemId: string;
-  readonly policy: 'retain' | 'omit' | 'replace';
-  readonly inputKey?: string | null | undefined;
-}
 
 /** Where an item's payload lives, given its identifier in the source workspace. */
 export function itemEntryName(sourceId: string): string {
@@ -306,9 +247,6 @@ export interface ArchiveManifest {
 
   /** The `editor-schema` version the bodies in this archive were written against. */
   readonly schemaVersion: number;
-
-  /** Present only when this archive is intended to be installed as a reusable template. */
-  readonly profile?: TemplateArchiveProfile;
 
   readonly exportedAt: string;
 

@@ -1,5 +1,4 @@
 import type { StructureFilter, StructureForm, StructureProperty, StructureView } from '../types.js';
-import { SMART_LISTS } from './smart-lists.js';
 
 export type StructuredRecipeId =
   | 'board'
@@ -9,7 +8,6 @@ export type StructuredRecipeId =
   | 'sheet'
   | 'form'
   | 'interactive-form'
-  | 'query'
   | 'chart'
   | 'list'
   | 'drive'
@@ -149,18 +147,6 @@ export const STRUCTURED_RECIPES: readonly StructuredRecipe[] = [
     properties: [
       { key: 'response', label: 'Response', type: 'text', options: [], required: false },
     ],
-  },
-  {
-    id: 'query',
-    label: 'Smart list',
-    detail: 'Find matching items across the workspace with reusable rules.',
-    menu: 'structured',
-    group: 'Analyse',
-    viewKind: 'query',
-    keywords: ['filter', 'search', 'saved'],
-    defaultTitle: 'Untitled smart list',
-    defaultViewName: 'Results',
-    properties: [],
   },
   {
     id: 'chart',
@@ -401,15 +387,3 @@ export function viewForRecipe(
     rowBy: recipe.viewKind === 'matrix' ? (second?.key ?? null) : null,
   };
 }
-
-/**
- * The Smart list wizard's date/assignment shortcuts, reusing the shipped presets in
- * `smart-lists.ts` rather than restating their rules - the wizard's shortcut and the "apply to an
- * existing item" preset must name the same reserved keys (ADR-0042), so one registry is the
- * source and the other re-exports it instead of drifting a second copy.
- */
-export const SMART_LIST_STARTERS: readonly {
-  readonly id: string;
-  readonly label: string;
-  readonly filters: readonly StructureFilter[];
-}[] = SMART_LISTS;

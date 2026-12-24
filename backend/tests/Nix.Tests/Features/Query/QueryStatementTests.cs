@@ -16,13 +16,10 @@ public sealed class QueryStatementTests
 {
     private static readonly DateOnly Today = new(2026, 8, 15);
 
-    private static readonly Nix.Domain.Items.ItemId SmartList =
-        Nix.Domain.Items.ItemId.From(new Guid("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"));
-
     private static CompiledQuery Compile(params FilterRule[] rules) => Compile(QueryOrder.Recency, rules);
 
     private static CompiledQuery Compile(QueryOrder order, params FilterRule[] rules) =>
-        QuerySql.Compile(new QuerySpec([.. rules], order, Today) { ExcludedItemId = SmartList });
+        QuerySql.Compile(new QuerySpec([.. rules], order, Today));
 
     [Fact]
     public void The_statement_filters_by_the_workspaces_the_caller_may_read()
@@ -46,12 +43,11 @@ public sealed class QueryStatementTests
     }
 
     [Fact]
-    public void The_statement_reads_only_active_items_and_never_the_smart_list_itself()
+    public void The_statement_reads_only_active_items()
     {
         var sql = Compile().Sql;
 
         Assert.Contains("item.lifecycle_state = 'active'", sql, StringComparison.Ordinal);
-        Assert.Contains("item.id <> @query_item_id", sql, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -135,7 +131,7 @@ public sealed class QueryStatementTests
     [Fact]
     public void A_resolved_caller_identifier_compiles_exactly_like_any_other_equality()
     {
-        // "me" is resolved to the caller's own id upstream, in RunItemQueryHandler - this compiler
+        // "me" is resolved to the caller's own id upstream, in WorkspaceQueryHandler - this compiler
         // has no session to resolve it from, and never sees the token unresolved in production.
         // By the time a value gets here it is an ordinary literal, so it takes the exact same
         // shape as any other equality: one bound parameter, no special column or index.

@@ -5,28 +5,23 @@ using Nix.Domain.Habits;
 namespace Nix.Domain.Items;
 
 /// <summary>
-/// What of the reserved <c>$</c> property space a bag may carry when it arrives as content - a
-/// template captured from items, a template draft edited by a client, a template or document file
-/// imported - rather than through the generic writes that refuse <c>$</c> keys outright.
+/// Reserved <c>$</c> properties that an imported document may carry. Generic writes
+/// refuse reserved keys.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>An allowlist per feature, everything else dropped or refused.</b> Templates and imports
-/// legitimately carry a habit's settings (<c>$habit_</c>), because applying them recreates a tracker. Nothing else in the
-/// space is content: the set-by stamps are re-attributed to whoever applies, calendar sync keys
-/// mirror an external event the copy is not, and any other <c>$</c> name is either a structural
-/// query field or a key the server may yet claim.
+/// Imported trackers may carry habit settings (<c>$habit_</c>). Core reassigns set-by
+/// stamps to the importing principal and strips calendar sync keys and all other reserved
+/// properties.
 /// </para>
 /// <para>
-/// <b>Allowlisted values are checked by their own validators when they are applied</b>
-/// (<see cref="Refuse"/>), not trusted because a template or a file carried them: a malformed
-/// <c>$habit_</c> group would otherwise reach a tracker that only
-/// its own endpoints have ever written.
+/// <see cref="Refuse"/> checks the imported habit settings with the same validator as
+/// the tracker endpoints before writing them.
 /// </para>
 /// </remarks>
 public static class ReservedPropertyContent
 {
-    /// <summary>The prefixes template and import content may carry.</summary>
+    /// <summary>The prefixes imported content may carry.</summary>
     public static readonly IReadOnlyList<string> ContentPrefixes = [ItemProperties.HabitPrefix];
 
     /// <summary>Whether a key is in the reserved space and outside <paramref name="allowed"/>.</summary>

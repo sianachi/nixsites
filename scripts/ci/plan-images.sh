@@ -57,8 +57,8 @@ node_root="THIRD-PARTY-NOTICES.txt package.json pnpm-lock.yaml pnpm-workspace.ya
 # shellcheck disable=SC2086
 {
   plan api deploy/docker/backend.Dockerfile api Nix.slnx backend/ $node_root apps/web/ apps/collab/package.json scripts/fetch-embedding-model.sh scripts/fetch-pdf-fonts.sh
-  plan collab deploy/docker/node.Dockerfile collab $node_root deploy/template-sync/ apps/collab/ apps/companion/ apps/sites/ apps/node-host/ apps/web/package.json
-  plan release-tools deploy/docker/release-tools.Dockerfile release-tools $node_root deploy/template-sync/ \
+  plan collab deploy/docker/node.Dockerfile collab $node_root apps/collab/ apps/companion/ apps/sites/ apps/node-host/ apps/web/package.json
+  plan release-tools deploy/docker/release-tools.Dockerfile release-tools $node_root \
     apps/cli/ apps/web/package.json apps/collab/package.json deploy/compose/smoke.mjs deploy/compose/nixctl.sh \
     deploy/compose/verify-artifact.py deploy/docker/release-tools-entrypoint.sh
 }

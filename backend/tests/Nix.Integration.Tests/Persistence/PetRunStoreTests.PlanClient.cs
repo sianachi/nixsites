@@ -114,7 +114,7 @@ public sealed partial class PetRunStoreTests
     [InlineData(true, true)]
     public async Task A_cancelled_or_superseded_client_intent_cannot_dispatch(bool supersede, bool collaboration)
     {
-        var prepared = await CreatePreparedMemoryAsync(operation: collaboration ? "save_as_template" : "remember");
+        var prepared = await CreatePreparedMemoryAsync(operation: collaboration ? "append_note" : "remember");
         await using var client = await OpenClientPlanAsync(prepared);
         client.Adapter.CollaborationIntent = collaboration;
         var waiting = await BeginClientIntentAsync(client, prepared);
@@ -125,7 +125,7 @@ public sealed partial class PetRunStoreTests
                 {
                     expectedRunRevision = waiting.GetProperty("revision").GetInt64(),
                     planVersion = 1,
-                    fieldEdits = new[] { new { stepId = prepared.StepId, fieldId = collaboration ? "title" : "markdown", value = "A separately reviewed value." } },
+                    fieldEdits = new[] { new { stepId = prepared.StepId, fieldId = "markdown", value = "A separately reviewed value." } },
                     requestId = Guid.NewGuid()
                 }
                 : (object)new { expectedRunRevision = waiting.GetProperty("revision").GetInt64(), requestId = Guid.NewGuid() });
@@ -149,7 +149,7 @@ public sealed partial class PetRunStoreTests
     [Trait("Category", "PetPlanClient")]
     public async Task A_client_cannot_forge_a_collaboration_response_before_or_after_trusted_dispatch()
     {
-        var prepared = await CreatePreparedMemoryAsync(operation: "save_as_template");
+        var prepared = await CreatePreparedMemoryAsync(operation: "append_note");
         await using var client = await OpenClientPlanAsync(prepared);
         client.Adapter.CollaborationIntent = true;
         await BeginClientIntentAsync(client, prepared);
@@ -272,9 +272,9 @@ public sealed partial class PetRunStoreTests
     [InlineData("changed-receipt", 0)]
     [InlineData("changed-review", 0)]
     [InlineData("not-applied", 0)]
-    public async Task Template_client_receives_only_the_owned_matching_applied_build_ledger(string supplied, int expectedEntries)
+    public async Task Client_receives_only_the_owned_matching_applied_build_ledger(string supplied, int expectedEntries)
     {
-        var prepared = await CreatePreparedMemoryAsync(operation: "save_as_template");
+        var prepared = await CreatePreparedMemoryAsync(operation: "append_note");
         var priorPlan = Guid.NewGuid();
         var priorStep = Guid.NewGuid();
         var priorRequest = Guid.NewGuid();
@@ -313,7 +313,7 @@ public sealed partial class PetRunStoreTests
         };
         await SaveWaitingAsync(built, supplied == "not-applied" ? "waiting_for_approval" : "completed");
         await using var hosted = await OpenClientPlanAsync(prepared);
-        hosted.Adapter.ChatArguments = JsonSerializer.SerializeToElement(TemplateArguments(prepared.NoteId));
+        hosted.Adapter.ChatArguments = JsonSerializer.SerializeToElement(AppendArguments(prepared.NoteId));
         hosted.Adapter.BuildReceipts = [new
         {
             binding = new { toolId = "previous-build", runId = built.Id, planId = priorPlan, planVersion = 1,
@@ -326,10 +326,10 @@ public sealed partial class PetRunStoreTests
             new
             {
                 petId = prepared.Run.State.GetProperty("petId").GetGuid(),
-                brief = "Save the reviewed source as a template",
+                brief = "Append the reviewed text to the built note",
                 sourceScope = new { kind = "workspace" },
                 requestId = Guid.NewGuid(),
-                chatSource = new { conversationId = "synthetic-owner-conversation", toolCallIds = TemplateToolIds, turnId = Guid.NewGuid() }
+                chatSource = new { conversationId = "synthetic-owner-conversation", toolCallIds = AppendToolIds, turnId = Guid.NewGuid() }
             }))
         {
             start.EnsureSuccessStatusCode();
@@ -358,8 +358,8 @@ public sealed partial class PetRunStoreTests
     private const string PreparedMemoryFact = "Uses metric units for measurements.";
     private const string ClientReviewDigest = "prepared-client-memory-review";
     private static readonly string[] MemoryFieldPath = ["markdown"];
-    private static readonly string[] TitleFieldPath = ["title"];
-    private static readonly string[] TemplateToolIds = ["planned-template"];
+    private const string ReviewedAppend = "Reviewed note text";
+    private static readonly string[] AppendToolIds = ["planned-append"];
 
     private async Task<PreparedClientPlan> CreatePreparedMemoryAsync(bool protectedRead = false, string operation = "remember")
     {
@@ -367,8 +367,8 @@ public sealed partial class PetRunStoreTests
         var planId = Guid.NewGuid();
         var stepId = Guid.NewGuid();
         var requestId = Guid.NewGuid();
-        var arguments = operation == "remember" ? MemoryArguments(PreparedMemoryFact) : TemplateArguments(note.Value);
-        var fieldId = operation == "remember" ? "markdown" : "title";
+        var arguments = operation == "remember" ? MemoryArguments(PreparedMemoryFact) : AppendArguments(note.Value);
+        const string fieldId = "markdown";
         using var state = JsonDocument.Parse(JsonSerializer.Serialize(new
         {
             petId,
@@ -390,8 +390,8 @@ public sealed partial class PetRunStoreTests
                 steps = new[] { new { id = stepId, capability = "workspace." + operation, arguments,
                     effect = new { description = "Remember the reviewed fact.", parameters = PreparedMemorySnapshot(arguments) },
                     executor = "client", status = "pending", fields = new[] { new { id = fieldId, label = "Reviewed value", kind = "text",
-                        value = operation == "remember" ? PreparedMemoryFact : "Reviewed template", required = true,
-                        argumentPath = operation == "remember" ? MemoryFieldPath : TitleFieldPath } } } }
+                        value = operation == "remember" ? PreparedMemoryFact : ReviewedAppend, required = true,
+                        argumentPath = MemoryFieldPath } } } }
             },
         }));
         var run = NewRun(note, state.RootElement.Clone()) with
@@ -417,13 +417,15 @@ public sealed partial class PetRunStoreTests
         propertiesJson = "",
         specJson = ""
     };
-    private static object TemplateArguments(Guid note) => new
+
+    // The trusted test adapter routes an append through the client to exercise collaboration permits.
+    private static object AppendArguments(Guid note) => new
     {
-        operation = "save_as_template",
+        operation = "append_note",
         itemId = note.ToString("D"),
         parentId = "",
-        title = "Reviewed template",
-        markdown = "",
+        title = "",
+        markdown = ReviewedAppend,
         query = "",
         propertiesJson = "",
         specJson = "{}"
@@ -434,7 +436,7 @@ public sealed partial class PetRunStoreTests
         var flat = JsonSerializer.Serialize(arguments);
         using var parsed = JsonDocument.Parse(flat);
         var operation = parsed.RootElement.GetProperty("operation").GetString()!;
-        var fieldId = operation == "remember" ? "markdown" : "title";
+        const string fieldId = "markdown";
         var fact = parsed.RootElement.GetProperty(fieldId).GetString()!;
         return new
         {
@@ -654,7 +656,7 @@ public sealed partial class PetRunStoreTests
                             contextSourceItemIds = Array.Empty<Guid>(),
                             contextUnbounded = false,
                             contextProtected = false,
-                            tools = new[] { new { id = "planned-template", status = _adoptedBinding is null ? "planned" : "adopted",
+                            tools = new[] { new { id = "planned-append", status = _adoptedBinding is null ? "planned" : "adopted",
                                 arguments = chat.GetRawText(), planBinding = _adoptedBinding } },
                             buildReceipts = BuildReceipts
                         });
@@ -693,7 +695,7 @@ public sealed partial class PetRunStoreTests
                         return AdapterJson(new { ok = true, state = "waiting" });
                     }
                     _execution = root.Clone();
-                    if (root.GetProperty("prepared").GetProperty("operation").ValueEquals("save_as_template"))
+                    if (root.GetProperty("prepared").GetProperty("operation").ValueEquals("append_note"))
                     {
                         if (CollaborationIntent)
                         {
@@ -806,6 +808,6 @@ public sealed partial class PetRunStoreTests
         internal static readonly string[] ClientCapabilityNames = ["list_items", "search", "read_item", "read_note", "search_note", "remember",
             "read_structure", "read_view", "look", "read_canvas", "edit_canvas", "create_note", "append_note", "replace_section", "replace_passage", "rename_item", "move_item", "set_properties",
             "trash_item", "restore_item", "create_structured", "add_view", "update_view", "remove_view", "create_entries", "edit_fields", "add_fields", "edit_form", "set_recurrence",
-            "list_templates", "read_template", "apply_template", "build_blueprint", "save_as_template", "read_calendar", "complete_task", "find_action", "run_action", "web_search", "web_read"];
+            "build_blueprint", "read_calendar", "complete_task", "find_action", "run_action", "web_search", "web_read"];
     }
 }

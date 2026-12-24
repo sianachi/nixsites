@@ -34,22 +34,10 @@ public sealed class ImportPlanParityTests
         var path = Directory.GetFiles(directory, "source.*").Single();
         var source = ImportFixtures.FileSource(path, Meta("format"), Meta("title"), Meta("fileName"), Meta("mediaType"));
 
-        byte[] actual;
-        string expectedPath;
-        if (File.Exists(Path.Combine(directory, "template-plan.json")))
-        {
-            expectedPath = Path.Combine(directory, "template-plan.json");
-            var template = await TemplatePlanner.ParseAsync(source, ImportFixtures.Limits, cancellationToken);
-            actual = TemplatePlanner.Encode(template, ImportFixtures.Limits.MaxPlanBytes).Bytes;
-            Assert.Equal(actual, TemplatePlanner.Encode(TemplatePlanner.Decode(actual, Digest(actual), ImportFixtures.Limits), ImportFixtures.Limits.MaxPlanBytes).Bytes);
-        }
-        else
-        {
-            expectedPath = Path.Combine(directory, "plan.json");
-            var plan = await ImportPlanner.ParseAsync(source, ImportFixtures.Limits, cancellationToken);
-            actual = ImportPlanner.Encode(plan, ImportFixtures.Limits.MaxPlanBytes).Bytes;
-            Assert.Equal(actual, ImportPlanner.Encode(ImportPlanner.Decode(actual, Digest(actual), ImportFixtures.Limits), ImportFixtures.Limits.MaxPlanBytes).Bytes);
-        }
+        var expectedPath = Path.Combine(directory, "plan.json");
+        var plan = await ImportPlanner.ParseAsync(source, ImportFixtures.Limits, cancellationToken);
+        var actual = ImportPlanner.Encode(plan, ImportFixtures.Limits.MaxPlanBytes).Bytes;
+        Assert.Equal(actual, ImportPlanner.Encode(ImportPlanner.Decode(actual, Digest(actual), ImportFixtures.Limits), ImportFixtures.Limits.MaxPlanBytes).Bytes);
 
         var expected = await File.ReadAllBytesAsync(expectedPath, cancellationToken);
         Assert.True(

@@ -14,8 +14,7 @@ using Nix.Messaging;
 namespace Nix.Features.Query;
 
 /// <summary>
-/// Route registration for the query feature: a saved cross-container query and the ad-hoc
-/// workspace query, both run server-side through one evaluator and one statement builder.
+/// Registers workspace queries, aggregates and the current day summary.
 /// </summary>
 /// <remarks>
 /// Registered under <c>/api/v1</c>, which is what authenticates it - the path is the policy. Its
@@ -25,22 +24,8 @@ namespace Nix.Features.Query;
 /// </remarks>
 internal static class QueryEndpoints
 {
-    /// <summary>Stable code for "no such item, or the caller cannot see it".</summary>
-    /// <remarks>
-    /// The same literal the items feature publishes - asking to run an item's query is asking for
-    /// the item. Spelled out rather than referenced, the calendar's own precedent: this feature
-    /// owns its contract, and a test asserts the two features agree.
-    /// </remarks>
-    internal const string ItemNotFoundCode = "items.not_found";
-
     /// <summary>Stable code for a today parameter that is missing or not a day.</summary>
     internal const string InvalidTodayCode = "query.invalid_today";
-
-    /// <summary>Stable code for "this item has no such query view".</summary>
-    internal const string ViewNotFoundCode = "query.view_not_found";
-
-    /// <summary>Stable code for stored rules that no longer validate.</summary>
-    internal const string InvalidRulesCode = "query.invalid_rules";
 
     /// <summary>Stable code for an ad-hoc query the grammar refuses.</summary>
     internal const string InvalidRequestCode = "query.invalid_request";
@@ -72,33 +57,6 @@ internal static class QueryEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        var items = endpoints.MapGroup("/api/v1/items").WithTags("Query");
-
-        items.MapGet("/{itemId:guid}/query", RunItemQueryEndpoint.Handle)
-            .WithName("RunItemQuery")
-            .WithSummary("Run one of an item's query views")
-            .WithDescription(
-                "Runs the saved query the named view stores: every active item the caller may "
-                + "read, in any container, whose properties satisfy the view's filters. The "
-                + "client names the view and never sends rules - the stored view is the whole "
-                + "query, and rules are edited through PUT /items/{itemId}/views like any other "
-                + "view configuration. 'today' is required, as yyyy-MM-dd in the caller's own "
-                + "zone, because a stored rule may say 'today' and only the caller knows which "
-                + "day that is. Rows the caller may not read are excluded while the query runs, "
-                + "never filtered from its results, so the ceiling is spent only on rows that "
-                + "are actually returned. Results are ordered by the first date-shaped filter's "
-                + "property soonest-first, else by the view's own sort compared as text, else "
-                + "most recently modified first, and always tie-broken by id so the same read "
-                + "returns the same rows twice. At most "
-                + Ceiling
-                + " rows are returned; 'truncated' says when more matched, which a list cannot "
-                + "convey on its own. Each row carries its container's title so a cross-container "
-                + "list can say where a row lives. Items under a lock the caller has not opened "
-                + "are left out, and a view stored on a locked item is refused with "
-                + "'items.locked' (423) until it is unlocked. A query that runs past its time limit "
-                + "answers 'query.timed_out' (503).")
-            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
-
         var workspaces = endpoints.MapGroup("/api/v1/workspaces").WithTags("Query");
 
         workspaces.MapGet("/{workspaceId:guid}/my-day", MyDayEndpoint.Handle)
@@ -114,7 +72,7 @@ internal static class QueryEndpoints
             .WithName("RunWorkspaceQuery")
             .WithSummary("Run an ad-hoc query over one workspace")
             .WithDescription(
-                "Runs the rule shape a query view stores, without a saved view, over one workspace "
+                "Matches rules over one workspace "
                 + "the caller may read: every active item that satisfies 'filters' (ANDed, with one "
                 + "level of 'any' groups, at most eight with the preset's), optionally beneath "
                 + "'scope.parentId' (its whole subtree unless 'descendants' is false). Rules may "
@@ -192,11 +150,9 @@ internal static class QueryEndpoints
     {
         var status = error.Code switch
         {
-            ItemNotFoundCode => StatusCodes.Status404NotFound,
+            ItemEndpoints.NotFoundCode => StatusCodes.Status404NotFound,
             ItemEndpoints.LockedCode => StatusCodes.Status423Locked,
-            ViewNotFoundCode => StatusCodes.Status404NotFound,
             InvalidTodayCode => StatusCodes.Status400BadRequest,
-            InvalidRulesCode => StatusCodes.Status422UnprocessableEntity,
             InvalidRequestCode => StatusCodes.Status400BadRequest,
             WorkspaceNotFoundCode => StatusCodes.Status404NotFound,
             TimedOutCode or CouldNotRunCode => StatusCodes.Status503ServiceUnavailable,
@@ -210,7 +166,7 @@ internal static class QueryEndpoints
     /// <summary>The ceiling as the published description spells it.</summary>
     /// <remarks>Read off the handler rather than typed, so raising it cannot leave prose stale.</remarks>
     private static string Ceiling =>
-        RunItemQueryHandler.MaximumResults.ToString("N0", CultureInfo.InvariantCulture);
+        WorkspaceQueryHandler.MaximumResults.ToString("N0", CultureInfo.InvariantCulture);
 
     private static string GroupCeiling =>
         WorkspaceQueryHandler.MaximumGroups.ToString("N0", CultureInfo.InvariantCulture);

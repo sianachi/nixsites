@@ -10,7 +10,6 @@ namespace Nix.Serialization;
 /// One context per feature; <c>Program</c> chains them all onto the serializer's resolver chain.
 /// </remarks>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(QueryResultsResponse))]
 [JsonSerializable(typeof(WorkspaceQueryRequest))]
 [JsonSerializable(typeof(WorkspaceQueryResponse))]
 [JsonSerializable(typeof(MyDayResponse))]

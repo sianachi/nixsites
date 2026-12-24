@@ -19,11 +19,8 @@ import {
   FILE_ARCHIVE_FORMAT_VERSION,
   MAX_ARCHIVE_ENTRIES,
   MAX_ARCHIVE_ITEMS,
-  MAX_TEMPLATE_ARCHIVE_ENTRIES,
-  MAX_TEMPLATE_ARCHIVE_ITEMS,
   MAX_ARCHIVE_FILE_VERSIONS_PER_ITEM,
   MANIFEST_ENTRY,
-  TEMPLATE_PROFILE_VERSION,
   isArchiveSafeId,
   fileVersionEntryName,
   type ArchiveFileVersionEntry,
@@ -32,11 +29,6 @@ import {
   type ItemBody,
   type ItemBundle,
   type SchemaSnapshot,
-  type TemplateArchiveProfile,
-  type TemplateInitialization,
-  type TemplateInitializationInput,
-  type TemplateInitializationRule,
-  type TemplateReferenceRule,
   type ViewRowSnapshot,
   type ViewSnapshot,
   type ViewsSnapshot,
@@ -59,25 +51,15 @@ export interface ArchiveReadLimits {
   readonly maxCompressionRatio: number;
 }
 
-export const TEMPLATE_ARCHIVE_LIMITS: ArchiveReadLimits = {
+const DEFAULT_ARCHIVE_LIMITS: ArchiveReadLimits = {
   maxInputBytes: 64 * 1024 * 1024,
   maxEntryBytes: 8 * 1024 * 1024,
   maxFileEntryBytes: 64 * 1024 * 1024,
   maxUncompressedBytes: 64 * 1024 * 1024,
-  maxEntries: MAX_TEMPLATE_ARCHIVE_ENTRIES,
-  maxItems: MAX_TEMPLATE_ARCHIVE_ITEMS,
+  maxEntries: MAX_ARCHIVE_ENTRIES,
+  maxItems: MAX_ARCHIVE_ITEMS,
   maxCompressionRatio: 100,
 };
-
-/**
- * Maximum JSON request a trusted import worker may forward after parsing an archive.
- *
- * The zip's expanded entries may total more because the internal request adds one containing
- * object and repeats the small profile. Preview measures the actual request against this bound,
- * and Collab applies the identical Fastify body limit, so a file cannot pass preview and then be
- * rejected merely because the service seam has a smaller envelope.
- */
-export const TEMPLATE_IMPORT_REQUEST_BYTES = 40 * 1024 * 1024;
 
 export interface ReadArchiveOptions {
   readonly limits?: ArchiveReadLimits;
@@ -104,7 +86,7 @@ export interface ReadArchiveResult {
  */
 export function parseArchiveObject(
   value: unknown,
-  maxItems = TEMPLATE_ARCHIVE_LIMITS.maxItems,
+  maxItems = DEFAULT_ARCHIVE_LIMITS.maxItems,
 ): ReadArchiveResult {
   if (!Number.isSafeInteger(maxItems) || maxItems <= 0 || maxItems > MAX_ARCHIVE_ITEMS) {
     throw new TypeError('The archive object item limit must be a positive safe integer.');
@@ -161,7 +143,7 @@ export async function readArchive(
   source: AsyncIterable<Uint8Array>,
   options: ReadArchiveOptions = {},
 ): Promise<ReadArchiveResult> {
-  const limits = options.limits ?? TEMPLATE_ARCHIVE_LIMITS;
+  const limits = options.limits ?? DEFAULT_ARCHIVE_LIMITS;
   validateLimits(limits);
 
   let inputBytes = 0;
@@ -365,75 +347,6 @@ function requiredBundle(bundles: ReadonlyMap<string, ItemBundle>, id: string): I
   return bundle;
 }
 
-/** Template endpoints require the additive profile and a complete, lossless archive. */
-export function requireTemplateProfile(manifest: ArchiveManifest): TemplateArchiveProfile {
-  const candidate: unknown = manifest.profile;
-  if (candidate === undefined) {
-    throw refusal(
-      'template.profile_missing',
-      'This is a Nix archive, but it is not a template file.',
-    );
-  }
-  if (
-    !record(candidate) ||
-    candidate.kind !== 'template' ||
-    candidate.version !== TEMPLATE_PROFILE_VERSION
-  ) {
-    throw refusal(
-      'template.profile_unsupported',
-      'This template profile is not supported by this build.',
-    );
-  }
-  const profile = candidate as unknown as TemplateArchiveProfile;
-  if (manifest.omitted.length > 0 || manifest.loss.length > 0) {
-    throw refusal(
-      'template.archive_incomplete',
-      'A template file cannot contain omitted or lossy items.',
-    );
-  }
-  if (!profile.includeChildren && manifest.items.length !== 1) {
-    throw refusal(
-      'template.children_mismatch',
-      'This template says it excludes children but contains more than its root item.',
-    );
-  }
-  return profile;
-}
-
-/** Proves the cross-entry rules a template needs before it may be staged. */
-export function validateTemplateArchive(archive: ReadArchiveResult): TemplateArchiveProfile {
-  const profile = requireTemplateProfile(archive.manifest);
-  const sourceItemIds = new Set(archive.manifest.items.map((item) => item.id));
-  if (profile.initialization?.rules.some((rule) => !sourceItemIds.has(rule.sourceId)) === true) {
-    throw refusal(
-      'template.initialization_invalid',
-      'An initialization rule refers to an item outside the template tree.',
-    );
-  }
-  const rootBundle = archive.bundles.find((bundle) => bundle.id === archive.manifest.root);
-  if (!profile.includeBody && rootBundle !== undefined && rootBundle.body !== null) {
-    throw refusal(
-      'template.body_mismatch',
-      'This template says it excludes its root body but contains one.',
-    );
-  }
-  for (const bundle of archive.bundles) {
-    if (
-      bundle.body !== null &&
-      !('sheet' in bundle.body) &&
-      bundle.body.schemaVersion > archive.manifest.schemaVersion
-    ) {
-      throw refusal(
-        'template.body_schema_mismatch',
-        `The body for item ${bundle.id} uses a schema newer than the archive manifest declares.`,
-      );
-    }
-    validateBodyKind(bundle);
-    if (bundle.views !== null) validateViewsSnapshot(bundle.views, bundle.id);
-  }
-  return profile;
-}
-
 /**
  * Parses Core's compact stored-view JSON into the lossless archive representation.
  *
@@ -468,8 +381,42 @@ export function parseStoredViewsObject(value: unknown, ownerId: string): ViewsSn
       );
     }),
   };
-  validateViewsSnapshot(views, ownerId);
-  return views;
+  const current = currentViews(views, ownerId, value.hideDocument === true);
+  validateViewsSnapshot(current, ownerId);
+  return current;
+}
+
+/** Old archives can refer to a retired tab as their default or as a companion. */
+function currentViews(
+  snapshot: ViewsSnapshot,
+  ownerId: string,
+  hideDocument: boolean,
+): ViewsSnapshot {
+  const retired = new Set(
+    snapshot.views.filter((view) => view.kind === 'query').map((view) => view.id),
+  );
+  if (retired.size === 0) return snapshot;
+  if (
+    retired.has('') ||
+    new Set(snapshot.views.map((view) => view.id)).size !== snapshot.views.length
+  )
+    throw refusal(
+      'archive.views_invalid',
+      `Item ${ownerId} contains a duplicate or unsupported view.`,
+    );
+  const views = snapshot.views
+    .filter((view) => !retired.has(view.id))
+    .map((view) =>
+      view.companionViewId != null && retired.has(view.companionViewId)
+        ? { ...view, companionViewId: null, companionPlacement: null }
+        : view,
+    );
+  return {
+    views,
+    default: retired.has(snapshot.default)
+      ? ((hideDocument ? views[0]?.id : undefined) ?? 'document')
+      : snapshot.default,
+  };
 }
 
 const VIEW_KINDS = new Set([
@@ -481,7 +428,6 @@ const VIEW_KINDS = new Set([
   'timeline',
   'sheet',
   'form',
-  'query',
   'interactive_form',
   'chart',
   'habit_tracker',
@@ -528,7 +474,7 @@ function validateBodyKind(bundle: ItemBundle): void {
   const body = bundle.body as unknown;
   if (!record(body) || !integer(body.schemaVersion)) {
     throw refusal(
-      'template.body_invalid',
+      'archive.body_invalid',
       `The body for item ${bundle.id} has no valid schema version.`,
     );
   }
@@ -536,7 +482,7 @@ function validateBodyKind(bundle: ItemBundle): void {
     bundle.type === 'canvas' ? 'canvas' : isSheetItemType(bundle.type) ? 'sheet' : 'prosemirror';
   if (!(expected in body)) {
     throw refusal(
-      'template.body_kind_mismatch',
+      'archive.body_kind_mismatch',
       `The body for item ${bundle.id} does not match item type "${bundle.type}".`,
     );
   }
@@ -546,12 +492,12 @@ function validateViewsSnapshot(views: ViewsSnapshot, ownerId: string): void {
   const ids = new Set<string>();
   const byId = new Map(views.views.map((view) => [view.id, view]));
   if (views.default !== 'document' && !byId.has(views.default)) {
-    throw refusal('template.views_invalid', `The default view for item ${ownerId} does not exist.`);
+    throw refusal('archive.views_invalid', `The default view for item ${ownerId} does not exist.`);
   }
   for (const view of views.views) {
     if (view.id.length === 0 || ids.has(view.id) || !VIEW_KINDS.has(view.kind)) {
       throw refusal(
-        'template.views_invalid',
+        'archive.views_invalid',
         `Item ${ownerId} contains a duplicate or unsupported view.`,
       );
     }
@@ -561,20 +507,20 @@ function validateViewsSnapshot(views: ViewsSnapshot, ownerId: string): void {
       const companion = byId.get(companionId);
       if (companionId === view.id || companion === undefined || companion.companionViewId != null) {
         throw refusal(
-          'template.composition_invalid',
+          'archive.composition_invalid',
           `The view composition on item ${ownerId} is invalid.`,
         );
       }
     }
     if (view.kind === 'interactive_form' && view.interactiveForm == null) {
       throw refusal(
-        'template.form_invalid',
+        'archive.form_invalid',
         `Interactive form view ${view.id} has no form configuration.`,
       );
     }
     if (view.kind !== 'interactive_form' && view.interactiveForm != null) {
       throw refusal(
-        'template.form_invalid',
+        'archive.form_invalid',
         `Only an interactive form view may carry form configuration.`,
       );
     }
@@ -655,7 +601,7 @@ function validateEarlierConditions(
 
 function invalidForm(ownerId: string, viewId: string, reason: string): ArchiveReadError {
   return refusal(
-    'template.form_invalid',
+    'archive.form_invalid',
     `Interactive form ${viewId} on item ${ownerId}: ${reason}.`,
   );
 }
@@ -709,6 +655,9 @@ function parseManifest(value: unknown, maxItems: number): ArchiveManifest {
       'archive.invalid_manifest',
       `The manifest must declare format "${ARCHIVE_FORMAT}".`,
     );
+  }
+  if ('profile' in value) {
+    throw refusal('archive.unsupported_profile', 'This archive profile is no longer supported.');
   }
   if (
     value.formatVersion !== ARCHIVE_FORMAT_VERSION &&
@@ -772,7 +721,6 @@ function parseManifest(value: unknown, maxItems: number): ArchiveManifest {
     );
   }
   const items = value.items.map(parseItemEntry);
-  const profile = value.profile === undefined ? undefined : parseTemplateProfile(value.profile);
   const files =
     value.formatVersion === FILE_ARCHIVE_FORMAT_VERSION
       ? (value.files as unknown[]).map(parseFileVersionEntry)
@@ -797,7 +745,6 @@ function parseManifest(value: unknown, maxItems: number): ArchiveManifest {
     format: value.format,
     formatVersion: value.formatVersion,
     schemaVersion,
-    ...(profile === undefined ? {} : { profile }),
     exportedAt,
     root,
     rootEffectiveSchema: parseNullableSchema(value.rootEffectiveSchema, 'the manifest root'),
@@ -872,336 +819,6 @@ function parseLoss(value: unknown): ArchiveManifest['loss'][number] {
     throw refusal('archive.invalid_manifest', 'The manifest contains an invalid loss entry.');
   }
   return { itemId: value.itemId, kind: value.kind, detail: value.detail };
-}
-
-function parseTemplateProfile(value: unknown): TemplateArchiveProfile {
-  if (!record(value)) {
-    throw refusal('template.profile_invalid', 'The template profile is incomplete or invalid.');
-  }
-  const key = value.key;
-  const name = value.name;
-  const description = value.description;
-  const includeBody = value.includeBody;
-  const includeChildren = value.includeChildren;
-  if (
-    value.kind !== 'template' ||
-    value.version !== TEMPLATE_PROFILE_VERSION ||
-    !portableKey(key) ||
-    !shortText(name, 200) ||
-    !shortText(description, 1000, true) ||
-    typeof includeBody !== 'boolean' ||
-    typeof includeChildren !== 'boolean'
-  ) {
-    throw refusal('template.profile_invalid', 'The template profile is incomplete or invalid.');
-  }
-  return {
-    kind: 'template',
-    version: TEMPLATE_PROFILE_VERSION,
-    key,
-    name,
-    description,
-    includeBody,
-    includeChildren,
-    ...(value.initialization === undefined
-      ? {}
-      : { initialization: parseTemplateInitialization(value.initialization) }),
-  };
-}
-
-function parseTemplateInitialization(value: unknown): TemplateInitialization | null {
-  if (value === null) return null;
-  if (
-    !record(value) ||
-    value.version !== 1 ||
-    !Array.isArray(value.inputs) ||
-    value.inputs.length > 100 ||
-    !Array.isArray(value.rules) ||
-    !Array.isArray(value.references) ||
-    value.rules.length + value.references.length > 2000 ||
-    !hasOnlyKeys(value, ['version', 'inputs', 'rules', 'references'])
-  ) {
-    throw refusal(
-      'template.initialization_invalid',
-      'The template initialization metadata is invalid.',
-    );
-  }
-
-  const inputs = value.inputs.map(parseTemplateInitializationInput);
-  const rules = value.rules.map(parseTemplateInitializationRule);
-  const references = value.references.map(parseTemplateReferenceRule);
-  const inputKeys = new Set<string>();
-  const inputsByKey = new Map(inputs.map((input) => [input.key, input]));
-  for (const input of inputs) {
-    if (
-      !/^[a-z][a-z0-9_-]{0,63}$/.test(input.key) ||
-      !shortText(input.label, 120) ||
-      inputKeys.has(input.key)
-    ) {
-      throw refusal(
-        'template.initialization_invalid',
-        'The template initialization inputs are invalid.',
-      );
-    }
-    inputKeys.add(input.key);
-    if (input.defaultValue != null && !validInitializationDefault(input.type, input.defaultValue)) {
-      throw refusal(
-        'template.initialization_invalid',
-        'A template initialization default value is invalid.',
-      );
-    }
-  }
-  const itemInputKeys = new Set(
-    inputs.filter((input) => input.type === 'item').map((input) => input.key),
-  );
-  const dateInputKeys = new Set(
-    inputs.filter((input) => input.type === 'date').map((input) => input.key),
-  );
-  const seenRules = new Set<string>();
-  for (const rule of rules) {
-    const identity = `${rule.sourceId}\0${rule.propertyKey}`;
-    if (
-      !isArchiveSafeId(rule.sourceId) ||
-      !shortText(rule.propertyKey, 160) ||
-      seenRules.has(identity)
-    ) {
-      throw refusal(
-        'template.initialization_invalid',
-        'The template initialization rules are invalid.',
-      );
-    }
-    seenRules.add(identity);
-    const hasValue = rule.value !== undefined && rule.value !== null;
-    const inputKey = rule.inputKey;
-    const offsetDays = rule.offsetDays;
-    const timeOfDay = rule.timeOfDay;
-    const timeZone = rule.timeZone;
-    const hasInput = inputKey !== undefined && inputKey !== null;
-    const hasOffset = offsetDays !== undefined && offsetDays !== null;
-    const hasTime = timeOfDay !== undefined && timeOfDay !== null;
-    const hasZone = timeZone !== undefined && timeZone !== null;
-    switch (rule.kind) {
-      case 'keep':
-      case 'clear':
-        if (hasValue || hasInput || hasOffset || hasTime || hasZone) {
-          throw refusal(
-            'template.initialization_invalid',
-            'Keep and clear rules must not carry value or date fields.',
-          );
-        }
-        break;
-      case 'set':
-        if (!hasValue || hasInput || hasOffset || hasTime || hasZone) {
-          throw refusal(
-            'template.initialization_invalid',
-            'A set rule must carry only a non-null literal value.',
-          );
-        }
-        if (
-          rule.propertyKey === 'recurrence.until' &&
-          (typeof rule.value !== 'string' || !validInitializationDefault('date', rule.value))
-        ) {
-          throw refusal(
-            'template.initialization_invalid',
-            'A set recurrence end rule requires an ISO calendar day value.',
-          );
-        }
-        break;
-      case 'input':
-        if (
-          hasValue ||
-          inputKey == null ||
-          !inputKeys.has(inputKey) ||
-          hasOffset ||
-          hasTime ||
-          hasZone
-        ) {
-          throw refusal(
-            'template.initialization_invalid',
-            'An input rule must refer only to a declared input.',
-          );
-        }
-        if (rule.propertyKey === 'recurrence.until' && inputsByKey.get(inputKey)?.type !== 'date') {
-          throw refusal(
-            'template.initialization_invalid',
-            'The recurrence end rule requires a date input.',
-          );
-        }
-        break;
-      case 'relativeDate':
-        if (
-          hasValue ||
-          inputKey == null ||
-          !dateInputKeys.has(inputKey) ||
-          offsetDays == null ||
-          !Number.isSafeInteger(offsetDays)
-        ) {
-          throw refusal(
-            'template.initialization_invalid',
-            'A relative-date rule requires a date input and integer offset.',
-          );
-        }
-        if (Math.abs(offsetDays) > 36500) {
-          throw refusal(
-            'template.initialization_invalid',
-            'A relative-date rule offset exceeds its supported bound.',
-          );
-        }
-        if (rule.propertyKey === 'recurrence.until') {
-          if (hasTime || hasZone)
-            throw refusal(
-              'template.initialization_invalid',
-              'The recurrence end rule accepts no time fields.',
-            );
-        } else if (
-          hasTime !== hasZone ||
-          (hasTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(timeOfDay)) ||
-          (hasZone && timeZone.trim().length === 0)
-        ) {
-          throw refusal(
-            'template.initialization_invalid',
-            'Relative timestamp rules require a valid time and time zone together.',
-          );
-        }
-        break;
-    }
-  }
-  const seenReferences = new Set<string>();
-  for (const reference of references) {
-    if (!isArchiveSafeId(reference.sourceItemId) || seenReferences.has(reference.sourceItemId)) {
-      throw refusal(
-        'template.initialization_invalid',
-        'The template reference policies are invalid.',
-      );
-    }
-    seenReferences.add(reference.sourceItemId);
-    if (
-      reference.policy === 'replace' &&
-      (reference.inputKey == null || !itemInputKeys.has(reference.inputKey))
-    ) {
-      throw refusal(
-        'template.initialization_invalid',
-        'A replacement reference requires a declared item input.',
-      );
-    }
-    if (reference.policy !== 'replace' && reference.inputKey != null) {
-      throw refusal(
-        'template.initialization_invalid',
-        'Retain and omit references must not carry an input key.',
-      );
-    }
-  }
-  return { version: 1, inputs, rules, references };
-}
-
-function validInitializationDefault(
-  type: TemplateInitializationInput['type'],
-  value: string,
-): boolean {
-  if (type === 'text') return value.length <= 4096;
-  if (type === 'date') {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-    const parsed = new Date(`${value}T00:00:00.000Z`);
-    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-  }
-  return UUID_PATTERN.test(value);
-}
-
-function parseTemplateInitializationInput(value: unknown): TemplateInitializationInput {
-  if (
-    !record(value) ||
-    typeof value.key !== 'string' ||
-    typeof value.label !== 'string' ||
-    !['text', 'date', 'member', 'item'].includes(String(value.type)) ||
-    typeof value.required !== 'boolean' ||
-    (value.defaultValue !== undefined &&
-      value.defaultValue !== null &&
-      typeof value.defaultValue !== 'string') ||
-    !hasOnlyKeys(value, ['key', 'label', 'type', 'required', 'defaultValue'])
-  ) {
-    throw refusal(
-      'template.initialization_invalid',
-      'The template initialization contains an invalid input.',
-    );
-  }
-  return {
-    key: value.key,
-    label: value.label,
-    type: value.type as TemplateInitializationInput['type'],
-    required: value.required,
-    ...(value.defaultValue === undefined ? {} : { defaultValue: value.defaultValue }),
-  };
-}
-
-function parseTemplateInitializationRule(value: unknown): TemplateInitializationRule {
-  if (
-    !record(value) ||
-    typeof value.sourceId !== 'string' ||
-    typeof value.propertyKey !== 'string' ||
-    !['keep', 'clear', 'set', 'input', 'relativeDate'].includes(String(value.kind)) ||
-    (value.inputKey !== undefined &&
-      value.inputKey !== null &&
-      typeof value.inputKey !== 'string') ||
-    (value.offsetDays !== undefined &&
-      value.offsetDays !== null &&
-      typeof value.offsetDays !== 'number') ||
-    (value.timeOfDay !== undefined &&
-      value.timeOfDay !== null &&
-      typeof value.timeOfDay !== 'string') ||
-    (value.timeZone !== undefined &&
-      value.timeZone !== null &&
-      typeof value.timeZone !== 'string') ||
-    !hasOnlyKeys(value, [
-      'sourceId',
-      'propertyKey',
-      'kind',
-      'value',
-      'inputKey',
-      'offsetDays',
-      'timeOfDay',
-      'timeZone',
-    ])
-  ) {
-    throw refusal(
-      'template.initialization_invalid',
-      'The template initialization contains an invalid rule.',
-    );
-  }
-  return {
-    sourceId: value.sourceId,
-    propertyKey: value.propertyKey,
-    kind: value.kind as TemplateInitializationRule['kind'],
-    ...(value.value === undefined ? {} : { value: value.value }),
-    ...(value.inputKey === undefined ? {} : { inputKey: value.inputKey }),
-    ...(value.offsetDays === undefined ? {} : { offsetDays: value.offsetDays }),
-    ...(value.timeOfDay === undefined ? {} : { timeOfDay: value.timeOfDay }),
-    ...(value.timeZone === undefined ? {} : { timeZone: value.timeZone }),
-  };
-}
-
-function parseTemplateReferenceRule(value: unknown): TemplateReferenceRule {
-  if (
-    !record(value) ||
-    typeof value.sourceItemId !== 'string' ||
-    !['retain', 'omit', 'replace'].includes(String(value.policy)) ||
-    (value.inputKey !== undefined &&
-      value.inputKey !== null &&
-      typeof value.inputKey !== 'string') ||
-    !hasOnlyKeys(value, ['sourceItemId', 'policy', 'inputKey'])
-  ) {
-    throw refusal(
-      'template.initialization_invalid',
-      'The template initialization contains an invalid reference policy.',
-    );
-  }
-  return {
-    sourceItemId: value.sourceItemId,
-    policy: value.policy as TemplateReferenceRule['policy'],
-    ...(value.inputKey === undefined ? {} : { inputKey: value.inputKey }),
-  };
-}
-
-function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
-  return Object.keys(value).every((key) => allowed.includes(key));
 }
 
 function parseItemEntry(value: unknown): ArchiveItemEntry {
@@ -1409,7 +1026,11 @@ function parseNullableViews(value: unknown, ownerId: string): ViewsSnapshot | nu
   ) {
     throw refusal('archive.views_invalid', `The views on item ${ownerId} are invalid.`);
   }
-  return { default: value.default, views: value.views.map((view) => parseView(view, ownerId)) };
+  return currentViews(
+    { default: value.default, views: value.views.map((view) => parseView(view, ownerId)) },
+    ownerId,
+    value.hideDocument === true,
+  );
 }
 
 function parseView(value: unknown, ownerId: string): ViewSnapshot {
@@ -1418,7 +1039,7 @@ function parseView(value: unknown, ownerId: string): ViewSnapshot {
     !shortText(value.id, 200) ||
     !shortText(value.name, 500) ||
     typeof value.kind !== 'string' ||
-    !VIEW_KINDS.has(value.kind) ||
+    (value.kind !== 'query' && !VIEW_KINDS.has(value.kind)) ||
     !stringArray(value.columns) ||
     !stringArray(value.groupOrder) ||
     typeof value.sortDescending !== 'boolean'
@@ -1792,6 +1413,18 @@ function validateWholeArchive(
         `The payload for item ${entry.id} disagrees with the manifest.`,
       );
     }
+    if (
+      bundle.body !== null &&
+      !('sheet' in bundle.body) &&
+      bundle.body.schemaVersion > manifest.schemaVersion
+    ) {
+      throw refusal(
+        'archive.body_schema_mismatch',
+        `The body for item ${bundle.id} uses a schema newer than the archive manifest declares.`,
+      );
+    }
+    validateBodyKind(bundle);
+    if (bundle.views !== null) validateViewsSnapshot(bundle.views, bundle.id);
     seen.add(entry.id);
     depths.set(entry.id, depth);
   }
@@ -1875,10 +1508,6 @@ function isSheetItemType(itemType: string): boolean {
   return itemType === SHEET_ITEM_TYPE || itemType === 'sheet';
 }
 
-function portableKey(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-z0-9](?:[a-z0-9._-]{0,158}[a-z0-9])?$/.test(value);
-}
-
 function shortText(value: unknown, max: number, empty = false): value is string {
   return typeof value === 'string' && value.length <= max && (empty || value.trim().length > 0);
 }
@@ -1901,14 +1530,6 @@ function validateLimits(limits: ArchiveReadLimits): void {
   }
   if (limits.maxEntries > MAX_ARCHIVE_ENTRIES || limits.maxItems > MAX_ARCHIVE_ITEMS) {
     throw new TypeError('Archive read limits exceed the shared Nix archive ceilings.');
-  }
-  if (
-    limits.maxItems <= MAX_TEMPLATE_ARCHIVE_ITEMS &&
-    limits.maxEntries > MAX_TEMPLATE_ARCHIVE_ENTRIES
-  ) {
-    throw new TypeError(
-      'Template archive read limits exceed the shared template archive ceilings.',
-    );
   }
 }
 

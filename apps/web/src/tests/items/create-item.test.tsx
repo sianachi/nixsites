@@ -255,7 +255,7 @@ describe('the new-item menu', () => {
     expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('Launch planning');
   });
 
-  it('creates from a library template through a reviewable wizard', async () => {
+  it('offers layouts directly in More options without a library or management link', async () => {
     const user = userEvent.setup();
     stubCoreApi({ items: [PARENT] });
     renderAt(<App />);
@@ -267,21 +267,9 @@ describe('the new-item menu', () => {
       'New list, board or tracker',
       'Launch tracker',
     );
-    const templates = within(dialog).getByRole('group', { name: 'From a template' });
-    await user.click(await within(templates).findByRole('option', { name: /^kanban/i }));
-
-    expect(await screen.findByRole('heading', { name: /create from kanban/i })).toBeVisible();
-    expect(screen.getByText(/destination: workspace root/i)).toBeVisible();
-    expect(screen.getByRole('navigation', { name: /template steps/i })).toBeVisible();
-    expect(screen.getByRole('textbox', { name: /name/i })).toHaveValue('Launch tracker');
-
-    await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(screen.getByRole('heading', { name: /what this template adds/i })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(await screen.findByRole('heading', { name: /review/i })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: /create item/i }));
-
-    expect(await screen.findByDisplayValue('Launch tracker')).toBeVisible();
+    expect(within(dialog).getByRole('option', { name: /^board/i })).toBeVisible();
+    expect(within(dialog).queryByText(/templates?/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Templates' })).not.toBeInTheDocument();
   });
 
   it('closes without creating anything', async () => {

@@ -1,10 +1,5 @@
-export {
-  blueprintSchema,
-  initRuleSpecSchema,
-  nodeSchema,
-  templateInputSpecSchema,
-} from './schema.js';
-export type { Blueprint, InitRuleSpec, Node, TemplateInputSpec } from './schema.js';
+export { blueprintSchema, nodeSchema } from './schema.js';
+export type { Blueprint, Node } from './schema.js';
 
 export { containerNodes, effectiveSchemaPerNode } from './effective.js';
 

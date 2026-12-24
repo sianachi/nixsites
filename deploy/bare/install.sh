@@ -284,7 +284,6 @@ say 'running migrations'
 migrator_url=postgresql://nix_migrator:$pg_migrator@127.0.0.1:5432/nix
 runuser -u nix -- env "NIX_MIGRATOR_CONNECTION_STRING=Host=127.0.0.1;Port=5432;Database=nix;Username=nix_migrator;Password=$pg_migrator" \
   "$release/core/Nix.Migrator"
-runuser -u nix -- psql -X -v ON_ERROR_STOP=1 -f "$seed/seed_template_presets.sql" "$migrator_url" >/dev/null
 (cd "$release/node/apps/collab" && runuser -u nix -- env "NIX_COLLAB_MIGRATOR_CONNECTION_STRING=$migrator_url" \
   /opt/nix/node/bin/node --experimental-strip-types src/migrate-documents.ts)
 

@@ -173,7 +173,7 @@ export function ApprovalCard({
         <ApprovalSummary model={prepared.model} args={args} workspaceId={workspaceId} />
       ) : null}
       {prepared ? (
-        <PetStructurePreview model={prepared.model} captureSummary={false} pending>
+        <PetStructurePreview model={prepared.model} pending>
           {prepared.model.bodyEdit ? <PetBodyEditPreview edit={prepared.model.bodyEdit} /> : null}
         </PetStructurePreview>
       ) : null}

@@ -154,9 +154,6 @@ internal static class WorkerJson
     RespectRequiredConstructorParameters = true,
     MaxDepth = WorkerJson.MaxDepth)]
 [JsonSerializable(typeof(ImportPlan))]
-[JsonSerializable(typeof(TemplatePlan))]
-[JsonSerializable(typeof(TemplateProfile))]
-[JsonSerializable(typeof(TemplateInitialization))]
 [JsonSerializable(typeof(NixManifest))]
 [JsonSerializable(typeof(NixBundle))]
 [JsonSerializable(typeof(NixBodyEnvelope))]

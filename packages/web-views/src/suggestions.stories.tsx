@@ -1,7 +1,5 @@
-import { useState, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 
-import type { ViewFilterRule } from '@nix/web-collections/core/container-model';
-import QueryByExamplePanel from './query/query-by-example';
 import { DuplicateNotice } from './suggest/duplicate-notice';
 import { FillSeriesOffer } from './spreadsheet/fill-series-offer';
 import { FreeSlotHint } from './calendar/free-slot-hint';
@@ -107,50 +105,4 @@ export function FreeSlot(): ReactElement {
       <FreeSlotHint label="Thu 1 Oct, 14:00 to 15:00" onUse={noop} />
     </div>
   );
-}
-
-function ProposalHarness(props: {
-  readonly empty?: boolean;
-  readonly error?: string | null;
-}): ReactElement {
-  const [draft, setDraft] = useState<readonly ViewFilterRule[]>(
-    props.empty === true ? [] : [{ property: 'category', operator: 'equals', value: 'Bills' }],
-  );
-  return (
-    <QueryByExamplePanel
-      examples={props.empty === true ? 4 : 2}
-      inferred={
-        props.empty === true
-          ? { rules: [], matching: 4, considered: 4 }
-          : {
-              rules: [{ property: 'category', operator: 'equals', value: 'Bills', remaining: 2 }],
-              matching: 2,
-              considered: 4,
-            }
-      }
-      truncated={false}
-      draft={draft}
-      schema={[]}
-      onDraftChange={setDraft}
-      saving={false}
-      error={props.error ?? null}
-      onSave={noop}
-      onDiscard={noop}
-    />
-  );
-}
-
-/** Query by example: the proposal under review in the filter editor. */
-export function QueryByExampleProposal(): ReactElement {
-  return <ProposalHarness />;
-}
-
-/** Query by example when the examples share nothing that narrows the list. */
-export function QueryByExampleNothingToSuggest(): ReactElement {
-  return <ProposalHarness empty />;
-}
-
-/** Query by example after the save was refused. */
-export function QueryByExampleRefused(): ReactElement {
-  return <ProposalHarness error="A stored filter no longer validates." />;
 }

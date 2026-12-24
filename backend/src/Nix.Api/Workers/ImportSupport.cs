@@ -21,16 +21,15 @@ internal static class ImportSupport
     /// <summary>
     /// How the Go handlers read a Core refusal: a 409 means the lease was lost (the result will
     /// be fenced anyway) or a domain conflict, both retried; any other 4xx is a permanent
-    /// failure; 5xx and transport faults are retried. <paramref name="retryTooManyRequests"/>
-    /// treats 429 as transient (the template file copier did).
+    /// failure; 5xx and transport faults are retried.
     /// </summary>
-    public static WorkerJobException ApiFailure(string code, Exception exception, bool retryTooManyRequests = false)
+    public static WorkerJobException ApiFailure(string code, Exception exception)
     {
         if (exception is WorkerJobException typed)
         {
             return typed;
         }
-        if (exception is WorkerLoopbackException { Status: var status } && status < 500 && status != 409 && !(retryTooManyRequests && status == 429))
+        if (exception is WorkerLoopbackException { Status: var status } && status < 500 && status != 409)
         {
             return WorkerJobException.Fail(code, exception.Message);
         }

@@ -8,7 +8,6 @@ import {
   type ViewRequest,
   type ViewSource,
 } from '../types';
-import { readQueryView } from './stored-view';
 import {
   type Order,
   type Rule,
@@ -32,21 +31,6 @@ import { type Row, type Spec, candidates, groupComparator, groupKey, match, sort
 import { Unanswerable, jsonbCanonical, textOf } from './text';
 import { aggregate } from './aggregate';
 
-/**
- * What a query needs beyond the shared {@link ViewSource}. Core answers `me`, `$created` and
- * `$modified` from the caller, and a smart list reads every workspace the caller may read; the
- * mirror knows all three, so the host supplies them. Without one the request is not answered
- * (null), never guessed.
- */
-export interface QuerySource extends ViewSource {
-  /** The acting principal's id, as an `assignee` property stores it. */
-  readonly principalId?: string;
-  /** The caller's preferred IANA zone; null when they have none (UTC). Undefined is unknown. */
-  readonly timeZone?: string | null;
-  /** Every workspace the caller may read. */
-  readonly workspaceIds?: () => Promise<readonly string[]>;
-}
-
 const DEFAULT_LIMIT = 100;
 const MAXIMUM_RESULTS = 500;
 const MAXIMUM_GROUP_ORDER = 100;
@@ -64,7 +48,6 @@ const ok = (body: unknown): ViewAnswer => ({ status: 200, body });
 export const computeQuery: ViewCompute = async (source, request, match) => {
   try {
     const id = (match[1] ?? '').toLowerCase();
-    if (request.method === 'GET') return await runItemQuery(source, request, id);
     return await runWorkspaceQuery(source, request, id, match[2] !== undefined);
   } catch (error) {
     if (error instanceof Unanswerable) return null;
@@ -72,13 +55,13 @@ export const computeQuery: ViewCompute = async (source, request, match) => {
   }
 };
 
-function zoneFor(source: QuerySource, rules: readonly Rule[]): string | null {
+function zoneFor(source: ViewSource, rules: readonly Rule[]): string | null {
   if (!leaves(rules).some((rule) => isDayField(rule.property))) return null;
   if (source.timeZone === undefined) throw new Unanswerable('the caller zone is not known');
   return source.timeZone;
 }
 
-function callerFor(source: QuerySource, rules: readonly Rule[]): readonly Rule[] {
+function callerFor(source: ViewSource, rules: readonly Rule[]): readonly Rule[] {
   if (!usesMe(rules)) return rules;
   if (source.principalId === undefined) throw new Unanswerable('the caller is not known');
   return resolveCaller(rules, source.principalId);
@@ -90,7 +73,7 @@ function title(item: MirrorItem | undefined): string | null {
     : textOf(Object.hasOwn(item.properties, 'title') ? item.properties.title : undefined);
 }
 
-function rowOut(row: Row, byId: Map<string, MirrorItem>, group?: string | null): Json {
+function rowOut(row: Row, byId: Map<string, MirrorItem>, group: string | null): Json {
   const { item } = row;
   const out: Json = {
     id: item.id,
@@ -101,78 +84,8 @@ function rowOut(row: Row, byId: Map<string, MirrorItem>, group?: string | null):
     type: item.type,
     properties: jsonbCanonical(item.properties),
   };
-  if (group !== undefined) out.group = group;
+  out.group = group;
   return out;
-}
-
-async function runItemQuery(
-  source: QuerySource,
-  request: ViewRequest,
-  itemId: string,
-): Promise<ViewAnswer> {
-  const params = request.url.searchParams;
-  const viewId = params.get('view');
-  const todayText = params.get('today');
-  if (!viewId) return refuse(404, 'query.view_not_found', 'Name the view to run: ?view=<view id>.');
-  if (!todayText)
-    return refuse(400, 'query.invalid_today', "Send the caller's day: ?today=yyyy-MM-dd.");
-  const today = parseToday(todayText);
-  if (today === null) return refuse(400, 'query.invalid_today', todayRefusal(todayText));
-
-  const item = await source.item(itemId);
-  if (item === undefined) return refuse(404, 'items.not_found', `No item ${itemId} is visible.`);
-  // A lock withholds views with the body, and the mirror cannot tell a granted lock from a closed one.
-  if (item.locked) throw new Unanswerable('locked');
-
-  const found = readQueryView(item.views, viewId);
-  if (found === 'missing')
-    return refuse(404, 'query.view_not_found', `This item has no view '${viewId}'.`);
-  if (found === 'not-query')
-    return refuse(
-      404,
-      'query.view_not_found',
-      `'${viewId}' is not a query view, so it has nothing to run.`,
-    );
-
-  const reason = refuseRules(found.filters);
-  if (reason !== null)
-    return refuse(
-      422,
-      'query.invalid_rules',
-      `A stored filter no longer validates (${reason}), so the query was not run. Edit the view's filters and save them again.`,
-    );
-
-  const rules = callerFor(source, found.filters);
-  const fallback: Order | null =
-    found.sortBy !== null && found.sortBy.length > 0
-      ? { key: found.sortBy, isDay: false, descending: found.sortDescending }
-      : null;
-  const spec: Spec = {
-    rules,
-    order: resolveOrder(rules, null, fallback),
-    today,
-    excludedItemId: itemId,
-    zone: zoneFor(source, rules),
-  };
-
-  if (source.workspaceIds === undefined)
-    throw new Unanswerable('the readable workspaces are not known');
-  const perWorkspace = await Promise.all(
-    (await source.workspaceIds()).map((id) => syncedWorkspaceItems(source, id)),
-  );
-  if (perWorkspace.some((items) => items === null))
-    throw new Unanswerable('a readable workspace is not in the synced copy');
-  const all = perWorkspace.flatMap((items) => items ?? []);
-  const { rows, byId } = candidates(all, source.now());
-  const sorted = sortRows(match(rows, byId, spec), spec);
-  return ok({
-    itemId,
-    viewId: found.id,
-    today: todayText,
-    results: sorted.slice(0, MAXIMUM_RESULTS).map((row) => rowOut(row, byId)),
-    limit: MAXIMUM_RESULTS,
-    truncated: sorted.length > MAXIMUM_RESULTS,
-  });
 }
 
 // The request bodies Core's endpoints bind. A shape the binder would refuse with its own 400 is
@@ -260,7 +173,7 @@ const refuseKey = (key: string, structural: readonly string[], verb: string): st
 };
 
 async function prepare(
-  source: QuerySource,
+  source: ViewSource,
   workspaceId: string,
   body: Json,
   withSort: boolean,
@@ -365,7 +278,7 @@ async function prepare(
   const rules = callerFor(source, rules0);
   const spec: Spec = {
     rules,
-    order: resolveOrder(rules, explicit, null),
+    order: resolveOrder(rules, explicit),
     today,
     zone: zoneFor(source, rules),
     ...(scopeSpec === undefined ? {} : { scope: scopeSpec }),
@@ -375,7 +288,7 @@ async function prepare(
 }
 
 async function runWorkspaceQuery(
-  source: QuerySource,
+  source: ViewSource,
   request: ViewRequest,
   workspaceId: string,
   folded: boolean,

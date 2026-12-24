@@ -1,8 +1,7 @@
 /**
  * The container-views resource: the only place the views URL appears.
  *
- * One read, summary-shaped (see the schema). Pairs with the item-query resource: this says which
- * views a container offers and which can render, and `itemQuery` runs one of them.
+ * Describes the views on an item and which ones can render.
  */
 
 import {
@@ -47,9 +46,7 @@ export const containerViewConfigurations = (
 /**
  * Replaces a container's whole view set and returns the summary after the change.
  *
- * The body is the full closed view shape the contract defines; a caller authoring views owns getting
- * it right, and the server answers 422 where it does not. Setting the views changes what `query`
- * runs and what a container opens to, so it invalidates the item and its cached views.
+ * Core validates the entire configuration. A change invalidates the item and its cached views.
  */
 export const setContainerViews = (
   itemId: string,

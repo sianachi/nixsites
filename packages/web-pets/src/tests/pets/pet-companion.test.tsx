@@ -387,7 +387,7 @@ describe('companion workflow', () => {
     expect(calls.every((endpoint) => !endpoint.body?.mode && !endpoint.query?.mode)).toBe(true);
   });
 
-  it('opens the conversation from the template library entry point', async () => {
+  it('opens the conversation from a design link', async () => {
     render(
       <MemoryRouter initialEntries={['/w/33333333-3333-4333-8333-333333333333?pet=design']}>
         <PetCompanion />
@@ -1102,9 +1102,7 @@ describe('companion workflow', () => {
     await chooseFromPlus(user, 'Apply without asking', 'menuitemcheckbox');
     expect(within(dialog).getByText('Applying changes without asking')).toBeVisible();
     // Which writes still ask is said beside the switch, and the menu entry carries the state.
-    expect(
-      within(dialog).getByText(/Moves, trash, template saves and external links still ask/),
-    ).toBeVisible();
+    expect(within(dialog).getByText(/Moves, trash and external links still ask/)).toBeVisible();
     await user.click(plus);
     expect(
       screen.getByRole('menuitemcheckbox', { name: 'Apply without asking', checked: true }),

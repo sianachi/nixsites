@@ -164,12 +164,6 @@
       "viewKind": "interactive_form"
     },
     {
-      "id": "query",
-      "label": "Smart list",
-      "detail": "Find matching items across the workspace with reusable rules.",
-      "viewKind": "query"
-    },
-    {
       "id": "chart",
       "label": "Chart",
       "detail": "Count or total items by a field, as bars, columns, a pie or a line over time.",
@@ -216,28 +210,6 @@
       "label": "Habit tracker",
       "detail": "Track daily or weekday habits with a simple weekly check-in grid.",
       "viewKind": "habit_tracker"
-    }
-  ],
-  "smartLists": [
-    {
-      "id": "today",
-      "label": "Today",
-      "detail": "Everything due today, wherever it lives."
-    },
-    {
-      "id": "next-seven-days",
-      "label": "Next 7 days",
-      "detail": "Everything due within a week, today included."
-    },
-    {
-      "id": "overdue",
-      "label": "Overdue",
-      "detail": "Everything past due and not done."
-    },
-    {
-      "id": "assigned-to-me",
-      "label": "Assigned to me",
-      "detail": "Everything assigned to you, wherever it lives."
     }
   ],
   "viewKinds": [
@@ -353,14 +325,6 @@
       ],
       "description": "A multi-page, conditional form; answers stay temporary or create a child.",
       "supportsFilters": false
-    },
-    {
-      "kind": "query",
-      "label": "Smart list",
-      "requires": null,
-      "optional": [],
-      "description": "Saved query rows show filter fields; columns are not configurable.",
-      "supportsFilters": true
     },
     {
       "kind": "chart",
@@ -557,13 +521,9 @@
     "sampleEntries": 30,
     "plannedWritesPerBuild": 80,
     "entriesPerCreateEntries": 25,
-    "inputsPerBlueprint": 10,
-    "initRulesPerBlueprint": 100,
     "formulaLength": 1024,
     "toolResultChars": 16000
   },
-  "templateInputTypes": ["text", "date"],
-  "initRuleKinds": ["keep", "clear", "set", "input", "relativeDate"],
   "recurrence": {
     "frequencies": ["daily", "weekly", "monthly", "yearly"],
     "intervalMin": 1,

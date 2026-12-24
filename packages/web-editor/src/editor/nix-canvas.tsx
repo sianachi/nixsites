@@ -81,7 +81,7 @@ export interface NixCanvasProps {
   readonly fitToElementIds?: readonly string[] | undefined;
   readonly initialFitElementIds?: readonly string[] | undefined;
   readonly onReady?: ((ready: boolean) => void) | undefined;
-  /** Template drafts do not yet have a durable parent to own uploaded file items. */
+  /** Read-only previews must not upload files or create child items. */
   readonly allowFileUploads?: boolean | undefined;
 }
 

@@ -18,7 +18,6 @@ public static class DeterministicProvisioningId
     private const string DailyNotesFolderPurpose = "nix:provisioning:daily-notes-folder:v1";
     private const string DailyNotesRootSuccessorPurpose = "nix:provisioning:daily-notes-root-successor:v1";
     private const string DailyNotesFolderSuccessorPurpose = "nix:provisioning:daily-notes-folder-successor:v1";
-    private const string PresetObjectPurpose = "nix:provisioning:preset-object:v1";
 
     /// <summary>Derives a principal from tenant, exact issuer, and exact subject.</summary>
     public static PrincipalId Principal(TenantId tenantId, string issuer, string subject)
@@ -117,14 +116,6 @@ public static class DeterministicProvisioningId
         }
 
         return identifiers;
-    }
-
-    /// <summary>Derives one shipped preset object.</summary>
-    public static Guid PresetObject(WorkspaceId workspaceId, string stableKey, string objectKindSuffix)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(stableKey);
-        ArgumentException.ThrowIfNullOrWhiteSpace(objectKindSuffix);
-        return Derive(PresetObjectPurpose, workspaceId.Value, stableKey, objectKindSuffix);
     }
 
     private static Guid Derive(string purpose, params object[] values)

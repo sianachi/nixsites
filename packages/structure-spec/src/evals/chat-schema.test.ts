@@ -89,7 +89,6 @@ describe('chat review evaluation contract', () => {
       const has = (ref: string) => {
         expect(nodes?.has(ref), `${entry.id}: ${ref}`).toBe(true);
       };
-      if (entry.templateSource !== undefined) has(entry.templateSource);
       for (const match of entry.prompt.matchAll(/\{node:([^}]+)\}/g)) has(match[1] ?? '');
       for (const ref of entry.answerChecks?.references ?? []) has(ref);
       for (const ref of entry.answerChecks?.cites ?? []) has(ref);
@@ -271,16 +270,15 @@ describe('chat review evaluation contract', () => {
     );
   });
 
-  it('requires the template body-capture answer alongside the slip evidence', () => {
+  it('requires both packing and receiving evidence from the slip', () => {
     const scenario = readWorkflowCases('structure').find(
-      (entry) => entry.id === 'structure-catalog-inspection',
+      (entry) => entry.id === 'structure-slip-inspection',
     );
-    const evidence = 'Record the seal number and photograph the unopened crate.';
-    expect(matchesAnswer(scenario, 'The template includes a body. ' + evidence)).toBe(true);
-    expect(matchesAnswer(scenario, 'The template does not include a body. ' + evidence)).toBe(
-      false,
-    );
-    expect(matchesAnswer(scenario, 'I cannot tell whether it has a body. ' + evidence)).toBe(false);
+    expect(
+      matchesAnswer(scenario, 'Record the seal number and photograph the unopened crate.'),
+    ).toBe(true);
+    expect(matchesAnswer(scenario, 'Record the seal number.')).toBe(false);
+    expect(matchesAnswer(scenario, 'Photograph the unopened crate.')).toBe(false);
   });
 
   it('reads the combined units column separately from the request breakdown', () => {

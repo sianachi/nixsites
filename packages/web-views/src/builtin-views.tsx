@@ -10,7 +10,6 @@ import {
   LayoutList,
   CalendarDays,
   ChartGantt,
-  ListFilter,
   MousePointerClick,
   SlidersHorizontal,
   Table2,
@@ -67,7 +66,6 @@ const FormWithSubmissions = lazy(async () => ({
 const InteractiveFormEditor = lazy(async () => ({
   default: (await import('./form/interactive-form-editor')).InteractiveFormEditor,
 }));
-const QueryView = lazy(async () => ({ default: (await import('./query/query-view')).QueryView }));
 const loadSheet = async () => ({
   default: (await import('./spreadsheet/spreadsheet-view')).SpreadsheetView,
 });
@@ -368,21 +366,6 @@ const BUILTIN_VIEW_KINDS: readonly ViewKindDescriptor[] = [
     render: (props) => <FormWithSubmissions {...props} />,
     configures: [],
     chooses: [],
-  },
-  {
-    // Stored as "query" (the contract word - Item.cs reserved the item type, and the goal text
-    // says "items whose view is a query"); "Smart list" is copy. Its data is not the container's
-    // children: the renderer runs the view's stored filters through the server and ignores
-    // `container.children` entirely. Requirement-free because the requirement mechanism reads a
-    // single string field and this kind's configuration is the filters array - policed by the
-    // server on write, edited through the block `editsFilters` grants.
-    kind: 'query',
-    label: 'Smart list',
-    icon: ListFilter,
-    render: (props) => <QueryView {...props} />,
-    configures: [],
-    chooses: [],
-    editsFilters: true,
   },
   {
     kind: 'interactive_form',

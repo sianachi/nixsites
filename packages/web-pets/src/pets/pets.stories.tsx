@@ -679,25 +679,21 @@ const jobHuntBlueprint = {
     views: [{ kind: 'board', groupBy: 'Status' }],
     children: [{ id: 'follow-up', title: 'Follow-up', sample: true }],
   },
-  inputs: [{ key: 'contact_name', label: 'Contact name', type: 'text' }],
 };
 
 function blueprintToolStory(
-  operation: 'build_blueprint' | 'save_as_template',
   status: 'pending' | 'completed' = 'pending',
   result = '',
 ): ReactElement {
   const args = {
-    operation,
-    itemId: operation === 'save_as_template' ? BLUEPRINT_SOURCE_ID : '',
+    operation: 'build_blueprint',
+    itemId: '',
     parentId: '',
-    title: operation === 'save_as_template' ? 'Job hunt' : '',
+    title: '',
     markdown: '',
     query: '',
     propertiesJson: '',
-    specJson: JSON.stringify(
-      operation === 'save_as_template' ? { inputs: jobHuntBlueprint.inputs } : jobHuntBlueprint,
-    ),
+    specJson: JSON.stringify(jobHuntBlueprint),
   };
   return (
     <MemoryRouter>
@@ -713,7 +709,7 @@ function blueprintToolStory(
           canConnect: false,
           tools: [
             {
-              id: `blueprint-${operation}`,
+              id: 'blueprint-build_blueprint',
               arguments: JSON.stringify(args),
               status,
               result,
@@ -727,14 +723,13 @@ function blueprintToolStory(
 }
 
 export const BlueprintApproval = {
-  render: (): ReactElement => blueprintToolStory('build_blueprint'),
+  render: (): ReactElement => blueprintToolStory(),
 };
 export const DarkBlueprintApproval = { ...BlueprintApproval, globals: { ground: 'dark' } };
 
 export const IncompleteBuild = {
   render: (): ReactElement =>
     blueprintToolStory(
-      'build_blueprint',
       'completed',
       JSON.stringify({
         rootId: BLUEPRINT_SOURCE_ID,
@@ -752,11 +747,6 @@ export const IncompleteBuild = {
     ),
 };
 export const DarkIncompleteBuild = { ...IncompleteBuild, globals: { ground: 'dark' } };
-
-export const SaveTemplateApproval = {
-  render: (): ReactElement => blueprintToolStory('save_as_template'),
-};
-export const DarkSaveTemplateApproval = { ...SaveTemplateApproval, globals: { ground: 'dark' } };
 
 // Answers every history request with two archived conversations, so the story needs no server.
 const historyClient = {

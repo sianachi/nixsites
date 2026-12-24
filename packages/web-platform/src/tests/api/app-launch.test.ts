@@ -9,8 +9,6 @@ const other = '33333333-3333-4333-8333-333333333333';
 const initialWorkspace = {
   workspace: STUB_WORKSPACE,
   roots: { items: [item({ id: other, title: 'First' })], nextCursor: 'page-2' },
-  templates: null,
-  templatesDeferred: true,
   petRunsDisabled: true,
 };
 const response = {
@@ -63,7 +61,9 @@ describe('workspace launch', () => {
     const opening = createWorkspaceOpening(client, id, launch);
     const [a, b] = await Promise.all([opening.read(signal), opening.read(signal)]);
     expect(a.roots.nextCursor).toBe('page-2');
-    expect(b.templatesDeferred).toBe(true);
+    expect(b).toEqual(a);
+    expect(b).not.toHaveProperty('templates');
+    expect(b).not.toHaveProperty('templatesDeferred');
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(client.cache.peek(['me', 'bootstrap', id])).toBeUndefined();
     expect(client.cache.peek(['workspaces', id, 'launch'])).toBeUndefined();
@@ -71,7 +71,7 @@ describe('workspace launch', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     launch.clear();
   });
-  it('lets the deferred tree loader join the same mount as the template and run readers', async () => {
+  it('lets the deferred tree loader join the same mount as the run reader', async () => {
     const { launch, client, signal, fetch } = setup();
     await launch.load(signal);
     const opening = createWorkspaceOpening(client, id, launch);

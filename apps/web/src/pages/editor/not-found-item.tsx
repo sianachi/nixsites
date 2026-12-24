@@ -5,8 +5,6 @@ import type { PaneState } from '@nix/web-platform/panes/pane-state';
 import type { ShellContext } from '../../shell/shell-context';
 import { LockedBody } from '../../locks/locked-body';
 import { useItemLock } from '../../locks/use-item-lock';
-import { useForgetMissingSmartList } from '@nix/web-views/query/known-smart-lists';
-import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 
 interface NotFoundItemProps {
   readonly tree: ShellContext['tree'];
@@ -52,12 +50,6 @@ function LockedPane({
  */
 export function NotFoundItem({ tree, pane, onClose }: NotFoundItemProps): ReactNode {
   const reveal = tree.revealOf(pane.itemId);
-  // A smart list that cannot be found is dropped from the rail's list rather than offered again.
-  useForgetMissingSmartList(
-    useOptionalWorkspace()?.workspaceId ?? null,
-    pane.itemId,
-    reveal === 'missing',
-  );
   if (reveal === 'locked') return <LockedPane tree={tree} itemId={pane.itemId} />;
   const waiting = tree.status === 'loading' || reveal === null || reveal === 'revealing';
   const failed = reveal === 'failed' || tree.status === 'error';

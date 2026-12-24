@@ -24,7 +24,6 @@ import {
   ChatsPage,
   PetActivityPage,
   SettingsPage,
-  TemplateLibraryPage,
   TrashPage,
 } from './shell/lazy-screens';
 import { WorkspacesPage } from './pages/workspaces-page';
@@ -68,7 +67,7 @@ const TokensPage = lazy(async () => {
   return { default: module.TokensPage };
 });
 
-// Secondary routes loaded on first visit: the graph and the template studio each bring a large
+// The graph loads on first visit. It brings a large
 // dependency tree that no launch to the editor needs. Every chunk is still precached with the
 // other build assets (the service worker's ASSETS list), so they open offline once installed.
 const GraphPage = lazy(async () => {
@@ -180,7 +179,7 @@ export function AppRoutes(): ReactElement {
             than a destination, and search opens over whatever is on screen, so neither
             has a route of its own. */}
                 <Route index element={<EditorPage />} />
-                {/* Creation, view and template setup routes are matched over this outlet in
+                {/* Creation and view setup routes are matched over this outlet in
                     shell/route-dialog, keeping the work underneath mounted. */}
 
                 {/* The rail's workspace-view destinations. These *are* places, unlike a board
@@ -239,14 +238,6 @@ export function AppRoutes(): ReactElement {
                   }
                 />
                 <Route path="workspaces" element={<WorkspacesPage />} />
-                <Route
-                  path="templates"
-                  element={
-                    <RouteLoading what="the templates">
-                      <TemplateLibraryPage />
-                    </RouteLoading>
-                  }
-                />
                 {/* Reached from both the persistent rail and the profile menu: the rail makes
             workspace administration findable, while the profile menu keeps personal
             access tokens where somebody already expects account-level controls. Not

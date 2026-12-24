@@ -8,7 +8,7 @@ import * as Y from 'yjs';
 import { useAuth } from '@nix/web-platform/auth/auth-provider';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { documentScope } from '@nix/web-foundation/lib/body-cache';
-import { startCollabSync, type CollabSync } from '@nix/web-editor/editor/collab-sync';
+import { startCollabSync } from '@nix/web-editor/editor/collab-sync';
 import { useConnectedBody } from '@nix/web-editor/editor/use-connected-body';
 import { PresenceList } from '@nix/web-editor/editor/presence-list';
 import {
@@ -37,8 +37,6 @@ import { useSheet } from './use-sheet';
 
 export interface SheetEditorProps {
   readonly itemId: string;
-  readonly documentPath?: string | undefined;
-  readonly onSync?: ((sync: CollabSync | null) => void) | undefined;
   /**
    * Keep a local copy of this body so reopening it paints at once (see `body-cache.ts`). Off
    * unless the page says so: only a page that has read the item's lock state knows the body
@@ -70,8 +68,6 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
 
 export function SheetEditor({
   itemId,
-  documentPath,
-  onSync,
   cacheBody = false,
   itemControls,
 }: SheetEditorProps): ReactNode {
@@ -95,9 +91,8 @@ export function SheetEditor({
   useEffect(() => {
     const sync = startCollabSync({
       itemId,
-      documentPath,
       cacheScope: cacheBody
-        ? documentScope(profile?.subject, workspaceId, itemId, documentPath ?? 'sheet')
+        ? documentScope(profile?.subject, workspaceId, itemId, 'sheet')
         : undefined,
       doc,
       awareness,
@@ -127,23 +122,10 @@ export function SheetEditor({
         }
       },
     });
-    onSync?.(sync);
     return () => {
-      onSync?.(null);
       sync.destroy();
     };
-  }, [
-    awareness,
-    doc,
-    documentPath,
-    getAccessToken,
-    itemId,
-    onSync,
-    profile?.subject,
-    workspaceId,
-    cacheBody,
-    report,
-  ]);
+  }, [awareness, doc, getAccessToken, itemId, profile?.subject, workspaceId, cacheBody, report]);
 
   useEffect(() => {
     awareness.setLocalStateField('user', {

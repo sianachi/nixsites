@@ -36,7 +36,7 @@ import {
   MatrixPreview,
   TimelinePreview,
 } from './studio-preview-layouts';
-import { HabitPreview, RemotePreview } from './studio-preview-remote';
+import { HabitPreview, GraphPreview } from './studio-preview-remote';
 
 interface PreviewProps {
   readonly liveHeading?: 'h2' | 'h3' | undefined;
@@ -64,7 +64,7 @@ export function StudioPreview({
   const companion = companionView(draft, existingProperties);
   const [source, setSource] = useState<'examples' | 'empty'>('examples');
   const { view } = draft;
-  const remote = view.kind === 'query' || view.kind === 'graph';
+  const remote = view.kind === 'graph';
   const form = view.kind === 'form' || view.kind === 'interactive_form';
   const creating = previewItems === undefined && !itemId;
   const sample = creating && !remote && !form && source === 'examples';
@@ -156,10 +156,10 @@ function PreviewView({
   sample,
   compact,
 }: ViewPreviewProps): ReactNode {
-  const remote = view.kind === 'query' || view.kind === 'graph';
+  const remote = view.kind === 'graph';
   const { context, principal, needsPrincipal } = useRuleContext(remote ? [] : view.filters);
   const limit = compact ? 2 : 6;
-  if (remote) return <RemotePreview view={view} fields={fields} itemId={itemId} limit={limit} />;
+  if (remote) return <GraphPreview view={view} itemId={itemId} limit={limit} />;
   if (view.kind === 'interactive_form' && view.interactiveForm)
     return <InteractiveFormRespondentPreview form={view.interactiveForm} schema={fields} />;
   const { keys, definitions } = resolveConfiguredColumns(view, {

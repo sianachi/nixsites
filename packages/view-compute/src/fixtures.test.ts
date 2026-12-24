@@ -20,7 +20,7 @@ describe('fixture ids', () => {
       name: 'ids',
       now: '2026-01-01T00:00:00Z',
       items: [{ key: 'root', parent: null, type: 'page', title: 'Root' }],
-      request: { method: 'GET' as const, path: '/api/v1/items/{root}/query?w={workspace}' },
+      request: { method: 'GET' as const, path: '/api/v1/items/{root}?w={workspace}' },
       expected: { status: 200 as const, body: null },
     };
     const url = fixtureRequest(fixture).url;

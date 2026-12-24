@@ -39,7 +39,7 @@ export function tokenStatus(token: AccessToken, now: Date): TokenStatus {
  * A timestamp as the calendar day it names, `yyyy-MM-dd`.
  *
  * en-CA is the one locale trick this module allows itself, the same one `readerToday` in
- * `views/query/use-query-results.ts` documents: it formats exactly this shape, and the
+ * `web-collections/core/timestamps.ts` documents: it formats exactly this shape, and the
  * alternative is hand-assembling parts. Deliberately not the reader's locale: these are audit
  * facts, and an unambiguous sortable date serves an audit better than a pretty one.
  */

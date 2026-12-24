@@ -299,7 +299,7 @@ export function SiteSettingsForm({
             >
               <option value="docs">Docs: pages with a sidebar</option>
               <option value="blog">Blog: dated posts first</option>
-              <option value="custom">Custom: your own templates</option>
+              <option value="custom">Custom layout</option>
             </Select>
           )}
         </Field>
@@ -307,7 +307,7 @@ export function SiteSettingsForm({
           <Field
             label="Theme page"
             required
-            hint="The id of a page inside this site whose attached files (Liquid templates, CSS, JS, images) are the theme."
+            hint="The id of a page inside this site whose attached files (Liquid files, CSS, JS, images) are the theme."
           >
             {(control) => (
               <Input

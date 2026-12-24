@@ -100,31 +100,18 @@ public sealed class ViewArrangementTests
     }
 
     [Fact]
-    public void Every_operator_is_storable_on_both_a_container_view_and_a_query_view()
+    public void A_container_view_can_filter_by_title()
     {
-        // Since the queries plan (1.2) the statement compiles every operator, so the set a query
-        // view may store is the set a container view may.
         var rule = new FilterRule("title", QueryOperators.Contains, "plan");
 
         Assert.Null(ViewDefinitionRules.Refuse([List() with { Filters = [rule] }], null));
-
-        var query = new ViewDefinition("q", "Search", ViewKind.Query, [], null, [], null, null, false)
-        {
-            Filters = [rule],
-        };
-        Assert.Null(ViewDefinitionRules.Refuse([query], null));
     }
 
     [Fact]
-    public void A_structural_field_is_storable_on_a_query_view_only()
+    public void A_structural_field_is_allowed_only_for_a_workspace_query()
     {
         var rule = new FilterRule(QueryFields.Type, QueryOperators.EqualTo, "task");
-        var query = new ViewDefinition("q", "Tasks", ViewKind.Query, [], null, [], null, null, false)
-        {
-            Filters = [rule],
-        };
-
-        Assert.Null(ViewDefinitionRules.Refuse([query], null));
+        Assert.Null(QueryRules.Refuse([rule], query: true));
         Assert.Contains("only a query", ViewDefinitionRules.Refuse([List() with { Filters = [rule] }], null), StringComparison.Ordinal);
     }
 

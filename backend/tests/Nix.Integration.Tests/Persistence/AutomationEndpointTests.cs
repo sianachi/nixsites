@@ -130,7 +130,7 @@ public sealed class AutomationEndpointTests : IAsyncLifetime
             actions = JsonElement.Parse("""[{"type":"create_from_template","templateId":"0199a000-0000-7000-8000-000000000001"}]"""),
         });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, unavailable.StatusCode);
-        Assert.Equal("automation.action_unavailable", await HttpProblem.CodeAsync(unavailable));
+        Assert.Equal("automation.invalid", await HttpProblem.CodeAsync(unavailable));
     }
 
     [Fact]

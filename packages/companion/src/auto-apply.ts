@@ -5,21 +5,12 @@ import { READ_ONLY_OPERATIONS, type WorkspaceToolArgs } from './tool-args.js';
  * change who sees something, which no preview makes safe to run unread and no undo takes
  * back. Existing view refinements also always require a review of the before/after card.
  * Trash hides an item from everyone until restored; a move changes which ancestors an
- * item inherits its permissions from, so it can widen the audience; a template capture copies
- * a subtree into the workspace-visible library. A generic action (publish, permanent delete,
+ * item inherits permissions from, so it can widen the audience. A generic action (publish, permanent delete,
  * sharing, approving or revoking a file version, creating a public link) can do all of that, so it
  * never applies unattended: those operations are only reachable through `run_action`. */
 const ALWAYS_ASK_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = new Set<
   WorkspaceToolArgs['operation']
->([
-  'trash_item',
-  'move_item',
-  'save_as_template',
-  'update_view',
-  'remove_view',
-  'edit_fields',
-  'run_action',
-]);
+>(['trash_item', 'move_item', 'update_view', 'remove_view', 'edit_fields', 'run_action']);
 
 /** Whether a pending write may run without a click once its preview has loaded clean. Reads
  * are governed separately (`readWithoutAsking`); this only answers for writes. Lives in this
@@ -87,11 +78,10 @@ export function hasExternalLink(texts: readonly string[]): boolean {
   );
 }
 
-/** Operations only the app can run: `remember` depends on the synced memory mode and
- * `save_as_template` on the app's build ledger. A server-side executor leaves them to the app. */
+/** Only the app can check the synced memory mode before remembering a fact. */
 export const APP_ONLY_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = new Set<
   WorkspaceToolArgs['operation']
->(['remember', 'save_as_template']);
+>(['remember']);
 
 export const BODY_EDIT_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = new Set([
   'replace_section',
@@ -196,9 +186,7 @@ const WRITE_TEXT_SPEC_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = 
   'edit_form',
   'set_recurrence',
   'edit_canvas',
-  'apply_template',
   'build_blueprint',
-  'save_as_template',
   'run_action',
 ]);
 
@@ -255,7 +243,6 @@ export const FENCED_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = ne
   'remove_view',
   'set_recurrence',
   'build_blueprint',
-  'save_as_template',
   'complete_task',
   'replace_section',
   'replace_passage',

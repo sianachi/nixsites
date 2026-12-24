@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Nix.Abstractions;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
-using Nix.Domain.Templates;
 using Nix.Domain.Tenancy;
 using Nix.Features.Items;
 using Nix.Integration.Tests.Harness;
@@ -382,16 +381,9 @@ public sealed class ItemLifecycleTests : IAsyncLifetime
             var folder = await NewItemAsync(dispatcher, "Folder", null);
             var child = await NewItemAsync(dispatcher, "Child", folder.Id);
 
-            await work.DbContext.Items
-                .IgnoreQueryFilters()
-                .Where(item => item.Id == folder.Id)
-                .ExecuteUpdateAsync(
-                    update => update
-                        .SetProperty(
-                            item => item.TemplateId,
-                            TemplateId.From(M0SchemaSeed.Alpha.TemplateId))
-                        .SetProperty(item => item.TemplateSourceId, Guid.NewGuid()),
-                    Cancellation);
+            await work.DbContext.Database.ExecuteSqlAsync(
+                $"UPDATE item SET template_id = {M0SchemaSeed.Alpha.TemplateId}, template_source_id = {Guid.NewGuid()} WHERE id = {folder.Id.Value}",
+                Cancellation);
 
             var tree = work.Resolve<IItemTree>();
             Assert.Null(await tree.FindAsync(child.Id, Cancellation));

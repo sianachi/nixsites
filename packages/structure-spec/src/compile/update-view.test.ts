@@ -458,17 +458,17 @@ describe('validate update-view patches', () => {
     ).toContainEqual(expect.objectContaining({ path: 'patch.columns[0]', code: 'unknown-field' }));
   });
 
-  it('refuses ignored Smart list columns and preserves existing columns when renaming', () => {
-    const query = view({ kind: 'query', columns: ['notes'], groupBy: null });
+  it('refuses ignored board columns and preserves existing columns when renaming', () => {
+    const board = view({ kind: 'board', columns: ['notes'], groupBy: 'status' });
     expect(
       validateSpec(
         'update_view',
         { viewId: 'list', patch: { columns: ['status'] } },
-        validation([query]),
+        validation([board]),
       ).problems,
     ).toContainEqual(expect.objectContaining({ path: 'patch.columns', code: 'view-kind' }));
     expect(
-      updated({ viewId: 'list', patch: { name: 'Saved work' } }, [query]).selected.columns,
+      updated({ viewId: 'list', patch: { name: 'Saved work' } }, [board]).selected.columns,
     ).toEqual(['notes']);
   });
 

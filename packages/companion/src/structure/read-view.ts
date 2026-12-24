@@ -1,12 +1,11 @@
 import {
   itemChart,
-  itemQuery,
   structure,
   views,
   workspaceQuery,
   type ItemChart,
   type QueryGroup,
-  type QueryResultRow,
+  type WorkspaceQueryResults,
   type WorkspaceAggregate,
   type WorkspaceAggregateQuery,
   type WorkspaceQueryMatch,
@@ -32,12 +31,12 @@ export const readViewQuerySchema = z.strictObject({
 export interface ReadViewResult {
   item: { id: string; title: string; type: string };
   view: ReadStructureView;
-  source: 'saved_query' | 'workspace_query' | 'chart' | 'configuration_only';
+  source: 'workspace_query' | 'chart' | 'configuration_only';
   today: string;
   timeZone: string;
   /** Whether the saved filter rules were applied to these rows by Core. */
   appliedViewRules: boolean;
-  results: QueryResultRow[];
+  results: WorkspaceQueryResults['results'];
   returned: number;
   totalCount: number | null;
   truncated: boolean;
@@ -53,7 +52,7 @@ export interface ReadViewResult {
   chartSampleTruncated?: boolean;
 }
 
-async function visibleRows<Row extends QueryResultRow>(
+async function visibleRows<Row extends WorkspaceQueryResults['results'][number]>(
   ports: CompanionPorts,
   workspaceId: string,
   rows: readonly Row[],
@@ -136,34 +135,6 @@ export async function readView(
     throw new WorkspaceToolRefusal(
       'Core marks this view as unrenderable. Inspect read_structure for its configured fields and types. No data result was attempted; this is not an empty view.',
     );
-  if (view.kind === 'query') {
-    const result = await ports.core.query(
-      itemQuery.itemQuery(itemId, view.id, base.today),
-      options,
-    );
-    const scopedRows = result.results.filter((row) => row.workspaceId === workspaceId);
-    const visible = await visibleRows(
-      ports,
-      workspaceId,
-      scopedRows.slice(0, request.pageSize),
-      signal,
-    );
-    base.limits.push(
-      'Core saved queries have no cursor or exact total count; this is a sample of their bounded result.',
-    );
-    base.limits.push(
-      "Saved queries may span workspaces. Only results in this conversation's workspace are returned; this does not describe matches in other workspaces.",
-    );
-    return {
-      ...base,
-      source: 'saved_query',
-      appliedViewRules: true,
-      results: visible,
-      returned: visible.length,
-      truncated: result.truncated || scopedRows.length > visible.length,
-      hasUnboundedProvenance: result.truncated || scopedRows.length > request.pageSize,
-    };
-  }
   if (view.kind === 'chart') {
     const showWithholdingMessage = () =>
       new WorkspaceToolRefusal(

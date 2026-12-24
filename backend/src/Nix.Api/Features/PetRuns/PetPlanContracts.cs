@@ -58,10 +58,7 @@ internal sealed record PetPlanStepExecution(Guid ClaimId, Guid ExecutionId, Guid
 internal sealed record PetPlanChildPermit(int ChildId, Guid RequestId, string Destination,
     string Method, string Target, string? Body, string Revisions, string Binding,
     string Status, int? ResponseStatus = null, string? ResponseBody = null,
-    IReadOnlyDictionary<string, string>? Headers = null, IReadOnlyDictionary<string, string>? ResponseHeaders = null,
-    PetPlanTemplateProgress? TemplateProgress = null);
-internal sealed record PetPlanTemplateProgress(Guid? OperationId = null, IReadOnlyList<Guid>? SourceItemIds = null,
-    IReadOnlyList<Guid>? TargetItemIds = null, bool Finished = false);
+    IReadOnlyDictionary<string, string>? Headers = null, IReadOnlyDictionary<string, string>? ResponseHeaders = null);
 internal sealed record PetPlanDecisionRecord(Guid RequestId, bool Approve, DateTimeOffset At,
     string CredentialClass, string AuthorityId, Guid ActorId);
 internal sealed record PetPlanReview(Guid Id, int Version, string Summary, string ReviewDigest,

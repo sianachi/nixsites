@@ -189,8 +189,7 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
         if (validated is ValidatedPetTurnToken petTurn
             && (!PetTurnPolicy.Allows(context.Request, petTurn)
                 || (petTurn.ActionBinding is { } binding
-                    && !(petTurn.PlanRequest is not null && (PetPlanDispatchService.IsConsumedCollabAuthorization(context.Request)
-                        || PetPlanDispatchService.IsTemplateContinuation(context.Request)))
+                    && !(petTurn.PlanRequest is not null && PetPlanDispatchService.IsConsumedCollabAuthorization(context.Request))
                     && !await PetActionRequestBinding.MatchesAsync(context.Request, binding, context.RequestAborted).ConfigureAwait(false))))
         {
             await WriteProblemAsync(
@@ -377,14 +376,11 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
                 break;
         }
 
-        var captureSnapshot = context.Request.Path.Value is { } requestPath
-            && (requestPath.Contains("/templates/capture-preview/", StringComparison.OrdinalIgnoreCase)
-                || requestPath.Equals("/internal/templates/captures/begin", StringComparison.OrdinalIgnoreCase));
         var boundPetEdit = validated is ValidatedPetTurnToken { ActionBinding: not null }
             && context.Request.Headers.ContainsKey(PetActionRequestBinding.RevisionsHeader);
         var transaction = await dbContext.Database
             .BeginTransactionAsync(
-                captureSnapshot || boundPetEdit ? IsolationLevel.RepeatableRead : IsolationLevel.ReadCommitted,
+                boundPetEdit ? IsolationLevel.RepeatableRead : IsolationLevel.ReadCommitted,
                 context.RequestAborted)
             .ConfigureAwait(false);
 
@@ -499,8 +495,6 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
             var planPet = validated as ValidatedPetTurnToken;
             var collabPlanAuthorization = planPet?.PlanRequest is not null
                 && PetPlanDispatchService.IsConsumedCollabAuthorization(context.Request);
-            var templatePlanContinuation = planPet?.PlanRequest is not null
-                && PetPlanDispatchService.IsTemplateContinuation(context.Request);
             if (planPet?.PlanRead is not null || planPet?.PlanRequest is not null
                 || context.Request.Headers.ContainsKey("X-Nix-Pet-Plan-Request"))
             {
@@ -508,8 +502,7 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
                 if (planPet?.PlanRead is { } readScope
                     && !await planDispatch.AuthorizeReadAsync(context, readScope, context.RequestAborted).ConfigureAwait(false)
                     || collabPlanAuthorization && !await planDispatch.AuthorizeConsumedCollabAsync(context, planPet!, context.RequestAborted).ConfigureAwait(false)
-                    || templatePlanContinuation && !await planDispatch.AuthorizeTemplateContinuationAsync(context, planPet!, context.RequestAborted).ConfigureAwait(false)
-                    || !collabPlanAuthorization && !templatePlanContinuation && (planPet?.PlanRequest is not null
+                    || !collabPlanAuthorization && (planPet?.PlanRequest is not null
                         || context.Request.Headers.ContainsKey("X-Nix-Pet-Plan-Request"))
                         && !await planDispatch.ConsumeAsync(context, planPet, context.RequestAborted).ConfigureAwait(false))
                 {
@@ -522,7 +515,6 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
 
             if (boundPetEdit
                 && !collabPlanAuthorization
-                && !templatePlanContinuation
                 && !await PetActionRequestBinding.RevisionsMatchAsync(context, context.RequestAborted).ConfigureAwait(false))
             {
                 await transaction.RollbackAsync(context.RequestAborted).ConfigureAwait(false);
@@ -584,12 +576,7 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
                 }
                 else
                 {
-                    if (templatePlanContinuation)
-                    {
-                        await context.RequestServices.GetRequiredService<PetPlanDispatchService>()
-                            .CompleteTemplateContinuationAsync(context, planPet!, context.RequestAborted).ConfigureAwait(false);
-                    }
-                    else if (!collabPlanAuthorization && (planPet?.PlanRequest is not null
+                    if (!collabPlanAuthorization && (planPet?.PlanRequest is not null
                         || context.Request.Headers.ContainsKey("X-Nix-Pet-Plan-Request")))
                     {
                         await context.RequestServices.GetRequiredService<PetPlanDispatchService>()

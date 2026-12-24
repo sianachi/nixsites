@@ -141,8 +141,6 @@ export interface CollabSyncOptions {
   readonly onLocalCopy?: () => void;
   readonly onDraftState?: (state: DraftState) => void;
   readonly itemId: string;
-  /** Overrides the ordinary item WebSocket route for staged or library-only document aliases. */
-  readonly documentPath?: string | undefined;
   readonly doc: Y.Doc;
   readonly fragmentName: string;
   readonly getAccessToken: (forceRefresh?: boolean) => Promise<string | null>;
@@ -213,7 +211,6 @@ export async function flushLocalDraftsForAccount(subject: string): Promise<void>
 export function startCollabSync(options: CollabSyncOptions): CollabSync {
   const {
     itemId,
-    documentPath,
     doc,
     getAccessToken,
     onState,
@@ -784,7 +781,7 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
       return;
     }
 
-    const next = createSocket(documentPath ?? `${baseUrl}/documents/${itemId}/ws`);
+    const next = createSocket(`${baseUrl}/documents/${itemId}/ws`);
     next.binaryType = 'arraybuffer';
     socket = next;
     ready = false;

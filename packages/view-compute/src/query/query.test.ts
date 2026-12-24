@@ -13,22 +13,19 @@ import {
   idsToKeys,
 } from '../fixture.test-helper';
 import { computeView } from '../index';
-import type { ViewAnswer } from '../types';
-import { itemQueryResultsSchema } from '../../../api-client/src/schemas/item-query';
+import type { ViewAnswer, ViewSource } from '../types';
 import {
   workspaceAggregateSchema,
   workspaceQueryResultsSchema,
 } from '../../../api-client/src/schemas/workspace-query';
-import type { QuerySource } from './index';
 
 const PRINCIPAL = '1b1b1b1b-1111-4111-8111-1b1b1b1b1b1b'; // Core's seeded caller in the replay
 
-function contextSource(fixture: Fixture, extra: Partial<QuerySource> = {}): QuerySource {
+function contextSource(fixture: Fixture, extra: Partial<ViewSource> = {}): ViewSource {
   return {
     ...fixtureSource(fixture),
     principalId: PRINCIPAL,
     timeZone: null,
-    workspaceIds: () => Promise.resolve([fixtureId('workspace')]),
     ...extra,
   };
 }
@@ -68,7 +65,7 @@ const base: Fixture = {
 
 const ask = (
   fixture: Fixture,
-  source: QuerySource = fixtureSource(fixture),
+  source: ViewSource = fixtureSource(fixture),
 ): Promise<ViewAnswer | null> => computeView(source, fixtureRequest(fixture));
 
 describe('query semantics', () => {
@@ -104,7 +101,7 @@ describe('query semantics', () => {
       updatedAt: null,
       metadataExpiresAt: i === 0 ? '2026-03-01T00:00:00Z' : '2099-01-01T00:00:00Z',
     }));
-    const source: QuerySource = {
+    const source: ViewSource = {
       item: (id) => Promise.resolve(items.find((x) => x.id === id)),
       workspaceItems: () => Promise.resolve(items),
       now: () => new Date(base.now),
@@ -115,7 +112,7 @@ describe('query semantics', () => {
     // Recency order needs last_modified_at, which a lock withholds from the copy: not answered.
     const recency = { ...base, request: { ...base.request, body: {} } };
     const two = items.map((x) => ({ ...x, metadataExpiresAt: '2099-01-01T00:00:00Z' }));
-    const both: QuerySource = { ...source, workspaceItems: () => Promise.resolve(two) };
+    const both: ViewSource = { ...source, workspaceItems: () => Promise.resolve(two) };
     expect(await ask(recency, both)).toBeNull();
   });
 
@@ -157,54 +154,14 @@ describe('query semantics', () => {
     expect(await ask(empty)).toBeNull();
   });
 
-  it('does not answer a smart list without the readable workspaces', async () => {
-    const list: Fixture = {
-      ...base,
-      items: [
-        {
-          key: 'list',
-          parent: null,
-          type: 'page',
-          title: 'L',
-          properties: { title: 'L' },
-          views: { views: [{ id: 'q', name: 'Q', kind: 'query' }] },
-        },
-      ],
-      request: { method: 'GET', path: '/api/v1/items/{list}/query?view=q&today=2026-03-10' },
-    };
-    expect(await ask(list)).toBeNull();
-    const answer = await ask(list, contextSource(list));
-    expect(answer).toMatchObject({ status: 200 });
-  });
-
-  it('refuses stored rules that no longer validate', async () => {
-    const list: Fixture = {
-      ...base,
-      items: [
-        {
-          key: 'list',
-          parent: null,
-          type: 'page',
-          title: 'L',
-          properties: { title: 'L' },
-          views: {
-            views: [
-              {
-                id: 'q',
-                name: 'Q',
-                kind: 'query',
-                filters: [{ property: 'x', operator: 'within-next', value: '999' }],
-              },
-            ],
-          },
-        },
-      ],
-      request: { method: 'GET', path: '/api/v1/items/{list}/query?view=q&today=2026-03-10' },
-    };
-    expect(await ask(list, contextSource(list))).toMatchObject({
-      status: 422,
-      code: 'query.invalid_rules',
+  it('does not run an old saved query URL against the local copy', async () => {
+    const source = contextSource(base);
+    const result = await computeView(source, {
+      method: 'GET',
+      url: new URL(`https://demo.invalid/api/v1/items/${fixtureId('a')}/query?view=q`),
+      body: null,
     });
+    expect(result).toBeNull();
   });
 
   it('answers in the published shapes', async () => {
@@ -224,26 +181,10 @@ describe('query semantics', () => {
       const answer = (await ask(fixture)) as { body: unknown };
       expect(schemas[i]!.safeParse(answer.body).success).toBe(true);
     }
-    const list = JSON.parse(
-      readFileSync(join(folder, '01-smart-list-soonest.json'), 'utf8'),
-    ) as Fixture;
-    const answer = (await ask(list, contextSource(list))) as { body: unknown };
-    expect(itemQueryResultsSchema.safeParse(answer.body).success).toBe(true);
   });
 });
 
-describe('smart lists over every readable workspace', () => {
-  it('includes results when a second fully synced workspace has no items', async () => {
-    const fixture = JSON.parse(
-      readFileSync(join(folder, '02-smart-list-saved-sort.json'), 'utf8'),
-    ) as Fixture;
-    const source = contextSource(fixture, {
-      workspaceIds: () => Promise.resolve([fixtureId('workspace'), fixtureId('empty')]),
-      workspaceComplete: (id) => Promise.resolve(id === fixtureId('empty')),
-    });
-    expect(await ask(fixture, source)).toEqual(await ask(fixture, contextSource(fixture)));
-  });
-
+describe('workspace query coverage', () => {
   it('returns empty results and a zero count for a fully synced empty workspace', async () => {
     const fixture = { ...base, items: [] };
     const source = contextSource(fixture, { workspaceComplete: () => Promise.resolve(true) });
@@ -257,15 +198,5 @@ describe('smart lists over every readable workspace', () => {
       },
     };
     expect(await ask(count, source)).toMatchObject({ status: 200, body: { total: 0 } });
-  });
-
-  it('ask Core when a readable workspace is missing from the synced copy', async () => {
-    const fixture = JSON.parse(
-      readFileSync(join(folder, '02-smart-list-saved-sort.json'), 'utf8'),
-    ) as Fixture;
-    const source = contextSource(fixture, {
-      workspaceIds: () => Promise.resolve([fixtureId('workspace'), fixtureId('resealed')]),
-    });
-    expect(await computeView(source, fixtureRequest(fixture))).toBeNull();
   });
 });

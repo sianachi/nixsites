@@ -24,14 +24,7 @@ import {
 
 import { useLayoutKind } from '@nix/web-foundation/layout/viewport';
 import { WorkspacesPage } from '../pages/workspaces-page';
-import {
-  AttachmentsPage,
-  CreationStudioPage,
-  SettingsPage,
-  TemplateImportPage,
-  TemplateStudioPage,
-  TrashPage,
-} from './lazy-screens';
+import { AttachmentsPage, CreationStudioPage, SettingsPage, TrashPage } from './lazy-screens';
 import type { ShellContext, StudioContext } from './shell-context';
 import {
   InRouteDialogContext,
@@ -63,14 +56,6 @@ const studios: RouteObject[] = [
   {
     path: '/w/:workspaceId/items/:itemId/views/:viewId/edit/:recipe',
     Component: CreationStudioPage,
-  },
-  { path: '/w/:workspaceId/templates/new', Component: TemplateStudioPage },
-  { path: '/w/:workspaceId/templates/import', Component: TemplateImportPage },
-  { path: '/w/:workspaceId/templates/:templateId/create', Component: TemplateStudioPage },
-  { path: '/w/:workspaceId/templates/:templateId/edit', Component: TemplateStudioPage },
-  {
-    path: '/w/:workspaceId/items/:itemId/templates/apply/:templateId',
-    Component: TemplateStudioPage,
   },
 ];
 

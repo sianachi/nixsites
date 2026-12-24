@@ -198,7 +198,7 @@ describe('the PWA asset build transform', () => {
     expect(shell).not.toContain('/assets/canvas.js');
     expect(shell).not.toContain('/assets/pdf.js');
   });
-  it('keeps the graph and template studio chunks out of the shell but in the asset list', async () => {
+  it('keeps the graph and creation studio chunks out of the shell but in the asset list', async () => {
     const emitted: Record<string, string> = {};
     const chunk = (fileName: string, dynamicImports: string[] = [], isEntry = false) => ({
       type: 'chunk',
@@ -222,10 +222,10 @@ describe('the PWA asset build transform', () => {
         'assets/index-main.js': chunk('assets/index-main.js', ['assets/app-main.js'], true),
         'assets/app-main.js': chunk('assets/app-main.js', [
           'assets/graph-page.js',
-          'assets/template-studio-page.js',
+          'assets/creation-studio-page.js',
         ]),
         'assets/graph-page.js': chunk('assets/graph-page.js'),
-        'assets/template-studio-page.js': chunk('assets/template-studio-page.js'),
+        'assets/creation-studio-page.js': chunk('assets/creation-studio-page.js'),
         'assets/index-main.css': { type: 'asset' },
       },
     );
@@ -233,7 +233,7 @@ describe('the PWA asset build transform', () => {
     const worker = emitted['service-worker.js'];
     const shell = worker?.match(/const SHELL_ASSETS = (\[.*?\]);/u)?.[1];
     const all = worker?.match(/const ASSETS = (\[.*?\]);/u)?.[1];
-    for (const file of ['graph-page.js', 'template-studio-page.js']) {
+    for (const file of ['graph-page.js', 'creation-studio-page.js']) {
       expect(shell).not.toContain(`/assets/${file}`);
       expect(all).toContain(`/assets/${file}`);
     }

@@ -99,9 +99,7 @@ public sealed class StructureCatalogParityTests
     [Fact]
     public void Catalog_query_operators_equal_the_operators_QueryOperators_defines()
     {
-        // The catalog tells the pet what a smart list may filter with, and a smart list is a query
-        // view: compiled to SQL, so it is the compiled set and not the wider container-view set
-        // (ADR-0054) that the two must agree on.
+        // Workspace queries compile to SQL. The catalog must use the compiled operators (ADR-0054).
         var catalogOperators = Names(Catalog.Value, "queryOperators", "op");
         var backendOperators = QueryOperators.CompiledByQuery.ToHashSet(StringComparer.Ordinal);
 

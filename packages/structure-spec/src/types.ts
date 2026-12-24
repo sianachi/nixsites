@@ -95,7 +95,7 @@ export interface StructureHabitWidget {
   to: string;
 }
 
-/** One condition of a query view, as `container-model.ts`'s `ViewFilterCondition`. */
+/** One saved filter condition, as `container-model.ts`'s `ViewFilterCondition`. */
 export interface StructureFilter {
   property: string;
   operator: string;

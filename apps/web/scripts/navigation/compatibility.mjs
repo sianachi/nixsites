@@ -78,8 +78,6 @@ export async function compatibility(target, fixture, invoke) {
       const open = await callOperation(client, 'GetWorkspaceOpen', { path });
       assert.deepEqual(open.workspace, await read('GetWorkspace'));
       assert.deepEqual(open.roots, await read('ListItems', { limit: 200 }));
-      assert.deepEqual(open.templates, await read('ListTemplates'));
-      assert.equal(open.templatesDeferred, false);
       const runs = await read('ListWorkspacePetRuns');
       assert.equal(open.petRunsDisabled, !runs.enabled && !runs.runs.length);
       checks.push('workspace parity');

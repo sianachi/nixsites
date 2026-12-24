@@ -20,7 +20,7 @@ import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-c
  * response parsing stay on the same path as the other server-owned views.
  *
  * **The client names the view and never sends the grouping.** The stored view is the whole
- * configuration, exactly as it is for a smart list, and the buckets are computed over every child
+ * configuration, and the buckets are computed over every child
  * rather than over the page the container happens to have loaded - which is what a chart tallied in
  * the browser could not honestly claim.
  *
