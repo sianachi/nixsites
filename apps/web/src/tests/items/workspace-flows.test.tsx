@@ -44,7 +44,8 @@ describe('creating an item', () => {
 
     await user.click(screen.getByRole('button', { name: 'New note in Explorer' }));
     const capture = await screen.findByRole('dialog', { name: 'New note' });
-    await user.click(within(capture).getByRole('button', { name: 'List, board or tracker' }));
+    await user.click(within(capture).getByRole('button', { name: 'New note, choose format' }));
+    await user.click(within(capture).getByRole('button', { name: 'More options' }));
     const view = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
     await user.click(within(view).getByRole('option', { name: /^Canvas/ }));
     const dialog = await screen.findByRole('dialog', { name: 'New canvas' });
@@ -61,7 +62,8 @@ describe('creating an item', () => {
     // Root is the stable default; one choice in the dialog moves the destination, for every kind.
     await user.click(screen.getByRole('button', { name: 'New note in Explorer' }));
     const capture = await screen.findByRole('dialog', { name: 'New note' });
-    await user.click(within(capture).getByRole('button', { name: 'List, board or tracker' }));
+    await user.click(within(capture).getByRole('button', { name: 'New note, choose format' }));
+    await user.click(within(capture).getByRole('button', { name: 'More options' }));
     const dialog = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
     const where = within(dialog).getByRole('group', { name: 'Where' });
     expect(within(where).getByRole('button', { name: 'Inside Engineering' })).toBeVisible();
@@ -78,7 +80,8 @@ describe('creating an item', () => {
 
     await user.click(screen.getByRole('button', { name: 'New note in Explorer' }));
     const capture = await screen.findByRole('dialog', { name: 'New note' });
-    await user.click(within(capture).getByRole('button', { name: 'List, board or tracker' }));
+    await user.click(within(capture).getByRole('button', { name: 'New note, choose format' }));
+    await user.click(within(capture).getByRole('button', { name: 'More options' }));
     const view = await screen.findByRole('dialog', { name: 'New list, board or tracker' });
     await user.click(within(view).getByRole('option', { name: /^Canvas/ }));
     const dialog = await screen.findByRole('dialog', { name: 'New canvas' });
