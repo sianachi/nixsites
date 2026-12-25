@@ -531,7 +531,8 @@ function PreferencesForm({
       (id !== 'daily' || workspace?.canUseDailyNotes !== false) &&
       (id !== 'pet' || showPet === true),
   );
-  const { welcome, section } = preview;
+  const { section, demoTourPaused } = preview;
+  const welcome = preview.welcome && !demoTourPaused;
   const saving = preview.saving || ai?.saving === true;
   const first = welcome && section === 'theme';
   const { heading, detail } = sections[section];
@@ -556,6 +557,7 @@ function PreferencesForm({
       open
       titleIcon={welcome ? Sparkles : Settings}
       title={welcome ? 'Make Nix yours' : 'Preferences'}
+      {...(demoTourPaused ? { subtitle: 'You’ll return to the tour.' } : {})}
       presentation="workspace"
       className="sm:max-h-184 sm:max-w-4xl sm:any-pointer-coarse:max-h-208"
       onClose={() => {

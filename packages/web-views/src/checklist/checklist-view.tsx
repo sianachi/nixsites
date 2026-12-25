@@ -13,7 +13,7 @@ import {
   useUndo,
 } from '@nix/ui';
 import { ArrowDown, ArrowUp, ArrowUpRight, GripVertical, Pencil, Plus } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { useOptionalItemCommands } from '@nix/web-collections/items/item-commands-context';
 import { useItemOpenProps } from '@nix/web-collections/core/item-open-click';
@@ -22,6 +22,7 @@ import {
   useOptionalItemSelection,
 } from '@nix/web-collections/core/item-selection-context';
 import { SelectCheckbox } from '../core/select-checkbox';
+import { SimpleViewContext } from '../core/simple-view';
 import {
   readPropertyText,
   type Item,
@@ -118,7 +119,10 @@ function describeDone(
 export function ChecklistView(props: ChecklistViewProps): ReactNode {
   const { container, view, onOpen } = props;
   const viewState = useViewState();
-  const [hideDone, setHideDone] = useHideDone(view.id);
+  const simple = useContext(SimpleViewContext) !== null;
+  const [savedHideDone, setHideDone] = useHideDone(view.id);
+  // Keep ticks visible while the control for showing them again is tucked away.
+  const hideDone = !simple && savedHideDone;
   const [dragged, setDragged] = useState<string | null>(null);
   const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(() => new Map());
   const undo = useUndo();
@@ -194,7 +198,7 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
   const doneCount = items.filter(isDone).length;
   const shown = hideDone ? items.filter((item) => !isDone(item)) : items;
   // Order is the container's own sibling order; a sort overrides it, so there is nothing to write.
-  const reorderable = (viewState.sortBy ?? view.sortBy) === null;
+  const reorderable = !simple && (viewState.sortBy ?? view.sortBy) === null;
 
   function tick(item: Item, checked: boolean): void {
     if (hideDone && checked) {
@@ -390,22 +394,24 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
             <Text variant="bodySmall" tone="muted" as="p" role="status" aria-live="polite">
               {`${String(doneCount)} of ${String(items.length)} done`}
             </Text>
-            <div className="flex flex-wrap items-center gap-1">
-              {commands !== null && doneCount > 0 ? (
-                <Button variant="subtle" onClick={clearDone}>
-                  Remove completed items
+            {!simple && (
+              <div className="flex flex-wrap items-center gap-1">
+                {commands !== null && doneCount > 0 ? (
+                  <Button variant="subtle" onClick={clearDone}>
+                    Remove completed items
+                  </Button>
+                ) : null}
+                <Button
+                  variant="subtle"
+                  aria-pressed={hideDone}
+                  onClick={() => {
+                    setHideDone(!hideDone);
+                  }}
+                >
+                  Hide done
                 </Button>
-              ) : null}
-              <Button
-                variant="subtle"
-                aria-pressed={hideDone}
-                onClick={() => {
-                  setHideDone(!hideDone);
-                }}
-              >
-                Hide done
-              </Button>
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -554,6 +560,7 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
   const flash = useFlash(item.updatedAt);
   const commands = useOptionalItemCommands();
   const compact = useCompactCollection();
+  const simple = useContext(SimpleViewContext) !== null;
   const itemActions = useItemContextActions(onOpen, editing ? { includeOpen: true } : {});
   const openProps = useItemOpenProps(onOpen);
   const selection = useOptionalItemSelection();
@@ -622,7 +629,9 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
               onCancel={onCancel}
             />
           ) : (
-            <div className="flex min-w-0 items-center gap-2">
+            <div
+              className={cn('flex min-w-0 items-center gap-2', simple && 'min-h-(--control-lg)')}
+            >
               {reorder === null ? null : (
                 <span
                   aria-hidden="true"
@@ -655,7 +664,12 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
                 />
                 {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Justification: a pointer shortcut for the checkbox beside it, which stays the keyboard and screen-reader control. */}
                 <span
-                  className="flex min-w-0 flex-1 cursor-default items-center py-0.5 any-pointer-coarse:min-h-(--control-lg)"
+                  className={cn(
+                    'flex min-w-0 flex-1 items-center py-0.5 any-pointer-coarse:min-h-(--control-lg)',
+                    simple
+                      ? 'min-h-(--control-lg) cursor-pointer hover:text-accent-text'
+                      : 'cursor-default',
+                  )}
                   onClick={(event) => {
                     // The second click of a double-click would untick what the first ticked.
                     if (event.detail > 1) return;
@@ -693,7 +707,7 @@ function ChecklistLine(props: ChecklistLineProps): ReactNode {
                   onChange={onDue}
                 />
               )}
-              {commands === null ? null : (
+              {simple || commands === null ? null : (
                 <LineButton label={`Rename ${title}`} icon={Pencil} onClick={onEdit} />
               )}
               {reorder === null ? null : (

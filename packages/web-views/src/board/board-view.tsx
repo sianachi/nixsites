@@ -27,7 +27,7 @@ import { useViewSuggestionPreference } from '@nix/web-foundation/lib/suggestion-
 import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { drawable, undrawable, useViewChrome } from '../core/view-chrome';
 import { useViewState } from '@nix/web-collections/core/view-state';
-import { SimpleBoardContext } from './simple-board';
+import { SimpleViewContext } from '../core/simple-view';
 import { BoardColumnPanel } from './board-column';
 import {
   boardFields,
@@ -80,7 +80,7 @@ export interface BoardViewProps {
 export function BoardView(props: BoardViewProps): ReactNode {
   const { container, view, onOpen } = props;
   const viewState = useViewState();
-  const simple = useContext(SimpleBoardContext) !== null;
+  const simple = useContext(SimpleViewContext) !== null;
 
   // The one piece of genuinely view-local state on this screen: which card the pointer is
   // currently holding. It describes a gesture in progress, not the document, so it is right here
@@ -590,7 +590,7 @@ function BoardProgress({
   readonly done: number;
   readonly total: number;
 }): ReactNode {
-  const guided = useContext(SimpleBoardContext) === 'guided';
+  const guided = useContext(SimpleViewContext) === 'guided';
   if (total === 0) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 pb-1">

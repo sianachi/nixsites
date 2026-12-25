@@ -73,10 +73,9 @@ async function record(name, deviceName, scheme, scene) {
   await page.route('**/demo/events/*', (route) => route.fulfill({ status: 204 }));
   await page.addInitScript(() => {
     localStorage.removeItem('nix.theme');
-    localStorage.setItem('nix.layout.demo-visitor.preferences-seen', '1');
   });
   await page.goto(`${baseUrl}/demo`);
-  await page.waitForSelector('text=Press kit');
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
   await page.addStyleTag({
     content:
       'aside[aria-label="Demo"], #nix-status-line, [data-toast] { display: none !important; }',
@@ -186,7 +185,9 @@ const SCENES = {
   },
 
   // The chart view of the launch tasks: bars, columns, a pie, then the items behind one bar.
-  chart: async ({ page, phone, shoot }) => {
+  chart: async ({ page, phone, shoot, openInSidebar }) => {
+    await openInSidebar('Product launch');
+    await page.getByRole('button', { name: 'Full project' }).click();
     await (phone
       ? page.getByRole('combobox', { name: 'View', exact: true }).selectOption({ value: 'chart' })
       : page.getByRole('button', { name: 'chart', exact: true }).click());

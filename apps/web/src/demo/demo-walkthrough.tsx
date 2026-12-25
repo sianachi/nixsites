@@ -1,17 +1,20 @@
-import { Button, Dialog, Icon, Text, cn, focusRing } from '@nix/ui';
+import { Button, Dialog, Icon, Text, cn, focusRing, useUndo } from '@nix/ui';
+import { PetAvatar } from '@nix/web-pets/pets/pet-avatar';
 import { ViewIllustration } from '@nix/web-views/core/view-illustration';
 import type { Item } from '@nix/web-collections/core/container-model';
+import { ArrowLeft, ArrowRight, Columns3, PanelsTopLeft, SlidersHorizontal, X } from 'lucide-react';
 import {
-  ArrowRight,
-  CircleCheck,
-  CircleDashed,
-  Columns3,
-  ListChecks,
-  PanelsTopLeft,
-  X,
-} from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { DemoBoard, DemoTour } from './demo-context';
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { CaptureIllustration } from '../items/capture-formats';
+import { DemoProjectContext, type DemoPresentation, type DemoTour } from './demo-context';
+import { planNote, type DemoGrouping } from './demo-note-plan';
 
 export function DemoWelcome({
   onClose,
@@ -22,6 +25,7 @@ export function DemoWelcome({
   readonly onCustomize: () => void;
   readonly onStart: () => void;
 }): ReactNode {
+  const project = useContext(DemoProjectContext);
   return (
     <Dialog
       open
@@ -37,7 +41,7 @@ export function DemoWelcome({
             Customize Nix
           </Button>
           <Button onClick={onStart}>
-            Next <Icon icon={ArrowRight} size="sm" />
+            Start <Icon icon={ArrowRight} size="sm" />
           </Button>
         </>
       }
@@ -45,26 +49,27 @@ export function DemoWelcome({
       <div className="space-y-3">
         <div
           aria-hidden="true"
-          className="flex items-center justify-center gap-5 rounded-lg border border-accent/15 bg-accent/5 py-3 text-accent-text"
+          className="flex items-center justify-center gap-2 rounded-lg border border-accent/15 bg-accent/5 px-3 py-4 text-accent-text sm:gap-4"
         >
-          <span className="w-24">
-            <ViewIllustration kind="board" small />
+          <span className="flex w-16 justify-center">
+            <CaptureIllustration format="note" />
           </span>
-          <Icon icon={ArrowRight} />
-          <span className="w-24">
-            <ViewIllustration kind="list" small />
+          <Icon icon={ArrowRight} size="sm" />
+          <span className="w-16">
+            <ViewIllustration kind="checklist" small />
+          </span>
+          <Icon icon={ArrowRight} size="sm" />
+          <span className="w-16">
+            <ViewIllustration kind="board" small />
           </span>
         </div>
         <div className="space-y-1">
-          <Text as="p" variant="note" tone="muted">
-            Step 1 of 3
-          </Text>
           <Text as="h3" variant="h4">
-            Help launch a product
+            Plan a picnic
           </Text>
           <Text as="p" variant="body">
-            Finish a task on the board, then see what changed in the list. You can try things here
-            and reset the demo at any time.
+            Try our note or write your own. {project?.pet.name ?? 'Pip'} will turn it into a
+            checklist and a board right here in the demo.
           </Text>
         </div>
       </div>
@@ -72,68 +77,171 @@ export function DemoWelcome({
   );
 }
 
-export function DemoProjectToggle({ board }: { readonly board: DemoBoard }): ReactNode {
+export function DemoProjectToggle({
+  presentation,
+}: {
+  readonly presentation: DemoPresentation;
+}): ReactNode {
   const button = useRef<HTMLButtonElement>(null);
-  const guiding = board.tour !== null;
+  const { note, simple, tour, toggle } = presentation;
+  const guiding = tour !== null;
   const wasGuiding = useRef(false);
-  // Restore focus as the walkthrough leaves, before the next interaction can start.
   useLayoutEffect(() => {
     if (wasGuiding.current && !guiding) button.current?.focus({ preventScroll: true });
     wasGuiding.current = guiding;
   }, [guiding]);
   if (guiding) return null;
+  const label = note
+    ? simple
+      ? 'More tools'
+      : 'Fewer tools'
+    : simple
+      ? 'Full project'
+      : 'Simple board';
   return (
     <Button
       ref={button}
       variant="secondary"
       className="shrink-0"
-      title={board.simple ? 'Show all views and project tools' : 'Show a simpler board'}
-      aria-expanded={!board.simple}
-      onClick={board.toggle}
+      aria-label={note ? `${label} for this note` : label}
+      title={
+        note ? undefined : simple ? 'Show all views and project tools' : 'Show a simpler board'
+      }
+      aria-expanded={!simple}
+      onClick={toggle}
     >
-      <Icon icon={board.simple ? PanelsTopLeft : Columns3} size="sm" />
-      {board.simple ? 'Full project' : 'Simple board'}
+      <Icon icon={note ? SlidersHorizontal : simple ? PanelsTopLeft : Columns3} size="sm" />
+      {label}
     </Button>
   );
 }
 
-/** Read the actual tasks, so moving a card works too and Undo immediately restores the prompt. */
+const by = { person: 'person', section: 'section', status: 'progress' } as const;
+
+function stepCopy(
+  step: DemoTour['step'],
+  first: Item | undefined,
+  checked: Item | undefined,
+  grouping: DemoGrouping,
+  count: number,
+) {
+  switch (step) {
+    case 'note':
+      return {
+        progress: 'Step 1 of 3',
+        title: 'Start with a note',
+        hint: 'Try this note or write your own, one idea per line. I’ll turn it into a checklist.',
+        action: 'Make checklist',
+      };
+    case 'checklist':
+      return {
+        progress: 'Step 2 of 3',
+        title: checked
+          ? `You checked off “${checked.title}”`
+          : `I made a checklist with ${String(count)} ${count === 1 ? 'item' : 'items'}`,
+        hint:
+          !checked && first
+            ? `Check off “${first.title}”, then I’ll group the cards by ${by[grouping]}.`
+            : `I can group the same items by ${by[grouping]} on a board.`,
+        action: 'Make board',
+      };
+    case 'board': {
+      // On a phone only one column is visible, so point to the right one by name.
+      const column = checked?.properties.group;
+      return {
+        progress: 'Step 3 of 3',
+        title: `I grouped your checklist by ${by[grouping]}`,
+        hint:
+          checked && typeof column === 'string' && column
+            ? `Find “${checked.title}” checked off under ${column}. Try moving a card.`
+            : 'Move a card between columns or check one off. Your checklist stays in sync.',
+        action: 'Finish',
+      };
+    }
+  }
+}
+
+/** Work only on request. Navigating away during the short demo animation cancels it. */
 export function DemoWalkthrough({
   tour,
   tasks,
+  readNote,
+  reload,
 }: {
   readonly tour: DemoTour;
   readonly tasks: readonly Item[];
+  readonly readNote?: (() => string) | undefined;
+  readonly reload?: () => Promise<void>;
 }): ReactNode {
-  const [alreadyDone] = useState(() => new Set(tasks.filter(isDone).map((task) => task.id)));
-  const finished = tasks.find((task) => isDone(task) && !alreadyDone.has(task.id));
-  const first =
-    tasks.find((task) => task.properties.status === 'To do') ?? tasks.find((task) => !isDone(task));
-  const ready = finished !== undefined || first === undefined;
+  const project = useContext(DemoProjectContext);
+  const undo = useUndo();
+  const [alreadyDone, setAlreadyDone] = useState(
+    () => new Set(tasks.filter(isDone).map((task) => task.id)),
+  );
+  const [working, setWorking] = useState<DemoTour['step'] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const checked = tasks.reduce<Item | undefined>((latest, task) => {
+    if (!isDone(task) || alreadyDone.has(task.id)) return latest;
+    return !latest || task.updatedAt > latest.updatedAt ? task : latest;
+  }, undefined);
+  const first = tasks.find((task) => !isDone(task));
+  const { step } = tour;
+  const board = step === 'board';
+  const complete = step === 'checklist' && checked !== undefined;
   const guide = useRef<HTMLElement>(null);
   const next = useRef<HTMLButtonElement>(null);
-  const completedStep = !tour.inList && finished !== undefined;
+  const grouping = project?.organizer.grouping ?? 'person';
+  const name = project?.pet.name ?? 'Pip';
+  const busy = working === step;
+  const ready = step !== 'note' || !project || readNote !== undefined;
+
   useEffect(() => {
-    // The completed card may move many tab stops away from the next step.
-    const target = completedStep ? next.current : guide.current;
+    const target = complete ? next.current : guide.current;
     target?.focus({ preventScroll: true });
-  }, [tour.inList, completedStep]);
+  }, [step, complete]);
 
-  const title = tour.inList
-    ? 'Same tasks, different view'
-    : finished
-      ? `“${finished.title}” moved to Done`
-      : first
-        ? 'Finish a task'
-        : 'See your tasks in a list';
-  const hint = tour.inList
-    ? finished
-      ? `“${finished.title}” is done here too. Finish to return to the board.`
-      : 'Changes here also appear on the board. Finish to return to the board.'
-    : ready
-      ? 'See how the same tasks look in a list.'
-      : `Select the circle next to “${first.title}” or any open task.`;
+  const convert = useEffectEvent(async (signal: AbortSignal) => {
+    if (step === 'note' && project) {
+      const plan = planNote(readNote?.() ?? '');
+      if (!plan.rows.length) {
+        setProblem('Write a line in the note first, then try again.');
+        setWorking(null);
+        return;
+      }
+      const change = project.organizer.apply(plan);
+      if (change) {
+        setAlreadyDone(new Set(change.completed));
+        undo.push(`${name} updated the checklist`, () => {
+          change.undo();
+          setAlreadyDone(alreadyDone);
+        });
+        await reload?.();
+      }
+    }
+    if (!signal.aborted) {
+      setWorking(null);
+      tour.next();
+    }
+  });
 
+  useEffect(() => {
+    if (!busy || !ready) return;
+    const controller = new AbortController();
+    const reduced = globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = setTimeout(
+      () => {
+        void convert(controller.signal);
+      },
+      reduced ? 0 : 550,
+    );
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [busy, ready, step]);
+
+  const copy = stepCopy(step, first, checked, grouping, tasks.length);
+  const activity = step === 'note' ? 'Reading your note…' : `Grouping by ${by[grouping]}…`;
   return (
     <section
       ref={guide}
@@ -144,36 +252,73 @@ export function DemoWalkthrough({
         focusRing,
       )}
     >
-      <span className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent-text sm:flex">
-        <Icon icon={tour.inList ? ListChecks : ready ? CircleCheck : CircleDashed} />
+      <span
+        aria-hidden="true"
+        className="shrink-0 self-start rounded-full bg-accent/10 sm:self-center"
+      >
+        <PetAvatar
+          appearance={project?.pet.appearance ?? 'owl'}
+          state={busy ? 'thinking' : board || complete ? 'success' : 'idle'}
+          size="header"
+          label=""
+        />
       </span>
       <div
-        className="min-w-0 flex-1 basis-52 space-y-0.5 [overflow-wrap:anywhere]"
+        className="min-w-0 flex-1 basis-40 space-y-0.5 [overflow-wrap:anywhere]"
         aria-live="polite"
         aria-atomic="true"
       >
-        <Text as="p" variant="note" tone="muted">
-          {tour.inList ? 'Step 3 of 3' : 'Step 2 of 3'}
-        </Text>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <Text variant="note" className="font-semibold text-accent-text">
+            {name} · Simulated
+          </Text>
+          <Text variant="note" tone="muted">
+            {copy.progress}
+          </Text>
+        </div>
         <Text as="h3" variant="h5" lines={2}>
-          {title}
+          {busy ? activity : copy.title}
         </Text>
         <Text as="p" variant="bodySmall" tone="muted" lines={3}>
-          {hint}
+          {problem ?? copy.hint}
         </Text>
       </div>
-      <div className="ml-auto flex items-center gap-1">
-        {tour.inList ? (
-          <Button onClick={tour.finish}>Finish</Button>
-        ) : (
-          <>
-            <Button ref={next} variant={ready ? 'primary' : 'subtle'} onClick={tour.showList}>
-              {ready ? 'See in list' : 'Skip step'} <Icon icon={ArrowRight} size="sm" />
-            </Button>
-            <Button variant="subtle" title="End tour" aria-label="End tour" onClick={tour.finish}>
-              <Icon icon={X} size="sm" />
-            </Button>
-          </>
+      <div className="ml-auto flex items-center gap-1 max-sm:justify-end max-sm:basis-full">
+        {tour.back && (
+          <Button
+            variant="subtle"
+            onClick={() => {
+              setWorking(null);
+              tour.back?.();
+            }}
+          >
+            <Icon icon={ArrowLeft} size="sm" /> Back
+          </Button>
+        )}
+        <Button
+          ref={next}
+          disabled={busy}
+          onClick={() => {
+            if (board) tour.finish();
+            else {
+              setProblem(null);
+              setWorking(step);
+            }
+          }}
+        >
+          {copy.action}
+          {!board && <Icon icon={ArrowRight} size="sm" />}
+        </Button>
+        {!board && (
+          <Button
+            variant="subtle"
+            className="size-(--control-lg)"
+            title="End tour"
+            aria-label="End tour"
+            onClick={tour.finish}
+          >
+            <Icon icon={X} size="sm" />
+          </Button>
         )}
       </div>
     </section>
@@ -181,5 +326,5 @@ export function DemoWalkthrough({
 }
 
 function isDone(task: Item): boolean {
-  return task.properties.status === 'Done';
+  return task.properties.done === true;
 }

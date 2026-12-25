@@ -59,10 +59,9 @@ async function demoPage(colorScheme, device) {
   await page.route('**/demo/events/*', (route) => route.fulfill({ status: 204 }));
   await page.addInitScript(() => {
     localStorage.removeItem('nix.theme');
-    localStorage.setItem('nix.layout.demo-visitor.preferences-seen', '1');
   });
   await page.goto(`${baseUrl}/demo`);
-  await page.waitForSelector('text=Press kit');
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
   await page.addStyleTag({
     content:
       'aside[aria-label="Demo"], [role="status"][data-toast], [data-toast] { display: none !important; }',
@@ -115,7 +114,7 @@ async function capture(scheme, deviceName) {
   }
 
   await openInSidebar('Product launch');
-  await page.waitForSelector('text=Press kit');
+  await page.getByRole('button', { name: 'Full project' }).click();
   for (const view of [
     'board',
     'list',

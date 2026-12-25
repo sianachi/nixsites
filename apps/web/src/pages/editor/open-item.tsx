@@ -54,9 +54,9 @@ import { DOCUMENT_VIEW } from '@nix/web-collections/core/container-model';
 import { ContainerViewTools, ViewToolSlot } from '@nix/web-views/core/container-view';
 import { useContainer } from '@nix/web-collections/core/use-container';
 import { useViewState } from '@nix/web-collections/core/view-state';
-import { useDemoBoard } from '../../demo/demo-context';
+import { useDemoPresentation } from '../../demo/demo-context';
 import { DemoProjectToggle, DemoWalkthrough } from '../../demo/demo-walkthrough';
-import { SimpleBoardContext } from '@nix/web-views/board/simple-board';
+import { SimpleViewContext } from '@nix/web-views/core/simple-view';
 import { ViewSwitcher } from '@nix/web-views/core/view-switcher';
 import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { workspaceRootPath } from '@nix/web-foundation/lib/item-link';
@@ -396,15 +396,16 @@ function OpenItemContents({
       : bodyKind === 'artifact'
         ? 'Artifact'
         : 'Document';
-  const demoBoard = useDemoBoard(
+  const demo = useDemoPresentation(
     primary && !zen && lock.open ? itemId : null,
     visibleViews,
     unrenderable,
     selectedViewId,
+    documentTabHidden,
     viewState,
   );
-  const tour = demoBoard?.tour ?? null;
-  const compactProject = demoBoard?.simple === true;
+  const tour = demo?.tour ?? null;
+  const compactProject = demo?.simple === true;
   const canManageViews = lock.open && workspace !== null && container.status === 'ready';
   const hiddenViews = [
     ...(documentTabHidden && (hidden.has(DOCUMENT_VIEW) || canManageViews)
@@ -686,7 +687,7 @@ function OpenItemContents({
         onLeadingHeadingChange={setLeadingHeading}
         onBody={setBody}
         cacheBody={!lock.locked}
-        hideToolbar={zen}
+        hideToolbar={zen || tour?.step === 'note'}
         mobileActions={noteDocked && !zen ? itemActions : undefined}
         mobileDetails={noteDocked && !zen ? { open: panelOpen, onToggle: togglePanel } : undefined}
         // From the tree the page already holds: no fetch, only a ranking hint.
@@ -721,7 +722,7 @@ function OpenItemContents({
           }
           trailing={
             <>
-              {demoBoard && <DemoProjectToggle board={demoBoard} />}
+              {demo && <DemoProjectToggle presentation={demo} />}
               {phone || zen || compactProject ? null : desktopControls}
             </>
           }
@@ -729,7 +730,12 @@ function OpenItemContents({
       </div>
 
       {tour && container.status === 'ready' ? (
-        <DemoWalkthrough tour={tour} tasks={container.children} />
+        <DemoWalkthrough
+          tour={tour}
+          tasks={container.children}
+          readNote={body?.synced ? () => body.text('outline') : undefined}
+          reload={container.reload}
+        />
       ) : null}
       {zen ? null : sectionRowShown ? (
         <nav
@@ -754,15 +760,16 @@ function OpenItemContents({
       ) : null}
       {(views.length > 0 || contextTab !== undefined || addView !== undefined) &&
       !zen &&
-      !compactProject ? (
+      !tour &&
+      (!compactProject || demo.note) ? (
         <ViewSwitcher
           views={visibleViews}
           unrenderable={unrenderable}
           activeViewId={selectedViewId}
           context={contextTab}
-          addView={addView}
+          addView={compactProject ? undefined : addView}
           viewActions={
-            lock.open
+            lock.open && !compactProject
               ? (id) =>
                   viewActions({
                     id,
@@ -787,11 +794,11 @@ function OpenItemContents({
                   })
               : undefined
           }
-          trailing={viewsHostControls ? mobileItemControls : undefined}
+          trailing={viewsHostControls && !compactProject ? mobileItemControls : undefined}
           tools={
             // An empty fragment, not undefined: a defined slot keeps the row's markup (and so the
             // tabs) from being rebuilt every time the document is chosen.
-            showingDocument || showingComments || showingContext ? (
+            compactProject || showingDocument || showingComments || showingContext ? (
               <></>
             ) : (
               <>
@@ -805,7 +812,7 @@ function OpenItemContents({
               </>
             )
           }
-          documentLabel={documentName}
+          documentLabel={demo?.note ? 'Note' : documentName}
           documentHidden={documentTabHidden}
           defaultViewId={loadingPreviewView ? undefined : (previewDefault ?? storedDefault)}
           onSelect={(chosen) => {
@@ -863,7 +870,7 @@ function OpenItemContents({
       <InlineCommentCard itemId={itemId} />
 
       <div className={`flex flex-1 ${paneClip}`}>
-        <SimpleBoardContext value={tour ? 'guided' : compactProject ? 'simple' : null}>
+        <SimpleViewContext value={tour ? 'guided' : compactProject ? 'simple' : null}>
           <ViewToolSlot value={viewToolSlot}>
             <ItemBody
               itemId={itemId}
@@ -876,7 +883,7 @@ function OpenItemContents({
               loadingView={loadingPreviewView}
               showingDocument={showingDocument}
               showChildren={showChildren}
-              active={demoBoard?.listPreview ?? active}
+              active={active}
               views={views}
               container={container}
               paneIndex={paneIndex}
@@ -909,7 +916,7 @@ function OpenItemContents({
               toolsInRow={views.length > 0 && !zen}
             />
           </ViewToolSlot>
-        </SimpleBoardContext>
+        </SimpleViewContext>
 
         {zen ? null : (
           <ItemPanels

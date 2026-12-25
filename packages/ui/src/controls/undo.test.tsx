@@ -23,6 +23,7 @@ function Harness({ onUndo }: { readonly onUndo: (n: number) => void }): ReactNod
         go
       </button>
       <input aria-label="field" />
+      <input type="checkbox" aria-label="task" />
       <StatusLine />
     </>
   );
@@ -67,6 +68,9 @@ describe('undo history', () => {
     await user.keyboard('{Control>}z{/Control}');
     expect(onUndo).toHaveBeenCalledTimes(1);
     expect(onUndo).toHaveBeenCalledWith(2);
+    await user.click(screen.getByRole('checkbox', { name: 'task' }));
+    await user.keyboard('{Meta>}z{/Meta}');
+    expect(onUndo).toHaveBeenLastCalledWith(1);
   });
 
   it('goes away on its own, keeps the history, and comes back on the next undo', () => {

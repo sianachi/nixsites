@@ -12,7 +12,7 @@ import {
   views,
   workspaces,
 } from '@nix/api-client';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -111,6 +111,7 @@ describe('the demo', () => {
       'Northwind Studio',
     );
     expect(await titlesUnder(nix)).toEqual([
+      'Saturday picnic',
       'Product launch',
       'Priorities',
       'Launch brief',
@@ -171,6 +172,198 @@ describe('the demo', () => {
     expect(await titlesUnder(client(), PRODUCT_LAUNCH)).not.toContain('QA pass');
   });
 
+  it('starts with an editable picnic note and gradually reveals its checklist and board', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetch);
+    await prepareDemo();
+    render(<DemoPage />);
+    const user = userEvent.setup();
+    const welcome = await screen.findByRole('dialog', { name: 'Welcome to Nix' });
+    expect(within(welcome).getByText('Plan a picnic')).toBeVisible();
+    await user.click(within(welcome).getByRole('button', { name: 'Start' }));
+    const tour = await screen.findByRole('region', { name: 'Demo walkthrough' });
+    const guide = within(tour);
+    expect(guide.getByText('Step 1 of 3')).toBeVisible();
+    expect(tour).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Note title' })).toHaveValue('Saturday picnic');
+    const note = await screen.findByRole('textbox', { name: 'Note body' });
+    await waitFor(() => expect(note).toHaveTextContent('Riverside Park'));
+    expect(note).toHaveAttribute('contenteditable', 'true');
+    expect(screen.queryByRole('navigation', { name: 'Views' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add view' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Sandwiches' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Full project' })).toBeNull();
+    await user.click(guide.getByRole('button', { name: 'Make checklist' }));
+    expect(await guide.findByText('Step 2 of 3')).toBeVisible();
+    const sandwiches = await screen.findByRole('checkbox', { name: 'Sandwiches' });
+    expect(sandwiches).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: 'Remove completed items' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hide done' })).toBeNull();
+    expect(screen.getByText('1 of 5 done')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Mark Sandwiches done' })).toBeNull();
+    await user.click(sandwiches);
+    expect(await guide.findByText('You checked off “Sandwiches”')).toBeVisible();
+    expect(guide.getByRole('button', { name: 'Make board' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(await guide.findByText('Step 3 of 3')).toBeVisible();
+    expect(guide.getByText(/“Sandwiches” checked off under You/)).toBeVisible();
+    const card = () => screen.getByRole('button', { name: 'Mark Sandwiches done' });
+    expect(await screen.findByRole('region', { name: 'You' })).toContainElement(card());
+    expect(card()).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('2 of 5 done')).toBeVisible();
+    expect(screen.queryByRole('navigation', { name: 'Views' })).toBeNull();
+    await user.click(guide.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('checkbox', { name: 'Sandwiches' })).toBeChecked();
+    await user.click(guide.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('textbox', { name: 'Note body' })).toBeVisible();
+    await user.click(guide.getByRole('button', { name: 'Make checklist' }));
+    await user.click(await guide.findByRole('button', { name: 'Make board' }));
+    await user.click(await guide.findByRole('button', { name: 'Finish' }));
+    expect(tour).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More tools for this note' })).toHaveFocus();
+    expect(card()).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Add view' })).toBeNull();
+    expect(screen.getByRole('navigation', { name: 'Views' })).toBeVisible();
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+      '/demo/events/start',
+      '/demo/events/first-task-change',
+    ]);
+  });
+
+  it('turns the current note into live cards without sending the words or changing the prose', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetch);
+    await prepareDemo();
+    render(<DemoPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    const note = await screen.findByRole('textbox', { name: 'Note body' });
+    await waitFor(() => expect(note).toHaveTextContent('Riverside Park'));
+    const words = 'Maya will book a studio. Luis will print posters and invite guests.';
+    note.focus();
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste(words);
+    await waitFor(() => expect(note).toHaveTextContent(words));
+    expect(note).not.toHaveTextContent('Riverside Park');
+    const tour = within(screen.getByRole('region', { name: 'Demo walkthrough' }));
+    expect(tour.getByText('Pip · Simulated')).toBeVisible();
+    await user.click(tour.getByRole('button', { name: 'Make checklist' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Invite guests' }));
+    expect(screen.queryByRole('checkbox', { name: 'Sandwiches' })).toBeNull();
+    expect(await screen.findByText('1 of 3 done')).toBeVisible();
+    const posters = screen.getByRole('checkbox', { name: 'Print posters' });
+    await user.click(posters);
+    expect(await screen.findByText('2 of 3 done')).toBeVisible();
+    expect(posters).toHaveFocus();
+    expect(await tour.findByText('You checked off “Print posters”')).toBeVisible();
+    await user.keyboard('{Control>}z{/Control}');
+    await waitFor(() => expect(posters).not.toBeChecked());
+    await user.click(tour.getByRole('button', { name: 'Make board' }));
+    const luis = within(await screen.findByRole('region', { name: 'Luis' }));
+    expect(luis.getByRole('button', { name: 'Mark Invite guests done' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(tour.getByRole('button', { name: 'Back' }));
+    await user.click(tour.getByRole('button', { name: 'Back' }));
+    const sameNote = await screen.findByRole('textbox', { name: 'Note body' });
+    await waitFor(() => expect(sameNote).toHaveTextContent(words));
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+      '/demo/events/start',
+      '/demo/events/first-task-change',
+    ]);
+    for (const [, request] of fetch.mock.calls) expect(request?.body).toBeUndefined();
+  });
+
+  it('uses native note headings as sections and carries checked tasks onto the board', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    await prepareDemo();
+    render(<DemoPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    const note = await screen.findByRole('textbox', { name: 'Note body' });
+    await waitFor(() => expect(note).toHaveTextContent('Riverside Park'));
+    note.focus();
+    await user.keyboard('{Control>}a{/Control}');
+    const markup = [
+      '<h2>Workshop</h2>',
+      '<ul data-type="taskList">',
+      '<li data-type="taskItem" data-checked="true"><p>Find venue</p></li>',
+      '<li data-type="taskItem" data-checked="false"><p>Print badges</p></li>',
+      '</ul>',
+      '<h2>Tickets</h2><p>Email guests</p>',
+    ].join('');
+    fireEvent.paste(note, {
+      clipboardData: {
+        types: ['text/html'],
+        files: [],
+        getData: (type: string) => (type === 'text/html' ? markup : ''),
+      },
+    });
+    expect(await within(note).findByRole('heading', { name: 'Workshop' })).toBeVisible();
+    expect(within(note).getByRole('checkbox', { name: /Find venue/ })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Make checklist' }));
+    expect(await screen.findByRole('checkbox', { name: 'Find venue' })).toBeChecked();
+    expect(screen.getByText('1 of 3 done')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Make board' }));
+    const workshop = within(await screen.findByRole('region', { name: 'Workshop' }));
+    expect(workshop.getByRole('button', { name: 'Mark Find venue done' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const tickets = within(screen.getByRole('region', { name: 'Tickets' }));
+    expect(tickets.getByRole('button', { name: 'Mark Email guests done' })).toBeVisible();
+  });
+
+  it('keeps an empty note open and lets the visitor try again without using the picnic data', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    await prepareDemo();
+    render(<DemoPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    const note = await screen.findByRole('textbox', { name: 'Note body' });
+    await waitFor(() => expect(note).toHaveTextContent('Riverside Park'));
+    note.focus();
+    await user.keyboard('{Control>}a{/Control}{Backspace}');
+    await user.click(screen.getByRole('button', { name: 'Make checklist' }));
+    expect(await screen.findByText(/Write a line in the note first/)).toBeVisible();
+    expect(screen.getByText('Step 1 of 3')).toBeVisible();
+    note.focus();
+    await user.paste('Book trains. Reserve seats.');
+    await user.click(screen.getByRole('button', { name: 'Make checklist' }));
+    expect(await screen.findByRole('checkbox', { name: 'Reserve seats' })).toBeVisible();
+    expect(screen.queryByRole('checkbox', { name: 'Sandwiches' })).toBeNull();
+    await user.keyboard('{Control>}z{/Control}');
+    expect(await screen.findByRole('checkbox', { name: 'Picnic blanket' })).toBeChecked();
+    expect(screen.queryByText('You checked off “Picnic blanket”')).toBeNull();
+  });
+
+  it('can explore without making a change and undo a tick across views', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    await prepareDemo();
+    render(<DemoPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    await user.click(await screen.findByRole('button', { name: 'Make checklist' }));
+    const tour = within(screen.getByRole('region', { name: 'Demo walkthrough' }));
+    await user.click(await tour.findByRole('button', { name: 'Make board' }));
+    const card = await screen.findByRole('button', { name: 'Mark Lemonade done' });
+    expect(card).toHaveAttribute('aria-pressed', 'false');
+    await user.click(card);
+    expect(await screen.findByText('2 of 5 done')).toBeVisible();
+    await user.click(tour.getByRole('button', { name: 'Back' }));
+    const drink = await screen.findByRole('checkbox', { name: 'Lemonade' });
+    expect(drink).toBeChecked();
+    await user.keyboard('{Control>}z{/Control}');
+    await waitFor(() => expect(drink).not.toBeChecked());
+    expect(screen.getByText('1 of 5 done')).toBeVisible();
+    expect(tour.getByText(/Check off “Sandwiches”/)).toBeVisible();
+  });
+
   it('can end the demo walkthrough early and records the first successful task change once', async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
@@ -181,21 +374,24 @@ describe('the demo', () => {
     await prepareDemo();
     render(<DemoPage />);
 
-    expect(await screen.findByRole('button', { name: 'Move Press kit to column' })).toBeVisible();
+    expect(await screen.findByRole('textbox', { name: 'Note body' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Move Press kit to column' })).toBeNull();
     expect(screen.queryByRole('dialog', { name: 'Make Nix yours' })).not.toBeInTheDocument();
     expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/demo/events/start']);
 
     const user = userEvent.setup();
     const welcome = await screen.findByRole('dialog', { name: 'Welcome to Nix' });
     expect(screen.queryByRole('button', { name: 'Challenges' })).toBeNull();
-    expect(within(welcome).getByText('Step 1 of 3')).toBeVisible();
-    await user.click(within(welcome).getByRole('button', { name: 'Next' }));
+    expect(within(welcome).getByText('Plan a picnic')).toBeVisible();
+    await user.click(within(welcome).getByRole('button', { name: 'Start' }));
     const tour = await screen.findByRole('region', { name: 'Demo walkthrough' });
-    expect(within(tour).getByText('Step 2 of 3')).toBeVisible();
+    expect(within(tour).getByText('Step 1 of 3')).toBeVisible();
     await user.click(within(tour).getByRole('button', { name: 'End tour' }));
     expect(tour).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Full project' })).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: 'Move Press kit to column' }));
+    expect(screen.getByRole('button', { name: 'More tools for this note' })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Note body' })).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: 'Product launch' }));
+    await user.click(await screen.findByRole('button', { name: 'Move Press kit to column' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Move to In progress' }));
     await user.click(screen.getByRole('button', { name: 'Move Press kit to column' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Move to Done' }));
@@ -214,18 +410,14 @@ describe('the demo', () => {
     }
   });
 
-  it('finishes the tour on the same tasks and reveals project tools only on request', async () => {
+  it('keeps the larger Product launch example simple until its tools are requested', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
     localStorage.removeItem('nix.layout.demo-visitor.preferences-seen');
     await prepareDemo();
     render(<DemoPage />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Next' }));
-    const guide = await screen.findByRole('region', { name: 'Demo walkthrough' });
-    expect(within(guide).getByText(/circle next to “Press kit”/)).toBeVisible();
-    expect(guide).toHaveFocus();
-    expect(screen.queryByRole('button', { name: 'Full project' })).toBeNull();
-
+    await user.click(await screen.findByRole('button', { name: 'Skip' }));
+    await user.click(await screen.findByRole('button', { name: 'Product launch' }));
     const progress = await screen.findByRole('progressbar', { name: 'Tasks done' });
     expect(progress).toHaveAttribute('aria-valuemax', '8');
     expect(progress).toHaveAttribute('aria-valuenow', '2');
@@ -239,24 +431,7 @@ describe('the demo', () => {
       expect(progress).toHaveAttribute('aria-valuenow', '3');
     });
     expect(screen.getByRole('region', { name: 'Done' })).toContainElement(pressKit());
-    expect(await within(guide).findByText('“Press kit” moved to Done')).toBeVisible();
-    expect(within(guide).getByRole('button', { name: 'See in list' })).toHaveFocus();
-    await user.keyboard('{Enter}');
-    expect(await screen.findByText('Step 3 of 3')).toBeVisible();
-    expect(screen.getByText(/“Press kit” is done here too/)).toBeVisible();
-    expect(screen.queryByRole('columnheader', { name: /priority/i })).toBeNull();
-    expect(screen.queryByRole('columnheader', { name: /due/i })).toBeNull();
-    expect(screen.queryByRole('navigation', { name: 'Views' })).toBeNull();
-    expect(await screen.findByRole('combobox', { name: 'Status for Press kit' })).toHaveValue(
-      'Done',
-    );
-    await user.click(screen.getByRole('button', { name: 'Finish' }));
-    expect(screen.queryByRole('region', { name: 'Demo walkthrough' })).toBeNull();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Full project' })).toHaveFocus();
-    });
     expect(await screen.findByText('3 of 8 done')).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Done' })).toContainElement(pressKit());
     await user.click(screen.getByRole('button', { name: 'Add an item to To do' }));
     const draft = () => screen.getByRole('textbox', { name: 'Add an item to To do' });
     await user.type(draft(), 'Review copy');
@@ -297,18 +472,21 @@ describe('the demo', () => {
     try {
       await prepareDemo();
       const demo = render(<DemoPage />);
-      await user.click(await screen.findByRole('button', { name: 'Next' }));
-      await user.click(await screen.findByRole('button', { name: 'Mark Press kit done' }));
-      await screen.findByText('“Press kit” moved to Done');
+      await user.click(await screen.findByRole('button', { name: 'Start' }));
+      await user.click(await screen.findByRole('button', { name: 'Make checklist' }));
+      await user.click(await screen.findByRole('checkbox', { name: 'Sandwiches' }));
+      await screen.findByText('You checked off “Sandwiches”');
       const reset = async () => {
         await user.click(screen.getByRole('button', { name: 'Reset demo' }));
         return within(await screen.findByRole('dialog', { name: 'Reset the demo?' }));
       };
       const cancel = await reset();
-      expect(cancel.getByText(/restart the walkthrough/)).toBeVisible();
+      expect(
+        cancel.getByText(/restart the walkthrough with the original picnic note/),
+      ).toBeVisible();
       await user.click(cancel.getByRole('button', { name: 'Cancel' }));
       expect(screen.getByText('Step 2 of 3')).toBeVisible();
-      expect(screen.getByText('3 of 8 done')).toBeVisible();
+      expect(screen.getByText('2 of 5 done')).toBeVisible();
       const confirm = await reset();
       const reload = vi.fn();
       vi.stubGlobal('location', { origin: window.location.origin, reload });
@@ -320,38 +498,101 @@ describe('the demo', () => {
       await prepareDemo();
       render(<DemoPage />);
       const welcome = await screen.findByRole('dialog', { name: 'Welcome to Nix' });
-      expect(within(welcome).getByText('Step 1 of 3')).toBeVisible();
-      await user.click(within(welcome).getByRole('button', { name: 'Next' }));
-      expect(await screen.findByText('2 of 8 done')).toBeVisible();
-      expect(screen.getByRole('button', { name: 'Mark Press kit done' })).toHaveAttribute(
-        'aria-pressed',
-        'false',
-      );
+      expect(within(welcome).getByText('Plan a picnic')).toBeVisible();
+      await user.click(within(welcome).getByRole('button', { name: 'Start' }));
+      expect(await screen.findByText('Step 1 of 3')).toBeVisible();
+      expect(await screen.findByRole('textbox', { name: 'Note body' })).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Make checklist' }));
+      expect(await screen.findByText('1 of 5 done')).toBeVisible();
+      expect(screen.getByRole('checkbox', { name: 'Sandwiches' })).not.toBeChecked();
       expect(localStorage.getItem(account)).toBe('1');
     } finally {
       for (const key of [seen, layout, account]) localStorage.removeItem(key);
     }
   });
 
-  it('lets a visitor skip the task or replay the walkthrough without resetting edits', async () => {
+  it('returns to the demo welcome after cancelling or applying Customize Nix', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    await prepareDemo();
+    render(<DemoPage />);
+    const user = userEvent.setup();
+    const customize = async () => {
+      const welcome = await screen.findByRole('dialog', { name: 'Welcome to Nix' });
+      expect(within(welcome).getByText('Plan a picnic')).toBeVisible();
+      await user.click(within(welcome).getByRole('button', { name: 'Customize Nix' }));
+      const preferences = await screen.findByRole('dialog', { name: 'Preferences' });
+      expect(welcome).not.toBeInTheDocument();
+      return within(preferences);
+    };
+
+    const first = await customize();
+    await user.click(first.getByRole('radio', { name: 'Pine' }));
+    await user.click(first.getByRole('button', { name: 'Cancel' }));
+    const again = await customize();
+    expect(again.getByRole('radio', { name: 'Pine' })).not.toBeChecked();
+    await user.click(again.getByRole('button', { name: 'Sidebar' }));
+    await user.click(again.getByRole('checkbox', { name: 'Calendar' }));
+    await user.click(again.getByRole('button', { name: 'Apply preferences' }));
+    const welcome = await screen.findByRole('dialog', { name: 'Welcome to Nix' });
+    expect(within(welcome).getByText('Plan a picnic')).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Preferences' })).toBeNull();
+    await user.click(within(welcome).getByRole('button', { name: 'Start' }));
+    expect(await screen.findByText('Step 1 of 3')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Calendar' })).toBeVisible();
+    expect(await screen.findByRole('textbox', { name: 'Note body' })).toBeVisible();
+  });
+
+  it('returns from another example to the picnic note and keeps edits on replay', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
     await prepareDemo();
     render(<DemoPage />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Skip' }));
-    await user.click(await screen.findByRole('button', { name: 'Mark Press kit done' }));
-    await screen.findByText('3 of 8 done');
+    expect(await screen.findByRole('textbox', { name: 'Note body' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Checklist' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Sandwiches' }));
+    await screen.findByText('2 of 5 done');
+    await user.click(await screen.findByRole('button', { name: 'Product launch' }));
+    await screen.findByRole('button', { name: 'Full project' });
     await user.click(screen.getByRole('button', { name: 'Ada Demo' }));
     await user.click(await screen.findByRole('button', { name: 'Take a tour' }));
-    await user.click(await screen.findByRole('button', { name: 'Next' }));
-    expect(await screen.findByText(/circle next to “Email announcement”/)).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Skip step' }));
+    await user.click(await screen.findByRole('button', { name: 'Customize Nix' }));
+    const preferences = await screen.findByRole('dialog', { name: 'Preferences' });
+    await user.click(within(preferences).getByRole('button', { name: 'Close' }));
+    expect(await screen.findByText('Plan a picnic')).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    expect(await screen.findByText('Step 1 of 3')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Note title' })).toHaveValue('Saturday picnic');
+    await user.click(screen.getByRole('button', { name: 'Make checklist' }));
+    expect(await screen.findByText(/Check off “Lemonade”/)).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: 'Make board' }));
     await user.click(await screen.findByRole('button', { name: 'Finish' }));
-    expect(await screen.findByText('3 of 8 done')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Mark Press kit done' })).toHaveAttribute(
+    expect(await screen.findByText('2 of 5 done')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Mark Sandwiches done' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+  });
+
+  it('starts a replay with the note even when the visitor made the board the default', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    await prepareDemo();
+    render(<DemoPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Skip' }));
+    await user.click(await screen.findByRole('button', { name: 'More tools for this note' }));
+    await user.click(await screen.findByRole('button', { name: 'Board options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Set as default' }));
+    const defaultBoard = () =>
+      screen.findByRole('button', { name: 'Board', description: 'Opens by default' });
+    expect(await defaultBoard()).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Ada Demo' }));
+    await user.click(await screen.findByRole('button', { name: 'Take a tour' }));
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    expect(await screen.findByText('Step 1 of 3')).toBeVisible();
+    expect(await screen.findByRole('textbox', { name: 'Note body' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'End tour' }));
+    expect(await defaultBoard()).toBeVisible();
   });
 
   it('starts a new walkthrough from the current tasks when replayed mid-tour', async () => {
@@ -359,15 +600,46 @@ describe('the demo', () => {
     await prepareDemo();
     render(<DemoPage />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Next' }));
-    await user.click(await screen.findByRole('button', { name: 'Mark Press kit done' }));
-    await screen.findByText('“Press kit” moved to Done');
-    await user.click(screen.getByRole('button', { name: 'Ada Demo' }));
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    await user.click(await screen.findByRole('button', { name: 'Make checklist' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Sandwiches' }));
+    await screen.findByText('You checked off “Sandwiches”');
+    await user.click(await screen.findByRole('button', { name: 'Ada Demo' }));
     await user.click(await screen.findByRole('button', { name: 'Take a tour' }));
-    await user.click(await screen.findByRole('button', { name: 'Next' }));
-    expect(await screen.findByText(/circle next to “Email announcement”/)).toBeVisible();
-    expect(screen.getByText('3 of 8 done')).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    await user.click(await screen.findByRole('button', { name: 'Make checklist' }));
+    expect(await screen.findByText(/Check off “Lemonade”/)).toBeVisible();
+    expect(await screen.findByText('2 of 5 done')).toBeVisible();
     expect(screen.getByRole('region', { name: 'Demo walkthrough' })).toHaveFocus();
+  });
+
+  it('keeps ticks visible in the simple checklist without changing a saved Hide done choice', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    await prepareDemo();
+    render(<DemoPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    await user.click(await screen.findByRole('button', { name: 'Make checklist' }));
+    expect(await screen.findByText('Step 2 of 3')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'End tour' }));
+    await user.click(screen.getByRole('button', { name: 'More tools for this note' }));
+    expect(await screen.findByRole('button', { name: 'Remove completed items' })).toBeVisible();
+    const hide = screen.getByRole('button', { name: 'Hide done' });
+    await user.click(hide);
+    try {
+      expect(screen.queryByRole('checkbox', { name: 'Picnic blanket' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Fewer tools for this note' }));
+      expect(await screen.findByRole('checkbox', { name: 'Picnic blanket' })).toBeChecked();
+      expect(screen.queryByRole('button', { name: 'Hide done' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'More tools for this note' }));
+      expect(screen.getByRole('button', { name: 'Hide done' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(screen.queryByRole('checkbox', { name: 'Picnic blanket' })).toBeNull();
+    } finally {
+      localStorage.removeItem('nix.view.checklist-hide-done:picnic-checklist');
+    }
   });
 
   it('offers a direct way back from a different project view with the same progress', async () => {
@@ -377,6 +649,7 @@ describe('the demo', () => {
     render(<DemoPage />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Skip' }));
+    await user.click(await screen.findByRole('button', { name: 'Product launch' }));
     await user.click(await screen.findByRole('button', { name: 'Mark Press kit done' }));
     await screen.findByText('3 of 8 done');
     await user.click(screen.getByRole('button', { name: 'Full project' }));
@@ -403,6 +676,7 @@ describe('the demo', () => {
     const user = userEvent.setup();
     const welcome = await screen.findByRole('dialog', { name: 'Welcome to Nix' });
     await user.click(within(welcome).getByRole('button', { name: 'Skip' }));
+    await user.click(await screen.findByRole('button', { name: 'Product launch' }));
     await user.click(await screen.findByRole('button', { name: 'Full project' }));
     const settings = async () => {
       await user.click(await screen.findByRole('button', { name: 'Item settings' }));
@@ -450,6 +724,7 @@ describe('the demo', () => {
     await user.click(await screen.findByRole('button', { name: 'Ada Demo' }));
     await user.click(await screen.findByRole('button', { name: 'Preferences' }));
     const wizard = within(await screen.findByRole('dialog', { name: 'Preferences' }));
+    expect(wizard.queryByText('You’ll return to the tour.')).toBeNull();
     await user.click(wizard.getByRole('button', { name: 'AI' }));
     expect(await wizard.findByText(/scripted replies/)).toBeVisible();
     expect(wizard.getByRole('radio', { name: 'Pip' })).toBeChecked();
@@ -462,6 +737,8 @@ describe('the demo', () => {
     const model = wizard.getByRole('combobox', { name: 'Chat model' });
     await user.selectOptions(model, 'openai/gpt-4o');
     expect(model).toHaveValue('openai/gpt-4o');
+    await user.click(wizard.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Welcome to Nix' })).toBeNull();
     expect(warnings).not.toHaveBeenCalledWith(
       '[demo] unhandled',
       expect.anything(),

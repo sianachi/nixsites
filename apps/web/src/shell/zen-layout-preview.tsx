@@ -91,6 +91,7 @@ type PreferencesPatch = Pick<UiSettingsPatch, 'shell.layout' | 'shell.sidebarHid
 export interface PreferencesPreview {
   readonly replayTour: () => void;
   readonly touring: boolean;
+  readonly demoTourPaused: boolean;
   readonly setTrigger: (button: HTMLButtonElement | null) => void;
   readonly section: PreferenceSection;
   readonly selectSection: (section: PreferenceSection) => void;
@@ -180,7 +181,7 @@ export function useZenLayoutPreview(subject: string | null): PreferencesPreview 
           if (signal.aborted) return;
           const layout = saved['shell.layout'] ?? null;
           // The demo's in-memory settings last exactly one visit. A reload (including Reset
-          // demo) restores the sample project and its walkthrough, even on a familiar browser.
+          // demo) restores the original note and its walkthrough, even on a familiar browser.
           const seen = saved['shell.preferencesSeen'] === true || (!demo && hasSeenPrompt(key));
           setSession((value) => {
             if (value.key !== key || value.revision >= revision) return value;
@@ -238,6 +239,8 @@ export function useZenLayoutPreview(subject: string | null): PreferencesPreview 
   // Nobody has chosen yet: the app opens on the Workspace layout, and the rest is opt-in.
   const baseline = applied ?? (Object.keys(hidden).length > 0 ? LEGACY_LAYOUT : DEFAULT_LAYOUT);
   const draft = currentSession.draft === 'open' ? baseline : currentSession.draft;
+  // Customize Nix is a detour from the demo welcome, including when replayed from the profile.
+  const demoTourPaused = demo && draft !== null && (welcome || currentSession.touring);
   const layoutChanged = draft !== null && !sameLayout(baseline, draft);
   const current = draft ?? baseline;
   const sidebarOverrides = currentSession.draftHidden ?? hidden;
@@ -363,9 +366,10 @@ export function useZenLayoutPreview(subject: string | null): PreferencesPreview 
     },
     welcome,
     touring: currentSession.touring,
+    demoTourPaused,
     replayTour() {
       // Leave the previous step so a replay starts from the tasks as they are now.
-      if (project?.mode === 'guide-board' || project?.mode === 'guide-list') {
+      if (project?.mode === 'tour') {
         project.setMode('simple');
       }
       setSession((value) => ({ ...value, touring: true }));
@@ -465,11 +469,11 @@ export function useZenLayoutPreview(subject: string | null): PreferencesPreview 
         ...value,
         draft: null,
         draftHidden: null,
-        welcome: false,
-        touring: false,
+        welcome: demoTourPaused && value.welcome,
+        touring: demoTourPaused && value.touring,
         saveFailed: false,
       }));
-      if (!welcome) trigger.current?.focus({ preventScroll: true });
+      if (!welcome && !demoTourPaused) trigger.current?.focus({ preventScroll: true });
     },
     async apply(close, aiChange) {
       if (draft === null) return;
@@ -525,7 +529,7 @@ export interface ZenLayoutPreferences {
 }
 
 export function ZenLayoutPreview({ preview, narrow, showPet }: ZenLayoutPreferences): ReactNode {
-  if (preview.touring || (preview.welcome && preview.draft === null)) {
+  if (preview.draft === null && (preview.welcome || preview.touring)) {
     return (
       <WorkspaceTour
         replay={preview.touring}

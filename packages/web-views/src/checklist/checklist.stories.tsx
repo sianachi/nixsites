@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router';
 
 import type { Item, PropertyDefinition, View } from '@nix/web-collections/core/container-model';
 import { storyContainer, storyItem } from '@nix/web-collections/core/story-container';
+import { SimpleViewContext } from '../core/simple-view';
 import { ChecklistView } from './checklist-view';
 
 export default { title: 'Nix/Views/Checklist', parameters: { layout: 'padded' } };
@@ -85,6 +86,14 @@ function Example({
 }
 
 export const Shopping = { render: (): ReactNode => <Example /> };
+export const SimpleChecklist = {
+  render: (): ReactNode => (
+    <SimpleViewContext value="guided">
+      <Example />
+    </SimpleViewContext>
+  ),
+};
+export const DarkSimpleChecklist = { ...SimpleChecklist, globals: { ground: 'dark' } };
 export const TicksRefused = {
   render: (): ReactNode => <Example refuse="This item is read-only." />,
 };

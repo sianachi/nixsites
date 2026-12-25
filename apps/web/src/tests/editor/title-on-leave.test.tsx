@@ -47,7 +47,7 @@ function Harness({
   }[];
   readonly given?: TitleAiSource | null;
 }) {
-  const body = text === null ? null : { text: () => text, editable: true };
+  const body = text === null ? null : { text: () => text, editable: true, synced: true };
   const leave = useTitleOnLeave({
     itemId: 'n1',
     title,
