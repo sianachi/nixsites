@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 
 /**
  * Moves bytes through capability URLs, and nowhere else.
@@ -181,11 +182,7 @@ export class ObjectTransfer {
           ? createHash('sha256').update(bytes).digest('base64')
           : Buffer.from(sha256Hex, 'hex').toString('base64'),
     };
-    if (createOnly) {
-      headers['if-none-match'] = '*';
-      // Storage can return 412 before reading the body. Never reuse that connection.
-      headers.connection = 'close';
-    }
+    if (createOnly) headers['if-none-match'] = '*';
     const response = await this.send(rawUrl, { method: 'PUT', headers, body: bytes }, signal);
     if (createOnly && (response.status === 412 || response.status === 409)) return 'exists';
     if (!response.ok) {
@@ -232,16 +229,19 @@ export class ObjectTransfer {
       } satisfies RequestInit;
       // Storage may close the socket before fetch receives an already-exists response.
       // Only immutable creates are safe to replay. Share one deadline across attempts.
-      const attempts = init.method === 'PUT' && init.headers?.['if-none-match'] === '*' ? 4 : 1;
+      const attempts = init.method === 'PUT' && init.headers?.['if-none-match'] === '*' ? 6 : 1;
       let response: Response;
       for (let attempt = 1; ; attempt++) {
         request.signal.throwIfAborted();
         try {
           response = await this.doFetch(destination, request);
-          break;
+          // A gateway may lose the upstream response even when storage accepted the PUT.
+          if (response.status !== 502 || attempt === attempts) break;
+          await response.body?.cancel().catch(() => undefined);
         } catch (error) {
           if (attempt >= attempts || !(error instanceof TypeError)) throw error;
         }
+        await delay(50 * 2 ** (attempt - 1), undefined, { signal: request.signal });
       }
       if (response.status >= 300 && response.status < 400) {
         throw new TransferError('A redirect from object storage was refused.');
