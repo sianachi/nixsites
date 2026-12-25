@@ -10,8 +10,18 @@ full commit SHA (`deploy/compose/release.sh <sha>`); a version tag names which S
 
 A version is a commit on `main` tagged `vX.Y.Z` or `vX.Y.Z-rc.N`, with images for that SHA
 in GHCR under the same tag. The image workflow updates `latest` for stable tags only.
-Publish an RC as a GitHub prerelease so the installer's default still selects a stable release.
-Testers can opt in with `deploy/install.sh --version vX.Y.Z-rc.N`.
+
+Publish each new RC as a full GitHub release and mark it Latest. Keep the `-rc.N` suffix.
+For example, with the tag already pushed and the notes ready, run
+`gh release create "$tag" --verify-tag --latest --notes-file "$notes"`.
+For an existing prerelease, run `gh release edit "$tag" --prerelease=false --latest`.
+Verify that `gh api repos/sianachi/nixsites/releases/latest --jq .tag_name` returns the intended tag.
+
+Both `deploy/install.sh` and `deploy/bare/install.sh` use GitHub's Latest release by default,
+including RCs. They use the exact release tag independently of the GHCR `latest` alias.
+Pass `--version <tag>` to select a specific release. Include upgrade steps and breaking
+changes in the release notes before publishing.
+
 Publishing the GitHub release also attaches the plain files that
 `deploy/bare/install.sh` installs from (`release-artifacts.yml`). It covers everything a person or a self-hoster meets: the web app, `nixctl` and its MCP tools,
 the install files and the data an install keeps.
