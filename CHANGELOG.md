@@ -5,10 +5,36 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ## Unreleased
 
+### Removed
+
+- **Breaking:** Removed Smart lists, their pinned shortcuts, the saved query view kind and
+  `GET /api/v1/items/{itemId}/query`. Before upgrading, copy any filters you need. Replace
+  `nixctl query <itemId> --view` with `nixctl query --workspace <id> --filter ...` or use
+  `POST /api/v1/workspaces/{workspaceId}/query` for each workspace. Existing items open to
+  their document or a remaining view. My Day shortcuts can now open any workspace item.
+- **Breaking:** Removed the workspace Templates library, its API endpoints, assistant actions,
+  `nixctl` commands, MCP tools and installation presets. Before upgrading, apply any definitions
+  you still need to create ordinary items. Replace scripts that use the removed commands and
+  routes with item or view creation. Earlier items stay in place. Unfinished template jobs stop.
+
 ### Changed
 
+- The demo and regular workspace now offer the same optional first-visit tour. Skip it, customize Nix or take the tour again from your profile. The demo no longer shows launch board challenges.
+- Creation and view setup now open in rounded dialogs over your workspace. Choose an illustrated layout, switch layouts as you name a collection and see the preview update. Closing the dialog returns you to your work.
+- Settings now groups related controls and previews appearance changes. Import shows what each file and folder option brings in.
+- In Item settings, review saved views and fields together, preview the items a new view will show and choose which view opens by default.
+- Quick note opens with the title focused. Choose **New note** for illustrated list, board and habit tracker options, or **More options** for all creation tools. The dialog follows your palette in light and dark modes.
+- Views use palette-aware headers, tinted groups and raised cards in light and dark mode. Board, List, Gallery, Calendar and Timeline share colours for the same field options.
+- Set up a structured view on a new or existing item with controls and a live preview tailored to that view. On phones and tablets, switch between setup and preview without losing your selections.
+- Manage fields and views together in Item settings. Review affected values and views, fix conflicts, apply related changes together and undo a saved change.
+- Choose **Edit view settings** from a saved view’s menu to edit it without switching tabs or changing the default view.
 - Release candidates can be prepared with `scripts/release-version.sh X.Y.Z-rc.N`. RC image tags are opt-in, so the `latest` image tag continues to point to a stable release.
 - Published sites using the built-in docs layout have a new homepage with prominent search, a clearer page tree, and the Nixsites icon. Sharing a docs link shows an automatic preview with the page title and its published sections or headings.
+
+### Fixed
+
+- Dropdown arrows are centered with room for long values in forms and table cells. Partially selected checkboxes now show a dash.
+- Renaming an item or editing a property can no longer silently overwrite a concurrent field migration. A conflicting write returns HTTP 409 so the caller can reload the item before retrying.
 
 ## 0.9.0 - 2026-12-22
 
