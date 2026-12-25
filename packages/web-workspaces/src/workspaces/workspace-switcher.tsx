@@ -6,7 +6,6 @@ import {
   Icon,
   Input,
   Menu,
-  Select,
   Text,
   cn,
   focusRing,
@@ -777,7 +776,8 @@ function WorkspaceRow({
           className={`relative ${iconButton} focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent ${group === null ? '' : 'text-accent-text'}`}
         >
           <Icon icon={FolderClosed} size="sm" />
-          <Select
+          {/* The folder icon is the whole control. Keep its native hit target within the icon button. */}
+          <select
             aria-label={`Group for ${entry.name}`}
             value={group?.id ?? ''}
             className="absolute inset-0 h-full min-h-0 w-full cursor-pointer border-0 p-0 opacity-0 any-pointer-coarse:h-full"
@@ -792,7 +792,7 @@ function WorkspaceRow({
                 {option.name}
               </option>
             ))}
-          </Select>
+          </select>
         </div>
       )}
       {entry.pendingInvitationId === null ? (

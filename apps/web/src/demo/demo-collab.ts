@@ -40,10 +40,7 @@ export function seededUpdate(markdown: string): string {
  * as the page's WebSocket for `/collab` addresses only; any other socket (the dev server's reload
  * channel) is the browser's own. `notes` gives some notes a body to open with, by item id.
  */
-export function installDemoCollab(
-  notes: Readonly<Record<string, string>>,
-  watch?: { readonly itemId: string; readonly onEdit: () => void },
-): void {
+export function installDemoCollab(notes: Readonly<Record<string, string>>): void {
   const Native = globalThis.WebSocket;
   const documents = new Map<string, Y.Doc>();
 
@@ -59,13 +56,6 @@ export function installDemoCollab(
     onclose: ((event: { code: number }) => void) | null = null;
     onerror: (() => void) | null = null;
     private readonly document: Y.Doc;
-    private readonly onEdit: (() => void) | undefined;
-    private readonly edited = (
-      _events: Y.YEvent<Y.AbstractType<unknown>>[],
-      transaction: Y.Transaction,
-    ): void => {
-      if (transaction.origin === this) this.onEdit?.();
-    };
     private readonly forward = (update: Uint8Array, origin: unknown): void => {
       if (origin === this) return;
       const message = encoding.createEncoder();
@@ -79,10 +69,6 @@ export function installDemoCollab(
       const markdown = Object.entries(notes).find(([itemId]) => path.includes(itemId))?.[1];
       this.document = existing ?? (markdown === undefined ? new Y.Doc() : seeded(markdown));
       if (existing === undefined) documents.set(path, this.document);
-      if (watch !== undefined && path === '/collab/documents/' + watch.itemId + '/ws') {
-        this.onEdit = watch.onEdit;
-        this.document.getXmlFragment(FRAGMENT).observeDeep(this.edited);
-      }
       this.document.on('update', this.forward);
       queueMicrotask(() => {
         if (this.readyState !== 0) return;
@@ -121,8 +107,6 @@ export function installDemoCollab(
       if (this.readyState === 3) return;
       this.readyState = 3;
       this.document.off('update', this.forward);
-      if (this.onEdit !== undefined)
-        this.document.getXmlFragment(FRAGMENT).unobserveDeep(this.edited);
       queueMicrotask(() => this.onclose?.({ code: 1000 }));
     }
   }

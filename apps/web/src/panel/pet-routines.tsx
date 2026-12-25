@@ -1,5 +1,5 @@
 import { automations, type AutomationRuleResponse, type NixClient } from '@nix/api-client';
-import { Button, Checkbox, Field, Input, Text, focusRing } from '@nix/ui';
+import { Button, Checkbox, Field, Input, Select, Text, focusRing } from '@nix/ui';
 import { useEffect, useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 
@@ -133,9 +133,8 @@ export function RoutineFields({
       </Field>
       <Field label="Run">
         {(control) => (
-          <select
+          <Select
             {...control}
-            className="min-h-11 rounded-md border border-divider bg-transparent px-2"
             value={draft.trigger}
             disabled={disabled}
             onChange={(event) => {
@@ -147,7 +146,7 @@ export function RoutineFields({
             <option value="property_changed">When a property changes</option>
             <option value="item_created">When an item is created</option>
             <option value="comment_added">When a comment is added</option>
-          </select>
+          </Select>
         )}
       </Field>
       {draft.trigger === 'schedule' ? (
