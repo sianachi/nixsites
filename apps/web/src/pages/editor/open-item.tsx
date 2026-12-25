@@ -54,6 +54,9 @@ import { DOCUMENT_VIEW } from '@nix/web-collections/core/container-model';
 import { ContainerViewTools, ViewToolSlot } from '@nix/web-views/core/container-view';
 import { useContainer } from '@nix/web-collections/core/use-container';
 import { useViewState } from '@nix/web-collections/core/view-state';
+import { useDemoBoard } from '../../demo/demo-context';
+import { DemoProjectToggle, DemoWalkthrough } from '../../demo/demo-walkthrough';
+import { SimpleBoardContext } from '@nix/web-views/board/simple-board';
 import { ViewSwitcher } from '@nix/web-views/core/view-switcher';
 import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { workspaceRootPath } from '@nix/web-foundation/lib/item-link';
@@ -168,7 +171,8 @@ function OpenItemContents({
     entries: viewActions,
     add: addSuggestedView,
   } = useItemViewActions(itemId, workspace?.workspaceId);
-  const { viewId, selectView } = useViewState();
+  const viewState = useViewState();
+  const { viewId, selectView } = viewState;
   const details = useItemProperties(itemId);
   // Off until the note's settings switch comments on; Core refuses new ones and the threads stay hidden.
   const commentsOn = details.item?.settings?.comments === true;
@@ -392,6 +396,15 @@ function OpenItemContents({
       : bodyKind === 'artifact'
         ? 'Artifact'
         : 'Document';
+  const demoBoard = useDemoBoard(
+    primary && !zen && lock.open ? itemId : null,
+    visibleViews,
+    unrenderable,
+    selectedViewId,
+    viewState,
+  );
+  const tour = demoBoard?.tour ?? null;
+  const compactProject = demoBoard?.simple === true;
   const canManageViews = lock.open && workspace !== null && container.status === 'ready';
   const hiddenViews = [
     ...(documentTabHidden && (hidden.has(DOCUMENT_VIEW) || canManageViews)
@@ -706,10 +719,18 @@ function OpenItemContents({
             leadingHeading !== '' &&
             leadingHeading === title.trim()
           }
-          trailing={phone || zen ? undefined : desktopControls}
+          trailing={
+            <>
+              {demoBoard && <DemoProjectToggle board={demoBoard} />}
+              {phone || zen || compactProject ? null : desktopControls}
+            </>
+          }
         />
       </div>
 
+      {tour && container.status === 'ready' ? (
+        <DemoWalkthrough tour={tour} tasks={container.children} />
+      ) : null}
       {zen ? null : sectionRowShown ? (
         <nav
           aria-label="Item sections"
@@ -731,7 +752,9 @@ function OpenItemContents({
           {mobileItemControls}
         </nav>
       ) : null}
-      {(views.length > 0 || contextTab !== undefined || addView !== undefined) && !zen ? (
+      {(views.length > 0 || contextTab !== undefined || addView !== undefined) &&
+      !zen &&
+      !compactProject ? (
         <ViewSwitcher
           views={visibleViews}
           unrenderable={unrenderable}
@@ -840,51 +863,53 @@ function OpenItemContents({
       <InlineCommentCard itemId={itemId} />
 
       <div className={`flex flex-1 ${paneClip}`}>
-        <ViewToolSlot value={viewToolSlot}>
-          <ItemBody
-            itemId={itemId}
-            title={title}
-            bodyKind={bodyKind}
-            lockNoun={lockNoun}
-            lock={lock}
-            lockHolderTitle={lockHolderTitle}
-            onUnlock={unlockAndFocus}
-            loadingView={loadingPreviewView}
-            showingDocument={showingDocument}
-            showChildren={showChildren}
-            active={active}
-            views={views}
-            container={container}
-            paneIndex={paneIndex}
-            proseEditor={proseEditor}
-            contextView={
-              contextualView ??
-              (showingComments ? (
-                <section aria-label="Comments" className={paneScroller}>
-                  <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-8">
-                    {commentsOn ? (
-                      <CommentsPane key={itemId} itemId={itemId} conversation />
-                    ) : details.item === null ? null : (
-                      <CommentsOff
-                        onTurnOn={async () => {
-                          const refused = await details.setSettings({ comments: true });
-                          if (refused === null) readComments(itemId).refresh();
-                          return refused;
-                        }}
-                      />
-                    )}
-                  </div>
-                </section>
-              ) : undefined)
-            }
-            editorHostsControls={editorHostsControls}
-            mobileItemControls={mobileItemControls}
-            onOpen={onOpen}
-            onOpenBeside={onOpenBeside}
-            onOpenPinned={onOpenPinned}
-            toolsInRow={views.length > 0 && !zen}
-          />
-        </ViewToolSlot>
+        <SimpleBoardContext value={tour ? 'guided' : compactProject ? 'simple' : null}>
+          <ViewToolSlot value={viewToolSlot}>
+            <ItemBody
+              itemId={itemId}
+              title={title}
+              bodyKind={bodyKind}
+              lockNoun={lockNoun}
+              lock={lock}
+              lockHolderTitle={lockHolderTitle}
+              onUnlock={unlockAndFocus}
+              loadingView={loadingPreviewView}
+              showingDocument={showingDocument}
+              showChildren={showChildren}
+              active={demoBoard?.listPreview ?? active}
+              views={views}
+              container={container}
+              paneIndex={paneIndex}
+              proseEditor={proseEditor}
+              contextView={
+                contextualView ??
+                (showingComments ? (
+                  <section aria-label="Comments" className={paneScroller}>
+                    <div className="mx-auto w-full max-w-3xl px-4 py-4 sm:px-8">
+                      {commentsOn ? (
+                        <CommentsPane key={itemId} itemId={itemId} conversation />
+                      ) : details.item === null ? null : (
+                        <CommentsOff
+                          onTurnOn={async () => {
+                            const refused = await details.setSettings({ comments: true });
+                            if (refused === null) readComments(itemId).refresh();
+                            return refused;
+                          }}
+                        />
+                      )}
+                    </div>
+                  </section>
+                ) : undefined)
+              }
+              editorHostsControls={editorHostsControls}
+              mobileItemControls={mobileItemControls}
+              onOpen={onOpen}
+              onOpenBeside={onOpenBeside}
+              onOpenPinned={onOpenPinned}
+              toolsInRow={views.length > 0 && !zen}
+            />
+          </ViewToolSlot>
+        </SimpleBoardContext>
 
         {zen ? null : (
           <ItemPanels

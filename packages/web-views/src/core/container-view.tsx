@@ -34,6 +34,7 @@ import {
 } from '@nix/web-collections/core/use-item-selection';
 import { capabilitiesOf, DRAG_EFFECT_COPY } from '@nix/web-collections/core/view-capabilities';
 import { findViewKind } from './view-kinds';
+import { SimpleBoardContext } from '../board/simple-board';
 import { ViewItemVisibility } from './view-item-visibility';
 import { ViewTools, type ViewToolsPlacement } from './view-tools';
 import { useViewState } from '@nix/web-collections/core/view-state';
@@ -201,7 +202,9 @@ export function ContainerView({
   ) : null;
   // What a drop does here, said before it happens rather than discovered afterwards.
   const presentation = useContext(ZenPresentationContext);
+  const simpleBoard = useContext(SimpleBoardContext);
   const dragHint =
+    simpleBoard ||
     capabilities.drag === null ||
     container.locked ||
     coarse ||

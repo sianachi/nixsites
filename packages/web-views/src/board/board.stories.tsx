@@ -7,6 +7,7 @@ import type { PropertyDefinition } from '@nix/web-collections/core/container-mod
 import { storyContainer, storyItem } from '@nix/web-collections/core/story-container';
 import { recordStoryView } from '@nix/web-collections/core/story-container';
 import { RecordViewStory } from '../list/record-view-story';
+import { SimpleBoardContext } from './simple-board';
 import { BoardView } from './board-view';
 
 export default { title: 'Nix/Views/Board', parameters: { layout: 'padded' } };
@@ -53,6 +54,20 @@ function Example({
 }
 
 export const Plans = { render: (): ReactNode => <Example /> };
+export const SimpleBoard = {
+  render: (): ReactNode => (
+    <SimpleBoardContext value="simple">
+      <Example />
+    </SimpleBoardContext>
+  ),
+  play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Mark Plan the week done' }));
+    await within(canvas.getByRole('region', { name: 'Done' })).findByText('Plan the week');
+    canvas.getByText('2 of 3 done');
+  },
+};
+export const DarkSimpleBoard = { ...SimpleBoard, globals: { ground: 'dark' } };
 export const NarrowPlans = {
   render: (): ReactNode => (
     <div className="max-w-xs">

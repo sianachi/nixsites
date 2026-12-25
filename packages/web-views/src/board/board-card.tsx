@@ -27,6 +27,7 @@ import { useItemContextActions } from '@nix/web-collections/core/use-item-contex
 import { CardFields } from '../core/card-property-summary';
 import { staleDismissalKey, type BoardColumn } from './board-grouping';
 import { StaleCardHint } from './stale-card-hint';
+import { SimpleBoardContext } from './simple-board';
 import { BoardFaces } from './board-faces';
 import type { BoardFields } from './board-fields';
 
@@ -162,6 +163,8 @@ function BoardCard(props: BoardCardProps): ReactNode {
     completion,
   } = props;
   const presentation = useContext(ZenPresentationContext);
+  const boardMode = useContext(SimpleBoardContext);
+  const simple = boardMode !== null;
   const compact = presentation?.collectionTools === false;
   const flash = useFlash(item.updatedAt);
   const itemActions = useItemContextActions(onOpen, {
@@ -182,6 +185,21 @@ function BoardCard(props: BoardCardProps): ReactNode {
     return definition === undefined ? [] : [definition];
   });
 
+  // A move remounts the card. On a phone its destination is off screen, so keep focus
+  // on this board's column picker instead of switching columns under the visitor.
+  function focusAfterMove(control: string): void {
+    const board = titleRef.current?.closest('[data-board]');
+    const previous = document.activeElement;
+    requestAnimationFrame(() => {
+      // A new control may already have taken focus, including the next guided step.
+      if (document.activeElement !== previous && document.activeElement !== document.body) return;
+      const moved = board?.querySelector<HTMLElement>(
+        `[data-board-card="${CSS.escape(item.id)}"] ${control}`,
+      );
+      (moved ?? board?.querySelector<HTMLElement>('button[aria-current="true"], select'))?.focus();
+    });
+  }
+
   // Drag is desktop-only, so a column move needs a menu path for keyboard and touch. One entry per
   // other column (not "Move to…", which is the tree move every view has). The visible button
   // supplies that path on touch and for assistive technology.
@@ -191,13 +209,8 @@ function BoardCard(props: BoardCardProps): ReactNode {
       kind: 'action' as const,
       label: `Move to ${column.label}`,
       onSelect: () => {
+        focusAfterMove('button');
         onMove(item, column.value);
-        // The card re-mounts in its new column; hand focus to it there, if it is on screen.
-        requestAnimationFrame(() => {
-          document
-            .querySelector<HTMLElement>(`[data-board-card="${CSS.escape(item.id)}"] button`)
-            ?.focus();
-        });
       },
     }));
 
@@ -256,24 +269,29 @@ function BoardCard(props: BoardCardProps): ReactNode {
             className={cn(
               blueprintFrame,
               'flex flex-col gap-1.5 bg-view-card border-foreground/10 p-3 shadow-sm',
+              simple && 'p-2',
               dragging ? 'opacity-45' : '',
               isSelected && 'bg-view-selected outline-2 -outline-offset-2 outline-accent',
             )}
           >
-            <div className="relative flex items-start gap-2">
+            <div
+              className={cn('relative flex gap-2', simple ? 'items-center gap-1' : 'items-start')}
+            >
               {/* Beside the draggable title, not inside it, so pressing the box never starts a drag. */}
               {/* Idle it overlaps the title on hover/focus; selecting or on touch it takes its own column. */}
-              <SelectCheckbox
-                item={item}
-                className={cn(
-                  !selecting &&
-                    'absolute left-0 top-0 z-10 bg-view-card pointer-events-none focus-within:pointer-events-auto group-hover:pointer-events-auto pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100',
-                )}
-              />
+              {!simple || selecting ? (
+                <SelectCheckbox
+                  item={item}
+                  className={cn(
+                    !selecting &&
+                      'absolute left-0 top-0 z-10 bg-view-card pointer-events-none focus-within:pointer-events-auto group-hover:pointer-events-auto pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100',
+                  )}
+                />
+              ) : null}
               <div
                 className={cn(
                   'min-w-0 flex-1',
-                  presentation !== null &&
+                  (simple || presentation !== null) &&
                     'flex items-start gap-1 pointer-fine:cursor-grab pointer-fine:active:cursor-grabbing',
                 )}
                 draggable
@@ -288,7 +306,7 @@ function BoardCard(props: BoardCardProps): ReactNode {
                   setDragged(null);
                 }}
               >
-                {presentation === null ? null : (
+                {!simple && presentation === null ? null : (
                   <span
                     aria-hidden="true"
                     className="hidden shrink-0 text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-fine:block"
@@ -302,7 +320,8 @@ function BoardCard(props: BoardCardProps): ReactNode {
                   {...openProps(item.id)}
                   className={cn(
                     'text-left',
-                    presentation === null
+                    simple && 'any-pointer-coarse:min-h-(--control-lg) hover:text-accent-text',
+                    presentation === null && !simple
                       ? 'w-full'
                       : 'min-w-0 flex-1 pointer-fine:cursor-grab pointer-fine:active:cursor-grabbing',
                     focusRing,
@@ -313,21 +332,20 @@ function BoardCard(props: BoardCardProps): ReactNode {
                   </Text>
                 </button>
               </div>
-              <BoardFaces item={item} fields={boardFields} />
+              {simple ? null : <BoardFaces item={item} fields={boardFields} />}
               {completion === null ? null : (
                 <Button
                   variant="subtle"
+                  className={cn(
+                    simple && 'order-first shrink-0 text-accent-text',
+                    boardMode === 'guided' && !completion.isDone(item) && 'bg-accent/10',
+                  )}
+                  title={completion.isDone(item) ? 'Reopen task' : 'Mark done'}
                   aria-pressed={completion.isDone(item)}
                   aria-label={`Mark ${item.title || 'Untitled'} done`}
                   onClick={() => {
+                    focusAfterMove('button[aria-pressed]');
                     completion.toggle(item);
-                    requestAnimationFrame(() => {
-                      document
-                        .querySelector<HTMLElement>(
-                          `[data-board-card="${CSS.escape(item.id)}"] button[aria-pressed]`,
-                        )
-                        ?.focus();
-                    });
                   }}
                 >
                   <Icon icon={completion.isDone(item) ? CircleCheck : Circle} size="sm" />
@@ -339,6 +357,11 @@ function BoardCard(props: BoardCardProps): ReactNode {
                     <Button
                       {...trigger}
                       variant="subtle"
+                      className={cn(
+                        simple &&
+                          'shrink-0 pointer-fine:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 any-pointer-coarse:opacity-100',
+                      )}
+                      title="Move to column"
                       aria-label={`Move ${item.title || 'Untitled'} to column`}
                     >
                       <Icon icon={ArrowRightLeft} size="sm" />

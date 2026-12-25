@@ -1,6 +1,8 @@
 import { Button, Dialog, Icon, Text, cn } from '@nix/ui';
 import { ArrowRight, Columns3, Compass, PanelLeft, Search, SlidersHorizontal } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
+import { DemoProjectContext } from '../demo/demo-context';
+import { DemoWelcome } from '../demo/demo-walkthrough';
 
 const steps = [
   {
@@ -39,6 +41,22 @@ export function WorkspaceTour({
   readonly onCustomize: () => void;
 }): ReactNode {
   const [index, setIndex] = useState(replay ? 0 : -1);
+  const project = useContext(DemoProjectContext);
+  if (project) {
+    return (
+      <DemoWelcome
+        onClose={onClose}
+        onCustomize={() => {
+          onClose();
+          onCustomize();
+        }}
+        onStart={() => {
+          onClose();
+          project.startTour(replay);
+        }}
+      />
+    );
+  }
   const step = steps[index];
   const last = index === steps.length - 1;
   return (

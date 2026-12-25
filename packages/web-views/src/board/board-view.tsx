@@ -1,7 +1,7 @@
 import { useLayoutKind } from '@nix/web-foundation/layout/viewport';
 import { Button, Field, Menu, Segmented, Select, Icon, Text, cn, useUndo } from '@nix/ui';
 import { CircleAlert } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { readerToday } from '@nix/web-collections/core/timestamps';
 
@@ -27,6 +27,7 @@ import { useViewSuggestionPreference } from '@nix/web-foundation/lib/suggestion-
 import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { drawable, undrawable, useViewChrome } from '../core/view-chrome';
 import { useViewState } from '@nix/web-collections/core/view-state';
+import { SimpleBoardContext } from './simple-board';
 import { BoardColumnPanel } from './board-column';
 import {
   boardFields,
@@ -79,6 +80,7 @@ export interface BoardViewProps {
 export function BoardView(props: BoardViewProps): ReactNode {
   const { container, view, onOpen } = props;
   const viewState = useViewState();
+  const simple = useContext(SimpleBoardContext) !== null;
 
   // The one piece of genuinely view-local state on this screen: which card the pointer is
   // currently holding. It describes a gesture in progress, not the document, so it is right here
@@ -98,7 +100,8 @@ export function BoardView(props: BoardViewProps): ReactNode {
   // to the view's saved `collapsedGroups`; they stay on this device only when the save is refused.
   const [prefs, setPrefs] = useState(() => readBoardPrefs(view.id));
   const collapsed = new Set(prefs.collapsed ?? view.collapsedGroups ?? []);
-  const quick = new Set(prefs.quick);
+  // A filter hidden with the tools must not silently hide cards. Keep the saved choice intact.
+  const quick = new Set(simple ? [] : prefs.quick);
   function setQuick(next: ReadonlySet<string>): void {
     const merged = { ...prefs, quick: [...next] };
     setPrefs(merged);
@@ -208,22 +211,25 @@ export function BoardView(props: BoardViewProps): ReactNode {
     }
   }
 
-  const columns: readonly BoardColumn[] = [
+  const allColumns: readonly BoardColumn[] = [
     ...chosen.map((value) => ({ value, label: value, items: buckets.get(value) ?? [] })),
 
-    // The unset column is not optional. Without it, every item whose grouping property has no
-    // value disappears from the board - the single most alarming thing a board can do, because
-    // nothing on screen says the items exist. It is rendered even when empty, so the board always
-    // shows that it has somewhere to put them.
+    // Unassigned items must always have a column, even on the simple board.
     { value: null, label: UNSET_LABEL, items: buckets.get(null) ?? [] },
   ];
+
+  const columns =
+    simple && chosen.length > 0
+      ? allColumns.filter((column) => column.value !== null || column.items.length > 0)
+      : allColumns;
 
   const columnId = (column: BoardColumn): string =>
     column.value === null ? 'unset' : `value:${column.value}`;
   const selectedColumn = columns.find((column) => columnId(column) === mobileColumn) ?? columns[0];
   const visibleColumns = narrow && selectedColumn ? [selectedColumn] : columns;
   const foldKey = (column: BoardColumn): string => column.value ?? UNSET_VALUE;
-  const isFolded = (column: BoardColumn): boolean => !narrow && collapsed.has(foldKey(column));
+  const isFolded = (column: BoardColumn): boolean =>
+    !simple && !narrow && collapsed.has(foldKey(column));
 
   // Cards untouched far longer than their column's usual, by `updatedAt` - see `StaleCardHint` for
   // why that is the only clock available and why no "move it to" suggestion comes with it. The
@@ -236,7 +242,7 @@ export function BoardView(props: BoardViewProps): ReactNode {
   // only decide which hints are drawn, by id. A truncated container's columns are a sample, and a
   // median over a sample is a guess, so then nothing is said at all.
   const stale: ReadonlyMap<string, StaleMember> =
-    viewSuggestions === 'off' || container.truncated
+    simple || viewSuggestions === 'off' || container.truncated
       ? NO_STALE
       : staleMembers(columnAges(container.children, key, mountedAt));
 
@@ -387,7 +393,7 @@ export function BoardView(props: BoardViewProps): ReactNode {
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-col gap-3">
+    <div data-board="" className="flex min-h-0 min-w-0 flex-col gap-3">
       <ShownItems
         ids={visibleColumns.flatMap((column) =>
           isFolded(column) ? [] : column.items.map((card) => card.id),
@@ -421,18 +427,24 @@ export function BoardView(props: BoardViewProps): ReactNode {
         />
       )}
 
-      <BoardQuickFilters
-        filters={filters}
-        active={quick}
-        shown={shownCards.length}
-        total={chrome.items.length}
-        onToggle={(id) => {
-          setQuick(new Set(quick.has(id) ? [...quick].filter((q) => q !== id) : [...quick, id]));
-        }}
-        onClear={() => {
-          setQuick(new Set());
-        }}
-      />
+      {simple ? (
+        doneValue !== null || fields.completion !== null ? (
+          <BoardProgress done={shownCards.filter(isDone).length} total={shownCards.length} />
+        ) : null
+      ) : (
+        <BoardQuickFilters
+          filters={filters}
+          active={quick}
+          shown={shownCards.length}
+          total={chrome.items.length}
+          onToggle={(id) => {
+            setQuick(new Set(quick.has(id) ? [...quick].filter((q) => q !== id) : [...quick, id]));
+          }}
+          onClear={() => {
+            setQuick(new Set());
+          }}
+        />
+      )}
 
       {narrow && selectedColumn ? (
         <div className="sticky top-0 z-10 bg-background">
@@ -471,6 +483,7 @@ export function BoardView(props: BoardViewProps): ReactNode {
         className={cn(
           'flex min-h-0 min-w-0 flex-col items-stretch gap-3 pb-2',
           narrow ? '' : 'sm:flex-row sm:items-start sm:overflow-x-auto',
+          simple && !narrow && 'sm:items-stretch',
         )}
       >
         {visibleColumns.map((column) => (
@@ -483,7 +496,7 @@ export function BoardView(props: BoardViewProps): ReactNode {
             compact={narrow}
             columns={columns}
             property={property}
-            cardProperties={view.columns.filter((candidate) => candidate !== key)}
+            cardProperties={simple ? [] : view.columns.filter((candidate) => candidate !== key)}
             schema={container.schema?.properties ?? []}
             dragged={dragged}
             draggedIds={draggedIds}
@@ -568,6 +581,47 @@ function MoveSelectedTray(props: {
     };
   }, [setTray, size, columnsKey]);
   return null;
+}
+
+function BoardProgress({
+  done,
+  total,
+}: {
+  readonly done: number;
+  readonly total: number;
+}): ReactNode {
+  const guided = useContext(SimpleBoardContext) === 'guided';
+  if (total === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 pb-1">
+      {guided ? null : (
+        <Text as="p" variant="bodySmall" tone="muted">
+          {done === total ? 'All tasks done.' : 'Select a circle to finish a task.'}
+        </Text>
+      )}
+      <div className={cn('flex min-w-0 items-center gap-3 max-sm:w-full', guided && 'w-full')}>
+        <div
+          role="progressbar"
+          aria-label="Tasks done"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={done}
+          className={cn(
+            'h-1.5 w-28 min-w-12 overflow-hidden rounded-full bg-divider max-sm:flex-1',
+            guided && 'flex-1',
+          )}
+        >
+          <div
+            className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none"
+            style={{ width: `${String((done / total) * 100)}%` }} // design-token-exempt: the fill is the live share of completed cards.
+          />
+        </div>
+        <Text as="span" variant="note" tone="muted" role="status" className="shrink-0 tabular-nums">
+          {`${String(done)} of ${String(total)} done`}
+        </Text>
+      </div>
+    </div>
+  );
 }
 
 function titleOf(item: Item | undefined): string {
