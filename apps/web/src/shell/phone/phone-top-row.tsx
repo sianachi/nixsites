@@ -56,7 +56,10 @@ export function PhoneTopRow({
           aria-label={sidebarVisible ? 'Hide the Explorer' : 'Show the Explorer'}
           aria-expanded={sidebarVisible}
           onClick={onToggleSidebar}
-          className={round}
+          className={cn(
+            round,
+            'group-has-[[data-tour=explorer]]/workspace:ring-4 group-has-[[data-tour=explorer]]/workspace:ring-accent',
+          )}
         >
           <Icon icon={PanelLeft} size="md" />
         </button>

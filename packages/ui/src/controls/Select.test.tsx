@@ -67,7 +67,7 @@ describe('Select', () => {
     );
 
     const select = screen.getByRole('combobox');
-    expect(select.className).toContain('w-40');
+    expect(select.parentElement).toHaveClass('w-40');
     expect(select.className).toContain('border-muted');
   });
 

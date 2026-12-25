@@ -18,6 +18,7 @@ import { useUndo } from '@nix/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AiChange } from './ai-preferences';
 import { PreferencesDialog } from './preferences-dialog';
+import { WorkspaceTour } from './workspace-tour';
 
 export type PreferenceSection = 'theme' | 'sidebar' | 'tools' | 'ai';
 type Setting = keyof WorkspaceLayout['overrides'];
@@ -87,6 +88,8 @@ function hasSeenPrompt(key: string): boolean {
 type PreferencesPatch = Pick<UiSettingsPatch, 'shell.layout' | 'shell.sidebarHidden'>;
 
 export interface PreferencesPreview {
+  readonly replayTour: () => void;
+  readonly touring: boolean;
   readonly setTrigger: (button: HTMLButtonElement | null) => void;
   readonly section: PreferenceSection;
   readonly selectSection: (section: PreferenceSection) => void;
@@ -120,6 +123,7 @@ interface LayoutSession {
   readonly hidden: SidebarOverrides;
   readonly draftHidden: SidebarOverrides | null;
   readonly welcome: boolean;
+  readonly touring: boolean;
   readonly draft: WorkspaceLayout | 'open' | null;
   readonly revision: number;
   readonly explorerPeek: boolean | null;
@@ -135,6 +139,7 @@ function startSession(key: string | null): LayoutSession {
     hidden: {},
     draftHidden: null,
     welcome: false,
+    touring: false,
     draft: null,
     revision: -1,
     explorerPeek: null,
@@ -186,9 +191,7 @@ export function useZenLayoutPreview(subject: string | null): PreferencesPreview 
               hidden: saved['shell.sidebarHidden'] ?? {},
               explorerPeek: sameLayout(value.applied, layout) ? value.explorerPeek : null,
               revision,
-              ...(firstPrompt
-                ? { draft: 'open' as const, section: 'theme' as const, welcome: true }
-                : {}),
+              welcome: value.welcome || firstPrompt,
             };
           });
         },
@@ -354,6 +357,10 @@ export function useZenLayoutPreview(subject: string | null): PreferencesPreview 
       trigger.current = button;
     },
     welcome,
+    touring: currentSession.touring,
+    replayTour() {
+      setSession((value) => ({ ...value, touring: true }));
+    },
     theme: {
       mode: themeDraft === null ? theme.mode : themeDraft.mode,
       palette: themeDraft?.palette ?? theme.palette,
@@ -450,6 +457,7 @@ export function useZenLayoutPreview(subject: string | null): PreferencesPreview 
         draft: null,
         draftHidden: null,
         welcome: false,
+        touring: false,
         saveFailed: false,
       }));
       if (!welcome) trigger.current?.focus({ preventScroll: true });
@@ -508,6 +516,17 @@ export interface ZenLayoutPreferences {
 }
 
 export function ZenLayoutPreview({ preview, narrow, showPet }: ZenLayoutPreferences): ReactNode {
+  if (preview.touring || (preview.welcome && preview.draft === null)) {
+    return (
+      <WorkspaceTour
+        replay={preview.touring}
+        onClose={preview.cancel}
+        onCustomize={() => {
+          preview.open('theme');
+        }}
+      />
+    );
+  }
   if (preview.draft === null) return null;
   return (
     <PreferencesDialog

@@ -53,6 +53,18 @@ export const NarrowLayout: Story = {
     await expect(select.getBoundingClientRect().right).toBeLessThanOrEqual(
       button.getBoundingClientRect().left,
     );
+    const arrow = canvasElement.querySelector('svg');
+    if (!arrow) throw new Error('Missing dropdown indicator');
+    const field = select.getBoundingClientRect();
+    const icon = arrow.getBoundingClientRect();
+    await expect(Math.abs(field.top + field.height / 2 - icon.top - icon.height / 2)).toBeLessThan(
+      1,
+    );
+    await expect(field.right - icon.right).toBeGreaterThan(0);
+    await expect(parseFloat(getComputedStyle(select).paddingRight)).toBeGreaterThan(
+      field.right - icon.left,
+    );
+    await expect(getComputedStyle(arrow).pointerEvents).toBe('none');
     const typeStep = matchMedia('(any-pointer: coarse)').matches ? '--text-lg' : '--text-md';
     await expect(getComputedStyle(select).fontSize).toBe(
       getComputedStyle(document.documentElement).getPropertyValue(typeStep).trim(),
@@ -72,6 +84,11 @@ export const Unchosen: Story = {
       </>
     ),
   },
+};
+
+export const TableCell: Story = {
+  ...NarrowLayout,
+  args: { density: 'cell' },
 };
 
 /** Refused by the server, or empty when it may not be. */

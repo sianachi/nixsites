@@ -179,6 +179,7 @@ describe('optional AI preferences', () => {
   it('lets someone choose a new pet and a provider on first visit and only saves on Finish', async () => {
     const user = userEvent.setup();
     const account = mount({ first: true });
+    await user.click(await screen.findByRole('button', { name: 'Customize Nix' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Make Nix yours' }));
     await user.click(dialog.getByRole('button', { name: 'Continue' }));
     await user.click(dialog.getByRole('button', { name: 'Set up AI' }));

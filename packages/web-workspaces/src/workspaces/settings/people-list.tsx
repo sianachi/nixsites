@@ -73,7 +73,8 @@ export function PeopleList(props: {
                   event.target.value as AssignableRole,
                 )
               }
-              className="w-auto max-w-full text-base any-pointer-coarse:text-md disabled:appearance-none disabled:cursor-default disabled:border-transparent disabled:bg-transparent disabled:text-muted disabled:opacity-100"
+              className="w-auto max-w-full [&>select:disabled+svg]:hidden"
+              controlClassName="text-base any-pointer-coarse:text-md disabled:appearance-none disabled:cursor-default disabled:border-transparent disabled:bg-transparent disabled:text-muted disabled:opacity-100"
             >
               {member.assignableRoles.includes('owner') || member.role === 'owner' ? (
                 <option value="owner" disabled={!member.assignableRoles.includes('owner')}>
