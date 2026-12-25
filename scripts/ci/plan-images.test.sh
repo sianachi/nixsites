@@ -77,5 +77,9 @@ check_release_tags() (
 )
 
 check_release_tags v0.9.1 latest
-check_release_tags v1.0.0-rc.1
+check_release_tags v1.0.0-rc.1 latest
+check_release_tags v1.2.3-rc.12 latest
+check_release_tags v1.0.0-rc
+check_release_tags v1.0.0-beta.1
+check_release_tags v1.0.0-rc.1-extra
 echo 'Release image planning and tagging checks passed.'

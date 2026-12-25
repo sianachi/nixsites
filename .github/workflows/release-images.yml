@@ -1,6 +1,6 @@
 # Release image tags. ci-images.yml publishes every main commit as ghcr.io/<owner>/nix/<image>:<sha>.
 # A release tag adds the same version to the commit's existing image manifests.
-# Stable vX.Y.Z tags also update latest. Release candidates remain available by explicit version.
+# Stable vX.Y.Z and vX.Y.Z-rc.N tags also update latest.
 name: Release images
 
 on:
@@ -41,7 +41,7 @@ jobs:
           for name in "${images[@]}"; do
             image="$registry/$name"
             tags=(-t "$image:$GITHUB_REF_NAME")
-            if [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            if [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
               tags+=(-t "$image:latest")
             fi
             docker buildx imagetools create "${tags[@]}" "$image:$GITHUB_SHA"

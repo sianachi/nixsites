@@ -7,7 +7,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
-- Release candidates are full GitHub releases. Both installers select the latest release by default, including RCs. Use `--version <tag>` to pin a specific release.
+- Release candidates are full GitHub releases and update the `latest` tag for all three GHCR images. Both installers select the latest release by default, including RCs. Use `--version <tag>` to pin a specific release.
 
 ## 1.0.0-rc.1 - 2026-12-25
 
