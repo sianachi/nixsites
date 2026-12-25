@@ -4,7 +4,7 @@
 
 ## 1.0.0-rc.1
 
-The first Nix 1.0 release candidate is for testing. The default installer stays on the stable release. To try this candidate, use `deploy/install.sh --version v1.0.0-rc.1` after backing up your installation.
+Nix v1.0.0-rc.1 is a full GitHub release. Run `deploy/install.sh` without `--version` to install the latest release, including release candidates. Back up your installation and review the breaking changes below before upgrading.
 
 ### Before you upgrade
 

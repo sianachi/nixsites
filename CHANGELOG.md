@@ -3,6 +3,12 @@
 All notable changes to Nix are recorded here. The format follows Keep a Changelog and the project
 follows semantic versioning (`0.x` pre-1.0).
 
+## Unreleased
+
+### Changed
+
+- Release candidates are full GitHub releases. Both installers select the latest release by default, including RCs. Use `--version <tag>` to pin a specific release.
+
 ## 1.0.0-rc.1 - 2026-12-25
 
 ### Removed
