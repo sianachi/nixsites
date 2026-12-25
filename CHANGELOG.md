@@ -19,6 +19,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- Links to nixsites.com now show a new social preview with the Nixsites folder, a checklist, a calendar and Pip.
 - The demo starts with an editable picnic note. Write your own plans and ask the simulated pet to turn them into a checklist and a board, all within the tab. Reset demo restores the original note and restarts the walkthrough. The larger Product launch example is still in the Explorer.
 - On your first workspace visit, you can take a tour, customize Nix or skip ahead. Choose **Take a tour** from your profile to replay the walkthrough without losing your edits.
 - Creation and view setup now open in rounded dialogs over your workspace. Choose an illustrated layout, switch layouts as you name a collection and see the preview update. Closing the dialog returns you to your work.
