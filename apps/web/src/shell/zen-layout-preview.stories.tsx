@@ -3,7 +3,8 @@ import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-prov
 import { Button, UndoProvider } from '@nix/ui';
 import { within } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import { DemoContext, DemoProjectContext } from '../demo/demo-context';
 
 import {
   useZenLayoutPreview,
@@ -50,6 +51,7 @@ function Example({
   readonly section?: PreferenceSection;
 }): ReactNode {
   const preview = useZenLayoutPreview(null);
+  const demo = useContext(DemoContext);
   return (
     <>
       <Button
@@ -58,10 +60,11 @@ function Example({
         }}
         variant="secondary"
         onClick={() => {
-          preview.open(welcome ? 'theme' : section);
+          if (demo) preview.replayTour();
+          else preview.open(welcome ? 'theme' : section);
         }}
       >
-        Open preferences
+        {demo ? 'Take a tour' : 'Open preferences'}
       </Button>
       <ZenLayoutPreview preview={{ ...preview, welcome }} narrow={narrow} />
     </>
@@ -81,6 +84,32 @@ function sample(options: Parameters<typeof Example>[0]): ReactNode {
 async function openPreferences({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> {
   await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open preferences' }));
 }
+
+export const DemoCustomization = {
+  render: (): ReactNode => (
+    <DemoContext value={true}>
+      <DemoProjectContext
+        value={{
+          itemId: 'launch',
+          noteId: 'picnic',
+          organizer: { grouping: 'person', apply: () => null },
+          pet: { name: 'Pip', appearance: 'owl' },
+          mode: 'simple',
+          setMode: () => undefined,
+          startTour: () => undefined,
+        }}
+      >
+        {sample({})}
+      </DemoProjectContext>
+    </DemoContext>
+  ),
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Take a tour' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'Customize Nix' }));
+    await canvas.findByText('You’ll return to the tour.');
+  },
+};
 
 export const FirstVisit = {
   render: (): ReactNode => sample({ welcome: true }),

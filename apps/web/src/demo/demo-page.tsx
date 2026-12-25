@@ -1,4 +1,7 @@
 import { createNixClient } from '@nix/api-client';
+import { notifyItemChildrenChanged } from '@nix/web-foundation/lib/item-children-changed';
+import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
+import { DEMO_PET_NAME } from './demo-ai';
 import { useEffect, useState, type ReactNode } from 'react';
 import { MemoryRouter, useNavigate } from 'react-router';
 
@@ -15,7 +18,16 @@ import {
 import { installDemoCollab } from './demo-collab';
 import { DemoContext, DemoProjectContext, type DemoMode } from './demo-context';
 import { createDemoMilestones } from './demo-milestones';
-import { createDemoFetch, DEMO_ENTRY, DEMO_NOTES, DEMO_PROFILE, PRODUCT_LAUNCH } from './demo-core';
+import type { DemoOrganizer } from './demo-note-items';
+import {
+  createDemoWorkspace,
+  DEMO_ENTRY,
+  DEMO_NOTES,
+  DEMO_PROFILE,
+  DEMO_WORKSPACE,
+  PICNIC,
+  PRODUCT_LAUNCH,
+} from './demo-core';
 
 const leave = (): Promise<void> => {
   globalThis.location.assign('/');
@@ -50,21 +62,26 @@ export async function prepareDemo(): Promise<void> {
  */
 export function DemoPage(): ReactNode {
   const [recordMilestone] = useState(createDemoMilestones);
-  const [client] = useState(() => {
+  const [{ client, organizer }] = useState(() => {
     installDemoCollab(DEMO_NOTES);
     useSessionStore.setState({ status: 'authenticated', profile: DEMO_PROFILE, error: null });
-    return createNixClient({
+    const workspace = createDemoWorkspace({
+      onPlanChanged: () => {
+        notifyItemChildrenChanged(DEMO_WORKSPACE, PICNIC);
+      },
+      onTaskChanged: () => {
+        recordMilestone('first-task-change');
+      },
+    });
+    const client = createNixClient({
       baseUrl: globalThis.location.origin,
       tokens: {
         getAccessToken: () => Promise.resolve('demo'),
         refreshAccessToken: () => Promise.resolve('demo'),
       },
-      fetch: createDemoFetch({
-        onTaskChanged: () => {
-          recordMilestone('first-task-change');
-        },
-      }),
+      fetch: workspace.fetch,
     });
+    return { client, organizer: workspace.organizer };
   });
 
   useEffect(() => {
@@ -77,7 +94,7 @@ export function DemoPage(): ReactNode {
         <ApiClientOverrideProvider client={client}>
           <MemoryRouter initialEntries={[DEMO_ENTRY]}>
             <DemoContext value={true}>
-              <DemoWorkspace />
+              <DemoWorkspace organizer={organizer} />
             </DemoContext>
           </MemoryRouter>
         </ApiClientOverrideProvider>
@@ -86,16 +103,22 @@ export function DemoPage(): ReactNode {
   );
 }
 
-function DemoWorkspace(): ReactNode {
+function DemoWorkspace({ organizer }: { readonly organizer: DemoOrganizer }): ReactNode {
   const [mode, setMode] = useState<DemoMode>('simple');
   const navigate = useNavigate();
+  const { saved } = usePetSettings();
+  const pet = saved?.settings.profiles.find(
+    (profile) => profile.id === saved.settings.activePetId,
+  ) ?? { name: DEMO_PET_NAME, appearance: 'owl' as const };
   function startTour(replay: boolean): void {
-    // Replaying from the profile returns to the sample project without discarding any work.
-    setMode('guide-board');
+    // Reopen the original note on replay, keeping this visit’s edits and ticks.
+    setMode('tour');
     if (replay) void navigate(DEMO_ENTRY);
   }
   return (
-    <DemoProjectContext value={{ itemId: PRODUCT_LAUNCH, mode, setMode, startTour }}>
+    <DemoProjectContext
+      value={{ itemId: PRODUCT_LAUNCH, noteId: PICNIC, mode, setMode, startTour, organizer, pet }}
+    >
       <AppRoutes />
     </DemoProjectContext>
   );

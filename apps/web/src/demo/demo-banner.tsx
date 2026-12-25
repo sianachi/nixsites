@@ -62,7 +62,8 @@ export function DemoBanner(): ReactNode {
           }
         >
           <Text variant="body">
-            This will discard your edits, restore the sample project and restart the walkthrough.
+            This will discard all your demo edits and restart the walkthrough with the original
+            picnic note.
           </Text>
         </Dialog>
       ) : null}

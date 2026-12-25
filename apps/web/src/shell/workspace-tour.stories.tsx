@@ -30,28 +30,34 @@ export const Demo = { render: (): ReactElement => <DemoBanner /> };
 const noop = (): void => undefined;
 export const DemoProject = {
   render: (): ReactElement => (
-    <DemoProjectToggle board={{ simple: true, tour: null, listPreview: null, toggle: noop }} />
+    <DemoProjectToggle presentation={{ simple: true, tour: null, note: false, toggle: noop }} />
   ),
 };
 export const DemoIntroduction = {
   render: (): ReactElement => <DemoWelcome onStart={noop} onClose={noop} onCustomize={noop} />,
 };
+export const DemoNote = {
+  render: (): ReactElement => (
+    <DemoWalkthrough tour={{ step: 'note', back: null, next: noop, finish: noop }} tasks={[]} />
+  ),
+};
 export const DemoTask = {
   render: (): ReactElement => (
     <DemoWalkthrough
-      tour={{ inList: false, showList: noop, finish: noop }}
-      tasks={[storyItem('press', 'Press kit', 1, { status: 'To do' })]}
+      tour={{ step: 'checklist', back: noop, next: noop, finish: noop }}
+      tasks={[storyItem('food', 'Sandwiches', 1, { group: 'You' })]}
     />
   ),
 };
-export const DemoList = {
+export const DemoBoard = {
   render: (): ReactElement => (
     <DemoWalkthrough
-      tour={{ inList: true, showList: noop, finish: noop }}
-      tasks={[storyItem('press', 'Press kit', 1, { status: 'Done' })]}
+      tour={{ step: 'board', back: noop, next: noop, finish: noop }}
+      tasks={[storyItem('food', 'Sandwiches', 1, { done: true, group: 'You' })]}
     />
   ),
 };
 export const DarkDemoIntroduction = { ...DemoIntroduction, globals: { ground: 'dark' } };
 export const DarkDemoTask = { ...DemoTask, globals: { ground: 'dark' } };
-export const DarkDemoList = { ...DemoList, globals: { ground: 'dark' } };
+export const DarkDemoNote = { ...DemoNote, globals: { ground: 'dark' } };
+export const DarkDemoBoard = { ...DemoBoard, globals: { ground: 'dark' } };

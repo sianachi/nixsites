@@ -138,8 +138,10 @@ import { useTextWidthPreference } from './text-width-preference';
  */
 
 export interface NoteBody {
-  readonly text: () => string;
+  readonly text: (format?: 'plain' | 'outline') => string;
   readonly editable: boolean;
+  /** Distinguishes a genuinely blank note from the editor before the first body arrives. */
+  readonly synced: boolean;
 }
 
 export interface NoteEditorProps {
@@ -479,6 +481,23 @@ function runSeparateEdit<T>(view: EditorView, edit: () => T): T {
   } finally {
     history?.stopCapturing();
   }
+}
+
+/** Read the writing lazily, keeping headings and native task ticks as plain-text markers. */
+function outlineText(editor: Editor): string {
+  const lines: string[] = [];
+  editor.state.doc.descendants((node, _pos, parent, index) => {
+    if (!node.isTextblock) return true;
+    const text = node.textBetween(0, node.content.size, '\n', '\n');
+    if (node.type.name === 'heading') {
+      if (text.trim()) lines.push(`# ${text}`);
+    } else if (parent?.type.name === 'taskItem' && index === 0) {
+      const tick = parent.attrs.checked === true ? '[x]' : '[ ]';
+      lines.push(`${tick} ${text}`);
+    } else lines.push(text);
+    return false;
+  });
+  return lines.join('\n');
 }
 
 function focusAfterDialog(editor: Editor): void {
@@ -900,11 +919,16 @@ export function NoteEditor({
   }, [leadingHeading, onLeadingHeadingChange]);
   const bodyEditable = !readOnly && !stale;
   useEffect(() => {
-    onBody?.({ text: () => editor.getText({ blockSeparator: '\n' }), editable: bodyEditable });
+    onBody?.({
+      text: (format) =>
+        format === 'outline' ? outlineText(editor) : editor.getText({ blockSeparator: '\n' }),
+      editable: bodyEditable,
+      synced,
+    });
     return () => {
       onBody?.(null);
     };
-  }, [bodyEditable, editor, onBody]);
+  }, [bodyEditable, editor, onBody, synced]);
   // One status line for whichever keyboard preset is on: its mode, recording, feedback and keys.
   const presetStatus =
     activeVim !== null

@@ -7,7 +7,7 @@ import type { PropertyDefinition } from '@nix/web-collections/core/container-mod
 import { storyContainer, storyItem } from '@nix/web-collections/core/story-container';
 import { recordStoryView } from '@nix/web-collections/core/story-container';
 import { RecordViewStory } from '../list/record-view-story';
-import { SimpleBoardContext } from './simple-board';
+import { SimpleViewContext } from '../core/simple-view';
 import { BoardView } from './board-view';
 
 export default { title: 'Nix/Views/Board', parameters: { layout: 'padded' } };
@@ -56,9 +56,9 @@ function Example({
 export const Plans = { render: (): ReactNode => <Example /> };
 export const SimpleBoard = {
   render: (): ReactNode => (
-    <SimpleBoardContext value="simple">
+    <SimpleViewContext value="simple">
       <Example />
-    </SimpleBoardContext>
+    </SimpleViewContext>
   ),
   play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
     const canvas = within(canvasElement);

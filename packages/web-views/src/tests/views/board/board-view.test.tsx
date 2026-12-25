@@ -7,7 +7,7 @@ import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aView, itemOf, schemaOf } from '@nix/web-collections/testing/view-fixture';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 import { BoardView } from '../../../board/board-view';
-import { SimpleBoardContext } from '../../../board/simple-board';
+import { SimpleViewContext } from '../../../core/simple-view';
 import type {
   EffectiveSchema,
   Item,
@@ -464,9 +464,9 @@ describe('the board view', () => {
     stubViewport(390);
     const user = userEvent.setup();
     renderAt(
-      <SimpleBoardContext value="simple">
+      <SimpleViewContext value="simple">
         {boardWith({ items: [DOING], view: viewOf({ groupOrder: ['Doing', 'Done'] }) })}
-      </SimpleBoardContext>,
+      </SimpleViewContext>,
     );
     await user.click(screen.getByRole('button', { name: 'Mark Search ranking done' }));
     await waitFor(() => {
@@ -483,9 +483,9 @@ describe('the board view', () => {
     const user = userEvent.setup();
     const unset = itemOf({ id: 'u', title: 'Unsorted', properties: {} });
     renderAt(
-      <SimpleBoardContext value="simple">
+      <SimpleViewContext value="simple">
         {boardWith({ items: [DOING, unset], view: viewOf({ groupOrder: ['Doing', 'Done'] }) })}
-      </SimpleBoardContext>,
+      </SimpleViewContext>,
     );
     expect(
       within(screen.getByRole('region', { name: 'Unset' })).getByText('Unsorted'),

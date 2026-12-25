@@ -19,7 +19,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
-- The demo walks you through finishing a task on the Product launch board and seeing it in a list. Reset demo restores the sample tasks and restarts the walkthrough. Choose Full project to explore every view.
+- The demo starts with an editable picnic note. Write your own plans and ask the simulated pet to turn them into a checklist and a board, all within the tab. Reset demo restores the original note and restarts the walkthrough. The larger Product launch example is still in the Explorer.
 - On your first workspace visit, you can take a tour, customize Nix or skip ahead. Choose **Take a tour** from your profile to replay the walkthrough without losing your edits.
 - Creation and view setup now open in rounded dialogs over your workspace. Choose an illustrated layout, switch layouts as you name a collection and see the preview update. Closing the dialog returns you to your work.
 - Settings now groups related controls and previews appearance changes. Import shows what each file and folder option brings in.
@@ -34,6 +34,8 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- Keyboard Undo now works while a checklist box has focus.
+- **Customize Nix** now pauses the demo walkthrough. Applying preferences or closing the dialog returns you to the same step, including when you replay the tour.
 - Dropdown arrows are centered with room for long values in forms and table cells. Partially selected checkboxes now show a dash.
 - Renaming an item or editing a property can no longer silently overwrite a concurrent field migration. A conflicting write returns HTTP 409 so the caller can reload the item before retrying.
 

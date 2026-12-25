@@ -63,6 +63,8 @@ const idle: UndoState = {
 const UndoContext = createContext<UndoState>(idle);
 
 function inTextField(target: EventTarget | null): boolean {
+  // A checklist tick uses app Undo even while the native checkbox still has focus.
+  if (target instanceof HTMLInputElement && target.type === 'checkbox') return false;
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))

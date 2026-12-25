@@ -2,6 +2,8 @@ import type { Comment, CommentThread } from '@nix/api-client';
 
 import { demoChanges, demoDay, demoPath, type DemoItem } from './demo-navigation';
 import { createDemoAi } from './demo-ai';
+import { createDemoOrganizer, createProgressSync, type DemoOrganizer } from './demo-note-items';
+import { planNote } from './demo-note-plan';
 import { demoStructures, type DemoStructure } from './demo-structure';
 import { createDemoMessages, seedThread } from './demo-messages';
 import { seededUpdate } from './demo-collab';
@@ -47,6 +49,7 @@ const HABIT_LIST: readonly DemoHabit[] = [
   { id: nextId(), target: 8, unit: 'glasses' },
   { id: nextId(), target: 1, unit: 'times' },
 ];
+export const PICNIC = nextId();
 const HABIT_TITLES = ['Morning run', 'Read 20 pages', 'Drink water', 'Stretch before bed'];
 
 /** An artifact is one OpenUI program in its body, as the pet's "Save as artifact" writes it. */
@@ -108,9 +111,18 @@ const CUSTOM_PROGRAM = [
   'split = Chart("column", "Tasks by status", ["To do", "In progress", "Done"], [{label: "Tasks", values: [2, 4, 2]}])',
 ].join('\n');
 
+const PICNIC_NOTE = [
+  'We’re meeting under the big oak at **Riverside Park** around noon.',
+  '',
+  'I’ll bring sandwiches and lemonade. Sam packed the picnic blanket and will bring cups. Jo’s picking up strawberries.',
+  '',
+  'If it rains, we can eat on Sam’s porch.',
+].join('\n');
+
 /** Note bodies the demo opens with, by item id; every other note starts empty. */
 export const DEMO_NOTES: Readonly<Record<string, string>> = {
   [BUDGET]: ['```openui-lang', BUDGET_PROGRAM, '```'].join('\n'),
+  [PICNIC]: PICNIC_NOTE,
   [LAUNCH_BRIEF]: [
     '# Launch brief',
     '',
@@ -141,7 +153,8 @@ export const DEMO_NOTES: Readonly<Record<string, string>> = {
   ].join('\n'),
 };
 
-export const DEMO_ENTRY = `/w/${DEMO_WORKSPACE}?item=${PRODUCT_LAUNCH}`;
+// A replay always starts with the note, even if the visitor chose another view as the default.
+export const DEMO_ENTRY = `/w/${DEMO_WORKSPACE}?item=${PICNIC}&view=document`;
 
 function sampleItems(): DemoItem[] {
   const asset = (path: string): string =>
@@ -157,13 +170,14 @@ function sampleItems(): DemoItem[] {
   const task = (title: string, seq: number, values: Json): DemoItem =>
     item(PRODUCT_LAUNCH, title, seq, values);
   return [
-    item(null, 'Product launch', 1, {}, PRODUCT_LAUNCH),
-    item(null, 'Priorities', 2, {}, PRIORITIES),
-    item(null, 'Launch brief', 3, {}, LAUNCH_BRIEF),
-    item(null, 'Plan launch week with Pip', 4, {}, CHAT),
-    item(null, 'Habits', 5, {}, HABITS),
-    { ...item(null, 'Launch budget', 6, {}, BUDGET), type: 'artifact' },
-    ...seedThread({ id: DEMO_PRINCIPAL, name: DEMO_PROFILE.name }, nextId, 7),
+    item(null, 'Saturday picnic', 1, {}, PICNIC),
+    item(null, 'Product launch', 2, {}, PRODUCT_LAUNCH),
+    item(null, 'Priorities', 3, {}, PRIORITIES),
+    item(null, 'Launch brief', 4, {}, LAUNCH_BRIEF),
+    item(null, 'Plan launch week with Pip', 5, {}, CHAT),
+    item(null, 'Habits', 6, {}, HABITS),
+    { ...item(null, 'Launch budget', 7, {}, BUDGET), type: 'artifact' },
+    ...seedThread({ id: DEMO_PRINCIPAL, name: DEMO_PROFILE.name }, nextId, 8),
     ...HABIT_LIST.map((habit, index) =>
       item(HABITS, HABIT_TITLES[index] ?? 'Habit', index + 1, {}, habit.id),
     ),
@@ -281,7 +295,21 @@ const view = (id: string, kind: string, settings: Json = {}): Json => ({
 });
 
 /** What each container declares, and the views it offers; everything else has neither. */
-const STRUCTURE: Record<string, { readonly properties: Json[]; readonly views: Json[] }> = {
+const STRUCTURE: Record<
+  string,
+  { readonly properties: Json[]; readonly views: Json[]; readonly documentFirst?: boolean }
+> = {
+  [PICNIC]: {
+    documentFirst: true,
+    properties: [
+      { key: 'done', label: 'Done', type: 'completion', options: [], required: false },
+      select('group', 'Person', []),
+    ],
+    views: [
+      view('picnic-checklist', 'checklist', { name: 'Checklist' }),
+      view('picnic-board', 'board', { name: 'Board', groupBy: 'group' }),
+    ],
+  },
   [PRODUCT_LAUNCH]: {
     properties: [
       select('priority', 'Priority', ['Low', 'Medium', 'High']),
@@ -358,6 +386,7 @@ type Handler = (
 
 interface DemoTaskEvents {
   readonly onTaskChanged: () => void;
+  readonly onPlanChanged?: () => void;
 }
 
 /**
@@ -366,6 +395,13 @@ interface DemoTaskEvents {
  * `fetch`; nothing here ever reaches the network, and a reload starts over.
  */
 export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
+  return createDemoWorkspace(events).fetch;
+}
+
+export function createDemoWorkspace(events?: DemoTaskEvents): {
+  readonly fetch: typeof fetch;
+  readonly organizer: DemoOrganizer;
+} {
   const items = new Map(sampleItems().map((entry) => [entry.id, entry]));
   let uiSettings: Json = { 'editor.viewSuggestions': 'off' };
   let uiSettingsRevision = 0;
@@ -412,12 +448,13 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
   const bookmarks = new Map<string, string>();
   const trashed = new Set<string>();
   const structure = new Map<string, DemoStructure>(
-    Object.entries(STRUCTURE).map(([id, { properties, views }]) => [
+    Object.entries(STRUCTURE).map(([id, { properties, views, documentFirst }]) => [
       id,
       {
         properties: [...properties],
         views: [...views],
-        default: typeof views[0]?.id === 'string' ? views[0].id : '',
+        default: documentFirst ? 'document' : typeof views[0]?.id === 'string' ? views[0].id : '',
+        hideDocument: !documentFirst,
       },
     ]),
   );
@@ -443,6 +480,16 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
     live()
       .filter((entry) => entry.parentId === parentId)
       .sort((a, b) => a.seq - b.seq);
+  const syncProgress = createProgressSync();
+  const organizer = createDemoOrganizer(
+    PICNIC,
+    planNote(PICNIC_NOTE),
+    items,
+    structure,
+    () => siblingsOf(PICNIC),
+    nextId,
+    events?.onPlanChanged,
+  );
   const changeStructure = demoStructures(structure, siblingsOf);
   const itemAt = (id: string | undefined): DemoItem | undefined =>
     id === undefined ? undefined : items.get(id);
@@ -584,7 +631,7 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
     const response = json(toItem(entry));
 
     if (
-      before.parentId === PRODUCT_LAUNCH &&
+      (before.parentId === PRODUCT_LAUNCH || before.parentId === PICNIC) &&
       (before.parentId !== entry.parentId ||
         before.seq !== entry.seq ||
         before.title !== entry.title ||
@@ -1092,6 +1139,10 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
           properties: (field(body, 'properties') as Json | null | undefined) ?? {},
           updatedAt: now(),
         };
+        if (parentId === PICNIC && organizer.grouping === 'status') {
+          entry.properties.group ??= entry.properties.done === true ? 'Done' : 'To do';
+          syncProgress(entry, entry.properties);
+        }
         items.set(entry.id, entry);
         return json(toItem(entry), 201);
       },
@@ -1203,7 +1254,11 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
       /^\/api\/v1\/items\/([^/]+)\/properties$/,
       ({ body }, [, id]) =>
         change(id, (entry) => {
-          entry.properties = { ...entry.properties, ...(field(body, 'properties') as Json) };
+          const patch = (field(body, 'properties') as Json | undefined) ?? {};
+          entry.properties = { ...entry.properties, ...patch };
+          if (entry.parentId === PICNIC && organizer.grouping === 'status') {
+            syncProgress(entry, patch);
+          }
         }),
     ],
     [
@@ -1371,7 +1426,7 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
     ],
   ];
 
-  return async (input, init) => {
+  const demoFetch: typeof fetch = async (input, init) => {
     const url = new URL(
       typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
       'https://demo.invalid',
@@ -1402,6 +1457,7 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
     console.warn('[demo] unhandled', method, url.pathname + url.search);
     return problem(501, 'demo.unsupported', 'Not in the demo');
   };
+  return { fetch: demoFetch, organizer };
 }
 
 function page(entries: readonly unknown[]): Json {

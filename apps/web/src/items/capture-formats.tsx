@@ -17,7 +17,7 @@ export const formatLabels = {
   'habit-tracker': 'Tracker',
 } as const;
 
-function Illustration({ format }: { readonly format: CaptureFormat }): ReactNode {
+export function CaptureIllustration({ format }: { readonly format: CaptureFormat }): ReactNode {
   switch (format) {
     case 'note':
       return (
@@ -100,7 +100,7 @@ export function CaptureFormats({
               aria-hidden="true"
               className="flex h-11 w-full max-w-14 items-center justify-center"
             >
-              <Illustration format={format} />
+              <CaptureIllustration format={format} />
             </span>
             <Text as="span" variant="caption" className="font-semibold">
               {formatLabels[format]}

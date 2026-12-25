@@ -2,7 +2,7 @@ import { ChevronsLeft } from 'lucide-react';
 import { Button, Icon, Text, cn, focusRing } from '@nix/ui';
 import { useContext, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 
-import { SimpleBoardContext } from './simple-board';
+import { SimpleViewContext } from '../core/simple-view';
 import { viewColour, viewPanel } from '../core/view-colour';
 import { CreateItemControl } from '../core/create-item-control';
 import { useVirtualWindow } from '@nix/web-collections/core/use-virtual-window';
@@ -80,7 +80,7 @@ export function BoardColumnPanel(props: BoardColumnPanelProps): ReactNode {
     onToggleCollapse,
   } = props;
 
-  const simple = useContext(SimpleBoardContext) !== null;
+  const simple = useContext(SimpleViewContext) !== null;
   const colour = viewColour(column.value === null ? -1 : property.options.indexOf(column.value));
   const [dropTarget, setDropTarget] = useState(false);
   const [insertAfter, setInsertAfter] = useState<string | null | undefined>(undefined);

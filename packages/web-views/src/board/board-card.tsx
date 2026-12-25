@@ -27,7 +27,7 @@ import { useItemContextActions } from '@nix/web-collections/core/use-item-contex
 import { CardFields } from '../core/card-property-summary';
 import { staleDismissalKey, type BoardColumn } from './board-grouping';
 import { StaleCardHint } from './stale-card-hint';
-import { SimpleBoardContext } from './simple-board';
+import { SimpleViewContext } from '../core/simple-view';
 import { BoardFaces } from './board-faces';
 import type { BoardFields } from './board-fields';
 
@@ -163,7 +163,7 @@ function BoardCard(props: BoardCardProps): ReactNode {
     completion,
   } = props;
   const presentation = useContext(ZenPresentationContext);
-  const boardMode = useContext(SimpleBoardContext);
+  const boardMode = useContext(SimpleViewContext);
   const simple = boardMode !== null;
   const compact = presentation?.collectionTools === false;
   const flash = useFlash(item.updatedAt);

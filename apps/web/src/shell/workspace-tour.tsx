@@ -46,10 +46,7 @@ export function WorkspaceTour({
     return (
       <DemoWelcome
         onClose={onClose}
-        onCustomize={() => {
-          onClose();
-          onCustomize();
-        }}
+        onCustomize={onCustomize}
         onStart={() => {
           onClose();
           project.startTour(replay);
