@@ -7,6 +7,7 @@ import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aView, itemOf, schemaOf } from '@nix/web-collections/testing/view-fixture';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 import { BoardView } from '../../../board/board-view';
+import { SimpleBoardContext } from '../../../board/simple-board';
 import type {
   EffectiveSchema,
   Item,
@@ -457,6 +458,43 @@ describe('the board view', () => {
     renderAt(boardWith({ items: [DOING], view: viewOf({ groupOrder: ['Doing', 'Done'] }) }));
 
     expect(screen.getByRole('heading', { name: 'Doing' }).parentElement).toHaveClass('sr-only');
+  });
+
+  it('keeps the current phone column and returns focus to its picker after completing a task', async () => {
+    stubViewport(390);
+    const user = userEvent.setup();
+    renderAt(
+      <SimpleBoardContext value="simple">
+        {boardWith({ items: [DOING], view: viewOf({ groupOrder: ['Doing', 'Done'] }) })}
+      </SimpleBoardContext>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Mark Search ranking done' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Doing (0)' })).toHaveFocus();
+    });
+    await user.click(screen.getByRole('button', { name: 'Done (1)' }));
+    expect(screen.getByRole('button', { name: 'Mark Search ranking done' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('keeps unsorted tasks visible on a simple board and hides only an empty Unset column', async () => {
+    const user = userEvent.setup();
+    const unset = itemOf({ id: 'u', title: 'Unsorted', properties: {} });
+    renderAt(
+      <SimpleBoardContext value="simple">
+        {boardWith({ items: [DOING, unset], view: viewOf({ groupOrder: ['Doing', 'Done'] }) })}
+      </SimpleBoardContext>,
+    );
+    expect(
+      within(screen.getByRole('region', { name: 'Unset' })).getByText('Unsorted'),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Mark Unsorted done' }));
+    expect(screen.queryByRole('region', { name: 'Unset' })).toBeNull();
+    expect(
+      within(screen.getByRole('region', { name: 'Done' })).getByText('Unsorted'),
+    ).toBeVisible();
   });
 
   it('creates without a value in the unset column', async () => {

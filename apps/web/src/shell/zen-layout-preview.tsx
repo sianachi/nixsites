@@ -15,7 +15,8 @@ import { writeStored } from '@nix/web-foundation/lib/stored-setting';
 import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
 import { readAccountSetting } from '@nix/web-platform/api/account-settings';
 import { useUndo } from '@nix/ui';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { DemoProjectContext } from '../demo/demo-context';
 import type { AiChange } from './ai-preferences';
 import { PreferencesDialog } from './preferences-dialog';
 import { WorkspaceTour } from './workspace-tour';
@@ -149,6 +150,8 @@ function startSession(key: string | null): LayoutSession {
 }
 
 export function useZenLayoutPreview(subject: string | null): PreferencesPreview {
+  const project = useContext(DemoProjectContext);
+  const demo = project !== null;
   const key = subject === null ? null : `nix.layout.${subject}`;
   const trigger = useRef<HTMLButtonElement>(null);
   const client = useOptionalApiClient();
@@ -176,12 +179,14 @@ export function useZenLayoutPreview(subject: string | null): PreferencesPreview 
         ({ settings: saved, revision }) => {
           if (signal.aborted) return;
           const layout = saved['shell.layout'] ?? null;
-          const seen = saved['shell.preferencesSeen'] === true || hasSeenPrompt(key);
+          // The demo's in-memory settings last exactly one visit. A reload (including Reset
+          // demo) restores the sample project and its walkthrough, even on a familiar browser.
+          const seen = saved['shell.preferencesSeen'] === true || (!demo && hasSeenPrompt(key));
           setSession((value) => {
             if (value.key !== key || value.revision >= revision) return value;
             const firstPrompt =
               value.revision < 0 &&
-              value.applied === null &&
+              (demo || value.applied === null) &&
               value.draft === null &&
               layout === null &&
               !seen;
@@ -212,7 +217,7 @@ export function useZenLayoutPreview(subject: string | null): PreferencesPreview 
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
     };
-  }, [client, key]);
+  }, [client, demo, key]);
 
   useEffect(() => {
     if (key !== null) writeStored(key, applied === null ? null : JSON.stringify(applied));
@@ -221,14 +226,14 @@ export function useZenLayoutPreview(subject: string | null): PreferencesPreview 
   useEffect(() => {
     if (!welcome || key === null || client === null || prompted.current === key) return;
     prompted.current = key;
-    writeStored(promptKey(key), '1');
+    if (!demo) writeStored(promptKey(key), '1');
     const signal = connection.current?.signal;
     void client
       .execute(uiSettings.patchSettings({ 'shell.preferencesSeen': true }), { signal })
       .catch(() => {
         // This browser already remembers the prompt if Core is temporarily unavailable.
       });
-  }, [client, key, welcome]);
+  }, [client, demo, key, welcome]);
 
   // Nobody has chosen yet: the app opens on the Workspace layout, and the rest is opt-in.
   const baseline = applied ?? (Object.keys(hidden).length > 0 ? LEGACY_LAYOUT : DEFAULT_LAYOUT);
@@ -359,6 +364,10 @@ export function useZenLayoutPreview(subject: string | null): PreferencesPreview 
     welcome,
     touring: currentSession.touring,
     replayTour() {
+      // Leave the previous step so a replay starts from the tasks as they are now.
+      if (project?.mode === 'guide-board' || project?.mode === 'guide-list') {
+        project.setMode('simple');
+      }
       setSession((value) => ({ ...value, touring: true }));
     },
     theme: {

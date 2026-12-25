@@ -61,7 +61,9 @@ export function DemoBanner(): ReactNode {
             </>
           }
         >
-          <Text variant="body">This will discard your edits and restore the sample workspace.</Text>
+          <Text variant="body">
+            This will discard your edits, restore the sample project and restart the walkthrough.
+          </Text>
         </Dialog>
       ) : null}
     </aside>

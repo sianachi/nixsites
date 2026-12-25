@@ -19,7 +19,8 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
-- The demo and regular workspace now offer the same optional first-visit tour. Skip it, customize Nix or take the tour again from your profile. The demo no longer shows launch board challenges.
+- The demo walks you through finishing a task on the Product launch board and seeing it in a list. Reset demo restores the sample tasks and restarts the walkthrough. Choose Full project to explore every view.
+- On your first workspace visit, you can take a tour, customize Nix or skip ahead. Choose **Take a tour** from your profile to replay the walkthrough without losing your edits.
 - Creation and view setup now open in rounded dialogs over your workspace. Choose an illustrated layout, switch layouts as you name a collection and see the preview update. Closing the dialog returns you to your work.
 - Settings now groups related controls and previews appearance changes. Import shows what each file and folder option brings in.
 - In Item settings, review saved views and fields together, preview the items a new view will show and choose which view opens by default.

@@ -3,6 +3,8 @@ import { within } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
 
 import { DemoBanner } from '../demo/demo-banner';
+import { DemoProjectToggle, DemoWelcome, DemoWalkthrough } from '../demo/demo-walkthrough';
+import { storyItem } from '@nix/web-collections/core/story-container';
 import { WorkspaceTour } from './workspace-tour';
 
 export default { title: 'Nix/Shell/Workspace tour' };
@@ -24,3 +26,32 @@ export const Tour = {
 };
 
 export const Demo = { render: (): ReactElement => <DemoBanner /> };
+
+const noop = (): void => undefined;
+export const DemoProject = {
+  render: (): ReactElement => (
+    <DemoProjectToggle board={{ simple: true, tour: null, listPreview: null, toggle: noop }} />
+  ),
+};
+export const DemoIntroduction = {
+  render: (): ReactElement => <DemoWelcome onStart={noop} onClose={noop} onCustomize={noop} />,
+};
+export const DemoTask = {
+  render: (): ReactElement => (
+    <DemoWalkthrough
+      tour={{ inList: false, showList: noop, finish: noop }}
+      tasks={[storyItem('press', 'Press kit', 1, { status: 'To do' })]}
+    />
+  ),
+};
+export const DemoList = {
+  render: (): ReactElement => (
+    <DemoWalkthrough
+      tour={{ inList: true, showList: noop, finish: noop }}
+      tasks={[storyItem('press', 'Press kit', 1, { status: 'Done' })]}
+    />
+  ),
+};
+export const DarkDemoIntroduction = { ...DemoIntroduction, globals: { ground: 'dark' } };
+export const DarkDemoTask = { ...DemoTask, globals: { ground: 'dark' } };
+export const DarkDemoList = { ...DemoList, globals: { ground: 'dark' } };

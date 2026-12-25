@@ -1,6 +1,6 @@
 import { createNixClient } from '@nix/api-client';
 import { useEffect, useState, type ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useNavigate } from 'react-router';
 
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
 import { AppRoutes } from '../app';
@@ -13,9 +13,9 @@ import {
   openBodyCache,
 } from '@nix/web-foundation/lib/body-cache';
 import { installDemoCollab } from './demo-collab';
-import { DemoContext } from './demo-context';
+import { DemoContext, DemoProjectContext, type DemoMode } from './demo-context';
 import { createDemoMilestones } from './demo-milestones';
-import { createDemoFetch, DEMO_ENTRY, DEMO_NOTES, DEMO_PROFILE } from './demo-core';
+import { createDemoFetch, DEMO_ENTRY, DEMO_NOTES, DEMO_PROFILE, PRODUCT_LAUNCH } from './demo-core';
 
 const leave = (): Promise<void> => {
   globalThis.location.assign('/');
@@ -77,11 +77,26 @@ export function DemoPage(): ReactNode {
         <ApiClientOverrideProvider client={client}>
           <MemoryRouter initialEntries={[DEMO_ENTRY]}>
             <DemoContext value={true}>
-              <AppRoutes />
+              <DemoWorkspace />
             </DemoContext>
           </MemoryRouter>
         </ApiClientOverrideProvider>
       </AuthOverrideProvider>
     </AppErrorBoundary>
+  );
+}
+
+function DemoWorkspace(): ReactNode {
+  const [mode, setMode] = useState<DemoMode>('simple');
+  const navigate = useNavigate();
+  function startTour(replay: boolean): void {
+    // Replaying from the profile returns to the sample project without discarding any work.
+    setMode('guide-board');
+    if (replay) void navigate(DEMO_ENTRY);
+  }
+  return (
+    <DemoProjectContext value={{ itemId: PRODUCT_LAUNCH, mode, setMode, startTour }}>
+      <AppRoutes />
+    </DemoProjectContext>
   );
 }
