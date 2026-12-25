@@ -91,7 +91,8 @@ import { KeyboardShortcutsDialog } from '@nix/web-foundation/keyboard/keyboard-s
 import { useRevealOpenPanes, useShellShortcuts, useZenEscape } from './shell-effects';
 import { ZenExit } from './zen-exit';
 import { ProfileMenu } from './profile-menu';
-import { DemoGuideContext } from '../demo/demo-context';
+import { DemoBanner } from '../demo/demo-banner';
+import { DemoContext } from '../demo/demo-context';
 import { useZenLayoutPreview, ZenLayoutPreview } from './zen-layout-preview';
 import { StatusBar } from './status-bar';
 import { useStatusBarPreference } from '@nix/web-foundation/lib/status-bar-preference';
@@ -273,7 +274,7 @@ function WorkspaceShell({
   const routeDialog = useRouteDialog();
   const inStudio = routeDialog?.kind === 'studio';
   const keyboardVisible = useMobileKeyboard(narrow || inStudio);
-  const demoGuide = use(DemoGuideContext);
+  const demo = use(DemoContext);
   // One claim covers every workspace route, including pages without an open item.
   useLayoutEffect(claimZenSurface, []);
   const zen = useZenActive();
@@ -923,11 +924,11 @@ function WorkspaceShell({
             </div>
           )}
           <WorkspaceInvitationNotice />
-          {demoGuide === null ? null : (
+          {demo ? (
             <div hidden={keyboardVisible || zen} inert={drawerOpen}>
-              {demoGuide}
+              <DemoBanner />
             </div>
-          )}
+          ) : null}
 
           {/* Nothing of a workspace is shown before its invitation is accepted. */}
           {workspace.pendingInvitationId !== null ? null : (
@@ -996,7 +997,7 @@ function WorkspaceShell({
                       id="main"
                       tabIndex={-1}
                       inert={narrow && sidebar.visible && !zen && !routeDialogOpen}
-                      className={`isolate flex flex-1 ${paneClip}`}
+                      className={`group-has-[[data-tour=content]]/workspace:inset-ring-4 group-has-[[data-tour=content]]/workspace:inset-ring-accent isolate flex flex-1 ${paneClip}`}
                     >
                       <ItemDialogProvider tree={tree}>
                         <ZenPresentationContext value={presentation}>

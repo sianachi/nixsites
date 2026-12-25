@@ -74,7 +74,10 @@ export function PhoneNavbar({
         <button
           type="button"
           aria-label="Search all workspaces"
-          className={button}
+          className={cn(
+            button,
+            'group-has-[[data-tour=search]]/workspace:ring-4 group-has-[[data-tour=search]]/workspace:ring-accent',
+          )}
           onClick={onSearch}
         >
           <Icon icon={Search} size="sm" />

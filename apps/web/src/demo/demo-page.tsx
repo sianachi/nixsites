@@ -13,10 +13,9 @@ import {
   openBodyCache,
 } from '@nix/web-foundation/lib/body-cache';
 import { installDemoCollab } from './demo-collab';
-import { DemoContext, DemoGuideContext } from './demo-context';
-import { DemoGuide } from './demo-guide';
+import { DemoContext } from './demo-context';
 import { createDemoMilestones } from './demo-milestones';
-import { createDemoFetch, DEMO_ENTRY, DEMO_NOTES, DEMO_PROFILE, LAUNCH_BRIEF } from './demo-core';
+import { createDemoFetch, DEMO_ENTRY, DEMO_NOTES, DEMO_PROFILE } from './demo-core';
 
 const leave = (): Promise<void> => {
   globalThis.location.assign('/');
@@ -50,17 +49,9 @@ export async function prepareDemo(): Promise<void> {
  * and the API client's fetch is the in-memory Core in demo-core.ts. A reload starts over.
  */
 export function DemoPage(): ReactNode {
-  const [column, setColumn] = useState('To do');
-  const [deadline, setDeadline] = useState<string | null>(null);
-  const [briefEdited, setBriefEdited] = useState(false);
   const [recordMilestone] = useState(createDemoMilestones);
   const [client] = useState(() => {
-    installDemoCollab(DEMO_NOTES, {
-      itemId: LAUNCH_BRIEF,
-      onEdit: () => {
-        setBriefEdited(true);
-      },
-    });
+    installDemoCollab(DEMO_NOTES);
     useSessionStore.setState({ status: 'authenticated', profile: DEMO_PROFILE, error: null });
     return createNixClient({
       baseUrl: globalThis.location.origin,
@@ -72,8 +63,6 @@ export function DemoPage(): ReactNode {
         onTaskChanged: () => {
           recordMilestone('first-task-change');
         },
-        onPressKitMoved: setColumn,
-        onPressKitDeadlineChanged: setDeadline,
       }),
     });
   });
@@ -88,11 +77,7 @@ export function DemoPage(): ReactNode {
         <ApiClientOverrideProvider client={client}>
           <MemoryRouter initialEntries={[DEMO_ENTRY]}>
             <DemoContext value={true}>
-              <DemoGuideContext
-                value={<DemoGuide column={column} deadline={deadline} briefEdited={briefEdited} />}
-              >
-                <AppRoutes />
-              </DemoGuideContext>
+              <AppRoutes />
             </DemoContext>
           </MemoryRouter>
         </ApiClientOverrideProvider>

@@ -64,10 +64,39 @@ describe('the default layout', () => {
     expect(within(rail()).queryByRole('link', { name: 'Habits' })).not.toBeInTheDocument();
   });
 
+  it('offers a skippable tour once and replays it from the profile without changing the current note', async () => {
+    stubCoreApi({ items: [NOTE], uiSettings: { 'shell.preferencesSeen': false } });
+    const user = userEvent.setup();
+    const first = renderAt(<App />, route);
+    const welcome = await screen.findByRole('dialog', { name: 'Welcome to Nix' });
+    await user.click(within(welcome).getByRole('button', { name: 'Skip' }));
+    expect(welcome).not.toBeInTheDocument();
+    expect(localStorage.getItem(`${storageKey}.preferences-seen`)).toBe('1');
+    first.unmount();
+    renderAt(<App />, route);
+    await screen.findByRole('textbox', { name: 'Note title' });
+    expect(screen.queryByRole('dialog', { name: 'Welcome to Nix' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Test Person' }));
+    await user.click(screen.getByRole('button', { name: 'Take a tour' }));
+    const tour = within(screen.getByRole('dialog', { name: 'Workspace tour' }));
+    expect(tour.getByText('Step 1 of 4')).toBeVisible();
+    await user.click(tour.getByRole('button', { name: 'Next' }));
+    await user.click(tour.getByRole('button', { name: 'Back' }));
+    expect(tour.getByText('Step 1 of 4')).toBeVisible();
+    for (let step = 2; step <= 4; step++) {
+      await user.click(tour.getByRole('button', { name: 'Next' }));
+      expect(tour.getByText(`Step ${String(step)} of 4`)).toBeVisible();
+    }
+    await user.click(tour.getByRole('button', { name: 'Finish' }));
+    expect(screen.queryByRole('dialog', { name: 'Workspace tour' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Note title' })).toHaveValue(NOTE.title);
+  });
+
   it('offers just theme and shortcuts on first visit, and keeps both drafts on Back', async () => {
     stubCoreApi({ items: [NOTE], uiSettings: { 'shell.preferencesSeen': false } });
     renderAt(<App />, route);
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Customize Nix' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Make Nix yours' }));
     expect(dialog.getByRole('radio', { name: 'System' })).toBeChecked();
     expect(dialog.getAllByRole('radio')).toHaveLength(9);
@@ -108,6 +137,7 @@ describe('the default layout', () => {
       stubCoreApi({ items: [NOTE], uiSettings: { 'shell.preferencesSeen': false } });
       renderAt(<App />, route);
       const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Customize Nix' }));
       const dialog = within(await screen.findByRole('dialog', { name: 'Make Nix yours' }));
       if (exit === 'finish') {
         await user.click(dialog.getByRole('button', { name: 'Continue' }));

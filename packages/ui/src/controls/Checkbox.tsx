@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, Minus } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -19,7 +19,7 @@ import { Text } from '../primitives/Text';
  * The native element carries the control's entire accessibility contract for free - the
  * `checkbox` role, `Space` to toggle, and a checked/unchecked/indeterminate state a screen reader
  * already knows how to announce - so it is styled in place with `appearance-none` rather than
- * hidden behind a hand-rolled `role="checkbox"` div. `<Icon icon={Check}>` sits over it only to
+ * hidden behind a hand-rolled `role="checkbox"` div. The decorative icon sits over it only to
  * draw the mark; the input beneath is what a screen reader and the keyboard actually operate.
  *
  * **The hit area is bigger than the box.** The visible square is a compact 16px so a column of
@@ -117,14 +117,14 @@ export function Checkbox(props: CheckboxProps): ReactNode {
           'pointer-events-none size-4 shrink-0 rounded-sm border border-muted bg-background transition-colors',
           'peer-checked:border-accent-fill peer-checked:bg-accent-fill',
           'peer-indeterminate:border-accent-fill peer-indeterminate:bg-accent-fill',
-          'peer-disabled:opacity-45',
+          'peer-enabled:peer-hover:border-foreground peer-enabled:peer-active:border-accent peer-disabled:opacity-45',
         )}
       />
       {/* Decorative: the mark the box draws once checked or indeterminate, not a second control. */}
       <Icon
-        icon={Check}
+        icon={indeterminate ? Minus : Check}
         size="sm"
-        className="pointer-events-none absolute text-background opacity-0 peer-checked:opacity-100 peer-indeterminate:opacity-100"
+        className="pointer-events-none absolute size-3.5 text-background opacity-0 peer-checked:opacity-100 peer-indeterminate:opacity-100 motion-safe:scale-75 motion-safe:transition-transform motion-safe:peer-checked:scale-100 motion-safe:peer-indeterminate:scale-100"
       />
     </span>
   );
