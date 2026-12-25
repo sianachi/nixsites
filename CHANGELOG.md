@@ -35,6 +35,8 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- Site publishing retries interrupted uploads of immutable files within the original timeout.
+
 - Keyboard Undo now works while a checklist box has focus.
 - **Customize Nix** now pauses the demo walkthrough. Applying preferences or closing the dialog returns you to the same step, including when you replay the tour.
 - Dropdown arrows are centered with room for long values in forms and table cells. Partially selected checkboxes now show a dash.

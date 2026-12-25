@@ -219,13 +219,26 @@ export class ObjectTransfer {
         }
         destination = new URL('/storage/transfer' + url.search, this.localApi).href;
       }
-      const response = await this.doFetch(destination, {
+      const request = {
         method: init.method,
         ...(init.headers === undefined ? {} : { headers: { ...init.headers } }),
         ...(init.body === undefined ? {} : { body: init.body as NonNullable<RequestInit['body']> }),
         redirect: 'manual',
         signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
-      });
+      } satisfies RequestInit;
+      // Storage may close the socket before fetch receives an already-exists response.
+      // Only immutable creates are safe to replay. Share one deadline across attempts.
+      const attempts = init.method === 'PUT' && init.headers?.['if-none-match'] === '*' ? 4 : 1;
+      let response: Response;
+      for (let attempt = 1; ; attempt++) {
+        request.signal.throwIfAborted();
+        try {
+          response = await this.doFetch(destination, request);
+          break;
+        } catch (error) {
+          if (attempt >= attempts || !(error instanceof TypeError)) throw error;
+        }
+      }
       if (response.status >= 300 && response.status < 400) {
         throw new TransferError('A redirect from object storage was refused.');
       }
