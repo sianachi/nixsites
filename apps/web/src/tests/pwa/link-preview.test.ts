@@ -14,11 +14,12 @@ const appRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const html = readFileSync(join(appRoot, 'index.html'), 'utf8');
 
 const DESCRIPTION =
-  'Nix is a free, open-source workspace where people and their AI agents work together: notes, tasks, habits, calendars, spreadsheets, files and automations in one place.';
-const TITLE = 'Where people and their AI agents work together.';
-const IMAGE = 'https://nixsites.com/nix-og.png';
+  'An open-source, self-hosted workspace for notes, tasks, projects and calendars. Connect your AI agents through MCP.';
+const TITLE = 'Nixsites | Your workspace, Your data, Your AI';
+const IMAGE = 'https://nixsites.com/nixsites-og-v2.png';
 const PAGE = 'https://nixsites.com/';
-const ALT = 'Nix, where people and their AI agents work together.';
+const ALT =
+  'Nixsites. Your workspace, Your data, Your AI. Pip the owl stands beside a blue folder, a project checklist and a calendar.';
 
 function meta(key: string): string {
   const pattern = new RegExp(
@@ -40,13 +41,15 @@ function pngDimensions(path: string): readonly [number, number] {
 
 describe('link previews for the public pages', () => {
   it('describes the page for Open Graph and Twitter cards', () => {
+    expect(html).toContain(`<title>${TITLE}</title>`);
     expect(meta('description')).toBe(DESCRIPTION);
     expect(meta('og:type')).toBe('website');
-    expect(meta('og:site_name')).toBe('Nix');
+    expect(meta('og:site_name')).toBe('Nixsites');
     expect(meta('og:title')).toBe(TITLE);
     expect(meta('og:description')).toBe(DESCRIPTION);
     expect(meta('og:url')).toBe(PAGE);
     expect(meta('og:image')).toBe(IMAGE);
+    expect(meta('og:image:type')).toBe('image/png');
     expect(meta('og:image:width')).toBe('1200');
     expect(meta('og:image:height')).toBe('630');
     expect(meta('og:image:alt')).toBe(ALT);
@@ -60,7 +63,6 @@ describe('link previews for the public pages', () => {
 
   it('ships the preview image at the path the card names, 1200 by 630', () => {
     const path = new URL(IMAGE).pathname;
-    expect(path).toBe('/nix-og.png');
-    expect(pngDimensions(join(appRoot, 'public', 'nix-og.png'))).toEqual([1200, 630]);
+    expect(pngDimensions(join(appRoot, 'public', path))).toEqual([1200, 630]);
   });
 });
