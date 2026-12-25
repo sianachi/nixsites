@@ -1,6 +1,6 @@
 {
   "name": "@nix/web-views",
-  "version": "0.9.0",
+  "version": "1.0.0-rc.1",
   "private": true,
   "type": "module",
   "description": "Views: the view registry and every view kind (board, calendar, chart, checklist, drive, form, gallery, habit tracker, list, matrix, outline, spreadsheet, timeline), suggestions and the creation wizard",
