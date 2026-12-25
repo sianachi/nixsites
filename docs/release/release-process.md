@@ -9,7 +9,8 @@ number through `Directory.Build.props` when it gains one. Production images are 
 full commit SHA (`deploy/compose/release.sh <sha>`); a version tag names which SHA a release is.
 
 A version is a commit on `main` tagged `vX.Y.Z` or `vX.Y.Z-rc.N`, with images for that SHA
-in GHCR under the same tag. The image workflow updates `latest` for stable tags only.
+in GHCR under the same tag. The image workflow updates `latest` for both stable and RC tags
+after verifying the Linux amd64 and arm64 images for `api`, `collab` and `release-tools`.
 
 Publish each new RC as a full GitHub release and mark it Latest. Keep the `-rc.N` suffix.
 For example, with the tag already pushed and the notes ready, run
