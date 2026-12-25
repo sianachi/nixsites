@@ -45,6 +45,7 @@ describe('ObjectTransfer', () => {
     expect(requests[1]?.body).toBe(bytes);
     expect(requests[1]?.headers).toEqual({
       'if-none-match': '*',
+      connection: 'close',
       'x-amz-checksum-sha256': createHash('sha256').update(bytes).digest('base64'),
     });
   });

@@ -22,7 +22,7 @@ import {
 } from '@nix/site-render';
 
 import { mapLimited } from '../shared/map-limited.ts';
-import type { ObjectTransfer } from '../shared/object-transfer.ts';
+import { TransferError, type ObjectTransfer } from '../shared/object-transfer.ts';
 import type { CoreClient, Execution, UploadEntry } from './core-client.ts';
 import { JobError, type JobContext } from './dispatch.ts';
 
@@ -319,14 +319,23 @@ export async function buildSite(deps: BuildDeps, context: JobContext): Promise<u
         'Core returned a different number of upload targets than were asked for.',
       );
     }
-    await mapLimited(batch, UPLOAD_CONCURRENCY, signal, (file, offset) =>
-      deps.objects.putCreateOnly(
-        (targets[offset] as { uploadUrl: string }).uploadUrl,
-        file.bytes,
-        signal,
-        file.sha256,
-      ),
-    );
+    try {
+      await mapLimited(batch, UPLOAD_CONCURRENCY, signal, (file, offset) =>
+        deps.objects.putCreateOnly(
+          (targets[offset] as { uploadUrl: string }).uploadUrl,
+          file.bytes,
+          signal,
+          file.sha256,
+        ),
+      );
+    } catch (error) {
+      if (!(error instanceof TransferError)) throw error;
+      const code =
+        error.status === null
+          ? 'site_upload_interrupted'
+          : `site_upload_http_${String(error.status)}`;
+      throw new JobError(code, error.message);
+    }
   }
 
   // 6. Seal, write the host manifests Core composed, then go live.
