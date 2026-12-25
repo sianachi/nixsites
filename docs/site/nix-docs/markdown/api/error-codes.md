@@ -76,7 +76,6 @@ Clients branch on `code` in the problem body. The codes named inside operation d
 - GET /api/v1/items/{itemId}
 - GET /api/v1/items/{itemId}/body
 - GET /api/v1/items/{itemId}/chart
-- GET /api/v1/items/{itemId}/query
 - GET /api/v1/workspaces/{workspaceId}/items
 - POST /api/v1/items/{itemId}/move
 - POST /api/v1/workspaces/{workspaceId}/query
@@ -189,7 +188,6 @@ Clients branch on `code` in the problem body. The codes named inside operation d
 
 ### `query.timed_out`
 
-- GET /api/v1/items/{itemId}/query
 - POST /api/v1/workspaces/{workspaceId}/query
 
 ### `query.too_many_in_flight`
@@ -356,6 +354,7 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `items.body_too_large`
 - `items.invalid_idempotency_key`
 - `items.invalid_ids`
+- `items.properties_changed`
 - `items.read_only`
 - `items.schema_base_changed`
 - `items.sibling_not_in_destination`
@@ -426,9 +425,7 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `pets.web_disabled`
 - `query.could_not_run`
 - `query.invalid_request`
-- `query.invalid_rules`
 - `query.invalid_today`
-- `query.view_not_found`
 - `record.trashed`
 - `records.batch_invalid`
 - `records.idempotency_conflict`
@@ -479,7 +476,6 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `sites.too_many_pages`
 - `sites.unpublish_first`
 - `structure.setup_collision`
-- `templates.source_locked`
 - `views.version_conflict`
 - `workspaces.arrangement_conflict`
 - `workspaces.credential_cannot_unlock`
