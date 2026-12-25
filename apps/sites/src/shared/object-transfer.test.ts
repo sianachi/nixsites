@@ -45,9 +45,25 @@ describe('ObjectTransfer', () => {
     expect(requests[1]?.body).toBe(bytes);
     expect(requests[1]?.headers).toEqual({
       'if-none-match': '*',
-      connection: 'close',
       'x-amz-checksum-sha256': createHash('sha256').update(bytes).digest('base64'),
     });
+  });
+
+  it.each(['create', 'replace'])('handles a gateway failure during %s', async (mode) => {
+    let calls = 0;
+    const transfer = new ObjectTransfer({
+      origins: [],
+      fetch: () => Promise.resolve(new Response(null, { status: ++calls === 1 ? 502 : 412 })),
+    });
+    const url = 'http://localhost/file';
+    const bytes = Buffer.from('asset');
+    if (mode === 'create') {
+      await expect(transfer.putCreateOnly(url, bytes)).resolves.toBe('exists');
+      expect(calls).toBe(2);
+    } else {
+      await expect(transfer.putReplacing(url, bytes)).rejects.toMatchObject({ status: 502 });
+      expect(calls).toBe(1);
+    }
   });
 
   it.each(['reset', 'replace', 'abort', 'denied'])(
@@ -71,7 +87,7 @@ describe('ObjectTransfer', () => {
           ? transfer.putReplacing(url, bytes)
           : transfer.putCreateOnly(url, bytes, controller.signal);
       await expect(result).rejects.toThrow();
-      expect(calls).toBe(mode === 'reset' ? 4 : 1);
+      expect(calls).toBe(mode === 'reset' ? 6 : 1);
     },
   );
 
