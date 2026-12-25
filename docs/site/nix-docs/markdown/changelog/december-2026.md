@@ -2,6 +2,24 @@
 
 # December 2026
 
+## 1.0.0-rc.1
+
+The first Nix 1.0 release candidate is for testing. The default installer stays on the stable release. To try this candidate, use `deploy/install.sh --version v1.0.0-rc.1` after backing up your installation.
+
+### Before you upgrade
+
+- **Breaking:** Smart lists and their pinned shortcuts are retired. Copy any saved filters you need first. Replace `nixctl query <itemId> --view` with `nixctl query --workspace <id> --filter ...`. API clients should use `POST /api/v1/workspaces/{workspaceId}/query` in place of `GET /api/v1/items/{itemId}/query`.
+- **Breaking:** Workspace Templates, their API, CLI and MCP commands, and installation presets are retired. Apply any templates you still need before upgrading. Existing items remain. Pending template work stops and affected automations are disabled. Review your rules and switch scripts to ordinary item and view creation.
+
+### What to try
+
+- Start with an editable picnic note in the [demo](https://nixsites.com/demo). Ask the simulated pet to turn your plans into a checklist and a board. Reset the demo to try again.
+- Take the workspace tour, customize your layout or skip ahead. You can restart the tour from your profile.
+- Preview a list, board or tracker while you set it up. In Item settings, review fields and saved views together, preview the effect of changes and choose the default view.
+- Try the updated board, calendar, gallery and timeline. The same field options keep their colours across views.
+
+Keyboard Undo now works while a checklist box has focus. If an edit conflicts with a field migration, the API returns HTTP 409 so the client can reload and retry.
+
 ## 0.9.0
 
 Released 22 December 2026. Several entries are marked **Breaking**: read them before upgrading, and see [Upgrades](nix://item/01a130b0-16c2-776e-89d2-b80f0e28db40) for the steps.
