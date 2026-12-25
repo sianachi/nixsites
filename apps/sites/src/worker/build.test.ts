@@ -397,7 +397,10 @@ describe('buildSite', () => {
   it('fails the job before the seal when an upload is refused', async () => {
     const h = await started();
     h.failPuts = true;
-    await expect(h.run()).rejects.toThrow('The destination upload returned 500.');
+    await expect(h.run()).rejects.toMatchObject({
+      code: 'site_upload_http_500',
+      message: 'The destination upload returned 500.',
+    });
     expect(h.calls.some((call) => call.includes('/seal'))).toBe(false);
   });
 });

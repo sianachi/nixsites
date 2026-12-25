@@ -181,7 +181,11 @@ export class ObjectTransfer {
           ? createHash('sha256').update(bytes).digest('base64')
           : Buffer.from(sha256Hex, 'hex').toString('base64'),
     };
-    if (createOnly) headers['if-none-match'] = '*';
+    if (createOnly) {
+      headers['if-none-match'] = '*';
+      // Storage can return 412 before reading the body. Never reuse that connection.
+      headers.connection = 'close';
+    }
     const response = await this.send(rawUrl, { method: 'PUT', headers, body: bytes }, signal);
     if (createOnly && (response.status === 412 || response.status === 409)) return 'exists';
     if (!response.ok) {
