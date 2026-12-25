@@ -1,6 +1,6 @@
 {
   "name": "@nix/web-pets",
-  "version": "0.9.0",
+  "version": "1.0.0-rc.1",
   "private": true,
   "type": "module",
   "description": "Pets: the companion (chat, conversation, approvals, work tools) and OpenUI generated UI (renderer, library, designer, artifacts)",

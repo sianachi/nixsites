@@ -1,6 +1,6 @@
 {
   "name": "@nix/cli",
-  "version": "0.9.0",
+  "version": "1.0.0-rc.1",
   "private": true,
   "type": "module",
   "description": "Nix CLI (nixctl): the scriptable, machine-readable way into a workspace without a browser",
