@@ -28,6 +28,52 @@ afterEach(async () => {
 });
 
 describe('ObjectTransfer', () => {
+  it('replays a disconnected immutable upload with the same signed headers and bytes', async () => {
+    const requests: RequestInit[] = [];
+    const transfer = new ObjectTransfer({
+      origins: [],
+      fetch: (_, init = {}) => {
+        requests.push(init);
+        if (requests.length === 1) return Promise.reject(new TypeError('fetch failed'));
+        return Promise.resolve(new Response(null, { status: 412 }));
+      },
+    });
+    const bytes = Buffer.from('asset');
+    await expect(transfer.putCreateOnly('http://localhost/file', bytes)).resolves.toBe('exists');
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toEqual(requests[0]);
+    expect(requests[1]?.body).toBe(bytes);
+    expect(requests[1]?.headers).toEqual({
+      'if-none-match': '*',
+      'x-amz-checksum-sha256': createHash('sha256').update(bytes).digest('base64'),
+    });
+  });
+
+  it.each(['reset', 'replace', 'abort', 'denied'])(
+    'limits upload attempts for %s',
+    async (mode) => {
+      let calls = 0;
+      const controller = new AbortController();
+      const transfer = new ObjectTransfer({
+        origins: [],
+        fetch: () => {
+          calls++;
+          if (mode === 'denied') return Promise.resolve(new Response(null, { status: 403 }));
+          if (mode === 'abort') controller.abort();
+          return Promise.reject(new TypeError('fetch failed'));
+        },
+      });
+      const url = 'http://localhost/file';
+      const bytes = Buffer.from('asset');
+      const result =
+        mode === 'replace'
+          ? transfer.putReplacing(url, bytes)
+          : transfer.putCreateOnly(url, bytes, controller.signal);
+      await expect(result).rejects.toThrow();
+      expect(calls).toBe(mode === 'reset' ? 4 : 1);
+    },
+  );
+
   it('refuses an origin that is not allowed, and admits only loopback when none are configured', async () => {
     expect(new ObjectTransfer({ origins: [] }).permits('http://127.0.0.1:7070/x')).toBe(true);
     expect(new ObjectTransfer({ origins: [] }).permits('https://objects.example.test/x')).toBe(
