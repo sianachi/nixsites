@@ -1,5 +1,5 @@
 import { Avatar, Menu, Text, focusRing, type MenuEntry } from '@nix/ui';
-import { KeyRound, LogOut, Settings, SlidersHorizontal } from 'lucide-react';
+import { Compass, KeyRound, LogOut, Settings, SlidersHorizontal } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { Link } from 'react-router';
 
@@ -74,6 +74,12 @@ export function ProfileMenu({
     { kind: 'separator' },
     {
       kind: 'action',
+      label: 'Take a tour',
+      icon: Compass,
+      onSelect: preferences.replayTour,
+    },
+    {
+      kind: 'action',
       label: 'Preferences',
       icon: SlidersHorizontal,
       onSelect: () => {
@@ -140,7 +146,7 @@ export function ProfileMenu({
             }}
             title={name}
             aria-label={name}
-            className={`flex shrink-0 items-center justify-center rounded-full text-muted hover:bg-foreground/7 active:bg-foreground/10 any-pointer-coarse:min-h-(--control-lg) any-pointer-coarse:min-w-(--control-lg) ${compactTrigger ? 'size-(--rail-control)' : 'size-(--control-md)'} ${focusRing}`}
+            className={`group-has-[[data-tour=profile]]/workspace:ring-4 group-has-[[data-tour=profile]]/workspace:ring-accent flex shrink-0 items-center justify-center rounded-full text-muted hover:bg-foreground/7 active:bg-foreground/10 any-pointer-coarse:min-h-(--control-lg) any-pointer-coarse:min-w-(--control-lg) ${compactTrigger ? 'size-(--rail-control)' : 'size-(--control-md)'} ${focusRing}`}
           >
             <Avatar
               name={name}

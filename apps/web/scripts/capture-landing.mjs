@@ -59,6 +59,7 @@ async function demoPage(colorScheme, device) {
   await page.route('**/demo/events/*', (route) => route.fulfill({ status: 204 }));
   await page.addInitScript(() => {
     localStorage.removeItem('nix.theme');
+    localStorage.setItem('nix.layout.demo-visitor.preferences-seen', '1');
   });
   await page.goto(`${baseUrl}/demo`);
   await page.waitForSelector('text=Press kit');

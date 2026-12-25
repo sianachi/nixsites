@@ -481,7 +481,8 @@ export function DocumentTabStrip({
                   );
                 }
               }}
-              className="h-(--control-sm) w-40 max-w-full px-2 text-xs focus-visible:-outline-offset-2"
+              className="w-40 max-w-full"
+              controlClassName="h-(--control-sm) ps-2 text-xs focus-visible:-outline-offset-2"
             >
               <option value="" disabled>
                 Move active tab…

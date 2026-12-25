@@ -1,4 +1,4 @@
-import { Button, Icon, Text, cn, focusRing, inkWashStates } from '@nix/ui';
+import { Button, Icon, Select, Text, cn, focusRing, inkWashStates } from '@nix/ui';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -353,13 +353,11 @@ function WorkspacePreview({ dark }: { readonly dark: boolean }): ReactNode {
             ))}
           </div>
         ) : null}
-        <select
+        <Select
           aria-label="Workspace view"
           aria-controls="work-screen"
-          className={cn(
-            'min-h-(--control-lg) min-w-0 cursor-pointer rounded-md border border-divider bg-background px-2 font-semibold lg:mr-auto',
-            focusRing,
-          )}
+          className="w-auto lg:mr-auto"
+          controlClassName="min-h-(--control-lg) font-semibold"
           value={choices.includes(current) ? current.id : ''}
           onChange={(event) => {
             setCurrent(views.find((view) => view.id === event.target.value) ?? home);
@@ -375,7 +373,7 @@ function WorkspacePreview({ dark }: { readonly dark: boolean }): ReactNode {
               {label}
             </option>
           ))}
-        </select>
+        </Select>
         <div className="flex items-center gap-1" role="group" aria-label="Preview controls">
           {current.recording ? (
             <button

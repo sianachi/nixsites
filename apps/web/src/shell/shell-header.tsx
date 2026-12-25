@@ -106,7 +106,11 @@ export function ShellHeader({
           aria-label={sidebarVisible ? 'Hide the Explorer' : 'Show the Explorer'}
           aria-expanded={sidebarVisible}
           onClick={onToggleSidebar}
-          className={cn(TITLE_BUTTON, docked && 'ml-auto')}
+          className={cn(
+            TITLE_BUTTON,
+            docked && 'ml-auto',
+            'group-has-[[data-tour=explorer]]/workspace:ring-4 group-has-[[data-tour=explorer]]/workspace:ring-accent',
+          )}
         >
           <Icon icon={sidebarVisible ? PanelLeftClose : PanelLeftOpen} size="md" />
         </button>
@@ -152,7 +156,7 @@ export function ShellHeader({
           type="button"
           onClick={account.onOpenSearch}
           aria-label="Search all workspaces"
-          className={`flex min-h-(--control-md) w-64 items-center gap-2 rounded-md border border-divider bg-background px-3 py-1.5 text-base text-muted hover:bg-foreground/7 max-lg:w-auto pointer-coarse:min-h-(--control-lg) ${focusRing}`}
+          className={`group-has-[[data-tour=search]]/workspace:ring-4 group-has-[[data-tour=search]]/workspace:ring-accent flex min-h-(--control-md) w-64 items-center gap-2 rounded-md border border-divider bg-background px-3 py-1.5 text-base text-muted hover:bg-foreground/7 max-lg:w-auto pointer-coarse:min-h-(--control-lg) ${focusRing}`}
         >
           <Icon icon={Search} size="sm" />
           <span className="flex-1 text-left max-md:sr-only">Search all workspaces</span>

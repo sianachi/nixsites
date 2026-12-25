@@ -171,12 +171,13 @@ describe('the demo', () => {
     expect(await titlesUnder(client(), PRODUCT_LAUNCH)).not.toContain('QA pass');
   });
 
-  it('opens directly on the board and records the first successful task change once', async () => {
+  it('offers the shared tour over the board and records the first successful task change once', async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValue(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetch);
 
+    localStorage.removeItem('nix.layout.demo-visitor.preferences-seen');
     await prepareDemo();
     render(<DemoPage />);
 
@@ -185,16 +186,15 @@ describe('the demo', () => {
     expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/demo/events/start']);
 
     const user = userEvent.setup();
-    const popup = screen.getByRole('dialog', { name: 'Demo challenges' });
-    expect(within(popup).getByRole('heading', { name: 'Move a task' })).toBeVisible();
-    await user.keyboard('{Escape}');
-    expect(popup).not.toBeInTheDocument();
-    const toggle = screen.getByRole('button', { name: 'Challenges' });
-    expect(toggle).toHaveFocus();
-    await user.click(toggle);
+    const welcome = await screen.findByRole('dialog', { name: 'Welcome to Nix' });
+    expect(screen.queryByRole('button', { name: 'Challenges' })).toBeNull();
+    await user.click(within(welcome).getByRole('button', { name: 'Take a tour' }));
+    const tour = screen.getByRole('dialog', { name: 'Workspace tour' });
+    expect(within(tour).getByText('Step 1 of 4')).toBeVisible();
+    await user.click(within(tour).getByRole('button', { name: 'End tour' }));
+    expect(tour).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Move Press kit to column' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Move to In progress' }));
-    expect(await screen.findByText(/Change its deadline/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Move Press kit to column' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Move to Done' }));
 
@@ -214,10 +214,12 @@ describe('the demo', () => {
 
   it('checks the impact of a choice rename, restores the draft on reopen and undoes the saved change', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    localStorage.removeItem('nix.layout.demo-visitor.preferences-seen');
     await prepareDemo();
     render(<DemoPage />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Close challenges' }));
+    const welcome = await screen.findByRole('dialog', { name: 'Welcome to Nix' });
+    await user.click(within(welcome).getByRole('button', { name: 'Skip' }));
     const settings = async () => {
       await user.click(await screen.findByRole('button', { name: 'Item settings' }));
       const dialog = within(await screen.findByRole('dialog', { name: 'Item settings' }));
@@ -256,9 +258,11 @@ describe('the demo', () => {
   it('keeps appearance and scripted AI accessible in Preferences', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
     const warnings = vi.spyOn(console, 'warn');
+    localStorage.removeItem('nix.layout.demo-visitor.preferences-seen');
     await prepareDemo();
     render(<DemoPage />);
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Skip' }));
     await user.click(await screen.findByRole('button', { name: 'Ada Demo' }));
     await user.click(await screen.findByRole('button', { name: 'Preferences' }));
     const wizard = within(await screen.findByRole('dialog', { name: 'Preferences' }));
