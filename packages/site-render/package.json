@@ -1,6 +1,6 @@
 {
   "name": "@nix/site-render",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "private": true,
   "type": "module",
   "description": "A published Nix site, rendered: static HTML, feeds, sitemap and search index from a build manifest, with no browser",
