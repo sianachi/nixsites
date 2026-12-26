@@ -1,102 +1,136 @@
-import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { flushPendingWork } from '@nix/web-foundation/lib/pending-work';
 
+const CHECK_INTERVAL = 5 * 60_000;
+const RETRY_INTERVAL = 10_000;
+
 let registration: ServiceWorkerRegistration | undefined;
-const listeners = new Set<() => void>();
-export function getWaitingWorker(): ServiceWorker | null {
-  return registration?.waiting ?? null;
-}
-/** The current registration, once `registerServiceWorker` has resolved one - what push
- * subscribe/unsubscribe operate on rather than each re-deriving their own `navigator.serviceWorker`
- * lookup. */
+
+/** Push subscriptions use the same registration as the installed app. */
 export function getServiceWorkerRegistration(): ServiceWorkerRegistration | undefined {
   return registration;
 }
-export function subscribeToWorker(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-function changed(): void {
-  for (const listener of listeners) listener();
-}
 
-/** Register without forcing an update into an editor that may have unsynced work. */
+/** Run before the workspace mounts so even an incompatible cached client can recover. */
 export function registerServiceWorker(): () => void {
   if (!('serviceWorker' in navigator)) return () => undefined;
   registration = undefined;
   const container = navigator.serviceWorker;
-  let disposed = false;
-  let registering = false;
-  let cleanupRegistration = (): void => undefined;
-  const register = (): void => {
-    if (registering) return;
-    registering = true;
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  let controller = container.controller;
+  let requested: ServiceWorker | null = null;
+  let needsReload = false;
+  let saving = false;
+  let lastInput = -Infinity;
+  let retry: number | undefined;
+  let interval: number | undefined;
+
+  const online = (): boolean =>
+    !signal.aborted && document.visibilityState === 'visible' && navigator.onLine;
+
+  function retryLater(): void {
+    window.clearTimeout(retry);
+    if (!signal.aborted) retry = window.setTimeout(resume, RETRY_INTERVAL);
+  }
+
+  // No reloads in public forms, sign-in or the in-memory demo. Recheck after saving
+  // because the route or the draft may change while awaiting a server acknowledgement.
+  function ready(inputAtStart = lastInput): boolean {
+    if (!online() || !/^\/(?:$|(?:w|workspaces|launch)(?:\/|$))/.test(globalThis.location.pathname))
+      return false;
+    if (
+      lastInput !== inputAtStart ||
+      performance.now() - lastInput < RETRY_INTERVAL ||
+      document.activeElement?.matches('input, textarea, select')
+    ) {
+      retryLater();
+      return false;
+    }
+    return true;
+  }
+  window.addEventListener(
+    'input',
+    () => {
+      lastInput = performance.now();
+    },
+    { capture: true, signal },
+  );
+
+  async function apply(): Promise<void> {
+    const waiting = registration?.waiting;
+    if (saving || (!needsReload && (!waiting || requested === waiting)) || !ready()) return;
+    const inputAtStart = lastInput;
+    saving = true;
+    try {
+      await flushPendingWork();
+    } catch {
+      // An editor can still be reconnecting or waiting for acknowledgement from Core.
+      retryLater();
+      return;
+    } finally {
+      saving = false;
+    }
+    if (!ready(inputAtStart)) return;
+    if (needsReload) {
+      needsReload = false;
+      globalThis.location.reload();
+    } else if (waiting && waiting === registration?.waiting) {
+      requested = waiting;
+      waiting.postMessage({ type: 'ACTIVATE_UPDATE' });
+    }
+  }
+
+  function resume(): void {
+    void apply();
+  }
+
+  // The first claim only brings a new installation under control. A replacement can be
+  // activated by any tab, so each tab must independently save again before reloading.
+  container.addEventListener(
+    'controllerchange',
+    () => {
+      const previous = controller;
+      controller = container.controller;
+      if (previous && controller && previous !== controller) {
+        needsReload = true;
+        resume();
+      }
+    },
+    { signal },
+  );
+
+  function check(): void {
+    if (!online() || !registration) return;
+    if (needsReload || registration.waiting) resume();
+    else if (!registration.installing) void registration.update().catch(() => undefined);
+  }
+
+  function register(): void {
     void container
       .register('/service-worker.js')
       .then((value) => {
-        if (disposed) return;
-        cleanupRegistration();
+        if (signal.aborted) return;
         registration = value;
-        const watching = new AbortController();
-        const found = (): void => {
-          for (const worker of [value.installing, value.waiting, value.active]) {
-            worker?.addEventListener('statechange', changed, { signal: watching.signal });
-          }
-          changed();
+        const watch = (): void => {
+          value.installing?.addEventListener('statechange', resume, { signal });
         };
-        found();
-        value.addEventListener('updatefound', found);
-        const check = (): void => {
-          if (document.visibilityState === 'visible' && navigator.onLine)
-            void value.update().catch(() => undefined);
-        };
-        document.addEventListener('visibilitychange', check);
-        // The installed shell keeps serving its own build until the person accepts an update, so a
-        // chunk it never cached may be gone from a newer deploy. That failure is the clearest sign
-        // one exists: look for it now, and the update prompt appears instead of a dead feature.
-        const stale = (): void => {
-          void value.update().catch(() => undefined);
-          // The part that failed to load stays failed until the page runs the newer build, so
-          // say so and offer the one fix, rather than leaving a dead screen to explain itself.
-          publishNotice({
-            key: 'build-updated',
-            message: 'Nix has been updated. Reload to open this.',
-            action: {
-              label: 'Reload',
-              onAction: () => {
-                void flushPendingWork()
-                  .catch(() => undefined)
-                  .then(() => {
-                    globalThis.location.reload();
-                  });
-              },
-            },
-          });
-        };
-        window.addEventListener('vite:preloadError', stale);
-        cleanupRegistration = () => {
-          watching.abort();
-          value.removeEventListener('updatefound', found);
-          document.removeEventListener('visibilitychange', check);
-          window.removeEventListener('vite:preloadError', stale);
-        };
+        value.addEventListener('updatefound', watch, { signal });
+        watch();
+        document.addEventListener('visibilitychange', check, { signal });
+        window.addEventListener('online', check, { signal });
+        window.addEventListener('vite:preloadError', check, { signal });
+        interval = window.setInterval(check, CHECK_INTERVAL);
+        check();
       })
       .catch((error: unknown) => {
-        if (disposed) return;
-        changed();
-        console.warn('The Nix app installer could not be registered.', error);
-      })
-      .finally(() => {
-        registering = false;
+        if (!signal.aborted) console.warn('The Nix app installer could not be registered.', error);
       });
-  };
+  }
   if (document.readyState === 'complete') register();
-  else globalThis.addEventListener('load', register, { once: true });
+  else globalThis.addEventListener('load', register, { once: true, signal });
   return () => {
-    disposed = true;
-    cleanupRegistration();
-    globalThis.removeEventListener('load', register);
+    lifetime.abort();
+    window.clearInterval(interval);
+    window.clearTimeout(retry);
   };
 }

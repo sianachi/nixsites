@@ -41,6 +41,16 @@ async function precacheShell() {
     await cache.delete(SHELL_DOCUMENT);
     throw new Error('The application document does not match this worker build.');
   }
+
+  // A manual-only client cannot request activation if its workspace fails to open.
+  // Let its next navigation use this verified shell without navigating any open editor.
+  // From v2 onwards the client requests activation after saving pending work.
+  if (
+    self.registration.active &&
+    (await caches.keys()).some((key) => /^nix-pwa-[0-9a-f]{16}$/.test(key))
+  ) {
+    await self.skipWaiting();
+  }
 }
 
 self.addEventListener('install', (event) => {
@@ -83,9 +93,8 @@ self.addEventListener('fetch', (event) => {
       }),
     );
   } else if (request.mode === 'navigate' && isAppNavigation(url)) {
-    // The installed shell opens at once and without a network, like an installed application; a
-    // newer build arrives through the update prompt rather than halfway through a launch. The
-    // document holds no user data - the session and every item still come from Core.
+    // Serve the installed build as a unit, even offline. The document holds no user data.
+    // The session and every item still come from Core.
     event.respondWith(
       caches.open(VERSION).then(async (cache) => {
         const shell = await cache.match(SHELL_DOCUMENT);

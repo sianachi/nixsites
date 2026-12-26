@@ -1,3 +1,4 @@
+import { guardUnsavedWork } from '@nix/web-foundation/lib/pending-work';
 import { SHEET_LIMITS, cellKey, growExtents, parseCellKey, sheetCellsMap } from '@nix/sheet';
 import { Button, Text } from '@nix/ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -113,17 +114,7 @@ function CsvSheet({
     };
   }, [doc]);
 
-  // Browser-level guard only: the app has no router-level blocker to hook into.
-  useEffect(() => {
-    if (!dirty) return undefined;
-    const warn = (event: BeforeUnloadEvent): void => {
-      event.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-    };
-  }, [dirty]);
+  useEffect(() => (dirty ? guardUnsavedWork() : undefined), [dirty]);
 
   async function save(): Promise<void> {
     setSaving(true);

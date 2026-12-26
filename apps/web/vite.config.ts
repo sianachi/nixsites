@@ -360,7 +360,7 @@ export default defineConfig({
         const placeholders: readonly (readonly [string | RegExp, string])[] = [
           [
             "const VERSION = 'nix-pwa-dev';",
-            `const VERSION = ${JSON.stringify(`nix-pwa-${version}`)};`,
+            `const VERSION = ${JSON.stringify(`nix-pwa-v2-${version}`)};`,
           ],
           [
             /const SHELL_ASSETS = \[.*?\];/su,
