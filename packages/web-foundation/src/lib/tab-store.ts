@@ -13,8 +13,8 @@ import { browserSessionStorage } from './browser-storage';
  * worth sending someone. Encoding it into the query string would also mean every preview-tab
  * replacement and every reorder became a navigation entry, which Back does not agree is what
  * happened. So this is the next rung down the state ladder - a Zustand slice, mirrored into
- * `sessionStorage` so a reload (including the PWA's own "Update Nix" button, which reloads the
- * page) or iOS reclaiming a backgrounded tab does not wipe a person's working set - and
+ * `sessionStorage` so a reload during an automatic app update or iOS reclaiming
+ * a backgrounded tab leaves the working set intact, and
  * `pane.itemId` from `usePanes()` stays the one thing that is still in the address: "what a pane
  * shows" is shareable, "what else is open behind it" is not.
  *

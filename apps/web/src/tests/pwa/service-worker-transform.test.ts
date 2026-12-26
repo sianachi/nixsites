@@ -78,7 +78,7 @@ describe('the PWA asset build transform', () => {
     const worker = emitted['service-worker.js'];
     expect(worker).toBeDefined();
     expect(worker).not.toContain("'nix-pwa-dev'");
-    expect(worker).toMatch(/const VERSION = "nix-pwa-[0-9a-f]{16}";/);
+    expect(worker).toMatch(/const VERSION = "nix-pwa-v2-[0-9a-f]{16}";/);
     expect(worker).toContain('/assets/index-abc123.js');
     expect(worker).toContain('/assets/vendor-def456.woff2');
     expect(worker).toContain('const SHELL_ENTRY = "/assets/index-abc123.js";');
