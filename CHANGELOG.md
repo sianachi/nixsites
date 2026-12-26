@@ -9,6 +9,10 @@ follows semantic versioning (`0.x` pre-1.0).
 
 - Release candidates are full GitHub releases and update the `latest` tag for all three GHCR images. Both installers select the latest release by default, including RCs. Use `--version <tag>` to pin a specific release.
 
+### Fixed
+
+- The workspace selector and top row of buttons stay sharp when you open Nix from the iPhone Home Screen. The header also leaves room for the status bar only once.
+
 ## 1.0.0-rc.1 - 2026-12-25
 
 ### Removed
