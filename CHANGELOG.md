@@ -3,11 +3,16 @@
 All notable changes to Nix are recorded here. The format follows Keep a Changelog and the project
 follows semantic versioning (`0.x` pre-1.0).
 
-## Unreleased
+## 1.0.0-rc.2 - 2026-12-26
 
 ### Changed
 
 - Release candidates are full GitHub releases and update the `latest` tag for all three GHCR images. Both installers select the latest release by default, including RCs. Use `--version <tag>` to pin a specific release.
+
+### Fixed
+
+- Nix now picks up new deployments automatically, even when an older app cannot open your workspace. Each tab waits for edits to sync and unsaved drafts to be saved or discarded before reloading.
+- The workspace selector and top row of buttons stay sharp when you open Nix from the iPhone Home Screen. The header also leaves room for the status bar only once.
 
 ## 1.0.0-rc.1 - 2026-12-25
 

@@ -82,6 +82,23 @@ describe('the shell', () => {
     expect(screen.getByRole('complementary', { name: /explorer/i })).toBeInTheDocument();
   });
 
+  it('keeps the phone workspace selector on an opaque sticky row below one safe area', async () => {
+    stubViewport(393, { touch: true });
+    stubCoreApi({ items: [NOTE] });
+    renderAt(<App />);
+
+    const controls = await screen.findByRole('banner', { name: 'Workspace controls' });
+    const selector = within(controls).getByRole('button', { name: /'s workspace/i });
+    // Installed iOS apps blur the top of a normal-flow header even at rest.
+    expect(controls).toHaveClass('sticky', 'top-0', 'bg-background');
+    // jsdom has no device insets. Count every ancestor that applies the top inset.
+    const insets: HTMLElement[] = [];
+    for (let node: HTMLElement | null = selector; node; node = node.parentElement) {
+      if (node.className.includes('safe-area-inset-top')) insets.push(node);
+    }
+    expect(insets).toHaveLength(1);
+  });
+
   it('swaps the header for the floating top row and bottom pill on a phone', async () => {
     stubViewport(false);
     stubCoreApi({ items: [NOTE] });

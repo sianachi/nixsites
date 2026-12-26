@@ -1,3 +1,4 @@
+import { guardUnsavedWork } from '@nix/web-foundation/lib/pending-work';
 import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { Button, Checkbox, Dialog, Text, useUndo } from '@nix/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -246,15 +247,7 @@ function CreationStudio({
     }
   }, [draft, draftScope, recipe]);
 
-  useEffect(() => {
-    function warn(event: BeforeUnloadEvent): void {
-      event.preventDefault();
-    }
-    globalThis.addEventListener('beforeunload', warn);
-    return () => {
-      globalThis.removeEventListener('beforeunload', warn);
-    };
-  }, []);
+  useEffect(guardUnsavedWork, []);
 
   const destination =
     itemId !== undefined

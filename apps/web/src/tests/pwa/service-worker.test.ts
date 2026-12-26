@@ -22,6 +22,7 @@ function worker({
   storedPushKey,
   windowClients = [],
   cacheNames = [],
+  active = false,
 }: {
   readonly script?: string;
   readonly cached?: Record<string, Response>;
@@ -32,6 +33,7 @@ function worker({
     readonly navigate?: (url: string) => Promise<unknown>;
   }[];
   readonly cacheNames?: readonly string[];
+  readonly active?: boolean;
 } = {}) {
   const handlers = new Map<string, (event: Record<string, unknown>) => void>();
   const entries = new Map(Object.entries(cached));
@@ -85,7 +87,7 @@ function worker({
         handlers.set(name, handler),
       location: { origin: 'https://nix.test', search: '' },
       skipWaiting,
-      registration: { showNotification, pushManager: { subscribe } },
+      registration: { active: active ? {} : null, showNotification, pushManager: { subscribe } },
       clients: {
         matchAll: vi.fn(() => Promise.resolve(windowClients)),
         openWindow,
@@ -183,6 +185,8 @@ describe('PWA caching boundaries', () => {
     ]);
 
     const mismatched = worker({
+      active: true,
+      cacheNames: ['nix-pwa-1234567890abcdef'],
       script: built(entry),
       cached: { '/index.html': new Response('<script src="/assets/index-other.js"></script>') },
     });
@@ -192,6 +196,7 @@ describe('PWA caching boundaries', () => {
       },
     });
     await expect(installing).rejects.toThrow('does not match');
+    expect(mismatched.skipWaiting).not.toHaveBeenCalled();
     expect(mismatched.cache.delete).toHaveBeenCalledWith('/index.html');
   });
 
@@ -221,7 +226,33 @@ describe('PWA caching boundaries', () => {
     expect(runtime.deleteCache.mock.calls).toEqual([['nix-pwa-old']]);
   });
 
-  it('only activates early after an explicit update message', () => {
+  it.each([
+    ['nix-pwa-1234567890abcdef', true, 1],
+    ['nix-pwa-1234567890abcdef', false, 0],
+    ['nix-pwa-v2-1234567890abcdef', true, 0],
+    ['nix-push-key', true, 0],
+  ] as const)(
+    'upgrades a manual-only shell once (cache %s, active %s)',
+    async (name, active, calls) => {
+      const entry = '/assets/index-auto.js';
+      const runtime = worker({
+        script: built(entry),
+        active,
+        cacheNames: [name],
+        cached: { '/index.html': new Response(entry) },
+      });
+      let installing: Promise<unknown> | undefined;
+      runtime.handlers.get('install')?.({
+        waitUntil: (value: Promise<unknown>) => {
+          installing = value;
+        },
+      });
+      await installing;
+      expect(runtime.skipWaiting).toHaveBeenCalledTimes(calls);
+    },
+  );
+
+  it('normally activates early only after the client confirms its edits', () => {
     const runtime = worker();
     runtime.handlers.get('install')?.({ waitUntil: () => undefined });
     expect(runtime.skipWaiting).not.toHaveBeenCalled();

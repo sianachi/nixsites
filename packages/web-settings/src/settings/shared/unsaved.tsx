@@ -1,18 +1,10 @@
+import { guardUnsavedWork } from '@nix/web-foundation/lib/pending-work';
 import { Button, Text } from '@nix/ui';
 import { useEffect, type ReactElement } from 'react';
 
 /** Warns before the page is left with edits that were never saved. */
 export function useLeaveGuard(dirty: boolean): void {
-  useEffect(() => {
-    if (!dirty) return undefined;
-    const warn = (event: BeforeUnloadEvent): void => {
-      event.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-    };
-  }, [dirty]);
+  useEffect(() => (dirty ? guardUnsavedWork() : undefined), [dirty]);
 }
 
 /** Save, Discard and the line that says whether the form's edits are applied yet. */

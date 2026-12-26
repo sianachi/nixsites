@@ -1,6 +1,6 @@
 {
   "name": "@nix/export",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "private": true,
   "type": "module",
   "description": "The Nix archive format: the item bundle every exporter reads and the .nix writer that packages it",

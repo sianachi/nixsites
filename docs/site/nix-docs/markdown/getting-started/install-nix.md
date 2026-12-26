@@ -39,5 +39,5 @@ The installed app gives you:
 - a Markdown file handler, so `.md` files can open in Nix;
 - push notifications for reminders, once you allow them.
 
-Updates arrive as an "An update is ready" prompt. Nix finishes saving pending work before it reloads into the new version.
+Nix checks for updates when you open the app, return to it or reconnect. Updates install automatically. Each workspace tab waits for your edits to sync before it reloads. If you have an unsaved draft, save or discard it first.
 
