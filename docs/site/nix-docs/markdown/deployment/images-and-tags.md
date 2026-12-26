@@ -12,7 +12,9 @@ CI builds Nix's images in `.github/workflows/ci-images.yml` on every push to `ma
 
 ## Tags
 
-Every image is tagged with the full 40-character commit SHA it was built from, and published as `ghcr.io/<owner>/nix/<image>:<full-commit-sha>`. Pushing a release tag `vX.Y.Z` gives that commit's images two more names, `vX.Y.Z` and `latest`, without a rebuild; the installer uses `latest` by default and `--version` pins either form. A deployment still names exactly one commit, and the manifest and scripts you run must come from that same commit.
+Every image is tagged with its full 40-character commit SHA and published as `ghcr.io/<owner>/nix/<image>:<full-commit-sha>`. A stable release (`vX.Y.Z`) or a numbered release candidate (`vX.Y.Z-rc.N`) adds its version tag and updates `latest` on all three images without rebuilding them.
+
+The installers use the release marked Latest on GitHub by default. Use `--version` to pin a tag or a full commit SHA. Run the deployment scripts and manifest from that same commit.
 
 ## Architectures
 

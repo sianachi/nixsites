@@ -2,6 +2,14 @@
 
 # December 2026
 
+## 1.0.0-rc.2
+
+Nix checks for updates automatically while you work. Each workspace tab waits for your edits to sync before it reloads. If you have an unsaved draft, save or discard it first. If your version still shows the old update prompt, the next visit to your workspace uses the new version once it has downloaded.
+
+On iPhone, the workspace selector and the buttons beside it stay sharp when you launch Nix from the Home Screen.
+
+Both installers follow the latest GitHub release, including release candidates. A numbered release candidate also updates the `latest` tag on all three images. Use `--version <tag>` to pin a release. If you are upgrading from before RC1, read the breaking changes below first.
+
 ## 1.0.0-rc.1
 
 Nix v1.0.0-rc.1 is a full GitHub release. Run `deploy/install.sh` without `--version` to install the latest release, including release candidates. Back up your installation and review the breaking changes below before upgrading.
