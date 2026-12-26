@@ -2,7 +2,7 @@
 
 # Upgrades
 
-Every commit on `main` gets a full set of images, tagged with its full 40-character commit SHA, for `linux/amd64` and `linux/arm64`; a release tag adds `vX.Y.Z` and `latest`. An install made by `deploy/install.sh` upgrades by running the installer again with `--version`: see [Install in one line](nix://item/01a16030-a2fa-76fd-bef3-cb99a1a146d0). For a deployment you run by hand, an upgrade means choosing a SHA, checking out the matching manifest and running it. See [Images and tags](nix://item/01a13137-c3f3-7efb-8afc-83357024c5b5).
+Every commit on `main` gets a full set of images, tagged with its full 40-character commit SHA, for `linux/amd64` and `linux/arm64`. Stable releases and numbered release candidates also get the release tag and update `latest`. An install made by `deploy/install.sh` upgrades by running the installer again with `--version`: see [Install in one line](nix://item/01a16030-a2fa-76fd-bef3-cb99a1a146d0). For a deployment you run by hand, an upgrade means choosing a SHA, checking out the matching manifest and running it. See [Images and tags](nix://item/01a13137-c3f3-7efb-8afc-83357024c5b5).
 
 ## Before you start
 
@@ -75,7 +75,9 @@ Upgrade to 0.8.1 first. It is the last release that cleans up the services 0.7 a
 
 ## The installed web app
 
-The installed web app caches its own shell, so a new version reaches each device when the person accepts the "An update is ready" prompt. Pending work is saved before the app reloads.
+From 1.0.0-rc.2, Nix checks for updates at startup, when you return to a tab or reconnect, and every five minutes while the tab is visible. Each workspace tab reloads automatically once it is online and visible, edits have synced and you have saved or discarded any unsaved drafts.
+
+When upgrading from a version with an update button, open tabs keep running. Once the update has downloaded, the next visit to the workspace uses the new version. You can leave the cache in place.
 
 ## Rolling back
 
