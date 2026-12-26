@@ -1,6 +1,6 @@
 {
   "name": "@nix/web-settings",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "private": true,
   "type": "module",
   "description": "Settings sections: access tokens, administrators, API, backups, calendars, daily notes, editor preferences, MCP, members, notifications, preferences, publishing, site approvals",

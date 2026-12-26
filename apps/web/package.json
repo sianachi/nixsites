@@ -1,6 +1,6 @@
 {
   "name": "@nix/web",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "private": true,
   "type": "module",
   "description": "Nix web application (React 19, Tailwind CSS v4, react-router)",
