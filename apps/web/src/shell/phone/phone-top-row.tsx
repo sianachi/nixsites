@@ -44,10 +44,11 @@ export function PhoneTopRow({
 }: PhoneTopRowProps): ReactNode {
   const navigationLabel = navigationHidden ? 'Show navigation bar' : 'Hide navigation bar';
   return (
-    // design-token-exempt: device safe-area inset keeps the row below the status bar.
+    // An opaque sticky edge keeps iOS from blurring the controls in a Home Screen app.
+    // AppShell already reserves the safe area above this row.
     <header
       aria-label="Workspace controls"
-      className="flex min-w-0 items-center justify-between border-b border-divider bg-background px-1 pb-1 pt-[max(env(safe-area-inset-top),var(--spacing))]"
+      className="sticky top-0 flex min-w-0 items-center justify-between border-b border-divider bg-background p-1"
     >
       <div className="flex shrink-0 items-center">
         <button
