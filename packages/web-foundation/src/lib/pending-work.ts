@@ -7,5 +7,24 @@ export function registerPendingWork(flush: () => Promise<void>): () => void {
   };
 }
 export async function flushPendingWork(): Promise<void> {
-  await Promise.all([...pending].map((flush) => flush()));
+  const checking = new Set(pending);
+  await Promise.all([...checking].map((flush) => flush()));
+  for (const flush of pending) {
+    if (!checking.has(flush)) throw new Error('A new editor opened while saving.');
+  }
+}
+
+/** A draft with an explicit Save action cannot be flushed by an automatic update. */
+export function guardUnsavedWork(): () => void {
+  const warn = (event: BeforeUnloadEvent): void => {
+    event.preventDefault();
+  };
+  window.addEventListener('beforeunload', warn);
+  const release = registerPendingWork(() =>
+    Promise.reject(new Error('There are unsaved changes.')),
+  );
+  return () => {
+    release();
+    window.removeEventListener('beforeunload', warn);
+  };
 }

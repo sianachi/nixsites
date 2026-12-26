@@ -1,6 +1,6 @@
 {
   "name": "@nix/editor-schema",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "private": true,
   "type": "module",
   "description": "The Nix document schema: the block and mark set every stored document is validated against, shared by the web editor and the collaboration service",

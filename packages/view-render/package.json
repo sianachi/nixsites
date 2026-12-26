@@ -1,6 +1,6 @@
 {
   "name": "@nix/view-render",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "private": true,
   "type": "module",
   "description": "A view over an item's children, drawn as SVG: the picture an export puts in a page where the interface puts a board",

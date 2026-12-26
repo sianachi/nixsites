@@ -525,17 +525,21 @@ Inspect representative PDF/Word output when changing conversion or editor schema
 
 ### Installed web clients
 
-The web app's service worker serves the application document from its own cache
-(ADR-0053), so a release reaches an installed client when the person accepts the
-"An update is ready" prompt, not on their next navigation. Two consequences for
-releases:
+The service worker keeps the application document and its startup assets together
+for offline use (ADR-0053). Online clients check for a new build on startup, on
+returning to a tab, on reconnect, after a failed chunk load and every five minutes
+while visible. Once the new shell passes its install checks, the app saves pending
+work and activates the update. Each workspace tab reloads its current URL when
+visible and online, after its own pending edits sync. A tab with an unsaved draft
+waits until the draft is saved or discarded.
 
-- An emergency change to `index.html` or its CSP needs a release whose worker
-  activates immediately. Call `self.skipWaiting()` in the install handler for that
-  release only.
-- `NIX_OBJECT_STORE_BUCKET` must not be `w`, `workspaces` or `launch`. The worker
-  answers those paths with the application shell, so capability URLs under them
-  would never reach the object store.
+Clients that still use the old update button switch to the verified shell on their
+next navigation after installation. Existing tabs keep running until then. Changes
+to the cached document and its CSP take effect when a tab loads the new shell.
+
+`NIX_OBJECT_STORE_BUCKET` must not be `w`, `workspaces` or `launch`. The worker
+answers those paths with the application shell, so capability URLs under them
+would never reach the object store.
 
 Never restore a document body backup in place under its existing `docId`.
 Browsers reconcile their local copies with the live document, and a rewound
