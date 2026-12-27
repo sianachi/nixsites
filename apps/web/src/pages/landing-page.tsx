@@ -33,6 +33,7 @@ export interface LandingPageProps {
 }
 
 const REPOSITORY = 'https://github.com/sianachi/nixsites';
+const SUPPORT = 'https://buymeacoffee.com/osi_codes';
 const DOCS = 'https://nix.nixsites.com/';
 const PUBLISHING_GUIDE = `${DOCS}sites/publishing/`;
 const OUTSIDE = { target: '_blank', rel: 'noopener noreferrer' } as const;
@@ -665,6 +666,10 @@ export function LandingPage({ onSignIn, demo }: LandingPageProps): ReactNode {
             </a>
             <a href={REPOSITORY} className={link} {...OUTSIDE}>
               Star on GitHub
+              <Icon icon={ArrowUpRight} size="sm" />
+            </a>
+            <a href={SUPPORT} className={link} {...OUTSIDE}>
+              Buy me a coffee
               <Icon icon={ArrowUpRight} size="sm" />
             </a>
           </nav>
