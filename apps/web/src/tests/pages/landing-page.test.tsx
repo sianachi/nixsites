@@ -41,6 +41,14 @@ describe('the landing page', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
   });
 
+  it('links to the project creator from the footer', () => {
+    render(<LandingPage onSignIn={() => undefined} demo />);
+    const support = screen.getByRole('link', { name: 'Buy me a coffee' });
+    expect(support).toHaveAttribute('href', 'https://buymeacoffee.com/osi_codes');
+    expect(support).toHaveAttribute('target', '_blank');
+    expect(support).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
   it('links to the publishing guide and previews the live docs in the selected theme', async () => {
     stubAppearance({});
     render(<LandingPage onSignIn={() => undefined} demo />);

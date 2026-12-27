@@ -3,6 +3,12 @@
 All notable changes to Nix are recorded here. The format follows Keep a Changelog and the project
 follows semantic versioning (`0.x` pre-1.0).
 
+## Unreleased
+
+### Changed
+
+- The landing page shows workspace previews from RC1 and includes a Buy me a coffee link in the footer.
+
 ## 1.0.0-rc.2 - 2026-12-26
 
 ### Changed
