@@ -16,6 +16,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- The README now covers the Nix v1 release candidate, Docker installation, first administrator setup, and password changes.
 - **Breaking:** Back up the database before upgrading. Older versions cannot preserve private group ownership changes. Rolling back after a transfer or closure requires restoring the pre-upgrade backup, which discards changes made since then.
 - New chat offers AI conversation and Chat note only when AI is on and the active pet is connected. You can start a group with people even when AI is off.
 - New group chats open over the current conversation, with a compact pet picker and expandable location and skill options. Automations stays in Chats with searchable rules, status filters and clearer run history.
