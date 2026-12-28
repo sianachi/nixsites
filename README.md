@@ -1,8 +1,8 @@
-# Nix
+# Nixsites
 
-Nix is a self-hosted workspace for notes, tasks, calendars, and files. Edit together in real time, work with an AI companion, or publish pages as a website.
+Nixsites is a self-hosted workspace for notes, tasks, calendars, and files. Edit together in real time, work with an AI companion, or publish pages as a website.
 
-[Nix v1 release candidate (RC2)](https://github.com/sianachi/nixsites/releases/tag/v1.0.0-rc.2) · [Try the demo](https://nixsites.com/demo) · [Documentation](https://nix.nixsites.com/)
+[Nixsites v1 release candidate (RC2)](https://github.com/sianachi/nixsites/releases/tag/v1.0.0-rc.2) · [Try the demo](https://nixsites.com/demo) · [Documentation](https://nix.nixsites.com/)
 
 <a name="run-it-for-real"></a>
 
