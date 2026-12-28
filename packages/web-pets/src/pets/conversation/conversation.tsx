@@ -650,7 +650,9 @@ export function Conversation({
               {backToChats ? (
                 <PetAvatar appearance={pet.appearance} label="" size="regular" />
               ) : null}
-              <Text variant="h4">Connect {pet.name}</Text>
+              <Text as="h3" variant="h4">
+                Connect {pet.name}
+              </Text>
               <Text role="alert" variant="bodySmall" tone="muted">
                 {runtime.reason ||
                   `Set up ${petProviderLabels[pet.provider]} in AI settings to chat.`}
