@@ -24,7 +24,7 @@
 <p>Generated from <code>backend/openapi/nix-api.json</code>. Summaries and descriptions are the server's text. Can and Cannot say what each route changes. No route in this document replaces a note, canvas, or spreadsheet body.</p>
 <p>The guide to tokens, the first request, identifiers, resources, pagination, errors, rate limits, and versioning is <a href="../markdown/api/index.md">the API guide</a>.</p>
 <label>Filter <input id="filter" type="search" placeholder="Path, summary, or operation id"></label>
-<nav><a href="#accesstokens">AccessTokens</a><a href="#admin">Admin</a><a href="#attachments">Attachments</a><a href="#automations">Automations</a><a href="#bookmarks">Bookmarks</a><a href="#calendar">Calendar</a><a href="#calendarsync">CalendarSync</a><a href="#canvas">Canvas</a><a href="#charts">Charts</a><a href="#comments">Comments</a><a href="#conversations">Conversations</a><a href="#exports">Exports</a><a href="#files">Files</a><a href="#forms">Forms</a><a href="#graph">Graph</a><a href="#groupchats">GroupChats</a><a href="#habits">Habits</a><a href="#health">Health</a><a href="#imports">Imports</a><a href="#item-locks">Item locks</a><a href="#items">Items</a><a href="#links">Links</a><a href="#localsecurity">LocalSecurity</a><a href="#me">Me</a><a href="#messages">Messages</a><a href="#notifications">Notifications</a><a href="#oauth">OAuth</a><a href="#operations">Operations</a><a href="#people">People</a><a href="#pet-connections">Pet Connections</a><a href="#pet-peers">Pet peers</a><a href="#pet-plans">Pet Plans</a><a href="#pet-runs">Pet Runs</a><a href="#pets">Pets</a><a href="#publiclinks">PublicLinks</a><a href="#query">Query</a><a href="#records">Records</a><a href="#recurrence">Recurrence</a><a href="#references">References</a><a href="#roles">Roles</a><a href="#search">Search</a><a href="#sites">Sites</a><a href="#skills">Skills</a><a href="#structure">Structure</a><a href="#workspace-passwords">Workspace passwords</a><a href="#workspaces">Workspaces</a></nav>
+<nav><a href="#accesstokens">AccessTokens</a><a href="#admin">Admin</a><a href="#attachments">Attachments</a><a href="#automations">Automations</a><a href="#bookmarks">Bookmarks</a><a href="#calendar">Calendar</a><a href="#calendarsync">CalendarSync</a><a href="#canvas">Canvas</a><a href="#charts">Charts</a><a href="#comments">Comments</a><a href="#conversations">Conversations</a><a href="#direct-messages">Direct messages</a><a href="#exports">Exports</a><a href="#files">Files</a><a href="#forms">Forms</a><a href="#graph">Graph</a><a href="#groupchats">GroupChats</a><a href="#habits">Habits</a><a href="#health">Health</a><a href="#imports">Imports</a><a href="#item-locks">Item locks</a><a href="#items">Items</a><a href="#links">Links</a><a href="#localsecurity">LocalSecurity</a><a href="#me">Me</a><a href="#messages">Messages</a><a href="#notifications">Notifications</a><a href="#oauth">OAuth</a><a href="#operations">Operations</a><a href="#people">People</a><a href="#pet-connections">Pet Connections</a><a href="#pet-peers">Pet peers</a><a href="#pet-plans">Pet Plans</a><a href="#pet-runs">Pet Runs</a><a href="#pets">Pets</a><a href="#publiclinks">PublicLinks</a><a href="#query">Query</a><a href="#records">Records</a><a href="#recurrence">Recurrence</a><a href="#references">References</a><a href="#roles">Roles</a><a href="#search">Search</a><a href="#sites">Sites</a><a href="#skills">Skills</a><a href="#structure">Structure</a><a href="#workspace-passwords">Workspace passwords</a><a href="#workspaces">Workspaces</a></nav>
 </header>
 <main>
 <section id="accesstokens"><h2>AccessTokens</h2><article id="listaccesstokens" data-search="get /api/v1/me/tokens listaccesstokens the caller's personal access tokens returns every token the calling principal has issued, newest first, revoked and expired ones included: the list is an audit of what has been able to act as this principal, and an audit that forgets is not one. the secret is never here - it was shown once, at creation, and only its hash is stored. accesstokens">
@@ -219,9 +219,9 @@
 <p>Request body: <code>AutomationRuleInput</code>.</p>
 <p>Responses: <code>201</code>.</p>
 </article></section>
-<section id="bookmarks"><h2>Bookmarks</h2><article id="keepitem" data-search="put /api/v1/items/{itemid}/bookmark keepitem keep an item puts an item on the calling principal's shelf. idempotent: keeping something already kept leaves one row and answers the same way. only an item the caller may read can be kept, and the check is a predicate inside the insert rather than a separate lookup. an item the caller may not read, and an item already kept, both answer 204 - telling them apart would answer, for any identifier, whether it names something that exists. bookmarks">
+<section id="bookmarks"><h2>Bookmarks</h2><article id="keepitem" data-search="put /api/v1/items/{itemid}/bookmark keepitem bookmark a note or other item puts an item on the calling principal's shelf. idempotent: keeping something already kept leaves one row and answers the same way. only an item the caller may read can be kept, and the check is a predicate inside the insert rather than a separate lookup. an item the caller may not read, and an item already kept, both answer 204 - telling them apart would answer, for any identifier, whether it names something that exists. bookmarks">
 <h3><span class="verb">PUT</span> <code>/api/v1/items/{itemId}/bookmark</code></h3>
-<p>Keep an item</p>
+<p>Bookmark a note or other item</p>
 <p class="id">Operation id: <code>KeepItem</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
@@ -254,6 +254,30 @@
 
 
 <p>Responses: <code>200</code>.</p>
+</article>
+<article id="listchatfollowups" data-search="get /api/v1/me/chat-follow-ups listchatfollowups read my saved messages and reminders in the app only current, readable messages are shown. pet turns are private references without a stored transcript. bookmarks">
+<h3><span class="verb">GET</span> <code>/api/v1/me/chat-follow-ups</code></h3>
+<p>Read my saved messages and reminders in the app</p>
+<p class="id">Operation id: <code>ListChatFollowUps</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+<p>Only current, readable messages are shown. Pet turns are private references without a stored transcript.</p>
+<ul><li><code>before</code> in query (optional, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>, <code>403</code>.</p>
+</article>
+<article id="changechatfollowup" data-search="put /api/v1/me/chat-follow-ups changechatfollowup bookmark a message or schedule a personal reminder in the app choose bookmark, unbookmark, remind (with a future remindat) or cancel. the target kind is direct, group, thread or pet. for a pet the conversationid is the owner's pet profile id. bookmarks">
+<h3><span class="verb">PUT</span> <code>/api/v1/me/chat-follow-ups</code></h3>
+<p>Bookmark a message or schedule a personal reminder in the app</p>
+<p class="id">Operation id: <code>ChangeChatFollowUp</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+<p>Choose bookmark, unbookmark, remind (with a future remindAt) or cancel. The target kind is direct, group, thread or pet. For a Pet the conversationId is the owner's Pet profile ID.</p>
+
+<p>Request body: <code>ChatFollowUpRequest</code>.</p>
+<p>Responses: <code>204</code>, <code>403</code>, <code>404</code>, <code>422</code>.</p>
 </article></section>
 <section id="calendar"><h2>Calendar</h2><article id="getmycalendar" data-search="get /api/v1/me/calendar getmycalendar the calendars of every workspace the caller belongs to, merged into one window merges the workspace calendar read across the caller's workspaces, between 'from' and 'to' inclusive (yyyy-mm-dd, both required, same window bound as the workspace read). each workspace is read through the workspace read itself, so the same permission, lock and sharing rules apply; a workspace closed by a password that is not unlocked contributes nothing. every entry carries its workspace id and name. entries are bounded at 2,000 overall, earliest first; 'entriestruncated' is true when the ceiling was reached, when a workspace's own read was truncated, or when the caller belongs to more than 25 workspaces (only the first are read). calendar">
 <h3><span class="verb">GET</span> <code>/api/v1/me/calendar</code></h3>
@@ -723,6 +747,114 @@
 <p>Request body: <code>CreateConversationRequest</code>.</p>
 <p>Responses: <code>200</code>.</p>
 </article></section>
+<section id="direct-messages"><h2>Direct messages</h2><article id="listdirectconversations" data-search="get /api/v1/workspaces/{workspaceid}/direct-messages listdirectconversations   direct messages">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/direct-messages</code></h3>
+<p></p>
+<p class="id">Operation id: <code>ListDirectConversations</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>before</code> in query (optional, string (date-time))</li><li><code>beforeId</code> in query (optional, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="opendirectconversation" data-search="post /api/v1/workspaces/{workspaceid}/direct-messages opendirectconversation   direct messages">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/direct-messages</code></h3>
+<p></p>
+<p class="id">Operation id: <code>OpenDirectConversation</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>OpenDirectConversationRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="readdirectconversation" data-search="get /api/v1/workspaces/{workspaceid}/direct-messages/{id} readdirectconversation   direct messages">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/direct-messages/{id}</code></h3>
+<p></p>
+<p class="id">Operation id: <code>ReadDirectConversation</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>id</code> in path (required, string (uuid))</li><li><code>before</code> in query (optional, integer | string)</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="startdirectattachment" data-search="post /api/v1/workspaces/{workspaceid}/direct-messages/{id}/attachments startdirectattachment   direct messages">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments</code></h3>
+<p></p>
+<p class="id">Operation id: <code>StartDirectAttachment</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>id</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>StartDirectAttachmentRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="completedirectattachment" data-search="post /api/v1/workspaces/{workspaceid}/direct-messages/{id}/attachments/{upload}/complete completedirectattachment   direct messages">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/complete</code></h3>
+<p></p>
+<p class="id">Operation id: <code>CompleteDirectAttachment</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>id</code> in path (required, string (uuid))</li><li><code>upload</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>202</code>.</p>
+</article>
+<article id="downloaddirectattachment" data-search="get /api/v1/workspaces/{workspaceid}/direct-messages/{id}/attachments/{upload}/download downloaddirectattachment   direct messages">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/download</code></h3>
+<p></p>
+<p class="id">Operation id: <code>DownloadDirectAttachment</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>id</code> in path (required, string (uuid))</li><li><code>upload</code> in path (required, string (uuid))</li><li><code>thumbnail</code> in query (optional, boolean)</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="readdirectattachmentstatus" data-search="get /api/v1/workspaces/{workspaceid}/direct-messages/{id}/attachments/{upload}/status readdirectattachmentstatus   direct messages">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/status</code></h3>
+<p></p>
+<p class="id">Operation id: <code>ReadDirectAttachmentStatus</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>id</code> in path (required, string (uuid))</li><li><code>upload</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="senddirectmessage" data-search="post /api/v1/workspaces/{workspaceid}/direct-messages/{id}/messages senddirectmessage   direct messages">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/direct-messages/{id}/messages</code></h3>
+<p></p>
+<p class="id">Operation id: <code>SendDirectMessage</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>id</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>SendDirectMessageRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="markdirectconversationread" data-search="post /api/v1/workspaces/{workspaceid}/direct-messages/{id}/read markdirectconversationread   direct messages">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/direct-messages/{id}/read</code></h3>
+<p></p>
+<p class="id">Operation id: <code>MarkDirectConversationRead</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>id</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>ReadDirectConversationRequest</code>.</p>
+<p>Responses: <code>204</code>.</p>
+</article></section>
 <section id="exports"><h2>Exports</h2><article id="beginexport" data-search="post /api/v1/exports beginexport   exports">
 <h3><span class="verb">POST</span> <code>/api/v1/exports</code></h3>
 <p></p>
@@ -975,26 +1107,50 @@
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
 </article></section>
-<section id="groupchats"><h2>GroupChats</h2><article id="updategroupchat" data-search="put /api/v1/items/{itemid}/group-chat updategroupchat rename a group chat or change its pets (the app only)  groupchats">
+<section id="groupchats"><h2>GroupChats</h2><article id="getgroupchatdetails" data-search="get /api/v1/items/{itemid}/group-chat getgroupchatdetails see the current owner, people and pets in a private group available to every current group member in the app, including workspace viewers. groupchats">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/group-chat</code></h3>
+<p>See the current owner, people and pets in a private group</p>
+<p class="id">Operation id: <code>GetGroupChatDetails</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>Available to every current group member in the app, including workspace viewers.</p>
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>423</code>.</p>
+</article>
+<article id="updategroupchat" data-search="put /api/v1/items/{itemid}/group-chat updategroupchat rename a group chat or change its participants (the app only) only the current owner can change participants. omit personids or petids to keep that list, or pass an empty list to clear it. new members can read earlier messages. removing a person ends their access to the entire group. send expectedrevision to reject a stale edit. use the membership action to leave or transfer ownership. groupchats">
 <h3><span class="verb">PUT</span> <code>/api/v1/items/{itemId}/group-chat</code></h3>
-<p>Rename a group chat or change its pets (the app only)</p>
+<p>Rename a group chat or change its participants (the app only)</p>
 <p class="id">Operation id: <code>UpdateGroupChat</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
 <p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
+<p>Only the current owner can change participants. Omit personIds or petIds to keep that list, or pass an empty list to clear it. New members can read earlier messages. Removing a person ends their access to the entire group. Send expectedRevision to reject a stale edit. Use the membership action to leave or transfer ownership.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>UpdateGroupChatRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>422</code>.</p>
+<p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>423</code>.</p>
 </article>
-<article id="creategroupchat" data-search="post /api/v1/workspaces/{workspaceid}/group-chats creategroupchat create a group chat item: one item whose children are the chat's messages, with 1 to 5 of the caller's own pets as participants the app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). anyone who can read the item reads the chat and its participants. groupchats">
+<article id="changegroupmembership" data-search="patch /api/v1/items/{itemid}/group-chat changegroupmembership leave a group, transfer ownership or close the group as its last person use the revision from the group details. any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorid, or 'close' when alone. a transfer removes the previous owner's pets. leaving ends access to the full history. groupchats">
+<h3><span class="verb">PATCH</span> <code>/api/v1/items/{itemId}/group-chat</code></h3>
+<p>Leave a group, transfer ownership or close the group as its last person</p>
+<p class="id">Operation id: <code>ChangeGroupMembership</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+<p>Use the revision from the group details. Any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorId, or 'close' when alone. A transfer removes the previous owner's pets. Leaving ends access to the full history.</p>
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>ChangeGroupMembershipRequest</code>.</p>
+<p>Responses: <code>204</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>423</code>.</p>
+</article>
+<article id="creategroupchat" data-search="post /api/v1/workspaces/{workspaceid}/group-chats creategroupchat create a private group chat with workspace members, your own pets or both the app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). choose 1 to 19 other participants, including at most 5 of your pets. only the owner and the people added can read the group and its full history. they must still have access to the workspace. groupchats">
 <h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/group-chats</code></h3>
-<p>Create a group chat item: one item whose children are the chat's messages, with 1 to 5 of the caller's own pets as participants</p>
+<p>Create a private group chat with workspace members, your own pets or both</p>
 <p class="id">Operation id: <code>CreateGroupChat</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
 <p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-<p>The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Anyone who can read the item reads the chat and its participants.</p>
+<p>The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Choose 1 to 19 other participants, including at most 5 of your pets. Only the owner and the people added can read the group and its full history. They must still have access to the workspace.</p>
 <ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>CreateGroupChatRequest</code>.</p>
 <p>Responses: <code>201</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
@@ -1695,26 +1851,26 @@
 <p>Request body: <code>PatchUiSettingsRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>422</code>.</p>
 </article></section>
-<section id="messages"><h2>Messages</h2><article id="getmessagedirectory" data-search="get /api/v1/items/{itemid}/message-directory getmessagedirectory  the people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). a token without the agents scope sees people only. messages">
+<section id="messages"><h2>Messages</h2><article id="getmessagedirectory" data-search="get /api/v1/items/{itemid}/message-directory getmessagedirectory  the people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). a token without the agents scope sees people only. in a private group this list is limited to its members and the caller's selected group pets. messages">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/message-directory</code></h3>
 <p></p>
 <p class="id">Operation id: <code>GetMessageDirectory</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>The people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). A token without the agents scope sees people only.</p>
+<p>The people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). A token without the agents scope sees people only. In a private group this list is limited to its members and the caller's selected group pets.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>query</code> in query (optional, string)</li></ul>
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
 </article>
-<article id="postmessage" data-search="post /api/v1/items/{itemid}/messages postmessage post a message under an item, or a reply under a message 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. a token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). the response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2n+1 turns. an agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. in the app, 'petmodels' maps addressed pet ids to model ids for this message and its discussion. a token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app. messages">
+<article id="postmessage" data-search="post /api/v1/items/{itemid}/messages postmessage post a message under an item, or a reply under a message 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. in a private group only its members and selected pets can be addressed. app posts also notify its other active members. a token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). the response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2n+1 turns. an agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. in the app, 'petmodels' maps addressed pet ids to model ids for this message and its discussion. a token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app. messages">
 <h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/messages</code></h3>
 <p>Post a message under an item, or a reply under a message</p>
 <p class="id">Operation id: <code>PostMessage</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
 <p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-<p>'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed pet IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.</p>
+<p>'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. In a private group only its members and selected pets can be addressed. App posts also notify its other active members. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed pet IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>PostMessageRequest</code>.</p>
 <p>Responses: <code>201</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>429</code>.</p>
@@ -1755,14 +1911,14 @@
 
 <p>Responses: <code>200</code>, <code>403</code>, <code>404</code>.</p>
 </article>
-<article id="getmessagethread" data-search="get /api/v1/items/{itemid}/thread getmessagethread read a message thread returns the chat holder or first message, the newest 300 replies and the caller's initial pet states. messages">
+<article id="getmessagethread" data-search="get /api/v1/items/{itemid}/thread getmessagethread read a message thread returns the chat holder or first message, the newest 300 replies and the caller's initial pet states. private groups and all their replies are visible only to current members. messages">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/thread</code></h3>
 <p>Read a message thread</p>
 <p class="id">Operation id: <code>GetMessageThread</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states.</p>
+<p>Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states. Private groups and all their replies are visible only to current members.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 
 <p>Responses: <code>200</code>, <code>404</code>, <code>423</code>.</p>

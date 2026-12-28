@@ -17,6 +17,7 @@ export function WorkspaceItemPicker({
   hint,
   value,
   loadedItems,
+  workspaceId: selectedWorkspace,
   onChange,
   choiceLabel = 'Choose item',
   noneLabel = 'No item selected',
@@ -24,15 +25,18 @@ export function WorkspaceItemPicker({
   readonly label: string;
   readonly hint?: string;
   readonly value: string;
-  readonly loadedItems: readonly TreeItem[];
-  readonly onChange: (value: string | null) => void;
+  readonly loadedItems: readonly Pick<TreeItem, 'id' | 'title'>[];
+  /** For a destination outside the active workspace. Key the picker by this value. */
+  readonly workspaceId?: string;
+  readonly onChange: (value: string | null, title: string) => void;
   /** Names the chooser; a page with several pickers gives each its own so no two share a name. */
   readonly choiceLabel?: string;
   /** What choosing nothing means here, such as "The whole workspace". */
   readonly noneLabel?: string;
 }): ReactNode {
   const client = useApiClient();
-  const { workspaceId } = useWorkspace();
+  const active = useWorkspace();
+  const workspaceId = selectedWorkspace ?? active.workspaceId;
   const [needle, setNeedle] = useState('');
   const [results, setResults] = useState<readonly ItemChoice[]>([]);
   const [selected, setSelected] = useState<ItemChoice | null>(null);
@@ -161,7 +165,8 @@ export function WorkspaceItemPicker({
             {...control}
             value={value}
             onChange={(event) => {
-              onChange(event.target.value.length === 0 ? null : event.target.value);
+              const { value: next, selectedOptions } = event.currentTarget;
+              onChange(next === '' ? null : next, selectedOptions[0]?.label ?? '');
             }}
           >
             <option value="">{noneLabel}</option>

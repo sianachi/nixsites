@@ -907,8 +907,8 @@
         "tags": [
           "GroupChats"
         ],
-        "summary": "Create a group chat item: one item whose children are the chat's messages, with 1 to 5 of the caller's own pets as participants",
-        "description": "The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Anyone who can read the item reads the chat and its participants.",
+        "summary": "Create a private group chat with workspace members, your own pets or both",
+        "description": "The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Choose 1 to 19 other participants, including at most 5 of your pets. Only the owner and the people added can read the group and its full history. They must still have access to the workspace.",
         "operationId": "CreateGroupChat",
         "parameters": [
           {
@@ -990,7 +990,8 @@
         "tags": [
           "GroupChats"
         ],
-        "summary": "Rename a group chat or change its pets (the app only)",
+        "summary": "Rename a group chat or change its participants (the app only)",
+        "description": "Only the current owner can change participants. Omit personIds or petIds to keep that list, or pass an empty list to clear it. New members can read earlier messages. Removing a person ends their access to the entire group. Send expectedRevision to reject a stale edit. Use the membership action to leave or transfer ownership.",
         "operationId": "UpdateGroupChat",
         "parameters": [
           {
@@ -1044,8 +1045,173 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "GroupChats"
+        ],
+        "summary": "See the current owner, people and pets in a private group",
+        "description": "Available to every current group member in the app, including workspace viewers.",
+        "operationId": "GetGroupChatDetails",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupChatDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "GroupChats"
+        ],
+        "summary": "Leave a group, transfer ownership or close the group as its last person",
+        "description": "Use the revision from the group details. Any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorId, or 'close' when alone. A transfer removes the previous owner's pets. Leaving ends access to the full history.",
+        "operationId": "ChangeGroupMembership",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeGroupMembershipRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12522,7 +12688,7 @@
         "tags": [
           "Bookmarks"
         ],
-        "summary": "Keep an item",
+        "summary": "Bookmark a note or other item",
         "description": "Puts an item on the calling principal's shelf. Idempotent: keeping something already kept leaves one row and answers the same way. Only an item the caller may read can be kept, and the check is a predicate inside the insert rather than a separate lookup. An item the caller may not read, and an item already kept, both answer 204 - telling them apart would answer, for any identifier, whether it names something that exists.",
         "operationId": "KeepItem",
         "parameters": [
@@ -13278,7 +13444,7 @@
           "Messages"
         ],
         "summary": "Post a message under an item, or a reply under a message",
-        "description": "'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed pet IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.",
+        "description": "'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. In a private group only its members and selected pets can be addressed. App posts also notify its other active members. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed pet IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.",
         "operationId": "PostMessage",
         "parameters": [
           {
@@ -13371,7 +13537,7 @@
           "Messages"
         ],
         "summary": "Read a message thread",
-        "description": "Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states.",
+        "description": "Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states. Private groups and all their replies are visible only to current members.",
         "operationId": "GetMessageThread",
         "parameters": [
           {
@@ -13597,7 +13763,7 @@
         "tags": [
           "Messages"
         ],
-        "description": "The people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). A token without the agents scope sees people only.",
+        "description": "The people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). A token without the agents scope sees people only. In a private group this list is limited to its members and the caller's selected group pets.",
         "operationId": "GetMessageDirectory",
         "parameters": [
           {
@@ -13725,6 +13891,529 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/direct-messages": {
+      "get": {
+        "tags": [
+          "Direct messages"
+        ],
+        "operationId": "ListDirectConversations",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "beforeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectConversationPage"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Direct messages"
+        ],
+        "operationId": "OpenDirectConversation",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenDirectConversationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenDirectConversationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/direct-messages/{id}": {
+      "get": {
+        "tags": [
+          "Direct messages"
+        ],
+        "operationId": "ReadDirectConversation",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectMessagePage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/messages": {
+      "post": {
+        "tags": [
+          "Direct messages"
+        ],
+        "operationId": "SendDirectMessage",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendDirectMessageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectMessageRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments": {
+      "post": {
+        "tags": [
+          "Direct messages"
+        ],
+        "operationId": "StartDirectAttachment",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartDirectAttachmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectAttachmentCapability"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/complete": {
+      "post": {
+        "tags": [
+          "Direct messages"
+        ],
+        "operationId": "CompleteDirectAttachment",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/status": {
+      "get": {
+        "tags": [
+          "Direct messages"
+        ],
+        "operationId": "ReadDirectAttachmentStatus",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectAttachmentStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/download": {
+      "get": {
+        "tags": [
+          "Direct messages"
+        ],
+        "operationId": "DownloadDirectAttachment",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "thumbnail",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectAttachmentCapability"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/read": {
+      "post": {
+        "tags": [
+          "Direct messages"
+        ],
+        "operationId": "MarkDirectConversationRead",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadDirectConversationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/v1/me/chat-follow-ups": {
+      "get": {
+        "tags": [
+          "Bookmarks"
+        ],
+        "summary": "Read my saved messages and reminders in the app",
+        "description": "Only current, readable messages are shown. Pet turns are private references without a stored transcript.",
+        "operationId": "ListChatFollowUps",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatFollowUpPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Bookmarks"
+        ],
+        "summary": "Bookmark a message or schedule a personal reminder in the app",
+        "description": "Choose bookmark, unbookmark, remind (with a future remindAt) or cancel. The target kind is direct, group, thread or pet. For a Pet the conversationId is the owner's Pet profile ID.",
+        "operationId": "ChangeChatFollowUp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatFollowUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18914,6 +19603,33 @@
           }
         }
       },
+      "ChangeGroupMembershipRequest": {
+        "required": [
+          "action",
+          "expectedRevision"
+        ],
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "successorId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "ChangeWorkspaceMemberRoleRequest": {
         "required": [
           "role"
@@ -19238,6 +19954,138 @@
           }
         }
       },
+      "ChatAddress": {
+        "required": [
+          "workspaceId",
+          "kind",
+          "conversationId",
+          "messageId"
+        ],
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "messageId": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatFollowUpPage": {
+        "required": [
+          "items",
+          "before"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatFollowUpRow"
+            }
+          },
+          "before": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ChatFollowUpRequest": {
+        "required": [
+          "target",
+          "action"
+        ],
+        "type": "object",
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/ChatAddress"
+          },
+          "action": {
+            "type": "string"
+          },
+          "remindAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ChatFollowUpRow": {
+        "required": [
+          "id",
+          "workspaceId",
+          "kind",
+          "conversationId",
+          "messageId",
+          "bookmarkedAt",
+          "remindAt",
+          "preview",
+          "position"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "bookmarkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "remindAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "preview": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "position": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "ChatListItem": {
         "required": [
           "itemId",
@@ -19267,6 +20115,16 @@
           "unread": {
             "type": "boolean",
             "default": false
+          },
+          "participants": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GroupParticipants"
+              }
+            ]
           }
         }
       },
@@ -20101,6 +20959,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "personIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -20778,6 +21646,232 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "DirectAttachmentCapability": {
+        "required": [
+          "id",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uri"
+          }
+        }
+      },
+      "DirectAttachmentRow": {
+        "required": [
+          "id",
+          "messageId",
+          "name",
+          "bytes",
+          "mediaType",
+          "thumbnail"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "messageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "bytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "thumbnail": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DirectAttachmentStatus": {
+        "required": [
+          "status",
+          "failure"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "failure": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DirectConversationPage": {
+        "required": [
+          "items",
+          "before",
+          "beforeId"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectConversationRow"
+            }
+          },
+          "before": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "beforeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "DirectConversationRow": {
+        "required": [
+          "id",
+          "otherId",
+          "otherName",
+          "updatedAt",
+          "preview",
+          "readPosition",
+          "unread"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "otherId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "otherName": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "preview": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "readPosition": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "unread": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DirectMessagePage": {
+        "required": [
+          "conversation",
+          "items",
+          "attachments",
+          "before"
+        ],
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/DirectConversationRow"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectMessageRow"
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectAttachmentRow"
+            }
+          },
+          "before": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "DirectMessageRow": {
+        "required": [
+          "id",
+          "position",
+          "text",
+          "mine",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "text": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -22069,6 +23163,124 @@
               "string"
             ],
             "format": "double"
+          }
+        }
+      },
+      "GroupChatDetails": {
+        "required": [
+          "ownerId",
+          "people",
+          "pets",
+          "revision",
+          "canEdit"
+        ],
+        "type": "object",
+        "properties": {
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupPerson"
+            }
+          },
+          "pets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupParticipant"
+            }
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "canEdit": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GroupParticipant": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "GroupParticipants": {
+        "required": [
+          "pets"
+        ],
+        "type": "object",
+        "properties": {
+          "pets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupParticipant"
+            }
+          },
+          "people": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/GroupParticipant"
+            }
+          },
+          "ownerId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "closed": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "GroupPerson": {
+        "required": [
+          "id",
+          "name",
+          "active"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
           }
         }
       },
@@ -24039,6 +25251,13 @@
             "items": {
               "$ref": "#/components/schemas/ThreadPetStates"
             }
+          },
+          "groupCreatorId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -24273,6 +25492,20 @@
           "taskDue": {
             "type": "boolean",
             "default": false
+          },
+          "directConversationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "chatFollowUpId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -24501,6 +25734,30 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "OpenDirectConversationRequest": {
+        "required": [
+          "personId"
+        ],
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "OpenDirectConversationResponse": {
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -27600,6 +28857,22 @@
           }
         }
       },
+      "ReadDirectConversationRequest": {
+        "required": [
+          "through"
+        ],
+        "type": "object",
+        "properties": {
+          "through": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "RecordPetPlanStepRequest": {
         "required": [
           "planVersion",
@@ -28276,6 +29549,36 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "SendDirectMessageRequest": {
+        "required": [
+          "id",
+          "text",
+          "attachments"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attachments": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -29472,6 +30775,38 @@
           }
         }
       },
+      "StartDirectAttachmentRequest": {
+        "required": [
+          "id",
+          "name",
+          "mediaType",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "StartPetPlanRequest": {
         "required": [
           "petId",
@@ -30113,6 +31448,25 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "personIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "expectedRevision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -31866,6 +33220,9 @@
     },
     {
       "name": "Messages"
+    },
+    {
+      "name": "Direct messages"
     },
     {
       "name": "Skills"

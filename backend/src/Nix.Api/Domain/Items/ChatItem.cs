@@ -3,11 +3,12 @@ using Nix.Domain.Primitives;
 namespace Nix.Domain.Items;
 
 /// <summary>
-/// A group chat: one item whose children are the chat's messages. Its participants (the creator's own pets) live
-/// in the one server-owned <c>$chat</c> property, a JSON string like <c>{"pets":[{"id":"…","name":"…"}]}</c>.
+/// A private group chat holds its messages as child items. Its participants (workspace members and the owner's pets) live
+/// in the one server-owned <c>$chat</c> property, a JSON string containing named <c>pets</c> and <c>people</c>.
 /// </summary>
 /// <remarks>
-/// The <c>$</c> key means no generic write can set or change it; only the group-chat routes can. The chat has no
+/// Only the current owner and named people who still belong to the workspace can read the group and its descendants.
+/// Only the group-chat routes can set or change its roster. The chat has no
 /// document body: it is the thread holder, so skills enabled on it reach every pet turn in it.
 /// </remarks>
 public static class ChatItem

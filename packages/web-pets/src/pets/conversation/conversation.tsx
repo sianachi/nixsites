@@ -29,7 +29,8 @@ import {
   writeWorkspaceAccess,
 } from '@nix/web-foundation/lib/device-preferences';
 import { toolOutcomeSentence } from '../work-tools/receipts';
-import { type PetAnimationState } from '../pet-avatar';
+import { chatCanvas } from '@nix/web-foundation/layout/chat-surface';
+import { PetAvatar, type PetAnimationState } from '../pet-avatar';
 import { usePetDraft } from '@nix/web-foundation/lib/pet-drafts';
 import { type UsePetRuntimeResult } from '../use-pet-runtime';
 import { Composer } from './composer/composer';
@@ -63,6 +64,7 @@ export interface ConversationProps {
   readonly pet: PetProfile;
   readonly settings: PetSettings;
   readonly layout: ConversationLayout;
+  readonly backToChats?: ReactElement | undefined;
   readonly runtimeApi: UsePetRuntimeResult;
   readonly onNeedsDecisionChange: (toolIds: readonly string[]) => void;
   readonly creationRequest?: {
@@ -86,6 +88,7 @@ export interface ConversationProps {
 }
 
 export function Conversation({
+  backToChats,
   workspaceId,
   pet,
   settings,
@@ -454,6 +457,9 @@ export function Conversation({
     },
   });
 
+  if (jobs?.activityHref)
+    menuItems.push({ kind: 'link', label: 'Pet activity', href: jobs.activityHref });
+
   function resumeFromList(resumed: PetConnection) {
     const hadMessages = messages.length > 0;
     setRuntime(resumed);
@@ -502,13 +508,13 @@ export function Conversation({
   return (
     <div
       ref={dialog}
-      role={inDialog ? 'region' : 'dialog'}
+      role={inDialog || backToChats ? 'region' : 'dialog'}
       tabIndex={-1}
-      aria-modal={inDialog ? undefined : fullscreen}
+      aria-modal={inDialog || backToChats ? undefined : fullscreen}
       aria-label={`Conversation with ${pet.name}`}
       className={dialogClass(layout)}
     >
-      {layout === 'page' ? (
+      {layout === 'page' && !backToChats ? (
         // Wide enough, the past conversations stay beside the chat instead of behind a menu.
         <aside
           aria-label="Conversations"
@@ -532,7 +538,7 @@ export function Conversation({
           />
         </aside>
       ) : null}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={`${chatCanvas} flex min-h-0 min-w-0 flex-1 flex-col`}>
         <div aria-live="polite" aria-atomic="true" className="sr-only">
           {announcement}
         </div>
@@ -554,6 +560,7 @@ export function Conversation({
           />
         ) : null}
         <ConversationHeader
+          backToChats={backToChats}
           workspaceId={workspaceId}
           layout={layout}
           zen={zen}
@@ -638,20 +645,30 @@ export function Conversation({
             )}
           </div>
         ) : !connected ? (
-          <div className={`min-h-0 overflow-y-auto p-4 ${statusDimension}`}>
-            <div className="flex flex-col gap-3">
-              <Text role="alert">
+          <div className={`flex min-h-0 flex-col overflow-y-auto p-4 ${statusDimension}`}>
+            <div className="m-auto flex max-w-sm flex-col items-center gap-3 text-center">
+              {backToChats ? (
+                <PetAvatar appearance={pet.appearance} label="" size="regular" />
+              ) : null}
+              <Text variant="h4">Connect {pet.name}</Text>
+              <Text role="alert" variant="bodySmall" tone="muted">
                 {runtime.reason ||
                   `Set up ${petProviderLabels[pet.provider]} in AI settings to chat.`}
               </Text>
-              <Link to={`/w/${workspaceId}/settings?tab=pets`} className={`underline ${focusRing}`}>
-                <Text as="span">Open AI settings</Text>
+              <Link
+                to={`/w/${workspaceId}/settings?tab=pets`}
+                className={`inline-flex min-h-(--control-lg) items-center rounded-md bg-accent-fill px-4 transition-colors hover:bg-accent-fill-hover active:bg-accent-fill-pressed ${focusRing}`}
+              >
+                <Text as="span" className="font-semibold text-background">
+                  Open AI settings
+                </Text>
               </Link>
             </div>
           </div>
         ) : (
           <>
             <MessageList
+              inChats={Boolean(backToChats)}
               client={client}
               workspaceId={workspaceId}
               pet={pet}
@@ -724,23 +741,34 @@ export function Conversation({
             ))}
           </div>
         ) : null}
-        {panel === 'chat' && (connected || jobs?.ready || draft.trim()) ? (
+        {panel === 'chat' && (connected || jobs?.ready || draft.trim() || backToChats) ? (
           <Composer
             petName={pet.name}
             scopeLabel={
               noteScope !== undefined
                 ? `${scopeKind}: ${noteScope.title}${noteScope.readOnly ? ' (read only)' : ''}`
-                : planConsent
-                  ? workspaceAccess
-                    ? 'Workspace chat · workspace context included'
-                    : 'Workspace chat · message only'
-                  : workspaceAccess
-                    ? 'Workspace chat · workspace access on'
-                    : 'Workspace chat · workspace access off'
+                : backToChats
+                  ? planConsent
+                    ? workspaceAccess
+                      ? 'Context included'
+                      : 'Message only'
+                    : workspaceAccess
+                      ? 'Workspace access on'
+                      : 'Workspace access off'
+                  : planConsent
+                    ? workspaceAccess
+                      ? 'Workspace chat · workspace context included'
+                      : 'Workspace chat · message only'
+                    : workspaceAccess
+                      ? 'Workspace chat · workspace access on'
+                      : 'Workspace chat · workspace access off'
             }
             input={input}
             draft={draft}
-            readOnly={preparing || (jobs?.busy ?? false)}
+            readOnly={
+              preparing || (jobs?.busy ?? false) || (!connected && !jobs?.ready && !draft.trim())
+            }
+            offline={Boolean(backToChats && !connected && !jobs?.ready && !draft.trim())}
             onDraftChange={(text) => {
               setDraft(text);
               regenerateRequestId();

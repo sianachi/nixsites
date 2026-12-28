@@ -1,3 +1,4 @@
+import { flushPendingWork } from '@nix/web-foundation/lib/pending-work';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { clearPetDrafts, usePetDraft } from '@nix/web-foundation/lib/pet-drafts';
@@ -33,4 +34,20 @@ it('keeps text typed while a submitted message is being accepted', () => {
     originalSetter((current) => (current === submitted ? '' : current));
   });
   expect(first.result.current[0]).toBe('What else can you draw?');
+});
+
+it('holds updates after closing a Pet draft until the last draft is cleared or signed out', async () => {
+  const pet = renderHook(() => usePetDraft('workspace', 'pet'));
+  const other = renderHook(() => usePetDraft('workspace', 'other'));
+  act(() => {
+    pet.result.current[1]('First draft');
+    other.result.current[1]('Second draft');
+  });
+  pet.unmount();
+  act(() => {
+    other.result.current[1]('');
+  });
+  await expect(flushPendingWork()).rejects.toThrow('unsaved');
+  act(clearPetDrafts);
+  await expect(flushPendingWork()).resolves.toBeUndefined();
 });

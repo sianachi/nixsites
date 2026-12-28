@@ -1,21 +1,40 @@
 import { pets, type NixClient } from '@nix/api-client';
-import { Button, Icon, Input, Segmented, Tag, Text, focusRing, useUndo } from '@nix/ui';
 import {
+  Button,
+  Icon,
+  Input,
+  Menu,
+  Popover,
+  Text,
+  focusRing,
+  useUndo,
+  type MenuEntry,
+} from '@nix/ui';
+import {
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
   ListChecks,
   MessageCircle,
   MessageSquareText,
-  MessagesSquare,
   PawPrint,
+  Search,
+  SquarePen,
+  Users,
+  Workflow,
+  X,
   type LucideIcon,
 } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { PetAvatar } from '@nix/web-pets/pets/pet-avatar';
+import { chatDay, GroupAvatar, PersonAvatar } from './chat-details';
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import {
   EmptyPanel,
   ErrorPanel,
   LoadingPanel,
 } from '@nix/web-foundation/components/states/status-panels';
-import { formatRelativeTime } from '@nix/web-foundation/lib/date-format';
+import { formatTime } from '@nix/web-foundation/lib/date-format';
 import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { NewChatNote } from '@nix/web-pets/pets/chat/new-chat-note';
@@ -26,10 +45,10 @@ import {
   type ConversationRows,
 } from './use-conversation-rows';
 
-export type KindFilter = 'all' | ChatKind;
+export type KindFilter = 'all' | 'unread' | ChatKind;
 
 const filterOptions: readonly { readonly value: KindFilter; readonly label: string }[] = [
-  { value: 'all', label: 'All' },
+  { value: 'direct', label: 'Direct' },
   { value: 'companion', label: 'AI' },
   { value: 'chat_note', label: 'Chat notes' },
   { value: 'group_chat', label: 'Group chats' },
@@ -38,14 +57,16 @@ const filterOptions: readonly { readonly value: KindFilter; readonly label: stri
 ];
 
 const icons: Record<ChatKind, LucideIcon> = {
+  direct: MessageCircle,
   companion: PawPrint,
   chat_note: MessageSquareText,
-  group_chat: MessagesSquare,
+  group_chat: Users,
   thread: MessageCircle,
   job: ListChecks,
 };
 
 const emptyByKind: Record<ChatKind, string> = {
+  direct: 'Start a private conversation with someone in this workspace.',
   companion: 'Your AI conversations appear here once you have chatted.',
   chat_note: 'Chat notes you save or start appear here.',
   group_chat: 'Group chats appear here once you start one.',
@@ -75,52 +96,133 @@ async function switchPet(
   return from;
 }
 
+function RowAvatar({ row }: { readonly row: ChatRow }): ReactElement {
+  if (row.kind === 'group_chat') return <GroupAvatar faces={row.faces ?? []} />;
+  if (row.personId) return <PersonAvatar name={row.title} id={row.personId} />;
+  if (row.appearance) {
+    return (
+      <span
+        className="grid size-11 shrink-0 place-items-center rounded-full bg-series-4/35"
+        aria-hidden
+      >
+        <PetAvatar appearance={row.appearance} size="header" motion="reduced" label="" />
+      </span>
+    );
+  }
+  const tint = row.kind === 'companion' ? 'bg-series-4/20' : 'bg-foreground/7';
+  return (
+    <span aria-hidden className={`grid size-11 shrink-0 place-items-center rounded-full ${tint}`}>
+      <Icon icon={icons[row.kind]} />
+    </span>
+  );
+}
+
 function Row({
   row,
   busy,
   onCompanion,
+  onSelect,
 }: {
+  readonly onSelect: ((to: string) => void) | undefined;
   readonly row: ChatRow;
   readonly busy: boolean;
   readonly onCompanion: (target: CompanionTarget) => void;
 }): ReactElement {
+  const details =
+    [
+      row.who && row.at ? `With ${row.who}` : '',
+      row.status ?? '',
+      row.routine === null ? '' : `Started by routine ${row.routine}`,
+    ]
+      .filter(Boolean)
+      .join(' · ') || kindLabels[row.kind];
+  const date = row.at ? new Date(row.at) : null;
+  const day = date ? chatDay(date) : null;
   const body = (
     <>
-      <Icon icon={icons[row.kind]} size="sm" />
-      <span className="flex min-w-0 flex-1 flex-col text-start">
-        <Text as="span" className="wrap-anywhere">
-          <Text as="span" className="sr-only">
-            {kindLabels[row.kind]}:{' '}
+      <RowAvatar row={row} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-start">
+        <span className="flex min-w-0 items-baseline justify-between gap-2">
+          <Text as="span" variant="h5" className="min-w-0" title={row.title} truncate>
+            <span className="sr-only">{kindLabels[row.kind]}: </span>
+            {row.title}
           </Text>
-          {row.title}
-        </Text>
-        <Text as="span" variant="note" tone="muted" className="wrap-anywhere">
-          {[
-            row.who === null ? '' : `With ${row.who}`,
-            row.status ?? '',
-            row.routine === null ? '' : `Started by routine ${row.routine}`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
+          {date && row.at ? (
+            <time className="shrink-0" dateTime={row.at} title={date.toLocaleString()}>
+              <Text
+                as="span"
+                variant="caption"
+                className="tabular-nums"
+                tone={row.selected ? 'default' : row.needsYou ? 'accent' : 'muted'}
+              >
+                {day === 'Today' ? formatTime(date) : day}
+              </Text>
+            </time>
+          ) : null}
+        </span>
+        <span className="flex min-w-0 items-center justify-between gap-2">
+          <Text
+            as="span"
+            variant="bodySmall"
+            tone={row.needsYou || row.selected ? 'default' : 'muted'}
+            className={row.needsYou ? 'min-w-0 font-semibold' : 'min-w-0'}
+            title={row.draft?.trim() ? row.draft : details}
+            truncate
+          >
+            {row.draft ? (
+              <>
+                <span className="font-semibold text-accent-text">Draft · </span>
+                {row.draft}
+              </>
+            ) : (
+              details
+            )}
+          </Text>
+          {row.unreadCount ? (
+            <Text
+              as="span"
+              variant="caption"
+              className="min-w-6 shrink-0 rounded-full bg-accent-fill px-1.5 py-0.5 text-center font-bold text-background"
+            >
+              {row.unreadCount}
+              <span className="sr-only"> unread</span>
+            </Text>
+          ) : row.needsYou ? (
+            <span className="size-2.5 shrink-0 rounded-full bg-accent-fill">
+              <span className="sr-only">Needs you</span>
+            </span>
+          ) : null}
+        </span>
       </span>
-      {row.needsYou ? <Tag tone="accent">Needs you</Tag> : null}
-      <Text as="span" variant="note" tone="muted" className="shrink-0">
-        {row.at === null ? 'Now' : formatRelativeTime(new Date(row.at))}
-      </Text>
     </>
   );
-  const className = `flex min-h-11 w-full min-w-0 items-center gap-3 px-2 py-2 hover:bg-surface ${focusRing}`;
+  const className = `flex min-h-18 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 transition-colors active:bg-accent/25 ${row.selected ? 'bg-accent/30 hover:bg-accent/40' : 'hover:bg-foreground/5'} ${focusRing}`;
   return (
-    <li className="min-w-0 border-b border-divider">
-      {'to' in row.open ? (
-        <Link to={row.open.to} className={className}>
+    <li className="min-w-0">
+      {'to' in row.open && onSelect ? (
+        <button
+          type="button"
+          className={className}
+          aria-current={row.selected ? 'page' : undefined}
+          onClick={() => {
+            if ('to' in row.open) onSelect(row.open.to);
+          }}
+        >
+          {body}
+        </button>
+      ) : 'to' in row.open ? (
+        <Link
+          to={row.open.to}
+          className={className}
+          aria-current={row.selected ? 'page' : undefined}
+        >
           {body}
         </Link>
       ) : (
         <button
           type="button"
           className={className}
+          aria-current={row.selected ? 'page' : undefined}
           disabled={busy}
           onClick={() => {
             if (!('to' in row.open)) onCompanion(row.open);
@@ -140,42 +242,62 @@ export function ConversationsTab({
   query,
   onKind,
   onQuery,
+  onNewDirect,
+  automationsOpen,
+  onAutomations,
+  onPet,
+  onSelect,
+  onNewGroup,
+  compact = false,
+  sharing = false,
+  children,
 }: {
+  readonly onSelect?: ((to: string) => void) | undefined;
+  readonly onNewGroup?: (() => void) | undefined;
+  readonly compact?: boolean;
+  readonly sharing?: boolean;
   readonly workspaceId: string;
   readonly data: ConversationRows;
   readonly kind: KindFilter;
   readonly query: string;
   readonly onKind: (kind: KindFilter) => void;
+  readonly onNewDirect: () => void;
+  readonly automationsOpen: boolean;
+  readonly onAutomations: () => void;
+  readonly onPet: () => void;
+  readonly children: ReactNode;
   readonly onQuery: (query: string) => void;
 }): ReactElement {
   const aiConfigured = useAiConfigured();
-  // The AI tab is gone while AI is off, so a stale choice of it shows everything.
+  const aiReady = aiConfigured && data.pet !== null;
+  // Ignore a stale AI filter while AI is off.
   const kind = requestedKind === 'companion' && !aiConfigured ? 'all' : requestedKind;
   const client = useApiClient();
   const navigate = useNavigate();
+  const search = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
+  const [showThreads, setShowThreads] = useState(false);
   const [newNote, setNewNote] = useState(false);
   const undo = useUndo();
 
-  const failed =
-    'The AI conversation could not be opened. If it is replying, wait for it to finish and try again.';
+  const failed = 'Could not open the AI conversation. Check your pet connection and try again.';
 
   async function startNew(): Promise<void> {
-    if (busy || data.pet === null) return;
+    if (busy || !aiReady) return;
     setBusy(true);
     setFailure('');
     try {
       await client.execute(pets.runtime({ operation: 'reset', workspaceId, petId: data.pet.id }));
-      void navigate(`/w/${workspaceId}/pet`);
+      setBusy(false);
+      onPet();
     } catch {
-      // A turn that is still running cannot be swapped out, which is the usual reason.
       setFailure(failed);
       setBusy(false);
     }
   }
 
-  /** Opens a pet's conversation on the pet page; one that is not the active pet's switches to that pet and says so. */
+  /** Switching to another pet changes the active pet, with an undo action. */
   async function openCompanion(target: CompanionTarget): Promise<void> {
     if (busy) return;
     setBusy(true);
@@ -197,7 +319,8 @@ export function ConversationsTab({
           await switchPet(client, previous, target.petId);
         });
       }
-      void navigate(`/w/${workspaceId}/pet`);
+      setBusy(false);
+      onPet();
     } catch {
       setFailure(failed);
       setBusy(false);
@@ -205,43 +328,101 @@ export function ConversationsTab({
   }
 
   const needle = query.trim().toLowerCase();
-  const shown = data.rows.filter(
-    (row) =>
-      (kind === 'all' || row.kind === kind) &&
-      (needle === '' || row.title.toLowerCase().includes(needle)),
-  );
+  const shown = data.rows.filter((row) => {
+    if (
+      kind === 'unread' ? !row.needsYou || row.kind === 'job' : kind !== 'all' && row.kind !== kind
+    )
+      return false;
+    return (
+      !needle ||
+      [row.title, row.who, row.status, row.draft].some((value) =>
+        value?.toLowerCase().includes(needle),
+      )
+    );
+  });
   const needs = shown.filter((row) => row.needsYou);
   const rest = shown.filter((row) => !row.needsYou);
-
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Text as="span" variant="note" tone="muted">
-          New chat
-        </Text>
-        {data.pet === null || !aiConfigured ? null : (
-          <Button variant="secondary" disabled={busy} onClick={() => void startNew()}>
-            AI conversation
-          </Button>
-        )}
-        {aiConfigured ? (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setNewNote(true);
-            }}
-          >
-            Chat note
-          </Button>
-        ) : null}
-        <Link
-          to={`/w/${workspaceId}/pet/group/new`}
-          className={`inline-flex min-h-(--control-md) items-center rounded-md border border-divider px-3 hover:bg-surface any-pointer-coarse:min-h-(--control-lg) ${focusRing}`}
+  const split = kind === 'all' && !needle;
+  const sections = [
+    { label: 'Needs you', rows: needs },
+    {
+      label: 'Recent',
+      rows: split
+        ? rest.filter((row) => row.at && row.kind !== 'thread' && row.kind !== 'job')
+        : rest,
+    },
+    { label: 'Pets', rows: split ? rest.filter((row) => !row.at) : [] },
+    {
+      label: 'Threads and jobs',
+      rows: split ? rest.filter((row) => row.kind === 'thread' || row.kind === 'job') : [],
+    },
+  ].filter((section) => section.rows.length > 0);
+  const options = filterOptions.filter((o) =>
+    sharing
+      ? o.value === 'direct' || o.value === 'group_chat'
+      : aiConfigured || o.value !== 'companion',
+  );
+  const selected = options.find((o) => o.value === kind);
+  const actions: MenuEntry[] = [
+    { label: 'New message', icon: MessageCircle, onSelect: onNewDirect },
+    {
+      label: 'Group chat',
+      icon: Users,
+      onSelect: onNewGroup ?? (() => void navigate(`/w/${workspaceId}/pet/group/new?from=chats`)),
+    },
+  ];
+  if (aiReady && !sharing) {
+    actions.push({
+      label: 'AI conversation',
+      icon: PawPrint,
+      disabled: busy,
+      onSelect: () => void startNew(),
+    });
+    actions.push({
+      label: 'Chat note',
+      icon: MessageSquareText,
+      onSelect: () => {
+        setNewNote(true);
+      },
+    });
+  }
+  const newAction = (
+    <Menu label="New chat" items={actions}>
+      {(trigger) => (
+        <Button
+          {...trigger}
+          variant="ghost"
+          className={compact ? 'w-(--control-lg) shrink-0' : ''}
+          aria-label="New chat"
+          title="New chat"
         >
-          <Text as="span">Group chat</Text>
-        </Link>
-      </div>
-      {newNote && aiConfigured ? (
+          <Icon icon={SquarePen} size="sm" />
+          <Text
+            as="span"
+            variant="bodySmall"
+            tone="accent"
+            className={compact ? 'sr-only' : 'font-semibold'}
+          >
+            New chat
+          </Text>
+        </Button>
+      )}
+    </Menu>
+  );
+  const partial = data.failed.length > 0 && data.rows.length > 0;
+  const onlyPets = data.failed.every((source) => source.startsWith('conversations with '));
+  const problem = onlyPets ? 'Pet history unavailable' : 'Some chats unavailable';
+  return (
+    <>
+      {compact ? null : (
+        <header className="flex min-h-19 shrink-0 items-center justify-between gap-2 px-4">
+          <Text variant="h3" as="h1">
+            {sharing ? 'Send to chat' : 'Chats'}
+          </Text>
+          {newAction}
+        </header>
+      )}
+      {newNote && aiReady ? (
         <NewChatNote
           sourceWorkspaceIds={[workspaceId]}
           onClose={() => {
@@ -249,104 +430,244 @@ export function ConversationsTab({
           }}
         />
       ) : null}
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Segmented
-          label="Kind of chat"
-          options={
-            aiConfigured ? filterOptions : filterOptions.filter((o) => o.value !== 'companion')
-          }
-          value={kind}
-          onChange={onKind}
-        />
-        <Input
-          type="search"
-          aria-label="Filter by title"
-          placeholder="Filter by title"
-          value={query}
-          className="min-w-40 flex-1"
-          onChange={(event) => {
-            onQuery(event.currentTarget.value);
-          }}
-        />
+      <div className="shrink-0 px-3">
+        <div className={compact ? 'flex min-w-0 items-center gap-1 pt-3' : ''}>
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <span className="pointer-events-none absolute left-3 text-muted">
+              <Icon icon={Search} size="sm" />
+            </span>
+            <Input
+              ref={search}
+              type="search"
+              aria-label="Search chats"
+              placeholder="Search chats"
+              value={query}
+              className="border-divider bg-background pl-10 pr-12"
+              onChange={(event) => {
+                onQuery(event.currentTarget.value);
+              }}
+            />
+            {query !== '' ? (
+              <Button
+                variant="subtle"
+                className="absolute right-0 w-(--control-md)"
+                title="Clear search"
+                aria-label="Clear search"
+                onClick={() => {
+                  onQuery('');
+                  search.current?.focus();
+                }}
+              >
+                <Icon icon={X} size="sm" />
+              </Button>
+            ) : null}
+          </div>
+          {compact ? newAction : null}
+        </div>
+        <div className="flex min-w-0 items-center gap-1 py-2">
+          {(['all', 'unread'] as const).map((value) => (
+            <Button
+              key={value}
+              variant={kind === value ? 'ghost' : 'subtle'}
+              aria-pressed={kind === value}
+              className={`h-9 shrink-0 px-2.5 ${kind === value ? 'bg-accent/15' : ''}`}
+              onClick={() => {
+                onKind(value);
+              }}
+            >
+              <Text
+                as="span"
+                variant="bodySmall"
+                tone={kind === value ? 'accent' : 'muted'}
+                className="font-semibold"
+              >
+                {value === 'all' ? 'All' : 'Unread'}
+              </Text>
+            </Button>
+          ))}
+          <Menu
+            label="Kind of chat"
+            items={options.map((option) => ({
+              label: option.label,
+              role: 'menuitemradio',
+              checked: option.value === kind,
+              onSelect: () => {
+                onKind(option.value);
+              },
+            }))}
+          >
+            {(trigger) => (
+              <Button
+                {...trigger}
+                variant={selected ? 'ghost' : 'subtle'}
+                title="Filter by type"
+                aria-label={selected ? `Filter by type, ${selected.label}` : 'Filter by type'}
+                className={`ml-auto h-9 min-w-0 gap-1 px-2 ${selected ? 'bg-accent/15' : ''}`}
+              >
+                <Text
+                  as="span"
+                  variant="bodySmall"
+                  tone={selected ? 'accent' : 'muted'}
+                  className="min-w-0 font-semibold"
+                  truncate
+                >
+                  {selected?.label ?? 'Type'}
+                </Text>
+                <Icon icon={ChevronDown} size="sm" />
+              </Button>
+            )}
+          </Menu>
+        </div>
       </div>
-      {failure === '' ? null : <Text role="alert">{failure}</Text>}
-      {data.failed.length === 0 ? null : (
-        <Text role="alert" variant="note">
-          Could not load {data.failed.join(', ')}. The rest is shown.{' '}
-          <button type="button" className={`underline ${focusRing}`} onClick={data.retry}>
-            Try again
-          </button>
-        </Text>
-      )}
-      {data.loading && data.rows.length === 0 ? (
-        <LoadingPanel label="chats" />
-      ) : data.failed.length > 0 && data.rows.length === 0 ? (
-        <ErrorPanel
-          title="Chats could not be loaded"
-          detail="Check your connection and try again."
-          action={<Button onClick={data.retry}>Try again</Button>}
-        />
-      ) : shown.length === 0 ? (
-        needle !== '' ? (
-          <EmptyPanel
-            title="Nothing matches"
-            detail="No chat has that in its title. Clear the filter to see them all."
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
+        {failure !== '' ? (
+          <div className="flex items-start gap-1 px-2 py-2">
+            <Text variant="note" role="alert">
+              {failure}
+            </Text>
+            <Button
+              variant="subtle"
+              aria-label="Dismiss error"
+              title="Dismiss error"
+              onClick={() => {
+                setFailure('');
+              }}
+            >
+              <Icon icon={X} size="sm" />
+            </Button>
+          </div>
+        ) : null}
+        {data.loading && shown.length === 0 ? (
+          <LoadingPanel label="chats" />
+        ) : data.failed.length > 0 && data.rows.length === 0 ? (
+          <ErrorPanel
+            title="Chats could not be loaded"
+            detail="Check your connection and try again."
+            action={<Button onClick={data.retry}>Try again</Button>}
           />
-        ) : (
+        ) : shown.length === 0 ? (
           <EmptyPanel
             title={
-              kind === 'all'
-                ? 'No chats yet'
-                : `No ${filterOptions.find((option) => option.value === kind)?.label.toLowerCase() ?? ''}`
+              needle
+                ? 'Nothing matches'
+                : kind === 'unread'
+                  ? 'All caught up'
+                  : selected
+                    ? `No ${selected.label.toLowerCase()}`
+                    : 'No chats yet'
             }
-            detail={kind === 'all' ? 'Start one with New chat above.' : emptyByKind[kind]}
+            detail={
+              needle
+                ? 'Try a different name or clear the search.'
+                : kind === 'unread'
+                  ? 'There are no unread chats.'
+                  : kind === 'all'
+                    ? 'Choose New chat to start a conversation.'
+                    : emptyByKind[kind]
+            }
           />
-        )
-      ) : (
-        <>
-          {[
-            { label: 'Needs you', rows: needs },
-            { label: needs.length > 0 ? 'Everything else' : 'Recent', rows: rest },
-          ]
-            .filter((group) => group.rows.length > 0)
-            .map((group) => (
-              <section
-                key={group.label}
-                aria-label={group.label}
-                className="flex min-w-0 flex-col gap-1"
-              >
-                <Text variant="h5" as="h2">
-                  {group.label}
-                </Text>
-                <ul className="min-w-0">
-                  {group.rows.map((row) => (
-                    <Row
-                      key={row.key}
-                      row={row}
-                      busy={busy}
-                      onCompanion={(target) => void openCompanion(target)}
-                    />
-                  ))}
-                </ul>
+        ) : (
+          sections.map((group) => {
+            const secondary = group.label === 'Threads and jobs' && sections.length > 1;
+            return (
+              <section key={group.label} aria-label={group.label} className="min-w-0">
+                {secondary ? (
+                  <Button
+                    className="mt-2 w-full justify-start gap-2 px-3"
+                    variant="subtle"
+                    aria-expanded={showThreads}
+                    onClick={() => {
+                      setShowThreads((open) => !open);
+                    }}
+                  >
+                    <Icon icon={showThreads ? ChevronDown : ChevronRight} size="sm" />
+                    <Text as="span" variant="bodySmall" tone="muted" className="flex-1 text-left">
+                      {group.label}
+                    </Text>
+                    <Text as="span" variant="note" tone="muted">
+                      {group.rows.length}
+                    </Text>
+                  </Button>
+                ) : (
+                  <Text
+                    variant="note"
+                    tone="muted"
+                    as="h2"
+                    className={
+                      (group.label === 'Recent' && needs.length === 0) || sections.length === 1
+                        ? 'sr-only'
+                        : 'px-3 pb-1 pt-3 font-semibold'
+                    }
+                  >
+                    {group.label}
+                  </Text>
+                )}
+                {secondary && !showThreads ? null : (
+                  <ul className="flex min-w-0 flex-col gap-1">
+                    {group.rows.map((row) => (
+                      <Row
+                        key={row.key}
+                        row={row}
+                        onSelect={onSelect}
+                        busy={busy}
+                        onCompanion={(target) => void openCompanion(target)}
+                      />
+                    ))}
+                  </ul>
+                )}
               </section>
-            ))}
-        </>
+            );
+          })
+        )}
+        {data.cutOff.map((sentence) => (
+          <Text key={sentence} variant="note" tone="muted">
+            {sentence}
+          </Text>
+        ))}
+        {data.canLoadMore && kind !== 'direct' && kind !== 'companion' ? (
+          <Button variant="ghost" disabled={data.loadingMore} onClick={data.loadMore}>
+            {data.loadingMore ? 'Loading older chats…' : 'Show older chats'}
+          </Button>
+        ) : null}
+        {children}
+      </div>
+      {sharing ? null : (
+        <footer className="flex shrink-0 items-center gap-2 border-t border-divider px-3 py-2">
+          <Button
+            variant={automationsOpen ? 'ghost' : 'subtle'}
+            aria-pressed={automationsOpen}
+            className={`min-w-0 flex-1 justify-start gap-2 ${automationsOpen ? 'bg-view-selected' : ''}`}
+            onClick={onAutomations}
+          >
+            <Icon icon={Workflow} size="sm" />
+            <Text variant="bodySmall" className="flex-1 text-left" as="span">
+              Automations
+            </Text>
+            <Icon icon={ChevronRight} size="sm" />
+          </Button>
+          {partial && (kind === 'all' || !onlyPets || kind === 'companion') ? (
+            <Popover
+              label={problem}
+              className="w-72"
+              trigger={(trigger) => (
+                <Button {...trigger} variant="subtle" aria-label={problem} title={problem}>
+                  <Icon icon={AlertCircle} size="sm" />
+                </Button>
+              )}
+            >
+              <div className="flex flex-col items-start gap-2">
+                <Text variant="h5">{problem}</Text>
+                <Text variant="bodySmall" role="alert">
+                  Could not load {data.failed.join(', ')}.
+                </Text>
+                <Button variant="secondary" onClick={data.retry}>
+                  Try again
+                </Button>
+              </div>
+            </Popover>
+          ) : null}
+        </footer>
       )}
-      {data.cutOff.map((sentence) => (
-        <Text key={sentence} variant="note" tone="muted">
-          {sentence}
-        </Text>
-      ))}
-      {data.canLoadMore ? (
-        <Button
-          variant="secondary"
-          className="self-start"
-          disabled={data.loadingMore}
-          onClick={data.loadMore}
-        >
-          {data.loadingMore ? 'Loading older chats…' : 'Show older chats'}
-        </Button>
-      ) : null}
-    </div>
+    </>
   );
 }

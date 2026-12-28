@@ -5,9 +5,31 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ## Unreleased
 
+### Added
+
+- Turn a chat message into a task or note after reviewing the text and destination. An optional link opens the original for people with access. Bookmark messages or set personal reminders, then find both in Bookmarks.
+- Open Chats alongside your work with the header button or Ctrl/Command + Alt/Option + M. On phones, Chats opens full screen. Switch between the panel and the full page with drafts and pending attachments intact in the current workspace session.
+- Select Send to chat from an item menu to prepare a link in a private conversation. Sharing a link leaves item permissions unchanged. Start a direct conversation from a group, a message avatar or the workspace member list.
+- Everyone in a private group can see the owner, people and Pets, mute the group, and leave it. Owners can transfer ownership, hand over and leave together, or close the group as its last person. Personal Pets do not transfer.
+- Group chats can include workspace members, pets or both. Group owners can change participants from group details. Group messages notify the other people in the group and appear once in the unread list. Existing workspace and item permissions still apply.
+- Chats supports private direct conversations with workspace members, including attachments, links, unread messages and notifications. Direct messages, AI groups and Pet conversations share a searchable chat list, colour-coded avatars and a composer that stays in view. On phones, each chat opens full screen.
+
 ### Changed
 
+- **Breaking:** Back up the database before upgrading. Older versions cannot preserve private group ownership changes. Rolling back after a transfer or closure requires restoring the pre-upgrade backup, which discards changes made since then.
+- New chat offers AI conversation and Chat note only when AI is on and the active pet is connected. You can start a group with people even when AI is off.
+- New group chats open over the current conversation, with a compact pet picker and expandable location and skill options. Automations stays in Chats with searchable rules, status filters and clearer run history.
 - The landing page shows workspace previews from RC1 and includes a Buy me a coffee link in the footer.
+
+### Fixed
+
+- Automatic updates wait for unsent messages, attachments and edits to chat forms, even when you close the chat panel with a draft.
+- Group message notifications open the conversation in the current chat panel or in full Chats. Shared workspace links have readable previews in the inbox and conversation list.
+- Expired direct message drafts now release unsent attachments even after inspection has cleaned up the original upload. Sent attachments stay available.
+
+### Security
+
+- Group chats are private, including existing groups. Only current members with workspace access can read a group and its history. Leaving or being removed hides earlier message notifications, including for a former owner. Existing groups with only pets stay with their creator.
 
 ## 1.0.0-rc.2 - 2026-12-26
 

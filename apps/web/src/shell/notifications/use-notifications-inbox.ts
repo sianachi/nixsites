@@ -42,7 +42,11 @@ export function useNotificationsInbox(): NotificationsInboxState {
   const [error, setError] = useState<string | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const revisionRef = useRef(0);
+  const visiblePages = useRef(1);
   const lifetime = useRef<AbortController | null>(null);
+  // A live read may reach subscribers before React commits its queued list update.
+  // Track delivery here so render retries can never repeat a toast or invalidate another view.
+  const received = useRef(new Set<string>());
   const listeners = useRef(new Set<(arrived: readonly NotificationDto[]) => void>());
 
   const mergeArrivals = useCallback((page: NotificationsPageResponse): void => {
@@ -50,16 +54,15 @@ export function useNotificationsInbox(): NotificationsInboxState {
     revisionRef.current = page.revision;
     unreadRef.current = page.unread;
     setUnread(page.unread);
-    if (page.items.length === 0) return;
-    setItems((current) => {
-      const knownIds = new Set(current.map((entry) => entry.id));
-      const arrivals = page.items.filter((entry) => !knownIds.has(entry.id));
-      const byId = new Map(page.items.map((entry) => [entry.id, entry]));
-      const reconciled = current.map((entry) => byId.get(entry.id) ?? entry);
-      if (arrivals.length === 0) return reconciled;
+    // A membership change can withdraw a preview, including the last row in an inbox.
+    // Use the current server window for both additions and removals.
+    const arrivals = page.items.filter((entry) => !received.current.has(entry.id) && !entry.readAt);
+    for (const entry of page.items) received.current.add(entry.id);
+    setItems(page.items);
+    setNextCursor(page.nextCursor);
+    if (arrivals.length > 0) {
       for (const listener of listeners.current) listener(arrivals);
-      return [...arrivals, ...reconciled];
-    });
+    }
   }, []);
 
   const load = useCallback(
@@ -74,6 +77,8 @@ export function useNotificationsInbox(): NotificationsInboxState {
             { signal, forceRefresh: true },
           ));
         if (isAborted(signal) || page.revision < revisionRef.current) return;
+        visiblePages.current = 1;
+        received.current = new Set(page.items.map((entry) => entry.id));
         setItems(page.items);
         setUnread(page.unread);
         setNextCursor(page.nextCursor);
@@ -107,10 +112,22 @@ export function useNotificationsInbox(): NotificationsInboxState {
             ready = true;
             return;
           }
-          const page = await client.query(
+          let page = await client.query(
             { ...notifications.list(), retain: false },
             { signal, forceRefresh: true },
           );
+          for (let index = 1; index < visiblePages.current && page.nextCursor; index++) {
+            const older = await client.query(
+              { ...notifications.list({ cursor: page.nextCursor }), retain: false },
+              { signal, forceRefresh: true },
+            );
+            if (page.revision !== older.revision) break;
+            page = {
+              ...page,
+              items: [...page.items, ...older.items],
+              nextCursor: older.nextCursor,
+            };
+          }
           if (!isAborted(signal)) mergeArrivals(page);
         },
         denied: () => {
@@ -119,6 +136,7 @@ export function useNotificationsInbox(): NotificationsInboxState {
           unreadRef.current = 0;
           revisionRef.current = 0;
           client.cache.evict(['me', 'notifications', '', 'false']);
+          received.current.clear();
           setItems([]);
           setUnread(0);
           setNextCursor(null);
@@ -171,6 +189,7 @@ export function useNotificationsInbox(): NotificationsInboxState {
     if (entry.readAt === null) setUnread((current) => Math.max(0, current - 1));
     try {
       const response = await client.execute(notifications.snooze(id, until.toISOString()));
+      received.current.delete(id);
       setUnread(response.unread);
       return true;
     } catch (cause) {
@@ -231,7 +250,9 @@ export function useNotificationsInbox(): NotificationsInboxState {
         },
       )
       .then((page) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || page.revision < revisionRef.current) return;
+        visiblePages.current++;
+        for (const entry of page.items) received.current.add(entry.id);
         setItems((current) => {
           const known = new Set(current.map((entry) => entry.id));
           return [...current, ...page.items.filter((entry) => !known.has(entry.id))];

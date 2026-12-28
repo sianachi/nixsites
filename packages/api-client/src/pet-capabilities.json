@@ -158,6 +158,61 @@
     "method": "POST",
     "path": "/api/v1/items/{itemId}/pet-runs/{runId}/cancel"
   },
+  "ChangeChatFollowUp": {
+    "mode": "human",
+    "method": "PUT",
+    "path": "/api/v1/me/chat-follow-ups"
+  },
+  "CompleteDirectAttachment": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/complete"
+  },
+  "DownloadDirectAttachment": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/download"
+  },
+  "ListChatFollowUps": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/me/chat-follow-ups"
+  },
+  "ListDirectConversations": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/direct-messages"
+  },
+  "MarkDirectConversationRead": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/read"
+  },
+  "OpenDirectConversation": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/direct-messages"
+  },
+  "ReadDirectAttachmentStatus": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/status"
+  },
+  "ReadDirectConversation": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/direct-messages/{id}"
+  },
+  "SendDirectMessage": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/messages"
+  },
+  "StartDirectAttachment": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments"
+  },
   "canvas.arrow": {
     "mode": "review",
     "editor": "canvas",
@@ -248,6 +303,11 @@
     "mode": "human",
     "method": "PUT",
     "path": "/api/v1/conversations/{itemId}/sources"
+  },
+  "ChangeGroupMembership": {
+    "mode": "human",
+    "method": "PATCH",
+    "path": "/api/v1/items/{itemId}/group-chat"
   },
   "ChangeItemStructure": {
     "mode": "review",
@@ -574,6 +634,11 @@
     "mode": "read",
     "method": "GET",
     "path": "/api/v1/files/uploads/{uploadId}"
+  },
+  "GetGroupChatDetails": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/items/{itemId}/group-chat"
   },
   "GetHabitTracker": {
     "mode": "read",

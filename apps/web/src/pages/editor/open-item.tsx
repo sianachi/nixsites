@@ -1,3 +1,4 @@
+import { useChatActions } from '@nix/web-foundation/layout/chat-actions';
 import { useVisibleBacklinks } from '../../links/use-backlinks';
 import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
@@ -166,6 +167,7 @@ function OpenItemContents({
 
   const container = useContainer(itemId, createChild);
   const workspace = useOptionalWorkspace();
+  const chats = useChatActions();
   const {
     hidden,
     entries: viewActions,
@@ -477,6 +479,7 @@ function OpenItemContents({
 
   const actionEntries = itemActionEntries({
     itemId,
+    chats,
     title,
     lockNoun,
     lock,

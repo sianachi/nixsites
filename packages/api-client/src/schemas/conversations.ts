@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { groupChatSchema } from './group-chat.js';
 
 export const conversationTurnSchema = z.object({
   id: z.uuid(),
@@ -38,9 +39,11 @@ export const chatListSchema = z.object({
       itemId: z.uuid(),
       kind: z.enum(['chat_note', 'group_chat', 'thread']),
       title: z.string().nullable(),
-      /** The item's last change; for a thread, its newest message. */
+      /** Only an unlocked group chat in the signed-in app has a participant list. */
+      participants: groupChatSchema.nullish(),
+      /** The item's last change, including the newest group or thread message. */
       updatedAt: z.iso.datetime({ offset: true }),
-      /** A thread with a message notification the caller has not read. */
+      /** A group or thread with a message notification the caller has not read. */
       unread: z.boolean().default(false),
     }),
   ),

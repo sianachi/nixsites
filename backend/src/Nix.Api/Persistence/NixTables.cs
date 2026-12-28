@@ -176,6 +176,18 @@ public static class NixTables
     /// <summary>An owner's expiring, credential-bound plan decision handoff.</summary>
     public const string PetPlanDecisionContext = "pet_plan_decision_context";
 
+    /// <summary>A private conversation between two current workspace members.</summary>
+    public const string DirectConversation = "direct_conversation";
+
+    /// <summary>Messages readable by the participants in one direct conversation.</summary>
+    public const string DirectMessage = "direct_message";
+
+    /// <summary>Files staged privately by a sender and shared with the recipient upon sending.</summary>
+    public const string DirectAttachment = "direct_attachment";
+
+    /// <summary>Personal message bookmarks and reminder instants, without a copy of the message.</summary>
+    public const string ChatFollowUp = "chat_follow_up";
+
     /// <summary>One entry in a principal's private inbox.</summary>
     public const string Notification = "notification";
 
@@ -369,6 +381,10 @@ public static class NixTables
         MessagePetTurn,
         MessageAgentInbox,
         MessageTokenPost,
+        DirectConversation,
+        DirectMessage,
+        DirectAttachment,
+        ChatFollowUp,
         Notification,
         PushSubscription,
         NotificationInbox,
@@ -589,6 +605,11 @@ public static class NixTables
             [MessagePetTurn] = FullDml,
             [MessageAgentInbox] = FullDml,
             [MessageTokenPost] = FullDml,
+            // Read positions, activity time and attachment inspection/linking have column grants only.
+            [DirectConversation] = ImmutableRegistration,
+            [DirectMessage] = ImmutableRegistration,
+            [DirectAttachment] = ImmutableRegistration,
+            [ChatFollowUp] = FullDml,
             [Notification] = FullDml,
             [PushSubscription] = FullDml,
             [NotificationInbox] = FullDml,

@@ -1,3 +1,4 @@
+import { ChatActionsContext } from '@nix/web-foundation/layout/chat-actions';
 import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -174,6 +175,49 @@ async function open(): Promise<Y.Doc> {
   }
   return doc;
 }
+
+it('opens a message link on one tap without changing the note or intercepting modified clicks', async () => {
+  const href =
+    window.location.origin +
+    '/w/00000000-0000-4000-8000-000000000001/chats?group=00000000-0000-4000-8000-000000000002&at=00000000-0000-4000-8000-000000000003';
+  const followMessage = vi.fn((link: string) => link === href);
+  render(
+    <ApiClientProvider>
+      <ChatActionsContext
+        value={{
+          workspaceId: '00000000-0000-4000-8000-000000000001',
+          viewerId: null,
+          followMessage,
+          message: vi.fn(),
+          findPerson: vi.fn(),
+          dismiss: vi.fn(),
+          share: vi.fn(),
+        }}
+      >
+        <NoteEditor itemId="00000000-0000-4000-8000-000000000001" />
+      </ChatActionsContext>
+    </ApiClientProvider>,
+  );
+  await waitFor(() => {
+    expect(captured).not.toBeNull();
+  });
+  const doc = captured;
+  if (!doc) throw new Error('Missing shared document.');
+  doc.transact(() => {
+    const line = new Y.XmlElement('paragraph');
+    const text = new Y.XmlText();
+    text.insert(0, 'View original message in Chats', { link: { href } });
+    line.insert(0, [text]);
+    doc.getXmlFragment('default').push([line]);
+  });
+  const link = await screen.findByRole('link', { name: 'View original message in Chats' });
+  const before = doc.getXmlFragment('default').toJSON();
+  fireEvent.click(link, { ctrlKey: true });
+  expect(followMessage).not.toHaveBeenCalled();
+  expect(fireEvent.click(link)).toBe(false);
+  expect(followMessage).toHaveBeenCalledWith(href);
+  expect(doc.getXmlFragment('default').toJSON()).toEqual(before);
+});
 
 it('keeps ordinary typing available while inline writing is disabled', async () => {
   const document = await open();

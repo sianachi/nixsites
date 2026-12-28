@@ -155,41 +155,67 @@ export function NoteChatDrawer({
 
 /** One conversation - the workspace's, or a note's - with the checks that it can be had at all. */
 export function PetConversationPane({
+  profileId,
   workspaceId,
   rootItemId,
+  backToChats,
   inDialog = false,
   ...activeJob
 }: ActivePetJob & {
   readonly workspaceId: string;
   readonly rootItemId: string | null;
+  readonly profileId?: string | null;
   readonly inDialog?: boolean;
+  readonly backToChats?: ReactElement | undefined;
 }): ReactElement | null {
   const activeItemDialog = useActivePetItemDialog();
   const { saved, loading, error } = usePetSettings();
-  const pet = saved?.settings.profiles.find((profile) => profile.id === saved.settings.activePetId);
+  const pet = saved?.settings.profiles.find(
+    (profile) => profile.id === (profileId ?? saved.settings.activePetId),
+  );
   if (!inDialog && rootItemId !== null && activeItemDialog?.itemId === rootItemId) return null;
   if (!saved) {
-    return error ? (
-      <ErrorPanel title="AI could not be loaded" detail={error} />
-    ) : (
-      <LoadingPanel label={loading ? 'AI' : 'AI settings'} />
+    return (
+      <>
+        {backToChats}
+        {error ? (
+          <ErrorPanel title="AI could not be loaded" detail={error} />
+        ) : (
+          <LoadingPanel label={loading ? 'AI' : 'AI settings'} />
+        )}
+      </>
+    );
+  }
+  if (!pet && profileId != null) {
+    return (
+      <>
+        {backToChats}
+        <EmptyPanel
+          title="This Pet conversation is unavailable"
+          detail="You can only open messages from your own Pets."
+        />
+      </>
     );
   }
   if (!saved.settings.enabled || !pet) {
     return (
-      <EmptyPanel
-        title="AI is switched off"
-        detail="Turn it on in Settings to chat with it here."
-        action={
-          <Link to={`/w/${workspaceId}/settings?tab=pets`} className={`underline ${focusRing}`}>
-            <Text as="span">Open Settings</Text>
-          </Link>
-        }
-      />
+      <>
+        {backToChats}
+        <EmptyPanel
+          title="AI is switched off"
+          detail="Turn it on in Settings to chat with it here."
+          action={
+            <Link to={`/w/${workspaceId}/settings?tab=pets`} className={`underline ${focusRing}`}>
+              <Text as="span">Open Settings</Text>
+            </Link>
+          }
+        />
+      </>
     );
   }
   return (
     <ConversationScope
+      backToChats={backToChats}
       {...activeJob}
       inDialog={inDialog}
       key={`${workspaceId}:${pet.id}:${pet.provider}:${rootItemId ?? ''}`}
@@ -202,6 +228,7 @@ export function PetConversationPane({
 }
 
 function ConversationScope({
+  backToChats,
   workspaceId,
   pet,
   settings,
@@ -214,6 +241,7 @@ function ConversationScope({
   readonly settings: PetSettings;
   readonly rootItemId: string | null;
   readonly inDialog: boolean;
+  readonly backToChats?: ReactElement | undefined;
 }): ReactElement {
   if (rootItemId !== null) {
     if (!z.uuid().safeParse(rootItemId).success)
@@ -231,7 +259,14 @@ function ConversationScope({
       />
     );
   }
-  return <WorkspaceChatPane workspaceId={workspaceId} pet={pet} settings={settings} />;
+  return (
+    <WorkspaceChatPane
+      backToChats={backToChats}
+      workspaceId={workspaceId}
+      pet={pet}
+      settings={settings}
+    />
+  );
 }
 
 const structuredRequestState = z.object({
@@ -244,6 +279,7 @@ const structuredRequestState = z.object({
 });
 
 function WorkspaceChatPane({
+  backToChats,
   workspaceId,
   pet,
   settings,
@@ -251,6 +287,7 @@ function WorkspaceChatPane({
   readonly workspaceId: string;
   readonly pet: PetProfile;
   readonly settings: PetSettings;
+  readonly backToChats?: ReactElement | undefined;
 }): ReactElement {
   const runtimeApi = usePetRuntime(workspaceId, pet.id, true);
   const location = useLocation();
@@ -270,6 +307,7 @@ function WorkspaceChatPane({
         pet={pet}
         settings={settings}
         layout="page"
+        backToChats={backToChats}
         runtimeApi={runtimeApi}
         onNeedsDecisionChange={ignoreDecisions}
         {...(request
@@ -503,13 +541,22 @@ function PetJobConversation({
   });
   return (
     // A status line, not LoadingPanel: its heading would skip a level under the page's h1.
-    <Suspense fallback={<Text role="status">Loading the conversation…</Text>}>
+    <Suspense
+      fallback={
+        <>
+          {props.backToChats}
+          <Text role="status">Loading the conversation…</Text>
+        </>
+      }
+    >
       <Conversation
         {...props}
         jobs={{
           ...jobs,
           ...(!itemDialog && (jobs.enabled || workspaceJobsEnabled)
-            ? { options: <PetActivityLink workspaceId={props.workspaceId} /> }
+            ? props.backToChats
+              ? { activityHref: `/w/${props.workspaceId}/pet/activity` }
+              : { options: <PetActivityLink workspaceId={props.workspaceId} /> }
             : {}),
         }}
       />

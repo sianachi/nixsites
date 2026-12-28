@@ -8,6 +8,7 @@ using Nix.Domain.Identity;
 using Nix.Domain.Items;
 using Nix.Domain.Notifications;
 using Nix.Domain.Primitives;
+using Nix.Features.GroupChats;
 using Nix.Features.Items;
 using Nix.Features.Pets;
 using Nix.Features.Workspaces;
@@ -108,6 +109,12 @@ public sealed class MessageHandler(
         }
 
         var parent = found.Value;
+        var audience = await GroupAudience.FindAsync(tree, parent, context.PrincipalId.Value, cancellationToken).ConfigureAwait(false);
+        if (audience is not null && to.Any(address => !audience.Allows(address.Kind, address.Id)))
+        {
+            return Result.Failure<PostedMessage>(Invalid("Choose only people and pets in this private group."));
+        }
+
         if (petIds.Length > 0 && await PetRefusal(parent, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             return Result.Failure<PostedMessage>(refusal);
@@ -133,7 +140,10 @@ public sealed class MessageHandler(
                 $"The last {ThreadAgentRunLimit} messages in this thread came from agents or pets. A person must write in the app before agents or pets are addressed again."));
         }
 
-        var recipients = await ResolveAsync(parent.WorkspaceId, to, postingToken, cancellationToken).ConfigureAwait(false);
+        var group = scope.IsInteractive && !scope.IsTokenSession && audience is not null
+            ? audience.People.Where(id => id != context.PrincipalId.Value).ToArray()
+            : [];
+        var recipients = await ResolveAsync(parent.WorkspaceId, to, group, postingToken, cancellationToken).ConfigureAwait(false);
         if (recipients.IsFailure)
         {
             return Result.Failure<PostedMessage>(recipients.Error);
@@ -557,6 +567,8 @@ public sealed class MessageHandler(
             return Result.Failure<MessageDirectoryResponse>(NotFound);
         }
 
+        var actor = session.Current?.PrincipalId.Value ?? throw new InvalidOperationException("No session context.");
+        var audience = await GroupAudience.FindAsync(tree, found.Value, actor, cancellationToken).ConfigureAwait(false);
         var search = query.Search?.Trim();
         var list = new List<MessageAddressee>();
         // The app, or a token that may address pets and agents (the agents scope), sees the person's own pets and agents; any other token sees people only.
@@ -564,15 +576,19 @@ public sealed class MessageHandler(
         {
             var settings = await dispatcher.QueryAsync<GetPetSettings, PetSettingsResponse>(new(), cancellationToken).ConfigureAwait(false);
             list.AddRange(settings.Settings.Profiles
+                .Where(pet => audience is null || audience.Allows("pet", pet.Id))
                 .Where(pet => string.IsNullOrEmpty(search) || pet.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
                 .Select(pet => new MessageAddressee(pet.Id, pet.Name, "pet")));
-            list.AddRange((await LiveAgentsAsync(scope.IsTokenSession ? credential.CredentialId : null, cancellationToken).ConfigureAwait(false))
-                .Where(token => string.IsNullOrEmpty(search) || token.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
-                .Select(token => new MessageAddressee(token.Id.Value, token.Name, "agent")));
+            if (audience is null)
+            {
+                list.AddRange((await LiveAgentsAsync(scope.IsTokenSession ? credential.CredentialId : null, cancellationToken).ConfigureAwait(false))
+                    .Where(token => string.IsNullOrEmpty(search) || token.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
+                    .Select(token => new MessageAddressee(token.Id.Value, token.Name, "agent")));
+            }
         }
 
         var people = await dispatcher.QueryAsync<ListWorkspaceAssignablePrincipals, IReadOnlyList<Nix.Persistence.Workspaces.WorkspacePrincipalSnapshot>>(
-            new(found.Value.WorkspaceId, string.IsNullOrEmpty(search) ? null : search, null, DirectoryLimit), cancellationToken).ConfigureAwait(false);
+            new(found.Value.WorkspaceId, string.IsNullOrEmpty(search) ? null : search, null, DirectoryLimit, audience?.People), cancellationToken).ConfigureAwait(false);
         list.AddRange(people.Where(person => person.Kind == "user").Select(person => new MessageAddressee(person.PrincipalId.Value, person.DisplayName, "person")));
         return Result.Success(new MessageDirectoryResponse(list));
     }
@@ -586,24 +602,30 @@ public sealed class MessageHandler(
     }
 
     private async Task<Result<IReadOnlyList<MessageRecipient>>> ResolveAsync(
-        Nix.Domain.Tenancy.WorkspaceId workspaceId, MessageAddress[] to, Guid? self, CancellationToken cancellationToken)
+        Nix.Domain.Tenancy.WorkspaceId workspaceId, MessageAddress[] to, Guid[] group, Guid? self, CancellationToken cancellationToken)
     {
         var recipients = new List<MessageRecipient>(to.Length);
-        var peopleIds = to.Where(address => address.Kind == "person").Select(address => address.Id).ToArray();
+        var explicitPeople = to.Where(address => address.Kind == "person").Select(address => address.Id).ToHashSet();
+        var peopleIds = explicitPeople.Union(group).ToArray();
         if (peopleIds.Length > 0)
         {
-            // Only people who can read the workspace: anyone else would get a notice they could not open.
-            var people = await dispatcher.QueryAsync<ListWorkspaceAssignablePrincipals, IReadOnlyList<Nix.Persistence.Workspaces.WorkspacePrincipalSnapshot>>(
-                new(workspaceId, null, null, peopleIds.Length, peopleIds), cancellationToken).ConfigureAwait(false);
-            var known = people.Where(person => person.Kind == "user").ToDictionary(person => person.PrincipalId.Value);
+            // A former member does not block the group. An explicit invalid address is still an error.
+            var known = await GroupParticipants.WorkspacePeopleAsync(dispatcher, workspaceId, peopleIds, cancellationToken).ConfigureAwait(false);
             foreach (var id in peopleIds)
             {
-                if (!known.TryGetValue(id, out var person))
+                if (known.TryGetValue(id, out var name))
+                {
+                    recipients.Add(new MessageRecipient(id, "person", name));
+                }
+                else if (explicitPeople.Contains(id))
                 {
                     return Result.Failure<IReadOnlyList<MessageRecipient>>(Invalid("Someone you addressed cannot read this item."));
                 }
+            }
 
-                recipients.Add(new MessageRecipient(id, "person", person.DisplayName));
+            if (recipients.Count + to.Length - explicitPeople.Count > MessageItem.MaxRecipients)
+            {
+                return Result.Failure<IReadOnlyList<MessageRecipient>>(Invalid($"Address at most {MessageItem.MaxRecipients} recipients including the group."));
             }
         }
 
@@ -640,7 +662,7 @@ public sealed class MessageHandler(
         }
 
         // Keep the poster's order: pets answer in the order they were listed.
-        var order = to.Select((address, index) => (address.Id, index)).ToDictionary(pair => pair.Id, pair => pair.index);
-        return Result.Success<IReadOnlyList<MessageRecipient>>(recipients.OrderBy(recipient => order[recipient.Id]).ToArray());
+        var order = to.Select((address, index) => (address, index)).ToDictionary(pair => pair.address, pair => pair.index);
+        return Result.Success<IReadOnlyList<MessageRecipient>>(recipients.OrderBy(recipient => order.GetValueOrDefault(new MessageAddress(recipient.Id, recipient.Kind), to.Length)).ToArray());
     }
 }

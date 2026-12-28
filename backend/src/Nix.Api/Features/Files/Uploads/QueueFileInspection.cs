@@ -26,7 +26,7 @@ public sealed class QueueFileInspectionHandler(
         ArgumentNullException.ThrowIfNull(command);
 
         var upload = await files.QueueInspectionAsync(command.UploadId, cancellationToken).ConfigureAwait(false);
-        if (upload is null)
+        if (upload is not { Purpose: FileUploadPurposes.File })
         {
             return Result.Failure<WorkerJobRecord>(FileErrors.NotFound);
         }

@@ -76,7 +76,13 @@ public sealed class PurgeItemHandler : ICommandHandler<PurgeItem, ItemId>
 
         var context = _session.Current ?? throw new InvalidOperationException("No session context; the pipeline must establish one.");
         var now = _clock.GetUtcNow();
-        await _tree.ReparentChildrenAsync(item.WorkspaceId, item.Id, item.ParentId, context.PrincipalId, now, cancellationToken).ConfigureAwait(false);
+        // A group's history must stay behind its membership boundary. Purge keeps the holder
+        // as a tombstone. Promoting its messages would turn them into workspace threads.
+        if (item.Type != ChatItem.Type)
+        {
+            await _tree.ReparentChildrenAsync(item.WorkspaceId, item.Id, item.ParentId, context.PrincipalId, now, cancellationToken).ConfigureAwait(false);
+        }
+
         // Purge is a lifecycle flag, so the foreign key cascade never fires: drop what the item holds.
         if (_protections is not null)
         {

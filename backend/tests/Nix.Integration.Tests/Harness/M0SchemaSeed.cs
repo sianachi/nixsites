@@ -275,6 +275,7 @@ internal static class M0SchemaSeed
         await using var connection = await fixture.OpenMigratorConnectionAsync();
         foreach (var rows in new[] { Alpha, Beta })
         {
+            var recipient = Literal(Guid.NewGuid());
             await RawSql.ExecuteAsync(connection, transaction: null, $"""
                 INSERT INTO item_creation_receipt (tenant_id, principal_id, request_key, request_hash, item_id)
                 VALUES ({Literal(rows.TenantId)}, {Literal(rows.PrincipalId)}, {Literal(rows.ItemId)},
@@ -341,6 +342,34 @@ internal static class M0SchemaSeed
 
                 INSERT INTO message_token_post (tenant_id, message_id, token_id, principal_id)
                 VALUES ({Literal(rows.TenantId)}, {Literal(rows.ItemId)}, {Literal(rows.ItemId)}, {Literal(rows.PrincipalId)});
+
+                INSERT INTO principal (tenant_id, principal_id, external_subject, kind, display_name, email, status)
+                VALUES ({Literal(rows.TenantId)}, {recipient}, '{rows.Slug}-recipient', 'user',
+                    'Recipient', 'recipient-{rows.Slug}@example.test', 'active');
+
+                INSERT INTO workspace_member (workspace_id, subject_type, subject_id, tenant_id, role, granted_by, granted_at)
+                VALUES ({Literal(rows.WorkspaceId)}, 'principal', {recipient}, {Literal(rows.TenantId)},
+                    'viewer', {Literal(rows.PrincipalId)}, now());
+
+                INSERT INTO direct_conversation (tenant_id, workspace_id, id, first_principal, second_principal)
+                VALUES ({Literal(rows.TenantId)}, {Literal(rows.WorkspaceId)}, {Literal(rows.ItemId)},
+                    least({Literal(rows.PrincipalId)}, {recipient}), greatest({Literal(rows.PrincipalId)}, {recipient}));
+
+                INSERT INTO direct_message (tenant_id, conversation_id, id, author_id, body, position)
+                VALUES ({Literal(rows.TenantId)}, {Literal(rows.ItemId)}, {Literal(rows.AclEntryId)}, {Literal(rows.PrincipalId)}, 'Hello', 1);
+
+                INSERT INTO chat_follow_up (tenant_id, principal_id, workspace_id, id, kind, conversation_id, message_id, bookmarked_at)
+                VALUES ({Literal(rows.TenantId)}, {Literal(rows.PrincipalId)}, {Literal(rows.WorkspaceId)}, {Literal(rows.ItemId)},
+                    'direct', {Literal(rows.ItemId)}, {Literal(rows.AclEntryId)}::text, now());
+
+                INSERT INTO file_upload (tenant_id, workspace_id, upload_id, actor_id, idempotency_key, purpose,
+                    file_name, declared_media_type, declared_byte_length, object_key, status, expires_at, created_at, updated_at)
+                VALUES ({Literal(rows.TenantId)}, {Literal(rows.WorkspaceId)}, {Literal(rows.ItemId)}, {Literal(rows.PrincipalId)},
+                    'direct-{rows.Slug}', 'direct_message', 'notes.txt', 'text/plain', 3, 'direct/{rows.Slug}',
+                    'pending_upload', now() + interval '1 hour', now(), now());
+
+                INSERT INTO direct_attachment (tenant_id, conversation_id, upload_id, actor_id, file_name, byte_length)
+                VALUES ({Literal(rows.TenantId)}, {Literal(rows.ItemId)}, {Literal(rows.ItemId)}, {Literal(rows.PrincipalId)}, 'notes.txt', 3);
 
                 INSERT INTO pet_plan_decision_context
                     (id, tenant_id, owner_id, workspace_id, run_id, plan_id, plan_version, review_digest,

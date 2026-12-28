@@ -1,3 +1,4 @@
+import { useChatActions } from '@nix/web-foundation/layout/chat-actions';
 import {
   Icon,
   Select,
@@ -22,7 +23,7 @@ import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router';
 
 import { useLayoutKind, useMediaQuery } from '@nix/web-foundation/layout/viewport';
-import { copyLinkEntry } from '@nix/web-collections/items/item-menu-entries';
+import { chatLinkEntries, copyLinkEntry } from '@nix/web-collections/items/item-menu-entries';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { CHAT_PARAM, paneParam } from '@nix/web-platform/panes/pane-params';
 import type { PaneState } from '@nix/web-platform/panes/pane-state';
@@ -126,6 +127,7 @@ export function DocumentTabStrip({
   }, [activeChat, activeId, chatRecorded, tabPinned, paneIndex]);
   const tabClosed = useTabStore((state) => state.tabClosed);
   const workspace = useOptionalWorkspace();
+  const chats = useChatActions();
   // A portrait tablet has the phone shell: its strip is always across the top and ends in the
   // tab-count button that opens the switcher grid.
   const portraitTablet = useLayoutKind() === 'tablet-portrait';
@@ -340,7 +342,10 @@ export function DocumentTabStrip({
       ...(item?.dockActions ?? []),
       ...(workspace === null || isChatTabId(itemId)
         ? []
-        : [copyLinkEntry(workspace.workspaceId, itemId, title)]),
+        : [
+            copyLinkEntry(workspace.workspaceId, itemId, title),
+            ...chatLinkEntries(chats, workspace.workspaceId, itemId, title),
+          ]),
     ];
   }
 

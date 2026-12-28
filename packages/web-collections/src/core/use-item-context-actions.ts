@@ -1,3 +1,4 @@
+import { useChatActions } from '@nix/web-foundation/layout/chat-actions';
 import { useContext } from 'react';
 import { ZenPresentationContext } from '@nix/web-foundation/layout/zen-presentation';
 import type { MenuEntry } from '@nix/ui';
@@ -15,7 +16,7 @@ import {
 import { useOptionalItemCommands } from '../items/item-commands-context';
 import { useClickSelects } from './item-open-click';
 import { useOptionalItemSelection } from './item-selection-context';
-import { bookmarkEntry, copyLinkEntry } from '../items/item-menu-entries';
+import { bookmarkEntry, chatLinkEntries, copyLinkEntry } from '../items/item-menu-entries';
 import { useMuteRemindersEntry } from '@nix/web-settings/settings/notifications/mute-reminders-entry';
 import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { useHiddenItems } from '../items/use-hidden-items';
@@ -42,6 +43,7 @@ export function useItemContextActions(
   const presentation = useContext(ZenPresentationContext);
   const showOpen = includeOpen ?? (presentation === null || clickSelects);
   const workspace = useOptionalWorkspace();
+  const chats = useChatActions();
   const muteRemindersEntry = useMuteRemindersEntry();
   const visibility = useHiddenItems();
   const commands = useOptionalItemCommands();
@@ -143,7 +145,12 @@ export function useItemContextActions(
             },
           ]),
       bookmarkEntry(itemId),
-      ...(workspace === null ? [] : [copyLinkEntry(workspace.workspaceId, itemId, title)]),
+      ...(workspace === null
+        ? []
+        : [
+            copyLinkEntry(workspace.workspaceId, itemId, title),
+            ...chatLinkEntries(chats, workspace.workspaceId, itemId, title),
+          ]),
       ...(muteRemindersEntry === null ? [] : [muteRemindersEntry(itemId, title)]),
       ...destructive,
     ];

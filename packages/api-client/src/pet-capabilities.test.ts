@@ -46,6 +46,16 @@ describe('pet capability coverage', () => {
     expect(petCapability('__proto__')).toBeUndefined();
   });
 
+  it('keeps private messages and their file capabilities inside the signed-in app', () => {
+    const direct = OPERATIONS.filter((operation) => operation.path.includes('/direct-messages'));
+    expect(direct.length).toBeGreaterThan(0);
+    for (const operation of direct) {
+      expect(isHumanOnlyOperation(operation), operation.id).toBe(true);
+      expect(petCapability(operation.id)?.mode, operation.id).toBe('human');
+      expect(petCapability(operation.id)?.executor, operation.id).toBeUndefined();
+    }
+  });
+
   it('keeps plan, sharing and delegation operations outside model execution', () => {
     const ownerOperations = OPERATIONS.filter((operation) =>
       /^\/api\/v1\/workspaces\/[^/]+\/(pet-plans|pet-sharing)(\/|$)/.test(operation.path),

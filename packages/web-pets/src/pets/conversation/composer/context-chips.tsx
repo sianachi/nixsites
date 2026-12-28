@@ -4,7 +4,7 @@ import { type ReactElement } from 'react';
 import { type SharedContext } from '../state/use-message-context';
 
 const chipClass =
-  'flex min-w-0 max-w-64 shrink-0 items-center gap-1 rounded border border-divider bg-surface py-0.5 pl-3 pr-1';
+  'flex min-w-0 max-w-64 shrink-0 items-center gap-1 rounded-md bg-accent/10 pl-2 pr-1';
 
 /** What goes with the message, in one row that scrolls sideways on a narrow screen. */
 export function ContextChips({
@@ -31,7 +31,8 @@ export function ContextChips({
             Workspace
           </Text>
           <Button
-            variant="icon"
+            variant="subtle"
+            className="h-(--control-sm) w-(--control-sm) shrink-0"
             aria-label="Remove Workspace"
             disabled={disabled || workspace.disabled}
             onClick={workspace.onRemove}
@@ -46,7 +47,8 @@ export function ContextChips({
             {context.label}
           </Text>
           <Button
-            variant="icon"
+            variant="subtle"
+            className="h-(--control-sm) w-(--control-sm) shrink-0"
             aria-label={`Remove ${context.label}`}
             disabled={disabled}
             onClick={() => {

@@ -1414,6 +1414,9 @@ export function stubCoreApi(options: StubOptions = {}): StubWrites {
       }
 
       // Ordered before the /me route below, which would otherwise swallow it.
+      if (parsedUrl.pathname === '/api/v1/me/chat-follow-ups' && method === 'GET') {
+        return Promise.resolve(json({ items: [], before: null }));
+      }
       if (parsedUrl.pathname === '/api/v1/me/bookmarks') {
         return Promise.resolve(
           bookmarksFail

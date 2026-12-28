@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import { Button } from './Button';
 import { Text } from '../primitives/Text';
@@ -228,7 +229,12 @@ export function StatusMessage({
  * history stays, so Ctrl/Cmd+Z keeps working. Mount once per surface that is not inert (the shell,
  * a dialog that makes the shell inert).
  */
-export function StatusLine(): ReactNode {
+export function StatusLine({
+  portalTarget,
+}: {
+  /** Move the live region into a modal without replaying notices when it closes. */
+  readonly portalTarget?: HTMLElement | null;
+}): ReactNode {
   const { api, message } = useContext(UndoContext);
   const [expiredId, setExpiredId] = useState<number | undefined>(undefined);
   let action: StatusAction | undefined;
@@ -253,7 +259,7 @@ export function StatusLine(): ReactNode {
   }
 
   // The live region stays mounted so a later message is announced rather than appearing with it.
-  return (
+  const line = (
     <div role="status" className="contents">
       {message === null || expiredId === message.id ? null : (
         <StatusMessage
@@ -267,4 +273,5 @@ export function StatusLine(): ReactNode {
       )}
     </div>
   );
+  return portalTarget ? createPortal(line, portalTarget) : line;
 }

@@ -2,6 +2,7 @@ import { type NotificationDto } from '@nix/api-client';
 import { Button, Dialog, Segmented, Text } from '@nix/ui';
 import { useState, type ReactElement } from 'react';
 
+import { directNotificationHref } from './direct-notification-href';
 import { groupByDay } from './group-notifications';
 import { NotificationRow } from './notification-row';
 import { petDecisionNotificationHref } from './pet-decision-notification-href';
@@ -12,7 +13,8 @@ export interface NotificationInboxPanelProps {
   readonly onClose: () => void;
   readonly inbox: NotificationsInboxState;
   /** Opens the item a notification points at, in the caller's own way of opening one. */
-  readonly onOpenItem: (itemId: string) => void;
+  readonly onOpenItem: (itemId: string, notification: NotificationDto) => void;
+  readonly onOpenDirectConversation?: (href: string) => void;
   readonly onOpenPetDecision?: (href: string) => void;
   /** Opens a workspace; an invitation's workspace shows only its Accept and Decline. */
   readonly onOpenWorkspace?: (workspaceId: string) => void;
@@ -28,6 +30,7 @@ export function NotificationInboxPanel({
   inbox,
   onOpenItem,
   onOpenPetDecision,
+  onOpenDirectConversation,
   onOpenWorkspace,
 }: NotificationInboxPanelProps): ReactElement {
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
@@ -38,11 +41,15 @@ export function NotificationInboxPanel({
   function openNotification(notification: NotificationDto): void {
     if (notification.readAt === null) inbox.markRead(notification.id);
     const decisionHref = petDecisionNotificationHref(notification);
-    if (decisionHref !== null && onOpenPetDecision !== undefined) {
+    const directHref = directNotificationHref(notification);
+    if (directHref !== null && onOpenDirectConversation !== undefined) {
+      onClose();
+      onOpenDirectConversation(directHref);
+    } else if (decisionHref !== null && onOpenPetDecision !== undefined) {
       onClose();
       onOpenPetDecision(decisionHref);
     } else if (notification.itemId !== null) {
-      onOpenItem(notification.itemId);
+      onOpenItem(notification.itemId, notification);
       onClose();
     } else if (
       notification.kind === 'invitation' &&

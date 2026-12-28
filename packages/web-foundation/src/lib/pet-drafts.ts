@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { guardUnsavedWork } from './pending-work';
 
 // Unsent messages survive reopening their workspace or item conversation.
 // Drafts live in memory and are cleared on reload or sign-out.
@@ -12,13 +13,24 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
+// Closing the panel unmounts the editor, but the account still owns its unsent drafts.
+let release: (() => void) | undefined;
+function notify(): void {
+  if (drafts.size > 0) release ??= guardUnsavedWork();
+  else {
+    release?.();
+    release = undefined;
+  }
+  listeners.forEach((listener) => {
+    listener();
+  });
+}
+
 function writeDraft(key: string, next: string): void {
   if (next === (drafts.get(key) ?? '')) return;
   if (next === '') drafts.delete(key);
   else drafts.set(key, next);
-  listeners.forEach((listener) => {
-    listener();
-  });
+  notify();
 }
 
 export function usePetDraft(
@@ -43,7 +55,5 @@ export function usePetDraft(
 /** Unsent messages belong to the outgoing account, including on shared workspaces. */
 export function clearPetDrafts(): void {
   drafts.clear();
-  listeners.forEach((listener) => {
-    listener();
-  });
+  notify();
 }

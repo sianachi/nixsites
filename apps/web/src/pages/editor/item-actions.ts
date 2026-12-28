@@ -1,3 +1,5 @@
+import type { ChatActions } from '@nix/web-foundation/layout/chat-actions';
+import { chatLinkEntries } from '@nix/web-collections/items/item-menu-entries';
 import type { MenuAction } from '@nix/ui';
 import {
   Clock,
@@ -21,6 +23,7 @@ import { clockTime } from './lock-copy';
 
 export interface ItemActionArgs {
   readonly itemId: string;
+  readonly chats?: ChatActions | null;
   readonly title: string;
   readonly lockNoun: string;
   readonly lock: ReturnType<typeof useItemLock>;
@@ -41,6 +44,7 @@ export interface ItemActionArgs {
 /** The item's actions, in menu order: one list feeds the desktop menu and the phone sheet. */
 export function itemActionEntries({
   itemId,
+  chats,
   title,
   lockNoun,
   lock,
@@ -58,6 +62,9 @@ export function itemActionEntries({
   openDialog,
 }: ItemActionArgs): MenuAction[] {
   return [
+    ...(workspace && lock.open
+      ? chatLinkEntries(chats ?? null, workspace.workspaceId, itemId, title)
+      : []),
     ...(workspace && lock.open
       ? [
           {

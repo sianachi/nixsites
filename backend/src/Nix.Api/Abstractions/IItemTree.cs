@@ -45,6 +45,25 @@ public interface IItemTree
     /// <returns>The item, or <see langword="null"/> when it does not exist or is not visible.</returns>
     public ValueTask<Item?> FindAsync(ItemId id, CancellationToken cancellationToken);
 
+    /// <summary>Group chats containing an already readable item, including the item itself.</summary>
+    public async ValueTask<IReadOnlyList<Item>> EnclosingGroupsAsync(Item target, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var groups = new List<Item>();
+        var seen = new HashSet<ItemId>();
+        for (Item? item = target; item is not null && seen.Add(item.Id);)
+        {
+            if (item.Type == ChatItem.Type)
+            {
+                groups.Add(item);
+            }
+
+            item = item.ParentId is { } parent ? await FindAsync(parent, cancellationToken).ConfigureAwait(false) : null;
+        }
+
+        return groups;
+    }
+
     /// <summary>Finds one stored item without applying lifecycle-derived visibility.</summary>
     /// <param name="id">The item.</param>
     /// <param name="cancellationToken">Cancels the read.</param>

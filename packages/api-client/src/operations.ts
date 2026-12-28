@@ -96,6 +96,8 @@ export const HUMAN_ONLY: readonly HumanOnlyRule[] = [
   [/^\/api\/v1\/workspaces\/[^/]+\/calendar-feed$/, 'any'],
   // A link can point into a workspace the run may not cross; people make links, not assistants.
   [/^\/api\/v1\/workspaces\/[^/]+\/links(\/|$)/, 'any'],
+  [/^\/api\/v1\/me\/chat-follow-ups(\/|$)/, 'any'],
+  [/^\/api\/v1\/workspaces\/[^/]+\/direct-messages(\/|$)/, 'any'],
   // A group chat names the person's own pets: people make and change them, a pet never does.
   [/^\/api\/v1\/workspaces\/[^/]+\/group-chats$/, 'any'],
   [/^\/api\/v1\/items\/[^/]+\/group-chat$/, 'any'],

@@ -7,7 +7,7 @@ namespace Nix.Persistence.Sql.Statements;
 /// <remarks>
 /// <para>
 /// <b>An item is withheld, with everything under it,</b> when it is not active, is a template, is
-/// in <c>site_exclusion</c>, holds a lock of its own, or is a post of a dated collection whose date
+/// a group chat or message, in <c>site_exclusion</c>, holds a lock, or is a post of a dated collection whose date
 /// is empty, unparseable or later than <c>@now</c>. The statement walks the tree down from the root
 /// by parent pointer and never steps into a withheld item, so everything under one is withheld by
 /// construction: a lock covers its subtree, and so does every other reason. Locks are read whoever
@@ -37,6 +37,10 @@ namespace Nix.Persistence.Sql.Statements;
 /// </remarks>
 public static class SiteEligibilitySql
 {
+    // A publisher may be a group member. Check the stored parent chain once for each
+    // root or referenced file, even while the derived closure is being rebuilt.
+    private const string OutsideConversation = "NOT EXISTS (SELECT 1 FROM path WHERE type IN ('chat', 'message'))";
+
     /// <summary>
     /// The eligible items of one site in pre-order (sibling order down the tree, equal keys broken by
     /// id), with the content position a body is read at. The modification time is the later of the
@@ -46,8 +50,9 @@ public static class SiteEligibilitySql
     /// <c>[Zone]</c> suffix, as the automation date finder reads it. Binds <c>@tenant_id</c>, <c>@workspace_id</c>, <c>@root_id</c>,
     /// <c>@site_id</c> and <c>@now</c>.
     /// </summary>
-    public const string EligiblePages = """
-        WITH RECURSIVE barred AS MATERIALIZED (
+    public const string EligiblePages = $"""
+        WITH RECURSIVE subject(id) AS (VALUES (@root_id::uuid)), {ItemVisibilitySql.DurablePath},
+        barred AS MATERIALIZED (
             SELECT exclusion.item_id
             FROM site_exclusion AS exclusion
             WHERE exclusion.tenant_id = @tenant_id
@@ -71,6 +76,7 @@ public static class SiteEligibilitySql
               AND root.workspace_id = @workspace_id
               AND root.lifecycle_state = 'active'
               AND root.template_id IS NULL
+              AND {OutsideConversation}
               AND NOT EXISTS (SELECT 1 FROM barred WHERE barred.item_id = root.id)
             UNION ALL
             SELECT child.id, walk.depth + 1, walk.seq_path || ROW(child.seq, child.id)
@@ -142,8 +148,9 @@ public static class SiteEligibilitySql
     /// cannot disclose those items. Binds the same parameters as <see cref="EligiblePages"/>, plus
     /// <c>@limit</c> so the build report never materializes an unbounded draft collection.
     /// </summary>
-    public const string WithheldDatedPosts = """
-        WITH RECURSIVE barred AS MATERIALIZED (
+    public const string WithheldDatedPosts = $"""
+        WITH RECURSIVE subject(id) AS (VALUES (@root_id::uuid)), {ItemVisibilitySql.DurablePath},
+        barred AS MATERIALIZED (
             SELECT exclusion.item_id
             FROM site_exclusion AS exclusion
             WHERE exclusion.tenant_id = @tenant_id
@@ -167,6 +174,7 @@ public static class SiteEligibilitySql
               AND root.workspace_id = @workspace_id
               AND root.lifecycle_state = 'active'
               AND root.template_id IS NULL
+              AND {OutsideConversation}
               AND NOT EXISTS (SELECT 1 FROM barred WHERE barred.item_id = root.id)
             UNION ALL
             SELECT child.id, walk.depth + 1, walk.seq_path || ROW(child.seq, child.id)
@@ -228,10 +236,11 @@ public static class SiteEligibilitySql
     /// at most 2 MiB (meant for captured Mermaid diagrams, but not limited to them; the worker
     /// re-sanitises every SVG before publishing), or a download (PDF, plain text or CSV) of at
     /// most 20 MiB, <c>SiteRules.MaximumDownloadBytes</c>, or a video (MP4 or WebM) of at most 50 MiB, <c>SiteRules.MaximumVideoBytes</c>, with its bytes in the store. The same withholding rules as <see cref="EligiblePages"/>, applied to the
-    /// file's ancestors through the closure. Binds <c>@tenant_id</c>, <c>@workspace_id</c>,
+    /// stored parent chain for group privacy and the closure for other checks. Binds <c>@tenant_id</c>, <c>@workspace_id</c>,
     /// <c>@root_id</c>, <c>@site_id</c>, <c>@now</c> and <c>@file_item_id</c>.
     /// </summary>
-    public const string EligibleFile = """
+    public const string EligibleFile = $"""
+        WITH RECURSIVE subject(id) AS (VALUES (@file_item_id::uuid)), {ItemVisibilitySql.DurablePath}
         SELECT file.id,
                version.file_version_id,
                version.sha256,
@@ -261,6 +270,7 @@ public static class SiteEligibilitySql
           AND file.workspace_id = @workspace_id
           AND file.lifecycle_state = 'active'
           AND file.template_id IS NULL
+          AND {OutsideConversation}
           AND version.object_ready
           AND (
               (version.media_type IN ('image/png', 'image/jpeg', 'image/webp')

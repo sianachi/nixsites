@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Nix.Integration.Tests.Harness;
+using Nix.Persistence.Query;
 using Nix.Persistence.Sql.Statements;
 using Npgsql;
 using NpgsqlTypes;
@@ -37,6 +38,107 @@ public sealed class BulkItemVisibilityPlanEvidenceTests : IAsyncLifetime
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task The_chat_list_rolls_up_replies_for_all_groups_in_one_walk()
+    {
+        // Reuse the seeded workspace as 80 chats of 29 messages each, plus 800 unrelated notes.
+        // The original parent stays a grandparent, so the visibility and lock checks see real paths.
+        var tenant = RawSql.Literal(M0SchemaSeed.Alpha.TenantId);
+        var other = RawSql.Literal(Guid.NewGuid());
+        var sql = $$"""
+            INSERT INTO principal (principal_id, tenant_id, external_subject, kind, display_name, email, status)
+            VALUES ({{other}}, {{tenant}}, 'group-plan-editor', 'user', 'Group editor', 'group-plan@example.test', 'active');
+            INSERT INTO workspace_member (workspace_id, subject_type, subject_id, tenant_id, role, granted_by, granted_at)
+            VALUES ({{RawSql.Literal(M0SchemaSeed.Alpha.WorkspaceId)}}, 'principal', {{other}}, {{tenant}}, 'editor',
+                    {{RawSql.Literal(M0SchemaSeed.Alpha.PrincipalId)}}, now());
+
+            -- The caller owns 60 groups. The other 20 and their replies must not enter the page.
+            UPDATE item SET type = 'chat', created_by = CASE WHEN seq <= 600020 THEN {{other}} ELSE created_by END
+             WHERE tenant_id = {{tenant}} AND seq BETWEEN 600001 AND 600080;
+
+            UPDATE item AS message SET type = 'message', parent_id = chat.id
+              FROM item AS chat
+             WHERE message.tenant_id = {{tenant}} AND message.seq BETWEEN 600081 AND 602400
+               AND chat.tenant_id = {{tenant}} AND chat.seq = 600001 + (message.seq - 600081) % 80;
+
+            UPDATE item_closure SET depth = 2
+             WHERE tenant_id = {{tenant}} AND ancestor_id = {{RawSql.Literal(Root)}}
+               AND descendant_id IN (SELECT id FROM item WHERE tenant_id = {{tenant}} AND type = 'message');
+
+            INSERT INTO item_closure (descendant_id, ancestor_id, tenant_id, workspace_id, depth)
+            SELECT id, parent_id, tenant_id, workspace_id, 1 FROM item
+             WHERE tenant_id = {{tenant}} AND type = 'message';
+
+            INSERT INTO notification (id, tenant_id, principal_id, kind, title, body, item_id, workspace_id, created_at, dedupe_key)
+            SELECT gen_random_uuid(), tenant_id, created_by, 'message', 'New reply', '', id, workspace_id, now(), id::text
+              FROM item WHERE tenant_id = {{tenant}} AND type = 'message' AND seq % 40 = 0;
+
+            -- Include bookmarks from groups the reader can no longer open.
+            INSERT INTO chat_follow_up (tenant_id, principal_id, workspace_id, id, kind, conversation_id, message_id, bookmarked_at)
+            SELECT tenant_id, {{RawSql.Literal(M0SchemaSeed.Alpha.PrincipalId)}}, workspace_id, gen_random_uuid(),
+                   'group', parent_id, id::text, now()
+              FROM item WHERE tenant_id = {{tenant}} AND type = 'message';
+
+            ANALYZE chat_follow_up;
+            ANALYZE item;
+            ANALYZE item_closure;
+            ANALYZE notification;
+            """;
+        var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, transaction: null, sql);
+        }
+
+        var plan = await ExplainAsync(
+            ChatListReader.Statement,
+            [
+                Uuid("workspace_id", M0SchemaSeed.Alpha.WorkspaceId),
+                Uuid("principal_id", M0SchemaSeed.Alpha.PrincipalId),
+                new NpgsqlParameter("after_at", NpgsqlDbType.TimestampTz) { Value = DBNull.Value },
+                Uuid("after_id", Guid.Empty),
+                new NpgsqlParameter("for_pet", NpgsqlDbType.Boolean) { Value = false },
+                Uuids("closed_lock_ids", [_itemIds[^1]]),
+                Integer("limit", 51),
+            ]);
+
+        _output.WriteLine(plan);
+        Assert.Contains("Recursive Union", plan, StringComparison.Ordinal);
+        Assert.Contains("rows=51 loops=1", plan, StringComparison.Ordinal);
+        Assert.Contains("Buffers:", plan, StringComparison.Ordinal);
+        Assert.DoesNotContain("temp written", plan, StringComparison.Ordinal);
+
+        var audiencePlan = await ExplainAsync(
+            ItemVisibilitySql.EnclosingGroups,
+            [
+                Uuid("workspace_id", M0SchemaSeed.Alpha.WorkspaceId),
+                Uuid("item_id", _itemIds[120]),
+            ]);
+        _output.WriteLine(audiencePlan);
+        Assert.Contains("Recursive Union", audiencePlan, StringComparison.Ordinal);
+        Assert.DoesNotContain("Seq Scan on item ", audiencePlan, StringComparison.Ordinal);
+        Assert.DoesNotContain("temp written", audiencePlan, StringComparison.Ordinal);
+
+        await AssertSavedMessagesPlanAsync();
+    }
+
+    private async Task AssertSavedMessagesPlanAsync()
+    {
+        var plan = await ExplainAsync(
+            BookmarkSql.ListChatFollowUps,
+            [
+                Uuid("principal_id", M0SchemaSeed.Alpha.PrincipalId),
+                Uuids("workspace_ids", [M0SchemaSeed.Alpha.WorkspaceId]),
+                Uuids("pets", []),
+                Uuids("closed_lock_ids", [_itemIds[^1]]),
+                new NpgsqlParameter("before", NpgsqlDbType.Uuid) { Value = DBNull.Value },
+            ]);
+        _output.WriteLine(plan);
+        Assert.Contains("rows=101 loops=1", plan, StringComparison.Ordinal);
+        Assert.Contains("chat_follow_up_pkey", plan, StringComparison.Ordinal);
+        Assert.DoesNotContain("temp written", plan, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task The_graph_visibility_probe_stays_descendant_and_path_bounded()
@@ -218,7 +320,7 @@ public sealed class BulkItemVisibilityPlanEvidenceTests : IAsyncLifetime
             await using (transaction.ConfigureAwait(false))
             {
                 var context = new NpgsqlCommand(
-                    "SELECT set_config('nix.tenant_id', @tenant, true)",
+                    "SELECT set_config('nix.tenant_id', @tenant, true), set_config('nix.principal_id', @actor, true)",
                     connection,
                     transaction);
                 await using (context.ConfigureAwait(false))
@@ -226,6 +328,7 @@ public sealed class BulkItemVisibilityPlanEvidenceTests : IAsyncLifetime
                     context.Parameters.Add(Text(
                         "tenant",
                         M0SchemaSeed.Alpha.TenantId.ToString("D", CultureInfo.InvariantCulture)));
+                    context.Parameters.Add(Text("actor", M0SchemaSeed.Alpha.PrincipalId.ToString("D", CultureInfo.InvariantCulture)));
                     await context.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
                 }
 

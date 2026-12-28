@@ -56,11 +56,12 @@ export const petAnimationStates = [
 export type PetAnimationState = (typeof petAnimationStates)[number];
 
 /** The avatar CSS sizes leave its canvas backing store unchanged. */
-export type PetAvatarSize = 'regular' | 'compact' | 'header' | 'preview';
+export type PetAvatarSize = 'regular' | 'compact' | 'header' | 'badge' | 'preview';
 const avatarBox: Readonly<Record<PetAvatarSize, string>> = {
   regular: 'size-24',
   compact: 'size-14',
   header: 'size-10',
+  badge: 'size-7',
   preview: 'size-40',
 };
 

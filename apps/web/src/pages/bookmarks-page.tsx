@@ -1,3 +1,5 @@
+import { MessageBookmarks, savedMessages } from '../bookmarks/message-bookmarks';
+import { useMessageSaves } from '../chats/use-message-saves';
 import { Button, ContextMenu, Icon, Input, Text, focusRing, useUndo } from '@nix/ui';
 import type { KeptItem } from '@nix/api-client';
 import { FileText } from 'lucide-react';
@@ -59,6 +61,15 @@ export function BookmarksPage(): ReactElement {
   const { openPreview } = useOpenItem();
   const undo = useUndo();
   const [query, setQuery] = useState('');
+  const saves = useMessageSaves({ watchPreviews: true });
+  const visibleSaves = saves.rows.filter(
+    (row) =>
+      (row.kind !== 'group' && row.kind !== 'thread') ||
+      (!isHidden(row.messageId, row.workspaceId) && !isHidden(row.conversationId, row.workspaceId)),
+  );
+  const needle = query.trim().toLowerCase();
+  const messages = savedMessages(visibleSaves, needle);
+  const messageRows = <MessageBookmarks saves={saves} rows={messages} />;
   // Rows just removed, kept on screen for the fade-out (the store drops them at once).
   const [leaving, setLeaving] = useState<ReadonlyMap<string, { item: KeptItem; index: number }>>(
     new Map(),
@@ -67,6 +78,7 @@ export function BookmarksPage(): ReactElement {
   if (status === 'loading') {
     return (
       <BookmarksFrame>
+        {messageRows}
         <LoadingPanel label="your bookmarks" />
       </BookmarksFrame>
     );
@@ -75,6 +87,7 @@ export function BookmarksPage(): ReactElement {
   if (status === 'error') {
     return (
       <BookmarksFrame>
+        {messageRows}
         <ErrorPanel
           title="Your bookmarks could not be loaded"
           detail={error ?? 'Something went wrong reading your bookmarks.'}
@@ -94,24 +107,29 @@ export function BookmarksPage(): ReactElement {
 
   // Nothing kept *and* nothing hidden. A shelf holding only unreachable items is not empty - saying
   // "you have not bookmarked anything" to somebody who has would be the view contradicting them.
-  if (items.length === 0 && hidden === 0) {
+  if (items.length === 0 && hidden === 0 && !visibleSaves.length) {
     return (
       <BookmarksFrame>
-        <EmptyPanel
-          title="No bookmarks yet"
-          detail="In the Explorer, open the actions for a note and choose Bookmark."
-          action={
-            <Button variant="secondary" onClick={openExplorer}>
-              Open Explorer
-            </Button>
-          }
-        />
+        {messageRows}
+        {saves.status === 'loading' ? (
+          <LoadingPanel label="your saved messages" />
+        ) : saves.status === 'error' ? null : (
+          <EmptyPanel
+            title="No bookmarks yet"
+            detail="Choose Bookmark on a note or Bookmark message in a chat."
+            action={
+              <Button variant="secondary" onClick={openExplorer}>
+                Open Explorer
+              </Button>
+            }
+          />
+        )}
       </BookmarksFrame>
     );
   }
 
   const reachable = items.filter((item) => !isHidden(item.itemId, item.workspaceId));
-  const needle = query.trim().toLowerCase();
+  const total = reachable.length + visibleSaves.length;
   const matches = (item: KeptItem): boolean =>
     needle === '' || (item.title ?? 'Untitled').toLowerCase().includes(needle);
   const visible = reachable.filter(matches);
@@ -160,8 +178,10 @@ export function BookmarksPage(): ReactElement {
         />
         <Text role="status" variant="caption" tone="muted">
           {needle === ''
-            ? `${String(reachable.length)} ${reachable.length === 1 ? 'bookmark' : 'bookmarks'}`
-            : `${String(visible.length)} of ${String(reachable.length)}`}
+            ? visibleSaves.length
+              ? `${String(total)} saved`
+              : `${String(total)} ${total === 1 ? 'bookmark' : 'bookmarks'}`
+            : `${String(visible.length + messages.length)} of ${String(total)}`}
         </Text>
       </div>
       {items.length > reachable.length ? (
@@ -175,7 +195,13 @@ export function BookmarksPage(): ReactElement {
         />
       )}
 
-      {shown.length === 0 && reachable.length > 0 ? (
+      {messageRows}
+      {messages.length > 0 && shown.length > 0 ? (
+        <Text variant="h4" as="h2">
+          Items
+        </Text>
+      ) : null}
+      {shown.length === 0 && messages.length === 0 && total > 0 ? (
         <div role="status" className="flex flex-col items-center gap-2 py-8 text-center">
           <Text variant="h4" as="h2">
             No matches

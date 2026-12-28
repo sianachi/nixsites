@@ -6,9 +6,10 @@ public static class AbandonedObjectReapingSecuritySql
     private const string ApplicationRole = "nix_app";
 
     /// <summary>Creates the bounded discovery function used by Core's expiry reaper.</summary>
-    public static void Apply(Action<string> emit)
+    public static void Apply(Action<string> emit, bool includeDirectMessages = false)
     {
         ArgumentNullException.ThrowIfNull(emit);
+        var uploadPurposes = includeDirectMessages ? "'file', 'direct_message'" : "'file'";
         emit($$"""
             CREATE OR REPLACE FUNCTION nix_find_abandoned_object_operations(p_limit integer)
             RETURNS TABLE (
@@ -21,10 +22,10 @@ public static class AbandonedObjectReapingSecuritySql
             LANGUAGE plpgsql
             VOLATILE
             SECURITY DEFINER
-            SET search_path = pg_catalog, public
+            SET search_path = pg_catalog, public, pg_temp
             AS $function$
             BEGIN
-                IF p_limit NOT BETWEEN 1 AND 100 THEN
+                IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
                     RAISE EXCEPTION 'invalid abandoned-object operation limit';
                 END IF;
 
@@ -53,7 +54,7 @@ public static class AbandonedObjectReapingSecuritySql
                              upload.actor_id,
                              upload.expires_at
                         FROM file_upload upload
-                       WHERE upload.purpose = 'file'
+                       WHERE upload.purpose IN ({{uploadPurposes}})
                          AND upload.expires_at <= clock_timestamp()
                          AND upload.status IN ('pending_upload', 'inspection_queued')
                   ) candidate

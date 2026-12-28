@@ -4,6 +4,7 @@ using Nix.Domain.Items;
 using Nix.Domain.Notifications;
 using Nix.Domain.Primitives;
 using Nix.Domain.Scheduling;
+using Nix.Persistence.Scheduling;
 
 namespace Nix.Features.Messages;
 
@@ -13,7 +14,8 @@ namespace Nix.Features.Messages;
 /// addressed person and this fires it in the recipient's own session. Reading the message as the
 /// recipient is the check: someone who cannot read it is told nothing.
 /// </summary>
-public sealed class MessageNoticeSource(IVisibleItems visible, INotificationWriter notifications) : ITriggerSource
+public sealed class MessageNoticeSource(
+    IVisibleItems visible, INotificationWriter notifications, IPrincipalPreferencesStore preferences, MutedContainerChecker muted) : ITriggerSource
 {
     /// <summary>The source name the database trigger records.</summary>
     public const string SourceName = "message.posted";
@@ -44,6 +46,12 @@ public sealed class MessageNoticeSource(IVisibleItems visible, INotificationWrit
         if (lookup.IsFailure || MessagePetRunner.Parse(lookup.Value) is not { } message)
         {
             return TriggerOutcome.Skipped("unreadable");
+        }
+
+        var settings = await preferences.FindAsync(trigger.TenantId, trigger.PrincipalId, cancellationToken).ConfigureAwait(false);
+        if (settings is not null && await muted.IsMutedAsync(itemGuid, settings.MutedContainerIds, cancellationToken).ConfigureAwait(false))
+        {
+            return TriggerOutcome.Skipped("muted");
         }
 
         var via = message.Author.Via is { Length: > 0 } token ? $" via {token}" : "";

@@ -55,6 +55,8 @@ public static class PetTurnPolicy
         (Rule(@"^/api/v1/workspaces/[^/]+/calendar-feed$"), true),
         // A link can point into a workspace the run may not cross; people make links, not assistants.
         (Rule(@"^/api/v1/workspaces/[^/]+/links(/|$)"), true),
+        (Rule(@"^/api/v1/me/chat-follow-ups(/|$)"), true),
+        (Rule(@"^/api/v1/workspaces/[^/]+/direct-messages(/|$)"), true),
         // A group chat names the person's own pets: people make and change them, a pet never does.
         (Rule(@"^/api/v1/workspaces/[^/]+/group-chats$"), true),
         (Rule(@"^/api/v1/items/[^/]+/group-chat$"), true),

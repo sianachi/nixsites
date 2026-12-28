@@ -17,6 +17,7 @@ function Harness({
     search: () => undefined,
     'new-note': onNewNote,
     'toggle-sidebar': () => undefined,
+    'chat-panel': () => undefined,
     zen: () => undefined,
     back: () => undefined,
     forward: () => undefined,

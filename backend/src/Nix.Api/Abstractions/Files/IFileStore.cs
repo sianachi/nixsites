@@ -19,6 +19,7 @@ public sealed record BeginFileUpload(
 public static class FileUploadPurposes
 {
     public const string File = "file";
+    public const string DirectMessage = "direct_message";
     public const string DocumentImport = "document_import";
 }
 

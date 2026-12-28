@@ -19,11 +19,48 @@ namespace Nix.Persistence.Sql.Statements;
 /// </para>
 /// <para>
 /// Index dependencies: <c>IX_bookmark_tenant_id_principal_id_seq</c> for the list, <c>PK_bookmark</c>
-/// for both writes.
+/// for both item writes, and <c>chat_follow_up_pkey</c> for paging through saved messages.
 /// </para>
 /// </remarks>
 public static class BookmarkSql
 {
+    // Walk this principal's saves in cursor order and stop at the 101st readable message.
+    // Looking up one source per save avoids sorting the entire shelf or limiting it before
+    // permissions have been checked. Pet turns have no stored transcript or file capabilities.
+    public static readonly string ListChatFollowUps = $"""
+        SELECT f.id AS "Id", f.workspace_id AS "WorkspaceId", f.kind AS "Kind",
+               f.conversation_id AS "ConversationId", f.message_id AS "MessageId",
+               f.bookmarked_at AS "BookmarkedAt", f.remind_at AS "RemindAt",
+               source.preview AS "Preview", source.position AS "Position"
+        FROM chat_follow_up f
+        CROSS JOIN LATERAL (
+            SELECT left(m.body, 160) AS preview, m.position
+            FROM direct_message m
+            JOIN direct_conversation c ON c.tenant_id = m.tenant_id AND c.id = m.conversation_id
+            WHERE f.kind = 'direct' AND c.tenant_id = f.tenant_id
+              AND c.id = f.conversation_id AND c.workspace_id = f.workspace_id
+              AND m.id = CASE WHEN f.kind = 'direct' THEN f.message_id::uuid END
+            UNION ALL
+            SELECT left(item.properties ->> 'title', 160), NULL::bigint
+            FROM item
+            WHERE f.kind IN ('group', 'thread') AND item.tenant_id = f.tenant_id
+              AND item.workspace_id = f.workspace_id
+              AND item.id = CASE WHEN f.kind IN ('group', 'thread') THEN f.message_id::uuid END
+              AND item.type = 'message' AND item.lifecycle_state = 'active' AND item.template_id IS NULL
+              AND item.id <> ALL(@closed_lock_ids)
+              AND {ItemLockSql.ItemIsNotUnderClosedLock}
+              AND {ItemVisibilitySql.NoHiddenStoredAncestor("item.id")}
+            UNION ALL
+            SELECT NULL::text, NULL::bigint
+            WHERE f.kind = 'pet' AND f.conversation_id = ANY(@pets)
+            LIMIT 1
+        ) source
+        WHERE f.tenant_id = @tenant_id AND f.principal_id = @principal_id
+          AND f.workspace_id = ANY(@workspace_ids)
+          AND (@before IS NULL OR f.id < @before)
+        ORDER BY f.id DESC LIMIT 101
+        """;
+
     /// <summary>
     /// What one principal has kept, most recently kept first, filtered to what they may still read.
     /// </summary>

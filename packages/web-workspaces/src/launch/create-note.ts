@@ -8,7 +8,7 @@ export type CreatedNote =
   | { readonly ok: false; readonly error: string };
 
 /**
- * Creates one note at the workspace root, with a body when there is one.
+ * Creates one note at the chosen destination (the workspace root by default).
  *
  * The same two steps a Markdown import takes for each file - create the item through Core, then
  * write its body to the collaboration service as a single update, which is safe only because the
@@ -18,7 +18,10 @@ export type CreatedNote =
 export async function createNote(request: {
   readonly client: NixClient;
   readonly workspaceId: string;
+  readonly parentId?: string | null;
   readonly title: string;
+  readonly properties?: Readonly<Record<string, unknown>>;
+  readonly idempotencyKey?: string;
   /** Markdown the person chose to open, or a document already built from untrusted text. */
   readonly body?: { readonly markdown: string } | { readonly doc: unknown };
   readonly getAccessToken: () => Promise<string | null>;
@@ -26,7 +29,15 @@ export async function createNote(request: {
   const { client, workspaceId, title, body, getAccessToken } = request;
   let itemId: string;
   try {
-    const item = await client.execute(items.createItem(workspaceId, { type: 'note', title }));
+    const item = await client.execute(
+      items.createItem(workspaceId, {
+        type: 'note',
+        title,
+        parentId: request.parentId ?? null,
+        ...(request.properties ? { properties: request.properties } : {}),
+        ...(request.idempotencyKey ? { idempotencyKey: request.idempotencyKey } : {}),
+      }),
+    );
     itemId = item.id;
   } catch (error) {
     return {
@@ -34,7 +45,7 @@ export async function createNote(request: {
       error: error instanceof Error ? error.message : 'The note could not be created.',
     };
   }
-  notifyItemChildrenChanged(workspaceId, null);
+  notifyItemChildrenChanged(workspaceId, request.parentId ?? null);
 
   if (body === undefined) return { ok: true, itemId, bodyError: null };
   let doc: unknown;

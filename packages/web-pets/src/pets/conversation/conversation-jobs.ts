@@ -45,5 +45,6 @@ export interface ConversationJobs {
   /** A new conversation begins: finished work so far leaves the timeline. */
   readonly startFresh?: (() => void) | undefined;
   readonly options?: ReactNode;
+  readonly activityHref?: string;
   readonly attachMessage?: (text: string, draft: string) => string;
 }

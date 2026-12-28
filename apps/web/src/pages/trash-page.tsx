@@ -458,6 +458,12 @@ export function TrashPage(): ReactElement {
             ) : null}
           </ul>
         ) : null}
+        {purgeTarget?.some((item) => item.type === 'chat') ? (
+          <Text variant="bodySmall">
+            Deleting a group chat also removes its messages and everything saved inside it for all
+            members.
+          </Text>
+        ) : null}
         <Text variant="bodySmall">This can’t be undone.</Text>
       </Dialog>
     </Frame>

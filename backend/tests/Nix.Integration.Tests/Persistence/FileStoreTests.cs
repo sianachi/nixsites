@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Nix.Abstractions.Files;
+using Nix.Abstractions.Workers;
 using Nix.Domain.Files;
 using Nix.Domain.Items;
 using Nix.Domain.Tenancy;
@@ -284,8 +285,11 @@ public sealed class FileStoreTests(NixPostgresFixture fixture) : IAsyncLifetime
             Cancellation));
     }
 
-    [Fact]
-    public async Task Expired_uploads_are_failed_and_receive_durable_object_cleanup()
+    [Theory]
+    [InlineData(FileUploadPurposes.File, false)]
+    [InlineData(FileUploadPurposes.DirectMessage, false)]
+    [InlineData(FileUploadPurposes.DirectMessage, true)]
+    public async Task Expired_uploads_are_failed_and_receive_durable_object_cleanup(string purpose, bool inspected)
     {
         Guid uploadId;
         await using (var begin = await fixture.Application.BeginUnitOfWorkAsync(
@@ -300,9 +304,21 @@ public sealed class FileStoreTests(NixPostgresFixture fixture) : IAsyncLifetime
                     "abandoned.bin",
                     "application/octet-stream",
                     4,
-                    "abandoned-file"),
+                    "abandoned-file",
+                    purpose),
                 Cancellation));
             uploadId = upload.Id;
+            if (inspected)
+            {
+                // Inspection removes the upload source. A draft can expire before its
+                // version and thumbnail are claimed by a sent message.
+                var sender = TestTenants.AlphaContext;
+                await ObjectCleanupJobs.QueueAsync(
+                    begin.Resolve<IWorkerJobStore>(), sender.TenantId, sender.PrincipalId,
+                    WorkspaceId.From(upload.WorkspaceId), "file-upload", uploadId, DateTimeOffset.UtcNow,
+                    [upload.ObjectKey], Cancellation);
+            }
+
             await begin.CommitAsync(Cancellation);
         }
 
@@ -321,9 +337,9 @@ public sealed class FileStoreTests(NixPostgresFixture fixture) : IAsyncLifetime
 
         await using (var scope = fixture.Application.CreateUnscopedScope())
         {
-            Assert.Equal(1, await scope.ServiceProvider
-                .GetRequiredService<AbandonedObjectReaper>()
-                .ReapOnceAsync(Cancellation));
+            var reaper = scope.ServiceProvider.GetRequiredService<AbandonedObjectReaper>();
+            Assert.Equal(1, await reaper.ReapOnceAsync(Cancellation));
+            Assert.Equal(0, await reaper.ReapOnceAsync(Cancellation));
         }
 
         await using var verify = await fixture.Application.BeginUnitOfWorkAsync(
@@ -333,8 +349,9 @@ public sealed class FileStoreTests(NixPostgresFixture fixture) : IAsyncLifetime
             .GetUploadAsync(FileUploadId.From(uploadId), Cancellation));
         Assert.Equal("failed", uploadRecord.Status);
         Assert.Equal("upload_expired", uploadRecord.FailureCode);
+        var owner = purpose == FileUploadPurposes.DirectMessage ? "direct-message-draft" : "file-upload";
         var cleanupJob = await verify.DbContext.WorkerJobs.SingleAsync(
-            job => job.Kind == "object.cleanup" && job.IdempotencyKey == $"object.cleanup:file-upload:{uploadId:D}",
+            job => job.Kind == "object.cleanup" && job.IdempotencyKey == $"object.cleanup:{owner}:{uploadId:D}",
             Cancellation);
         using var cleanup = JsonDocument.Parse(cleanupJob.Payload);
         var targets = cleanup.RootElement.GetProperty("objectKeys")
@@ -343,6 +360,7 @@ public sealed class FileStoreTests(NixPostgresFixture fixture) : IAsyncLifetime
             .ToArray();
         Assert.Contains($"files/uploads/{M0SchemaSeed.Alpha.TenantId:D}/{uploadId:D}", targets);
         Assert.Contains($"files/versions/{M0SchemaSeed.Alpha.TenantId:D}/{uploadId:D}", targets);
+        Assert.Contains(ObjectStorageKeys.FileThumbnail(TestTenants.AlphaContext.TenantId, FileUploadId.From(uploadId)), targets);
     }
 
     [Fact]

@@ -117,6 +117,29 @@ public sealed class ChatListTests(NixPostgresFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_pet_sees_only_visible_group_activity_even_when_a_withheld_message_has_replies()
+    {
+        var group = await CreateAsync("chat", "Project", null);
+        await PostAsync(group, "Shared");
+        var visible = Assert.Single((await ListAsync(OtherBrowser, null, 50)).Items, row => row.ItemId == group.Value);
+        var hidden = await PostAsync(group, "Private");
+        var reply = await PostAsync(hidden, "Private reply");
+        await ExecAsync($$"""
+            UPDATE item SET settings = '{"withholdFromPets":true}'::jsonb WHERE id = '{{hidden}}';
+            INSERT INTO notification (id, tenant_id, principal_id, kind, title, body, item_id, workspace_id, created_at, dedupe_key)
+            VALUES ('{{Guid.NewGuid()}}', '{{M0SchemaSeed.Alpha.TenantId}}', '{{TestTenants.AlphaPrincipal}}', 'message', 'Reply', '',
+                    '{{reply}}', '{{M0SchemaSeed.Alpha.WorkspaceId}}', now(), 'withheld-group-test')
+            """);
+
+        var owner = Assert.Single((await ListAsync(OtherBrowser, null, 50)).Items, row => row.ItemId == group.Value);
+        Assert.True(owner.UpdatedAt > visible.UpdatedAt);
+        Assert.True(owner.Unread);
+        var pet = Assert.Single((await ListAsync(OtherBrowser, null, 50, petTurn: true)).Items, row => row.ItemId == group.Value);
+        Assert.Equal(visible.UpdatedAt, pet.UpdatedAt);
+        Assert.False(pet.Unread);
+    }
+
+    [Fact]
     public async Task A_thread_takes_the_time_of_its_newest_reply_and_rises_to_the_top()
     {
         await CreateAsync("chat", "Later crew", null);
@@ -132,6 +155,58 @@ public sealed class ChatListTests(NixPostgresFixture fixture) : IAsyncLifetime
         var second = await ListAsync(OtherBrowser, first.NextCursor, 1);
         Assert.Equal("Hello thread", first.Items[0].Title);
         Assert.Equal("Later crew", second.Items[0].Title);
+    }
+
+    [Fact]
+    public async Task A_locked_group_keeps_its_title_but_hides_the_people_and_pets_from_other_credentials()
+    {
+        var group = await CreateAsync("chat", "Team", null);
+        var roster = $$"""{"pets":[],"people":[{"id":"{{TestTenants.AlphaPrincipal}}","name":"Sam"}]}""";
+        await ExecAsync($"UPDATE item SET properties = properties || jsonb_build_object('$chat', '{roster}'::text) WHERE id = '{group}'");
+        var locked = await SendAsync<LockItem, bool>(new LockItem(group, Password, null));
+        Assert.True(locked.IsSuccess);
+        var closed = Assert.Single((await ListAsync(OtherBrowser, null, 50)).Items, row => row.ItemId == group.Value);
+        Assert.Equal("Team", closed.Title);
+        Assert.Null(closed.Participants);
+        var open = Assert.Single((await ListAsync(Locker, null, 50)).Items, row => row.ItemId == group.Value);
+        Assert.Equal("Sam", Assert.Single(open.Participants!.People!).Name);
+    }
+
+    [Fact]
+    public async Task Group_messages_raise_the_group_and_show_unread_once_without_a_second_thread()
+    {
+        var group = await CreateAsync("chat", "Project", null);
+        var message = await PostAsync(group, "First group post");
+        await CreateAsync("chat", "Other group", null);
+        var reply = await PostAsync(message, "Group reply");
+        await ExecAsync($"""
+            INSERT INTO notification (id, tenant_id, principal_id, kind, title, body, item_id, workspace_id, created_at, dedupe_key)
+            VALUES ('{Guid.NewGuid()}', '{M0SchemaSeed.Alpha.TenantId}', '{TestTenants.AlphaPrincipal}', 'message', 'Reply', '',
+                    '{reply}', '{M0SchemaSeed.Alpha.WorkspaceId}', now(), 'group-list-test')
+            """);
+
+        var page = await ListAsync(OtherBrowser, null, 50);
+        Assert.Equal(group.Value, page.Items[0].ItemId);
+        Assert.Equal("Project", Assert.Single(page.Items, item => item.Unread).Title);
+        Assert.DoesNotContain(page.Items, item => item.ItemId == message.Value || item.ItemId == reply.Value);
+    }
+
+    [Fact]
+    public async Task A_group_does_not_inherit_unread_or_activity_from_another_chat_saved_inside_it()
+    {
+        var outer = await CreateAsync("chat", "Project", null);
+        var inner = await CreateAsync("chat", "Project review", outer);
+        var original = Assert.Single((await ListAsync(OtherBrowser, null, 50)).Items, row => row.ItemId == outer.Value);
+        var message = await PostAsync(inner, "Review this");
+        await ExecAsync($"""
+            INSERT INTO notification (id, tenant_id, principal_id, kind, title, body, item_id, workspace_id, created_at, dedupe_key)
+            VALUES ('{Guid.NewGuid()}', '{M0SchemaSeed.Alpha.TenantId}', '{TestTenants.AlphaPrincipal}', 'message', 'Review', '',
+                    '{message}', '{M0SchemaSeed.Alpha.WorkspaceId}', now(), 'nested-group-test')
+            """);
+
+        var page = await ListAsync(OtherBrowser, null, 50);
+        Assert.Equal(inner.Value, Assert.Single(page.Items, row => row.Unread).ItemId);
+        Assert.Equal(original.UpdatedAt, Assert.Single(page.Items, row => row.ItemId == outer.Value).UpdatedAt);
     }
 
     [Fact]
@@ -184,7 +259,10 @@ public sealed class ChatListTests(NixPostgresFixture fixture) : IAsyncLifetime
             {
                 work.Resolve<AccessTokenSessionContext>().SetPetTurn(mayWrite: false, mayAdminister: false);
             }
-
+            else
+            {
+                work.Resolve<AccessTokenSessionContext>().SetInteractive();
+            }
 
             var result = await work.Resolve<NixDispatcher>().QueryAsync<ListChats, Result<ChatListResponse>>(
                 new ListChats(M0SchemaSeed.Alpha.WorkspaceId, cursor, limit), Cancellation);
@@ -195,7 +273,7 @@ public sealed class ChatListTests(NixPostgresFixture fixture) : IAsyncLifetime
 
     private async Task<ItemId> CreateAsync(string type, string title, ItemId? parent)
     {
-        // A group chat is made by a route that needs pets; the list only reads the type, so the row is a note changed to one.
+        // List tests can use a holder without participants. The group creation route and its directory checks have separate HTTP tests.
         var created = await SendAsync<CreateItem, Item>(
             new CreateItem(Workspace, type == "chat" ? "note" : type, title, parent, null));
         Assert.True(created.IsSuccess, created.IsFailure ? created.Error.Message : string.Empty);

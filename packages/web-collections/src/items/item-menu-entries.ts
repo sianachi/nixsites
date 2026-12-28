@@ -1,5 +1,6 @@
 import type { MenuAction, MenuEntry } from '@nix/ui';
-import { Link, Star } from 'lucide-react';
+import type { ChatActions } from '@nix/web-foundation/layout/chat-actions';
+import { Link, Send, Star } from 'lucide-react';
 
 import { useBookmarksStore } from './use-bookmarks';
 import { copyItemLink } from '@nix/web-foundation/lib/item-link';
@@ -23,6 +24,27 @@ export function bookmarkEntry(itemId: string): MenuEntry {
       void toggle(itemId);
     },
   };
+}
+
+/** Sharing prepares a draft. No permission follows the link. */
+export function chatLinkEntries(
+  actions: ChatActions | null,
+  workspaceId: string,
+  itemId: string,
+  title: string,
+): MenuAction[] {
+  if (workspaceId !== actions?.workspaceId) return [];
+  return [
+    {
+      kind: 'action',
+      key: 'send-to-chat',
+      label: 'Send to chat',
+      icon: Send,
+      onSelect: () => {
+        actions.share({ id: itemId, title });
+      },
+    },
+  ];
 }
 
 /** Copies the item's link and says whether that worked - in words a sighted person sees too. */

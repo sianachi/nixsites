@@ -86,6 +86,7 @@ public sealed record ListPages(Guid SiteId) : IQuery<Result<SitePageListResponse
 /// <summary>Creates sites.</summary>
 public sealed class CreateSiteHandler(
     ISiteStore sites,
+    IItemTree tree,
     IVisibleItems visible,
     IItemLocks locks,
     IPermissionResolver permissions,
@@ -112,7 +113,8 @@ public sealed class CreateSiteHandler(
         }
 
         var rootLookup = await visible.FindAsync(ItemId.From(request.RootItemId), ItemAccess.Read, cancellationToken).ConfigureAwait(false);
-        if (rootLookup.IsFailure)
+        if (rootLookup.IsFailure || rootLookup.Value.Type is ChatItem.Type or MessageItem.Type
+            || (await tree.EnclosingGroupsAsync(rootLookup.Value, cancellationToken).ConfigureAwait(false)).Count != 0)
         {
             return Result.Failure<SiteResponse>(SiteErrors.ItemNotFound());
         }
