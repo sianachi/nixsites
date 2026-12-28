@@ -1,3 +1,4 @@
+import { chatLinkPreview } from '../../chats/chat-link-preview';
 import {
   comments,
   items,
@@ -155,7 +156,9 @@ export function NotificationRow({
         </div>
         {notification.body.length > 0 ? (
           <Text variant="note" tone="muted" className="line-clamp-2">
-            {notification.body}
+            {canReplyToMessage
+              ? chatLinkPreview(notification.body, workspaceId)
+              : notification.body}
           </Text>
         ) : null}
         <Text variant="caption" tone="muted">

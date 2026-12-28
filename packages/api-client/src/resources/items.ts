@@ -25,6 +25,7 @@ import type {
   UpdateItemRequestContract,
 } from '../contracts.js';
 import type { components } from '../generated/api.js';
+import { groupChatDetailsSchema, type GroupChatDetails } from '../schemas/group-chat.js';
 import { z } from 'zod';
 
 /** Cache key prefix for everything under one workspace's tree. */
@@ -167,11 +168,12 @@ export const createLink = (
     invalidates: [workspaceTreeKey(workspaceId)],
   });
 
-/** Creates a group chat item holding the caller's own pets (1 to 5) as participants. */
+/** Creates a group with workspace members, the caller's own pets or both. */
 export const createGroupChat = (
   workspaceId: string,
   input: {
     readonly petIds: readonly string[];
+    readonly personIds?: readonly string[] | undefined;
     readonly parentId?: string | null | undefined;
     readonly title?: string | undefined;
   },
@@ -185,15 +187,57 @@ export const createGroupChat = (
       parentId: input.parentId ?? null,
       title: input.title ?? null,
       petIds: [...input.petIds],
+      ...(input.personIds === undefined ? {} : { personIds: [...input.personIds] }),
     } satisfies components['schemas']['CreateGroupChatRequest'],
     invalidates: [workspaceTreeKey(workspaceId)],
   });
 
-/** Renames a group chat and/or replaces its pets; a field left out stays as it is. */
+export const groupChatDetails = (itemId: string): QueryEndpoint<GroupChatDetails> =>
+  defineQuery({
+    operation: 'items.groupChatDetails',
+    path: `/api/v1/items/${itemId}/group-chat`,
+    schema: groupChatDetailsSchema,
+    cacheKey: [...itemKey(itemId), 'group-chat'],
+  });
+
+export type MembershipChange =
+  | { readonly action: 'leave' | 'close' }
+  | { readonly action: 'transfer' | 'transfer-and-leave'; readonly successorId: string };
+
+export const changeGroupMembership = (
+  workspaceId: string,
+  itemId: string,
+  expectedRevision: number,
+  change: MembershipChange,
+): CommandEndpoint<undefined> =>
+  defineCommand<undefined>({
+    operation: 'items.changeGroupMembership',
+    method: 'PATCH',
+    path: `/api/v1/items/${itemId}/group-chat`,
+    schema: noContentSchema,
+    body: {
+      expectedRevision,
+      ...change,
+    } satisfies components['schemas']['ChangeGroupMembershipRequest'],
+    invalidates: [
+      itemKey(itemId),
+      workspaceTreeKey(workspaceId),
+      ['conversations', 'chats', workspaceId],
+      ['me', 'notifications'],
+      ['me', 'message-inbox'],
+    ],
+  });
+
+/** Renames a group chat or changes its participants; a field left out stays as it is. */
 export const updateGroupChat = (
   workspaceId: string,
   itemId: string,
-  input: { readonly title?: string | undefined; readonly petIds?: readonly string[] | undefined },
+  input: {
+    readonly title?: string | undefined;
+    readonly expectedRevision?: number | undefined;
+    readonly petIds?: readonly string[] | undefined;
+    readonly personIds?: readonly string[] | undefined;
+  },
 ): CommandEndpoint<Item> =>
   defineCommand<Item>({
     operation: 'items.updateGroupChat',
@@ -203,6 +247,8 @@ export const updateGroupChat = (
     body: {
       title: input.title ?? null,
       petIds: input.petIds === undefined ? null : [...input.petIds],
+      ...(input.expectedRevision === undefined ? {} : { expectedRevision: input.expectedRevision }),
+      ...(input.personIds === undefined ? {} : { personIds: [...input.personIds] }),
     } satisfies components['schemas']['UpdateGroupChatRequest'],
     invalidates: [itemKey(itemId), workspaceTreeKey(workspaceId)],
   });

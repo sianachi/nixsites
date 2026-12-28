@@ -80,6 +80,31 @@ public sealed partial class ItemTree(
             : item;
     }
 
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<Item>> EnclosingGroupsAsync(Item target, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (target.ParentId is null)
+        {
+            return target.Type == ChatItem.Type ? [target] : [];
+        }
+
+        var groups = _dbContext.Items
+            .FromSqlRaw(
+                ItemVisibilitySql.EnclosingGroups,
+                Uuid("tenant_id", Tenant.Value),
+                Uuid("workspace_id", target.WorkspaceId.Value),
+                Uuid("item_id", target.Id.Value))
+            .AsNoTracking();
+        if (scope.IsPetTurn)
+        {
+            var allowed = ListedItems();
+            groups = groups.Where(group => allowed.Any(item => item.Id == group.Id));
+        }
+
+        return await groups.ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     // What a listing reads from: for a pet turn, never a withheld item or anything under one.
     private IQueryable<Item> ListedItems() => scope.IsPetTurn
         ? _dbContext.Items.FromSqlRaw(PetWithholdSql.PetVisibleItems, Uuid("tenant_id", Tenant.Value))

@@ -126,6 +126,8 @@ internal static class NotificationsMapping
                 && Guid.TryParse(row.DedupeKey.AsSpan(CommentKeyPrefix.Length), out var commentId) ? commentId : null,
             row.Kind == NotificationKind.Reminder && row.ItemId is { } taskId
                 && row.DedupeKey.StartsWith("due:", StringComparison.Ordinal)
-                && page.MarkableTasks is { } markable && markable.Contains(taskId)))],
+                && page.MarkableTasks is { } markable && markable.Contains(taskId),
+            Nix.Features.DirectMessages.DirectMessageNoticeSource.ConversationId(row.DedupeKey),
+            Nix.Features.Bookmarks.ChatReminderSource.FollowUpId(row.DedupeKey)))],
         page.NextCursor, page.Unread, page.Revision);
 }

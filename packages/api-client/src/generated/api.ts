@@ -356,8 +356,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Create a group chat item: one item whose children are the chat's messages, with 1 to 5 of the caller's own pets as participants
-     * @description The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Anyone who can read the item reads the chat and its participants.
+     * Create a private group chat with workspace members, your own pets or both
+     * @description The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Choose 1 to 19 other participants, including at most 5 of your pets. Only the owner and the people added can read the group and its full history. They must still have access to the workspace.
      */
     post: operations['CreateGroupChat'];
     delete?: never;
@@ -373,14 +373,25 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
-    /** Rename a group chat or change its pets (the app only) */
+    /**
+     * See the current owner, people and pets in a private group
+     * @description Available to every current group member in the app, including workspace viewers.
+     */
+    get: operations['GetGroupChatDetails'];
+    /**
+     * Rename a group chat or change its participants (the app only)
+     * @description Only the current owner can change participants. Omit personIds or petIds to keep that list, or pass an empty list to clear it. New members can read earlier messages. Removing a person ends their access to the entire group. Send expectedRevision to reject a stale edit. Use the membership action to leave or transfer ownership.
+     */
     put: operations['UpdateGroupChat'];
     post?: never;
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Leave a group, transfer ownership or close the group as its last person
+     * @description Use the revision from the group details. Any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorId, or 'close' when alone. A transfer removes the previous owner's pets. Leaving ends access to the full history.
+     */
+    patch: operations['ChangeGroupMembership'];
     trace?: never;
   };
   '/api/v1/items/{itemId}/views/{viewId}/public-link': {
@@ -3635,7 +3646,7 @@ export interface paths {
     };
     get?: never;
     /**
-     * Keep an item
+     * Bookmark a note or other item
      * @description Puts an item on the calling principal's shelf. Idempotent: keeping something already kept leaves one row and answers the same way. Only an item the caller may read can be kept, and the check is a predicate inside the insert rather than a separate lookup. An item the caller may not read, and an item already kept, both answer 204 - telling them apart would answer, for any identifier, whether it names something that exists.
      */
     put: operations['KeepItem'];
@@ -3757,7 +3768,7 @@ export interface paths {
     put?: never;
     /**
      * Post a message under an item, or a reply under a message
-     * @description 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed pet IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.
+     * @description 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. In a private group only its members and selected pets can be addressed. App posts also notify its other active members. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed pet IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.
      */
     post: operations['PostMessage'];
     delete?: never;
@@ -3775,7 +3786,7 @@ export interface paths {
     };
     /**
      * Read a message thread
-     * @description Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states.
+     * @description Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states. Private groups and all their replies are visible only to current members.
      */
     get: operations['GetMessageThread'];
     put?: never;
@@ -3844,7 +3855,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description The people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). A token without the agents scope sees people only. */
+    /** @description The people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). A token without the agents scope sees people only. In a private group this list is limited to its members and the caller's selected group pets. */
     get: operations['GetMessageDirectory'];
     put?: never;
     post?: never;
@@ -3885,6 +3896,158 @@ export interface paths {
     put?: never;
     /** Mark messages read in the calling agent token's inbox */
     post: operations['MarkMessagesRead'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/direct-messages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ListDirectConversations'];
+    put?: never;
+    post: operations['OpenDirectConversation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/direct-messages/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ReadDirectConversation'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/direct-messages/{id}/messages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SendDirectMessage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['StartDirectAttachment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['CompleteDirectAttachment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ReadDirectAttachmentStatus'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/direct-messages/{id}/attachments/{upload}/download': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DownloadDirectAttachment'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/direct-messages/{id}/read': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['MarkDirectConversationRead'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/chat-follow-ups': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read my saved messages and reminders in the app
+     * @description Only current, readable messages are shown. Pet turns are private references without a stored transcript.
+     */
+    get: operations['ListChatFollowUps'];
+    /**
+     * Bookmark a message or schedule a personal reminder in the app
+     * @description Choose bookmark, unbookmark, remind (with a future remindAt) or cancel. The target kind is direct, group, thread or pet. For a Pet the conversationId is the owner's Pet profile ID.
+     */
+    put: operations['ChangeChatFollowUp'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -5143,6 +5306,13 @@ export interface components {
     CanvasLibraryResponse: {
       items: components['schemas']['JsonArray'];
     };
+    ChangeGroupMembershipRequest: {
+      action: string;
+      /** Format: int32 */
+      expectedRevision: number | string;
+      /** Format: uuid */
+      successorId?: null | string;
+    };
     ChangeWorkspaceMemberRoleRequest: {
       /** @enum {string} */
       role: 'owner' | 'editor' | 'commenter' | 'viewer';
@@ -5214,6 +5384,42 @@ export interface components {
       /** Format: double */
       total: null | number | string;
     };
+    ChatAddress: {
+      /** Format: uuid */
+      workspaceId: string;
+      kind: string;
+      /** Format: uuid */
+      conversationId: string;
+      messageId: string;
+    };
+    ChatFollowUpPage: {
+      items: components['schemas']['ChatFollowUpRow'][];
+      /** Format: uuid */
+      before: null | string;
+    };
+    ChatFollowUpRequest: {
+      target: components['schemas']['ChatAddress'];
+      action: string;
+      /** Format: date-time */
+      remindAt?: null | string;
+    };
+    ChatFollowUpRow: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      workspaceId: string;
+      kind: string;
+      /** Format: uuid */
+      conversationId: string;
+      messageId: string;
+      /** Format: date-time */
+      bookmarkedAt: null | string;
+      /** Format: date-time */
+      remindAt: null | string;
+      preview: null | string;
+      /** Format: int64 */
+      position: null | number | string;
+    };
     ChatListItem: {
       /** Format: uuid */
       itemId: string;
@@ -5223,6 +5429,7 @@ export interface components {
       updatedAt: string;
       /** @default false */
       unread: boolean;
+      participants?: null | components['schemas']['GroupParticipants'];
     };
     ChatListResponse: {
       items: components['schemas']['ChatListItem'][];
@@ -5430,6 +5637,7 @@ export interface components {
       parentId: null | string;
       title: null | string;
       petIds: string[];
+      personIds?: null | string[];
     };
     CreateItemRequest: {
       type: string;
@@ -5591,6 +5799,65 @@ export interface components {
       approve: boolean;
       /** Format: uuid */
       sourceItemId?: null | string;
+    };
+    DirectAttachmentCapability: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uri */
+      url: null | string;
+    };
+    DirectAttachmentRow: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      messageId: string;
+      name: string;
+      /** Format: int64 */
+      bytes: number | string;
+      mediaType: string;
+      thumbnail: boolean;
+    };
+    DirectAttachmentStatus: {
+      status: string;
+      failure: null | string;
+    };
+    DirectConversationPage: {
+      items: components['schemas']['DirectConversationRow'][];
+      /** Format: date-time */
+      before: null | string;
+      /** Format: uuid */
+      beforeId: null | string;
+    };
+    DirectConversationRow: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      otherId: string;
+      otherName: string;
+      /** Format: date-time */
+      updatedAt: string;
+      preview: null | string;
+      /** Format: int64 */
+      readPosition: number | string;
+      /** Format: int32 */
+      unread: number | string;
+    };
+    DirectMessagePage: {
+      conversation: components['schemas']['DirectConversationRow'];
+      items: components['schemas']['DirectMessageRow'][];
+      attachments: components['schemas']['DirectAttachmentRow'][];
+      /** Format: int64 */
+      before: null | number | string;
+    };
+    DirectMessageRow: {
+      /** Format: uuid */
+      id: string;
+      /** Format: int64 */
+      position: number | string;
+      text: string;
+      mine: boolean;
+      /** Format: date-time */
+      createdAt: string;
     };
     DocumentImportPreviewCapabilityResponse: {
       /** Format: uri */
@@ -5908,6 +6175,39 @@ export interface components {
       x: number | string;
       /** Format: double */
       y: number | string;
+    };
+    GroupChatDetails: {
+      /** Format: uuid */
+      ownerId: string;
+      people: components['schemas']['GroupPerson'][];
+      pets: components['schemas']['GroupParticipant'][];
+      /** Format: int32 */
+      revision: number | string;
+      canEdit: boolean;
+    };
+    GroupParticipant: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+    };
+    GroupParticipants: {
+      pets: components['schemas']['GroupParticipant'][];
+      people?: null | components['schemas']['GroupParticipant'][];
+      /** Format: uuid */
+      ownerId?: null | string;
+      /**
+       * Format: int32
+       * @default 0
+       */
+      revision: number | string;
+      /** @default false */
+      closed: boolean;
+    };
+    GroupPerson: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      active: boolean;
     };
     HabitCheckInRequest: {
       completed: boolean;
@@ -6391,6 +6691,8 @@ export interface components {
       replies: components['schemas']['ThreadReply'][];
       older: boolean;
       turns: components['schemas']['ThreadPetStates'][];
+      /** Format: uuid */
+      groupCreatorId?: null | string;
     };
     MoveItemRequest: {
       /** Format: uuid */
@@ -6445,6 +6747,10 @@ export interface components {
       commentId?: null | string;
       /** @default false */
       taskDue: boolean;
+      /** Format: uuid */
+      directConversationId?: null | string;
+      /** Format: uuid */
+      chatFollowUpId?: null | string;
     };
     NotificationPetDecisionDto: {
       /** Format: uuid */
@@ -6491,6 +6797,14 @@ export interface components {
     };
     OAuthConsentTokenChoice: {
       scopes: null | string[];
+    };
+    OpenDirectConversationRequest: {
+      /** Format: uuid */
+      personId: string;
+    };
+    OpenDirectConversationResponse: {
+      /** Format: uuid */
+      id: string;
     };
     OperationResponse: {
       /** Format: uuid */
@@ -7275,6 +7589,10 @@ export interface components {
       property: null | string;
       descending: null | boolean;
     };
+    ReadDirectConversationRequest: {
+      /** Format: int64 */
+      through: number | string;
+    };
     RecordPetPlanStepRequest: {
       /** Format: int32 */
       planVersion: number | string;
@@ -7442,6 +7760,12 @@ export interface components {
       model?: null | string;
       /** Format: uuid */
       petId?: null | string;
+    };
+    SendDirectMessageRequest: {
+      /** Format: uuid */
+      id: string;
+      text: null | string;
+      attachments: null | string[];
     };
     ServiceStatusResponse: {
       service: string;
@@ -7721,6 +8045,14 @@ export interface components {
       /** Format: date-time */
       until: null | string;
     };
+    StartDirectAttachmentRequest: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      mediaType: null | string;
+      /** Format: int64 */
+      bytes: number | string;
+    };
     StartPetPlanRequest: {
       /** Format: uuid */
       petId: string;
@@ -7862,6 +8194,9 @@ export interface components {
     UpdateGroupChatRequest: {
       title: null | string;
       petIds: null | string[];
+      personIds?: null | string[];
+      /** Format: int32 */
+      expectedRevision?: null | number | string;
     };
     UpdateItemRequest: {
       title: string;
@@ -8909,6 +9244,55 @@ export interface operations {
       };
     };
   };
+  GetGroupChatDetails: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GroupChatDetails'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
   UpdateGroupChat: {
     parameters: {
       query?: never;
@@ -8951,8 +9335,95 @@ export interface operations {
           'application/problem+json': components['schemas']['ProblemDetails'];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Locked */
+      423: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  ChangeGroupMembership: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeGroupMembershipRequest'];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Locked */
+      423: {
         headers: {
           [name: string]: unknown;
         };
@@ -17863,6 +18334,313 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  ListDirectConversations: {
+    parameters: {
+      query?: {
+        before?: string;
+        beforeId?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectConversationPage'];
+        };
+      };
+    };
+  };
+  OpenDirectConversation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OpenDirectConversationRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OpenDirectConversationResponse'];
+        };
+      };
+    };
+  };
+  ReadDirectConversation: {
+    parameters: {
+      query?: {
+        before?: number | string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectMessagePage'];
+        };
+      };
+    };
+  };
+  SendDirectMessage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SendDirectMessageRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectMessageRow'];
+        };
+      };
+    };
+  };
+  StartDirectAttachment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StartDirectAttachmentRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectAttachmentCapability'];
+        };
+      };
+    };
+  };
+  CompleteDirectAttachment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        id: string;
+        upload: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Accepted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  ReadDirectAttachmentStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        id: string;
+        upload: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectAttachmentStatus'];
+        };
+      };
+    };
+  };
+  DownloadDirectAttachment: {
+    parameters: {
+      query?: {
+        thumbnail?: boolean;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+        id: string;
+        upload: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectAttachmentCapability'];
+        };
+      };
+    };
+  };
+  MarkDirectConversationRead: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReadDirectConversationRequest'];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  ListChatFollowUps: {
+    parameters: {
+      query?: {
+        before?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ChatFollowUpPage'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  ChangeChatFollowUp: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChatFollowUpRequest'];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
         headers: {
           [name: string]: unknown;
         };

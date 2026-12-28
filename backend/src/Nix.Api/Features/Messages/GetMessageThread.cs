@@ -15,7 +15,8 @@ internal sealed record GetMessageThread(ItemId ItemId) : IQuery<Result<MessageTh
 internal sealed record ThreadReply(Guid Id, DateTimeOffset CreatedAt, string? Message);
 internal sealed record ThreadPetStates(Guid MessageId, IReadOnlyList<MessagePetState> Pets);
 internal sealed record MessageThreadResponse(
-    Guid SelectedId, ItemResponse Root, IReadOnlyList<ThreadReply> Replies, bool Older, IReadOnlyList<ThreadPetStates> Turns);
+    Guid SelectedId, ItemResponse Root, IReadOnlyList<ThreadReply> Replies, bool Older, IReadOnlyList<ThreadPetStates> Turns,
+    Guid? GroupCreatorId = null);
 
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1812", Justification = "Created by scoped dependency injection.")]
 internal sealed class GetMessageThreadHandler(
@@ -94,7 +95,7 @@ internal sealed class GetMessageThreadHandler(
             [.. replies.Select(reply => new ThreadReply(reply.Id.Value, reply.CreatedAt,
                 (JsonNode.Parse(reply.Properties ?? "{}")?[MessageItem.Key] as JsonValue)?.TryGetValue<string>(out var text) == true
                     ? text : null))],
-            newest.Count > MaxMessages, turns));
+            newest.Count > MaxMessages, turns, root.Type == ChatItem.Type ? root.CreatedBy.Value : null));
     }
 
     private static Result<MessageThreadResponse> Missing() =>

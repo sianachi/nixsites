@@ -1,3 +1,5 @@
+import { WorkspaceChatProvider, useWorkspaceChat } from '../chats/use-workspace-chat';
+import { ChatPanelButton, WorkspaceChatPanel } from '../chats/workspace-chat-panel';
 import { AppLaunchContext } from '@nix/web-platform/api/app-launch';
 import {
   createWorkspaceOpening,
@@ -97,6 +99,8 @@ import { useZenLayoutPreview, ZenLayoutPreview } from './zen-layout-preview';
 import { StatusBar } from './status-bar';
 import { useStatusBarPreference } from '@nix/web-foundation/lib/status-bar-preference';
 import { NotificationInboxPanel } from './notifications/notification-inbox-panel';
+import { useNotificationLinks } from './notifications/use-notification-links';
+import { directNotificationHref } from './notifications/direct-notification-href';
 import { petDecisionNotificationHref } from './notifications/pet-decision-notification-href';
 import { useNotificationsInbox } from './notifications/use-notifications-inbox';
 import { ShellSidebar } from './shell-sidebar';
@@ -172,9 +176,34 @@ function AccountShell({ closeSettings }: ShellProps): ReactNode {
   useUiSettingsSync(principal.principal?.id);
   useBookmarksLoader();
   const notificationsInbox = useNotificationsInbox();
+  const client = useApiClient();
+  const { onArrived } = notificationsInbox;
+  useEffect(
+    () =>
+      onArrived((entries) => {
+        const workspaces = new Set(
+          entries.flatMap((entry) =>
+            entry.directConversationId != null && entry.workspaceId !== null
+              ? [entry.workspaceId]
+              : [],
+          ),
+        );
+        for (const workspace of workspaces) client.cache.invalidate(['directMessages', workspace]);
+        const messages = new Set(
+          entries.flatMap((entry) =>
+            entry.kind === 'message' && entry.itemId && entry.workspaceId
+              ? [entry.workspaceId]
+              : [],
+          ),
+        );
+        for (const workspace of messages)
+          client.cache.invalidate(['conversations', 'chats', workspace]);
+      }),
+    [client, onArrived],
+  );
   return (
     <WorkspaceGate>
-      <WorkspaceReads>
+      <WorkspaceReads viewerId={principal.principal?.id ?? null} closeSettings={closeSettings}>
         <WorkspaceShell
           closeSettings={closeSettings}
           principal={principal}
@@ -185,10 +214,19 @@ function AccountShell({ closeSettings }: ShellProps): ReactNode {
   );
 }
 
-function WorkspaceReads({ children }: { readonly children: ReactNode }): ReactNode {
+function WorkspaceReads({
+  children,
+  viewerId,
+  closeSettings,
+}: {
+  readonly children: ReactNode;
+  readonly viewerId: string | null;
+  readonly closeSettings: (() => void) | undefined;
+}): ReactNode {
   const client = useApiClient();
   const launch = use(AppLaunchContext);
   const { workspaceId, workspace } = useWorkspace();
+  const subject = useSessionStore((state) => state.profile?.subject ?? null);
   const available = workspace.pendingInvitationId === null;
   const opening = useMemo(
     () => (available ? createWorkspaceOpening(client, workspaceId, launch) : null),
@@ -197,7 +235,14 @@ function WorkspaceReads({ children }: { readonly children: ReactNode }): ReactNo
   return (
     <WorkspaceOpeningContext value={opening}>
       <SidebarOrderProvider key={workspaceId} workspaceId={workspaceId}>
-        {children}
+        <WorkspaceChatProvider
+          key={subject}
+          workspaceId={workspaceId}
+          viewerId={viewerId}
+          closeSettings={closeSettings}
+        >
+          {children}
+        </WorkspaceChatProvider>
       </SidebarOrderProvider>
     </WorkspaceOpeningContext>
   );
@@ -295,23 +340,45 @@ function WorkspaceShell({
 
   const toggleBookmark = useBookmarksStore((state) => state.toggle);
   const selectedIsKept = useIsKept(selectedId);
+  const chatPanel = useWorkspaceChat();
+  const { openChat, openNoticeItem } = useNotificationLinks(workspaceId, openPreview);
+  const chatPage =
+    location.pathname === `/w/${workspaceId}/chats` ||
+    location.pathname === `/w/${workspaceId}/chats/`;
+  const panelOpen = chatPanel?.open === true && workspace.pendingInvitationId === null;
+  const panelWithPet =
+    panelOpen &&
+    chatPanel.params.get('pet') === '1' &&
+    chatPanel.params.get('tab') !== 'automations';
   const nativeSidebar = useSidebar(narrow);
   const iconStrip = useIconStripPreference((state) => state.enabled);
   const statusBarOn = useStatusBarPreference((state) => state.enabled);
   const subject = useSessionStore((state) => state.profile?.subject ?? null);
   const zenLayout = useZenLayoutPreview(subject);
-  // A layout that pins the Explorer leaves hiding it to this device, where the choice is remembered.
-  // One that does not pin it only peeks, for the visit.
+  const showRail = zenLayout.active ? zenLayout.visible('navigation') : iconStrip;
+  // Chats already has a conversation list. Keep the Explorer one toggle away without
+  // changing the user's saved width or visibility in the rest of the workspace.
+  const [chatExplorer, setChatExplorer] = useState(false);
+  const toggleChatExplorer = useCallback(() => {
+    setChatExplorer((open) => !open);
+  }, []);
   const sidebar =
-    narrow || zenLayout.visible('explorer')
-      ? nativeSidebar
-      : { ...nativeSidebar, visible: zenLayout.explorer, toggle: zenLayout.toggleExplorer };
+    chatPage && !narrow && showRail && zenLayout.visible('explorer')
+      ? { ...nativeSidebar, visible: chatExplorer, toggle: toggleChatExplorer }
+      : narrow || zenLayout.visible('explorer')
+        ? nativeSidebar
+        : { ...nativeSidebar, visible: zenLayout.explorer, toggle: zenLayout.toggleExplorer };
   useEdgeSwipeOpen('left', narrow && !sidebar.visible, sidebar.toggle);
   const [searchOpen, setSearchOpen] = useState(false);
   const homePath = `/w/${workspaceId}`;
-  // The companion page owns a phone screen: chrome would otherwise squeeze the message list to a
-  // sliver.
-  const chatOwnsScreen = narrow && /^\/w\/[^/]+\/pet\/?$/.test(location.pathname);
+  const chatSearch = new URLSearchParams(location.search);
+  const petInChats =
+    chatPage &&
+    chatSearch.get('pet') === '1' &&
+    !chatSearch.has('direct') &&
+    !chatSearch.has('group') &&
+    chatSearch.get('tab') !== 'automations';
+  const chatOwnsScreen = narrow && (chatPage || /^\/w\/[^/]+\/pet\/?$/.test(location.pathname));
   const visibleHeight = useVisualViewportHeight((chatOwnsScreen || inStudio) && keyboardVisible);
   // The installed app's Search shortcut lands here with a request to open search over whatever
   // is showing. Taken during render, once per history entry (React's pattern for state that
@@ -336,6 +403,17 @@ function WorkspaceShell({
   const layout = useLayoutKind();
   const phone = layout === 'phone';
   const drawerOpen = narrow && sidebar.visible && !zen;
+  // Phone conversations and Automations have their own header and Back button. The workspace controls
+  // return on the list, leaving both the keyboard and the composer room to open.
+  const phoneConversation =
+    phone &&
+    chatPage &&
+    !drawerOpen &&
+    workspace.pendingInvitationId === null &&
+    (chatSearch.get('tab') === 'automations' ||
+      chatSearch.has('direct') ||
+      chatSearch.has('group') ||
+      petInChats);
   const [phoneNavHidden, setPhoneNavHidden] = useState(false);
   const routeDialogOpen = routeDialog !== null;
   const [tabsOpen, setTabsOpen] = useState(false);
@@ -368,10 +446,15 @@ function WorkspaceShell({
   }, []);
   // Both tablet layouts take the phone's touch sizes through one root attribute (theme.css).
   const [companionDock, setCompanionDock] = useState<HTMLDivElement | null>(null);
-  const companionSlot =
-    layout === 'desktop' ? undefined : (
-      <div ref={setCompanionDock} className="has-[.hidden]:hidden empty:hidden" />
-    );
+  const [chatStatusHost, setChatStatusHost] = useState<HTMLDivElement | null>(null);
+  const companionSlot = (
+    <>
+      {!chatPage && workspace.pendingInvitationId === null ? <ChatPanelButton /> : null}
+      {layout === 'desktop' ? null : (
+        <div ref={setCompanionDock} className="has-[.hidden]:hidden empty:hidden" />
+      )}
+    </>
+  );
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (layout === 'tablet-portrait' || layout === 'tablet-landscape')
@@ -466,6 +549,16 @@ function WorkspaceShell({
           });
           return;
         }
+        const directHref = directNotificationHref(notification);
+        if (directHref !== null) {
+          notifyStatus(notification.title, {
+            label: 'Open chat',
+            onAction: () => {
+              openChat(directHref);
+            },
+          });
+          return;
+        }
         const itemId = notification.itemId;
         const decisionHref = petDecisionNotificationHref(notification);
         const action =
@@ -481,13 +574,13 @@ function WorkspaceShell({
               ? {
                   label: 'Open',
                   onAction: () => {
-                    openPreview(itemId);
+                    openNoticeItem(itemId, notification);
                   },
                 }
               : undefined;
         notifyStatus(notification.title, action);
       }),
-    [navigate, notificationsInbox, openPreview, notifyStatus],
+    [navigate, notificationsInbox, openNoticeItem, openChat, notifyStatus],
   );
 
   // A screen that got torn down mid-import - a session expiring underneath it, chief among the
@@ -631,6 +724,9 @@ function WorkspaceShell({
     },
     'new-note': createUntitledNote,
     'toggle-sidebar': sidebar.toggle,
+    'chat-panel': () => {
+      if (workspace.pendingInvitationId === null) chatPanel?.toggle();
+    },
     zen: toggleZenMode,
     back: () => {
       void navigate(-1);
@@ -651,10 +747,9 @@ function WorkspaceShell({
   // keyboard covering it, or Zen having taken it away), so a leftover value from before a resize
   // never survives past the layout it was measured for.
   const bottomChromeRef = useRef<HTMLDivElement | null>(null);
-  const showRail = zenLayout.active ? zenLayout.visible('navigation') : iconStrip;
   // A narrow desktop with its rail turned off still needs the compact navigation actions.
   const bottomNavigation = phone || (narrow && layout === 'desktop' && !showRail);
-  const navRendered = bottomNavigation && !keyboardVisible && !zen;
+  const navRendered = bottomNavigation && !keyboardVisible && !zen && !phoneConversation;
   const statusBarShown =
     (zenLayout.active ? zenLayout.visible('status') : statusBarOn) &&
     !narrow &&
@@ -787,7 +882,8 @@ function WorkspaceShell({
     // design-token-exempt: device safe-area insets protect content in portrait and landscape.
     <div
       style={visibleHeight === null ? undefined : { height: visibleHeight }} // design-token-exempt: the keyboard-reduced visual viewport height is measured at runtime.
-      className="group/workspace has-[[data-desktop-writing-tools]]:[--desktop-note-toolbar-clearance:calc(var(--spacing)*20)] flex h-dvh flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] font-body text-foreground data-[zen-insert=hide]:[&_[data-zen-tool=insert]]:hidden data-[zen-advanced=hide]:[&_[data-zen-tool=advanced]]:hidden data-[zen-view=hide]:[&_[data-zen-tool=view]]:hidden"
+      className="group/workspace has-[[data-desktop-writing-tools]]:[--desktop-note-toolbar-clearance:calc(var(--spacing)*20)] flex h-dvh flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] data-[phone-conversation]:pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] font-body text-foreground data-[zen-insert=hide]:[&_[data-zen-tool=insert]]:hidden data-[zen-advanced=hide]:[&_[data-zen-tool=advanced]]:hidden data-[zen-view=hide]:[&_[data-zen-tool=view]]:hidden"
+      data-phone-conversation={phoneConversation || undefined}
       data-keyboard-visible={keyboardVisible || undefined}
       data-zen-insert={presentation?.noteInsert === false ? 'hide' : undefined}
       data-zen-advanced={presentation?.noteAdvanced === false ? 'hide' : undefined}
@@ -879,7 +975,7 @@ function WorkspaceShell({
 
         <div className={`flex flex-1 flex-col ${paneClip}`}>
           {zen ? null : (
-            <div hidden={keyboardVisible} inert={drawerOpen}>
+            <div hidden={keyboardVisible || phoneConversation} inert={drawerOpen}>
               {phone ? (
                 <PhoneTopRow
                   companion={companionSlot}
@@ -1039,6 +1135,15 @@ function WorkspaceShell({
                     </main>
                     {statusBarShown ? <StatusBar tree={tree} itemId={selectedId} /> : null}
                   </div>
+                  {panelOpen ? (
+                    <WorkspaceChatPanel
+                      panel={chatPanel}
+                      statusHost={setChatStatusHost}
+                      tree={tree}
+                      workspaceId={workspaceId}
+                      narrow={narrow}
+                    />
+                  ) : null}
                 </CapabilitiesProvider>
               </ItemCommandsProvider>
             </div>
@@ -1101,16 +1206,21 @@ function WorkspaceShell({
         ) : null}
       </div>
 
-      <PetJobCompanion
-        targetItem={selectedItem ?? undefined}
-        dock={
-          layout === 'desktop'
-            ? undefined
-            : companionDock === null || keyboardVisible
+      {/* Chats has its own pet entry. Keep background work running, with just one runtime for the open pet. */}
+      {petInChats || panelWithPet ? null : (
+        <PetJobCompanion
+          targetItem={selectedItem ?? undefined}
+          dock={
+            (chatPage || panelOpen) && layout === 'desktop'
               ? null
-              : (launcher) => createPortal(launcher, companionDock)
-        }
-      />
+              : layout === 'desktop'
+                ? undefined
+                : companionDock === null || keyboardVisible
+                  ? null
+                  : (launcher) => createPortal(launcher, companionDock)
+          }
+        />
+      )}
 
       {phone && tabsOpen ? (
         <TabSwitcher
@@ -1352,7 +1462,8 @@ function WorkspaceShell({
           setInboxOpen(false);
         }}
         inbox={notificationsInbox}
-        onOpenItem={openPreview}
+        onOpenItem={openNoticeItem}
+        onOpenDirectConversation={openChat}
         onOpenPetDecision={(href) => {
           void navigate(href);
         }}
@@ -1378,7 +1489,7 @@ function WorkspaceShell({
         id="nix-status-line"
         className="pointer-events-none fixed inset-x-0 bottom-[max(var(--mobile-nav-height,0%),var(--mobile-note-toolbar-clearance,0%),var(--desktop-note-toolbar-clearance,0%))] z-[25] flex justify-center p-3 *:pointer-events-auto"
       >
-        <StatusLine />
+        <StatusLine portalTarget={chatStatusHost} />
       </div>
     </div>
   );

@@ -32,7 +32,8 @@ describe('operation catalog', () => {
 
   it('finds the operation a plain request names', () => {
     const top = (query: string) => findOperations(query, 4).map((op) => op.id);
-    expect(top('bookmark this note')).toContain('KeepItem');
+    expect(top('bookmark this note')[0]).toBe('KeepItem');
+    expect(top('bookmark this message')[0]).toBe('ChangeChatFollowUp');
     expect(top('move to another workspace')[0]).toBe('MoveItem');
     expect(top('purge from trash')).toContain('PurgeItem');
     expect(findOperations('')).toEqual([]);
@@ -48,6 +49,8 @@ describe('operation catalog', () => {
       'GrantSiteOperator',
       'ApproveSitePublish',
       'SendConversation',
+      'ListChatFollowUps',
+      'ChangeChatFollowUp',
       'SavePreferences',
       'SetWorkspaceAgentPolicy',
       'SetWorkspacePassword',

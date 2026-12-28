@@ -9,7 +9,7 @@ public sealed record MessageAddress(Guid Id, string Kind);
 
 /// <summary>
 /// Posts a message under an item, or a reply under a message. <c>to</c> is explicit; the text is never
-/// parsed for mentions. The author is the session, never the body. <c>discuss</c> asks the 2 or more pets addressed to
+/// parsed for mentions. Private groups restrict recipients to group participants. App posts also address the other people in the group. The author is the session, never the body. <c>discuss</c> asks the 2 or more pets addressed to
 /// answer, respond to each other and summarise; only a person in the app may ask for it.
 /// <c>petModels</c> overrides the model for named pets on this message and its discussion.
 /// </summary>

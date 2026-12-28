@@ -54,7 +54,7 @@ describe('the message composer', () => {
       />,
     );
 
-    await user.click(screen.getByText('Chat models', { selector: 'summary' }));
+    await user.click(screen.getByRole('button', { name: 'Chat models' }));
     await screen.findAllByRole('option', { name: 'Claude Fast' });
     await user.selectOptions(screen.getByRole('combobox', { name: 'Pip model' }), 'claude-fast');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Rex model' }), 'claude-deep');

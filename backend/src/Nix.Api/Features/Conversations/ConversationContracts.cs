@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Nix.Domain.Primitives;
+using Nix.Features.GroupChats;
 using Nix.Messaging;
 
 namespace Nix.Features.Conversations;
@@ -18,10 +19,11 @@ public sealed record ConversationMessageResponse(Guid Id, string Role, string Te
     IReadOnlyList<Guid>? SourceWorkspaceIds = null);
 public sealed record ConversationMessagesResponse(IReadOnlyList<ConversationMessageResponse> Items, string? NextCursor);
 /// <summary>
-/// One conversation item of a workspace; <c>Kind</c> is chat_note, group_chat or thread. A thread's
+/// One conversation item of a workspace; <c>Kind</c> is chat_note, group_chat or thread. A group or thread's
 /// <c>UpdatedAt</c> is its newest message, and <c>Unread</c> says the caller has an unread message in it.
 /// </summary>
-public sealed record ChatListItem(Guid ItemId, string Kind, string? Title, DateTimeOffset UpdatedAt, bool Unread = false);
+public sealed record ChatListItem(Guid ItemId, string Kind, string? Title, DateTimeOffset UpdatedAt, bool Unread = false,
+    GroupParticipants? Participants = null);
 public sealed record ChatListResponse(IReadOnlyList<ChatListItem> Items, string? NextCursor);
 public sealed record ListChats(Guid WorkspaceId, string? Cursor, int Limit) : IQuery<Result<ChatListResponse>>;
 internal sealed record ConversationTurn(Guid Id, Guid RequestId, string Status, Guid ActorId, DateTimeOffset ExpiresAt,

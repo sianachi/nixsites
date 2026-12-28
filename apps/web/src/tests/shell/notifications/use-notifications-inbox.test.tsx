@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
+import { useCacheInvalidation } from '@nix/web-platform/api/use-cache-invalidation';
 import { useNotificationsInbox } from '../../../shell/notifications/use-notifications-inbox';
 
 /**
@@ -74,6 +75,33 @@ describe('the live notifications inbox', () => {
     expect(result.current.unread).toBe(3);
   });
 
+  it('withdraws a read group preview on an inbox revision even when unread stays zero', async () => {
+    const notice = {
+      id: '11111111-1111-4111-8111-111111111111',
+      workspaceId: '22222222-2222-4222-8222-222222222222',
+      itemId: '33333333-3333-4333-8333-333333333333',
+      title: 'Ada sent you a message',
+      body: 'Private preview',
+      kind: 'message',
+      createdAt: '2026-09-29T09:00:00.000Z',
+      readAt: '2026-09-29T09:02:00.000Z',
+    };
+    const pages = vi
+      .fn()
+      .mockResolvedValueOnce(page({ revision: 4, items: [notice] }))
+      .mockResolvedValueOnce(page({ revision: 5 }));
+    const client = testClient(pages);
+    vi.spyOn(client, 'stream').mockImplementation(({ signal }) =>
+      Promise.resolve(idleChanges(signal, 5)),
+    );
+    const { result } = renderHook(() => useNotificationsInbox(), { wrapper: wrapper(client) });
+    await tick(0);
+    expect(result.current.items[0]?.body).toBe('Private preview');
+    await tick(300);
+    expect(result.current.items).toEqual([]);
+    expect(result.current.unread).toBe(0);
+  });
+
   it('honours Retry-After and announces each new notification once', async () => {
     const latest = {
       revision: 10,
@@ -123,6 +151,50 @@ describe('the live notifications inbox', () => {
     await tick(300);
     expect(pages).toHaveBeenCalledTimes(3);
     expect(arrived).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the chat list once when an inbox arrival invalidates an open view', async () => {
+    const workspaceId = '22222222-2222-4222-8222-222222222222';
+    const notification = {
+      id: '11111111-1111-4111-8111-111111111111',
+      workspaceId,
+      directConversationId: '33333333-3333-4333-8333-333333333333',
+      title: 'New direct message',
+      body: 'Open Chats to read it.',
+      kind: 'message',
+      itemId: null,
+      createdAt: '2026-09-29T09:00:00.000Z',
+      readAt: null,
+    };
+    const pages = vi
+      .fn()
+      .mockResolvedValueOnce(page())
+      .mockImplementation(() =>
+        Promise.resolve(page({ revision: 2, unread: 1, items: [notification] })),
+      );
+    const client = testClient(pages);
+    vi.spyOn(client, 'stream').mockImplementation(({ signal }) =>
+      Promise.resolve(idleChanges(signal, 2)),
+    );
+    const refreshed = vi.fn();
+    const { result } = renderHook(
+      () => {
+        const inbox = useNotificationsInbox();
+        useCacheInvalidation((prefix) => prefix[0] === 'directMessages', refreshed);
+        return inbox;
+      },
+      { wrapper: wrapper(client), reactStrictMode: true },
+    );
+    await tick(0);
+    const arrived = vi.fn(() => {
+      client.cache.invalidate(['directMessages', workspaceId]);
+    });
+    result.current.onArrived(arrived);
+    await tick(300);
+    await tick(200);
+    expect(result.current.unread).toBe(1);
+    expect(arrived).toHaveBeenCalledExactlyOnceWith([expect.objectContaining(notification)]);
+    expect(refreshed).toHaveBeenCalledTimes(1);
   });
 
   it('waits until the document is visible before subscribing', async () => {

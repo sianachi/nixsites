@@ -48,7 +48,7 @@ internal static class FilePublicationEndpoints
         var upload = await files.GetInspectionAsync(
             FileUploadId.From(uploadId),
             context.RequestAborted).ConfigureAwait(false);
-        if (upload is not { Purpose: FileUploadPurposes.File, Status: "pending_upload" })
+        if (upload is not { Purpose: FileUploadPurposes.File or FileUploadPurposes.DirectMessage, Status: "pending_upload" })
         {
             return TypedResults.Problem(FileProblems.NotFound(context));
         }

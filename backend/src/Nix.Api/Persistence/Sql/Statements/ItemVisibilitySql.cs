@@ -25,6 +25,35 @@ namespace Nix.Persistence.Sql.Statements;
 /// </remarks>
 public static class ItemVisibilitySql
 {
+    // Walk primary keys upwards from a single bound subject(id). UNION bounds cycles.
+    internal const string DurablePath = """
+        path(id, parent_id, type) AS (
+            SELECT first_item.id, first_item.parent_id, first_item.type
+            FROM subject
+            JOIN item AS first_item
+              ON first_item.tenant_id = @tenant_id AND first_item.id = subject.id
+             AND first_item.workspace_id = @workspace_id
+            UNION
+            SELECT hop.id, hop.parent_id, hop.type
+            FROM path
+            JOIN item AS hop
+              ON hop.tenant_id = @tenant_id AND hop.id = path.parent_id
+             AND hop.workspace_id = @workspace_id
+        )
+        """;
+
+    /// <summary>Group rosters on the durable path of an already-authorized item, including the item itself.</summary>
+    /// <remarks>A missing closure edge must never let a reply address someone outside its group.</remarks>
+    public const string EnclosingGroups = $"""
+        WITH RECURSIVE subject(id) AS (VALUES (@item_id::uuid)), {DurablePath}
+        SELECT room.*
+        FROM path
+        JOIN item AS room
+          ON room.tenant_id = @tenant_id AND room.id = path.id
+         AND room.workspace_id = @workspace_id
+        WHERE path.type = 'chat'
+        """;
+
     /// <summary>Reads one active ordinary item only when every stored ancestor is active.</summary>
     public const string FindVisible = """
         WITH path AS MATERIALIZED (

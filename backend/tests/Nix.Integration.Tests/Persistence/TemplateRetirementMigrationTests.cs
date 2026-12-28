@@ -36,6 +36,9 @@ public sealed class TemplateRetirementMigrationTests(NixPostgresFixture fixture)
         try
         {
             var before = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            // Exercise sub-microsecond precision even on systems whose clock only returns whole microseconds.
+            var leaseUntil = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                .AddHours(1).AddTicks(1);
             var jobs = new List<WorkerJob>();
             foreach (var (kind, status, tenant) in new[]
             {
@@ -61,7 +64,7 @@ public sealed class TemplateRetirementMigrationTests(NixPostgresFixture fixture)
                     Result = "{\"preserved\": true}",
                     Status = status,
                     LeaseOwner = status == "running" ? "old-import-worker" : null,
-                    LeaseUntil = status == "running" ? DateTimeOffset.UtcNow.AddHours(1) : null,
+                    LeaseUntil = status == "running" ? leaseUntil : null,
                     CompletedAt = status is "completed" or "failed" or "cancelled" ? before : null,
                     CreatedAt = before,
                     UpdatedAt = before,
@@ -71,9 +74,15 @@ public sealed class TemplateRetirementMigrationTests(NixPostgresFixture fixture)
             }
             await context.SaveChangesAsync(Cancellation);
 
-            var unchangedJobs = jobs.Where(job => job.Kind is "import.commit" or "export.docx"
+            // Compare the persisted rows on both sides of the migration. PostgreSQL stores
+            // timestamps to microseconds, so a tracked lease may have one extra fractional digit.
+            var unchangedIds = jobs.Where(job => job.Kind is "import.commit" or "export.docx"
                 || job.Status is "completed" or "failed" or "cancelled")
-                .ToDictionary(job => job.Id, job => JsonSerializer.Serialize(job));
+                .Select(job => job.Id).ToArray();
+            var unchangedJobs = await context.WorkerJobs.AsNoTracking()
+                .Where(job => unchangedIds.Contains(job.Id))
+                .ToDictionaryAsync(job => job.Id, job => JsonSerializer.Serialize(job), Cancellation);
+            Assert.Equal(unchangedIds.Length, unchangedJobs.Count);
             await using var connection = await fixture.OpenMigratorConnectionAsync();
             var alpha = RawSql.Literal(M0SchemaSeed.Alpha.TenantId);
             var beta = RawSql.Literal(M0SchemaSeed.Beta.TenantId);

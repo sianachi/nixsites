@@ -1,10 +1,23 @@
 import { z } from 'zod';
 
-const groupChatSchema = z.object({
-  pets: z.array(z.object({ id: z.uuid(), name: z.string() })),
+const participant = z.object({ id: z.uuid(), name: z.string() });
+export const groupChatSchema = z.object({
+  pets: z.array(participant),
+  people: z.array(participant).nullish(),
+  ownerId: z.uuid().nullish(),
+  revision: z.number().int().nonnegative().optional(),
 });
 
-/** A group chat's participants: the pets its creator chose, as Core named them then. */
+export const groupChatDetailsSchema = z.object({
+  ownerId: z.uuid(),
+  people: z.array(participant.extend({ active: z.boolean() })),
+  pets: z.array(participant),
+  revision: z.number().int().nonnegative(),
+  canEdit: z.boolean(),
+});
+
+/** A group chat's participants: workspace members and pets, as Core named them then. */
+export type GroupChatDetails = z.infer<typeof groupChatDetailsSchema>;
 export type GroupChat = z.infer<typeof groupChatSchema>;
 
 /** The item kind of a group chat. Mirrors `ChatItem.Type` in Core. */

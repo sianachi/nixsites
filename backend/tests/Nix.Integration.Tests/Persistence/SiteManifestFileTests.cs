@@ -123,6 +123,23 @@ public sealed class SiteManifestFileTests(NixPostgresFixture fixture) : IAsyncLi
         Assert.NotNull(found[4]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_file_inside_a_private_group_is_never_a_public_asset(bool missingDerivedPath)
+    {
+        var group = await _scenario.CreateItemAsync("Private group", Root);
+        var file = await _scenario.CreateFileAsync("chat.png", "image/png", new string('e', 64), parent: group);
+        await Sql($"UPDATE item SET type = 'chat' WHERE id = '{group.Value}'");
+        if (missingDerivedPath)
+        {
+            await Sql($"DELETE FROM item_closure WHERE ancestor_id = '{group.Value}' AND descendant_id = '{file.Value}'");
+        }
+
+        var found = await _scenario.ReadAsync(SiteScenario.Manager, async unit => await FindFileAsync(unit, file));
+        Assert.Null(found);
+    }
+
     [Fact]
     public async Task The_trigger_refuses_a_manifest_page_for_a_sealed_build()
     {

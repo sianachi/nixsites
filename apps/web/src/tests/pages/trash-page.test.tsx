@@ -16,7 +16,12 @@ vi.mock('@nix/web-platform/api/api-client-provider', () => ({
       // eslint-disable-next-line @typescript-eslint/require-await -- an async generator stands in for the paged API
       (async function* () {
         for (const title of calls.titles)
-          yield { id: `id-${title}`, title, parentId: null } as unknown as Item;
+          yield {
+            id: `id-${title}`,
+            type: title === 'Private group' ? 'chat' : 'note',
+            title,
+            parentId: null,
+          } as unknown as Item;
       })(),
     execute: (endpoint: { operation: string; path: string }) => {
       calls.ops.push(`${endpoint.operation}:${endpoint.path.split('/')[4] ?? ''}`);
@@ -90,6 +95,18 @@ describe('the trash page', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Delete permanently' }));
 
     expect(await screen.findByText('Delete “Beta” permanently?')).toBeVisible();
+    expect(calls.ops).toEqual([]);
+  });
+
+  it('warns that a permanently deleted group takes its private history with it', async () => {
+    calls.titles = ['Private group'];
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Actions for Private group' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete permanently' }));
+    expect(
+      await screen.findByText(/Deleting a group chat also removes its messages/),
+    ).toBeVisible();
     expect(calls.ops).toEqual([]);
   });
 

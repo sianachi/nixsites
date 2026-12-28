@@ -3,6 +3,7 @@ using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Domain.Tenancy;
 using Nix.Errors;
+using Nix.Features.GroupChats;
 using Nix.Features.Pets;
 using Nix.Messaging;
 
@@ -273,7 +274,8 @@ public sealed class ListChatsHandler(IChatList chats, IPermissionResolver permis
         var limit = Math.Clamp(query.Limit, 1, MaximumLimit);
         // [SEC] A pet turn reads as its owner, so what the owner withheld from pets is dropped in the query.
         var rows = await chats.ListAsync(workspaceId, afterAt, afterId, limit + 1, access.IsPetTurn, cancellationToken).ConfigureAwait(false);
-        var page = rows.Take(limit).Select(row => new ChatListItem(row.Id, row.Kind, row.Title, row.UpdatedAt, row.Unread)).ToList();
+        var page = rows.Take(limit).Select(row => new ChatListItem(row.Id, row.Kind, row.Title, row.UpdatedAt, row.Unread,
+            access.IsInteractive && !access.IsTokenSession ? GroupParticipants.Parse(row.Participants) : null)).ToList();
         var next = rows.Count > limit
             ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{page[^1].UpdatedAt.UtcTicks}.{page[^1].ItemId:N}")
             : null;

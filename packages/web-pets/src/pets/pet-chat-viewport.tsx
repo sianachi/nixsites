@@ -1,3 +1,8 @@
+import {
+  chatCanvas,
+  chatGutter,
+  useFollowChatResize,
+} from '@nix/web-foundation/layout/chat-surface';
 import { Button, Icon, focusRing } from '@nix/ui';
 import { ArrowDown } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
@@ -32,6 +37,7 @@ export function PetChatViewport({
     setUnread(false);
   }
 
+  useFollowChatResize(viewport, following, true, showLatest);
   useLayoutEffect(() => {
     const latest = viewport.current?.querySelector('[data-pet-latest-message]') ?? null;
     // Your own message always scrolls into view, even from further up the chat.
@@ -43,7 +49,7 @@ export function PetChatViewport({
   }, [latestKey]);
 
   return (
-    <div className="relative mx-auto flex min-h-0 min-w-0 w-full max-w-2xl flex-1 flex-col">
+    <div className="relative mx-auto flex min-h-0 min-w-0 w-full flex-1 flex-col">
       <div
         ref={viewport}
         role="log"
@@ -52,7 +58,7 @@ export function PetChatViewport({
         // Scrollable conversation content must be reachable for keyboard scrolling.
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={0}
-        className={`flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-3 @sm:gap-5 @sm:p-4 ${focusRing}`}
+        className={`${chatCanvas} ${chatGutter} flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain py-4 ${focusRing}`}
         onScroll={(event) => {
           const node = event.currentTarget;
           // Following means at the bottom, or reading the latest reply from its top: the scroll
@@ -66,7 +72,9 @@ export function PetChatViewport({
           else if (showLatestOnScroll) setUnread(true);
         }}
       >
-        {children}
+        <div className="mx-auto flex min-w-0 w-full max-w-3xl shrink-0 flex-col gap-3">
+          {children}
+        </div>
       </div>
       {unread ? (
         // An overlay, so it never takes a row from the log.

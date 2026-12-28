@@ -1,3 +1,4 @@
+import { chatHeader } from '@nix/web-foundation/layout/chat-surface';
 import { type PetProfile } from '@nix/api-client';
 import { Button, ContextMenu, Icon, Menu, Text, type MenuEntry } from '@nix/ui';
 import { ChevronDown, MoreHorizontal, X } from 'lucide-react';
@@ -86,6 +87,7 @@ function NoteAccessChip({
 }
 
 export function ConversationHeader({
+  backToChats,
   workspaceId,
   layout,
   zen,
@@ -105,6 +107,7 @@ export function ConversationHeader({
   noteScope,
   locked,
 }: {
+  readonly backToChats?: ReactElement | undefined;
   readonly workspaceId: string;
   readonly layout: string;
   readonly zen: boolean;
@@ -133,22 +136,31 @@ export function ConversationHeader({
       {(target) => (
         <div
           {...target}
-          className={`flex shrink-0 select-none flex-col gap-2 border-b border-divider bg-surface p-3 @sm:px-4 ${layout === 'page' && zen ? 'pr-16 @sm:pr-16' : ''}`}
+          className={`flex shrink-0 select-none flex-col gap-2 ${layout === 'page' && zen ? 'pr-16 @sm:pr-16' : ''}`}
         >
-          <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className={`${chatHeader} min-w-0 justify-between`}>
             <div className="flex min-w-0 items-center gap-3">
-              <div aria-hidden="true" className="hidden shrink-0 @md:block">
+              {backToChats}
+              <div
+                aria-hidden="true"
+                className={backToChats ? 'shrink-0' : 'hidden shrink-0 @md:block'}
+              >
                 <PetAvatar
                   appearance={appearance}
                   state={animation}
                   label={`${petName}: ${animation}`}
-                  size="compact"
+                  size={backToChats ? 'header' : 'compact'}
                 />
               </div>
               <div className="flex min-w-0 flex-col">
-                <Text variant="h5" as="h2" title={heading} truncate>
+                <Text variant="h4" as="h2" title={heading} truncate>
                   {heading}
                 </Text>
+                {backToChats && statusIsQuiet(status) ? (
+                  <Text as="span" variant="note" tone="muted" truncate>
+                    {heading === petName ? 'AI companion' : petName}
+                  </Text>
+                ) : null}
                 {/* Only what needs attention is drawn; Ready and the states the log already shows
                     stay in the accessibility tree without taking a line. */}
                 <Text
@@ -166,12 +178,18 @@ export function ConversationHeader({
             </div>
             <div className="flex shrink-0 items-center gap-1">
               {noteScope ? <NoteAccessChip noteScope={noteScope} locked={locked} /> : null}
-              <NewGroupChatLink workspaceId={workspaceId} />
+              {!backToChats ? <NewGroupChatLink workspaceId={workspaceId} /> : null}
               <Menu label="Conversation actions" items={menuItems} renderLink={renderMenuLink}>
                 {(trigger) => {
                   menuTrigger.current = trigger.ref;
                   return (
-                    <Button {...trigger} variant="icon" aria-label="More conversation actions">
+                    <Button
+                      {...trigger}
+                      variant="subtle"
+                      className="w-(--control-md)"
+                      aria-label="More conversation actions"
+                      title="More conversation actions"
+                    >
                       <Icon icon={MoreHorizontal} size="sm" />
                     </Button>
                   );

@@ -1,4 +1,5 @@
-import { Text } from '@nix/ui';
+import { useChatActions } from '@nix/web-foundation/layout/chat-actions';
+import { Text, focusRing } from '@nix/ui';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import type { Awareness } from 'y-protocols/awareness';
 
@@ -44,6 +45,7 @@ function readPeers(awareness: Awareness): Peer[] {
 }
 
 export function PresenceList({ awareness }: PresenceListProps): ReactNode {
+  const chats = useChatActions();
   const peers = useSyncExternalStore(
     (onChange) => {
       awareness.on('change', onChange);
@@ -71,25 +73,44 @@ export function PresenceList({ awareness }: PresenceListProps): ReactNode {
       aria-label={`${String(roster.length)} ${roster.length === 1 ? 'person' : 'people'} here`}
       className="flex shrink-0 items-center gap-1"
     >
-      {shown.map((peer) => (
-        <span
-          key={peer.clientId}
-          role="img"
-          title={peer.name}
-          aria-label={peer.name}
-          style={
-            {
-              borderColor: peer.color,
-            } /* design-token-exempt: the color is this peer's cursor identity, resolved from the accent ramp tokens at runtime; a class cannot vary per collaborator. */
-          }
-          // A quiet profile: initials on the surface, the cursor colour only as a thin outline.
-          className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-surface"
-        >
-          <Text as="span" variant="caption" tone="muted" aria-hidden="true">
-            {initialsOf(peer.name)}
-          </Text>
-        </span>
-      ))}
+      {shown.map((peer) => {
+        const avatar = (
+          <span
+            key={peer.clientId}
+            role="img"
+            title={peer.name}
+            aria-label={peer.name}
+            style={
+              {
+                borderColor: peer.color,
+              } /* design-token-exempt: the color is this peer's cursor identity, resolved from the accent ramp tokens at runtime; a class cannot vary per collaborator. */
+            }
+            // A quiet profile: initials on the surface, the cursor colour only as a thin outline.
+            className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-surface"
+          >
+            <Text as="span" variant="caption" tone="muted" aria-hidden="true">
+              {initialsOf(peer.name)}
+            </Text>
+          </span>
+        );
+        // Awareness is an untrusted display name. Always ask the sender to choose a real directory entry.
+        return chats ? (
+          <button
+            type="button"
+            key={peer.clientId}
+            aria-label={`Find ${peer.name} in Chats`}
+            title={`Find ${peer.name} in Chats`}
+            className={`grid size-(--control-md) shrink-0 place-items-center rounded-full hover:bg-accent/15 any-pointer-coarse:size-(--control-lg) ${focusRing}`}
+            onClick={() => {
+              chats.findPerson(peer.name);
+            }}
+          >
+            {avatar}
+          </button>
+        ) : (
+          avatar
+        );
+      })}
       {overflow > 0 ? (
         <Text variant="caption" as="span" tone="muted">
           +{overflow}

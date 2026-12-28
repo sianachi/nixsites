@@ -1,13 +1,41 @@
 import {
+  LinkedMessage,
+  useChatReadingPosition,
+  useLinkedMessage,
+} from '@nix/web-foundation/layout/chat-message-actions';
+import { ChatProductivity, MessageActions } from '../chats/chat-productivity';
+import { useLoad } from '../chats/use-load';
+import { useComposerClearance } from './use-composer-clearance';
+import {
+  ChatBack,
+  JumpToLatest,
+  DayDivider,
+  chatDay,
+  groupFaces,
+  GroupAvatar,
+  PersonAvatar,
+} from '../chats/chat-details';
+import { useChatActions } from '@nix/web-foundation/layout/chat-actions';
+import { ChevronRight, LockKeyhole, MessageSquare, PawPrint } from 'lucide-react';
+import {
+  chatBubble,
+  chatCanvas,
+  chatHeader,
+  chatGutter,
+  useFollowChatResize,
+} from '@nix/web-foundation/layout/chat-surface';
+import {
   isNixApiError,
   messages,
   navigation,
   type MessageThread,
+  type NotificationsPageResponse,
   notifications,
   pets as petsResource,
   principal as principalResource,
   readGroupChat,
   readMessage,
+  type GroupChat,
   type Item,
   type Message,
   type MessageAddressee,
@@ -15,12 +43,14 @@ import {
   type PetConnection,
   type PetProfile,
 } from '@nix/api-client';
-import { Button, Skeleton, Text, focusRing, initialsOf } from '@nix/ui';
+import { Button, Icon, Skeleton, Text, focusRing } from '@nix/ui';
 import {
   lazy,
   Suspense,
+  use,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -29,7 +59,7 @@ import {
 } from 'react';
 import { Link } from 'react-router';
 
-import { formatRelativeTime } from '@nix/web-foundation/lib/date-format';
+import { formatTime } from '@nix/web-foundation/lib/date-format';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { PetAvatar } from '@nix/web-pets/pets/pet-avatar';
@@ -38,7 +68,9 @@ import { PetDiagnostics } from '@nix/web-pets/pets/chat/pet-diagnostics';
 import { NewGroupChatLink } from '@nix/web-pets/pets/chat/new-group-chat-link';
 import { PetMessageText } from '@nix/web-pets/pets/pet-message-text';
 
-import { GroupChatEditor } from './group-chat-editor';
+import { SharedMessage } from '../chats/shared-item';
+import { useChatDrafts } from '../chats/use-direct-drafts';
+import { GroupDetails } from './group-details';
 import { MessageComposer } from './message-composer';
 
 const PetWorkTools = lazy(async () => ({
@@ -52,44 +84,23 @@ const POLL_FOR_MS = 3 * 60_000;
 const GROUP_MS = 5 * 60_000;
 const MAX_MESSAGES = 300;
 
-const replyFooters = new Set<HTMLElement>();
-
-function publishReplyClearance(): void {
-  let clearance = 0;
-  for (const footer of replyFooters) {
-    const rect = footer.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0 && rect.bottom > 0)
-      clearance = Math.max(clearance, window.innerHeight - rect.top);
-  }
-  const style = document.documentElement.style;
-  const property = '--message-composer-clearance';
-  const next = clearance > 0 ? `${String(clearance)}px` : '';
-  if (style.getPropertyValue(property) === next) return;
-  if (next === '') style.removeProperty(property);
-  else style.setProperty(property, next);
-  window.dispatchEvent(new Event('nix-message-composer-resized'));
-}
-
 type MessageRow = Pick<Item, 'id' | 'type' | 'createdAt' | 'workspaceId' | 'properties'>;
 interface ThreadState {
   readonly rows: readonly MessageRow[];
   readonly failed: boolean;
   readonly older: boolean;
-  readonly denied: boolean;
   readonly turns: ReadonlyMap<string, readonly MessagePetState[]>;
 }
-const deniedThread: ThreadState = {
-  rows: [],
-  failed: false,
-  older: false,
-  denied: true,
-  turns: new Map(),
-};
+
+type Unavailable = 'missing-chat' | 'missing-message';
+
+function accessDenied(reason: unknown): boolean {
+  return isNixApiError(reason) && [401, 403, 404, 423].includes(reason.status ?? 0);
+}
 
 function threadState(data: MessageThread): ThreadState {
   return {
     failed: false,
-    denied: false,
     older: data.older,
     turns: new Map(data.turns.map((row) => [row.messageId, row.pets])),
     rows: data.replies.map(({ id, createdAt, message }) => ({
@@ -104,12 +115,18 @@ function threadState(data: MessageThread): ThreadState {
 
 /** Core returns the ordered replies and pet states together. Refresh that snapshot after
  * a send, an approval or a retry, and while the thread is awaiting a pet reply. */
-function useThread(seed: MessageThread, version: number, shouldPoll: () => boolean) {
+function useThread(
+  seed: MessageThread,
+  version: number,
+  shouldPoll: () => boolean,
+  updateRoot: (root: Item) => void,
+  onDenied: (reason: Unavailable) => void,
+) {
   const client = useApiClient();
   const [thread, setThread] = useState(() => threadState(seed));
-  const { denied } = thread;
+  const denied = useEffectEvent(onDenied);
   useEffect(() => {
-    if (denied) return;
+    const unavailable = seed.root.type === 'chat' ? 'missing-chat' : 'missing-message';
     const controller = new AbortController();
     let busy = false;
     const load = async (): Promise<void> => {
@@ -121,16 +138,17 @@ function useThread(seed: MessageThread, version: number, shouldPoll: () => boole
           forceRefresh: true,
         });
         if (!controller.signal.aborted) {
-          setThread(
-            value.root.id === seed.root.id && value.root.workspaceId === seed.root.workspaceId
-              ? threadState(value)
-              : deniedThread,
-          );
+          if (value.root.id === seed.root.id && value.root.workspaceId === seed.root.workspaceId) {
+            updateRoot(value.root);
+            setThread(threadState(value));
+          } else {
+            denied(unavailable);
+          }
         }
       } catch (reason) {
         if (controller.signal.aborted) return;
-        if (isNixApiError(reason) && [401, 403, 404, 423].includes(reason.status ?? 0)) {
-          setThread(deniedThread);
+        if (accessDenied(reason)) {
+          denied(unavailable);
           return;
         }
         setThread((current) => ({ ...current, failed: true }));
@@ -139,14 +157,24 @@ function useThread(seed: MessageThread, version: number, shouldPoll: () => boole
       }
     };
     if (version > 0) void load();
+    const refreshGroup = () => {
+      if (seed.root.type === 'chat' && !document.hidden) void load();
+    };
+    let lastRead = Date.now();
     const timer = setInterval(() => {
-      if (shouldPoll()) void load();
+      if (document.hidden) return;
+      if (shouldPoll() || (seed.root.type === 'chat' && Date.now() - lastRead >= 8000)) {
+        lastRead = Date.now();
+        void load();
+      }
     }, POLL_MS);
+    document.addEventListener('visibilitychange', refreshGroup);
     return () => {
       controller.abort();
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshGroup);
     };
-  }, [client, denied, version, shouldPoll, seed]);
+  }, [client, version, shouldPoll, seed, updateRoot]);
   return thread;
 }
 
@@ -158,22 +186,6 @@ const STATUS_TEXT: Record<MessagePetState['status'], string> = {
   declined: 'was not asked',
   expired: 'was not approved in time',
 };
-
-/** Initials on a colour the author keeps, from the chart palette so it follows the theme. */
-const COLOURS = [
-  'bg-series-1',
-  'bg-series-2',
-  'bg-series-3',
-  'bg-series-4',
-  'bg-series-5',
-  'bg-series-6',
-] as const;
-
-function colourOf(id: string): string {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) % 997;
-  return COLOURS[hash % COLOURS.length] ?? COLOURS[0];
-}
 
 /**
  * Who wrote a message. Pets show their own avatar (the viewer's pets know their appearance; another
@@ -201,14 +213,7 @@ function ChatAvatar({
       </span>
     );
   }
-  return (
-    <span
-      aria-hidden="true"
-      className={`flex size-10 shrink-0 select-none items-center justify-center rounded-full text-sm font-medium uppercase text-background ${colourOf(author.id)}`}
-    >
-      {initialsOf(author.name)}
-    </span>
-  );
+  return <PersonAvatar id={author.id} name={author.name} small />;
 }
 
 /** Where each pet this message addressed stands. Only the pets' owner gets rows, so others see nothing. */
@@ -450,54 +455,90 @@ function PetTurn({
 }
 
 function ChatMessage({
+  root,
   item,
   mine,
   first,
   unread,
+  group,
   pets,
 }: {
+  readonly root: Item;
   readonly item: MessageRow;
   readonly mine: boolean;
   readonly first: boolean;
   readonly unread: boolean;
+  readonly group: GroupChat | null;
   readonly pets: readonly PetProfile[];
 }): ReactNode {
+  const actions = useChatActions();
+  const { ref, highlight } = useLinkedMessage<HTMLElement>(item.id);
   const message = readMessage(item);
   if (message === null) return <Text tone="muted">This message cannot be shown.</Text>;
   const created = new Date(item.createdAt);
+  // The group header already names the people who get every message.
+  const addressed = message.to.filter(
+    (entry) => entry.kind !== 'person' || !group?.people?.some((person) => person.id === entry.id),
+  );
   return (
     <article
-      className={`flex gap-2 ${mine ? 'flex-row-reverse' : ''} ${first ? 'mt-3' : ''}`}
+      ref={ref}
+      className={`${highlight} group/turn flex min-w-0 items-start gap-2 ${mine ? 'justify-end' : ''} ${first ? 'mt-2' : ''}`}
       aria-label={`Message from ${message.author.name}`}
     >
-      {first ? (
+      {mine ? null : first && actions && message.author.kind === 'person' && !message.author.via ? (
+        <button
+          type="button"
+          className={`flex min-h-(--control-lg) shrink-0 self-start rounded-full hover:brightness-110 any-pointer-coarse:min-w-(--control-lg) ${focusRing}`}
+          aria-label={`Message ${message.author.name} privately`}
+          title={`Message ${message.author.name} privately`}
+          onClick={() => {
+            actions.message(message.author.id);
+          }}
+        >
+          <ChatAvatar author={message.author} pets={pets} />
+        </button>
+      ) : first ? (
         <ChatAvatar author={message.author} pets={pets} />
       ) : (
         <span className="size-10 shrink-0" />
       )}
       <div
-        className={`flex min-w-0 max-w-[85%] flex-col gap-1 ${mine ? 'items-end' : 'items-start'}`}
+        className={`flex min-w-0 max-w-[86%] flex-col gap-1 @lg:max-w-[80%] ${mine ? 'items-end' : 'items-start'}`}
       >
         {first ? (
-          <Text variant="caption" tone="muted">
+          <Text variant="note" tone="muted" className="px-1">
             <strong className="text-foreground">{mine ? 'You' : message.author.name}</strong>
             {message.author.via ? ` via ${message.author.via}` : ''}
-            {message.to.length > 0 ? ` to ${message.to.map((entry) => entry.name).join(', ')}` : ''}
+            {addressed.length > 0 ? ` to ${addressed.map((entry) => entry.name).join(', ')}` : ''}
             {' · '}
             <time dateTime={item.createdAt} title={created.toLocaleString()}>
-              {formatRelativeTime(created)}
+              {formatTime(created)}
             </time>
             {unread ? ' · New' : ''}
           </Text>
         ) : null}
-        <div
-          className={`min-w-0 rounded-2xl px-3 py-2 ${
-            mine ? 'rounded-br-sm bg-accent-fill/15' : 'rounded-bl-sm bg-surface'
-          }`}
-        >
-          <PetMessageText text={message.text} workspaceId={item.workspaceId} generatedUi={false} />
+        <div className={`max-w-full ${chatBubble(mine)}`}>
+          <SharedMessage
+            text={message.text}
+            workspace={item.workspaceId}
+            renderText={(text) => (
+              <PetMessageText text={text} workspaceId={item.workspaceId} generatedUi={false} />
+            )}
+          />
         </div>
       </div>
+      <MessageActions
+        target={{
+          workspaceId: item.workspaceId,
+          kind: root.type === 'chat' ? 'group' : 'thread',
+          conversationId: root.id,
+          messageId: item.id,
+        }}
+        text={message.text}
+        author={mine ? 'You' : message.author.name}
+        beforeBubble={mine}
+      />
     </article>
   );
 }
@@ -532,23 +573,203 @@ export function chatParticipants(
   return [...found.values()];
 }
 
+/** Only mark notices for messages actually returned to this reader. A notice can arrive after the reply. */
+function useReadMessageNotices(
+  thread: readonly MessageRow[],
+  hasUnread: boolean,
+  onRead?: () => void,
+): ReadonlySet<string> {
+  const client = useApiClient();
+  const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
+  const acknowledge = useEffectEvent(() => {
+    onRead?.();
+  });
+  const ids = thread.map((message) => message.id).join(',');
+  useEffect(() => {
+    if (!ids) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const visible = new Set(ids.split(','));
+    const inactive = () => signal.aborted || document.hidden;
+    let pending = false;
+    async function read(): Promise<void> {
+      if (inactive() || pending) return;
+      pending = true;
+      try {
+        let cursor: string | null = null;
+        const found = new Map<string, string>();
+        do {
+          const page: NotificationsPageResponse = await client.query(
+            notifications.list({ unreadOnly: true, ...(cursor ? { cursor } : {}) }),
+            {
+              signal,
+              forceRefresh: true,
+            },
+          );
+          if (inactive()) return;
+          for (const entry of page.items) {
+            if (entry.kind === 'message' && entry.itemId && visible.has(entry.itemId)) {
+              found.set(entry.id, entry.itemId);
+            }
+          }
+          cursor = page.nextCursor;
+        } while (cursor && hasUnread && found.size < visible.size);
+        if (!found.size) return;
+        setUnread((previous) => new Set([...previous, ...found.values()]));
+        for (const id of found.keys()) {
+          if (inactive()) return;
+          await client.execute(notifications.markRead(id), { signal });
+        }
+        if (!inactive()) acknowledge();
+      } catch {
+        // Read state is a convenience. The conversation stays available.
+      } finally {
+        pending = false;
+      }
+    }
+    const refresh = () => {
+      void read();
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      controller.abort();
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [client, ids, hasUnread]);
+  return unread;
+}
+
+function UnavailableThread({
+  group,
+  onBackToChats,
+  onRetry,
+}: {
+  readonly group: boolean;
+  readonly onBackToChats: (() => void) | undefined;
+  readonly onRetry?: (() => void) | undefined;
+}): ReactNode {
+  return (
+    <div
+      className={`${chatCanvas} flex min-w-0 flex-1 flex-col items-center justify-center gap-2 overflow-auto p-5 text-center`}
+    >
+      <div className="flex flex-col items-center gap-2" role="status">
+        <span className="mb-2 grid size-16 place-items-center rounded-full bg-view-selected text-accent-text">
+          <Icon icon={onRetry ? MessageSquare : LockKeyhole} size="lg" />
+        </span>
+        <Text variant="h4" as="h2">
+          {onRetry
+            ? 'Messages could not be loaded.'
+            : group
+              ? 'This chat is unavailable'
+              : 'This message is unavailable'}
+        </Text>
+        <Text variant="bodySmall" tone="muted" className="max-w-xs text-balance">
+          {onRetry
+            ? 'Check your connection and try again.'
+            : 'The link may be out of date, or you may not have access.'}
+        </Text>
+      </div>
+      <div className="mt-3 flex flex-wrap justify-center gap-2">
+        {onBackToChats ? (
+          <Button variant="secondary" onClick={onBackToChats}>
+            Back to chats
+          </Button>
+        ) : null}
+        {onRetry ? <Button onClick={onRetry}>Try again</Button> : null}
+      </div>
+    </div>
+  );
+}
+
+/** Show who is in an empty room before a message goes to anyone. */
+function EmptyGroup({
+  group,
+  pets,
+  viewerId,
+}: {
+  readonly group: GroupChat;
+  readonly pets: readonly PetProfile[];
+  readonly viewerId: string | null;
+}): ReactNode {
+  const people = group.people ?? [];
+  const others = people.filter((person) => person.id !== viewerId);
+  const faces = people.slice(0, 3);
+  const companions = group.pets.slice(0, 5 - faces.length);
+  const more = people.length + group.pets.length - faces.length - companions.length;
+  return (
+    <div className="my-auto flex flex-col items-center gap-2 px-3 py-6 text-center" role="status">
+      <div className="mb-2 flex -space-x-1.5" aria-hidden>
+        {faces.map((person) => (
+          <span key={person.id} className="flex rounded-full bg-background ring-2 ring-background">
+            <PersonAvatar id={person.id} name={person.name} />
+          </span>
+        ))}
+        {companions.map((pet) => {
+          const profile = pets.find((entry) => entry.id === pet.id);
+          return (
+            <span key={pet.id} className="flex rounded-full bg-background ring-2 ring-background">
+              <span className="grid size-11 place-items-center rounded-full bg-series-4/35">
+                {profile ? (
+                  <PetAvatar
+                    appearance={profile.appearance}
+                    motion="reduced"
+                    size="header"
+                    label=""
+                  />
+                ) : (
+                  <Icon icon={PawPrint} />
+                )}
+              </span>
+            </span>
+          );
+        })}
+        {more > 0 ? (
+          <span className="grid size-11 place-items-center rounded-full bg-view-selected ring-2 ring-background">
+            <Text as="span" variant="bodySmall">
+              +{more}
+            </Text>
+          </span>
+        ) : null}
+      </div>
+      <Text variant="h4" as="h3">
+        Start the conversation
+      </Text>
+      <Text variant="bodySmall" tone="muted" className="max-w-sm break-words">
+        {others.length === 1
+          ? `${others[0]?.name ?? 'The other member'} will be notified when you send a message.`
+          : 'Your messages notify the other people in this group.'}
+      </Text>
+    </div>
+  );
+}
+
 /**
  * The thread as one chronological column. `root` is the thread's first message, and replies post under it; or it is
  * a group chat item, which holds the messages itself: the first message posts under the chat, the rest under that one.
  */
 function Chat({
+  onBackToChats,
+  onDenied,
   seed,
-  unread,
+  hasUnread,
+  connectedPetIds,
+  onRead,
   viewerId,
   pets,
 }: {
+  readonly onBackToChats?: (() => void) | undefined;
   readonly seed: MessageThread;
-  readonly unread: ReadonlySet<string>;
+  readonly onDenied: (reason: Unavailable) => void;
+  readonly hasUnread: boolean;
+  readonly connectedPetIds: readonly string[] | undefined;
+  readonly onRead?: (() => void) | undefined;
   readonly viewerId: string | null;
   readonly pets: readonly PetProfile[];
 }): ReactNode {
   const [root, setRoot] = useState(seed.root);
   const holder = root.type === 'chat';
+  const draft = useChatDrafts().forThread(`group:${root.id}`);
   const [version, setVersion] = useState(0);
   // Turns still working keep the thread re-read, past the window after a post; when one ends, read once more.
   const working = useRef(new Set<string>());
@@ -561,7 +782,15 @@ function Chat({
     if (isWorking) working.current.add(itemId);
     else if (working.current.delete(itemId)) setVersion((current) => current + 1);
   }, []);
-  const { rows: replies, turns, denied, failed, older } = useThread(seed, version, shouldPoll);
+  const {
+    rows: replies,
+    turns,
+    failed,
+    older,
+  } = useThread(seed, version, shouldPoll, setRoot, (reason) => {
+    if (holder) draft.clear();
+    onDenied(reason);
+  });
   // What was just sent shows at once: the text while it travels, then the message until the re-read holds it.
   const [pending, setPending] = useState<string | null>(null);
   const [sent, setSent] = useState<readonly Item[]>([]);
@@ -569,163 +798,268 @@ function Chat({
     const read = holder ? replies : [root, ...replies];
     return [...read, ...sent.filter((item) => !read.some((row) => row.id === item.id))];
   }, [holder, root, replies, sent]);
-  // A group chat addresses its own pets in every message; anyone else who joined the thread is added.
-  const participants = useMemo(() => {
-    const own = new Set(pets.map((pet) => pet.id));
-    const fixed: MessageAddressee[] = (readGroupChat(root)?.pets ?? [])
-      .filter((pet) => own.has(pet.id))
-      .map((pet) => ({ id: pet.id, name: pet.name, kind: 'pet' }));
-    return [
-      ...fixed,
-      ...chatParticipants(thread, viewerId, pets).filter(
-        (entry) => !fixed.some((pet) => pet.id === entry.id),
-      ),
-    ];
-  }, [root, thread, viewerId, pets]);
+  const linked = use(LinkedMessage);
+  const missing = linked && !thread.some((entry) => entry.id === linked) ? linked : null;
+  const previous = useLoad(`earlier:${root.id}:${missing ?? ''}`, async (api, signal) => {
+    if (!older || !missing || !/^[0-9a-f-]{36}$/.test(missing)) return null;
+    const options = { signal, forceRefresh: true };
+    const source = await api.query(navigation.messageThread(missing), options);
+    if (source.root.id !== root.id || source.root.workspaceId !== root.workspaceId) return null;
+    const { item, lock } = await api.query(navigation.openItem(missing), options);
+    if (lock.locked && !lock.unlockedUntil) return null;
+    return item.type === 'message' && item.workspaceId === root.workspaceId ? item : null;
+  });
+  const earlier = missing && previous.state.status === 'ready' ? previous.state.data : null;
+  const log = useRef<HTMLDivElement>(null);
+  const {
+    following: follow,
+    atLatest,
+    onScroll,
+    showJump,
+    showLatest,
+  } = useChatReadingPosition(log, !missing || previous.state.status !== 'loading');
+  const unread = useReadMessageNotices(atLatest ? thread : [], hasUnread, onRead);
   const aiConfigured = useAiConfigured();
+  const [showDetails, setShowDetails] = useState(false);
+  const group = useMemo(() => readGroupChat(root), [root]);
+  const ownerId = group?.ownerId ?? seed.groupCreatorId;
+  const people = group?.people ?? [];
+  const names = [
+    ...people.map((person) => (person.id === viewerId ? 'You' : person.name)),
+    ...(group?.pets ?? []).map((pet) =>
+      viewerId === ownerId && connectedPetIds && !connectedPetIds.includes(pet.id)
+        ? `${pet.name} (offline)`
+        : pet.name,
+    ),
+  ].join(', ');
+  // Core resolves the people on every group post. Never re-add a removed member from old messages.
+  // Only the viewer's own enabled pets can be addressed automatically.
+  const participants = useMemo(() => {
+    if (!holder) return chatParticipants(thread, viewerId, pets);
+    if (!aiConfigured || !viewerId || viewerId !== ownerId) return [];
+    const own = new Set(pets.map((pet) => pet.id));
+    return (group?.pets ?? [])
+      .filter((pet) => own.has(pet.id) && (!connectedPetIds || connectedPetIds.includes(pet.id)))
+      .map((pet): MessageAddressee => ({ id: pet.id, name: pet.name, kind: 'pet' }));
+  }, [holder, group, thread, viewerId, pets, ownerId, aiConfigured, connectedPetIds]);
   const newGroupChat = aiConfigured && pets.length > 0;
-  const end = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLElement>(null);
+  useComposerClearance(footer, !onBackToChats);
+  useFollowChatResize(log, follow);
   useLayoutEffect(() => {
-    const node = footer.current;
-    if (!node) return;
-    replyFooters.add(node);
-    const measure = (): void => {
-      publishReplyClearance();
-    };
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(node);
-    if (node.parentElement) observer?.observe(node.parentElement);
-    const viewport = window.visualViewport;
-    viewport?.addEventListener('resize', measure);
-    viewport?.addEventListener('scroll', measure);
-    window.addEventListener('resize', measure);
-    window.addEventListener('nix-mobile-nav-resized', measure);
-    measure();
-    return () => {
-      replyFooters.delete(node);
-      observer?.disconnect();
-      viewport?.removeEventListener('resize', measure);
-      viewport?.removeEventListener('scroll', measure);
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('nix-mobile-nav-resized', measure);
-      measure();
-    };
-  }, []);
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' });
-  }, [thread.length, pending]);
+    const viewport = log.current;
+    if (viewport && follow.current) viewport.scrollTop = viewport.scrollHeight;
+  }, [thread.length, pending, follow]);
   const startPolling = (): void => {
     setVersion((current) => current + 1);
     pollUntilRef.current = Date.now() + POLL_FOR_MS;
   };
 
-  if (denied) return <Text tone="muted">This message is unavailable.</Text>;
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col">
-      {holder || newGroupChat ? (
-        <div className="flex justify-end gap-1 border-b border-divider px-3">
-          {holder ? <GroupChatEditor chat={root} pets={pets} onChanged={setRoot} /> : null}
-          {newGroupChat ? <NewGroupChatLink workspaceId={root.workspaceId} /> : null}
-        </div>
-      ) : null}
-      {/* Skills belong to the item that holds the thread (a group chat is its own holder); a thread with no holder has nowhere to keep them. */}
-      {holder || root.parentId ? (
-        <div className="border-b border-divider">
-          <ChatSkills
-            itemId={holder ? root.id : (root.parentId ?? '')}
-            workspaceId={root.workspaceId}
-          />
-        </div>
-      ) : null}
-      <div
-        role="log"
-        aria-label="Conversation"
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3 md:px-8"
-      >
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-1">
-          {failed ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Text tone="muted" role="status">
-                Messages could not be loaded.
-              </Text>
-              <Button
-                variant="secondary"
+    <div className={`${chatCanvas} @container flex min-h-0 min-w-0 flex-1 flex-col`}>
+      {holder || newGroupChat || onBackToChats ? (
+        <header className={chatHeader}>
+          {onBackToChats ? <ChatBack onBack={onBackToChats} /> : null}
+          {holder ? (
+            <>
+              <button
+                type="button"
+                aria-label="Group details"
+                aria-haspopup="dialog"
+                title="Group details"
                 onClick={() => {
-                  setVersion((current) => current + 1);
+                  setShowDetails(true);
                 }}
+                className={`group/details -mx-1 flex min-h-(--control-lg) min-w-0 flex-1 items-center gap-3 rounded-lg p-1 text-left hover:bg-foreground/7 active:bg-accent/10 ${focusRing}`}
               >
-                Try again
-              </Button>
-            </div>
-          ) : holder && thread.length === 0 && pending === null ? (
-            <Text tone="muted" role="status">
-              No messages yet. Write the first one below.
-            </Text>
-          ) : null}
-          {older ? (
-            <Text variant="note" tone="muted">
-              Only the newest {MAX_MESSAGES} messages are shown.
-            </Text>
-          ) : null}
-          {thread.map((item, index) => {
-            const message = readMessage(item);
-            const prior = thread[index - 1];
-            const before = prior ? readMessage(prior) : null;
-            const first =
-              prior === undefined ||
-              before?.author.id !== message?.author.id ||
-              before?.author.via !== message?.author.via ||
-              new Date(item.createdAt).getTime() - new Date(prior.createdAt).getTime() > GROUP_MS;
-            return (
-              <div key={item.id} className="flex flex-col gap-1">
-                <ChatMessage
-                  item={item}
-                  mine={message?.author.kind === 'person' && message.author.id === viewerId}
-                  first={first}
-                  unread={unread.has(item.id)}
+                <GroupAvatar faces={groupFaces(group, pets)} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex min-w-0 items-center gap-1">
+                    <Text variant="h4" as="span" title={root.title} truncate>
+                      {root.title || 'Group chat'}
+                    </Text>
+                    <Icon
+                      icon={ChevronRight}
+                      size="sm"
+                      className="shrink-0 text-muted group-hover/details:text-accent-text"
+                    />
+                  </span>
+                  <span className="flex min-w-0 items-center gap-1 text-muted">
+                    <span
+                      className="inline-flex shrink-0"
+                      role="img"
+                      aria-label="Private group"
+                      title="Only group members can read this chat"
+                    >
+                      <Icon icon={LockKeyhole} size="sm" />
+                    </span>
+                    <Text variant="note" tone="muted" as="span" title={names} truncate>
+                      {names || 'Only you'}
+                    </Text>
+                  </span>
+                </span>
+              </button>
+              {aiConfigured && group?.pets.length ? (
+                <ChatSkills compact itemId={root.id} workspaceId={root.workspaceId} />
+              ) : null}
+              {showDetails ? (
+                <GroupDetails
+                  key={group?.revision ?? 0}
+                  chat={root}
+                  canUseAi={aiConfigured}
                   pets={pets}
+                  viewerId={viewerId}
+                  onChanged={setRoot}
+                  onRefresh={() => {
+                    setVersion((current) => current + 1);
+                  }}
+                  onClose={() => {
+                    setShowDetails(false);
+                  }}
+                  onLeft={draft.clear}
+                  onBackToChats={onBackToChats}
                 />
-                {message?.to.some((entry) => entry.kind === 'pet') ? (
-                  <PetTurns
-                    rows={turns.get(item.id) ?? []}
-                    refresh={() => {
-                      setVersion((current) => current + 1);
-                    }}
-                    item={item}
-                    pets={pets}
-                    onStarted={startPolling}
-                    onWorking={onWorking}
-                  />
-                ) : null}
-              </div>
-            );
-          })}
-          {pending === null ? null : (
-            <div className="mt-3 flex flex-col items-end gap-1 pr-12" role="status">
-              <Text className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-accent-fill/15 px-3 py-2">
-                {pending}
-              </Text>
-              <Text variant="caption" tone="muted">
-                Sending…
-              </Text>
-            </div>
+              ) : null}
+            </>
+          ) : (
+            <div className="flex-1" />
           )}
-          <div ref={end} />
+          {newGroupChat && !onBackToChats ? (
+            <NewGroupChatLink workspaceId={root.workspaceId} />
+          ) : null}
+        </header>
+      ) : null}
+      {!holder && root.parentId ? (
+        <div className="border-b border-divider">
+          <ChatSkills itemId={root.parentId} workspaceId={root.workspaceId} />
         </div>
+      ) : null}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={log}
+          role="log"
+          aria-label="Conversation"
+          onScroll={onScroll}
+          className={`${chatGutter} min-h-0 flex-1 overflow-y-auto overscroll-contain py-4`}
+        >
+          <div className="mx-auto flex min-h-full min-w-0 w-full max-w-3xl flex-col gap-1">
+            {failed ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Text tone="muted" role="status">
+                  Messages could not be loaded.
+                </Text>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setVersion((current) => current + 1);
+                  }}
+                >
+                  Try again
+                </Button>
+              </div>
+            ) : group && people.length > 0 && thread.length === 0 && pending === null ? (
+              <EmptyGroup group={group} pets={pets} viewerId={viewerId} />
+            ) : holder && thread.length === 0 && pending === null ? (
+              <Text tone="muted" role="status">
+                {group?.pets.length === 0
+                  ? 'Only you are here. Add people from Edit group chat.'
+                  : 'No messages yet. Write the first one below.'}
+              </Text>
+            ) : null}
+            {earlier ? (
+              <ChatMessage
+                root={root}
+                item={earlier}
+                mine={readMessage(earlier)?.author.id === viewerId}
+                first
+                unread={false}
+                group={group}
+                pets={pets}
+              />
+            ) : null}
+            {older ? (
+              <Text variant="note" tone="muted">
+                Only the newest {MAX_MESSAGES} messages are shown.
+              </Text>
+            ) : null}
+            {thread.map((item, index) => {
+              const message = readMessage(item);
+              const prior = thread[index - 1];
+              const before = prior ? readMessage(prior) : null;
+              const dayStart =
+                !prior ||
+                new Date(prior.createdAt).toDateString() !==
+                  new Date(item.createdAt).toDateString();
+              const first =
+                dayStart ||
+                before?.author.id !== message?.author.id ||
+                before?.author.via !== message?.author.via ||
+                new Date(item.createdAt).getTime() - new Date(prior.createdAt).getTime() > GROUP_MS;
+              return (
+                <div key={item.id} className="flex flex-col gap-1">
+                  {dayStart ? <DayDivider label={chatDay(new Date(item.createdAt))} /> : null}
+                  <ChatMessage
+                    root={root}
+                    item={item}
+                    mine={message?.author.kind === 'person' && message.author.id === viewerId}
+                    first={first}
+                    unread={unread.has(item.id)}
+                    group={group}
+                    pets={pets}
+                  />
+                  {message?.to.some((entry) => entry.kind === 'pet') ? (
+                    <PetTurns
+                      rows={turns.get(item.id) ?? []}
+                      refresh={() => {
+                        setVersion((current) => current + 1);
+                      }}
+                      item={item}
+                      pets={pets}
+                      onStarted={startPolling}
+                      onWorking={onWorking}
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
+            {missing && !earlier ? (
+              <Text role="status" variant="note" tone="muted">
+                {previous.state.status === 'loading'
+                  ? 'Finding message…'
+                  : 'The linked message is unavailable.'}
+              </Text>
+            ) : null}
+            {pending === null ? null : (
+              <div className="mt-3 flex flex-col items-end gap-1" role="status">
+                <Text className={`max-w-[85%] whitespace-pre-wrap ${chatBubble(true)}`}>
+                  {pending}
+                </Text>
+                <Text variant="caption" tone="muted">
+                  Sending…
+                </Text>
+              </div>
+            )}
+          </div>
+        </div>
+        {showJump ? <JumpToLatest onJump={showLatest} /> : null}
       </div>
-      <footer ref={footer} className="shrink-0 border-t border-divider px-4 py-3 md:px-8">
+      <footer ref={footer} className={`${chatGutter} shrink-0 pb-4 pt-2`}>
         <div className="mx-auto w-full max-w-3xl">
           <MessageComposer
             workspaceId={root.workspaceId}
             parentId={holder ? (thread[0]?.id ?? root.id) : root.id}
             label="Message"
-            focusOnMount={holder}
+            draft={holder ? draft : undefined}
+            groupName={holder ? root.title : undefined}
+            focusOnMount={holder && !onBackToChats}
             replyTo={participants}
             petProfiles={pets}
             modelScopeId={root.id}
             discussByDefault={participants.filter((entry) => entry.kind === 'pet').length >= 2}
-            onPending={setPending}
+            onPending={(body) => {
+              if (body) showLatest();
+              setPending(body);
+            }}
             onPosted={(posted, addressedPet) => {
               setSent((current) => [...current, posted]);
               if (addressedPet) startPolling();
@@ -742,18 +1076,40 @@ function Chat({
  * A message and the thread under it, as a chat. Opening it marks the notices that point at it read, which is
  * the only read state: a recipient's own, and the sender never sees it.
  */
-export function MessageView({ itemId }: { readonly itemId: string }): ReactNode {
-  return <MessageScreen key={itemId} itemId={itemId} />;
+interface MessageViewProps {
+  readonly itemId: string;
+  readonly hasUnread?: boolean;
+  readonly groupListed?: boolean;
+  readonly connectedPetIds?: readonly string[];
+  readonly onRead?: (() => void) | undefined;
+  readonly onBackToChats?: (() => void) | undefined;
+}
+export function MessageView(props: MessageViewProps): ReactNode {
+  return (
+    <ChatProductivity>
+      <MessageScreen key={props.itemId} {...props} />
+    </ChatProductivity>
+  );
 }
 
-function MessageScreen({ itemId }: { readonly itemId: string }): ReactNode {
+function MessageScreen({
+  itemId,
+  onBackToChats,
+  hasUnread = false,
+  groupListed = false,
+  connectedPetIds,
+  onRead,
+}: MessageViewProps): ReactNode {
   const client = useApiClient();
-  const [seed, setSeed] = useState<MessageThread | null | undefined>(undefined);
-  const [retry, setRetry] = useState(0);
-  const [retryable, setRetryable] = useState(false);
-  const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
-  const marked = useRef(false);
-  const [viewerId, setViewerId] = useState<string | null>(null);
+  const [seed, setSeed] = useState<MessageThread | Unavailable | 'loading' | 'retryable'>(
+    'loading',
+  );
+  const actions = useChatActions();
+  const [viewerId, setViewerId] = useState<string | null>(actions?.viewerId ?? null);
+  const drafts = useChatDrafts();
+  const forgetGroup = useEffectEvent(() => {
+    drafts.forThread(`group:${itemId}`).clear();
+  });
   const [petProfiles, setPetProfiles] = useState<readonly PetProfile[]>([]);
 
   // Who "mine" is, and the viewer's pets' looks. Both are conveniences: without them every message sits left.
@@ -778,9 +1134,13 @@ function MessageScreen({ itemId }: { readonly itemId: string }): ReactNode {
     };
   }, [client]);
 
+  // An invitation may arrive while an unavailable link is open. The row is a
+  // reason to ask Core again, never permission to render a cached thread.
+  const inChats = Boolean(onBackToChats);
+  const loadThread = seed === 'loading' || (seed === 'missing-chat' && groupListed);
   useEffect(() => {
+    if (!loadThread) return;
     const controller = new AbortController();
-    marked.current = false;
     client
       .query(navigation.messageThread(itemId), { signal: controller.signal, forceRefresh: true })
       .then((value) => {
@@ -789,50 +1149,47 @@ function MessageScreen({ itemId }: { readonly itemId: string }): ReactNode {
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
-        setRetryable(!isNixApiError(reason) || ![401, 403, 404, 423].includes(reason.status ?? 0));
-        setSeed(null);
+        if (accessDenied(reason)) forgetGroup();
+        setSeed(
+          accessDenied(reason) ? (inChats ? 'missing-chat' : 'missing-message') : 'retryable',
+        );
       });
     return () => {
       controller.abort();
     };
-  }, [client, itemId, retry]);
+  }, [client, itemId, inChats, loadThread]);
 
-  useEffect(() => {
-    if (marked.current || !seed) return;
-    marked.current = true;
-    void (async () => {
-      try {
-        const page = await client.query(notifications.list({ unreadOnly: true }), {
-          forceRefresh: true,
-        });
-        const mine = page.items.filter(
-          (entry) => entry.kind === 'message' && entry.itemId === itemId,
-        );
-        if (mine.length === 0) return;
-        setUnread(new Set([itemId]));
-        for (const entry of mine) await client.execute(notifications.markRead(entry.id));
-      } catch {
-        // Read state is a convenience; the message still shows.
-      }
-    })();
-  }, [client, seed, itemId]);
-
-  if (seed === undefined) return <Skeleton shape="block" />;
-  if (seed === null && retryable)
+  if (seed === 'loading')
     return (
-      <div role="status">
-        Messages could not be loaded.
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setSeed(undefined);
-            setRetry((value) => value + 1);
-          }}
-        >
-          Try again
-        </Button>
-      </div>
+      <>
+        {onBackToChats ? <ChatBack onBack={onBackToChats} /> : null}
+        <Skeleton shape="block" />
+      </>
     );
-  if (seed === null) return <Text tone="muted">This message is unavailable.</Text>;
-  return <Chat seed={seed} unread={unread} viewerId={viewerId} pets={petProfiles} />;
+  if (typeof seed === 'string')
+    return (
+      <UnavailableThread
+        group={seed === 'missing-chat'}
+        onBackToChats={onBackToChats}
+        onRetry={
+          seed === 'retryable'
+            ? () => {
+                setSeed('loading');
+              }
+            : undefined
+        }
+      />
+    );
+  return (
+    <Chat
+      onBackToChats={onBackToChats}
+      onDenied={setSeed}
+      seed={seed}
+      hasUnread={hasUnread}
+      connectedPetIds={connectedPetIds}
+      onRead={onRead}
+      viewerId={viewerId}
+      pets={petProfiles}
+    />
+  );
 }

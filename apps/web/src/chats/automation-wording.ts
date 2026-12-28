@@ -1,3 +1,5 @@
+import type { AutomationRuleResponse } from '@nix/api-client';
+
 /**
  * Plain words for an automation rule: when it runs, what it does, why a run did not do it.
  * Core stores triggers and actions as JSON documents and run reasons as codes, so the page reads
@@ -186,9 +188,25 @@ const outcomes: Record<string, string> = {
 };
 export const outcomeText = (status: string): string => outcomes[status] ?? status;
 
-/** Why the rule is off, when Core says. */
-export function pausedText(reason: string): string {
-  if (reason === 'proposed') return 'Proposed by your pet, off until you turn it on';
-  if (reason === 'repeated_failures') return 'Paused by Nix after it failed several times in a row';
-  return `Paused: ${reason}`;
+/** A manual run from Chats supplies no triggering item. Event-driven pets need their event. */
+export function canRunFromChats(rule: AutomationRuleResponse): boolean {
+  if (!rule.enabled || rule.conditions.length > 0) return false;
+  return rule.actions.every((entry) => {
+    const action = asDoc(entry);
+    if (action.type === 'start_pet_run') return rule.trigger.type === 'schedule';
+    if (action.type === 'set_property') return action.target !== 'triggering_item';
+    if (action.type === 'create_item') return action.parent !== 'triggering_item';
+    return true;
+  });
+}
+
+export function ruleWarning(reason: string | null, failures: number): string | null {
+  if (reason === 'repeated_failures') {
+    return failures > 0
+      ? `Paused by Nix after ${count(failures, 'consecutive failure')}.`
+      : 'Paused by Nix after repeated failures.';
+  }
+  if (reason === 'proposed') return 'Your pet proposed this rule. Turn it on to start using it.';
+  if (reason !== null) return `Paused · ${reason}`;
+  return failures > 0 ? `Failed ${count(failures, 'time')} in a row.` : null;
 }

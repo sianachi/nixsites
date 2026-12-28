@@ -7,6 +7,7 @@ using Nix.Domain.Identity;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Features.Conversations;
+using Nix.Features.GroupChats;
 using Nix.Features.Pets;
 using Nix.Features.Workspaces;
 using Nix.Persistence.Content;
@@ -330,7 +331,8 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                         }
                     }
 
-                    if (message is null)
+                    var audience = message is null ? null : await GroupAudience.FindAsync(tree, message, context.PrincipalId.Value, token).ConfigureAwait(false);
+                    if (message is null || audience is not null && !audience.Allows("pet", petId))
                     {
                         failure = "";
                         await services.GetRequiredService<MessagePetTurnStore>().FinishAsync(messageId, petId, "failed", "The message is no longer available.", token).ConfigureAwait(false);
@@ -352,7 +354,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                     if (discussion is null)
                     {
                         var atLimit = budget.Remaining <= 0 || await ThreadStarted(tree, services.GetRequiredService<MessagePetTurnStore>(), message, token).ConfigureAwait(false) >= HopLimit;
-                        addressable = await Addressable(services, message.WorkspaceId, petId, atLimit, token).ConfigureAwait(false);
+                        addressable = await Addressable(services, message.WorkspaceId, petId, atLimit, audience, token).ConfigureAwait(false);
                     }
 
                     var petSettings = (await services.GetRequiredService<Nix.Messaging.NixDispatcher>().QueryAsync<GetPetSettings, PetSettingsResponse>(new(), token).ConfigureAwait(false)).Settings;
@@ -459,7 +461,9 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             var settings = await services.GetRequiredService<Nix.Messaging.NixDispatcher>()
                 .QueryAsync<GetPetSettings, PetSettingsResponse>(new(), token).ConfigureAwait(false);
             var pet = settings.Settings.Profiles.FirstOrDefault(profile => profile.Id == petId);
-            if (message is null || pet is null || message.LifecycleState != ItemLifecycleState.Active)
+            // A member or pet can be removed while the provider is working.
+            var audience = message is null ? null : await GroupAudience.FindAsync(tree, message, context.PrincipalId.Value, token).ConfigureAwait(false);
+            if (message is null || pet is null || message.LifecycleState != ItemLifecycleState.Active || audience is not null && !audience.Allows("pet", petId))
             {
                 await services.GetRequiredService<MessagePetTurnStore>().FinishAsync(messageId, petId, "failed",
                     pet is null ? "The pet was removed." : "The message is no longer available.", token).ConfigureAwait(false);
@@ -479,7 +483,8 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             var petsLeft = Math.Max(0, room);
             // Agents are named only while the thread has not run 30 agent or pet messages in a row.
             var agentsOpen = await services.GetRequiredService<MessageHandler>().ThreadAgentRunAsync(message, false, token).ConfigureAwait(false) < MessageHandler.ThreadAgentRunLimit;
-            var addressed = recipients.Where(recipient => recipient.Kind == "person" || recipient.Kind == "agent" && agentsOpen || recipient.Kind == "pet" && petsLeft-- > 0).ToArray();
+            var addressed = recipients.Where(recipient => audience is null || audience.Allows(recipient.Kind, recipient.Id))
+                .Where(recipient => recipient.Kind == "person" || recipient.Kind == "agent" && agentsOpen || recipient.Kind == "pet" && petsLeft-- > 0).ToArray();
             var posted = await services.GetRequiredService<MessageHandler>().Post(
                 message, text.Length > MessageItem.MaxTextLength ? text[..MessageItem.MaxTextLength] : text,
                 new MessageAuthor(petId, "pet", pet.Name, null), addressed, token).ConfigureAwait(false);
@@ -606,23 +611,28 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
 
     // The owner's other pets (below the hop limit) and the people who can read the item, by name; a name two share is left out.
     private static async Task<Dictionary<string, MessageRecipient>> Addressable(
-        IServiceProvider services, Nix.Domain.Tenancy.WorkspaceId workspaceId, Guid petId, bool atLimit, CancellationToken cancellationToken)
+        IServiceProvider services, Nix.Domain.Tenancy.WorkspaceId workspaceId, Guid petId, bool atLimit, GroupAudience? audience, CancellationToken cancellationToken)
     {
         var dispatcher = services.GetRequiredService<Nix.Messaging.NixDispatcher>();
         var candidates = new List<MessageRecipient>();
         if (!atLimit)
         {
             var settings = await dispatcher.QueryAsync<GetPetSettings, PetSettingsResponse>(new(), cancellationToken).ConfigureAwait(false);
-            candidates.AddRange(settings.Settings.Profiles.Where(pet => pet.Id != petId).Select(pet => new MessageRecipient(pet.Id, "pet", TextCut.Cut(pet.Name, 40))));
+            candidates.AddRange(settings.Settings.Profiles.Where(pet => pet.Id != petId && (audience is null || audience.Allows("pet", pet.Id)))
+                .Select(pet => new MessageRecipient(pet.Id, "pet", TextCut.Cut(pet.Name, 40))));
         }
 
-        // The owner's agents may be named too: the reply lands in their inbox and nothing starts.
-        var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
-        candidates.AddRange((await services.GetRequiredService<IPersonalAccessTokens>().ListOwnAsync(cancellationToken).ConfigureAwait(false))
-            .Where(token => token.RevokedAt is null && token.ExpiresAt > now && token.Scopes.Contains(AccessTokenScopes.Agents))
-            .Select(token => new MessageRecipient(token.Id.Value, "agent", TextCut.Cut(token.Name, 40))));
+        if (audience is null)
+        {
+            // The owner's agents may be named too: the reply lands in their inbox and nothing starts.
+            var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
+            candidates.AddRange((await services.GetRequiredService<IPersonalAccessTokens>().ListOwnAsync(cancellationToken).ConfigureAwait(false))
+                .Where(token => token.RevokedAt is null && token.ExpiresAt > now && token.Scopes.Contains(AccessTokenScopes.Agents))
+                .Select(token => new MessageRecipient(token.Id.Value, "agent", TextCut.Cut(token.Name, 40))));
+        }
+
         var people = await dispatcher.QueryAsync<ListWorkspaceAssignablePrincipals, IReadOnlyList<Nix.Persistence.Workspaces.WorkspacePrincipalSnapshot>>(
-            new(workspaceId, null, null, 30), cancellationToken).ConfigureAwait(false);
+            new(workspaceId, null, null, 30, audience?.People), cancellationToken).ConfigureAwait(false);
         candidates.AddRange(people.Where(person => person.Kind == "user").Select(person => new MessageRecipient(person.PrincipalId.Value, "person", TextCut.Cut(person.DisplayName, 40))));
         return candidates.Where(candidate => candidate.Name.Length > 0 && !candidate.Name.Any(char.IsControl))
             .GroupBy(candidate => candidate.Name, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() == 1)

@@ -1,6 +1,6 @@
 import { isNixApiError, skills, type SkillSummary } from '@nix/api-client';
-import { Button, Checkbox, Icon, Text } from '@nix/ui';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { Button, Checkbox, Icon, Popover, Text } from '@nix/ui';
+import { ChevronDown, ChevronUp, WandSparkles } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
@@ -61,9 +61,11 @@ export function SkillChecklist({
  * only by the pets of its owner. Each tick saves at once, and ticking again undoes it.
  */
 export function ChatSkills({
+  compact = false,
   itemId,
   workspaceId,
 }: {
+  readonly compact?: boolean;
   readonly itemId: string;
   readonly workspaceId: string;
 }): ReactNode {
@@ -97,6 +99,44 @@ export function ChatSkills({
     }
   }
 
+  const panel = (
+    <fieldset id={panelId} aria-label="Skills for this chat" className="flex flex-col gap-1">
+      <SkillChecklist
+        workspaceId={workspaceId}
+        chosen={chosen}
+        onToggle={(skill, on) => void toggle(skill, on)}
+      />
+      {notice === '' ? null : <Text role="status">{notice}</Text>}
+    </fieldset>
+  );
+  if (compact)
+    return (
+      <Popover
+        label="Skills for this chat"
+        className="w-96"
+        trigger={(trigger) => (
+          <Button
+            {...trigger}
+            variant="subtle"
+            title="Skills"
+            aria-label={chosen.length ? `Skills, ${String(chosen.length)} on` : 'Skills'}
+            className="shrink-0"
+          >
+            <Icon icon={WandSparkles} size="sm" />
+            <Text as="span" variant="bodySmall" className="hidden @md:inline">
+              Skills
+            </Text>
+            {chosen.length ? (
+              <Text variant="note" as="span" tone="accent">
+                {chosen.length}
+              </Text>
+            ) : null}
+          </Button>
+        )}
+      >
+        {panel}
+      </Popover>
+    );
   return (
     <div className="flex flex-col gap-2 px-3 @sm:px-4">
       <Button
@@ -113,16 +153,7 @@ export function ChatSkills({
         </Text>
         <Icon icon={open ? ChevronUp : ChevronDown} />
       </Button>
-      {open ? (
-        <fieldset id={panelId} aria-label="Skills for this chat" className="flex flex-col gap-1">
-          <SkillChecklist
-            workspaceId={workspaceId}
-            chosen={chosen}
-            onToggle={(skill, on) => void toggle(skill, on)}
-          />
-          {notice === '' ? null : <Text role="status">{notice}</Text>}
-        </fieldset>
-      ) : null}
+      {open ? panel : null}
     </div>
   );
 }

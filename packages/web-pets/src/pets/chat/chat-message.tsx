@@ -1,3 +1,4 @@
+import { chatBubble } from '@nix/web-foundation/layout/chat-surface';
 import { type ConversationMessage } from '@nix/api-client';
 import { Button, Icon, Text } from '@nix/ui';
 import { Copy, FilePlus, Pencil } from 'lucide-react';
@@ -92,13 +93,7 @@ export function ChatMessage({
           Answered from {sourceNames.join(', ')}
         </Text>
       ) : null}
-      <div
-        className={
-          fromUser
-            ? 'min-w-0 max-w-[90%] rounded-lg bg-surface px-3 py-2 @sm:max-w-[85%]'
-            : 'min-w-0 w-full'
-        }
-      >
+      <div className={`${chatBubble(fromUser)} ${fromUser ? 'max-w-[85%]' : 'max-w-full'}`}>
         <PetMessageText
           text={message.text}
           workspaceId={workspaceId}

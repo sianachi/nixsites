@@ -14,7 +14,7 @@ internal static class GetFileUploadEndpoint
         var upload = await files.GetUploadAsync(
             FileUploadId.From(uploadId),
             context.RequestAborted).ConfigureAwait(false);
-        return upload is null
+        return upload is null || upload.Purpose == FileUploadPurposes.DirectMessage
             ? TypedResults.Problem(FileProblems.NotFound(context))
             : TypedResults.Ok(new FileUploadStatusResponse(
                 upload.Id,

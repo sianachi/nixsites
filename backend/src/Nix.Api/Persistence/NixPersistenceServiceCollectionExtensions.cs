@@ -28,6 +28,7 @@ using Nix.Features.DocumentImports;
 using Nix.Features.Exports;
 using Nix.Features.Files;
 using Nix.Features.Graph;
+using Nix.Features.GroupChats;
 using Nix.Features.Habits;
 using Nix.Features.Identity;
 using Nix.Features.Internal;
@@ -440,16 +441,29 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<INoteComments, Nix.Persistence.Comments.NoteCommentStore>();
         services.AddScoped<Nix.Abstractions.Scheduling.ITriggerSource, Nix.Features.Comments.CommentNoticeSource>();
         services.AddScoped<Nix.Abstractions.Scheduling.ITriggerSource, Nix.Features.Messages.MessageNoticeSource>();
+        services.AddScoped(provider => new DirectMessages.DirectMessageStore(
+            provider.GetRequiredService<NixDbContext>(), provider.GetRequiredService<INixSessionContextAccessor>()));
+        services.AddScoped<DirectMessages.DirectAttachmentStore>();
+        services.AddScoped<Nix.Abstractions.Scheduling.ITriggerSource>(provider => new Nix.Features.DirectMessages.DirectMessageNoticeSource(
+            provider.GetRequiredService<DirectMessages.DirectMessageStore>(), provider.GetRequiredService<INotificationWriter>()));
         services.AddScoped<ISkillStore, Nix.Persistence.Skills.SkillStore>();
         services.AddScoped<ILinkTargets, Nix.Persistence.Links.LinkTargets>();
         services.AddScoped<Nix.Features.Skills.PetSkillService>();
         services.AddScoped<Nix.Features.Skills.SkillContext>();
         services.AddScoped<Nix.Features.Links.LinkHandler>();
         services.AddScoped<ICommandHandler<Nix.Features.Links.CreateLink, Item>>(sp => sp.GetRequiredService<Nix.Features.Links.LinkHandler>());
-        services.AddScoped<Nix.Features.GroupChats.GroupChatHandler>();
-        services.AddScoped<ICommandHandler<Nix.Features.GroupChats.CreateGroupChat, Item>>(sp => sp.GetRequiredService<Nix.Features.GroupChats.GroupChatHandler>());
-        services.AddScoped<ICommandHandler<Nix.Features.GroupChats.UpdateGroupChat, Item>>(sp => sp.GetRequiredService<Nix.Features.GroupChats.GroupChatHandler>());
+        services.AddScoped<GroupChatHandler>();
+        services.AddScoped<ICommandHandler<CreateGroupChat, Item>>(sp => sp.GetRequiredService<GroupChatHandler>());
+        services.AddScoped<ICommandHandler<UpdateGroupChat, Item>>(sp => sp.GetRequiredService<GroupChatHandler>());
+        services.AddScoped<IQueryHandler<GetGroupChatDetails, Result<GroupChatDetails>>>(sp => sp.GetRequiredService<GroupChatHandler>());
+        services.AddScoped<ICommandHandler<ChangeGroupMembership, bool>>(sp => sp.GetRequiredService<GroupChatHandler>());
         services.AddScoped<IQueryHandler<Nix.Features.Links.ResolveLink, Result<Nix.Features.Links.LinkResolution>>>(sp => sp.GetRequiredService<Nix.Features.Links.LinkHandler>());
+        services.AddScoped<ChatFollowUpStore>();
+        services.AddScoped<ChatSourceAccess>();
+        services.AddScoped<ChatFollowUpHandler>();
+        services.AddScoped<IQueryHandler<ListChatFollowUps, Result<ChatFollowUpPage>>>(sp => sp.GetRequiredService<ChatFollowUpHandler>());
+        services.AddScoped<ICommandHandler<ChangeChatFollowUp, bool>>(sp => sp.GetRequiredService<ChatFollowUpHandler>());
+        services.AddScoped<Nix.Abstractions.Scheduling.ITriggerSource, ChatReminderSource>();
         services.AddScoped<Nix.Persistence.Items.NavigationTree>();
         services.AddScoped<IQueryHandler<Nix.Features.Messages.GetMessageThread, Result<Nix.Features.Messages.MessageThreadResponse>>,
             Nix.Features.Messages.GetMessageThreadHandler>();

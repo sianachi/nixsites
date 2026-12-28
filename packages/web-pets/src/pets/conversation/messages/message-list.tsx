@@ -1,8 +1,10 @@
+import { LinkedMessage } from '@nix/web-foundation/layout/chat-message-actions';
 import { memoryModeOf } from '../../memory-mode';
 import { type PetConnection, type PetProfile, type PetSettings } from '@nix/api-client';
 import { Button, Text } from '@nix/ui';
 import {
   Fragment,
+  use,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -72,7 +74,9 @@ export function MessageList({
   onSaveInsight,
   jobEntries,
   onAttachToJob,
+  inChats = false,
 }: {
+  readonly inChats?: boolean;
   readonly client: NixClient;
   readonly workspaceId: string;
   readonly pet: PetProfile;
@@ -108,6 +112,7 @@ export function MessageList({
   // The model's reasoning is one transient line in place of "is thinking", never a message.
   const reasoning = stored.findLast((m) => m.id.includes(':draft:reasoning:'))?.text ?? '';
   const reasoningLine = reasoning.trim().split('\n').at(-1) ?? '';
+  const linked = use(LinkedMessage);
   const shown = stored.filter((m) => !m.id.includes(':draft:reasoning:'));
   // The optimistic row stands in until the runtime holds the real message: a user message with this
   // text that was not there when sending began (an earlier turn may have said the same).
@@ -198,6 +203,11 @@ export function MessageList({
       quiet
       latestKey={`${messages.at(-1)?.id ?? ''}:${runtime.tools?.at(-1)?.id ?? ''}:${running ? 'thinking' : 'idle'}:${approvalPending ? 'approval' : ''}:${jobEntries?.at(-1)?.id ?? ''}`}
     >
+      {inChats && linked && !messages.some((message) => message.id === linked) ? (
+        <Text role="status" variant="note" tone="muted">
+          The linked message isn’t in this Pet’s current conversation.
+        </Text>
+      ) : null}
       {messages.length === 0 ? (
         <>
           {detachedEntries.length === 0 ? (
@@ -227,6 +237,9 @@ export function MessageList({
             return (
               <Fragment key={message.id}>
                 <PetMessageRow
+                  appearance={pet.appearance}
+                  petId={pet.id}
+                  inChats={inChats}
                   message={message}
                   petName={pet.name}
                   workspaceId={workspaceId}

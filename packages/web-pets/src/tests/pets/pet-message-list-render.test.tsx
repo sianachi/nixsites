@@ -1,5 +1,6 @@
 import { nixSchema } from '@nix/editor-schema';
 import { render, renderHook, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Profiler, type ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -169,6 +170,29 @@ describe('message list turn error', () => {
       expect(screen.getAllByRole('button', { name })).toHaveLength(1);
   });
 
+  it('keeps actions with the correct message in Chats and supports keyboard dismissal', async () => {
+    const user = userEvent.setup();
+    render(
+      listElement(
+        [
+          { id: 'q', role: 'user', text: 'Can you help?' },
+          { id: 'q:assistant', role: 'assistant', text: 'Of course.' },
+        ],
+        { running: false, sending: '', inChats: true },
+      ),
+    );
+    const question = screen.getByRole('button', { name: 'Your message actions' });
+    await user.click(question);
+    expect(screen.getByRole('menuitem', { name: 'Edit message' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Save as note' })).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(question).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Cat reply actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Save as note' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Regenerate' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Edit message' })).toBeNull();
+  });
+
   function renderList(
     messages: { id: string; role: string; text: string }[],
     props: { running: boolean; sending: string; jobEntries?: readonly ConversationJobEntry[] },
@@ -178,7 +202,12 @@ describe('message list turn error', () => {
 
   function listElement(
     messages: { id: string; role: string; text: string }[],
-    props: { running: boolean; sending: string; jobEntries?: readonly ConversationJobEntry[] },
+    props: {
+      running: boolean;
+      sending: string;
+      jobEntries?: readonly ConversationJobEntry[];
+      inChats?: boolean;
+    },
   ) {
     return (
       <MemoryRouter>
@@ -192,6 +221,7 @@ describe('message list turn error', () => {
           }
           messages={messages as never}
           piecesBefore={[]}
+          inChats={props.inChats ?? false}
           running={props.running}
           busy={props.sending !== ''}
           sending={props.sending}

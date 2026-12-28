@@ -266,7 +266,7 @@ export * as messages from './resources/messages.js';
 export type { PostMessageInput } from './resources/messages.js';
 export { MESSAGE_ITEM_TYPE, MESSAGE_MAX_LENGTH, readMessage } from './schemas/messages.js';
 export { CHAT_ITEM_TYPE, readGroupChat } from './schemas/group-chat.js';
-export type { GroupChat } from './schemas/group-chat.js';
+export type { GroupChat, GroupChatDetails } from './schemas/group-chat.js';
 export type {
   Message,
   MessageAddressee,
@@ -349,3 +349,12 @@ export type { AppBootstrap } from './schemas/app-bootstrap.js';
 export type { ChangeRequest, ChangeFrame } from './schemas/browser-changes.js';
 export * as navigation from './resources/navigation.js';
 export type { ItemOpen } from './schemas/item-open.js';
+
+export * as chatFollowUps from './resources/chat-follow-ups.js';
+export type { ChatAddress, ChatFollowUp, ChatChange } from './resources/chat-follow-ups.js';
+export * as directMessages from './resources/direct-messages.js';
+export type {
+  DirectAttachment,
+  DirectConversation,
+  DirectMessage,
+} from './resources/direct-messages.js';

@@ -23,6 +23,7 @@ import {
 } from 'react-router';
 
 import { useLayoutKind } from '@nix/web-foundation/layout/viewport';
+import { GroupChatPage } from '../pages/group-chat-page';
 import { WorkspacesPage } from '../pages/workspaces-page';
 import { AttachmentsPage, CreationStudioPage, SettingsPage, TrashPage } from './lazy-screens';
 import type { ShellContext, StudioContext } from './shell-context';
@@ -50,7 +51,9 @@ import {
 
 // One route table for recognizing a setup URL and supplying the wizard's own route params.
 // A layout comparison only changes the search, so the workspace and its selection stay mounted.
+const groupChatPath = '/w/:workspaceId/pet/group/new';
 const studios: RouteObject[] = [
+  { path: groupChatPath, Component: GroupChatPage },
   { path: '/w/:workspaceId/new/:recipe', Component: CreationStudioPage },
   { path: '/w/:workspaceId/items/:itemId/views/new/:recipe', Component: CreationStudioPage },
   {
@@ -139,17 +142,20 @@ export function useRouteDialogRouting(): {
   const workspaceId = match?.workspaceId;
   const fromHistory =
     workspaceId !== undefined && current.work !== null && inWorkspace(current.work, workspaceId);
+  const fromChats =
+    matchPath(groupChatPath, location.pathname) !== null &&
+    new URLSearchParams(location.search).get('from') === 'chats';
   const background = useMemo<Location | null>(() => {
     if (workspaceId === undefined) return null;
     if (fromHistory && current.work !== null) return current.work;
     return {
-      pathname: `/w/${encodeURIComponent(workspaceId)}`,
+      pathname: `/w/${encodeURIComponent(workspaceId)}${fromChats ? '/chats' : ''}`,
       search: '',
       hash: '',
       state: null,
       key: 'route-dialog-home',
     };
-  }, [workspaceId, fromHistory, current.work]);
+  }, [workspaceId, fromHistory, current.work, fromChats]);
 
   const depth = fromHistory ? current.depth : null;
   const kind = desktop || match?.kind === 'studio' ? match?.kind : undefined;

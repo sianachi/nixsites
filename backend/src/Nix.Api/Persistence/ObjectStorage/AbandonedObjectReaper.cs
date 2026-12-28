@@ -159,7 +159,7 @@ public sealed class AbandonedObjectReaper(
         var uploadId = FileUploadId.From(candidate.OwnerId);
         var upload = await files.GetUploadAsync(uploadId, cancellationToken).ConfigureAwait(false);
         if (upload is null
-            || upload.Purpose != FileUploadPurposes.File
+            || upload.Purpose is not (FileUploadPurposes.File or FileUploadPurposes.DirectMessage)
             || upload.ExpiresAt > clock.GetUtcNow()
             || upload.Status is not ("pending_upload" or "inspection_queued")
             || !await files.RejectAsync(uploadId, "upload_expired", cancellationToken).ConfigureAwait(false))
@@ -167,12 +167,14 @@ public sealed class AbandonedObjectReaper(
             return false;
         }
 
+        // An inspected direct attachment stays pending until send. Inspection already
+        // queued a source-only cleanup, so expiring the draft needs its own job identity.
         await ObjectCleanupJobs.QueueAsync(
             provider.GetRequiredService<IWorkerJobStore>(),
             TenantId.From(candidate.TenantId),
             PrincipalId.From(candidate.ActorId),
             WorkspaceId.From(candidate.WorkspaceId),
-            candidate.OwnerKind,
+            upload.Purpose == FileUploadPurposes.DirectMessage ? "direct-message-draft" : candidate.OwnerKind,
             candidate.OwnerId,
             clock.GetUtcNow(),
             [

@@ -1,4 +1,7 @@
-import { Avatar, Button, Select, Text, useFlash } from '@nix/ui';
+import { MessageCircle } from 'lucide-react';
+import { useChatActions } from '@nix/web-foundation/layout/chat-actions';
+import { useOptionalWorkspace } from '../workspace-context';
+import { Avatar, Button, Icon, Select, Text, useFlash } from '@nix/ui';
 import type { ReactNode } from 'react';
 
 import { ErrorPanel, LoadingPanel } from '@nix/web-foundation/components/states/status-panels';
@@ -13,6 +16,8 @@ export function PeopleList(props: {
   readonly onConfirm: (confirmation: Confirmation) => void;
 }): ReactNode {
   const { administration } = props;
+  const workspace = useOptionalWorkspace();
+  const chats = useChatActions();
   const pending = administration.invitations.filter(
     (invitation) => invitation.status === 'pending',
   );
@@ -64,6 +69,21 @@ export function PeopleList(props: {
                 {member.subjectDisplayName}
               </Text>
             </div>
+            {chats?.viewerId &&
+            chats.workspaceId === workspace?.workspaceId &&
+            member.subjectType === 'principal' &&
+            member.subjectId !== chats.viewerId ? (
+              <Button
+                variant="icon"
+                aria-label={`Message ${member.subjectDisplayName} privately`}
+                title={`Message ${member.subjectDisplayName} privately`}
+                onClick={() => {
+                  chats.message(member.subjectId);
+                }}
+              >
+                <Icon icon={MessageCircle} size="sm" />
+              </Button>
+            ) : null}
             <Select
               aria-label={`Role for ${member.subjectDisplayName}`}
               value={member.role}

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Nix.Abstractions;
 using Nix.Domain.Items;
 using Nix.Domain.Sites;
+using Nix.Domain.Tenancy;
 using Nix.Features.Items;
 using Nix.Features.Sites;
 using Nix.Integration.Tests.Harness;
@@ -51,6 +52,54 @@ public sealed class SiteEligibilityTests(NixPostgresFixture fixture) : IAsyncLif
     {
         Assert.DoesNotContain("A message", (await EligibleAsync()).Select(Name));
         Assert.DoesNotContain("A group chat", (await EligibleAsync()).Select(Name));
+    }
+
+    [Fact]
+    public async Task Even_a_member_cannot_publish_a_group_or_a_message_as_the_site_root()
+    {
+        var chat = _items["A group chat"];
+        var child = await _scenario.CreateItemAsync("Inside the group", chat);
+        foreach (var id in new[] { chat, _items["A message"], child })
+        {
+            var create = await _scenario.SendAsync<CreateSite, SiteResponse>(
+                SiteScenario.Manager,
+                new CreateSite(new CreateSiteRequest(id.Value, "private-chat", "docs", null)));
+            Assert.True(create.IsFailure);
+            Assert.Equal(SiteErrors.ItemNotFoundCode, create.Error.Code);
+        }
+
+        // An old site might already point at a conversation. Recheck at build time.
+        await Sql($"UPDATE item SET type = 'chat' WHERE id = '{Root.Value}'");
+        Assert.Empty(await EligibleAsync());
+        var publish = await Publish("private-root");
+        Assert.True(publish.IsFailure);
+        Assert.Equal(SiteErrors.RootUnavailableCode, publish.Error.Code);
+    }
+
+    [Fact]
+    public async Task Moving_an_existing_site_under_a_private_group_stops_publication_even_with_a_stale_closure()
+    {
+        var added = await _scenario.SendAsync<CreateItem, Item>(SiteScenario.Manager,
+            new CreateItem(WorkspaceId.From(TestTenants.AlphaWorkspace), "folder", "Private group", null, null));
+        Assert.True(added.IsSuccess);
+        var group = added.Value.Id.Value;
+        // Simulate a hierarchy whose derived rows have yet to be rebuilt after the move.
+        await Sql($"""
+            UPDATE item SET type = 'chat' WHERE id = '{group}';
+            UPDATE item SET parent_id = '{group}' WHERE id = '{Root.Value}';
+            """);
+
+        Assert.Empty(await EligibleAsync());
+        var withheld = await _scenario.ReadAsync(SiteScenario.Manager, async unit =>
+        {
+            var store = unit.Resolve<ISiteStore>();
+            var site = await store.FindAsync(_siteId, Cancellation);
+            return await store.WithheldDatedPostsAsync(site!, DateTimeOffset.UtcNow, Cancellation);
+        });
+        Assert.Empty(withheld);
+        var publish = await Publish("private-ancestor");
+        Assert.True(publish.IsFailure);
+        Assert.Equal(SiteErrors.RootUnavailableCode, publish.Error.Code);
     }
 
     [Fact]

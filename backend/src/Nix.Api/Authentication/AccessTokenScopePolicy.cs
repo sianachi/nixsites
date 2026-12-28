@@ -119,6 +119,19 @@ public static class AccessTokenScopePolicy
             return Requirement.InteractiveOnly;
         }
 
+        if (value.Equals("/api/v1/me/chat-follow-ups", StringComparison.OrdinalIgnoreCase))
+        {
+            return Requirement.InteractiveOnly;
+        }
+
+        // Direct messages and file capabilities are private to the two interactive participants.
+        if (value.StartsWith("/api/v1/workspaces/", StringComparison.OrdinalIgnoreCase)
+            && (value.EndsWith("/direct-messages", StringComparison.OrdinalIgnoreCase)
+                || value.Contains("/direct-messages/", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Requirement.InteractiveOnly;
+        }
+
         // A group chat names the person's own pets; only the app creates or changes one.
         if (value.StartsWith("/api/v1/workspaces/", StringComparison.OrdinalIgnoreCase) && value.EndsWith("/group-chats", StringComparison.OrdinalIgnoreCase)
             || value.StartsWith("/api/v1/items/", StringComparison.OrdinalIgnoreCase) && value.EndsWith("/group-chat", StringComparison.OrdinalIgnoreCase))

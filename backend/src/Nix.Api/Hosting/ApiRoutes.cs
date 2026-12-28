@@ -10,6 +10,7 @@ using Nix.Features.Comments;
 using Nix.Features.Connections;
 using Nix.Features.Conversations;
 using Nix.Features.CurrentUser;
+using Nix.Features.DirectMessages;
 using Nix.Features.DocumentImports;
 using Nix.Features.Exports;
 using Nix.Features.Files;
@@ -110,6 +111,8 @@ internal static class ApiRoutes
     {
         app.MapCommentEndpoints();
         app.MapMessageEndpoints();
+        app.MapDirectMessageEndpoints();
+        app.MapChatFollowUps();
         Nix.Features.Links.LinkEndpoints.MapLinkEndpoints(app);
         Nix.Features.GroupChats.GroupChatEndpoints.MapGroupChatEndpoints(app);
         Nix.Features.Skills.SkillEndpoints.MapSkillEndpoints(app);

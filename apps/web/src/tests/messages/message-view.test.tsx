@@ -1,8 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { flushPendingWork } from '@nix/web-foundation/lib/pending-work';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { readGroupChat, type Item } from '@nix/api-client';
+import { LinkedMessage } from '@nix/web-foundation/layout/chat-message-actions';
 import { MessageView } from '../../messages/message-view';
 
 const PET = '33333333-3333-4333-8333-333333333333';
@@ -10,7 +13,12 @@ const ITEM = '11111111-1111-4111-8111-111111111111';
 const execute = vi.fn();
 const query = vi.fn();
 const paginate = vi.fn();
-const client = { execute, query, paginate };
+const client = {
+  execute,
+  query,
+  paginate,
+  cache: { subscribeInvalidation: () => () => undefined },
+};
 
 vi.mock('@nix/web-pets/pets/pet-avatar', () => ({
   PetAvatar: ({ label }: { label: string }) => <span data-testid="pet-avatar">{label}</span>,
@@ -60,6 +68,7 @@ function snapshot(
 ) {
   return {
     root,
+    ...('type' in root && root.type === 'chat' ? { groupCreatorId: ME } : {}),
     selectedId,
     older: replies.length > 300,
     replies: replies
@@ -133,6 +142,23 @@ describe('a message that addressed a pet', () => {
     expect(paths.some((path) => path.endsWith('/pet-turns'))).toBe(false);
     expect(paginate).not.toHaveBeenCalled();
   });
+
+  it.each([403, 404])(
+    'offers the same way back for a blocked or missing group (%s)',
+    async (status) => {
+      const { NixApiError } = await import('@nix/api-client');
+      const back = vi.fn();
+      query.mockRejectedValue(NixApiError.fromStatus(status));
+      render(<MessageView itemId={ITEM} onBackToChats={back} />);
+      expect(
+        await screen.findByRole('heading', { name: 'This chat is unavailable' }),
+      ).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Back to chats' }));
+      expect(back).toHaveBeenCalledOnce();
+    },
+  );
 
   it('does not walk the tree when a combined read fails and retries only on request', async () => {
     const user = userEvent.setup();
@@ -306,11 +332,29 @@ describe('the chat', () => {
     thread: ReturnType<typeof reply>[],
     root: { id: string } = message,
     onQuery?: (path: string) => unknown,
+    linked: string | null = null,
   ) {
     query.mockImplementation((endpoint: { path?: string }) => {
       const path = endpoint.path ?? '';
       const custom = onQuery?.(path);
       if (custom !== undefined) return Promise.resolve(custom);
+      if (path.endsWith('/preferences'))
+        return Promise.resolve({ revision: 0, mutedContainerIds: [] });
+      if (path.endsWith('/group-chat')) {
+        const group = readGroupChat(root as Item);
+        const ownerId =
+          (onQuery?.('/thread') as { groupCreatorId?: string } | undefined)?.groupCreatorId ?? ME;
+        return Promise.resolve({
+          ownerId,
+          revision: 0,
+          canEdit: true,
+          pets: group?.pets ?? [],
+          people: (group?.people ?? [{ id: ME, name: 'Ada' }]).map((person) => ({
+            ...person,
+            active: true,
+          })),
+        });
+      }
       if (path.endsWith('/thread')) return Promise.resolve(snapshot(turns, thread, root));
       if (path.endsWith('/notifications')) return Promise.resolve({ items: [] });
       if (path.endsWith('/me')) return Promise.resolve({ id: ME });
@@ -318,7 +362,9 @@ describe('the chat', () => {
     });
     return render(
       <MemoryRouter>
-        <MessageView itemId={ITEM} />
+        <LinkedMessage value={linked}>
+          <MessageView itemId={ITEM} />
+        </LinkedMessage>
       </MemoryRouter>,
     );
   }
@@ -345,9 +391,9 @@ describe('the chat', () => {
     });
     const articles = screen.getAllByRole('article');
     // The opening message is Ada's too, from another id, so it reads as someone else's.
-    expect(articles[1]?.className).toContain('flex-row-reverse');
-    expect(articles[2]?.className).toContain('flex-row-reverse');
-    expect(articles[0]?.className).not.toContain('flex-row-reverse');
+    expect(articles[1]?.className).toContain('justify-end');
+    expect(articles[2]?.className).toContain('justify-end');
+    expect(articles[0]?.className).not.toContain('justify-end');
     expect(screen.getByTestId('pet-avatar')).toHaveTextContent('Pip');
     expect(screen.getByRole('log', { name: 'Conversation' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeTruthy();
@@ -439,6 +485,414 @@ describe('the chat', () => {
     };
     const onChat = (path: string): unknown =>
       path.endsWith('/pets/settings') ? pets : path.endsWith('/skills') ? [] : undefined;
+
+    const eli = '55555555-5555-4555-8555-555555555555';
+    const groupWithPeople = {
+      ...chat,
+      properties: {
+        $chat: JSON.stringify({
+          pets: [{ id: PET, name: 'Pip' }],
+          people: [
+            { id: ME, name: 'Ada' },
+            { id: eli, name: 'Eli' },
+          ],
+        }),
+      },
+    };
+
+    it.each([403, 404])(
+      'resolves a shared item for each reader and hides a refused title (%i)',
+      async (status) => {
+        const { NixApiError } = await import('@nix/api-client');
+        const allowed = '66666666-6666-4666-8666-666666666666';
+        const privateId = '77777777-7777-4777-8777-777777777777';
+        const workspace = `/w/${chat.workspaceId}`;
+        const link = `${window.location.origin}${workspace}?item=`;
+        const post = reply(
+          'shared',
+          { id: eli, name: 'Eli', kind: 'person' },
+          `Review these\n${link}${allowed}\n${link}${privateId}`,
+          message.createdAt,
+        );
+        open([], [post], groupWithPeople, (path) => {
+          if (path === `/api/v1/items/${allowed}`)
+            return {
+              id: allowed,
+              workspaceId: chat.workspaceId,
+              lifecycleState: 'active',
+              title: 'Daily notes',
+            };
+          if (path === `/api/v1/items/${privateId}`)
+            return Promise.reject(NixApiError.fromStatus(status));
+          return onChat(path);
+        });
+        expect(
+          await screen.findByRole('link', { name: 'Daily notes, Open in workspace' }),
+        ).toHaveAttribute('href', `${workspace}?item=${allowed}`);
+        expect(
+          await screen.findByRole('link', { name: 'Workspace item, Unavailable' }),
+        ).toHaveAttribute('href', `${workspace}?item=${privateId}`);
+        expect(query).toHaveBeenCalledWith(
+          expect.objectContaining({ path: `/api/v1/items/${privateId}` }),
+          expect.objectContaining({ forceRefresh: true }),
+        );
+      },
+    );
+
+    it('lets a viewer inspect the roster and leave with their own membership revision', async () => {
+      const user = userEvent.setup();
+      open([], [], groupWithPeople, (path) => {
+        if (path.endsWith('/group-chat'))
+          return {
+            ownerId: eli,
+            canEdit: false,
+            revision: 5,
+            people: [
+              { id: eli, name: 'Eli', active: true },
+              { id: ME, name: 'Ada', active: true },
+            ],
+            pets: [{ id: PET, name: 'Pip' }],
+          };
+        return onChat(path);
+      });
+      await user.click(await screen.findByRole('button', { name: 'Group details' }));
+      const modal = within(await screen.findByRole('dialog', { name: 'Group details' }));
+      expect(await modal.findByText('Eli')).toBeVisible();
+      expect(modal.getByText('Owner')).toBeVisible();
+      expect(modal.getByText('Pip')).toBeVisible();
+      expect(modal.queryByRole('button', { name: 'Edit group chat' })).toBeNull();
+      expect(modal.queryByRole('button', { name: 'Transfer ownership' })).toBeNull();
+      await user.click(modal.getByRole('button', { name: 'Leave group' }));
+      expect(await modal.findByText(/lose access/)).toBeVisible();
+      expect(execute).not.toHaveBeenCalled();
+      await user.click(modal.getByRole('button', { name: 'Leave group' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        method: 'PATCH',
+        body: { action: 'leave', expectedRevision: 5 },
+      });
+    });
+
+    it('distinguishes an owner leaving from a transfer in place', async () => {
+      const user = userEvent.setup();
+      open([], [], groupWithPeople, onChat);
+      await user.click(await screen.findByRole('button', { name: 'Group details' }));
+      await user.click(await screen.findByRole('button', { name: 'Leave group' }));
+      expect(screen.getByRole('combobox', { name: 'New owner' })).toHaveValue(eli);
+      expect(screen.getByText(/personal skills stay with you/)).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(execute).not.toHaveBeenCalled();
+      await user.click(await screen.findByRole('button', { name: 'Transfer ownership' }));
+      expect(screen.getByText(/stay in the group/)).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Transfer ownership' }));
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        method: 'PATCH',
+        body: { action: 'transfer', expectedRevision: 0, successorId: eli },
+      });
+    });
+
+    it('mutes just this group and preserves other preferences', async () => {
+      const user = userEvent.setup();
+      open([], [], groupWithPeople, (path) =>
+        path.endsWith('/preferences')
+          ? {
+              revision: 2,
+              timeZone: 'Europe/London',
+              habitReminders: true,
+              mutedContainerIds: [PET],
+            }
+          : onChat(path),
+      );
+      await user.click(await screen.findByRole('button', { name: 'Group details' }));
+      await screen.findByText('All messages');
+      await user.click(screen.getByRole('button', { name: 'Mute group' }));
+      expect(await screen.findByText('Muted for you')).toBeVisible();
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        method: 'PUT',
+        body: {
+          expectedRevision: 2,
+          preferences: {
+            timeZone: 'Europe/London',
+            habitReminders: true,
+            mutedContainerIds: [PET, CHAT],
+          },
+        },
+      });
+    });
+
+    it('keeps the group roster out of each timestamp and still names extra recipients', async () => {
+      const author = { id: ME, kind: 'person', name: 'Ada' };
+      const to = [
+        { id: eli, kind: 'person', name: 'Eli' },
+        { id: PET, kind: 'pet', name: 'Pip' },
+      ];
+      const post = {
+        ...reply('post', author, 'Ready?', message.createdAt),
+        properties: { $message: JSON.stringify({ text: 'Ready?', author, to }) },
+      };
+      open([], [post], groupWithPeople, onChat);
+      const bubble = await screen.findByRole('article', { name: 'Message from Ada' });
+      expect(bubble).toHaveTextContent('You to Pip');
+      expect(bubble).not.toHaveTextContent('Eli');
+      expect(screen.getByText('You, Eli, Pip')).toBeVisible();
+    });
+
+    it('shows the saved people and edits them without re-adding a past sender on reply', async () => {
+      const user = userEvent.setup();
+      const earlier = reply(
+        'previous',
+        { id: eli, name: 'Eli', kind: 'person' },
+        'See you soon',
+        message.createdAt,
+      );
+      open([], [earlier], groupWithPeople, (path) => {
+        if (path.endsWith('/principals'))
+          return { items: [{ principalId: eli, displayName: 'Eli', kind: 'user' }] };
+        if (path.endsWith('/thread'))
+          return { ...snapshot([], [earlier], groupWithPeople), groupCreatorId: ME };
+        return onChat(path);
+      });
+      expect(await screen.findByText('You, Eli, Pip')).toBeVisible();
+      await user.click(await screen.findByRole('button', { name: 'Group details' }));
+      await user.click(await screen.findByRole('button', { name: 'Edit group chat' }));
+      const other = await screen.findByRole('checkbox', { name: 'Eli' });
+      expect(other).toBeChecked();
+      await user.click(other);
+      execute.mockResolvedValue(chat);
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        method: 'PUT',
+        body: { personIds: [], petIds: null },
+      });
+      expect(screen.queryByRole('button', { name: "Don't send to Eli" })).toBeNull();
+      expect(screen.getByRole('button', { name: "Don't send to Pip" })).toBeVisible();
+    });
+
+    it('lets the creator make a people-only group private to themselves', async () => {
+      const user = userEvent.setup();
+      const members = [
+        { id: ME, name: 'Ada' },
+        { id: eli, name: 'Eli' },
+      ];
+      const room = {
+        ...chat,
+        properties: { $chat: JSON.stringify({ pets: [], people: members }) },
+      };
+      open([], [], room, (path) => {
+        if (path.endsWith('/principals'))
+          return { items: [{ principalId: eli, displayName: 'Eli', kind: 'user' }] };
+        return onChat(path);
+      });
+      expect(await screen.findByRole('img', { name: 'Private group' })).toBeVisible();
+      await user.click(await screen.findByRole('button', { name: 'Group details' }));
+      await user.click(await screen.findByRole('button', { name: 'Edit group chat' }));
+      expect(await screen.findByText(/New members can read earlier messages/)).toBeVisible();
+      await user.click(await screen.findByRole('checkbox', { name: 'Eli' }));
+      expect(screen.getByText(/Only you will have access/)).toBeVisible();
+      execute.mockResolvedValue({
+        ...chat,
+        properties: { $chat: JSON.stringify({ pets: [], people: [] }) },
+      });
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('Only you')).toBeVisible();
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        method: 'PUT',
+        body: { personIds: [], petIds: null },
+      });
+      expect(screen.getByRole('textbox', { name: 'Message' })).toBeEnabled();
+    });
+
+    it('refreshes a blocked link after an invitation without treating the list as access', async () => {
+      const { NixApiError } = await import('@nix/api-client');
+      const user = userEvent.setup();
+      const back = vi.fn();
+      let invited = false;
+      let reads = 0;
+      query.mockImplementation(({ path }: { path: string }) => {
+        if (path.endsWith('/thread')) {
+          reads += 1;
+          return invited
+            ? Promise.resolve(snapshot([], [], groupWithPeople))
+            : Promise.reject(NixApiError.fromStatus(404));
+        }
+        return Promise.resolve(onChat(path) ?? (path.endsWith('/me') ? { id: ME } : { items: [] }));
+      });
+      const link = (listed: boolean) => (
+        <MemoryRouter>
+          <MessageView itemId={CHAT} groupListed={listed} onBackToChats={back} />
+        </MemoryRouter>
+      );
+      const view = render(link(false));
+      expect(
+        await screen.findByRole('heading', { name: 'This chat is unavailable' }),
+      ).toBeVisible();
+      view.rerender(link(true));
+      await waitFor(() => {
+        expect(reads).toBe(2);
+      });
+      expect(screen.queryByText('Planning')).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+      view.rerender(link(false));
+      invited = true;
+      view.rerender(link(true));
+      const input = await screen.findByRole('textbox', { name: 'Message' });
+      await user.type(input, 'Unsent message');
+      view.rerender(link(false));
+      expect(input).toHaveValue('Unsent message');
+      invited = false;
+      fireEvent(document, new Event('visibilitychange'));
+      expect(
+        await screen.findByRole('heading', { name: 'This chat is unavailable' }),
+      ).toBeVisible();
+      invited = true;
+      view.rerender(link(true));
+      expect(await screen.findByRole('textbox', { name: 'Message' })).toHaveValue('');
+    });
+
+    it('clears the open group, replies and composer when membership is revoked', async () => {
+      const { NixApiError } = await import('@nix/api-client');
+      const earlier = reply(
+        'previous',
+        { id: eli, name: 'Eli', kind: 'person' },
+        'Private reply',
+        message.createdAt,
+      );
+      open([], [earlier], groupWithPeople, onChat);
+      expect(await screen.findByText('Private reply')).toBeVisible();
+      expect(screen.getByRole('textbox', { name: 'Message' })).toBeVisible();
+      query.mockRejectedValue(NixApiError.fromStatus(404));
+      fireEvent(document, new Event('visibilitychange'));
+      expect(
+        await screen.findByRole('heading', { name: 'This chat is unavailable' }),
+      ).toBeVisible();
+      expect(screen.queryByText('Private reply')).toBeNull();
+      expect(screen.queryByText('Planning')).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+    });
+
+    it('posts to the human group without inviting a disconnected pet', async () => {
+      const user = userEvent.setup();
+      const view = open([], [], groupWithPeople, (path) => {
+        if (path.endsWith('/thread'))
+          return { ...snapshot([], [], groupWithPeople), groupCreatorId: ME };
+        return onChat(path);
+      });
+      view.rerender(
+        <MemoryRouter>
+          <MessageView itemId={ITEM} connectedPetIds={[]} />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText('You, Eli, Pip (offline)')).toBeVisible();
+      expect(screen.queryByRole('button', { name: "Don't send to Pip" })).toBeNull();
+      const composer = screen.getByRole('textbox', { name: 'Message' });
+      expect(composer).toHaveAttribute('placeholder', 'Message Planning…');
+      execute.mockResolvedValue({
+        message: reply('new', { id: ME, kind: 'person', name: 'Ada' }, 'sent', message.createdAt),
+        pets: [],
+        budget: null,
+      });
+      await user.type(composer, 'Ready to review');
+      await user.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalled();
+      });
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        path: `/api/v1/items/${CHAT}/messages`,
+        body: { text: 'Ready to review', to: [] },
+      });
+    });
+
+    it('does not offer another person’s pets or participant editing to a teammate', async () => {
+      const user = userEvent.setup();
+      open([], [], groupWithPeople, (path) => {
+        if (path.endsWith('/thread'))
+          return { ...snapshot([], [], groupWithPeople), groupCreatorId: eli };
+        return onChat(path);
+      });
+      await screen.findByText('You, Eli, Pip');
+      expect(screen.queryByRole('button', { name: "Don't send to Pip" })).toBeNull();
+      expect(screen.getByRole('textbox', { name: 'Message' })).toBeEnabled();
+      await user.click(await screen.findByRole('button', { name: 'Group details' }));
+      await user.click(await screen.findByRole('button', { name: 'Edit group chat' }));
+      expect(await screen.findByText(/Only the group owner/)).toBeVisible();
+      expect(screen.queryByRole('searchbox', { name: 'Find a workspace member' })).toBeNull();
+      expect(screen.getByRole('textbox', { name: 'Chat name' })).toBeEnabled();
+    });
+
+    it('waits until returning to the latest group reply before clearing unread notifications', async () => {
+      const user = userEvent.setup();
+      const prior = reply(
+        ME,
+        { id: ME, name: 'Ada', kind: 'person' },
+        'Earlier',
+        message.createdAt,
+      );
+      const incoming = reply(
+        eli,
+        { id: eli, name: 'Eli', kind: 'person' },
+        'New reply',
+        message.createdAt,
+      );
+      Element.prototype.scrollIntoView = function (this: Element) {
+        const log = this.closest('[role="log"]');
+        if (!log) return;
+        Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 1200 });
+        log.scrollTop = 100;
+      };
+      open(
+        [],
+        [prior, incoming],
+        groupWithPeople,
+        (path) =>
+          path.endsWith('/notifications')
+            ? { items: [{ kind: 'message', itemId: eli, id: 'later-reply' }], nextCursor: null }
+            : onChat(path),
+        ME,
+      );
+      const jump = await screen.findByRole('button', { name: 'Jump to latest message' });
+      expect(execute).not.toHaveBeenCalled();
+      await user.click(jump);
+      await waitFor(() => {
+        expect(execute.mock.calls[0]?.[0]).toMatchObject({
+          operation: 'notifications.markRead',
+          path: '/api/v1/me/notifications/later-reply/read',
+        });
+      });
+    });
+
+    it('marks just this group’s displayed messages read when opened from Chats', async () => {
+      const incoming = reply(
+        eli,
+        { id: eli, name: 'Eli', kind: 'person' },
+        'A reply',
+        message.createdAt,
+      );
+      open([], [incoming], groupWithPeople, (path) =>
+        path.endsWith('/notifications')
+          ? {
+              items: [
+                { kind: 'message', itemId: eli, id: 'this-reply' },
+                { kind: 'message', itemId: 'another-item', id: 'unrelated' },
+                { kind: 'comment', itemId: eli, id: 'comment' },
+              ],
+              nextCursor: null,
+            }
+          : onChat(path),
+      );
+      await screen.findByText('A reply');
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalledTimes(1);
+      });
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        operation: 'notifications.markRead',
+        path: '/api/v1/me/notifications/this-reply/read',
+      });
+    });
 
     it('shows an empty chat with the composer focused and its pets already addressed', async () => {
       open([], [], chat, onChat);
@@ -541,10 +995,12 @@ describe('the chat', () => {
       const user = userEvent.setup();
       open([], [], chat, onChat);
       execute.mockResolvedValue({ ...chat, title: 'Roadmap' });
+      await user.click(await screen.findByRole('button', { name: 'Group details' }));
       await user.click(await screen.findByRole('button', { name: 'Edit group chat' }));
-      const name = await screen.findByRole('textbox', { name: 'Name' });
+      const name = await screen.findByRole('textbox', { name: 'Chat name' });
       await user.clear(name);
       await user.type(name, 'Roadmap');
+      await expect(flushPendingWork()).rejects.toThrow('unsaved');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => {
         expect(execute).toHaveBeenCalled();
@@ -554,6 +1010,7 @@ describe('the chat', () => {
         path: `/api/v1/items/${CHAT}/group-chat`,
         body: { title: 'Roadmap' },
       });
+      await expect(flushPendingWork()).resolves.toBeUndefined();
       // Only a changed selection is sent, so a rename never asks to change the pets.
       expect(
         (execute.mock.calls[0]?.[0] as { body: { petIds?: unknown } }).body.petIds ?? null,

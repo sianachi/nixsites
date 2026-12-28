@@ -43,7 +43,7 @@ public sealed class FileStore(
                     : null;
         }
         if (request.Purpose is not (FileUploadPurposes.File
-            or FileUploadPurposes.DocumentImport))
+            or FileUploadPurposes.DocumentImport or FileUploadPurposes.DirectMessage))
         {
             throw new InvalidOperationException("The file upload purpose is invalid.");
         }
@@ -100,7 +100,7 @@ public sealed class FileStore(
                 && candidate.Id == id,
             cancellationToken).ConfigureAwait(false);
         if (upload is null
-            || upload.Purpose != FileUploadPurposes.File
+            || upload.Purpose is not (FileUploadPurposes.File or FileUploadPurposes.DirectMessage)
             || upload.ExpiresAt <= clock.GetUtcNow()
             || upload.Status is "cancelled" or "failed")
         {
@@ -121,17 +121,21 @@ public sealed class FileStore(
                 && candidate.ActorId == context.PrincipalId
                 && candidate.Id == id,
             cancellationToken).ConfigureAwait(false);
+        var directReady = upload?.Purpose == FileUploadPurposes.DirectMessage
+            && (upload.Status == "completed" || (upload.Status == "pending_upload"
+                && await new DirectMessages.DirectAttachmentStore(database, session, clock)
+                    .HasInspectedBytesAsync(id.Value, cancellationToken).ConfigureAwait(false)));
         return upload is null ? null : new FileUploadInspectionRecord(
             upload.Id.Value,
             upload.WorkspaceId.Value,
             upload.Purpose,
-            upload.Status,
+            directReady ? "completed" : upload.Status,
             upload.ObjectKey,
             upload.FileName,
             upload.DeclaredMediaType,
             upload.DeclaredByteLength,
             upload.ExpiresAt,
-            upload.PublishedItemId?.Value);
+            directReady ? id.Value : upload.PublishedItemId?.Value);
     }
 
     public async ValueTask<FileRecord?> CompleteAsync(CompleteFileUpload request, CancellationToken cancellationToken)
@@ -142,6 +146,11 @@ public sealed class FileStore(
         var upload = await database.FileUploads.AsTracking().SingleOrDefaultAsync(
             candidate => candidate.TenantId == context.TenantId && candidate.ActorId == context.PrincipalId && candidate.Id == request.UploadId,
             cancellationToken).ConfigureAwait(false);
+        if (upload?.Purpose == FileUploadPurposes.DirectMessage)
+        {
+            return await new DirectMessages.DirectAttachmentStore(database, session, clock)
+                .CompleteAsync(upload, request, cancellationToken).ConfigureAwait(false);
+        }
         if (upload is null || upload.Purpose != FileUploadPurposes.File)
         {
             return null;

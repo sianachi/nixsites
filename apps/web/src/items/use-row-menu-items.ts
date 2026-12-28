@@ -1,7 +1,9 @@
+import { useChatActions } from '@nix/web-foundation/layout/chat-actions';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { useMuteRemindersEntry } from '@nix/web-settings/settings/notifications/mute-reminders-entry';
 import {
   bookmarkEntry,
+  chatLinkEntries,
   copyLinkEntry,
   treeChildrenEntry,
 } from '@nix/web-collections/items/item-menu-entries';
@@ -81,6 +83,7 @@ export function useRowMenuItems(args: RowMenuArgs): () => MenuEntry[] {
     onAddInside,
   } = args;
   const { workspaceId } = useWorkspace();
+  const chats = useChatActions();
   const { publicLinks } = useCapabilities();
   const canPublish = useCanPublishSites();
   const muteRemindersEntry = useMuteRemindersEntry();
@@ -178,6 +181,7 @@ export function useRowMenuItems(args: RowMenuArgs): () => MenuEntry[] {
             },
           ]),
       copyLinkEntry(workspaceId, item.id, title),
+      ...chatLinkEntries(chats, workspaceId, item.id, title),
       ...(publicLinks && item.type === 'note'
         ? [
             {

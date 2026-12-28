@@ -6,6 +6,7 @@ export const messageThreadSchema = z
   .object({
     selectedId: z.uuid(),
     root: itemSchema,
+    groupCreatorId: z.uuid().nullish(),
     replies: z
       .array(
         z.object({

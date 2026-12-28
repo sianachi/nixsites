@@ -340,13 +340,13 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `calendar.request_invalid`
 - `chart.not_configured`
 - `chart.view_not_found`
+- `chat_follow_ups.unavailable`
 - `chats.invalid_cursor`
 - `comments.forbidden`
 - `comments.invalid`
 - `comments.limit`
 - `comments.not_author`
 - `comments.not_found`
-- `group_chats.owner_only`
 - `habits.invalid_range`
 - `identity.principal_not_found`
 - `items.body_conflict`

@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PetPage } from '../../pages/pet-page';
+import { PetConversationPane, PetPage } from '../../pages/pet-page';
 import { GroupChatPage } from '../../pages/group-chat-page';
 // Load the lazy page body before the first interaction test starts its DOM wait.
 import '@nix/web-pets/pets/conversation/conversation';
@@ -126,7 +126,10 @@ describe('note chat page', () => {
     render(
       <MemoryRouter initialEntries={[`/w/${WORKSPACE}/pet`]}>
         <Routes>
-          <Route path="/w/:workspaceId" element={<Outlet context={{ tree: { items: [] } }} />}>
+          <Route
+            path="/w/:workspaceId"
+            element={<Outlet context={{ tree: { items: [] }, close: vi.fn() }} />}
+          >
             <Route path="pet" element={<PetPage />} />
             <Route path="pet/group/new" element={<GroupChatPage />} />
             <Route index element={<Where />} />
@@ -144,9 +147,8 @@ describe('note chat page', () => {
     moss.focus();
     await user.keyboard(' ');
     expect(moss).toBeChecked();
-    const chips = screen.getByRole('list', { name: 'In this chat' });
-    expect(chips).toHaveTextContent('Moss');
-    await user.click(screen.getByRole('button', { name: 'Remove Moss' }));
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    await user.click(screen.getByText('Moss'));
     expect(moss).not.toBeChecked();
     await user.click(moss);
     await user.click(screen.getByRole('checkbox', { name: 'Pip' }));
@@ -168,7 +170,98 @@ describe('note chat page', () => {
     });
   });
 
-  it('turns on the chosen skills on the chat item itself', async () => {
+  function renderNewGroup(): void {
+    render(
+      <MemoryRouter initialEntries={[`/w/${WORKSPACE}/pet/group/new?from=chats`]}>
+        <Routes>
+          <Route
+            path="/w/:workspaceId"
+            element={<Outlet context={{ tree: { items: [] }, close: vi.fn() }} />}
+          >
+            <Route path="pet/group/new" element={<GroupChatPage />} />
+            <Route path="chats" element={<Where />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it.each([false, true])(
+    'creates with people, including when AI is off (enabled = %s)',
+    async (enabled) => {
+      petSettings.enabled = enabled;
+      const user = userEvent.setup();
+      const eli = '11111111-1111-4111-8111-111111111111';
+      const maya = '22222222-2222-4222-8222-222222222222';
+      const members = [
+        { kind: 'user', displayName: 'Ada Admin', principalId: ROOT },
+        { kind: 'user', displayName: 'Eli Editor', principalId: eli },
+        { kind: 'user', displayName: 'Maya Chen', principalId: maya },
+        { kind: 'group', displayName: 'Everyone', principalId: WORKSPACE },
+      ];
+      mock.query.mockImplementation((endpoint: { operation: string; query?: { query: string } }) =>
+        Promise.resolve(
+          endpoint.operation === 'workspaces.principals.list.page'
+            ? {
+                items: members.filter((member) =>
+                  member.displayName.includes(endpoint.query?.query ?? ''),
+                ),
+              }
+            : { id: ROOT },
+        ),
+      );
+      mock.execute.mockResolvedValue({ id: ROOT });
+      renderNewGroup();
+      const start = screen.getByRole('button', { name: 'Start group chat' });
+      expect(start).toBeDisabled();
+      const eliChoice = await screen.findByRole('checkbox', { name: 'Eli Editor' });
+      expect(screen.queryByRole('checkbox', { name: 'Ada Admin' })).toBeNull();
+      expect(screen.queryByRole('checkbox', { name: 'Everyone' })).toBeNull();
+      await user.click(eliChoice);
+      expect(start).toBeEnabled();
+      const search = screen.getByRole('searchbox', { name: 'Find a workspace member' });
+      await user.type(search, 'Maya{Enter}');
+      expect(mock.execute).not.toHaveBeenCalled();
+      expect(screen.getByRole('checkbox', { name: 'Eli Editor' })).toBeChecked();
+      await user.click(await screen.findByRole('checkbox', { name: 'Maya Chen' }));
+      if (enabled) {
+        await user.click(screen.getByRole('checkbox', { name: 'Moss' }));
+        expect(screen.getByRole('button', { name: /Skills/ })).toBeEnabled();
+      } else {
+        expect(screen.queryByRole('checkbox', { name: 'Moss' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Skills/ })).toBeNull();
+      }
+      await user.click(start);
+      expect(await screen.findByText(`editor?group=${ROOT}`)).toBeVisible();
+      expect(mock.execute.mock.calls[0]?.[0]).toMatchObject({
+        operation: 'items.createGroupChat',
+        body: {
+          personIds: [eli, maya],
+          petIds: enabled ? ['55555555-5555-4555-8555-555555555555'] : [],
+        },
+      });
+    },
+  );
+
+  it('opens the newly created group in Chats when that is where creation started', async () => {
+    const user = userEvent.setup();
+    mock.execute.mockResolvedValue({ id: ROOT });
+    renderNewGroup();
+    expect(await screen.findByRole('dialog', { name: 'New group chat' })).toBeVisible();
+    expect(screen.getByText('Only you and the people you add can read this chat.')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Back to chats' })).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: 'Find a location' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Save in/ }));
+    const search = await screen.findByRole('searchbox', { name: 'Find a location' });
+    expect(search).toBeVisible();
+    await user.click(await screen.findByRole('checkbox', { name: 'Moss' }));
+    await user.type(search, 'QA{Enter}');
+    expect(screen.getByRole('dialog', { name: 'New group chat' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Start group chat' }));
+    expect(await screen.findByText(`editor?group=${ROOT}`)).toBeInTheDocument();
+  });
+
+  it('retries the chosen skills on the new chat without creating a second chat', async () => {
     const user = userEvent.setup();
     const skill = (id: string, name: string): object => ({
       id,
@@ -189,19 +282,20 @@ describe('note chat page', () => {
               : { id: ROOT, workspaceId: WORKSPACE, title: 'Destination', type: 'note' },
       ),
     );
+    const saveSkills = vi
+      .fn<() => Promise<unknown[]>>()
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValue([]);
     mock.execute.mockImplementation((endpoint: { operation: string }) =>
-      Promise.resolve(
-        endpoint.operation === 'items.createGroupChat'
-          ? { id: ROOT }
-          : endpoint.operation === 'messages.post'
-            ? { message: { id: ROOT } }
-            : [],
-      ),
+      endpoint.operation === 'skills.setEnabled' ? saveSkills() : Promise.resolve({ id: ROOT }),
     );
     render(
       <MemoryRouter initialEntries={[`/w/${WORKSPACE}/pet/group/new`]}>
         <Routes>
-          <Route path="/w/:workspaceId" element={<Outlet context={{ tree: { items: [] } }} />}>
+          <Route
+            path="/w/:workspaceId"
+            element={<Outlet context={{ tree: { items: [] }, close: vi.fn() }} />}
+          >
             <Route path="pet/group/new" element={<GroupChatPage />} />
             <Route index element={<Where />} />
           </Route>
@@ -209,8 +303,14 @@ describe('note chat page', () => {
       </MemoryRouter>,
     );
     await user.click(await screen.findByRole('checkbox', { name: 'Moss' }));
+    await user.click(screen.getByRole('button', { name: /Skills/ }));
     await user.click(await screen.findByRole('checkbox', { name: 'house-style' }));
     await user.click(screen.getByRole('button', { name: 'Start group chat' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The chat was created');
+    expect(screen.getByRole('textbox', { name: 'Chat name' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Moss' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Open chat' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Retry skills' }));
     await screen.findByText(`editor?item=${ROOT}`);
     const calls = mock.execute.mock.calls.filter(
       ([endpoint]) => (endpoint as { operation: string }).operation !== 'pets.runtime',
@@ -218,11 +318,14 @@ describe('note chat page', () => {
     expect(calls.map(([endpoint]) => (endpoint as { operation: string }).operation)).toEqual([
       'items.createGroupChat',
       'skills.setEnabled',
+      'skills.setEnabled',
     ]);
-    expect(calls[1]?.[0]).toMatchObject({
-      path: `/api/v1/items/${ROOT}/skills`,
-      body: { skillIds: ['s1'] },
-    });
+    for (const [endpoint] of calls.slice(1)) {
+      expect(endpoint).toMatchObject({
+        path: `/api/v1/items/${ROOT}/skills`,
+        body: { skillIds: ['s1'] },
+      });
+    }
   });
 
   it('sends the structured creation request once with workspace access and its destination', async () => {
@@ -382,6 +485,17 @@ describe('note chat page', () => {
     expect(screen.getByRole('checkbox', { name: /Read without asking/ })).toHaveAccessibleName(
       'Read without asking. When Workspace access is on, Pip can search and read your workspace without asking first. What it reads is sent to OpenRouter. Changes ask first unless you turn on Apply without asking in a conversation. Applies on this device.',
     );
+  });
+
+  it('keeps an unavailable Pet link separate from the active conversation', () => {
+    render(
+      <MemoryRouter>
+        <PetConversationPane workspaceId={WORKSPACE} rootItemId={null} profileId={ROOT} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('This Pet conversation is unavailable')).toBeVisible();
+    expect(screen.queryByText('AI is switched off')).toBeNull();
+    expect(mock.hook).not.toHaveBeenCalled();
   });
 
   it('opens the Pets settings tab when AI is switched off', () => {

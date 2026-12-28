@@ -57,7 +57,7 @@ internal static class BookmarkEndpoints
 
         items.MapPut("/{itemId:guid}/bookmark", KeepItemEndpoint.Handle)
             .WithName("KeepItem")
-            .WithSummary("Keep an item")
+            .WithSummary("Bookmark a note or other item")
             .WithDescription(
                 "Puts an item on the calling principal's shelf. Idempotent: keeping something "
                 + "already kept leaves one row and answers the same way. "

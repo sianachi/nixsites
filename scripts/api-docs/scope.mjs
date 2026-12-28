@@ -68,6 +68,8 @@ export function classify(method, path) {
   const value = trimSlash(lowerPath);
 
   if (/^\/api\/v1\/workspaces\/[^/]+\/pet-connections(\/|$)/.test(value)) return 'interactive';
+  if (value === '/api/v1/me/chat-follow-ups') return 'interactive';
+  if (/^\/api\/v1\/workspaces\/[^/]+\/direct-messages(\/|$)/.test(value)) return 'interactive';
 
   if (/^\/api\/v1\/(items|workspaces)\/[^/]+\/pet-runs(\/|$)/.test(value)) return 'interactive';
   if (/^\/api\/v1\/workspaces\/[^/]+\/calendar-feed$/.test(value)) return 'interactive';

@@ -334,6 +334,23 @@ public sealed class NotificationStore(
 
     // Every change to an inbox bumps its counter in the same transaction; the row lock orders the
     // bumps by commit, which is what lets a watcher trust "revision greater than what I saw".
+    internal async Task MarkDirectMessagesReadAsync(Guid conversation, long through, CancellationToken cancellationToken)
+    {
+        var actor = session.Current ?? throw new InvalidOperationException("A session is required.");
+        var prefix = $"direct-message:{conversation:D}:";
+        var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE notification n SET read_at = clock_timestamp(), snoozed_until = NULL
+            FROM direct_message m
+            WHERE n.tenant_id = {actor.TenantId.Value} AND n.principal_id = {actor.PrincipalId.Value}
+              AND n.read_at IS NULL AND m.tenant_id = n.tenant_id AND m.conversation_id = {conversation}
+              AND m.position <= {through} AND n.dedupe_key = {prefix} || m.id::text
+            """, cancellationToken).ConfigureAwait(false);
+        if (updated > 0)
+        {
+            await BumpRevisionAsync(actor.TenantId, actor.PrincipalId, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private async Task BumpRevisionAsync(TenantId tenantId, PrincipalId principalId, CancellationToken cancellationToken)
     {
         await db.Database.ExecuteSqlInterpolatedAsync($"""

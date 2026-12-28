@@ -33,6 +33,7 @@ internal static class NotificationDeliveryEndpoints
         [FromServices] INotificationStore notifications,
         [FromServices] IPushSubscriptionStore pushSubscriptions,
         [FromServices] IWorkspaceLocks workspaceLocks,
+        [FromServices] Nix.Persistence.DirectMessages.DirectMessageStore directMessages,
         [FromServices] INixSessionContextAccessor session)
     {
         var job = await ResolveJobAsync(notificationId, context, jobs, session).ConfigureAwait(false);
@@ -45,6 +46,14 @@ internal static class NotificationDeliveryEndpoints
         var notification = await notifications.GetAsync(scoped.TenantId, scoped.PrincipalId, notificationId, context.RequestAborted)
             .ConfigureAwait(false);
         if (notification is null)
+        {
+            return Refused(context);
+        }
+
+        var direct = Nix.Features.DirectMessages.DirectMessageNoticeSource.ConversationId(notification.DedupeKey);
+        if (direct is { } conversation
+            && (notification.WorkspaceId is not { } workspace
+                || !await directMessages.IsVisibleAsync(workspace, conversation, context.RequestAborted).ConfigureAwait(false)))
         {
             return Refused(context);
         }
@@ -65,7 +74,9 @@ internal static class NotificationDeliveryEndpoints
             new NotificationDeliveryPayloadDto(
                 withheld ? "Nix" : notification.Title,
                 withheld ? "You have a notification in a protected workspace." : notification.Body,
-                BuildUrl(notification.WorkspaceId?.Value, notification.ItemId?.Value),
+                direct is { } chat && notification.WorkspaceId is { } chatWorkspace
+                    ? $"/w/{chatWorkspace.Value:D}/chats?direct={chat:D}"
+                    : BuildUrl(notification.WorkspaceId?.Value, notification.ItemId?.Value),
                 "nix-" + notification.Id.ToString("D", System.Globalization.CultureInfo.InvariantCulture)),
             [.. devices.Take(MaxSubscriptions).Select(device =>
                 new NotificationDeliverySubscriptionDto(device.Id, device.Endpoint, device.P256dh, device.Auth))]);

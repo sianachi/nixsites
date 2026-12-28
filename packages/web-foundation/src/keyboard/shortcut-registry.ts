@@ -8,7 +8,14 @@ import type { Shortcut } from '../lib/shortcuts';
  * the complete answer to "what can I do from the keyboard?" rather than half of it.
  */
 export type ShellShortcutId =
-  'search' | 'new-note' | 'toggle-sidebar' | 'zen' | 'back' | 'forward' | 'shortcuts';
+  | 'search'
+  | 'chat-panel'
+  | 'new-note'
+  | 'toggle-sidebar'
+  | 'zen'
+  | 'back'
+  | 'forward'
+  | 'shortcuts';
 
 type Group = 'General' | 'Editor' | 'Views' | 'Outline' | 'Panes and tabs' | 'Explorer';
 
@@ -57,6 +64,14 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     label: 'Search and commands',
     group: 'General',
     keys: [{ key: 'k', code: 'KeyK', mod: true }],
+    handledBy: 'shell',
+    whileTyping: true,
+  },
+  {
+    id: 'chat-panel',
+    label: 'Show or hide the chat panel',
+    group: 'General',
+    keys: [{ key: 'm', code: 'KeyM', mod: true, alt: true }],
     handledBy: 'shell',
     whileTyping: true,
   },

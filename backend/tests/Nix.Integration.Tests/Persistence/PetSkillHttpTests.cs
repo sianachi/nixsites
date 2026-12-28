@@ -6,9 +6,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Nix.Abstractions;
+using Nix.Abstractions.Scheduling;
 using Nix.Authentication;
 using Nix.Domain.Identity;
 using Nix.Domain.Tenancy;
+using Nix.Features.Messages;
 using Nix.Features.Pets;
 using Nix.Features.Skills;
 using Nix.Features.Tokens;
@@ -22,7 +24,7 @@ namespace Nix.Integration.Tests.Persistence;
 /// thread (a personal skill only for its owner's pets), and that no pet or token can install or enable one.
 /// </summary>
 [Collection(PostgresSecondaryCollectionDefinition.Name)]
-public sealed class PetSkillHttpTests : IAsyncLifetime
+public sealed partial class PetSkillHttpTests : IAsyncLifetime
 {
     private readonly NixPostgresFixture _fixture;
     private WebApplicationFactory<Program> _factory = null!;
@@ -381,7 +383,7 @@ public sealed class PetSkillHttpTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_group_chat_item_stores_its_pets_reads_for_anyone_who_can_read_it_and_changes_through_its_own_route()
+    public async Task A_pet_only_group_is_private_to_its_creator_and_changes_through_its_own_route()
     {
         await SavePetsAsync(Owner, ("Pip", PetOne), ("Moss", PetTwo));
         var owner = await BrowserAsync(Owner);
@@ -394,10 +396,10 @@ public sealed class PetSkillHttpTests : IAsyncLifetime
         var stored = JsonDocument.Parse(created.RootElement.GetProperty("properties").GetProperty("$chat").GetString()!);
         Assert.Equal(["Pip", "Moss"], stored.RootElement.GetProperty("pets").EnumerateArray().Select(pet => pet.GetProperty("name").GetString()!));
 
-        // Another person who can read the workspace reads the same item and participants; the chat sits in the tree like any item.
+        // Workspace access alone never reveals the group or its participants.
         using (var read = await SendAsync(HttpMethod.Get, $"/api/v1/items/{id}", editor))
         {
-            Assert.Contains("Pip", await read.Content.ReadAsStringAsync(Cancellation), StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
         }
 
         // Changing pets and name: a field left out stays; the editor has no pets of their own, so they cannot name the owner's.
@@ -420,14 +422,13 @@ public sealed class PetSkillHttpTests : IAsyncLifetime
 
         using (var theirs = await SendAsync(HttpMethod.Put, $"/api/v1/items/{id}/group-chat", editor, new { petIds = new[] { PetOne } }))
         {
-            Assert.Equal(HttpStatusCode.Forbidden, theirs.StatusCode);
-            Assert.Equal("group_chats.owner_only", await HttpProblem.CodeAsync(theirs));
+            Assert.Equal(HttpStatusCode.NotFound, theirs.StatusCode);
         }
 
-        // Anyone with write access may still rename it.
+        // A workspace editor outside the group cannot rename it either.
         using (var theirRename = await SendAsync(HttpMethod.Put, $"/api/v1/items/{id}/group-chat", editor, new { title = "Renamed" }))
         {
-            Assert.Equal(HttpStatusCode.OK, theirRename.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, theirRename.StatusCode);
         }
 
         // A generic property write cannot clear the participants, null included.
@@ -447,8 +448,495 @@ public sealed class PetSkillHttpTests : IAsyncLifetime
         }
     }
 
+    private async Task<Guid> PostInChatAsync(Guid parent, string bearer, Guid? mention, params Guid[] recipients)
+    {
+        var to = mention is { } person ? new[] { new { kind = "person", id = person } } : [];
+        using var response = await SendAsync(HttpMethod.Post, $"/api/v1/items/{parent}/messages", bearer, new { text = "Project notes", to });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+        var message = body.RootElement.GetProperty("message");
+        var id = message.GetProperty("id").GetGuid();
+        using var stored = JsonDocument.Parse(message.GetProperty("properties").GetProperty("$message").GetString()!);
+        Assert.Equal(recipients, stored.RootElement.GetProperty("to").EnumerateArray().Select(address => address.GetProperty("id").GetGuid()));
+        var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            var queued = await RawSql.GuidListAsync(connection, null,
+                $"SELECT principal_id FROM scheduled_trigger WHERE source = 'message.posted' AND source_item_id = {RawSql.Literal(id)}");
+            Assert.Equal(recipients.Order(), queued.Order());
+        }
+
+        return id;
+    }
+
     [Fact]
-    public async Task A_group_chat_needs_one_to_five_of_the_callers_own_pets()
+    public async Task Only_group_members_can_discover_or_open_the_group_its_history_and_nested_replies()
+    {
+        // Even the workspace owner must be invited. The creator starts with a pet only.
+        await SavePetsAsync(Editor, ("Pip", PetOne));
+        var creator = await BrowserAsync(Editor);
+        var other = await BrowserAsync(Owner);
+        var (status, created) = await CreateChatAsync(creator, new { title = "ConfidentialOrchid", petIds = new[] { PetOne } });
+        using var body = created;
+        Assert.Equal(HttpStatusCode.Created, status);
+        var id = body.RootElement.GetProperty("id").GetGuid();
+        var first = await PostInChatAsync(id, creator, null);
+        var nested = await PostInChatAsync(first, creator, null);
+        var route = $"/api/v1/items/{id}/group-chat";
+
+        async Task CheckAccessAsync(string bearer, bool member)
+        {
+            var expected = member ? HttpStatusCode.OK : HttpStatusCode.NotFound;
+            foreach (var item in new[] { id, first, nested })
+            {
+                foreach (var suffix in new[] { "", "/thread", "/path", "/message-directory" })
+                {
+                    using var response = await SendAsync(HttpMethod.Get, $"/api/v1/items/{item}{suffix}", bearer);
+                    Assert.True(expected == response.StatusCode, $"{item}{suffix}: expected {expected}, got {response.StatusCode}");
+                }
+            }
+
+            foreach (var uri in new[] { $"/api/v1/workspaces/{WorkspaceA}/chats", $"/api/v1/workspaces/{WorkspaceA}/items", "/api/v1/search?q=ConfidentialOrchid" })
+            {
+                using var list = await SendAsync(HttpMethod.Get, uri, bearer);
+                list.EnsureSuccessStatusCode();
+                using var result = JsonDocument.Parse(await list.Content.ReadAsStringAsync(Cancellation));
+                // Search echoes the query even if there are no hits.
+                var json = result.RootElement.TryGetProperty("results", out var hits) ? hits.GetRawText() : result.RootElement.GetRawText();
+                Assert.True(member == json.Contains("ConfidentialOrchid", StringComparison.Ordinal), $"Unexpected visibility for {uri}");
+                if (!member)
+                {
+                    Assert.DoesNotContain(id.ToString(), json, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain(first.ToString(), json, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain(nested.ToString(), json, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+        }
+
+        await CheckAccessAsync(creator, true);
+        await CheckAccessAsync(other, false);
+        using var rename = await SendAsync(HttpMethod.Put, route, other, new { title = "Changed" });
+        Assert.Equal(HttpStatusCode.NotFound, rename.StatusCode);
+        using var add = await SendAsync(HttpMethod.Put, route, creator, new { personIds = new[] { Owner } });
+        add.EnsureSuccessStatusCode();
+        await CheckAccessAsync(other, true);
+        var mine = await PostInChatAsync(nested, other, null, Editor);
+        using var remove = await SendAsync(HttpMethod.Put, route, creator, new { personIds = Array.Empty<Guid>() });
+        remove.EnsureSuccessStatusCode();
+        await CheckAccessAsync(other, false);
+        using var ownPost = await SendAsync(HttpMethod.Get, $"/api/v1/items/{mine}/thread", other);
+        Assert.Equal(HttpStatusCode.NotFound, ownPost.StatusCode);
+        using var reply = await SendAsync(HttpMethod.Post, $"/api/v1/items/{nested}/messages", other, new { text = "Still here?" });
+        Assert.Equal(HttpStatusCode.NotFound, reply.StatusCode);
+        await CheckAccessAsync(creator, true);
+    }
+
+    [Fact]
+    public async Task Permanently_deleting_a_group_never_promotes_its_messages_to_workspace_threads()
+    {
+        var owner = await BrowserAsync(Owner);
+        var editor = await BrowserAsync(Editor);
+        var (status, created) = await CreateChatAsync(owner, new { personIds = new[] { Editor } });
+        using var body = created;
+        Assert.Equal(HttpStatusCode.Created, status);
+        var group = body.RootElement.GetProperty("id").GetGuid();
+        var first = await PostInChatAsync(group, owner, null, Editor);
+        var reply = await PostInChatAsync(first, editor, null, Owner);
+        using var remove = await SendAsync(HttpMethod.Put, $"/api/v1/items/{group}/group-chat", owner, new { personIds = Array.Empty<Guid>() });
+        remove.EnsureSuccessStatusCode();
+        using var trash = await SendAsync(HttpMethod.Delete, $"/api/v1/items/{group}", owner);
+        trash.EnsureSuccessStatusCode();
+        using var purge = await SendAsync(HttpMethod.Delete, $"/api/v1/items/{group}/purge", owner);
+        purge.EnsureSuccessStatusCode();
+
+        foreach (var actor in new[] { editor, owner })
+        {
+            using var list = await SendAsync(HttpMethod.Get, $"/api/v1/workspaces/{WorkspaceA}/chats", actor);
+            list.EnsureSuccessStatusCode();
+            var json = await list.Content.ReadAsStringAsync(Cancellation);
+            foreach (var item in new[] { group, first, reply })
+            {
+                using var open = await SendAsync(HttpMethod.Get, $"/api/v1/items/{item}/thread", actor);
+                Assert.Equal(HttpStatusCode.NotFound, open.StatusCode);
+                Assert.DoesNotContain(item.ToString(), json, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_private_group_directory_and_explicit_mentions_never_reach_an_outsider(bool missingDerivedPath)
+    {
+        await SavePetsAsync(Owner, ("Pip", PetOne), ("Moss", PetTwo));
+        var owner = await BrowserAsync(Owner);
+        var (status, created) = await CreateChatAsync(owner, new { petIds = new[] { PetOne } });
+        using var body = created;
+        Assert.Equal(HttpStatusCode.Created, status);
+        var group = body.RootElement.GetProperty("id").GetGuid();
+        var first = await PostInChatAsync(group, owner, null);
+        if (missingDerivedPath)
+        {
+            var connection = await _fixture.OpenMigratorConnectionAsync();
+            await using (connection.ConfigureAwait(false))
+            {
+                Assert.Equal(1, await RawSql.ExecuteAsync(connection, null, $"""
+                    DELETE FROM item_closure
+                    WHERE descendant_id = {RawSql.Literal(first)} AND ancestor_id = {RawSql.Literal(group)}
+                    """));
+            }
+        }
+
+        foreach (var id in new[] { group, first })
+        {
+            using var directory = await SendAsync(HttpMethod.Get, $"/api/v1/items/{id}/message-directory", owner);
+            directory.EnsureSuccessStatusCode();
+            var list = await directory.Content.ReadAsStringAsync(Cancellation);
+            Assert.Contains("Pip", list, StringComparison.Ordinal);
+            Assert.DoesNotContain("Moss", list, StringComparison.Ordinal);
+            Assert.DoesNotContain(Editor.ToString(), list, StringComparison.OrdinalIgnoreCase);
+            foreach (var address in new[] { new { kind = "person", id = Editor }, new { kind = "pet", id = PetTwo }, new { kind = "agent", id = Guid.NewGuid() } })
+            {
+                using var attempt = await SendAsync(HttpMethod.Post, $"/api/v1/items/{id}/messages", owner,
+                    new { text = "Private", to = new[] { address } });
+                Assert.Equal(HttpStatusCode.UnprocessableEntity, attempt.StatusCode);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_group_works_without_AI_and_notifies_the_other_people_on_posts_and_replies_once()
+    {
+        var owner = await BrowserAsync(Owner);
+        var editor = await BrowserAsync(Editor);
+        var (status, created) = await CreateChatAsync(owner, new { title = "Launch", personIds = new[] { Editor, Editor }, petIds = Array.Empty<Guid>() });
+        using var body = created;
+        Assert.Equal(HttpStatusCode.Created, status);
+        var id = body.RootElement.GetProperty("id").GetGuid();
+        using var stored = JsonDocument.Parse(body.RootElement.GetProperty("properties").GetProperty("$chat").GetString()!);
+        Assert.Empty(stored.RootElement.GetProperty("pets").EnumerateArray());
+        var people = stored.RootElement.GetProperty("people").EnumerateArray().ToArray();
+        Assert.Equal([Owner, Editor], people.Select(person => person.GetProperty("id").GetGuid()));
+        Assert.Equal("Editor", people[1].GetProperty("name").GetString());
+
+        using var listing = await SendAsync(HttpMethod.Get, $"/api/v1/workspaces/{WorkspaceA:D}/chats", editor);
+        Assert.Equal(HttpStatusCode.OK, listing.StatusCode);
+        using var page = JsonDocument.Parse(await listing.Content.ReadAsStringAsync(Cancellation));
+        var row = Assert.Single(page.RootElement.GetProperty("items").EnumerateArray(), entry => entry.GetProperty("itemId").GetGuid() == id);
+        Assert.Equal("Editor", row.GetProperty("participants").GetProperty("people")[1].GetProperty("name").GetString());
+
+        var first = await PostInChatAsync(id, owner, null, Editor);
+        var reply = await PostInChatAsync(first, editor, null, Owner);
+        await PostInChatAsync(reply, owner, Editor, Editor);
+        using var change = await SendAsync(HttpMethod.Put, $"/api/v1/items/{id}/group-chat", editor, new { personIds = Array.Empty<Guid>() });
+        Assert.Equal(HttpStatusCode.Forbidden, change.StatusCode);
+        Assert.Equal("group_chats.owner_only", await HttpProblem.CodeAsync(change));
+        using var empty = await SendAsync(HttpMethod.Put, $"/api/v1/items/{id}/group-chat", owner, new { personIds = Array.Empty<Guid>() });
+        empty.EnsureSuccessStatusCode();
+        using var revoked = await SendAsync(HttpMethod.Get, $"/api/v1/items/{reply}/thread", editor);
+        Assert.Equal(HttpStatusCode.NotFound, revoked.StatusCode);
+        using var kept = await SendAsync(HttpMethod.Get, $"/api/v1/items/{id}/thread", owner);
+        kept.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task A_delivered_group_notice_marks_only_the_recipient_group_unread_until_read()
+    {
+        var owner = await BrowserAsync(Owner);
+        var editor = await BrowserAsync(Editor);
+        var (status, created) = await CreateChatAsync(owner, new { personIds = new[] { Editor }, petIds = Array.Empty<Guid>() });
+        using var body = created;
+        Assert.Equal(HttpStatusCode.Created, status);
+        var group = body.RootElement.GetProperty("id").GetGuid();
+        var post = await PostInChatAsync(group, owner, null, Editor);
+
+        await DeliverGroupNoticeAsync(post, TriggerFireStatus.Fired);
+
+        async Task<bool> IsUnreadAsync(string bearer)
+        {
+            using var listing = await SendAsync(HttpMethod.Get, $"/api/v1/workspaces/{WorkspaceA:D}/chats", bearer);
+            listing.EnsureSuccessStatusCode();
+            using var page = JsonDocument.Parse(await listing.Content.ReadAsStringAsync(Cancellation));
+            var rows = page.RootElement.GetProperty("items").EnumerateArray().ToArray();
+            Assert.DoesNotContain(rows, row => row.GetProperty("itemId").GetGuid() == post);
+            return Assert.Single(rows, row => row.GetProperty("itemId").GetGuid() == group).GetProperty("unread").GetBoolean();
+        }
+
+        Assert.False(await IsUnreadAsync(owner));
+        Assert.True(await IsUnreadAsync(editor));
+        using var inbox = await SendAsync(HttpMethod.Get, "/api/v1/me/notifications?unreadOnly=true", editor);
+        inbox.EnsureSuccessStatusCode();
+        using var notifications = JsonDocument.Parse(await inbox.Content.ReadAsStringAsync(Cancellation));
+        var notice = Assert.Single(notifications.RootElement.GetProperty("items").EnumerateArray(), row => row.GetProperty("kind").GetString() == "message");
+        Assert.Equal(post, notice.GetProperty("itemId").GetGuid());
+        using var read = await SendAsync(HttpMethod.Post, $"/api/v1/me/notifications/{notice.GetProperty("id").GetGuid()}/read", editor);
+        read.EnsureSuccessStatusCode();
+        Assert.False(await IsUnreadAsync(editor));
+    }
+
+    private async Task DeliverGroupNoticeAsync(Guid post, TriggerFireStatus expected)
+    {
+        // Exercise the same queued trigger and recipient-scoped source that the dispatcher uses.
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var leases = scope.ServiceProvider.GetRequiredService<IScheduledTriggerLeaseStore>();
+        var due = await leases.LeaseDueAsync(10, "group-test", 30, 5, [MessageNoticeSource.SourceName], Cancellation);
+        var delivery = Assert.Single(due, row => row.SourceItemId == post);
+        Assert.Equal(Editor, delivery.PrincipalId.Value);
+        await using var work = await UnitAsync(delivery.PrincipalId.Value);
+        var source = work.Resolve<IEnumerable<ITriggerSource>>().Single(candidate => candidate.Name == delivery.Source);
+        Assert.Equal(expected, (await source.FireAsync(delivery, Cancellation)).Status);
+        await work.CommitAsync(Cancellation);
+    }
+
+    [Fact]
+    public async Task A_viewer_can_inspect_and_leave_a_group_but_never_remove_someone_else()
+    {
+        await SavePetsAsync(Owner, ("Pip", PetOne));
+        var owner = await BrowserAsync(Owner);
+        var viewer = await BrowserAsync(Editor);
+        var (status, created) = await CreateChatAsync(owner, new { personIds = new[] { Editor }, petIds = new[] { PetOne } });
+        using var body = created;
+        Assert.Equal(HttpStatusCode.Created, status);
+        var id = body.RootElement.GetProperty("id").GetGuid();
+        var route = $"/api/v1/items/{id}/group-chat";
+        var post = await PostInChatAsync(id, owner, null, Editor);
+        await DeliverGroupNoticeAsync(post, TriggerFireStatus.Fired);
+        var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, null,
+                $"UPDATE workspace_member SET role = 'viewer' WHERE workspace_id = {RawSql.Literal(WorkspaceA)} AND subject_id = {RawSql.Literal(Editor)}");
+        }
+
+        using var details = await SendAsync(HttpMethod.Get, route, viewer);
+        details.EnsureSuccessStatusCode();
+        using var roster = JsonDocument.Parse(await details.Content.ReadAsStringAsync(Cancellation));
+        var group = roster.RootElement;
+        Assert.Equal(Owner, group.GetProperty("ownerId").GetGuid());
+        Assert.Equal(0, group.GetProperty("revision").GetInt32());
+        Assert.Equal([Owner, Editor], group.GetProperty("people").EnumerateArray().Select(p => p.GetProperty("id").GetGuid()));
+        Assert.Equal("Pip", Assert.Single(group.GetProperty("pets").EnumerateArray()).GetProperty("name").GetString());
+        Assert.False(group.GetProperty("canEdit").GetBoolean());
+        using var edit = await SendAsync(HttpMethod.Put, route, viewer, new { personIds = Array.Empty<Guid>() });
+        Assert.False(edit.IsSuccessStatusCode);
+        using var transfer = await SendAsync(HttpMethod.Patch, route, viewer, new { action = "transfer", successorId = Editor, expectedRevision = 0 });
+        Assert.Equal(HttpStatusCode.Forbidden, transfer.StatusCode);
+        using var target = await SendAsync(HttpMethod.Patch, route, viewer, new { action = "leave", successorId = Owner, expectedRevision = 0 });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, target.StatusCode);
+        using var leave = await SendAsync(HttpMethod.Patch, route, viewer, new { action = "leave", expectedRevision = 0 });
+        Assert.Equal(HttpStatusCode.NoContent, leave.StatusCode);
+        foreach (var url in new[] { route, $"/api/v1/items/{id}", $"/api/v1/items/{post}/thread" })
+        {
+            using var hidden = await SendAsync(HttpMethod.Get, url, viewer);
+            Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        }
+
+        using var again = await SendAsync(HttpMethod.Patch, route, viewer, new { action = "leave", expectedRevision = 0 });
+        Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+        using var notices = await SendAsync(HttpMethod.Get, "/api/v1/me/notifications", viewer);
+        notices.EnsureSuccessStatusCode();
+        Assert.DoesNotContain("Project notes", await notices.Content.ReadAsStringAsync(Cancellation), StringComparison.Ordinal);
+        using var stale = await SendAsync(HttpMethod.Put, route, owner, new { personIds = new[] { Editor }, expectedRevision = 0 });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var after = await SendAsync(HttpMethod.Get, route, owner);
+        after.EnsureSuccessStatusCode();
+        using var remaining = JsonDocument.Parse(await after.Content.ReadAsStringAsync(Cancellation));
+        Assert.Equal(Owner, Assert.Single(remaining.RootElement.GetProperty("people").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(1, remaining.RootElement.GetProperty("revision").GetInt32());
+        await PostInChatAsync(post, owner, null);
+    }
+
+    [Theory]
+    [InlineData("transfer-and-leave")]
+    [InlineData("transfer")]
+    public async Task A_group_owner_can_hand_over_only_to_another_member_and_lose_access_even_as_workspace_owner(string action)
+    {
+        await SavePetsAsync(Owner, ("Pip", PetOne));
+        var owner = await BrowserAsync(Owner);
+        var editor = await BrowserAsync(Editor);
+        var (status, created) = await CreateChatAsync(owner, new { personIds = new[] { Editor }, petIds = new[] { PetOne } });
+        using var body = created;
+        Assert.Equal(HttpStatusCode.Created, status);
+        var id = body.RootElement.GetProperty("id").GetGuid();
+        var route = $"/api/v1/items/{id}/group-chat";
+        var post = await PostInChatAsync(id, owner, null, Editor);
+        var reply = await PostInChatAsync(post, editor, null, Owner);
+        foreach (var successor in new[] { Owner, Outsider, PetOne, Guid.Empty })
+        {
+            using var bad = await SendAsync(HttpMethod.Patch, route, owner, new { action, successorId = successor, expectedRevision = 0 });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.StatusCode);
+        }
+
+        using var closeEarly = await SendAsync(HttpMethod.Patch, route, owner, new { action = "close", expectedRevision = 0 });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, closeEarly.StatusCode);
+        using var leaveEarly = await SendAsync(HttpMethod.Patch, route, owner, new { action = "leave", expectedRevision = 0 });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, leaveEarly.StatusCode);
+        using var handed = await SendAsync(HttpMethod.Patch, route, owner, new { action, successorId = Editor, expectedRevision = 0 });
+        Assert.Equal(HttpStatusCode.NoContent, handed.StatusCode);
+        using var read = await SendAsync(HttpMethod.Get, route, editor);
+        read.EnsureSuccessStatusCode();
+        using var roster = JsonDocument.Parse(await read.Content.ReadAsStringAsync(Cancellation));
+        Assert.Equal(Editor, roster.RootElement.GetProperty("ownerId").GetGuid());
+        Assert.Empty(roster.RootElement.GetProperty("pets").EnumerateArray());
+        Assert.True(roster.RootElement.GetProperty("canEdit").GetBoolean());
+        var revision = 1;
+        if (action == "transfer")
+        {
+            using var denied = await SendAsync(HttpMethod.Put, route, owner, new { personIds = Array.Empty<Guid>() });
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+            using var leave = await SendAsync(HttpMethod.Patch, route, owner, new { action = "leave", expectedRevision = revision });
+            Assert.Equal(HttpStatusCode.NoContent, leave.StatusCode);
+            revision++;
+        }
+
+        using var update = await SendAsync(HttpMethod.Put, route, editor, new { title = "Handed over", petIds = Array.Empty<Guid>(), expectedRevision = revision });
+        update.EnsureSuccessStatusCode();
+        foreach (var url in new[] { route, $"/api/v1/items/{id}", $"/api/v1/items/{post}/thread", $"/api/v1/items/{reply}" })
+        {
+            using var lost = await SendAsync(HttpMethod.Get, url, owner);
+            Assert.Equal(HttpStatusCode.NotFound, lost.StatusCode);
+            using var active = await SendAsync(HttpMethod.Get, url, editor);
+            active.EnsureSuccessStatusCode();
+        }
+
+        await PostInChatAsync(id, editor, null);
+        using var stale = await SendAsync(HttpMethod.Patch, route, editor, new { action = "close", expectedRevision = 0 });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var close = await SendAsync(HttpMethod.Patch, route, editor, new { action = "close", expectedRevision = revision + 1 });
+        Assert.Equal(HttpStatusCode.NoContent, close.StatusCode);
+        foreach (var actor in new[] { owner, editor })
+        {
+            using var hidden = await SendAsync(HttpMethod.Get, $"/api/v1/items/{reply}/thread", actor);
+            Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+            using var group = await SendAsync(HttpMethod.Get, route, actor);
+            Assert.Equal(HttpStatusCode.NotFound, group.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task Muting_one_group_suppresses_delivery_for_its_messages_and_replies_only()
+    {
+        var owner = await BrowserAsync(Owner);
+        var editor = await BrowserAsync(Editor);
+        var (_, created) = await CreateChatAsync(owner, new { personIds = new[] { Editor } });
+        using var first = created;
+        var (_, second) = await CreateChatAsync(owner, new { personIds = new[] { Editor } });
+        using var other = second;
+        var group = first.RootElement.GetProperty("id").GetGuid();
+        var post = await PostInChatAsync(group, owner, null, Editor);
+        using var save = await SendAsync(HttpMethod.Put, "/api/v1/me/preferences", editor, new
+        {
+            expectedRevision = 0,
+            preferences = new { timeZone = "Etc/UTC", dueReminderTime = "09:00", dueReminders = true, habitReminders = true, mutedContainerIds = new[] { group } },
+        });
+        save.EnsureSuccessStatusCode();
+        await DeliverGroupNoticeAsync(post, TriggerFireStatus.Skipped);
+        var reply = await PostInChatAsync(post, owner, null, Editor);
+        await DeliverGroupNoticeAsync(reply, TriggerFireStatus.Skipped);
+        var unmuted = await PostInChatAsync(other.RootElement.GetProperty("id").GetGuid(), owner, null, Editor);
+        await DeliverGroupNoticeAsync(unmuted, TriggerFireStatus.Fired);
+    }
+
+    [Fact]
+    public async Task Removal_hides_already_delivered_previews_and_cancels_pending_group_notices()
+    {
+        var owner = await BrowserAsync(Owner);
+        var editor = await BrowserAsync(Editor);
+        var (status, created) = await CreateChatAsync(owner, new { personIds = new[] { Editor } });
+        using var body = created;
+        Assert.Equal(HttpStatusCode.Created, status);
+        var group = body.RootElement.GetProperty("id").GetGuid();
+        var post = await PostInChatAsync(group, owner, null, Editor);
+        await DeliverGroupNoticeAsync(post, TriggerFireStatus.Fired);
+        var pending = await PostInChatAsync(post, owner, null, Editor);
+
+        using var before = await SendAsync(HttpMethod.Get, "/api/v1/me/notifications?unreadOnly=true", editor);
+        before.EnsureSuccessStatusCode();
+        using var notices = JsonDocument.Parse(await before.Content.ReadAsStringAsync(Cancellation));
+        var notice = Assert.Single(notices.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal(post, notice.GetProperty("itemId").GetGuid());
+        Assert.Contains("Project notes", notice.GetRawText(), StringComparison.Ordinal);
+
+        using var remove = await SendAsync(HttpMethod.Put, $"/api/v1/items/{group}/group-chat", owner, new { personIds = Array.Empty<Guid>() });
+        remove.EnsureSuccessStatusCode();
+        await DeliverGroupNoticeAsync(pending, TriggerFireStatus.Skipped);
+        using var after = await SendAsync(HttpMethod.Get, "/api/v1/me/notifications", editor);
+        after.EnsureSuccessStatusCode();
+        var json = await after.Content.ReadAsStringAsync(Cancellation);
+        using var cleared = JsonDocument.Parse(json);
+        Assert.Equal(0, cleared.RootElement.GetProperty("unread").GetInt32());
+        Assert.True(cleared.RootElement.GetProperty("revision").GetInt64() > notices.RootElement.GetProperty("revision").GetInt64());
+        Assert.DoesNotContain("Project notes", json, StringComparison.Ordinal);
+        Assert.DoesNotContain(post.ToString(), json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(pending.ToString(), json, StringComparison.OrdinalIgnoreCase);
+        using var read = await SendAsync(HttpMethod.Post, $"/api/v1/me/notifications/{notice.GetProperty("id").GetGuid()}/read", editor);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+    }
+
+    [Fact]
+    public async Task Losing_workspace_access_stops_delivery_even_if_a_person_is_still_named_in_a_group()
+    {
+        var owner = await BrowserAsync(Owner);
+        var editor = await BrowserAsync(Editor);
+        var (status, created) = await CreateChatAsync(owner, new { personIds = new[] { Editor }, petIds = Array.Empty<Guid>() });
+        using var body = created;
+        Assert.Equal(HttpStatusCode.Created, status);
+        var id = body.RootElement.GetProperty("id").GetGuid();
+        var first = await PostInChatAsync(id, owner, null, Editor);
+        var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using (connection.ConfigureAwait(false))
+        {
+            await RawSql.ExecuteAsync(connection, null,
+                $"DELETE FROM workspace_member WHERE workspace_id = {RawSql.Literal(WorkspaceA)} AND subject_id = {RawSql.Literal(Editor)}");
+        }
+
+        await PostInChatAsync(first, owner, null);
+        using var read = await SendAsync(HttpMethod.Get, $"/api/v1/items/{id}/thread", editor);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+        using var mention = await SendAsync(HttpMethod.Post, $"/api/v1/items/{first}/messages", owner,
+            new { text = "Project notes", to = new[] { new { kind = "person", id = Editor } } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, mention.StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_workspace_people_can_join_and_membership_changes_preserve_the_other_participants()
+    {
+        await SavePetsAsync(Owner, ("Pip", PetOne));
+        var owner = await BrowserAsync(Owner);
+        foreach (var other in new[] { Outsider, Guid.Empty, M0SchemaSeed.Beta.PrincipalId, Guid.NewGuid(), Owner })
+        {
+            var (refused, problem) = await CreateChatAsync(owner, new { personIds = new[] { other }, petIds = Array.Empty<Guid>() });
+            using var error = problem;
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused);
+            Assert.Equal("group_chats.invalid", error.RootElement.GetProperty("code").GetString());
+        }
+
+        var (status, created) = await CreateChatAsync(owner, new { petIds = new[] { PetOne } });
+        using var body = created;
+        Assert.Equal(HttpStatusCode.Created, status);
+        var id = body.RootElement.GetProperty("id").GetGuid();
+        var route = $"/api/v1/items/{id}/group-chat";
+        using var denied = await SendAsync(HttpMethod.Put, route, owner, new { personIds = new[] { Outsider } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, denied.StatusCode);
+        using var added = await SendAsync(HttpMethod.Put, route, owner, new { personIds = new[] { Editor } });
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        using var updated = JsonDocument.Parse(await added.Content.ReadAsStringAsync(Cancellation));
+        var participants = updated.RootElement.GetProperty("properties").GetProperty("$chat").GetString();
+        Assert.Contains("Pip", participants, StringComparison.Ordinal);
+        Assert.Contains("Editor", participants, StringComparison.Ordinal);
+        var first = await PostInChatAsync(id, owner, null, Editor);
+        using var removed = await SendAsync(HttpMethod.Put, route, owner, new { personIds = Array.Empty<Guid>() });
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        await PostInChatAsync(first, owner, null);
+        using var mixed = await SendAsync(HttpMethod.Put, route, owner, new { personIds = new[] { Editor }, petIds = new[] { PetOne } });
+        Assert.Equal(HttpStatusCode.OK, mixed.StatusCode);
+        using var noPets = await SendAsync(HttpMethod.Put, route, owner, new { petIds = Array.Empty<Guid>() });
+        Assert.Equal(HttpStatusCode.OK, noPets.StatusCode);
+        await PostInChatAsync(first, owner, null, Editor);
+    }
+
+    [Fact]
+    public async Task A_group_chat_without_people_needs_one_to_five_of_the_callers_own_pets()
     {
         await SavePetsAsync(Owner, ("Pip", PetOne));
         var owner = await BrowserAsync(Owner);
@@ -486,6 +974,10 @@ public sealed class PetSkillHttpTests : IAsyncLifetime
             Assert.False(refused == HttpStatusCode.Created);
             using var update = await SendAsync(HttpMethod.Put, $"/api/v1/items/{id}/group-chat", bearer, new { title = "mine" });
             Assert.False(update.IsSuccessStatusCode);
+            using var details = await SendAsync(HttpMethod.Get, $"/api/v1/items/{id}/group-chat", bearer);
+            Assert.Equal(HttpStatusCode.Forbidden, details.StatusCode);
+            using var close = await SendAsync(HttpMethod.Patch, $"/api/v1/items/{id}/group-chat", bearer, new { action = "close", expectedRevision = 0 });
+            Assert.Equal(HttpStatusCode.Forbidden, close.StatusCode);
         }
 
         using (var plain = await SendAsync(HttpMethod.Post, $"/api/v1/workspaces/{WorkspaceA:D}/items", owner, new { type = "chat", title = "forged" }))

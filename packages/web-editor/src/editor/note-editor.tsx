@@ -69,6 +69,7 @@ import { MARKDOWN_ORIGIN, snapshotMarkdown, type MarkdownSnapshot } from './mark
 import { MarkdownLossesDialog, MarkdownModePanel } from './markdown-mode-panel';
 import { announce } from '@nix/web-foundation/a11y/announcer';
 import { playRecordingFrom } from '@nix/web-foundation/audio/play-from';
+import { useChatActions } from '@nix/web-foundation/layout/chat-actions';
 import { parseAudioTimestamp } from '@nix/web-foundation/lib/audio-timestamp-link';
 import { EditorAddressDialog, type EditorAddressKind } from './editor-address-dialog';
 import { EmacsKeymap, emacsStatus } from './emacs-keymap';
@@ -541,6 +542,7 @@ export function NoteEditor({
   fullWidth = false,
 }: NoteEditorProps): ReactNode {
   const narrow = useDrawerNavigation();
+  const chats = useChatActions();
   const vertical = useToolbarPosition(
     ({ position }) => position === 'left' || position === 'right',
   );
@@ -827,6 +829,28 @@ export function NoteEditor({
         insertionRef.current = transaction.mapping.map(insertionRef.current);
     },
     editorProps: {
+      // Follow an approved chat address on one tap. All other links keep the editor's ordinary
+      // selection behaviour, including modifier clicks and the recording handler below.
+      handleDOMEvents: {
+        click: (_view, event) => {
+          if (
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return false;
+          const href =
+            event.target instanceof Element
+              ? event.target.closest('a[href]')?.getAttribute('href')
+              : null;
+          if (!href || !chats?.followMessage(href)) return false;
+          event.preventDefault();
+          return true;
+        },
+      },
       handlePaste: (view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []).filter(isImageFile);
         if (files.length === 0) return false;

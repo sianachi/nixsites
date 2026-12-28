@@ -389,6 +389,14 @@ public static class WorkspaceAdministrationSql
         FROM file_upload upload CROSS JOIN authorized
         WHERE upload.tenant_id = @tenant_id AND upload.workspace_id = authorized.workspace_id
         UNION
+        SELECT 'files/versions/' || upload.tenant_id::text || '/' || upload.upload_id::text
+        FROM file_upload upload CROSS JOIN authorized
+        WHERE upload.tenant_id = @tenant_id AND upload.workspace_id = authorized.workspace_id AND upload.purpose = 'direct_message'
+        UNION
+        SELECT 'files/thumbnails/' || upload.tenant_id::text || '/' || upload.upload_id::text || '.jpg'
+        FROM file_upload upload CROSS JOIN authorized
+        WHERE upload.tenant_id = @tenant_id AND upload.workspace_id = authorized.workspace_id AND upload.purpose = 'direct_message'
+        UNION
         SELECT 'imports/plans/' || @tenant_id::text || '/' || document_import.import_id::text || '.json'
         FROM document_import CROSS JOIN authorized
         WHERE document_import.tenant_id = @tenant_id
