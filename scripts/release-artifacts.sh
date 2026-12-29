@@ -9,6 +9,8 @@
 # you can reinstall (CI, or a copy).
 set -euo pipefail
 
+bash scripts/release-version.sh --check-edition
+
 kind="${1:?node or core}"
 tag="${2:?tag}"
 out="${3:?output directory}"
