@@ -4,15 +4,15 @@ import {
   petProviderSchema,
   type PetProfile,
   type PetProviderKey,
-  type PetProviderModels,
   type PetSettings,
   type PetSettingsResponse,
 } from '@nix/api-client';
-import { Button, Checkbox, Field, Input, Select, Text, cn } from '@nix/ui';
+import { Button, Checkbox, Field, Input, Text, cn } from '@nix/ui';
 import { use, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { isAborted } from '@nix/web-foundation/lib/guards';
 import { newPet, petCatalog, petProviderLabels } from '@nix/web-pets/pets/catalog';
+import { ProviderModels, useChatProviderPreference } from '@nix/web-pets/pets/pet-provider-keys';
 import { PetPortraitChoice } from '@nix/web-pets/pets/pet-portrait-choice';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
@@ -60,7 +60,7 @@ export function useAiPreferences(open: boolean): AiSetup {
   const account = usePetSettings();
   const [draft, setDraft] = useState<PetSettingsResponse | null>(null);
   const [keys, setKeys] = useState<readonly PetProviderKey[] | null>(null);
-  // A new profile has a schema default, but setup needs an explicit provider choice.
+  const preference = useChatProviderPreference();
   const [providerChosen, setProviderChosen] = useState(false);
   const [providerRequired, setProviderRequired] = useState(false);
   const [key, setDraftKey] = useState('');
@@ -77,20 +77,29 @@ export function useAiPreferences(open: boolean): AiSetup {
   const [saving, setSaving] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const saved = account.saved;
-  const settings = draft?.settings ?? saved?.settings;
-  const pet = settings?.profiles.find((profile) => profile.id === settings.activePetId);
+  const current = draft?.settings ?? saved?.settings;
   const newProfile = saved?.settings.profiles.length === 0;
-  const provider = settings?.enabled && (!newProfile || providerChosen) ? pet?.provider : undefined;
+  const needsDefault = newProfile && !providerChosen && current?.enabled;
+  const suggested = needsDefault ? preference.suggest(keys) : undefined;
+  const settings =
+    suggested && current
+      ? {
+          ...current,
+          profiles: current.profiles.map((profile) => ({ ...profile, provider: suggested })),
+        }
+      : current;
+  const pet = settings?.profiles.find((profile) => profile.id === settings.activePetId);
+  const provider = settings?.enabled && (!needsDefault || suggested) ? pet?.provider : undefined;
   const stored = keys?.find((entry) => entry.provider === provider);
   const settingsChanged =
-    draft !== null && JSON.stringify(draft.settings) !== JSON.stringify(saved?.settings);
+    draft !== null && JSON.stringify(settings) !== JSON.stringify(saved?.settings);
   const changed = settingsChanged || key.trim() !== '';
   const stale = draft !== null && saved !== null && draft.revision !== saved.revision;
 
   useEffect(() => () => pending.current?.abort(), []);
 
   useEffect(() => {
-    if (!open || demo || provider === undefined || keys !== null) return;
+    if (!open || demo || !settings?.enabled || keys !== null) return;
     const controller = new AbortController();
     const { signal } = controller;
     client.query(pets.providers(), { signal, forceRefresh: true }).then(
@@ -104,7 +113,7 @@ export function useAiPreferences(open: boolean): AiSetup {
     return () => {
       controller.abort();
     };
-  }, [client, demo, keys, open, provider, retry]);
+  }, [client, demo, keys, open, settings?.enabled, retry]);
 
   function reset(): void {
     setProviderChosen(false);
@@ -208,6 +217,7 @@ export function useAiPreferences(open: boolean): AiSetup {
       if (!settingsChanged) return { keySaved, restore: null };
       const savedSettings = await account.save(settings);
       if (!savedSettings || isAborted(signal)) return null;
+      if (providerChosen && provider && !demo) preference.remember(provider);
       setDraft(null);
       return { keySaved, restore: { previous: saved.settings, revision: savedSettings.revision } };
     } catch (cause) {
@@ -230,7 +240,7 @@ export function useAiPreferences(open: boolean): AiSetup {
     pet,
     newProfile,
     provider,
-    providerRequired,
+    providerRequired: providerRequired && !provider,
     stored,
     key,
     keyError,
@@ -351,115 +361,9 @@ function PetChoices({
   );
 }
 
-function ProviderModels({
-  provider,
-  apiKey,
-  onLookup,
-  model,
-  onChange,
-}: {
-  readonly provider: PetProfile['provider'];
-  readonly apiKey: string | null;
-  readonly onLookup: AiSetup['setModelLookup'] | undefined;
-  readonly model: string;
-  readonly onChange: (model: string) => void;
-}): ReactNode {
-  const client = useApiClient();
-  const [initialModel] = useState(model);
-  const [catalog, setCatalog] = useState<PetProviderModels | null>(null);
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    void client.execute(pets.providerModels(provider, apiKey, initialModel), { signal }).then(
-      (result) => {
-        if (signal.aborted) return;
-        setCatalog(result);
-        onLookup?.('complete');
-      },
-      (cause: unknown) => {
-        if (signal.aborted) return;
-        const name = petProviderLabels[provider];
-        const rejected = isNixApiError(cause) && cause.status === 422;
-        onLookup?.(rejected ? 'rejected' : 'complete');
-        setError(
-          rejected
-            ? 'Check your ' + name + ' key and try again.'
-            : 'Could not load models from ' + name + '. Try again or use the provider default.',
-        );
-      },
-    );
-    return () => {
-      controller.abort();
-    };
-  }, [client, provider, apiKey, initialModel, attempt, onLookup]);
-
-  const models = catalog?.models.filter((entry) => entry.supportsTools) ?? [];
-  const defaultModel = models.find((entry) => entry.default);
-  const loading = !catalog && !error;
-  const missing = model !== '' && !models.some((entry) => entry.id === model);
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <Field label="Chat model">
-        {(control) => (
-          <Select
-            {...control}
-            value={model}
-            disabled={loading}
-            onChange={(event) => {
-              onChange(event.currentTarget.value);
-            }}
-          >
-            <option value="">
-              {loading
-                ? 'Loading models…'
-                : defaultModel
-                  ? 'Default (' + (defaultModel.name || defaultModel.id) + ')'
-                  : 'Provider default'}
-            </option>
-            {missing ? (
-              <option value={model} disabled>
-                {model} (saved choice)
-              </option>
-            ) : null}
-            {models.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name || entry.id}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
-      {error || (catalog && models.length === 0) ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Text role="status" variant="note">
-            {error || 'No models with workspace tool support were found.'}
-          </Text>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              onLookup?.('loading');
-              setCatalog(null);
-              setError('');
-              setAttempt((value) => value + 1);
-            }}
-          >
-            Retry model list
-          </Button>
-        </div>
-      ) : missing && !loading ? (
-        <Text role="status" variant="note">
-          The saved model is missing from this list. Choose another model or keep the saved choice.
-        </Text>
-      ) : null}
-    </div>
-  );
-}
-
 export function AiControls({ ai }: { readonly ai: AiSetup }): ReactNode {
   const { settings, pet, demo, provider } = ai;
+  const openAi = provider === 'openai';
   const providerGroup = useId();
   const firstProvider = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -516,7 +420,7 @@ export function AiControls({ ai }: { readonly ai: AiSetup }): ReactNode {
                     Choose a provider
                   </Text>
                 </legend>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid gap-2 @sm:grid-cols-3">
                   {petProviderSchema.unwrap().options.map((id, index) => (
                     <label
                       key={id}
@@ -543,19 +447,24 @@ export function AiControls({ ai }: { readonly ai: AiSetup }): ReactNode {
                 </div>
                 {ai.providerRequired ? (
                   <Text id={providerGroup} role="alert" variant="bodySmall" className="mt-1">
-                    Choose Claude or OpenRouter to continue.
+                    Choose a provider to continue.
                   </Text>
                 ) : null}
               </fieldset>
               {demo || !provider ? null : ai.stored ? (
                 <Text variant="bodySmall" tone="muted">
-                  Using your saved {petProviderLabels[provider]} key ending {ai.stored.keyHint}.
+                  Using your saved {petProviderLabels[provider]} key ending {ai.stored.keyHint}
+                  {openAi ? ' for chat and personal voice calls.' : '.'}
                 </Text>
               ) : ai.keys ? (
                 <Field
                   label={petProviderLabels[provider] + ' API key'}
                   error={ai.keyError}
-                  hint="Nix saves the key on your server. Pets using this provider share it."
+                  hint={
+                    openAi
+                      ? 'Nix stores one key on your server for OpenAI chat and personal voice calls.'
+                      : 'Nix saves the key on your server. Pets using this provider share it.'
+                  }
                 >
                   {(control) => (
                     <Input
@@ -603,6 +512,12 @@ export function AiControls({ ai }: { readonly ai: AiSetup }): ReactNode {
                   </Text>
                 </div>
               ) : null}
+              {openAi ? (
+                <Text variant="note" tone="muted">
+                  Chat defaults to GPT-6 Luna. Think harder uses GPT-6.2 Sol when your OpenAI
+                  project has access.
+                </Text>
+              ) : null}
               <label
                 htmlFor={writingId}
                 className="flex min-h-(--control-lg) cursor-pointer items-center justify-between gap-3 border-t border-divider py-2"
@@ -620,15 +535,17 @@ export function AiControls({ ai }: { readonly ai: AiSetup }): ReactNode {
               </label>
               {!demo && provider ? (
                 <Text variant="note" tone="muted">
-                  Messages and content you share go to {petProviderLabels[provider]}. Usage is
-                  billed to your key.
+                  Messages and content you share go to {petProviderLabels[provider]}.{' '}
+                  {openAi
+                    ? 'Chats and personal calls use your OpenAI API billing.'
+                    : 'Usage is billed to your key.'}
                 </Text>
               ) : null}
             </>
           ) : null}
           <Text variant="note" tone="muted">
             {demo
-              ? 'The demo uses scripted replies for both providers. No API key is needed.'
+              ? 'The demo uses scripted replies. No API key is needed.'
               : 'Manage pets, models and budgets in Settings → AI.'}
           </Text>
         </>

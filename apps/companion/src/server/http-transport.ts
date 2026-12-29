@@ -19,6 +19,7 @@ import {
   type Transport,
 } from '../shared/types.ts';
 import { errorMessage, isRecord, sleep, str } from '../shared/util.ts';
+import { openaiWire } from './openai-wire.ts';
 import {
   anthropicWire,
   emptyUsage,
@@ -45,7 +46,7 @@ export function withProviderKey<T>(key: string, action: () => T): T {
 
 /**
  * Serves the small app-server vocabulary the account speaks over a provider's HTTPS API:
- * Anthropic's Messages API or the chat completions of OpenRouter. The API key lives in memory for the
+ * Anthropic Messages, OpenRouter Chat Completions, or OpenAI Responses. A key only lives in memory for the
  * account's life and is never written to disk or logs. Thread history is kept per thread under
  * the account home so a resumed thread survives a restart; it is bounded like the conversation.
  */
@@ -124,10 +125,16 @@ export function trimThread(thread: HttpThread): void {
   thread.messages = kept;
 }
 
+const PROVIDER_WIRES = new Map<string, ProviderWire>([
+  ['anthropic', anthropicWire],
+  ['openrouter', openrouterWire],
+  ['openai', openaiWire],
+]);
+
 export class HttpTransport implements Transport {
   readonly kind: string;
   private readonly apiKey: string;
-  private readonly home: string;
+  private readonly threadsDir: string;
   private readonly baseUrl: string;
   private readonly notify: Notify;
   private readonly doFetch: typeof fetch;
@@ -142,22 +149,20 @@ export class HttpTransport implements Transport {
   private models = new Map<string, ModelInfo>();
 
   constructor(options: HttpTransportOptions) {
-    const wire =
-      options.kind === 'anthropic'
-        ? anthropicWire
-        : options.kind === 'openrouter'
-          ? openrouterWire
-          : undefined;
+    const wire = PROVIDER_WIRES.get(options.kind);
     if (wire === undefined) throw new Error(`unknown provider "${options.kind}"`);
     this.wire = wire;
     this.kind = options.kind;
     this.apiKey = options.apiKey ?? '';
-    this.home = options.home;
+    this.threadsDir =
+      options.kind === 'openai'
+        ? join(options.home, 'threads', 'openai')
+        : join(options.home, 'threads');
     this.baseUrl = options.baseUrl ?? '';
     this.notify = options.notify;
     // Redirects are never followed: a provider 3xx must not carry the key or the prompt elsewhere.
     this.doFetch = options.fetch ?? fetch;
-    mkdirSync(join(this.home, 'threads'), { recursive: true, mode: 0o700 });
+    mkdirSync(this.threadsDir, { recursive: true, mode: 0o700 });
   }
 
   alive(): boolean {
@@ -260,6 +265,10 @@ export class HttpTransport implements Transport {
         displayName: m.name,
         isDefault: m.default,
         supportsTools: m.supportsTools,
+        supportedReasoningEfforts: m.supportedEfforts.map((reasoningEffort) => ({
+          reasoningEffort,
+        })),
+        defaultReasoningEffort: m.defaultEffort,
       })),
     };
   }
@@ -296,7 +305,7 @@ export class HttpTransport implements Transport {
   }
 
   private threadPath(id: string): string {
-    return join(this.home, 'threads', `${id}.json`);
+    return join(this.threadsDir, `${id}.json`);
   }
 
   private thread(id: string): HttpThread {
@@ -324,7 +333,12 @@ export class HttpTransport implements Transport {
       system: str(parsed.system),
       skills: str(parsed.skills),
       tools: Array.isArray(parsed.tools) ? (parsed.tools as unknown[]) : [],
-      messages: Array.isArray(parsed.messages) ? (parsed.messages as ProviderMessage[]) : [],
+      messages: Array.isArray(parsed.messages)
+        ? (parsed.messages as ProviderMessage[]).map((message) => ({
+            ...message,
+            responseItems: undefined,
+          }))
+        : [],
       ...(typeof parsed.opening === 'string' ? { opening: parsed.opening } : {}),
       ephemeral: false,
       usage: emptyUsage(),
@@ -343,7 +357,11 @@ export class HttpTransport implements Transport {
         system: thread.system,
         skills: thread.skills,
         tools: thread.tools,
-        messages: thread.messages.map((m) => ({ ...m, thinking: undefined })),
+        messages: thread.messages.map((m) => ({
+          ...m,
+          thinking: undefined,
+          responseItems: undefined,
+        })),
         ...(thread.opening === undefined ? {} : { opening: thread.opening }),
       };
       writeFileSync(this.threadPath(thread.id), JSON.stringify(persisted), { mode: 0o600 });
@@ -370,6 +388,7 @@ export class HttpTransport implements Transport {
     const context = {
       ...this.context(controller.signal),
       model: this.models.get(thread.model),
+      effort: str(p.effort),
       recipientRevision: str(p.recipientRevision),
     };
     setImmediate(
@@ -471,7 +490,7 @@ export class HttpTransport implements Transport {
           finish(signal.aborted ? 'interrupted' : 'failed', signal.aborted ? undefined : error);
           return;
         }
-        const { text, calls, thinking } = result;
+        const { text, calls, thinking, responseItems } = result;
         if (signal.aborted) {
           finish('interrupted');
           return;
@@ -496,7 +515,11 @@ export class HttpTransport implements Transport {
           // Only a tool round needs them back; a final answer's are dropped.
           ...(calls.length === 0
             ? {}
-            : { toolCalls: calls, ...(thinking?.length ? { thinking } : {}) }),
+            : {
+                toolCalls: calls,
+                ...(thinking?.length ? { thinking } : {}),
+                ...(responseItems?.length ? { responseItems } : {}),
+              }),
         };
         thread.messages.push(assistant);
         if (calls.length === 0) {
@@ -595,8 +618,10 @@ export class HttpTransport implements Transport {
         round++;
       }
     } finally {
-      for (const message of thread.messages)
+      for (const message of thread.messages) {
         if (message !== interruptedRound) delete message.thinking;
+        delete message.responseItems;
+      }
       if (thread.ephemeral) this.threads.delete(thread.id);
       this.turns.get(turnId)?.abort();
       this.turns.delete(turnId);

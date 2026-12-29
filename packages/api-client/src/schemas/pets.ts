@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { sourceScopeSchema } from './pet-plan-source-scope.js';
 
+const petChatProviderSchema = z.enum(['anthropic', 'openrouter', 'openai']);
+export const petProviderSchema = petChatProviderSchema.default('anthropic');
+
 const petProfileFields = z.object({
   id: z.uuid(),
   name: z.string().trim().min(1).max(80),
@@ -29,8 +32,8 @@ const petProfileFields = z.object({
   /** Default for the conversation's "Apply without asking" switch; stored pets without it read as off. */
   applyWithoutAsking: z.boolean().default(false),
   /** Which model provider this pet speaks to; stored pets without one read as Claude. */
-  provider: z.enum(['anthropic', 'openrouter']).default('anthropic'),
-  /** The model chat uses; empty is the provider's default (Claude Haiku class for Anthropic). */
+  provider: petProviderSchema,
+  /** The chat model. An empty value uses the selected provider's default. */
   model: z.string().max(160).default(''),
 });
 
@@ -52,14 +55,47 @@ const petProfileSchema = z.preprocess((value) => {
   return value;
 }, petProfileFields);
 
-export const petProviderSchema = petProfileFields.shape.provider;
-
 /** One stored provider key as the owner may see it: never the key, only its last characters. */
 export const petProviderKeySchema = z.object({
-  provider: z.enum(['anthropic', 'openrouter']),
+  provider: petChatProviderSchema,
   keyHint: z.string().max(8),
   savedAt: z.iso.datetime({ offset: true }),
 });
+
+/** The legacy call-key endpoint echoes its route alias on save. */
+export const petCallKeySchema = petProviderKeySchema.extend({ provider: z.literal('openai-live') });
+export const petCallSchema = z.object({
+  state: z.enum([
+    'ready',
+    'disabled',
+    'reserved',
+    'active',
+    'closed',
+    'unconfirmed',
+    'history',
+    'removed',
+    'saved',
+  ]),
+  callId: z.uuid().nullish(),
+  seconds: z.number().int().nonnegative().nullish(),
+  answer: z.string().max(65536).nullish(),
+  keyHint: z.string().max(8).nullish(),
+  instanceAvailable: z.boolean().default(false),
+  content: z.string().nullish(),
+  toolId: z.string().nullish(),
+  arguments: z.string().max(65536).nullish(),
+  claimed: z.boolean().optional(),
+  history: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        createdAt: z.iso.datetime({ offset: true }),
+        kind: z.enum(['summary', 'transcript']),
+      }),
+    )
+    .nullish(),
+});
+export type PetCall = z.infer<typeof petCallSchema>;
 
 export const petProvidersResponseSchema = z.object({ keys: z.array(petProviderKeySchema) });
 
@@ -168,7 +204,7 @@ export const petProviderModelsSchema = z.object({
 export type PetProviderModels = z.infer<typeof petProviderModelsSchema>;
 
 export const petConnectionSchema = z.object({
-  provider: z.enum(['anthropic', 'openrouter']).default('anthropic'),
+  provider: petProviderSchema,
   status: z.enum(['unavailable', 'disconnected', 'connecting', 'connected', 'error']),
   reason: z.string(),
   canConnect: z.boolean(),
@@ -246,5 +282,6 @@ export type PetConnection = z.infer<typeof petConnectionSchema>;
 export type PetMessage = z.infer<typeof petMessageSchema>;
 export type PetToolCall = NonNullable<z.infer<typeof petConnectionSchema>['tools']>[number];
 
+export type PetCallKey = z.infer<typeof petCallKeySchema>;
 export type PetProviderKey = z.infer<typeof petProviderKeySchema>;
 export type PetProvidersResponse = z.infer<typeof petProvidersResponseSchema>;

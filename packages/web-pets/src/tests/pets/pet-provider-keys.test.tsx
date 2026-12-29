@@ -194,15 +194,15 @@ it('cannot dismiss an explicitly opened key editor while its save is pending', a
   const input = screen.getByLabelText('OpenRouter API key');
   await user.type(input, 'synthetic-key-5678');
   await user.keyboard('{Enter}');
-  expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
-  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(screen.getByRole('button', { name: 'Cancel key edit' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Cancel key edit' }));
   expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
 
   await act(() => {
     keySave.reject(new Error('Refused'));
     return keySave.promise.catch(() => undefined);
   });
-  expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Cancel key edit' })).toBeEnabled();
   expect(input).toHaveValue('synthetic-key-5678');
 });
 

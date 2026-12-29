@@ -1,3 +1,4 @@
+import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 import { Button, Icon, Input, Popover, Segmented, Select, Text } from '@nix/ui';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { useContext, useRef, useState, type ReactNode } from 'react';
@@ -174,6 +175,7 @@ export function ViewTools({
         trigger={(trigger) => (
           <Button
             {...trigger}
+            ref={voiceControl(narrow ? 'Filter and sort' : 'View options', trigger.ref)}
             variant={narrow ? 'secondary' : 'icon'}
             data-zen-tool={
               savedCount === 0 && viewState.filters.length === 0 && viewState.sortBy === null
@@ -261,6 +263,7 @@ function SortControls({
   return (
     <div role="group" aria-label="Sort" className="flex min-w-0 flex-col gap-2">
       <Select
+        ref={voiceControl('Sort by')}
         aria-label="Sort by"
         value={sortBy ?? ''}
         onChange={(event) => {

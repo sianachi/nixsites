@@ -31,7 +31,15 @@ function Breakdown({
         {groups.map((group) => (
           <li key={group.key} className="flex min-w-0 flex-wrap justify-between gap-x-3">
             <Text as="span" truncate className="min-w-0">
-              {group.key}
+              {group.key === 'call.personal'
+                ? 'Calls · personal key'
+                : group.key === 'call.instance'
+                  ? 'Calls · instance key'
+                  : group.key === 'openai-live'
+                    ? 'OpenAI calls'
+                    : group.key === 'openai'
+                      ? 'OpenAI'
+                      : group.key}
             </Text>
             <Text as="span" tone="muted" variant="note">
               {group.turns} {group.turns === 1 ? 'turn' : 'turns'} · {tokens(group)} tokens ·{' '}
@@ -113,7 +121,7 @@ export function PetUsagePanel({
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={share}
-                className="h-1.5 overflow-hidden rounded-full bg-surface-raised"
+                className="h-1.5 overflow-hidden rounded-full bg-surface"
               >
                 <div
                   className={`h-full transition-[width] duration-300 ease-out motion-reduce:transition-none ${share >= 100 ? 'bg-danger' : 'bg-accent'}`}
@@ -129,9 +137,9 @@ export function PetUsagePanel({
           </div>
           <Text variant="note" tone="muted">
             {usage.total.turns} {usage.total.turns === 1 ? 'turn' : 'turns'} · {tokens(usage.total)}{' '}
-            tokens this month. Costs are estimates; your provider&apos;s invoice is what counts.
-            Your Claude or OpenRouter account also has its own spending limits for the key, set in
-            the provider&apos;s console.
+            tokens this month. Costs are estimates. Your provider’s invoice determines the charge.
+            Shared calls appear in usage and are billed to the instance. Only personal costs count
+            toward your budget.
           </Text>
           <Breakdown title="By model" groups={usage.byModel} />
           <Breakdown title="By source" groups={usage.bySource} />

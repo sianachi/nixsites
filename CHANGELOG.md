@@ -7,6 +7,10 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Added
 
+- Ask your companion to press supported visible controls, open menus and select options during a workspace call. In Call options or Settings → AI → Calls, let the pet ask for approval in its OpenAI call voice and answer with a spoken code. Choose “Allow everything without asking” to share verified reads and apply eligible changes automatically for this pet and workspace on this device. Requests requiring manual review are skipped.
+- During a companion call with workspace access, open a note by title or switch views by voice. Try “Open Projects in board view” or “Switch to Document.”
+- Choose OpenAI alongside Claude and OpenRouter for companion chat. In Settings → AI, switch between Chat, Calls, Memory and Usage. One personal OpenAI key covers both chat and voice. Setup selects your only saved provider automatically. Save a new key with your pet settings or discard unsaved edits.
+- Call your companion from a simplified screen with the pet and call button. Adjust the time limit in Settings → AI → Calls. Share your camera or screen and request workspace actions with the same tools and approval controls as chat. Send spoken requests to a chat draft from the full or minimized call. Review plans, skills, canvas edits and apps while you talk. Nix uses the only available call key or remembers the one you chose on this device. Choose what to keep after each call. App updates wait for calls to finish. Operators can enable calls after upgrading Core and Companion and applying the CompanionCalls and RestoreOpenAiProvider migrations. Downgrades stop if the older schema cannot preserve your call records, provider settings or usage.
 - Turn a chat message into a task or note after reviewing the text and destination. An optional link opens the original for people with access. Bookmark messages or set personal reminders, then find both in Bookmarks.
 - Open Chats alongside your work with the header button or Ctrl/Command + Alt/Option + M. On phones, Chats opens full screen. Switch between the panel and the full page with drafts and pending attachments intact in the current workspace session.
 - Select Send to chat from an item menu to prepare a link in a private conversation. Sharing a link leaves item permissions unchanged. Start a direct conversation from a group, a message avatar or the workspace member list.
@@ -24,6 +28,8 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- During a call, ask to see the day, week or month on an open calendar without changing its saved settings. Short time slots keep the title and time readable and give the reschedule button more room.
+- Companion calls use your local date and time zone for scheduling. New schedules support timed and all-day events together. Calls can edit the current note, add views, build lists with totals and comparison charts and move rows between board columns, including back to an earlier state. Calls follow your automatic read preference and leave approval prompts to Nix. You can turn off automatic access during a pending read without blocking the next request.
 - Automatic updates wait for unsent messages, attachments and edits to chat forms, even when you close the chat panel with a draft.
 - Group message notifications open the conversation in the current chat panel or in full Chats. Shared workspace links have readable previews in the inbox and conversation list.
 - Expired direct message drafts now release unsent attachments even after inspection has cleaned up the original upload. Sent attachments stay available.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { runWorkspaceTool } from '../run.js';
 import { createFakePorts } from '../testing/fake-ports.js';
 import { readView } from './read-view.js';
 
@@ -25,9 +26,15 @@ const view = {
   aggregates: [{ property: 'hours', function: 'sum' }],
 };
 
-function setup(overrides: Record<string, unknown> = {}, hasProtectedItems = false) {
+function setup(
+  overrides: Record<string, unknown> = {},
+  hasProtectedItems = false,
+  lockedId?: string,
+) {
   const fake = createFakePorts();
   fake.query.mockImplementation((endpoint: { operation: string; path?: string }) => {
+    if (endpoint.operation === 'locks.get')
+      return Promise.resolve({ locked: !!lockedId && endpoint.path?.includes(lockedId) });
     if (endpoint.operation === 'items.get')
       return Promise.resolve({
         id: endpoint.path?.split('/').at(-1),
@@ -112,7 +119,71 @@ function setup(overrides: Record<string, unknown> = {}, hasProtectedItems = fals
   return fake;
 }
 
+const voiceRequest = JSON.stringify({
+  operation: 'read_view',
+  itemId,
+  parentId: '',
+  query: '{"viewId":"work"}',
+  title: '',
+  markdown: '',
+  propertiesJson: '',
+});
+
 describe('pet view result evidence', () => {
+  it.each([false, true])(
+    'shares only verified rows in a call sample, keeping lock checks (locked=%s)',
+    async (locked) => {
+      const fake = setup({}, false, locked ? rowId : undefined);
+      const outcome = await runWorkspaceTool(fake.ports, workspaceId, voiceRequest, fake.signal, {
+        boundedVoiceRead: true,
+      });
+      expect(fake.execute).toHaveBeenCalledOnce();
+      expect(outcome.sourceItemIds).toEqual([itemId, rowId]);
+      expect(outcome.lockedContent).toBe(locked);
+      expect(outcome.unboundedSourceProvenance).toBe(false);
+      const result: unknown = JSON.parse(outcome.text);
+      expect(result).toMatchObject({
+        results: [{ id: rowId, group: null }],
+        totalCount: null,
+        truncated: true,
+      });
+      expect(result).not.toHaveProperty('groups');
+      expect(result).not.toHaveProperty('aggregates');
+    },
+  );
+
+  it('fits the view owner and its rows in the call lock budget and reports a partial result', async () => {
+    const fake = setup({ aggregates: [] });
+    const results = Array.from({ length: 25 }, () => ({ ...row, id: fake.ports.ids.uuid() }));
+    fake.execute.mockResolvedValueOnce({ results, groups: [], truncated: false });
+    const outcome = await runWorkspaceTool(fake.ports, workspaceId, voiceRequest, fake.signal, {
+      boundedVoiceRead: true,
+    });
+    expect(outcome.lockedContent).toBe(false);
+    expect(outcome.unboundedSourceProvenance).toBe(false);
+    expect(outcome.sourceItemIds).toEqual([itemId, ...results.slice(0, 24).map((r) => r.id)]);
+    expect(JSON.parse(outcome.text)).toMatchObject({
+      returned: 24,
+      totalCount: null,
+      truncated: true,
+    });
+  });
+
+  it('keeps a call on hold if even one of the returned sources fails verification', async () => {
+    const fake = setup();
+    fake.execute.mockResolvedValueOnce({
+      results: [row, { ...row, id: 'foreign', title: 'Private elsewhere' }],
+      groups: [],
+      truncated: false,
+    });
+    const outcome = await runWorkspaceTool(fake.ports, workspaceId, voiceRequest, fake.signal, {
+      boundedVoiceRead: true,
+    });
+    expect(outcome.text).not.toContain('Private elsewhere');
+    expect(outcome.unboundedSourceProvenance).toBe(true);
+    expect(outcome.lockedContent).toBe(true);
+  });
+
   it('returns verified rows and withholds unverified group labels and aggregate counts', async () => {
     const fake = setup({}, true);
     const result = await readView(

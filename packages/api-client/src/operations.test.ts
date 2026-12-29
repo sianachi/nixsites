@@ -4,6 +4,7 @@ import {
   HUMAN_ONLY,
   OPERATIONS,
   findOperations,
+  isHumanOnlyForTokens,
   isHumanOnlyOperation,
   operationById,
   operationRequest,
@@ -70,6 +71,15 @@ describe('operation catalog', () => {
     // Approving a version is gated by Core and the workspace setting, not by the catalog.
     expect(isHumanOnlyOperation(entry('SetFileVersionState'))).toBe(false);
   });
+
+  it.each(['PetCall', 'SavePetProviderKey', 'RemovePetProviderKey'])(
+    'classifies %s as human-only for companions and token clients',
+    (id) => {
+      const operation = entry(id);
+      expect(isHumanOnlyOperation(operation)).toBe(true);
+      expect(isHumanOnlyForTokens(operation)).toBe(true);
+    },
+  );
 
   it('lets an assistant read lock state but never set or open a lock', () => {
     const item = '/api/v1/items/22222222-2222-4222-8222-222222222222';

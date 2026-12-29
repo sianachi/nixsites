@@ -1,6 +1,9 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { flushPendingWork } from '@nix/web-foundation/lib/pending-work';
+import { useSessionStore } from '@nix/web-foundation/lib/session-store';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useChatProviderPreference } from '../../pets/pet-provider-keys';
 import { PetSettingsEditor } from '../../pets/pet-settings-section';
 import type { PetProfile, PetProviderKey, PetSettingsResponse } from '@nix/api-client';
 import { petCatalog } from '../../pets/catalog';
@@ -42,6 +45,12 @@ function savedPet(provider: PetProfile['provider']): PetSettingsResponse {
   };
 }
 
+const availableOpenAi = {
+  models: [
+    { id: 'gpt-6-luna', name: 'GPT-6 Luna', default: true, supportsTools: true },
+    { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', default: false, supportsTools: true },
+  ],
+};
 const savedClaudeKey = {
   provider: 'anthropic',
   keyHint: '1234',
@@ -266,9 +275,9 @@ describe('pet configuration', () => {
       }),
     );
     await user.click(screen.getByRole('button', { name: 'Remove pet' }));
-    const group = within(screen.getByRole('radiogroup', { name: 'Pets' }));
-    expect(group.getAllByRole('radio')).toHaveLength(1);
-    expect(group.getByRole('radio', { name: /Fox.*active/ })).toBeChecked();
+    expect(screen.queryByRole('radiogroup', { name: 'Pets' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Rename Fox' })).toBeVisible();
+    expect(screen.getByText(/Active · Claude/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Use this pet' })).not.toBeInTheDocument();
   });
 
@@ -324,11 +333,191 @@ describe('pet configuration', () => {
     );
     expect(await screen.findByLabelText('Claude API key')).toHaveAttribute('type', 'password');
     expect(screen.queryByLabelText('OpenRouter API key')).not.toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /ChatGPT|OpenAI/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'OpenAI' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Personal OpenAI API key')).toBeNull();
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'openrouter');
     expect(await screen.findByLabelText('OpenRouter API key')).toHaveAttribute('type', 'password');
     expect(screen.queryByLabelText('Claude API key')).not.toBeInTheDocument();
+  });
+
+  it.each(['anthropic', 'openrouter'] as const)(
+    'opens Calls without overwriting the %s chat model and recognizes a sole instance key',
+    async (provider) => {
+      const save = vi.fn().mockResolvedValue(true);
+      const user = userEvent.setup();
+      client.execute.mockResolvedValue({ state: 'ready', instanceAvailable: true });
+      render(<PetSettingsEditor initial={savedPet(provider)} saving={false} onSave={save} />);
+      await user.type(screen.getByRole('textbox', { name: 'Chat model' }), 'keep-this-model');
+      await user.click(screen.getByRole('button', { name: 'Calls' }));
+      expect(await screen.findByText('Using the instance key for calls.')).toBeVisible();
+      expect(screen.queryByLabelText('Personal OpenAI API key')).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Add personal OpenAI key' }));
+      expect(await screen.findByLabelText('Personal OpenAI API key')).toHaveAttribute(
+        'type',
+        'password',
+      );
+      expect(screen.queryByLabelText('Chat model')).toBeNull();
+      expect(screen.queryByLabelText('Claude API key')).toBeNull();
+      expect(screen.queryByLabelText('OpenRouter API key')).toBeNull();
+      expect(screen.queryByLabelText('Bill this call to')).toBeNull();
+      expect(client.execute).toHaveBeenCalledTimes(1);
+      expect(client.execute.mock.calls[0]?.[0]).toMatchObject({
+        operation: 'pets.call',
+        body: { operation: 'info' },
+      });
+      expect(save).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Chat' }));
+      expect(screen.getByLabelText('Provider')).toHaveValue(provider);
+      expect(screen.getByLabelText('Chat model')).toHaveValue('keep-this-model');
+      expect(screen.queryByLabelText('Personal OpenAI API key')).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(save.mock.calls[0]?.[0]).toMatchObject({
+        profiles: [expect.objectContaining({ provider, model: 'keep-this-model' })],
+      });
+    },
+  );
+
+  it('shows one save action while entering an OpenAI key and restores the profile on discard', async () => {
+    const user = userEvent.setup();
+    const save = vi.fn().mockResolvedValue(true);
+    render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={save} />);
+    await user.selectOptions(screen.getByLabelText('Provider'), 'openai');
+    await user.type(await screen.findByLabelText('OpenAI API key'), 'fixture-only');
+    await expect(flushPendingWork()).rejects.toThrow('unsaved');
+    expect(screen.getByRole('button', { name: 'Save OpenAI setup' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Cancel key edit' }));
+    expect(screen.getByLabelText('OpenAI API key')).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.getByLabelText('Provider')).toHaveValue('anthropic');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    await expect(flushPendingWork()).resolves.toBeUndefined();
+    expect(client.execute).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('saves a personal OpenAI key for calls and chat without changing a Claude profile', async () => {
+    const user = userEvent.setup();
+    const save = vi.fn().mockResolvedValue(true);
+    client.execute
+      .mockResolvedValueOnce({ state: 'ready', instanceAvailable: false })
+      .mockResolvedValueOnce({ keyHint: '1234' })
+      .mockResolvedValueOnce({ state: 'ready', instanceAvailable: false, keyHint: '1234' });
+    render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={save} />);
+    await user.click(screen.getByRole('button', { name: 'Calls' }));
+    await user.type(await screen.findByLabelText('Personal OpenAI API key'), 'test-call-key-1234');
+    await user.click(screen.getByRole('button', { name: 'Save OpenAI setup' }));
+    expect(await screen.findByText(/OpenAI key · ending 1234/)).toBeVisible();
+    expect(screen.queryByLabelText('Personal OpenAI API key')).toBeNull();
+    expect(screen.queryByLabelText('Bill this call to')).toBeNull();
+    expect(client.execute.mock.calls[1]?.[0]).toMatchObject({
+      operation: 'pets.saveProviderKey',
+      method: 'PUT',
+      path: '/api/v1/me/pets/providers/openai/key',
+      body: { key: 'test-call-key-1234' },
+    });
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+  });
+
+  it('selects OpenAI for normal chat, uses the existing personal key and saves the explicit model', async () => {
+    const user = userEvent.setup();
+    const save = vi.fn().mockResolvedValue(true);
+    providerKeys = [{ ...savedClaudeKey, provider: 'openai' }];
+    client.execute.mockResolvedValue(availableOpenAi);
+    render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={save} />);
+    await user.click(await screen.findByRole('button', { name: 'Use OpenAI' }));
+    expect(screen.getByLabelText('Provider')).toHaveValue('openai');
+    expect(await screen.findByDisplayValue('Default (GPT-6 Luna)')).toBeVisible();
+    expect(await screen.findByText('OpenAI key · ending 1234')).toBeVisible();
+    expect(screen.queryByLabelText('OpenAI API key')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-current', 'true');
+    await user.selectOptions(screen.getByLabelText('Chat model'), 'gpt-6.2-sol');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        profiles: [expect.objectContaining({ provider: 'openai', model: 'gpt-6.2-sol' })],
+      }),
+    );
+    expect(client.execute).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ operation: 'pets.providerModels', body: { key: null, model: '' } }),
+      expect.anything(),
+    );
+  });
+
+  it('shows only chat models that the saved OpenAI key can use', async () => {
+    providerKeys = [{ ...savedClaudeKey, provider: 'openai' }];
+    client.execute.mockResolvedValue({
+      models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', default: true, supportsTools: true }],
+    });
+    render(<PetSettingsEditor initial={savedPet('openai')} saving={false} onSave={vi.fn()} />);
+    expect(await screen.findByDisplayValue('Default (GPT-6.2 Sol)')).toBeVisible();
+    expect(screen.queryByRole('option', { name: /Luna/ })).toBeNull();
+  });
+
+  it('limits remembered chat choices to their owner and available keys', () => {
+    const session = useSessionStore.getState();
+    const keys = [savedClaudeKey, { ...savedClaudeKey, provider: 'openai' } as const];
+    try {
+      session.signInSucceeded({ subject: 'first', name: 'First', email: null });
+      const { result } = renderHook(useChatProviderPreference);
+      expect(result.current.suggest(keys)).toBeUndefined();
+      result.current.remember('openai');
+      expect(result.current.suggest(keys)).toBe('openai');
+      expect(result.current.suggest([savedClaudeKey])).toBe('anthropic');
+      expect(result.current.suggest([])).toBeUndefined();
+      act(() => {
+        session.signInSucceeded({ subject: 'second', name: 'Second', email: null });
+      });
+      expect(result.current.suggest(keys)).toBeUndefined();
+    } finally {
+      act(() => {
+        useSessionStore.setState(session);
+      });
+    }
+  });
+
+  it('uses the only saved connection on a fresh pet and leaves explicit changes alone', async () => {
+    const user = userEvent.setup();
+    providerKeys = [{ ...savedClaudeKey, provider: 'openai' }];
+    client.execute.mockResolvedValue(availableOpenAi);
+    render(<PetSettingsEditor initial={initial} saving={false} onSave={vi.fn()} />);
+    await addPet(user, 'Neko');
+    expect(await screen.findByDisplayValue('Default (GPT-6 Luna)')).toBeVisible();
+    expect(screen.getByLabelText('Provider')).toHaveValue('openai');
+    await user.selectOptions(screen.getByLabelText('Provider'), 'openrouter');
+    expect(await screen.findByRole('button', { name: 'Use OpenAI' })).toBeVisible();
+    expect(screen.getByLabelText('Provider')).toHaveValue('openrouter');
+  });
+
+  it('uses the saved provider with a new pet and never places a chat key in the call form', async () => {
+    const user = userEvent.setup();
+    const save = vi.fn().mockResolvedValue(true);
+    client.execute.mockImplementation(({ operation }: { operation: string }) =>
+      Promise.resolve(
+        operation === 'pets.providerModels'
+          ? availableOpenAi
+          : { state: 'ready', instanceAvailable: false, keyHint: '1234' },
+      ),
+    );
+    providerKeys = [{ ...savedClaudeKey, provider: 'openai' }];
+    render(<PetSettingsEditor initial={savedPet('openai')} saving={false} onSave={save} />);
+    await addPet(user, 'Fox');
+    expect(screen.getByLabelText('Provider')).toHaveValue('openai');
+    await user.click(screen.getByRole('button', { name: 'Calls' }));
+    expect(screen.queryByLabelText('Personal OpenAI API key')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Change OpenAI key' }));
+    expect(screen.getByLabelText('Personal OpenAI API key')).toHaveValue('');
+    await user.type(screen.getByLabelText('Personal OpenAI API key'), 'discarded-edit');
+    await user.click(screen.getByRole('button', { name: 'Cancel key edit' }));
+    await user.click(screen.getByRole('button', { name: 'Change OpenAI key' }));
+    expect(screen.getByLabelText('Personal OpenAI API key')).toHaveValue('');
+    expect(
+      client.execute.mock.calls.filter(
+        ([e]) => (e as { operation: string }).operation !== 'pets.providerModels',
+      ),
+    ).toHaveLength(1);
   });
 
   it('saves the chat model of the pet with its settings', async () => {
@@ -514,7 +703,7 @@ describe('pet configuration', () => {
     render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={save} />);
 
     await addPet(user, 'Fox');
-    expect(await screen.findByText(/Claude key shared by all Claude pets/)).toBeVisible();
+    expect(await screen.findByText(/Shared by all Claude pets/)).toBeVisible();
     expect(screen.queryByLabelText('Claude API key')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -667,6 +856,7 @@ describe('pet configuration', () => {
     };
     render(<PetSettingsEditor initial={remembered} saving={false} onSave={save} />);
 
+    await user.click(screen.getByRole('button', { name: 'Memory' }));
     expect(screen.getByRole('textbox', { name: 'Memory 1' })).toHaveValue('Prefers metric units.');
     await user.click(screen.getByRole('button', { name: 'Forget "Works in London."' }));
     await user.type(
@@ -690,6 +880,7 @@ describe('pet configuration', () => {
 
   it('shows this months usage against the limit, with the pet by name', async () => {
     render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Usage' }));
     const panel = within(await screen.findByRole('region', { name: 'Usage' }));
     expect(
       await panel.findByText(/\$12\.40 of \$20\.00 used in 2026-11, \$7\.60 left/),
@@ -706,6 +897,7 @@ describe('pet configuration', () => {
     const save = vi.fn().mockResolvedValue(true);
     const user = userEvent.setup();
     render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={save} />);
+    await user.click(screen.getByRole('button', { name: 'Usage' }));
     const box = screen.getByRole('textbox', { name: 'Monthly budget (USD)' });
     await user.type(box, '12.505');
     expect(screen.getByText('Enter an amount like 20 or 12.50.')).toBeVisible();

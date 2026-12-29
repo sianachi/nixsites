@@ -82,15 +82,12 @@ export interface CompanionFiles {
   read(itemId: string, signal: AbortSignal): Promise<FileRead>;
 }
 
-/**
- * Reading and drawing on a canvas, which needs the collaboration service with the acting token: only the
- * companion's server-side tools have it. Left out in the web app, where `read_canvas` and `edit_canvas` answer
- * with a plain note instead of failing the turn.
- */
+/** Canvas operations use the collaboration service with the acting Nix token. A voice call can
+ * provide a read-only adapter while reviewed plans handle native canvas changes. */
 export interface CompanionCanvas {
   /** One page of elements, as the pet's canvas read returns it. `query` is `{after?, limit?}` unchecked. */
   read(itemId: string, query: unknown, signal: AbortSignal): Promise<unknown>;
-  /** Compiles the plan against the canvas as it is now and applies it; throws when the plan is refused. */
+  /** Compiles and applies a supported canvas plan, or refuses if the adapter cannot edit. */
   edit(
     itemId: string,
     plan: unknown,
@@ -108,7 +105,7 @@ export interface CompanionPorts {
   ids: CompanionIds;
   /** Left out where nothing can decode files (the CLI); reading a file then refuses. */
   files?: CompanionFiles;
-  /** Left out where no collaboration token is at hand (the web app, the CLI). */
+  /** Left out when the executor has no authorized canvas adapter. */
   canvas?: CompanionCanvas;
 }
 

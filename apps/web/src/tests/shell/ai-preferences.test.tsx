@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   pets,
+  petProviderSchema,
   petSettingsSchema,
   type PetProviderKey,
   type PetSettingsResponse,
@@ -62,6 +63,16 @@ function mount({
         refuseLookup = false;
         return Promise.resolve(Response.json({ detail: 'Check provider' }, { status: 422 }));
       }
+      if (path.includes('/openai/')) {
+        return Promise.resolve(
+          Response.json({
+            models: [
+              { id: 'gpt-6-luna', name: 'GPT-6 Luna', default: true, supportsTools: true },
+              { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', default: false, supportsTools: true },
+            ],
+          }),
+        );
+      }
       const open = path.includes('/openrouter/');
       return Promise.resolve(
         Response.json({
@@ -87,7 +98,7 @@ function mount({
       }
       const added: PetProviderKey = {
         ...savedKey,
-        provider: path.includes('openrouter') ? 'openrouter' : 'anthropic',
+        provider: petProviderSchema.unwrap().parse(path.split('/').at(-2)),
       };
       keys.push(added);
       return Promise.resolve(Response.json(added));
@@ -148,9 +159,24 @@ afterEach(() => {
 });
 
 describe('optional AI preferences', () => {
-  it('requires a provider before saving a new pet, even when a key exists', async () => {
+  it('uses the only saved connection for a first pet without rewriting its key', async () => {
     const user = userEvent.setup();
-    const account = mount({ keys: [savedKey] });
+    const account = mount({ keys: [{ ...savedKey, provider: 'openai' }] });
+    const dialog = await openAI(user);
+    await user.click(dialog.getByRole('checkbox', { name: 'Use AI in my workspaces' }));
+    await dialog.findByText(/saved OpenAI key ending only/);
+    expect(dialog.getByRole('radio', { name: 'OpenAI' })).toBeChecked();
+    expect(dialog.queryByLabelText(/API key/)).toBeNull();
+    await dialog.findByRole('option', { name: 'Default (GPT-6 Luna)' });
+    await user.click(dialog.getByRole('button', { name: 'Apply preferences' }));
+    await screen.findByText('AI settings saved');
+    expect(account.saved().profiles).toMatchObject([{ provider: 'openai', model: '' }]);
+    expect(account.writes).toEqual(['/api/v1/me/pets/settings']);
+  });
+
+  it('asks once when a new pet has several connections and no selection', async () => {
+    const user = userEvent.setup();
+    const account = mount({ keys: [savedKey, { ...savedKey, provider: 'openai' }] });
     const dialog = await openAI(user);
     await user.click(dialog.getByRole('checkbox', { name: 'Use AI in my workspaces' }));
     const providers = within(dialog.getByRole('group', { name: 'Choose a provider' }));
@@ -161,7 +187,7 @@ describe('optional AI preferences', () => {
     await user.click(dialog.getByRole('button', { name: 'Show fewer pets' }));
     expect(dialog.getByRole('radio', { name: 'Dust Bunny' })).toBeChecked();
     await user.click(dialog.getByRole('button', { name: 'Apply preferences' }));
-    expect(await dialog.findByRole('alert')).toHaveTextContent(/Choose Claude or OpenRouter/);
+    expect(await dialog.findByRole('alert')).toHaveTextContent(/Choose a provider/);
     expect(providers.getByRole('radio', { name: 'Claude' })).toHaveFocus();
     expect(account.writes).toEqual([]);
     await user.click(providers.getByRole('radio', { name: 'Claude' }));
@@ -174,6 +200,40 @@ describe('optional AI preferences', () => {
       provider: 'anthropic',
     });
     expect(account.writes).toEqual(['/api/v1/me/pets/settings']);
+  });
+
+  it('adds one personal OpenAI connection, uses the default chat model and reuses the saved key', async () => {
+    const user = userEvent.setup();
+    const account = mount();
+    const dialog = await openAI(user);
+    await user.click(dialog.getByRole('checkbox', { name: 'Use AI in my workspaces' }));
+    await user.click(dialog.getByRole('radio', { name: 'OpenAI' }));
+    const key = await dialog.findByLabelText('OpenAI API key');
+    expect(dialog.getAllByLabelText(/API key/)).toHaveLength(1);
+    expect(key).toHaveAccessibleDescription(/OpenAI chat and personal voice calls/);
+    expect(dialog.getByText(/Think harder uses GPT-6.2 Sol/)).toBeVisible();
+    await user.type(key, testKey);
+    await user.click(dialog.getByRole('button', { name: 'Load models' }));
+    await dialog.findByRole('option', { name: 'Default (GPT-6 Luna)' });
+    expect(dialog.getByRole('combobox', { name: 'Chat model' })).toHaveValue('');
+    expect(account.lookups).toEqual([
+      { path: '/api/v1/me/pets/providers/openai/models', body: { key: testKey, model: '' } },
+    ]);
+    expect(account.writes).toEqual([]);
+    await user.click(dialog.getByRole('button', { name: 'Apply preferences' }));
+    await screen.findByText('AI settings saved. Undo keeps the API key.');
+    expect(account.writes).toEqual([
+      '/api/v1/me/pets/providers/openai/key',
+      '/api/v1/me/pets/settings',
+    ]);
+    expect(account.saved().profiles).toMatchObject([{ provider: 'openai', model: '' }]);
+    expect(account.otherWrites.join('')).not.toContain(testKey);
+
+    const reopened = await openAI(user);
+    expect(
+      await reopened.findByText(/saved OpenAI key ending only for chat and personal voice calls/),
+    ).toBeVisible();
+    expect(reopened.queryByLabelText('OpenAI API key')).toBeNull();
   });
 
   it('lets someone choose a new pet and a provider on first visit and only saves on Finish', async () => {

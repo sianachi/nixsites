@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Nix.Abstractions;
 using Nix.Domain.Primitives;
 using Nix.Errors;
 using Nix.Http;
@@ -12,6 +13,13 @@ internal static class PetEndpoints
     internal static IEndpointRouteBuilder MapPetEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/me/pets").WithTags("Pets");
+        group.MapPost("/calls", PetCallEndpoint.Handle)
+            .WithName("PetCall")
+            .WithSummary("Manage private Companion calls, usage and saved call history")
+            .WithRequestBodyLimit(320 * 1024)
+            .RequireRateLimiting(RateLimitRefusal.WritesPolicyName)
+            .ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422).ProducesProblem(503);
+        endpoints.MapPost(PetCallEndpoint.ReceiptPath, PetCallEndpoint.Receive).ExcludeFromDescription().WithRequestBodyLimit(4 * 1024);
         group.MapGet("/settings", Get).WithName("GetPetSettings");
         group.MapPut("/settings", Save).WithName("SavePetSettings")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
@@ -238,9 +246,15 @@ internal static class PetEndpoints
     }
 
     private static async Task<Results<Ok<PetProviderKeyResponse>, ProblemHttpResult>> SaveProviderKey(
-        string provider, SavePetProviderKeyRequest request, HttpContext context, [FromServices] NixDispatcher dispatcher)
+        string provider, SavePetProviderKeyRequest request, HttpContext context, [FromServices] NixDispatcher dispatcher,
+        [FromServices] AccessTokenSessionContext access)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (PetProviders.CredentialProvider(provider) == PetProviders.OpenAi && !access.IsInteractive)
+        {
+            return TypedResults.Problem(ApiProblem.Create(context, StatusCodes.Status403Forbidden, "pets.interactive_only",
+                "The key could not be saved", "Sign in to manage the OpenAI key."));
+        }
         var result = await dispatcher.SendAsync<SavePetProviderKey, PetProviderKeyResponse>(new(provider, request.Key ?? string.Empty), context.RequestAborted).ConfigureAwait(false);
         return result.Match<Results<Ok<PetProviderKeyResponse>, ProblemHttpResult>>(
             saved => TypedResults.Ok(saved),
@@ -248,8 +262,13 @@ internal static class PetEndpoints
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> RemoveProviderKey(
-        string provider, HttpContext context, [FromServices] NixDispatcher dispatcher)
+        string provider, HttpContext context, [FromServices] NixDispatcher dispatcher, [FromServices] AccessTokenSessionContext access)
     {
+        if (PetProviders.CredentialProvider(provider) == PetProviders.OpenAi && !access.IsInteractive)
+        {
+            return TypedResults.Problem(ApiProblem.Create(context, StatusCodes.Status403Forbidden, "pets.interactive_only",
+                "The key could not be removed", "Sign in to manage the OpenAI key."));
+        }
         var result = await dispatcher.SendAsync<RemovePetProviderKey, bool>(new(provider), context.RequestAborted).ConfigureAwait(false);
         if (result.IsFailure)
         {

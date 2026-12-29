@@ -267,6 +267,24 @@ internal static class M0SchemaSeed
     public static Guid BuildIdFor(M0TenantRows rows) =>
         rows.Slug == "alpha" ? new Guid("b0b0b0b0-1111-4111-8111-b0b0b0b0b0b0") : new Guid("b0b0b0b0-2222-4222-8222-b0b0b0b0b0b0");
 
+    /// <summary>Call history prevents a downgrade, so only seed it when testing that schema.</summary>
+    public static async Task SeedPetCallsAsync(NixPostgresFixture fixture)
+    {
+        ArgumentNullException.ThrowIfNull(fixture);
+        await using var connection = await fixture.OpenMigratorConnectionAsync();
+        foreach (var rows in new[] { Alpha, Beta })
+        {
+            await RawSql.ExecuteAsync(connection, transaction: null, $"""
+                INSERT INTO pet_call
+                    (id, tenant_id, principal_id, workspace_id, pet_id, consumer_id, request_id, shared,
+                     credential_revision, expires_at, lease_until, state, seconds, budget_usd, history_kind, history)
+                VALUES ({Literal(rows.ItemId)}, {Literal(rows.TenantId)}, {Literal(rows.PrincipalId)},
+                    {Literal(rows.WorkspaceId)}, {Literal(rows.ItemId)}, {Literal(rows.PrincipalId)}, {Literal(rows.ItemId)},
+                    FALSE, 'test-revision', now(), now(), 'closed', 15, 0.025, 'summary', 'Private call');
+                """);
+        }
+    }
+
     /// <summary>Seeds newer tables for the current-schema isolation tests.</summary>
     /// <remarks>Separate from the base seed because upgrade tests also seed older schemas.</remarks>
     public static async Task SeedCurrentSchemaRowsAsync(NixPostgresFixture fixture)

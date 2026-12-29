@@ -12,6 +12,9 @@ internal sealed partial class PetWorkspacePlanRpcJsonContext : JsonSerializerCon
 
 public sealed partial class PetWorkerClient
 {
+    internal Task<Result<JsonElement>> CallRpcAsync(JsonObject request, CancellationToken cancellationToken) =>
+        PrivatePlanRpcAsync("/v1/pets/call", request, cancellationToken);
+
     internal Task<Result<JsonElement>> WorkspacePlanRpcAsync(JsonObject request, CancellationToken cancellationToken) =>
         PrivatePlanRpcAsync("/v1/pets/pet-workspace-plan", request, cancellationToken);
 

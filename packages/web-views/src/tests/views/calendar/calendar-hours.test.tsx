@@ -470,6 +470,19 @@ describe('a timed item with an end', () => {
     expect(cardOf('Meeting')).toHaveStyle({ height: `${String(minutesToPx(90))}px` });
   });
 
+  it('keeps the time range and title together in a half-hour slot', () => {
+    renderDay([
+      datedItem('item-study', 'Study', {
+        starts: '2026-03-16T12:00:00-10:00[Pacific/Honolulu]',
+        ends: '2026-03-16T12:30:00-10:00[Pacific/Honolulu]',
+      }),
+    ]);
+    const entry = screen.getByRole('button', { name: /^Study\s*12:00 - 12:30/ });
+    expect(entry).toHaveClass('leading-tight');
+    expect(entry).not.toHaveClass('py-1');
+    expect(cardOf('Study')).toHaveStyle({ height: `${String(minutesToPx(30))}px` });
+  });
+
   it('clamps an overnight span to the visible day rather than running past midnight', () => {
     renderDay([OVERNIGHT]);
 
@@ -535,7 +548,10 @@ describe('rescheduling a placed item without dragging', () => {
   it('offers a reschedule control beside a placed item, distinct from the control that opens it', () => {
     renderWeekWith();
 
-    expect(screen.getByRole('button', { name: 'Reschedule Standup' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reschedule Standup' })).toHaveClass(
+      'min-w-(--control-sm)',
+      'max-h-full',
+    );
     // The card's own title is still an open control, not swallowed by the new one beside it.
     expect(screen.getByRole('button', { name: /^Standup/ })).toBeInTheDocument();
   });

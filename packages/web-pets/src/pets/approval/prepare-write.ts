@@ -4,8 +4,10 @@ import type { WorkspaceToolArgs } from '@nix/companion/tool-args';
 import type { PreviewModel } from '@nix/structure-spec';
 
 import { notifyItemChildrenChanged } from '@nix/web-foundation/lib/item-children-changed';
+import { resolveCallTimes } from '../calls/calendar';
 
 export interface PreparedPreview {
+  timedArgs?: WorkspaceToolArgs;
   model: PreviewModel;
   fingerprint: StructureFingerprint;
   /** The write completes one occurrence of a repeating task, which Core cannot reopen. */
@@ -22,6 +24,7 @@ export async function prepareWrite(
   args: WorkspaceToolArgs,
   signal: AbortSignal,
   scope?: { rootItemId: string; readOnly: boolean },
+  source?: 'component' | 'call',
 ): Promise<PreparedPreview> {
   // Keep the yjs-bearing companion package out of the initial web bundle. A card displays an
   // explicit loading state while this preview-only dependency is fetched.
@@ -44,8 +47,13 @@ export async function prepareWrite(
     ? await prepareNoteScopedTool(ports, workspaceId, args, signal, scope)
     : args;
   const context = await loadPreviewContext(ports, workspaceId, preparedArgs, signal, scope);
+  const reviewed =
+    source === 'call'
+      ? await resolveCallTimes(client, preparedArgs, context, ports.clock.timeZone(), signal)
+      : preparedArgs;
   return {
-    model: describeToolCall(preparedArgs, context),
+    ...(reviewed === preparedArgs ? {} : { timedArgs: reviewed }),
+    model: describeToolCall(reviewed, context),
     fingerprint: context.fingerprint,
     taskOccurrence: context.taskCompletion?.kind === 'occurrence',
     refusalQuotesLockedContent: context.refusalQuotesLockedContent ?? false,
@@ -63,8 +71,24 @@ export function afterWrite(
   if (outcome.readOnly) return;
   client.invalidate(['items']);
   for (const parent of outcome.touchedParents) notifyItemChildrenChanged(workspaceId, parent);
-  // A completed occurrence changes what the calendar draws, and its cache is keyed by workspace,
-  // not by item.
-  if (args.operation === 'complete_task')
+  // Calendar queries have a workspace key independent of the item and tree caches.
+  if (
+    [
+      'complete_task',
+      'create_entries',
+      'set_properties',
+      'add_view',
+      'update_view',
+      'remove_view',
+      'set_recurrence',
+      'move_item',
+      'rename_item',
+      'trash_item',
+      'restore_item',
+      'build_blueprint',
+    ].includes(args.operation)
+  ) {
     client.invalidate(['workspaces', workspaceId, 'calendar']);
+    client.invalidate(['me', 'calendar']);
+  }
 }

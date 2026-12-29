@@ -263,6 +263,7 @@ public sealed class AccessTokenScopePolicyTests
         ["SavePetProviderKey"] = Requirement.InteractiveOnly,
         ["RemovePetProviderKey"] = Requirement.InteractiveOnly,
         ["PetRuntime"] = Requirement.InteractiveOnly,
+        ["PetCall"] = Requirement.InteractiveOnly,
         ["PetNoteRuntime"] = Requirement.InteractiveOnly,
         ["PetInlineWrite"] = Requirement.InteractiveOnly,
         ["StreamPetRuntime"] = Requirement.InteractiveOnly,

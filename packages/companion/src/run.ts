@@ -78,7 +78,7 @@ import {
   bulkListQuerySchema,
   listedItems,
 } from './read/list-items.js';
-import { anyUnderLock } from './read/locks.js';
+import { anyUnderLock, MAX_LOCK_CHECKS, voiceRows } from './read/locks.js';
 import { calendarRange, readCalendar } from './read/calendar.js';
 import {
   prepareNoteScopedTool,
@@ -95,6 +95,9 @@ import {
 } from './tasks/complete-task.js';
 
 export { WorkspaceToolRefusal } from './tool-args.js';
+
+// A call must leave room for the parent as well as every row it shares.
+const VOICE_LIST_ROWS = MAX_LOCK_CHECKS - 1;
 
 const SEARCH_STOP_WORDS = new Set([
   'the',
@@ -159,6 +162,8 @@ export interface RunOptions {
   scope?: NoteToolScope;
   /** The caller rechecks unbounded chart and aggregate contributors in Core before disclosure. */
   deferOpaqueViewSharingCheck?: boolean;
+  /** A call can disclose only values whose contributing items can be checked for locks. */
+  boundedVoiceRead?: boolean;
   /** Where a fact `remember` saves was learned, shown beside it in Settings > Pets > Memory. */
   memorySource?: { kind: 'conversation' | 'message'; id: string; title: string; author: string };
   /** The owner approved this exact web search or page read on a card (a pet's own turn never sets it). */
@@ -642,13 +647,36 @@ export async function runWorkspaceTool(
       break;
     }
     case 'list_items': {
+      const rawQuery = args.query.trim() ? parseJsonOrNull(args.query) : null;
+      const aggregateQuery = aggregateListQuerySchema.safeParse(rawQuery);
+      if (options.boundedVoiceRead && aggregateQuery.success && !aggregateQuery.data.list)
+        throw new WorkspaceToolRefusal(
+          'Calls cannot share totals without checking every contributing item. Ask to read the individual rows.',
+        );
+      const voiceSkip = options.boundedVoiceRead
+        ? z
+            .int()
+            .min(0)
+            .max(100_000)
+            .parse((rawQuery as { skip?: unknown } | null)?.skip ?? 0)
+        : 0;
       if (options.scope) {
+        if (
+          options.boundedVoiceRead &&
+          rawQuery !== null &&
+          Object.keys(rawQuery as object).some((key) => key !== 'skip' && key !== 'depth')
+        ) {
+          throw new WorkspaceToolRefusal(
+            'Calls can list the immediate children of a note without filters.',
+          );
+        }
         const scoped = await listNoteScopedItems(
           ports,
           workspaceId,
           args.parentId,
           signal,
           options.scope,
+          options.boundedVoiceRead ? { limit: VOICE_LIST_ROWS, skip: voiceSkip } : undefined,
         );
         result = scoped.result;
         contentSources = [args.parentId, ...scoped.contentSources];
@@ -656,7 +684,6 @@ export async function runWorkspaceTool(
       }
       // `query` (JSON) asks for chosen columns only: a compact table, resumable with `skip`.
       let bulk;
-      const rawQuery = args.query.trim() ? parseJsonOrNull(args.query) : null;
       const rawDepth = (rawQuery as { depth?: unknown } | null)?.depth;
       let depth =
         typeof rawDepth === 'number' && rawDepth >= 2 ? Math.min(Math.floor(rawDepth), 3) : 1;
@@ -666,7 +693,6 @@ export async function runWorkspaceTool(
         rawQuery !== null &&
         Object.keys(rawQuery as object).every((key) => key === 'depth' || key === 'skip');
       if (rawQuery && !depthOnly && !(Array.isArray(rawProps) && rawProps.length === 0)) {
-        const aggregateQuery = aggregateListQuerySchema.safeParse(rawQuery);
         if (aggregateQuery.success) {
           // An opaque total could count withheld items, so fail closed like read_view.
           if (!(await canReadOpaqueWorkspaceData(ports, workspaceId, signal)))
@@ -675,6 +701,8 @@ export async function runWorkspaceTool(
             );
           const { aggregate, filters, groupBy, descendants, list } = aggregateQuery.data;
           if (list) {
+            // Filtered descendants may have one distinct container per row.
+            const limit = options.boundedVoiceRead ? Math.floor(VOICE_LIST_ROWS / 2) : 100;
             const matched = await client
               .execute(
                 workspaceQuery.runWorkspaceQuery(workspaceId, {
@@ -682,7 +710,7 @@ export async function runWorkspaceTool(
                   ...(filters
                     ? { filters: filters.map((rule) => ({ ...rule, value: rule.value ?? null })) }
                     : {}),
-                  limit: 100,
+                  limit,
                 }),
                 requestOptions,
               )
@@ -699,13 +727,24 @@ export async function runWorkspaceTool(
                   );
                 throw reason;
               });
+            const rows = options.boundedVoiceRead
+              ? matched.results.slice(0, limit)
+              : matched.results;
+            const partial = matched.truncated || rows.length < matched.results.length;
             result = {
               columns: ['id', 'title', 'parentId'],
-              rows: matched.results.map((r) => [r.id, r.title, r.containerId]),
-              ...(matched.truncated ? { truncated: true } : {}),
+              rows: rows.map((r) => [r.id, r.title, r.containerId]),
+              ...(partial ? { truncated: true } : {}),
+              ...(partial && options.boundedVoiceRead
+                ? {
+                    hint: 'Narrow the filter to read more matching items without sharing unrelated rows.',
+                  }
+                : {}),
             };
-            readSourceIds = matched.results.map((r) => r.id);
-            contentSources = [args.parentId];
+            readSourceIds = rows.map((r) => r.id);
+            contentSources = options.boundedVoiceRead
+              ? [args.parentId, ...rows.map((r) => r.containerId)]
+              : [args.parentId];
             break;
           }
           const folded = await client
@@ -754,8 +793,8 @@ export async function runWorkspaceTool(
           );
         bulk = parsedBulk.data;
       }
-      const skip = bulk?.skip ?? 0;
-      const limit = bulk ? BULK_ROWS : 50;
+      const skip = bulk?.skip ?? voiceSkip;
+      const limit = options.boundedVoiceRead ? VOICE_LIST_ROWS : bulk ? BULK_ROWS : 50;
       const children = [];
       const positions: number[] = [];
       let truncated = false;
@@ -763,7 +802,10 @@ export async function runWorkspaceTool(
       let scanned = 0;
       let withheld = 0;
       for await (const item of client.paginate(
-        items.listItems(workspaceId, { parentId: args.parentId || undefined, pageSize: 50 }),
+        items.listItems(workspaceId, {
+          parentId: args.parentId || undefined,
+          pageSize: Math.min(50, limit),
+        }),
         requestOptions,
       )) {
         if (scanned++ < skip) continue;
@@ -790,8 +832,8 @@ export async function runWorkspaceTool(
       if (!bulk && rawDepth === undefined && args.parentId && children.some((c) => c.hasChildren))
         depth = 2;
       // Totals and per-value counts come from Core, so no pet counts rows by hand (best effort).
-      const tally = bulk ? {} : await listTally(args.parentId, fields);
-      if (!bulk && depth > 1) {
+      const tally = bulk || options.boundedVoiceRead ? {} : await listTally(args.parentId, fields);
+      if (!bulk && !options.boundedVoiceRead && depth > 1) {
         const opens = { left: NEST_OPENS };
         const nest = async (parent: string, levels: number): Promise<ListedRow[]> => {
           const schema = (await client.query(structure.effectiveSchema(parent), requestOptions))
@@ -845,7 +887,8 @@ export async function runWorkspaceTool(
         : {
             ...listedItems(children, fields, truncated),
             ...tally,
-            ...(withheld > 0 ? { withheldFromPets: withheld } : {}),
+            ...(withheld > 0 && !options.boundedVoiceRead ? { withheldFromPets: withheld } : {}),
+            ...(options.boundedVoiceRead && more ? { nextSkip: skip + limit } : {}),
           };
       contentSources = [args.parentId];
       break;
@@ -935,9 +978,22 @@ export async function runWorkspaceTool(
       break;
     }
     case 'read_calendar': {
-      const calendar = await readCalendar(ports, workspaceId, calendarRange(args.specJson), signal);
+      const calendar = await readCalendar(
+        ports,
+        workspaceId,
+        calendarRange(args.specJson),
+        signal,
+        options.boundedVoiceRead,
+      );
+      if (options.boundedVoiceRead) {
+        contentSources = [
+          ...calendar.containerIds,
+          ...calendar.read.entries.map((entry) => entry.itemId),
+        ];
+      } else {
+        contentSources = calendar.containerIds;
+      }
       result = calendar.read;
-      contentSources = calendar.containerIds;
       break;
     }
     case 'complete_task': {
@@ -994,14 +1050,21 @@ export async function runWorkspaceTool(
           }),
       ]);
       const workspaceHits = found.results.filter((item) => item.workspaceId === workspaceId);
+      const sources = new Set<string>();
+      const titles = options.boundedVoiceRead
+        ? voiceRows(workspaceHits, (hit) => [hit.id, hit.parentId], sources)
+        : workspaceHits;
+      const parts = options.boundedVoiceRead
+        ? voiceRows(passages.passages, (part) => [part.itemId], sources)
+        : passages.passages;
       const visible = await petSourceIds(
         ports,
         workspaceId,
-        [...workspaceHits.map((hit) => hit.id), ...passages.passages.map((part) => part.itemId)],
+        [...titles.map((hit) => hit.id), ...parts.map((part) => part.itemId)],
         signal,
       );
-      const hits = workspaceHits.filter((hit) => visible.has(hit.id));
-      const excerpts = passages.passages.filter((part) => visible.has(part.itemId));
+      const hits = titles.filter((hit) => visible.has(hit.id));
+      const excerpts = parts.filter((part) => visible.has(part.itemId));
       readSourceIds = hits.map((hit) => hit.id);
       contentSources = [
         ...hits.map((hit) => hit.parentId),
@@ -1009,9 +1072,12 @@ export async function runWorkspaceTool(
       ];
       result = {
         results: hits,
-        truncated: found.truncated || hits.length < workspaceHits.length,
+        truncated:
+          found.truncated ||
+          hits.length < workspaceHits.length ||
+          parts.length < passages.passages.length,
         // shortcut: a count tied to the query lets a pet probe hidden titles, needs an owner decision and review.
-        ...(hits.length < workspaceHits.length
+        ...(!options.boundedVoiceRead && hits.length < workspaceHits.length
           ? { withheldFromPets: workspaceHits.length - hits.length }
           : {}),
         passages: excerpts,
@@ -1103,7 +1169,14 @@ export async function runWorkspaceTool(
           contentSources = [item.id];
           break;
         case 'read_view': {
-          const evidence = await readView(ports, workspaceId, item.id, args.query, signal);
+          const evidence = await readView(
+            ports,
+            workspaceId,
+            item.id,
+            args.query,
+            signal,
+            options.boundedVoiceRead,
+          );
           result = evidence;
           contentSources = [
             item.id,

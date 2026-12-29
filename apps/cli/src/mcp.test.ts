@@ -856,6 +856,43 @@ describe('nixctl mcp item and generic action tools', () => {
     }
   });
 
+  it('keeps private companion calls and OpenAI credentials out of discovery and execution', async () => {
+    const { fetchImpl, calls } = stub(() => Response.json({}, { status: 500 }));
+    const connected = await connect('owner', fetchImpl);
+    try {
+      const found = await connected.client.callTool({
+        name: 'find_nix_action',
+        arguments: {
+          query: 'private Companion calls OpenAI provider key saved history',
+          limit: 20,
+        },
+      });
+      expect(found.isError).toBeFalsy();
+      expect(text(found)).not.toContain('/api/v1/me/pets/calls');
+      expect(text(found)).not.toContain('/api/v1/me/pets/providers');
+
+      for (const action of [
+        { operationId: 'PetCall', body: { operation: 'info' } },
+        {
+          operationId: 'SavePetProviderKey',
+          path: { provider: 'openai' },
+          body: { key: 'test-only' },
+        },
+        { operationId: 'RemovePetProviderKey', path: { provider: 'openai-live' } },
+      ]) {
+        const refused = await connected.client.callTool({
+          name: 'run_nix_action',
+          arguments: { ...action, confirm: true },
+        });
+        expect(refused.isError).toBe(true);
+        expect(text(refused)).toContain('do this yourself in Nix');
+      }
+      expect(calls).toEqual([]);
+    } finally {
+      await connected.close();
+    }
+  });
+
   it('lists only the core tools, finds a hidden tool and runs it by tool name or by its own name', async () => {
     const { fetchImpl, calls } = stub(() => Response.json({ ...itemRow, title: '' }));
     const connected = await connect('owner', fetchImpl);

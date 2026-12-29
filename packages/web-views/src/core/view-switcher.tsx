@@ -1,3 +1,4 @@
+import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 import { Button, Icon, Menu, Select, cn, focusRing, focusRingInset, type MenuEntry } from '@nix/ui';
 import { FileText, List as ListIcon, MoreHorizontal, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -146,6 +147,7 @@ function ViewSelect(props: ViewSwitcherProps & { readonly compactDesktop: boolea
       className={`flex items-center gap-1 py-1.5 ${props.compactDesktop ? 'w-fit min-w-40 px-8' : 'min-w-0'}`}
     >
       <Select
+        ref={voiceControl('View')}
         aria-label="View"
         className="flex-1"
         value={activeViewId ?? ''}
@@ -302,6 +304,7 @@ function SwitcherTab({
         // The default is a description, not part of the name: a name that changes with state breaks
         // voice control ("click Body") and exact-name queries, while a description is read after it.
         aria-describedby={isDefault ? descriptionId : undefined}
+        ref={broken ? undefined : voiceControl(label)}
         onClick={onSelect}
         className={[
           // Shrink-free and snapping, so a scrolled strip stops on a tab rather than half of one, and
@@ -360,6 +363,7 @@ function ViewActions({
       {(trigger) => (
         <Button
           {...trigger}
+          ref={voiceControl(label, trigger.ref)}
           variant="icon"
           aria-label={label}
           title={label}

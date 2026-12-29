@@ -1339,6 +1339,11 @@
     "method": "PATCH",
     "path": "/api/v1/me/ui-settings"
   },
+  "PetCall": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/me/pets/calls"
+  },
   "PetInlineWrite": {
     "mode": "human",
     "method": "POST",

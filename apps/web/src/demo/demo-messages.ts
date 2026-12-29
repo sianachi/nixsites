@@ -11,7 +11,7 @@ const PETS = [DEMO_FOX, DEMO_OCTO, PIP];
 
 const THINKING_MS = 600;
 const MESSAGE_SCRIPTED_REPLY =
-  'This is the demo, so our replies are scripted. On your own Nix, add a Claude or OpenRouter key and we answer for real.';
+  'In this demo, our replies are scripted. Add a provider API key in Settings → AI on your own Nix to chat with your pets.';
 
 export interface DemoMessagesEnv {
   readonly items: () => readonly DemoItem[];

@@ -183,7 +183,9 @@ background jobs; plugins were removed. The `collab` image now runs one Node proc
 collaboration, the pet companion and the sites worker.
 Core searches PostgreSQL directly; OpenSearch and its indexing role are retired.
 
-Speech, browser recording, transcription APIs, dictation and voice UI are retired. There is no
+[Companion calls](#companion-calls) use the existing Core, Node
+and storage services. Calls require operator opt-in. The previous speech service,
+transcription APIs, dictation and old browser recorder remain retired. There is no
 speech profile, model installer, GPU requirement or speech image in the current release. The
 `20261009200000_RetireSpeechJobs` migration cancels queued/running transcription jobs and marks
 pending transcription commands processed without dropping recordings, file versions or
@@ -373,6 +375,48 @@ and sessions, cancels pending browser jobs and flags interrupted actions for man
 Check receipts before any manual resubmission. Do not reactivate credentials or replay submissions
 during recovery. Remove browser-only secrets from operator-managed settings after backup. Public
 web searches and reads, structural view reads and canvas images remain available.
+
+### Companion calls
+
+**Calls start disabled.** OpenAI is available for chat independently of the call switch. A ChatGPT subscription does not provide API billing. Each user can choose OpenAI in Settings → AI → Chat and select a chat model available to their personal key. The default is GPT-6 Luna when available. Think harder uses GPT-6.2 Sol when available. The personal key is shared between OpenAI chat and personal calls. Replacing or removing it affects both. Instance keys pay for calls only.
+
+#### Enable calls
+
+1. Back up the database, objects, configuration and data protection keys as described in the [backup runbook](backup/production.md). Apply the forward `20261228110000_CompanionCalls` and `20261228135000_RestoreOpenAiProvider` migrations and run matching Core, web and Node images. Avoid a mixed-version deployment during calls. The second migration renames existing encrypted `openai-live` credentials to `openai` without changing their contents. The old call-key path remains an alias. Chat usage and call usage remain separate. Reversing that migration deletes OpenAI chat usage, so prefer a matched backup restore.
+2. Use one Companion process. Each live session has a server connection owned by that process. Multiple non-sticky workers cannot route commands to the owner. Keep private HTTP listeners isolated. Keep the Core-to-worker channel on a trusted network and encrypt it at the network or transport layer across hosts. Never publish port 8302 or the receipt path.
+3. Allow HTTPS and secure WebSockets from Companion to `api.openai.com`. Check that the browser can negotiate WebRTC with OpenAI. The authenticated app requires HTTPS or a secure local origin, same-origin microphone access and optional camera and display capture. A reverse proxy that denies those permissions also blocks the corresponding browser feature.
+4. Enable **personal keys only** for an initial test. Use an authorized low-limit OpenAI project with access to [GPT-Live 1.2](https://developers.openai.com/api/docs/models/gpt-live-1.2) and [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna). In Settings, open AI, then Calls. Save a personal key if needed and choose a one-minute call. A single eligible key is selected automatically. With two, the last explicit choice for this account on this device is used, or the caller chooses once. Failures never trigger a retry on another key. Choose Open call with the active pet, or select Call companion in a conversation. Confirm the payer and time limit, then choose Start call. Microphone permission precedes reservation. A saved key hint confirms storage only.
+5. Verify two-way speech, interrupt, microphone mute, shared window, camera, a rejected action and an approved test note. Confirm stopping the visual input leaves audio working. End the call. Verify exactly one final receipt and compare duration and delegated charges to provider usage. Repeat with a closed browser, lost network, revoked key, exhausted allowance and a worker restart. A missing final receipt must leave the reservation held. Resolve discrepancies before offering shared billing.
+6. With two separate test projects, explicitly select each payer in turn. Confirm that an invalid or exhausted project ends the attempt without any usage on the other one. Have two test accounts compete for one remaining shared minute and confirm only one can reserve it. Keep shared billing off until the operator has verified server termination and provider usage with the actual project, network and build.
+7. Test Chrome, Firefox and Safari on desktop and supported mobile browsers on real devices. Verify microphone and speaker routing, rotation, interrupt, low bandwidth, backgrounding, lock, browser Stop and device release. Record time to first audio, interruption delay and receipt delay without storing captions, SDP, credentials or media. Allow only capabilities verified on the target device. A browser may provide a screen but omit shared sound.
+
+#### Operator configuration
+
+Compose reads the following variables from the private release environment. Limit the file to the release operator. Never print resolved configuration. Kubernetes uses the optional `nix-calls` ConfigMap in the `nix` namespace, plus the optional `nix-calls` Secret for `openai-key` only. Values belong on the API workload. The last column lists the equivalent suffix for direct Core environment names beginning `Nix__Pets__Calls__`.
+
+| Compose variable | Kubernetes key | Default | Core suffix |
+| --- | --- | --- | --- |
+| `NIX_CALLS_ENABLED` | `enabled` | false | `Enabled` |
+| `NIX_CALLS_ALLOW_SHARED` | `allow-shared` | false | `AllowShared` |
+| `NIX_CALLS_SHARED_KEY_VERIFIED` | `shared-key-verified` | false | `SharedKeyVerified` |
+| `NIX_CALLS_MAX_MINUTES` | `max-minutes` | 30 per call | `MaxMinutes` |
+| `NIX_CALLS_USER_MINUTES` | `user-minutes` | 60 shared minutes per caller per month | `UserMinutes` |
+| `NIX_CALLS_INSTANCE_MINUTES` | `instance-minutes` | 600 shared minutes per instance per month | `InstanceMinutes` |
+| `NIX_CALLS_OPENAI_KEY` | `openai-key` in Secret | unset | `OpenAiKey` |
+
+Supply the shared key through approved secret handling. Keep it out of source, logs, browser configuration and build arguments. The shared option requires all three switches, a key and positive allowances. The verification switch records operator attestation. Reset it before changing projects, providers or network topology. Reload the API environment through the normal rollout process after configuration changes. Shared access is instance-wide, so isolate pilot accounts before turning it on.
+
+Core reserves time before contacting the provider. Shared minute limits use the UTC calendar month. Personal reservations use the existing monthly AI budget and its time zone. A single attempt requests at most 60 minutes and needs at least 15 seconds of allowance. Unused startup reservations expire after 45 seconds. The controller attempts to end a live session after 18 seconds without browser contact. It also ends on deadline, detected cost exhaustion or a failed safety check. Status, interruption, tool receipts and termination stay on the original call. No automatic redial or transfer between projects occurs.
+
+Check current provider pricing for voice, video and delegated actions before enabling calls. Reservations are estimates. Delayed events, network loss, rounding and in-flight requests can increase the final charge. Set spending controls with the provider and compare usage receipts.
+
+#### Privacy and failure handling
+
+- WebRTC carries voice and the explicitly selected visual source to OpenAI. The worker discards reflected audio and restricts the browser event channel to live captions and hangup. Companion sends the pet's instructions, eligible personal memories and approved tool results. Workspace requests keep the originating note scope, browser and key. Read results require approval unless the caller has opted into automatic sharing. Protected or unverified results are withheld. A visual input or protected read keeps change review on. Plans, native sheet or canvas edits and apps can open the caller’s words in an editable chat draft for separate review. A draft copied to chat remains there after a call is discarded. Sending a chat request uses that pet’s chat provider and key. Screen frames may still inform the remainder of the session after sharing stops. Nix stores no ordinary call audio or video. The integration requests `store: false`. [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data) describe provider retention, including up to 30 days of default abuse monitoring with exceptions.
+- Calls end before the user chooses what to save. Summary uses editable excerpts and workspace activity without another model request. Saved summaries and transcripts are private. A new note follows its selected destination's access. Discard drops the uncommitted captions and proposed memories, preserving previous memories, usage and completed actions. A fact must match the caller's own caption. Off skips memory. Ask requires individual selection. Always offers Undo after a save.
+- The worker reports terminal usage over authenticated private HTTP. Core accepts only an unexpired ticket bound to the caller and call. An unconfirmed result holds the affected allowance until reconciliation or month rollover. Check provider usage and worker availability before an operator changes an allowance. Never recreate a failed call to recover its usage.
+- To disable calls, set `NIX_CALLS_ENABLED=false` and apply the updated environment to every API replica. Active browser sessions close on their next status check. If the browser has already disappeared, the worker's contact timeout applies. Verify termination in the provider project and revoke the key there if required. Keep the database migration in place. Its reverse migration removes call keys, history and usage.
+- Hands-free controls act on supported Nix workspace controls only. Screen sharing does not grant desktop control. In Settings → AI → Calls, review workspace access and approval preferences. Anyone near the microphone can answer a spoken challenge. Keep manual review enabled on shared devices.
 
 ### Off-host backups
 

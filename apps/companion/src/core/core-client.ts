@@ -1,5 +1,9 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import { petPlans } from '@nix/api-client';
+
 import { readBounded } from '../providers/provider-errors.ts';
+import type { LiveCallReceipt } from '../server/live-calls.ts';
 import type { ConversationToolExecutor, ReportUsage, ValidateSharing } from '../shared/types.ts';
 import { isRecord, UUID } from '../shared/util.ts';
 
@@ -84,6 +88,30 @@ export class CoreClient {
         // dropped on purpose: usage is an estimate, not a ledger
       }
     })();
+  };
+
+  /** Reports a terminal Live receipt to Core. Its ticket binds the report to the reservation. */
+  readonly reportCallReceipt = async (ticket: string, receipt: LiveCallReceipt): Promise<void> => {
+    const body = JSON.stringify({ ticket, receipt });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await delay(attempt * 250);
+      try {
+        const response = await (this.options.fetch ?? fetch)(
+          `${this.options.baseUrl}/internal/pets/calls/receipt`,
+          {
+            method: 'POST',
+            headers: this.headers(),
+            body,
+            redirect: 'manual',
+            signal: AbortSignal.timeout(1500),
+          },
+        );
+        void response.body?.cancel().catch(() => undefined);
+        if (response.status < 500 && response.status !== 408 && response.status !== 429) return;
+      } catch {
+        // Give a network interruption the same bounded retry as a temporary Core failure.
+      }
+    }
   };
 
   readonly validateSharing: ValidateSharing = async (input, signal) => {

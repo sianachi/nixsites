@@ -2629,6 +2629,100 @@ describe('reading values, the calendar, and completing tasks', () => {
     expect(call.body.scope.descendants).toBe(true);
   });
 
+  it('refuses voice aggregates before asking Core for their opaque totals', async () => {
+    const { ports, execute, signal } = listSetup([]);
+    await expect(
+      runWorkspaceTool(
+        ports,
+        workspace,
+        input('list_items', {
+          parentId: containerId,
+          query: '{"aggregate":{"function":"count"},"groupBy":"status","descendants":true}',
+        }),
+        signal,
+        { boundedVoiceRead: true },
+      ),
+    ).rejects.toThrow('Calls cannot share totals');
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('omits opaque tallies while preserving bounded rows for voice list requests', async () => {
+    const rowId = '55555555-4444-4444-8444-444444444444';
+    const { ports, execute, signal } = listSetup([child(rowId, { status: 'Doing' })]);
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('list_items', { parentId: containerId }),
+      signal,
+      { boundedVoiceRead: true },
+    );
+    const result: unknown = JSON.parse(outcome.text);
+    expect(result).toMatchObject({ items: [{ id: rowId }] });
+    expect(result).not.toHaveProperty('total');
+    expect(result).not.toHaveProperty('counts');
+    expect(outcome.sourceItemIds).toEqual([rowId, containerId]);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('pages voice listings within the lock-check limit without expanding children', async () => {
+    const children = Array.from({ length: 26 }, (_, index) => ({
+      ...child(`${String(index).padStart(8, '0')}-4444-4444-8444-444444444444`, {}),
+      hasChildren: index === 0,
+    }));
+    const { ports, signal, paginate } = listSetup(children);
+    const list = (skip: number) =>
+      runWorkspaceTool(
+        ports,
+        workspace,
+        input('list_items', { parentId: containerId, query: JSON.stringify({ skip }) }),
+        signal,
+        { boundedVoiceRead: true },
+      );
+
+    const first = await list(0);
+    const firstPage = JSON.parse(first.text) as { items: { hasChildren: boolean }[] };
+    expect(firstPage).toMatchObject({ truncated: true, nextSkip: 24 });
+    expect(firstPage.items).toHaveLength(24);
+    expect(firstPage.items[0]).toMatchObject({ hasChildren: true });
+    expect(firstPage.items[0]).not.toHaveProperty('children');
+    expect(paginate).toHaveBeenCalledTimes(1);
+    expect(first.sourceItemIds).toHaveLength(25);
+
+    const second = await list(24);
+    expect(JSON.parse(second.text)).toMatchObject({
+      truncated: false,
+      items: children.slice(24).map(({ id }) => ({ id })),
+    });
+    expect(JSON.parse(second.text)).not.toHaveProperty('nextSkip');
+  });
+
+  it('bounds voice filtered rows and tracks each returned container', async () => {
+    const rowId = '55555555-4444-4444-8444-444444444444';
+    const childContainerId = '66666666-4444-4444-8444-444444444444';
+    const { ports, execute, signal } = listSetup([]);
+    execute.mockResolvedValue({
+      truncated: true,
+      results: [{ id: rowId, title: 'Task', containerId: childContainerId }],
+    });
+    const result = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('list_items', {
+        parentId: containerId,
+        query: '{"aggregate":{"function":"count"},"descendants":true,"list":true}',
+      }),
+      signal,
+      { boundedVoiceRead: true },
+    );
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({ body: { limit: 12 } });
+    expect(result.sourceItemIds).toEqual([rowId, containerId, childContainerId]);
+    expect(JSON.parse(result.text)).toMatchObject({
+      rows: [[rowId, 'Task', childContainerId]],
+      truncated: true,
+      hint: 'Narrow the filter to read more matching items without sharing unrelated rows.',
+    });
+  });
+
   it('flags rows that hold children in a column listing', async () => {
     const parent = child('44444444-4444-4444-8444-444444444444', {});
     const { ports, signal } = listSetup([{ ...(parent as object), hasChildren: true }]);
@@ -2641,6 +2735,39 @@ describe('reading values, the calendar, and completing tasks', () => {
     expect(JSON.parse(outcome.text)).toMatchObject({
       withChildren: ['44444444-4444-4444-8444-444444444444'],
     });
+  });
+
+  it('bounds voice search results across titles, parents and passages before lock checks', async () => {
+    const { ports, query, signal } = setup();
+    const results = Array.from({ length: 30 }, (_, index) => ({
+      id: crypto.randomUUID(),
+      workspaceId: workspace,
+      parentId: containerId,
+      title: 'Design ' + String(index),
+    }));
+    query.mockImplementation((endpoint: { operation: string; path: string }) => {
+      if (endpoint.operation === 'search.run')
+        return Promise.resolve({ results, truncated: false });
+      if (endpoint.operation === 'search.workspacePassages')
+        return Promise.resolve({ passages: [{ itemId, text: 'Unrelated excerpt' }] });
+      if (endpoint.operation === 'locks.get') return Promise.resolve({ locked: false });
+      return Promise.resolve({ id: endpoint.path.split('/').at(-1), workspaceId: workspace });
+    });
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('search', { query: 'Design' }),
+      signal,
+      { boundedVoiceRead: true },
+    );
+    expect(outcome.sourceItemIds).toHaveLength(25);
+    expect(outcome.lockedContent).toBe(false);
+    expect(JSON.parse(outcome.text)).toMatchObject({
+      truncated: true,
+      results: results.slice(0, 24),
+      passages: [],
+    });
+    expect(JSON.parse(outcome.text)).not.toHaveProperty('withheldFromPets');
   });
 
   it('searches the longest words when the whole phrase matches no title', async () => {
@@ -2777,6 +2904,52 @@ describe('reading values, the calendar, and completing tasks', () => {
       },
     ]);
     expect(outcome.readOnly).toBe(true);
+  });
+
+  it('marks a calendar result locked for voice when a returned entry carries its own lock', async () => {
+    const { ports, query, signal } = setup();
+    const previous = calendarQuery(
+      calendarResponse([entry({})], { unplaceable: [{ containerId, itemId }] }),
+    );
+    query.mockImplementation((endpoint: { operation: string; path: string }) => {
+      if (endpoint.operation === 'locks.get')
+        return Promise.resolve({ locked: endpoint.path.includes(itemId) });
+      return previous(endpoint);
+    });
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('read_calendar', { specJson: '{"from":"2026-09-21","to":"2026-09-27"}' }),
+      signal,
+      { boundedVoiceRead: true },
+    );
+    expect(outcome.sourceItemIds).toEqual([containerId, itemId]);
+    expect(outcome.lockedContent).toBe(true);
+    expect(JSON.parse(outcome.text)).not.toHaveProperty('unplaceable');
+  });
+
+  it('returns a verifiable prefix of a busy voice calendar and counts repeated sources once', async () => {
+    const { ports, query, signal } = setup();
+    const entries = Array.from({ length: 30 }, (_, i) =>
+      entry({
+        itemId: i < 3 ? itemId : crypto.randomUUID(),
+        title: 'Event ' + String(i),
+      }),
+    );
+    query.mockImplementation(calendarQuery(calendarResponse(entries)));
+    const outcome = await runWorkspaceTool(
+      ports,
+      workspace,
+      input('read_calendar', { specJson: '{"from":"2026-09-21","to":"2026-09-27"}' }),
+      signal,
+      { boundedVoiceRead: true },
+    );
+    expect(outcome.lockedContent).toBe(false);
+    expect(outcome.sourceItemIds).toHaveLength(25);
+    const read = JSON.parse(outcome.text) as { entries: unknown[] };
+    expect(read.entries).toHaveLength(26);
+    expect(read).toMatchObject({ truncated: true });
+    expect(outcome.text).not.toContain('Event 26');
   });
 
   it('caps calendar rows and says the window holds more', async () => {

@@ -2106,6 +2106,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/me/pets/calls': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Manage private Companion calls, usage and saved call history */
+    post: operations['PetCall'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/me/pets/settings': {
     parameters: {
       query?: never;
@@ -6847,6 +6864,52 @@ export interface components {
       month: string;
       timeZone: string;
     };
+    PetCallRequest: {
+      operation: string;
+      /** Format: uuid */
+      callId?: null | string;
+      /** Format: uuid */
+      requestId?: null | string;
+      /** Format: uuid */
+      workspaceId?: null | string;
+      /** Format: uuid */
+      petId?: null | string;
+      payer?: null | string;
+      /** Format: int32 */
+      minutes?: null | number | string;
+      offer?: null | string;
+      kind?: null | string;
+      content?: null | string;
+      toolId?: null | string;
+      outcome?: null | string;
+      /** Format: uuid */
+      claimId?: null | string;
+      toolResult?: null | string;
+      workspaceAccess?: null | boolean;
+      /** Format: uuid */
+      rootItemId?: null | string;
+      readOnly?: null | boolean;
+      timeZone?: null | string;
+      /** Format: date */
+      today?: null | string;
+    };
+    PetCallResponse: {
+      state: string;
+      /** Format: uuid */
+      callId?: null | string;
+      /** Format: int32 */
+      seconds?: null | number | string;
+      answer?: null | string;
+      keyHint?: null | string;
+      /** @default false */
+      instanceAvailable: boolean;
+      content?: null | string;
+      history?: null | components['schemas']['SavedCall'][];
+      toolId?: null | string;
+      arguments?: null | string;
+      /** @default false */
+      claimed: boolean;
+    };
     PetConnectionResponse: {
       provider: string;
       status: string;
@@ -7713,6 +7776,13 @@ export interface components {
       /** Format: int32 */
       rolloverHour: number | string;
       showOnCalendar: boolean;
+    };
+    SavedCall: {
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      createdAt: string;
+      kind: string;
     };
     SavePetProviderKeyRequest: {
       key: string;
@@ -14179,6 +14249,75 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  PetCall: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PetCallRequest'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PetCallResponse'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
         headers: {
           [name: string]: unknown;
         };

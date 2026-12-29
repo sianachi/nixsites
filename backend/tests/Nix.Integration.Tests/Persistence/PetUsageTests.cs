@@ -33,7 +33,7 @@ public sealed class PetUsageTests(NixPostgresFixture fixture) : IAsyncLifetime
         ticket = host.PetUsageTicket(tenant, principal, Pet, source),
         workspaceId = "",
         provider,
-        model = "claude-haiku-5-5",
+        model = provider == "openai" ? "gpt-6-luna" : "claude-haiku-5-5",
         inputTokens = 100,
         cacheReadTokens = 10,
         cacheWriteTokens = 5,
@@ -55,13 +55,15 @@ public sealed class PetUsageTests(NixPostgresFixture fixture) : IAsyncLifetime
         return response.StatusCode;
     }
 
-    [Fact]
-    public async Task Reported_turns_add_up_for_their_owner_only_and_a_token_can_read_them()
+    [Theory]
+    [InlineData("anthropic", "claude-haiku-5-5")]
+    [InlineData("openai", "gpt-6-luna")]
+    public async Task Reported_turns_add_up_for_their_owner_only_and_a_token_can_read_them(string provider, string model)
     {
         await using var host = CreateHost();
-        Assert.Equal(HttpStatusCode.NoContent, await PostReport(host, Report(host, TestTenants.Alpha, TestTenants.AlphaPrincipal)));
-        Assert.Equal(HttpStatusCode.NoContent, await PostReport(host, Report(host, TestTenants.Alpha, TestTenants.AlphaPrincipal, "inline", null)));
-        Assert.Equal(HttpStatusCode.NoContent, await PostReport(host, Report(host, TestTenants.Beta, TestTenants.BetaPrincipal, cost: 9m)));
+        Assert.Equal(HttpStatusCode.NoContent, await PostReport(host, Report(host, TestTenants.Alpha, TestTenants.AlphaPrincipal, provider: provider)));
+        Assert.Equal(HttpStatusCode.NoContent, await PostReport(host, Report(host, TestTenants.Alpha, TestTenants.AlphaPrincipal, "inline", null, provider)));
+        Assert.Equal(HttpStatusCode.NoContent, await PostReport(host, Report(host, TestTenants.Beta, TestTenants.BetaPrincipal, cost: 9m, provider: provider)));
 
         var pat = await host.TokenAsync(TestTenants.AlphaContext, admin: false);
         using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/me/pets/usage", pat);
@@ -71,6 +73,7 @@ public sealed class PetUsageTests(NixPostgresFixture fixture) : IAsyncLifetime
         Assert.Equal(2, total.GetProperty("turns").GetInt32());
         Assert.Equal(200, total.GetProperty("inputTokens").GetInt64());
         Assert.Equal(2.5m, total.GetProperty("costUsd").GetDecimal());
+        Assert.Equal(model, Assert.Single(body.RootElement.GetProperty("byModel").EnumerateArray()).GetProperty("key").GetString());
         Assert.Equal(["app", "inline"], body.RootElement.GetProperty("bySource").EnumerateArray().Select(group => group.GetProperty("key").GetString()).ToArray());
         Assert.Single(body.RootElement.GetProperty("days").EnumerateArray());
         Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("budget").GetProperty("limitUsd").ValueKind);
@@ -108,6 +111,7 @@ public sealed class PetUsageTests(NixPostgresFixture fixture) : IAsyncLifetime
 
     [Theory]
     [InlineData("app", "chatgpt", 1)]
+    [InlineData("app", "openai-live", 1)]
     [InlineData("app", "anthropic", -1)]
     public async Task A_report_with_a_bad_provider_or_count_is_refused(string source, string provider, int cost)
     {

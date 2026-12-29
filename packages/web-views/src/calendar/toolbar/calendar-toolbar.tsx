@@ -2,6 +2,7 @@ import { Button, Icon, Segmented, Select, Text } from '@nix/ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useContext, type ReactNode } from 'react';
 import { ZenPresentationContext } from '@nix/web-foundation/layout/zen-presentation';
+import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 
 import {
   dayLabel,
@@ -15,11 +16,11 @@ import { agendaDayLabel } from '@nix/web-collections/core/day-math';
 import { CreateItemControl } from '../../core/create-item-control';
 import { DateJumper } from './date-jumper';
 
-const calendarModes = [
-  { value: 'day', label: 'Day' },
-  { value: 'week', label: 'Week' },
-  { value: 'month', label: 'Month' },
-] as const;
+const periodLabel = 'Calendar period';
+const calendarModes = (['day', 'week', 'month'] as const).map((value) => {
+  const label = value.charAt(0).toUpperCase() + value.slice(1);
+  return { value, label, buttonRef: voiceControl({ group: periodLabel, option: label }) };
+});
 type Mode = (typeof calendarModes)[number]['value'];
 
 interface CalendarToolbarProps {
@@ -83,7 +84,8 @@ export function CalendarToolbar(props: CalendarToolbarProps): ReactNode {
 
       {presentation?.collectionTools === false ? (
         <Select
-          aria-label="Calendar period"
+          ref={voiceControl(periodLabel)}
+          aria-label={periodLabel}
           className="w-auto"
           value={mode}
           onChange={(event) => {
@@ -98,7 +100,7 @@ export function CalendarToolbar(props: CalendarToolbarProps): ReactNode {
           ))}
         </Select>
       ) : (
-        <Segmented label="Calendar period" options={calendarModes} value={mode} onChange={onMode} />
+        <Segmented label={periodLabel} options={calendarModes} value={mode} onChange={onMode} />
       )}
 
       {/* Always visible, never gated behind a hover, and dated: it says which day it adds to and
@@ -113,6 +115,7 @@ export function CalendarToolbar(props: CalendarToolbarProps): ReactNode {
       <div className="ml-auto flex items-center gap-1">
         <Button
           variant="subtle"
+          ref={voiceControl(`Previous ${mode}`)}
           aria-label={`Previous ${mode}`}
           className="px-2"
           onClick={() => {
@@ -124,6 +127,7 @@ export function CalendarToolbar(props: CalendarToolbarProps): ReactNode {
 
         <Button
           variant="secondary"
+          ref={voiceControl('Today')}
           className="py-1 aria-disabled:opacity-45"
           aria-disabled={alreadyToday || undefined}
           onClick={() => {
@@ -135,6 +139,7 @@ export function CalendarToolbar(props: CalendarToolbarProps): ReactNode {
 
         <Button
           variant="subtle"
+          ref={voiceControl(`Next ${mode}`)}
           aria-label={`Next ${mode}`}
           className="px-2"
           onClick={() => {

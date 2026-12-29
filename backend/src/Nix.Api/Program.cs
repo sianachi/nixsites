@@ -4,6 +4,7 @@ using Nix.Features.Health;
 using Nix.Features.Internal;
 using Nix.Features.Notifications;
 using Nix.Features.PetRuns;
+using Nix.Features.Pets;
 using Nix.Features.Sites;
 using Nix.Hosting;
 using Nix.Http;
@@ -125,6 +126,7 @@ app.UseWhen(
                     && !context.Request.Path.StartsWithSegments("/internal/worker-dispatch", StringComparison.OrdinalIgnoreCase)
                     && !context.Request.Path.Equals("/internal/pets/sharing/validate", StringComparison.OrdinalIgnoreCase)
                     && !context.Request.Path.Equals("/internal/pets/usage", StringComparison.OrdinalIgnoreCase)
+                    && !PetCallEndpoint.IsReceipt(context.Request)
                     && !PetPlanDispatchEndpoints.IsServiceCallback(context.Request)
                     && !context.Request.Path.StartsWithSegments("/internal/worker-executions", StringComparison.OrdinalIgnoreCase),
                 static tenantBranch =>

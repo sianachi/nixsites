@@ -754,7 +754,7 @@ export class Account {
         this.reason = 'API key saved. Messages are billed to that key.';
       } else {
         this.status = 'disconnected';
-        this.reason = 'Add a Claude or OpenRouter key in Settings > Pets.';
+        this.reason = 'Add an OpenAI, Claude or OpenRouter key in Settings > AI.';
       }
     } else {
       return this.handleConversation(signal, r);
@@ -831,7 +831,7 @@ export class Account {
       : undefined;
   }
 
-  async listModels(signal: AbortSignal, selectedModel?: string): Promise<void> {
+  async listModels(signal: AbortSignal, selectedModel?: string, cacheKey = ''): Promise<void> {
     const page = await this.transport.call(
       'model/list',
       { limit: 100, includeHidden: false, selectedModel },
@@ -866,6 +866,8 @@ export class Account {
       });
     }
     this.models = models;
+    // An explicit refresh must not leave this catalog cached under a different preview key.
+    this.modelsKey = cacheKey;
     this.modelsListedAt = Date.now();
   }
 
@@ -882,8 +884,7 @@ export class Account {
       Date.now() - this.modelsListedAt < MODEL_CACHE_MS
     )
       return false;
-    await this.listModels(signal, selectedModel);
-    this.modelsKey = key;
+    await this.listModels(signal, selectedModel, key);
     return true;
   }
 
@@ -891,8 +892,12 @@ export class Account {
    * The "effort" to send on turn/start: the owner's configured chatEffort, only when the effective
    * model actually advertises it. Never fails the turn: any problem means an empty result.
    */
-  async effortFor(signal: AbortSignal, explicitModel: string): Promise<string> {
-    const configured = this.chatEffort;
+  async effortFor(
+    signal: AbortSignal,
+    explicitModel: string,
+    thinkHarder = false,
+  ): Promise<string> {
+    const configured = this.provider === 'openai' && thinkHarder ? 'high' : this.chatEffort;
     if (configured === '') return '';
     if (this.models.length === 0) {
       try {
@@ -1089,7 +1094,7 @@ export class Account {
       input: [{ type: 'text', text: prompt }],
       maxToolCalls: r.maxToolCalls,
     };
-    const effort = await this.effortFor(signal, r.model);
+    const effort = await this.effortFor(signal, found.id, r.thinkHarder);
     if (effort !== '') {
       turnParams.effort = effort;
       c.timing.effort = effort;

@@ -4569,6 +4569,24 @@ Responses: `200`.
 
 <a id="pets"></a>
 
+### POST /api/v1/me/pets/calls
+
+<a id="petcall"></a>
+
+Manage private Companion calls, usage and saved call history
+
+Operation id: `PetCall`.
+
+**Can.** Check available billing sources, start or end a call, and save, read, or forget the caller’s saved history. Personal calls use the same saved OpenAI key as chat.
+
+**Cannot.** Reveal provider keys or access another person’s calls or saved history.
+
+**Token.** A personal access token cannot call this. Only an interactive browser session can.
+
+Request body: `PetCallRequest`.
+
+Responses: `200`, `403`, `404`, `409`, `422`, `503`.
+
 ### POST /api/v1/me/pets/inline
 
 <a id="petinlinewrite"></a>
@@ -4595,9 +4613,9 @@ Responses: `200`, `404`, `409`, `422`, `429`, `503`.
 
 Operation id: `ListPetProviderKeys`.
 
-**Can.** Read the resource named in the summary.
+**Can.** List the caller’s saved provider key hints. OpenAI appears once, as openai.
 
-**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+**Cannot.** Reveal key values or access another person’s saved keys.
 
 **Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
 
@@ -4609,9 +4627,9 @@ Responses: `200`.
 
 Operation id: `SavePetProviderKey`.
 
-**Can.** Write what the summary names.
+**Can.** Save or replace the caller’s key. The openai and openai-live paths save the same key used for text and personal calls.
 
-**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+**Cannot.** Reveal key values or change another person’s saved keys.
 
 **Token.** A personal access token cannot call this. Only an interactive browser session can.
 
@@ -4629,9 +4647,9 @@ Responses: `200`, `422`.
 
 Operation id: `RemovePetProviderKey`.
 
-**Can.** Delete or revoke what the summary names.
+**Can.** Remove the caller’s key. The openai and openai-live paths remove the same key used for text and personal calls.
 
-**Cannot.** Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.
+**Cannot.** Reveal key values or change another person’s saved keys.
 
 **Token.** A personal access token cannot call this. Only an interactive browser session can.
 
@@ -4649,7 +4667,7 @@ List models for a saved or unsaved pet provider key
 
 Operation id: `ListPetProviderModels`.
 
-**Can.** List models using a supplied key or the signed-in person’s saved key.
+**Can.** List chat models using a supplied key or the signed-in person’s saved key. Use openai to list OpenAI chat models.
 
 **Cannot.** Save or replace a key, change a pet or send a chat message.
 

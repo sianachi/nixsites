@@ -71,6 +71,21 @@ spec:
               valueFrom: { secretKeyRef: { name: nix-connections, key: core } }
             - name: Nix__InternalSecret
               valueFrom: { secretKeyRef: { name: nix-internal, key: secret } }
+            - { name: Nix__Pets__WorkerUrl, value: "http://nix-node:8302" }
+            - name: Nix__Pets__Calls__Enabled
+              valueFrom: { configMapKeyRef: { name: nix-calls, key: enabled, optional: true } }
+            - name: Nix__Pets__Calls__AllowShared
+              valueFrom: { configMapKeyRef: { name: nix-calls, key: allow-shared, optional: true } }
+            - name: Nix__Pets__Calls__SharedKeyVerified
+              valueFrom: { configMapKeyRef: { name: nix-calls, key: shared-key-verified, optional: true } }
+            - name: Nix__Pets__Calls__MaxMinutes
+              valueFrom: { configMapKeyRef: { name: nix-calls, key: max-minutes, optional: true } }
+            - name: Nix__Pets__Calls__UserMinutes
+              valueFrom: { configMapKeyRef: { name: nix-calls, key: user-minutes, optional: true } }
+            - name: Nix__Pets__Calls__InstanceMinutes
+              valueFrom: { configMapKeyRef: { name: nix-calls, key: instance-minutes, optional: true } }
+            - name: Nix__Pets__Calls__OpenAiKey
+              valueFrom: { secretKeyRef: { name: nix-calls, key: openai-key, optional: true } }
             - name: Nix__PetRuns__Enabled
               value: "${NIX_PET_RUNS_ENABLED}"
             - name: Nix__PetRuns__AllowedWorkspaces__0

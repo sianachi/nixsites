@@ -2,6 +2,7 @@ import {
   petSettingsSchema,
   petProviderSchema,
   type PetProfile,
+  type PetProviderKey,
   type PetSettings,
   type PetSettingsResponse,
 } from '@nix/api-client';
@@ -12,27 +13,39 @@ import {
   Field,
   Icon,
   Input,
+  Segmented,
   Select,
   Text,
   Textarea,
   StatusLine,
   useUndo,
 } from '@nix/ui';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
-import { newPet, petCatalog } from './catalog';
+import { newPet, petCatalog, petProviderLabels } from './catalog';
 
-const maxPets = 5;
 import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
+import { guardUnsavedWork } from '@nix/web-foundation/lib/pending-work';
 import { useInRouteDialog } from '@nix/web-foundation/layout/route-dialog-context';
 import { PetAvatar } from './pet-avatar';
 import { PetPortraitChoice } from './pet-portrait-choice';
-import { PetProviderKeys } from './pet-provider-keys';
+import { PetProviderKeys, ProviderModels, useChatProviderPreference } from './pet-provider-keys';
 import { PetDeviceSettings } from './pet-device-settings';
 import { PetMemorySection } from './pet-memory-section';
+import { CallSettings } from './calls/call-settings';
 import { PetUsagePanel } from './pet-usage-panel';
 import { memoryModeOf } from './memory-mode';
 import { SettingsSection } from '@nix/web-settings/settings/shared/settings-section';
+
+const maxPets = 5;
+const panels = [
+  { value: 'chat', label: 'Chat' },
+  { value: 'calls', label: 'Calls' },
+  { value: 'memory', label: 'Memory' },
+  { value: 'usage', label: 'Usage' },
+] as const;
+type Panel = (typeof panels)[number]['value'];
 
 /** An amount in whole cents between 0.01 and 100000, null for empty, undefined when it is not one. */
 function parseBudget(text: string): number | null | undefined {
@@ -47,9 +60,10 @@ export function PetSettingsSection({
   scripted = false,
 }: { readonly scripted?: boolean } = {}): ReactElement {
   const state = usePetSettings();
+  const [params] = useSearchParams();
   const inDialog = useInRouteDialog();
   return (
-    <SettingsSection title="Your pets" summary="Set up your pets across workspaces">
+    <SettingsSection title="AI companions">
       {state.loading ? <Text role="status">Loading your pets…</Text> : null}
       {state.error ? (
         <div className="flex flex-col gap-2">
@@ -62,6 +76,9 @@ export function PetSettingsSection({
       {state.saved ? (
         <PetSettingsEditor
           initial={state.saved}
+          startWithCalls={
+            params.get('provider') === 'openai-live' || params.get('section') === 'calls'
+          }
           saving={state.saving || state.loading}
           scripted={scripted}
           onSave={async (settings) => (await state.save(settings)) !== null}
@@ -75,6 +92,7 @@ export function PetSettingsSection({
 interface EditorProps {
   readonly scripted?: boolean;
   readonly initial: PetSettingsResponse;
+  readonly startWithCalls?: boolean;
   readonly saving: boolean;
   readonly onSave: (settings: PetSettings) => Promise<boolean>;
 }
@@ -84,7 +102,11 @@ export function PetSettingsEditor({
   saving,
   onSave,
   scripted = false,
+  startWithCalls = false,
 }: EditorProps): ReactElement {
+  const [panel, setPanel] = useState<Panel>(startWithCalls && !scripted ? 'calls' : 'chat');
+  const preference = useChatProviderPreference();
+  const suggestFor = useRef<string | null>(null);
   const [previousInitial, setPreviousInitial] = useState(initial);
   const [draft, setDraft] = useState(initial.settings);
   const [message, setMessage] = useState<string | null>(null);
@@ -93,6 +115,7 @@ export function PetSettingsEditor({
   // The pet being edited; the active one (what the floating pet uses) until another is picked.
   const [chosenId, setChosenId] = useState<string | null>(null);
   const tiles = useId();
+  const [keyPending, setKeyPending] = useState(false);
   // What the budget box shows while it is being typed; null follows the saved value.
   const [budgetText, setBudgetText] = useState<string | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -138,12 +161,26 @@ export function PetSettingsEditor({
     budgetText ?? (draft.monthlyBudgetUsd == null ? '' : String(draft.monthlyBudgetUsd));
   const budgetInvalid = budgetText !== null && parseBudget(budgetText) === undefined;
 
+  const unsaved = dirty || budgetInvalid || keyPending;
+  useEffect(() => (unsaved ? guardUnsavedWork() : undefined), [unsaved]);
+
+  function discardSettings(): void {
+    suggestFor.current = null;
+    setBudgetText(null);
+    setNameBeforeEdit(null);
+    setDraft(initial.settings);
+    setChosenId(null);
+    setMessage('Unsaved changes discarded.');
+    requestAnimationFrame(() => (nameButton.current ?? addButton.current)?.focus());
+  }
+
   function change(next: PetSettings): void {
     setDraft(next);
     setMessage(null);
   }
   function updatePet(update: Partial<PetProfile>): void {
     if (pet === null) return;
+    if (update.provider !== undefined || update.model !== undefined) suggestFor.current = null;
     change({
       ...draft,
       profiles: draft.profiles.map((profile) =>
@@ -179,8 +216,10 @@ export function PetSettingsEditor({
     restoreFocus.current = true;
     const wasActive = draft.activePetId;
     const wasChosen = pet?.id ?? null;
+    suggestFor.current = profile.id;
     setNameBeforeEdit(null);
     setChosenId(profile.id);
+    setPanel('chat');
     change({
       ...draft,
       activePetId: wasActive ?? profile.id,
@@ -237,6 +276,7 @@ export function PetSettingsEditor({
 
   async function saveSettings(): Promise<boolean> {
     if (budgetInvalid) {
+      setPanel('usage');
       setMessage('Enter the monthly budget as an amount like 20 or 12.50, or leave it empty.');
       return false;
     }
@@ -250,8 +290,12 @@ export function PetSettingsEditor({
       return false;
     }
     if (!dirty) return true;
+    suggestFor.current = null;
     const ok = await onSave(parsed.data);
     if (ok) {
+      const previous = initial.settings.profiles.find((entry) => entry.id === pet?.id);
+      if (!scripted && pet && previous?.provider !== pet.provider)
+        preference.remember(pet.provider);
       setBudgetText(null);
       setDraft(parsed.data);
       setMessage('Pet settings saved.');
@@ -264,72 +308,21 @@ export function PetSettingsEditor({
       className="@container flex min-w-0 flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void saveSettings();
+        if (!keyPending) void saveSettings();
       }}
     >
       <fieldset disabled={saving} className="flex min-w-0 flex-col gap-4">
         <legend className="sr-only">AI settings</legend>
-        <div
-          role="radiogroup"
-          aria-label="Pets"
-          className="flex min-w-0 flex-wrap items-center gap-2"
-        >
-          {draft.profiles.map((profile) => (
-            <label
-              key={profile.id}
-              className="relative flex w-24 min-w-0 cursor-pointer flex-col items-center gap-1 border border-divider p-2 has-checked:border-accent has-focus-visible:outline-2 has-focus-visible:outline-accent"
-            >
-              <input
-                type="radio"
-                name={tiles}
-                className="sr-only"
-                checked={profile.id === pet?.id}
-                onChange={() => {
-                  setNameBeforeEdit(null);
-                  setChosenId(profile.id);
-                }}
-              />
-              <span aria-hidden>
-                <PetAvatar appearance={profile.appearance} motion="reduced" size="compact" />
-              </span>
-              <Text as="span" variant="caption" truncate>
-                {profile.name || 'Unnamed pet'}
-              </Text>
-              {profile.id === draft.activePetId ? (
-                <>
-                  <span
-                    aria-hidden
-                    className="absolute right-1 top-1 size-2 rounded-full bg-accent-fill"
-                  />
-                  <span className="sr-only">, active</span>
-                </>
-              ) : null}
-            </label>
-          ))}
-          <Button
-            ref={addButton}
-            type="button"
-            variant={pet === null ? 'secondary' : 'icon'}
-            aria-label="Add pet"
-            disabled={draft.profiles.length >= maxPets}
-            onClick={() => {
-              setPicker('add');
-            }}
-          >
-            <Icon icon={Plus} size="sm" />
-            {pet === null ? 'Add pet' : null}
-          </Button>
-        </div>
-        {pet === null ? null : (
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {pet ? (
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <Button
                 type="button"
                 variant="subtle"
                 aria-label="Change appearance"
                 title="Change appearance"
                 aria-haspopup="dialog"
-                className="size-14 shrink-0"
+                className="size-16 shrink-0 rounded-full bg-accent/10 p-1"
                 onClick={() => {
                   setPicker('edit');
                 }}
@@ -338,172 +331,246 @@ export function PetSettingsEditor({
                   <PetAvatar appearance={pet.appearance} motion="reduced" size="compact" />
                 </span>
               </Button>
-              {nameBeforeEdit === null ? (
-                <Button
-                  ref={nameButton}
-                  type="button"
-                  variant="subtle"
-                  aria-label={`Rename ${pet.name || 'unnamed pet'}`}
-                  title="Rename pet"
-                  className="group min-w-0 justify-start"
-                  onClick={() => {
-                    setNameBeforeEdit(pet.name);
-                  }}
-                >
-                  <Text as="span" variant="body" className="text-foreground" truncate>
-                    {pet.name || 'Unnamed pet'}
-                  </Text>
-                  <Icon
-                    icon={Pencil}
-                    size="sm"
-                    className="shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 any-pointer-coarse:opacity-100"
-                  />
-                </Button>
-              ) : (
-                <Input
-                  ref={nameInput}
-                  aria-label="Name"
-                  required
-                  maxLength={80}
-                  value={pet.name}
-                  onChange={(event) => {
-                    updatePet({ name: event.currentTarget.value });
-                  }}
-                  onBlur={() => {
-                    finishRename();
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing) return;
-                    if (event.key === 'Escape' || event.key === 'Enter') {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      returnToName.current = true;
-                      finishRename(event.key === 'Escape');
-                    }
-                  }}
-                />
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              {pet.id === draft.activePetId ? null : (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    makeActive(pet);
-                  }}
-                >
-                  Use this pet
-                </Button>
-              )}
-              <Button type="button" variant="ghost" onClick={remove}>
-                Remove pet
-              </Button>
-            </div>
-          </div>
-        )}
-        {pet ? (
-          <>
-            {scripted ? (
-              <Text variant="note" tone="muted">
-                The demo uses scripted replies. No API key is needed.
-              </Text>
-            ) : (
-              <div className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2">
-                <Field label="Provider">
-                  {(control) => (
-                    <Select
-                      {...control}
-                      value={pet.provider}
-                      onChange={(event) => {
-                        updatePet({
-                          provider: petProviderSchema.parse(event.currentTarget.value),
-                          model: '',
-                        });
-                      }}
-                    >
-                      <option value="anthropic">Claude</option>
-                      <option value="openrouter">OpenRouter</option>
-                    </Select>
-                  )}
-                </Field>
-                <Field
-                  label="Chat model"
-                  hint={
-                    pet.provider === 'anthropic'
-                      ? 'Leave empty for the fast default. Plans, tasks and "Think harder" use a larger model.'
-                      : 'The OpenRouter model id. Leave empty for the first model your key lists.'
-                  }
-                >
-                  {(control) => (
-                    <Input
-                      {...control}
-                      value={pet.model}
-                      maxLength={160}
-                      onChange={(event) => {
-                        updatePet({ model: event.currentTarget.value.trim() });
-                      }}
+              <div className="flex min-w-0 flex-1 flex-col items-start">
+                {nameBeforeEdit === null ? (
+                  <Button
+                    ref={nameButton}
+                    type="button"
+                    variant="subtle"
+                    aria-label={`Rename ${pet.name || 'unnamed pet'}`}
+                    title="Rename pet"
+                    className="group max-w-full min-w-0 justify-start px-1"
+                    onClick={() => {
+                      setNameBeforeEdit(pet.name);
+                    }}
+                  >
+                    <Text as="span" variant="h4" className="min-w-0 text-foreground" truncate>
+                      {pet.name || 'Unnamed pet'}
+                    </Text>
+                    <Icon
+                      icon={Pencil}
+                      size="sm"
+                      className="shrink-0 text-muted group-hover:text-accent-text"
                     />
-                  )}
-                </Field>
-                <PetProviderKeys
-                  key={pet.provider}
-                  collapsible
-                  provider={pet.provider}
-                  onSaveSettings={saveSettings}
-                />
+                  </Button>
+                ) : (
+                  <Input
+                    ref={nameInput}
+                    aria-label="Name"
+                    required
+                    maxLength={80}
+                    value={pet.name}
+                    onChange={(event) => {
+                      updatePet({ name: event.currentTarget.value });
+                    }}
+                    onBlur={() => {
+                      finishRename();
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return;
+                      if (event.key === 'Escape' || event.key === 'Enter') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        returnToName.current = true;
+                        finishRename(event.key === 'Escape');
+                      }
+                    }}
+                  />
+                )}
+
+                <Text variant="note" tone="muted" className="px-1">
+                  {pet.id !== draft.activePetId ? 'Inactive' : draft.enabled ? 'Active' : 'Hidden'}
+                  {scripted ? null : ' · ' + petProviderLabels[pet.provider]}
+                </Text>
               </div>
+            </div>
+          ) : (
+            <div className="flex min-w-0 grow basis-48 flex-col gap-1">
+              <Text as="h3" variant="h5">
+                Choose your companion
+              </Text>
+              <Text variant="note" tone="muted">
+                Add a pet to start chatting and making calls.
+              </Text>
+            </div>
+          )}
+          {pet ? (
+            <Button
+              type="button"
+              variant="icon"
+              aria-label="Remove pet"
+              title="Remove pet"
+              onClick={remove}
+            >
+              <Icon icon={Trash2} size="sm" />
+            </Button>
+          ) : null}
+          <Button
+            ref={addButton}
+            type="button"
+            variant={pet === null ? 'primary' : 'secondary'}
+            aria-label="Add pet"
+            title="Add pet"
+            disabled={draft.profiles.length >= maxPets}
+            onClick={() => {
+              setPicker('add');
+            }}
+          >
+            <Icon icon={Plus} size="sm" />
+            <span className={pet ? 'hidden @xs:inline' : undefined}>Add pet</span>
+          </Button>
+        </div>
+        {pet && draft.profiles.length > 1 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div role="radiogroup" aria-label="Pets" className="flex min-w-0 flex-wrap gap-2">
+              {draft.profiles.map((profile) => (
+                <label
+                  key={profile.id}
+                  className="relative flex min-h-9 max-w-40 min-w-0 cursor-pointer items-center gap-2 rounded-full border border-divider px-3 has-checked:border-accent has-checked:bg-accent/10 has-focus-visible:outline-2 has-focus-visible:outline-accent any-pointer-coarse:min-h-(--control-lg)"
+                >
+                  <input
+                    type="radio"
+                    name={tiles}
+                    className="sr-only"
+                    checked={profile.id === pet.id}
+                    onChange={() => {
+                      setNameBeforeEdit(null);
+                      setChosenId(profile.id);
+                    }}
+                  />
+                  <Text as="span" variant="bodySmall" truncate>
+                    {profile.name || 'Unnamed pet'}
+                  </Text>
+                  {profile.id === draft.activePetId ? (
+                    <>
+                      <span aria-hidden className="size-2 shrink-0 rounded-full bg-accent-fill" />
+                      <span className="sr-only">, active</span>
+                    </>
+                  ) : null}
+                </label>
+              ))}
+            </div>
+            {pet.id === draft.activePetId ? null : (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  makeActive(pet);
+                }}
+              >
+                Use this pet
+              </Button>
             )}
-            <PetInstructions
-              key={pet.id}
-              value={pet.instructions}
-              onChange={(instructions) => {
-                updatePet({ instructions });
-              }}
-            />
+          </div>
+        ) : null}
+        <Segmented<Panel>
+          label="Companion settings"
+          value={panel}
+          onChange={setPanel}
+          className="w-full [&>button]:min-h-9 [&>button]:px-1 any-pointer-coarse:[&>button]:min-h-(--control-lg)"
+          options={scripted ? panels.filter((option) => option.value !== 'calls') : panels}
+        />
+        {panel === 'chat' ? (
+          <>
+            {pet ? (
+              <>
+                {scripted ? (
+                  <Text variant="note" tone="muted">
+                    The demo uses scripted replies. No API key is needed.
+                  </Text>
+                ) : (
+                  <>
+                    <ChatProvider
+                      key={pet.id + ':' + pet.provider}
+                      pet={pet}
+                      updatePet={updatePet}
+                      onKeyPending={setKeyPending}
+                      onConnections={(keys) => {
+                        if (suggestFor.current !== pet.id) return;
+                        suggestFor.current = null;
+                        const provider = preference.suggest(keys);
+                        if (provider && provider !== pet.provider)
+                          updatePet({ provider, model: '' });
+                      }}
+                      onSaveSettings={saveSettings}
+                    />
+                  </>
+                )}
+                <PetInstructions
+                  key={pet.id}
+                  value={pet.instructions}
+                  onChange={(instructions) => {
+                    updatePet({ instructions });
+                  }}
+                />
+              </>
+            ) : null}
+            <section
+              aria-labelledby={behaviourId}
+              className="flex min-w-0 flex-col gap-3 border-t border-divider pt-4"
+            >
+              <Text variant="h5" as="h3" id={behaviourId}>
+                Behaviour
+              </Text>
+              {pet === null ? null : (
+                <Checkbox
+                  label="Apply changes without asking"
+                  checked={pet.applyWithoutAsking}
+                  onChange={(event) => {
+                    updatePet({ applyWithoutAsking: event.currentTarget.checked });
+                  }}
+                />
+              )}
+              <Checkbox
+                label="Show pet in my workspaces"
+                checked={draft.enabled}
+                disabled={pet === null}
+                onChange={(event) => {
+                  change({
+                    ...draft,
+                    enabled: event.currentTarget.checked,
+                    activePetId: draft.activePetId ?? pet?.id ?? null,
+                  });
+                }}
+              />
+              <div className="flex flex-col gap-1">
+                <Checkbox
+                  label="Use AI while writing notes"
+                  checked={draft.inlineWriting}
+                  disabled={draft.activePetId === null || !draft.enabled}
+                  onChange={(event) => {
+                    change({ ...draft, inlineWriting: event.currentTarget.checked });
+                  }}
+                />
+                <Text variant="note" tone="muted">
+                  The text you select is sent to your connected model. Locked notes are never sent.
+                </Text>
+              </div>
+              {draft.enabled ? <PetDeviceSettings inlineWriting={draft.inlineWriting} /> : null}
+            </section>
           </>
         ) : null}
-        <section aria-labelledby={behaviourId} className="flex min-w-0 flex-col gap-4">
-          <Text variant="h5" as="h3" id={behaviourId}>
-            Behaviour
-          </Text>
-          {pet === null ? null : (
-            <Checkbox
-              label="Apply changes without asking"
-              checked={pet.applyWithoutAsking}
-              onChange={(event) => {
-                updatePet({ applyWithoutAsking: event.currentTarget.checked });
-              }}
-            />
-          )}
-          <Checkbox
-            label="Show pet in my workspaces"
-            checked={draft.enabled}
-            disabled={pet === null}
-            onChange={(event) => {
-              change({
-                ...draft,
-                enabled: event.currentTarget.checked,
-                activePetId: draft.activePetId ?? pet?.id ?? null,
-              });
+        {panel === 'calls' && !scripted ? (
+          <CallSettings
+            key={initial.settings.activePetId}
+            settings={initial.settings}
+            onKeyPending={setKeyPending}
+            pending={saving || dirty || budgetInvalid || nameBeforeEdit !== null}
+          />
+        ) : null}
+        {panel === 'memory' ? (
+          <PetMemorySection
+            memories={draft.memories ?? []}
+            mode={memoryModeOf(draft)}
+            onChange={(memories, memoryMode) => {
+              change({ ...draft, memories, memoryMode });
             }}
           />
-          <div className="flex flex-col gap-1">
-            <Checkbox
-              label="Use AI while writing notes"
-              checked={draft.inlineWriting}
-              disabled={draft.activePetId === null || !draft.enabled}
-              onChange={(event) => {
-                change({ ...draft, inlineWriting: event.currentTarget.checked });
-              }}
-            />
-            <Text variant="note" tone="muted">
-              The text you select is sent to your connected model. Locked notes are never sent.
-            </Text>
-          </div>
+        ) : null}
+        {panel === 'usage' ? (
           <Field
             label="Monthly budget (USD)"
-            hint="Your pets stop starting new turns once this month's estimated cost reaches it. Leave empty for no limit."
+            hint="Your personal chats and calls pause at this estimated limit. Leave blank for no limit."
             error={budgetInvalid ? 'Enter an amount like 20 or 12.50.' : null}
           >
             {(control) => (
@@ -524,20 +591,14 @@ export function PetSettingsEditor({
               />
             )}
           </Field>
-          {draft.enabled ? <PetDeviceSettings inlineWriting={draft.inlineWriting} /> : null}
-        </section>
-        <PetMemorySection
-          memories={draft.memories ?? []}
-          mode={memoryModeOf(draft)}
-          onChange={(memories, memoryMode) => {
-            change({ ...draft, memories, memoryMode });
-          }}
-        />
+        ) : null}
       </fieldset>
-      <PetUsagePanel
-        petNames={Object.fromEntries(initial.settings.profiles.map((p) => [p.id, p.name]))}
-        refresh={initial.revision}
-      />
+      {panel === 'usage' ? (
+        <PetUsagePanel
+          petNames={Object.fromEntries(initial.settings.profiles.map((p) => [p.id, p.name]))}
+          refresh={initial.revision}
+        />
+      ) : null}
       {picker === null ? null : (
         <PetAppearancePicker
           initial={picker === 'edit' ? (pet?.appearance ?? 'owl') : 'owl'}
@@ -549,7 +610,7 @@ export function PetSettingsEditor({
             setPicker(null);
             if (picker === 'add') {
               const profile = newPet(appearance);
-              add(profile);
+              add({ ...profile, provider: pet?.provider ?? profile.provider });
             } else if (pet !== null && pet.appearance !== appearance) {
               updatePet({ appearance });
               undo.push(`Changed ${pet.name || 'pet'}’s appearance`, () => {
@@ -573,15 +634,118 @@ export function PetSettingsEditor({
       ) : null}
       {dirty ? (
         <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-divider bg-background py-3">
-          <Button type="submit" variant="primary" disabled={saving}>
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
+          {keyPending ? null : (
+            <>
+              <Button type="submit" variant="primary" disabled={saving}>
+                {saving ? 'Saving…' : 'Save'}
+              </Button>
+              <Button type="button" variant="secondary" disabled={saving} onClick={discardSettings}>
+                Discard changes
+              </Button>
+            </>
+          )}
           <Text variant="note" tone="muted">
             Unsaved changes
           </Text>
         </div>
       ) : null}
     </form>
+  );
+}
+
+function ChatProvider({
+  pet,
+  updatePet,
+  onConnections,
+  onKeyPending,
+  onSaveSettings,
+}: {
+  readonly pet: PetProfile;
+  readonly updatePet: (update: Partial<PetProfile>) => void;
+  readonly onConnections: (keys: readonly PetProviderKey[]) => void;
+  readonly onKeyPending: (value: boolean) => void;
+  readonly onSaveSettings: () => Promise<boolean>;
+}): ReactElement {
+  const [revision, setRevision] = useState<string | null>(null);
+  return (
+    <>
+      <div className="grid min-w-0 gap-x-3 gap-y-2 @sm:grid-cols-2">
+        <Field label="Provider" className="min-w-0">
+          {(control) => (
+            <Select
+              {...control}
+              value={pet.provider}
+              onChange={(event) => {
+                const provider = petProviderSchema.parse(event.currentTarget.value);
+                if (provider !== pet.provider) updatePet({ provider, model: '' });
+              }}
+            >
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Claude</option>
+              <option value="openrouter">OpenRouter</option>
+            </Select>
+          )}
+        </Field>
+        {pet.provider === 'openai' && revision ? (
+          <ProviderModels
+            key={revision}
+            provider={pet.provider}
+            apiKey={null}
+            model={pet.model}
+            onChange={(model) => {
+              updatePet({ model });
+            }}
+          />
+        ) : (
+          <Field label="Chat model" className="min-w-0">
+            {(control) =>
+              pet.provider === 'openai' ? (
+                <Select {...control} value={pet.model} disabled>
+                  <option value={pet.model}>{pet.model || 'Automatic'}</option>
+                </Select>
+              ) : (
+                <Input
+                  {...control}
+                  value={pet.model}
+                  maxLength={160}
+                  placeholder={
+                    pet.provider === 'anthropic'
+                      ? 'Claude Haiku 5.5 (default)'
+                      : 'First available model'
+                  }
+                  onChange={(event) => {
+                    updatePet({ model: event.currentTarget.value.trim() });
+                  }}
+                />
+              )
+            }
+          </Field>
+        )}
+        <Text variant="note" tone="muted" className="@sm:col-span-2">
+          {pet.provider === 'openai'
+            ? revision
+              ? 'Think harder uses GPT-6.2 Sol when available.'
+              : 'Save your key to see available OpenAI models.'
+            : pet.provider === 'anthropic'
+              ? 'Plans, tasks and Think harder use Claude Sonnet.'
+              : 'Enter an OpenRouter model ID or leave this blank to use the first model on your key.'}
+        </Text>
+      </div>
+      <PetProviderKeys
+        key={pet.provider}
+        collapsible
+        provider={pet.provider}
+        onSaveSettings={onSaveSettings}
+        onKeyPending={onKeyPending}
+        onConnections={(keys) => {
+          setRevision(keys.find((entry) => entry.provider === pet.provider)?.savedAt ?? null);
+          onConnections(keys);
+        }}
+        onChooseProvider={(provider) => {
+          updatePet({ provider, model: '' });
+        }}
+      />
+    </>
   );
 }
 

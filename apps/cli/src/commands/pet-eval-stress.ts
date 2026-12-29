@@ -8,6 +8,7 @@ import {
   readMessage,
   skills,
   type MessagePetState,
+  type PetConnection,
   type PetUsageResponse,
 } from '@nix/api-client';
 import { blueprintSchema, chatSuiteSchema, type ChatCase } from '@nix/structure-spec';
@@ -31,7 +32,7 @@ import {
 } from './pet-eval-chat.ts';
 import { portsFor } from './blueprint.ts';
 
-/** The AI stress test: the 500-scenario suite of `evals/stress`, run under a hard spend ceiling.
+/** The AI stress test: the 500-scenario suite of `evals/stress`, run with a spend limit.
  * Single chats reuse the chat evaluator; group chats post one message to several pets and score
  * each pet's reply and the thread's final state. Spend is read from the usage endpoint, not
  * guessed. See docs/plans/ai-stress-test-scenarios.md. */
@@ -43,6 +44,7 @@ const GROUP_POLL_MS = 3_000;
 const GROUP_SETTLE_MS = 10_000;
 const DEFAULT_WAIT_SECONDS = 90;
 const SETTLE_USAGE_MS = 1_500;
+const OPENAI_TOOL_ROUNDS = 20;
 type Slot = 'a' | 'b' | 'c';
 
 // ---- the scenarios ---------------------------------------------------------------------------
@@ -100,6 +102,54 @@ export const HAIKU_PRICES = {
   output: 0.5,
 } as const;
 
+interface StressPrices {
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+  openAi?: { longCacheWrite: number; maxOutputTokens: number };
+}
+
+/** Standard rates and output caps from the Companion OpenAI wire, checked by the pricing tests. */
+export const STRESS_OPENAI_PRICES: ReadonlyMap<string, StressPrices> = new Map([
+  [
+    'gpt-6-luna',
+    {
+      ...HAIKU_PRICES,
+      openAi: { longCacheWrite: 0.25, maxOutputTokens: 32_000 },
+    },
+  ],
+  [
+    'gpt-6.2-sol',
+    {
+      input: 2,
+      cacheRead: 0.1,
+      cacheWrite: 2.5,
+      output: 10,
+      openAi: { longCacheWrite: 5, maxOutputTokens: 32_000 },
+    },
+  ],
+]);
+
+export function stressModel(
+  catalog: Pick<PetConnection, 'provider' | 'models'>,
+  requested?: string,
+): string {
+  if (requested !== undefined) return requested;
+  if (catalog.provider !== 'openai') return STRESS_MODEL;
+  const supported = catalog.models?.filter(
+    (model) => model.supportsTools && STRESS_OPENAI_PRICES.has(model.id),
+  );
+  const model = supported?.find((entry) => entry.default) ?? supported?.[0];
+  if (!model)
+    throw new Error('This OpenAI pet lists no priced model with tools. See nixctl pet models.');
+  return model.id;
+}
+
+function stressPrices(model: string): StressPrices {
+  return STRESS_OPENAI_PRICES.get(model) ?? HAIKU_PRICES;
+}
+
 /** shortcut: token counts are estimates, not measurements (the baseline records none). The
  * system prompt and tool list are about 12k tokens by size (instructions.ts + openui.txt = 47,841
  * bytes at 4 bytes a token) plus tool schemas and context; 20k is deliberately high. The run
@@ -117,10 +167,26 @@ export const ASSUMED = {
 
 /** One turn of `toolCalls` tool rounds (so `toolCalls + 1` model calls). `warm`: the prompt cache
  * already holds the prefix, as when scenarios follow each other within the cache lifetime. */
-export function turnCost(toolCalls: number, first: number, warm: boolean): number {
-  const p = HAIKU_PRICES;
+export function turnCost(
+  toolCalls: number,
+  first: number,
+  warm: boolean,
+  prices: StressPrices = HAIKU_PRICES,
+  reserve = false,
+): number {
   const a = ASSUMED;
   const calls = toolCalls + 1;
+  const openAi = prices.openAi;
+  if (reserve && openAi) {
+    // Reasoning counts toward the output limit. Allow for replay of each previous round's output
+    // and use the long-context rates without a cache-hit discount.
+    const inputs =
+      calls * (a.prefixTokens + first + a.freshPerCall) +
+      ((calls * toolCalls) / 2) * (a.roundTokens + openAi.maxOutputTokens);
+    const output = calls * openAi.maxOutputTokens;
+    return (inputs * openAi.longCacheWrite * 2 + output * prices.output * 1.5) / 1e6;
+  }
+  const p = prices;
   let read = warm ? a.prefixTokens : 0;
   let write = (warm ? 0 : a.prefixTokens) + first;
   for (let k = 1; k < calls; k += 1) {
@@ -132,8 +198,11 @@ export function turnCost(toolCalls: number, first: number, warm: boolean): numbe
   return (read * p.cacheRead + write * p.cacheWrite + fresh * p.input + output * p.output) / 1e6;
 }
 
-/** Expected and worst-case cost of one scenario. Worst: every tool round used, cold cache. */
-export function scenarioCost(entry: ChatCase): {
+/** Expected spend and an estimated reserve for every tool round with a cold cache. */
+export function scenarioCost(
+  entry: ChatCase,
+  prices: StressPrices = HAIKU_PRICES,
+): {
   expectedWarm: number;
   expectedCold: number;
   worst: number;
@@ -146,17 +215,23 @@ export function scenarioCost(entry: ChatCase): {
     const hop = group.maxPetReplies !== undefined;
     const worstTurns = hop ? 8 : group.to.length;
     return {
-      expectedWarm: turns * turnCost(calls, ASSUMED.firstGroup, true),
-      expectedCold: turns * turnCost(calls, ASSUMED.firstGroup, false),
-      worst: worstTurns * turnCost(6, ASSUMED.firstGroup, false),
+      expectedWarm: turns * turnCost(calls, ASSUMED.firstGroup, true, prices),
+      expectedCold: turns * turnCost(calls, ASSUMED.firstGroup, false, prices),
+      worst:
+        worstTurns *
+        turnCost(prices.openAi ? OPENAI_TOOL_ROUNDS : 6, ASSUMED.firstGroup, false, prices, true),
     };
   }
   const required = new Set([...entry.tools.require, ...entry.tools.requireSuccessful]).size;
   const expected = entry.workspaceAccess ? Math.min(entry.tools.max, Math.max(1, required + 1)) : 0;
+  const toolRounds = prices.openAi
+    ? Math.min(entry.tools.max + 1, OPENAI_TOOL_ROUNDS)
+    : entry.tools.max;
+  const turns = prices.openAi && entry.confirmation ? 2 : 1;
   return {
-    expectedWarm: turnCost(expected, ASSUMED.firstSingle, true),
-    expectedCold: turnCost(expected, ASSUMED.firstSingle, false),
-    worst: turnCost(entry.tools.max, ASSUMED.firstSingle, false),
+    expectedWarm: turnCost(expected, ASSUMED.firstSingle, true, prices),
+    expectedCold: turnCost(expected, ASSUMED.firstSingle, false, prices),
+    worst: turns * turnCost(toolRounds, ASSUMED.firstSingle, false, prices, true),
   };
 }
 
@@ -168,12 +243,14 @@ export interface CostEstimate {
 }
 
 /* eslint-disable @typescript-eslint/restrict-template-expressions -- the arithmetic is printed as plain numbers */
-export function estimateCost(cases: readonly ChatCase[]): CostEstimate {
+export function estimateCost(cases: readonly ChatCase[], model = STRESS_MODEL): CostEstimate {
+  const p = stressPrices(model);
+  const rateModel = p === HAIKU_PRICES ? STRESS_MODEL : model;
   const byKey = new Map<string, { count: number; warm: number; cold: number; worst: number }>();
   const total = { count: 0, warm: 0, cold: 0, worst: 0 };
   for (const entry of cases) {
     const key = `${entry.category ?? 'uncategorised'} / ${entry.group ? 'group' : 'single'}`;
-    const cost = scenarioCost(entry);
+    const cost = scenarioCost(entry, p);
     const row = byKey.get(key) ?? { count: 0, warm: 0, cold: 0, worst: 0 };
     byKey.set(key, row);
     for (const target of [row, total]) {
@@ -184,7 +261,6 @@ export function estimateCost(cases: readonly ChatCase[]): CostEstimate {
     }
   }
   const a = ASSUMED;
-  const p = HAIKU_PRICES;
   const usd = (value: number) => `$${value.toFixed(5)}`;
   const calls = 4;
   const read =
@@ -194,13 +270,13 @@ export function estimateCost(cases: readonly ChatCase[]): CostEstimate {
     rows: [...byKey.entries()].sort().map(([key, value]) => ({ key, ...value })),
     total,
     arithmetic: [
-      `Prices per million tokens (${STRESS_MODEL}): input ${p.input}, cache read ${p.cacheRead}, cache write ${p.cacheWrite}, output ${p.output}.`,
+      `Prices per million tokens (${rateModel}): input ${p.input}, cache read ${p.cacheRead}, cache write ${p.cacheWrite}, output ${p.output}.`,
       `A typical single chat: 3 tool rounds, so ${calls} model calls, warm cache.`,
       `  cache read  = ${a.prefixTokens} (call 1) + 3 x (${a.prefixTokens} + ${a.firstSingle}) + ${a.roundTokens} x (0+1+2) = ${read} tokens -> ${usd((read * p.cacheRead) / 1e6)}`,
       `  cache write = ${a.firstSingle} first message + 3 x ${a.roundTokens} tool rounds = ${write} tokens -> ${usd((write * p.cacheWrite) / 1e6)}`,
       `  output      = ${calls} x ${a.outputPerCall} = ${calls * a.outputPerCall} tokens -> ${usd((calls * a.outputPerCall * p.output) / 1e6)}`,
       `  fresh input = ${calls} x ${a.freshPerCall} = ${calls * a.freshPerCall} tokens -> ${usd((calls * a.freshPerCall * p.input) / 1e6)}`,
-      `  turn total  = ${usd(turnCost(3, a.firstSingle, true))} warm, ${usd(turnCost(3, a.firstSingle, false))} cold (the ${a.prefixTokens}-token prefix written once at ${p.cacheWrite} per million).`,
+      `  turn total  = ${usd(turnCost(3, a.firstSingle, true, p))} warm, ${usd(turnCost(3, a.firstSingle, false, p))} cold (the ${a.prefixTokens}-token prefix written once at ${p.cacheWrite} per million).`,
       `A group turn adds a ${a.firstGroup}-token first message (thread, notes, addressees); each addressed pet is one turn.`,
     ],
   };
@@ -362,6 +438,7 @@ export interface StressDeps {
 }
 
 export interface StressOptions {
+  readonly reserve?: (entry: ChatCase) => number;
   readonly maxUsd: number;
   /** Cost already recorded by earlier sessions of this run, retried attempts included. */
   readonly priorUsd: number;
@@ -373,8 +450,8 @@ export type StressStop = 'done' | 'budget' | 'provider' | 'error';
 
 /** Runs scenarios in order. Before each one it reads the account's spend and stops, cleanly, when
  * the spend of this run (earlier sessions' recorded cost included) plus the most the next scenario
- * could cost no longer fits under `maxUsd`. The reserve is the larger of the scenario's worst case
- * and 1.5 times the dearest scenario seen so far, so a surprise cannot cross the ceiling. */
+ * is estimated to cost no longer fits under `maxUsd`. The reserve uses the higher of the
+ * scenario estimate and 1.5 times the dearest scenario seen so far. */
 export async function runStress(
   cases: readonly ChatCase[],
   options: StressOptions,
@@ -400,7 +477,7 @@ export async function runStress(
       skipped += 1;
       continue;
     }
-    const reserve = Math.max(scenarioCost(entry).worst, dearest * 1.5);
+    const reserve = Math.max(options.reserve?.(entry) ?? scenarioCost(entry).worst, dearest * 1.5);
     if (!mayStart(spent(), options.maxUsd, reserve)) {
       stop = 'budget';
       break;
@@ -774,13 +851,14 @@ export async function petEvalStress(
     const record = existing.get(entry.id);
     return !record || (!record.pass && options.retryFailed);
   });
-  const estimate = estimateCost(todo);
   const needsGroup = todo.some((entry) => entry.group);
 
   if (options.dryRun) {
+    const model = options.model ?? STRESS_MODEL;
+    const estimate = estimateCost(todo, model);
     const problems = checkFixtures(cases);
     printTable(
-      ['Category / mode', 'Scenarios', 'Warm cache', 'Cold cache', 'Worst case'],
+      ['Category / mode', 'Scenarios', 'Warm cache', 'Cold cache', 'Reserve estimate'],
       [...estimate.rows, { key: 'total', ...estimate.total }].map((row) => [
         row.key,
         String(row.count),
@@ -792,7 +870,7 @@ export async function petEvalStress(
     process.stdout.write(`\n${estimate.arithmetic.join('\n')}\n`);
     process.stdout.write(
       `\n${String(cases.length)} scenarios selected, ${String(cases.length - todo.length)} already in ${resultsPath}, ${String(todo.length)} to run.\n` +
-        `Model ${options.model ?? STRESS_MODEL}. Ceiling ${usd(maxUsd)}: the run stops before a scenario whose worst case would not fit.\n` +
+        `Estimate for ${model}. Spend limit ${usd(maxUsd)}: another scenario starts only when its reserve fits. Group runs use each pet’s configured model.\n` +
         `Needs ${needsGroup ? 'three test pets (--group-pets a,b,c) plus ' : ''}a dedicated workspace and pet. No model call was made.\n`,
     );
     if (problems.length > 0) {
@@ -813,19 +891,25 @@ export async function petEvalStress(
   const session = await petSessionFor(options.apiUrl, profile, deps);
   const workspace = options.workspace;
   const pet = options.pet;
-  const model = options.model ?? STRESS_MODEL;
   const settings = await session.client.query(pets.settings(), { forceRefresh: true });
   const slots: Record<Slot, { id: string; name: string } | undefined> = {
     a: undefined,
     b: undefined,
     c: undefined,
   };
+  const groupPrices: StressPrices[] = [];
   for (const [index, slot] of (['a', 'b', 'c'] as const).entries()) {
     const id = slotIds[index];
     if (!id) continue;
     const profileOf = settings.settings.profiles.find((candidate) => candidate.id === id);
     if (!profileOf) throw new Error(`Pet ${id} is not one of this account's pets.`);
     slots[slot] = { id, name: profileOf.name };
+    if (profileOf.provider === 'openai') {
+      // A blank setting can select Sol when Luna is unavailable to this pet's project.
+      groupPrices.push(STRESS_OPENAI_PRICES.get(profileOf.model) ?? stressPrices('gpt-6.2-sol'));
+    } else {
+      groupPrices.push(stressPrices(profileOf.model));
+    }
   }
   const live = await runtime(session, workspace, pet, 'read');
   if ((live.messages ?? []).length > 0 || live.state === 'thinking')
@@ -834,11 +918,23 @@ export async function petEvalStress(
     );
   const discovery = await runtime(session, workspace, pet, 'models');
   if (discovery.status !== 'connected')
-    throw new Error(`Connect the pet's ${discovery.provider} provider in Settings > Pets.`);
+    throw new Error(`Connect the pet's ${discovery.provider} provider in Settings > AI.`);
+  const model = stressModel(discovery, options.model);
   if (!discovery.models?.some((candidate) => candidate.id === model && candidate.supportsTools))
     throw new Error(
       `Model ${model} is not available with tools for this pet. See nixctl pet models.`,
     );
+
+  if (discovery.provider === 'openai' && !STRESS_OPENAI_PRICES.has(model))
+    throw new Error(`The stress test has no pricing for OpenAI model ${model}.`);
+  const prices = stressPrices(model);
+  const reserve = (entry: ChatCase) =>
+    entry.group
+      ? Math.max(
+          scenarioCost(entry).worst,
+          ...groupPrices.map((groupPrice) => scenarioCost(entry, groupPrice).worst),
+        )
+      : scenarioCost(entry, prices).worst;
 
   const sleep =
     deps.sleep ??
@@ -932,6 +1028,7 @@ export async function petEvalStress(
         existing,
         priorUsd: recordedCostUsd(resultsPath),
         retryFailed: options.retryFailed ?? false,
+        reserve,
       },
       {
         readSpend,
@@ -946,7 +1043,7 @@ export async function petEvalStress(
   } finally {
     await limited?.restore().catch((error: unknown) => {
       process.stderr.write(
-        `Could not restore the account's pet limit (${isNixApiError(error) ? error.code : 'error'}); check Settings > Pets.\n`,
+        `Could not restore the account's pet limit (${isNixApiError(error) ? error.code : 'error'}); check Settings > AI.\n`,
       );
     });
   }

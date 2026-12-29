@@ -4,6 +4,7 @@ import { createInMemoryTokenStore } from './auth.js';
 import { createNixClient, type NixClient } from './client.js';
 import { defineBinaryQuery, defineCommand, definePagedQuery, defineQuery } from './endpoints.js';
 import { NixErrorCode, NixErrorKind } from './errors.js';
+import { call as petCall } from './resources/pets.js';
 import { itemSchema, noContentSchema, type Item } from './schemas/index.js';
 import { captureFailure } from './testing/failure.js';
 import { TEST_BASE_URL, server, testUrl } from './testing/server.js';
@@ -57,6 +58,32 @@ beforeEach(() => {
 });
 
 describe('reading a resource', () => {
+  it('fetches current call eligibility on every info request', async () => {
+    const info = petCall({ operation: 'info' });
+    let calls = 0;
+    server.use(
+      http.post(testUrl(info.path), async ({ request }) => {
+        expect(await request.json()).toEqual({ operation: 'info' });
+        calls += 1;
+        return HttpResponse.json(
+          calls === 1
+            ? { state: 'ready', keyHint: 'only', instanceAvailable: false }
+            : { state: 'ready', keyHint: null, instanceAvailable: true },
+        );
+      }),
+    );
+
+    await expect(client.execute(info)).resolves.toMatchObject({
+      keyHint: 'only',
+      instanceAvailable: false,
+    });
+    await expect(client.execute(info)).resolves.toMatchObject({
+      keyHint: null,
+      instanceAvailable: true,
+    });
+    expect(calls).toBe(2);
+  });
+
   it('preserves the same-origin browser session on queries and commands', async () => {
     const credentials: RequestCredentials[] = [];
     const fetchImpl: typeof fetch = (input, init) => {

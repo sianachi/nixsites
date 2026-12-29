@@ -257,7 +257,7 @@ export type {
   SiteRepublishMode,
   SiteServeMode,
 } from './schemas/sites.js';
-export type { PetToolCall, PetProviderModels } from './schemas/pets.js';
+export type { PetCall, PetToolCall, PetProviderModels } from './schemas/pets.js';
 
 export * as comments from './resources/comments.js';
 export type { AddCommentInput, ReplyCommentInput } from './resources/comments.js';

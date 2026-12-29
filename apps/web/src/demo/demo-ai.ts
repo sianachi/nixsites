@@ -1,6 +1,6 @@
 // The AI companion for the server-free demo: one pet, a conversation that already happened, and
 // scripted replies. No model is involved, so the same message always gets the same answer.
-import { petSettingsSchema } from '@nix/api-client';
+import { petProviderSchema, petSettingsSchema } from '@nix/api-client';
 
 type Json = Record<string, unknown>;
 
@@ -30,7 +30,27 @@ export const DEMO_PET_NAME = 'Pip';
 export const DEMO_FOX = { id: '0199a000-0000-7000-8000-0000000000c3', name: 'Fox' };
 export const DEMO_OCTO = { id: '0199a000-0000-7000-8000-0000000000c4', name: 'Octo' };
 export const SCRIPTED_REPLY =
-  'This is the demo, so my replies are scripted. On your own Nix, add a Claude or OpenRouter key and I can search, plan and change your workspace — always asking before I write.';
+  'In this demo, my replies are scripted. Add a provider API key in Settings → AI on your own Nix to use companion chat and workspace tools.';
+
+const demoModels = {
+  anthropic: [
+    { id: 'claude-haiku', name: 'Claude Haiku', default: true, supportsTools: true },
+    { id: 'claude-sonnet', name: 'Claude Sonnet', default: false, supportsTools: true },
+  ],
+  openrouter: [
+    { id: 'openai/gpt-4o', name: 'GPT-4o', default: true, supportsTools: true },
+    {
+      id: 'anthropic/claude-sonnet',
+      name: 'Claude Sonnet',
+      default: false,
+      supportsTools: true,
+    },
+  ],
+  openai: [
+    { id: 'gpt-6-luna', name: 'GPT-6 Luna', default: true, supportsTools: true },
+    { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', default: false, supportsTools: true },
+  ],
+};
 
 const THINKING_MS = 600;
 const SEEDED_AT = '2026-10-01T09:30:00+00:00';
@@ -267,30 +287,13 @@ export function createDemoAi(env: DemoAiEnv): { routes: Route[]; readSettings: (
     ],
     [
       'POST',
-      /^\/api\/v1\/me\/pets\/providers\/(anthropic|openrouter)\/models$/,
-      (_, match) =>
-        env.json({
-          models:
-            match[1] === 'openrouter'
-              ? [
-                  { id: 'openai/gpt-4o', name: 'GPT-4o', default: true, supportsTools: true },
-                  {
-                    id: 'anthropic/claude-sonnet',
-                    name: 'Claude Sonnet',
-                    default: false,
-                    supportsTools: true,
-                  },
-                ]
-              : [
-                  { id: 'claude-haiku', name: 'Claude Haiku', default: true, supportsTools: true },
-                  {
-                    id: 'claude-sonnet',
-                    name: 'Claude Sonnet',
-                    default: false,
-                    supportsTools: true,
-                  },
-                ],
-        }),
+      /^\/api\/v1\/me\/pets\/providers\/(anthropic|openrouter|openai)\/models$/,
+      ({ body }, match) => {
+        const key = field(body, 'key');
+        if (key !== null && key !== undefined)
+          return env.json({ detail: 'The demo uses sample models without API keys.' }, 422);
+        return env.json({ models: demoModels[petProviderSchema.parse(match[1])] });
+      },
     ],
     [
       'GET',

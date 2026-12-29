@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { petConnectionSchema, petSettingsSchema } from './pets.js';
+import {
+  petCallSchema,
+  petConnectionSchema,
+  petProviderSchema,
+  petProvidersResponseSchema,
+  petSettingsSchema,
+} from './pets.js';
 
 const pet = {
   id: '33333333-3333-4333-8333-333333333333',
@@ -123,6 +129,60 @@ describe('pet boundary schemas', () => {
       petSettingsSchema.safeParse({ ...settings, activePetId: null, enabled: true }).success,
     ).toBe(false);
   });
+  it('reads personal and instance call access independently', () => {
+    expect(petCallSchema.parse({ state: 'ready', keyHint: 'abcd' })).toEqual({
+      state: 'ready',
+      keyHint: 'abcd',
+      instanceAvailable: false,
+    });
+    expect(petCallSchema.parse({ state: 'ready', keyHint: null, instanceAvailable: true })).toEqual(
+      { state: 'ready', keyHint: null, instanceAvailable: true },
+    );
+    expect(petCallSchema.safeParse({ state: 'ready', keyHint: 'beyond-hint' }).success).toBe(false);
+  });
+
+  it('reads call tool claims and bounds tool arguments', () => {
+    const claim = {
+      state: 'active',
+      callId: pet.id,
+      toolId: 'call-tool',
+      arguments: 'a'.repeat(65_536),
+      claimed: true,
+    };
+    expect(petCallSchema.parse(claim)).toMatchObject(claim);
+    expect(petCallSchema.parse({ state: 'active', callId: pet.id }).claimed).toBeUndefined();
+    expect(petCallSchema.safeParse({ ...claim, arguments: 'a'.repeat(65_537) }).success).toBe(
+      false,
+    );
+    expect(petCallSchema.safeParse({ ...claim, claimed: 'true' }).success).toBe(false);
+  });
+
+  it('accepts OpenAI chat settings and worker connections', () => {
+    const profile = { ...pet, provider: 'openai', model: 'selected-chat-model' };
+    expect(petSettingsSchema.parse({ ...settings, profiles: [profile] }).profiles[0]).toMatchObject(
+      profile,
+    );
+    expect(
+      petConnectionSchema.parse({
+        provider: 'openai',
+        status: 'connected',
+        reason: '',
+        canConnect: false,
+      }).provider,
+    ).toBe('openai');
+    expect(petProviderSchema.safeParse('openai-live').success).toBe(false);
+  });
+
+  it('lists shared OpenAI credentials under the canonical name', () => {
+    const key = { provider: 'openai', keyHint: 'abcd', savedAt: '2026-12-28T10:00:00Z' };
+    expect(petProvidersResponseSchema.parse({ keys: [{ ...key, key: 'test-only' }] })).toEqual({
+      keys: [key],
+    });
+    expect(
+      petProvidersResponseSchema.safeParse({ keys: [{ ...key, provider: 'openai-live' }] }).success,
+    ).toBe(false);
+  });
+
   it('accepts connected accounts and rejects the retired providers', () => {
     expect(
       petConnectionSchema.safeParse({

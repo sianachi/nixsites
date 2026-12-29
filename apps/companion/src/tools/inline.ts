@@ -216,7 +216,7 @@ export async function inlineStart(
     recipientRevision: account.recipientRevisionFor(r),
     input: [{ type: 'text', text: input }],
   };
-  const effort = await account.effortFor(signal, r.model);
+  const effort = await account.effortFor(signal, str(params.model), r.thinkHarder);
   if (effort !== '') turnParams.effort = effort;
   // Starting a turn is a mutation: finish the bounded handshake even if the browser leaves, so we
   // receive its identifier and can interrupt it instead of leaving an unknown live turn.

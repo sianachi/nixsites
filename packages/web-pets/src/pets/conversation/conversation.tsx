@@ -35,6 +35,7 @@ import { usePetDraft } from '@nix/web-foundation/lib/pet-drafts';
 import { type UsePetRuntimeResult } from '../use-pet-runtime';
 import { Composer } from './composer/composer';
 import { useSlashMenu } from './composer/use-slash-menu';
+import { useMediaLauncher } from '../calls/media-host';
 import { ConversationHeader } from './header/conversation-header';
 import { conversationMenuItems } from './header/conversation-menu';
 import { petSuggestions } from './messages/empty-state';
@@ -113,6 +114,7 @@ export function Conversation({
   const [search] = useSearchParams();
   // This pane's own item: a conversation shown in pane 2 is about pane 2's note.
   const pane = usePaneIndex();
+  const launchMedia = useMediaLauncher();
   const currentItem = noteScope?.rootItemId ?? search.get(selectedItemParam(pane));
   const {
     runtime,
@@ -415,12 +417,13 @@ export function Conversation({
   useEffect(() => {
     const changed = () => {
       setReadWithoutAsking(readReadWithoutAsking());
+      setWorkspaceAccess(readWorkspaceAccess(workspaceId, pet.id));
     };
     window.addEventListener('nix-pet-device-changed', changed);
     return () => {
       window.removeEventListener('nix-pet-device-changed', changed);
     };
-  }, []);
+  }, [workspaceId, pet.id]);
 
   const menuItems = conversationMenuItems({
     workspaceId,
@@ -560,6 +563,32 @@ export function Conversation({
           />
         ) : null}
         <ConversationHeader
+          onCall={
+            launchMedia
+              ? (source) => {
+                  launchMedia(
+                    {
+                      kind: 'call',
+                      pet,
+                      memoryMode: settings.memoryMode ?? 'ask',
+                      workspaceAccess,
+                      applyWithoutAsking,
+                      held: runtime?.lockedRead ?? false,
+                      ...(noteScope
+                        ? {
+                            scope: {
+                              rootItemId: noteScope.rootItemId,
+                              readOnly: noteScope.readOnly,
+                            },
+                          }
+                        : {}),
+                    },
+                    source,
+                  );
+                  if (layout === 'floating' || layout === 'drawer' || inDialog) onClose?.();
+                }
+              : undefined
+          }
           backToChats={backToChats}
           workspaceId={workspaceId}
           layout={layout}
@@ -808,7 +837,7 @@ export function Conversation({
             applyWithoutAsking={applyWithoutAsking}
             onApplyChange={setApplyWithoutAsking}
             thinkHarder={thinkHarder}
-            onThinkHarderChange={pet.provider === 'anthropic' ? setThinkHarder : undefined}
+            onThinkHarderChange={pet.provider === 'openrouter' ? undefined : setThinkHarder}
             planConsent={planConsent}
             hasPage={Boolean(currentItem)}
             contextCount={context.contexts.length}

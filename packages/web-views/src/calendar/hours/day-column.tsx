@@ -146,6 +146,7 @@ export function DayColumn(props: {
 
       {layout(placed).map((entry) => {
         const { left, width } = laneStyle(entry.lane, entry.lanes);
+        const compact = entry.durationMinutes !== null && entry.durationMinutes < 45;
 
         // One answer for all three ways of moving an item, so a fixed one offers none of them
         // rather than a control that appears and then does nothing.
@@ -163,8 +164,8 @@ export function DayColumn(props: {
           ...(entry.durationMinutes === null
             ? {}
             : {
-                // Clamped to MIN_SPAN_HEIGHT_PX - see its own comment - so a span under about
-                // thirty-eight minutes still has room for its Reschedule button. The top above
+                // Clamped to MIN_SPAN_HEIGHT_PX so a span under half an hour
+                // still has room for its Reschedule button. The top above
                 // stays exact; only a too-short box's bottom moves.
                 height: `${String(Math.max(minutesToPx(entry.durationMinutes), MIN_SPAN_HEIGHT_PX))}px`,
                 // A short span's box is shorter than its two lines of text. Kept off the
@@ -226,7 +227,10 @@ export function DayColumn(props: {
                     }
                     openProps(entry.item.id, entry.item).onClick(event);
                   }}
-                  className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-sm px-1.5 py-1 text-left text-xs hover:bg-accent/25 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                  className={cn(
+                    'flex min-w-0 flex-1 flex-col rounded-sm px-1.5 text-left text-xs hover:bg-accent/25 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+                    compact ? 'leading-tight' : 'gap-0.5 py-1',
+                  )}
                 >
                   <span className="truncate font-medium">
                     {readPropertyText(entry.item, 'title')}
@@ -239,7 +243,7 @@ export function DayColumn(props: {
                     variant="subtle"
                     aria-label={`Reschedule ${readPropertyText(entry.item, 'title') || 'Untitled'}`}
                     aria-haspopup="dialog"
-                    className="shrink-0 self-start px-0.5 py-1"
+                    className="z-1 max-h-full min-w-(--control-sm) shrink-0 self-start px-0.5 py-1"
                     onClick={() => {
                       reschedule(entry.item.id);
                     }}
@@ -292,9 +296,17 @@ export function DayColumn(props: {
                     // brightens under the pointer. On a coarse pointer it becomes a short, centred
                     // grip rather than the whole foot: wide enough for a thumb, narrow enough that
                     // a scroll starting anywhere else on the card is still a scroll.
-                    className="group/foot absolute inset-x-0 bottom-0 flex h-3 cursor-ns-resize touch-none items-end justify-center rounded-b-sm pb-0.5 hover:bg-accent/40 pointer-coarse:inset-x-auto pointer-coarse:left-1/2 pointer-coarse:h-5 pointer-coarse:w-12 pointer-coarse:-translate-x-1/2"
+                    className={cn(
+                      'group/foot absolute inset-x-0 bottom-0 flex h-3 cursor-ns-resize touch-none items-end justify-center rounded-b-sm hover:bg-accent/40 pointer-coarse:inset-x-auto pointer-coarse:left-1/2 pointer-coarse:h-5 pointer-coarse:w-12 pointer-coarse:-translate-x-1/2',
+                      !compact && 'pb-0.5',
+                    )}
                   >
-                    <span className="h-1 w-8 rounded-full bg-accent opacity-70 group-hover/foot:opacity-100 pointer-coarse:opacity-100" />
+                    <span
+                      className={cn(
+                        'w-8 rounded-full bg-accent opacity-70 group-hover/foot:opacity-100 pointer-coarse:opacity-100',
+                        compact ? 'h-0.5' : 'h-1',
+                      )}
+                    />
                   </span>
                 )}
               </div>

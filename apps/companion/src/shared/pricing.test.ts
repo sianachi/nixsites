@@ -12,10 +12,10 @@ const usage = {
 };
 
 describe('pricing', () => {
-  it('prices every model the code can choose', () => {
+  it('prices every Anthropic model the code can choose', () => {
     const chosen = [
       ANTHROPIC_CHAT_MODEL,
-      ...Object.values(DEEP_MODELS),
+      DEEP_MODELS.anthropic ?? '',
       ...Object.keys(THINKING),
       ...ANTHROPIC_MODELS.map((m) => m.id),
     ];

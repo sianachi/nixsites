@@ -2,6 +2,7 @@ import { workspaceCalendar } from '@nix/api-client';
 import { petSourceIds } from '../guards.js';
 import type { CompanionPorts } from '../ports.js';
 import { isDay, WorkspaceToolRefusal } from '../tool-args.js';
+import { voiceRows } from './locks.js';
 
 /** The widest window `nix_read_calendar` reads, in days, both ends included. */
 export const CALENDAR_MAX_DAYS = 31;
@@ -68,13 +69,15 @@ export async function readCalendar(
   workspaceId: string,
   range: CalendarRange,
   signal: AbortSignal,
+  boundedVoiceRead = false,
 ): Promise<{ read: CalendarRead; containerIds: string[] }> {
   const calendar = await ports.core.query(
     workspaceCalendar.workspaceCalendar(workspaceId, range.from, range.to),
     { signal, forceRefresh: true },
   );
-  const sample = calendar.entries.slice(0, CALENDAR_MAX_ROWS);
-  const unplaceable = calendar.unplaceable.slice(0, CALENDAR_MAX_ROWS);
+  const rows = calendar.entries.slice(0, CALENDAR_MAX_ROWS);
+  const sample = boundedVoiceRead ? voiceRows(rows, (row) => [row.itemId, row.containerId]) : rows;
+  const unplaceable = boundedVoiceRead ? [] : calendar.unplaceable.slice(0, CALENDAR_MAX_ROWS);
   const visible = await petSourceIds(
     ports,
     workspaceId,
@@ -95,7 +98,7 @@ export async function readCalendar(
       if (entry.generated) row.generated = true;
       return row;
     });
-  const cut = calendar.entries.length > CALENDAR_MAX_ROWS || entries.length < sample.length;
+  const cut = calendar.entries.length > entries.length;
   const result: CalendarRead = {
     from: calendar.from,
     to: calendar.to,

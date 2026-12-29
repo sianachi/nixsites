@@ -7,7 +7,7 @@ type Memory = NonNullable<PetSettings['memories']>[number];
 
 const MODE_HINTS: Record<PetMemoryMode, string> = {
   off: 'Nothing listed here is sent to your pets, and they save nothing new.',
-  ask: 'Each new fact waits for your approval in the chat. What is listed is sent with each new conversation.',
+  ask: 'Review new facts before saving. Each new conversation includes the facts below.',
   always:
     'Pets save facts you tell them without asking, each with Undo. What is listed is sent with each new conversation.',
 };
@@ -62,6 +62,11 @@ export function PetMemorySection({
           </Select>
         )}
       </Field>
+      {mode !== 'off' ? (
+        <Text variant="note" tone="muted">
+          Calls use these memories too. Discarding a call drops any new facts from it.
+        </Text>
+      ) : null}
       {memories.length === 0 ? (
         <Text variant="note" tone="muted">
           Nothing remembered yet.

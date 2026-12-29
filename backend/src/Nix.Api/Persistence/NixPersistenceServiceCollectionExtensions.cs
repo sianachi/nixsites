@@ -297,6 +297,9 @@ public static class NixPersistenceServiceCollectionExtensions
         services.AddScoped<Nix.Persistence.Content.MessagePetTurnStore>();
         services.AddScoped<Nix.Persistence.Content.MessageAgentStore>();
         services.AddScoped<Nix.Features.Pets.PetUsageService>();
+        services.AddScoped<Nix.Persistence.Pets.PetCallStore>();
+        services.AddScoped<Nix.Features.Pets.PetCallSettlement>();
+        services.AddScoped<ICommandHandler<PetCallRequest, PetCallResponse>, PetCallHandler>();
         services.AddScoped<ICommandHandler<CreateConversation, ConversationResponse>, ConversationHandlers>();
         services.AddScoped<ICommandHandler<ConfigureConversation, ConversationResponse>, ConversationHandlers>();
         services.AddScoped<IQueryHandler<GetConversation, Result<ConversationResponse>>, ConversationHandlers>();

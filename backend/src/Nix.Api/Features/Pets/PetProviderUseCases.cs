@@ -14,14 +14,22 @@ public static class PetProviders
     /// <summary>OpenRouter's OpenAI-compatible API with the owner's key.</summary>
     public const string OpenRouter = "openrouter";
 
+    /// <summary>OpenAI's API with the owner's key.</summary>
+    public const string OpenAi = "openai";
+
+    // Older Calls clients use this credential route name. Usage retains it to distinguish calls from chat.
+    internal const string OpenAiLive = "openai-live";
+
     /// <summary>The providers that take an API key.</summary>
-    public static readonly IReadOnlyList<string> Keyed = [Anthropic, OpenRouter];
+    public static readonly IReadOnlyList<string> Keyed = [Anthropic, OpenRouter, OpenAi];
 
     /// <summary>Whether a provider name is one this build knows.</summary>
-    public static bool IsValid(string? provider) => provider is Anthropic or OpenRouter;
+    public static bool IsValid(string? provider) => provider is Anthropic or OpenRouter or OpenAi;
 
     /// <summary>Whether a provider needs a stored key.</summary>
-    public static bool NeedsKey(string? provider) => provider is Anthropic or OpenRouter;
+    public static bool NeedsKey(string? provider) => IsValid(provider);
+
+    internal static string CredentialProvider(string provider) => provider == OpenAiLive ? OpenAi : provider;
 
     /// <summary>A plausible key shape: printable, bounded, no whitespace. Core never calls the provider itself.</summary>
     public static bool IsPlausibleKey(string? key) =>
@@ -73,9 +81,10 @@ public sealed class SavePetProviderKeyHandler(IPetProviderCredentialStore store,
     public async ValueTask<Result<PetProviderKeyResponse>> HandleAsync(SavePetProviderKey command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (!PetProviders.NeedsKey(command.Provider))
+        var provider = PetProviders.CredentialProvider(command.Provider);
+        if (!PetProviders.NeedsKey(provider))
         {
-            return Result.Failure<PetProviderKeyResponse>(new NixError("pets.unknown_provider", "Choose Anthropic or OpenRouter."));
+            return Result.Failure<PetProviderKeyResponse>(new NixError("pets.unknown_provider", "Choose Anthropic, OpenRouter or OpenAI."));
         }
 
         var key = command.Key.Trim();
@@ -89,16 +98,16 @@ public sealed class SavePetProviderKeyHandler(IPetProviderCredentialStore store,
         {
             TenantId = context.TenantId,
             PrincipalId = context.PrincipalId,
-            Provider = command.Provider,
+            Provider = provider,
             ProtectedKey = protector.Protect(key),
             KeyHint = key[^4..],
             SavedAt = DateTimeOffset.UtcNow,
         };
         await store.SaveAsync(credential, cancellationToken).ConfigureAwait(false);
-        var persisted = await store.FindAsync(context.TenantId, context.PrincipalId, command.Provider, cancellationToken).ConfigureAwait(false);
+        var persisted = await store.FindAsync(context.TenantId, context.PrincipalId, provider, cancellationToken).ConfigureAwait(false);
         return persisted is null
             ? Result.Failure<PetProviderKeyResponse>(new("pets.provider_changed", "The provider connection changed while saving. Refresh its settings."))
-            : Result.Success(new PetProviderKeyResponse(persisted.Provider, persisted.KeyHint, persisted.SavedAt));
+            : Result.Success(new PetProviderKeyResponse(command.Provider, persisted.KeyHint, persisted.SavedAt));
     }
 }
 
@@ -110,12 +119,13 @@ public sealed class RemovePetProviderKeyHandler(IPetProviderCredentialStore stor
     public async ValueTask<Result<bool>> HandleAsync(RemovePetProviderKey command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (!PetProviders.NeedsKey(command.Provider))
+        var provider = PetProviders.CredentialProvider(command.Provider);
+        if (!PetProviders.NeedsKey(provider))
         {
-            return Result.Failure<bool>(new NixError("pets.unknown_provider", "Choose Anthropic or OpenRouter."));
+            return Result.Failure<bool>(new NixError("pets.unknown_provider", "Choose Anthropic, OpenRouter or OpenAI."));
         }
 
         var context = session.Current ?? throw new InvalidOperationException("A session is required.");
-        return Result.Success(await store.RemoveAsync(context.TenantId, context.PrincipalId, command.Provider, cancellationToken).ConfigureAwait(false));
+        return Result.Success(await store.RemoveAsync(context.TenantId, context.PrincipalId, provider, cancellationToken).ConfigureAwait(false));
     }
 }

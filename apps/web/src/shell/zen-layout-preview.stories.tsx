@@ -25,10 +25,15 @@ const client: NixClient = {
   execute: (endpoint) =>
     Promise.resolve(
       endpoint.schema.parse({
-        models: [
-          { id: 'sample/fast', name: 'Fast', default: true, supportsTools: true },
-          { id: 'sample/strong', name: 'Strong', default: false, supportsTools: true },
-        ],
+        models: endpoint.path.includes('/openai/')
+          ? [
+              { id: 'gpt-6-luna', name: 'GPT-6 Luna', default: true, supportsTools: true },
+              { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', default: false, supportsTools: true },
+            ]
+          : [
+              { id: 'sample/fast', name: 'Fast', default: true, supportsTools: true },
+              { id: 'sample/strong', name: 'Strong', default: false, supportsTools: true },
+            ],
       }),
     ),
   query: (endpoint) =>
@@ -144,6 +149,19 @@ export const OptionalAI = {
   },
 };
 export const AI = { render: (): ReactNode => sample({ section: 'ai' }), play: openPreferences };
+export const OpenAiOnboarding = {
+  render: (): ReactNode => sample({ section: 'ai', narrow: true }),
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
+    await openPreferences({ canvasElement });
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Use AI in my workspaces' }));
+    await userEvent.click(canvas.getByRole('radio', { name: 'OpenAI' }));
+    await userEvent.type(await canvas.findByLabelText('OpenAI API key'), 'example-only');
+    await userEvent.click(canvas.getByRole('button', { name: 'Load models' }));
+    await canvas.findByRole('option', { name: 'Default (GPT-6 Luna)' });
+    await canvas.findByText(/Think harder uses GPT-6.2 Sol/);
+  },
+};
 export const Sidebar = { render: (): ReactNode => sample({}), play: openPreferences };
 export const Tools = {
   render: (): ReactNode => sample({ section: 'tools' }),

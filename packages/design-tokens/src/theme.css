@@ -138,6 +138,17 @@
      carry body-size type; theme.test.ts asserts the ratios. */
   --color-danger: #a8413a;
 
+  /* Live calls keep a fixed dark surface across paper and ink. The two handset
+     actions have distinct fills and share the same high-contrast glyph. */
+  --color-call-top: #475f75;
+  --color-call-middle: #263b52;
+  --color-call-base: #111923;
+  --color-call-light: #ffffff;
+  --color-call-connect: #138447;
+  --color-call-end: #dc3039;
+  --color-call-live: #60e99c;
+  --radius-call: 34px;
+
   /* ── The solid accent fill ─────────────────────────────────────────────
      The primary button, and anything else that fills with accent and puts
      ground-coloured text on top of it.

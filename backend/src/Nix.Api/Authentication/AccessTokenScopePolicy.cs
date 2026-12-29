@@ -64,6 +64,7 @@ public static class AccessTokenScopePolicy
             || path.StartsWithSegments("/api/v1/oauth/consent", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/api/v1/tenant/people", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/api/v1/me/pets/runtime", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/api/v1/me/pets/calls", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/api/v1/me/pets/inline", StringComparison.OrdinalIgnoreCase)
             || (path.StartsWithSegments("/api/v1/conversations", StringComparison.OrdinalIgnoreCase)
                 && (path.Value ?? string.Empty).TrimEnd('/').EndsWith("/turns", StringComparison.OrdinalIgnoreCase)))

@@ -8,6 +8,8 @@ import type { Session } from '../session.ts';
 import {
   ASSUMED,
   HAIKU_PRICES,
+  STRESS_MODEL,
+  STRESS_OPENAI_PRICES,
   estimateCost,
   limitAccount,
   mayStart,
@@ -20,6 +22,7 @@ import {
   scoreGroupThread,
   selectStressCases,
   spendDelta,
+  stressModel,
   summarize,
   turnCost,
   type ScenarioOutcome,
@@ -99,6 +102,46 @@ describe('cost estimate', () => {
     expect(HAIKU_PRICES).toEqual({ input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 });
   });
 
+  it('uses the worker’s OpenAI rates and maximum output for the reserve', () => {
+    const wire = readFileSync(
+      new URL('../../../companion/src/server/openai-wire.ts', import.meta.url),
+      'utf8',
+    );
+    /* eslint-disable @typescript-eslint/restrict-template-expressions -- compare numeric source fixtures */
+    for (const prices of STRESS_OPENAI_PRICES.values()) {
+      const openAi = prices.openAi;
+      if (!openAi) throw new Error('Expected OpenAI prices');
+      expect(wire).toContain(
+        `prices: { input: ${prices.input}, cached: ${prices.cacheRead}, cacheWrite: ${prices.cacheWrite}, longCacheWrite: ${openAi.longCacheWrite}, output: ${prices.output} }`,
+      );
+      expect(wire).toContain(
+        `max_output_tokens: ${openAi.maxOutputTokens.toLocaleString('en-US').replaceAll(',', '_')}`,
+      );
+    }
+    /* eslint-enable @typescript-eslint/restrict-template-expressions */
+    const entry = single('priced');
+    const sol = estimateCost([entry], 'gpt-6.2-sol').total;
+    const luna = estimateCost([entry], 'gpt-6-luna').total;
+    expect(sol.warm).toBeCloseTo(0.02238, 8);
+    expect(luna.warm).toBeCloseTo(0.001433, 8);
+    expect(estimateCost([entry], 'gpt-6.2-sol').total.worst).toBeGreaterThan(
+      estimateCost([entry], 'gpt-6-luna').total.worst * 10,
+    );
+    expect(estimateCost([entry], 'gpt-6-luna').total.worst).toBeGreaterThan(
+      estimateCost([entry]).total.worst,
+    );
+  });
+
+  it('uses the OpenAI project’s available default unless the operator selects a model', () => {
+    const luna = { id: 'gpt-6-luna', name: 'Luna', default: true, supportsTools: true };
+    const sol = { id: 'gpt-6.2-sol', name: 'Sol', default: false, supportsTools: true };
+    expect(stressModel({ provider: 'openai', models: [sol, luna] })).toBe(luna.id);
+    expect(stressModel({ provider: 'openai', models: [sol] })).toBe(sol.id);
+    expect(stressModel({ provider: 'openai', models: [sol, luna] }, sol.id)).toBe(sol.id);
+    expect(stressModel({ provider: 'anthropic', models: [] })).toBe(STRESS_MODEL);
+    expect(() => stressModel({ provider: 'openai', models: [] })).toThrow('no priced model');
+  });
+
   it('adds up one turn the way the printed arithmetic does', () => {
     const a = ASSUMED;
     const read = a.prefixTokens + 3 * (a.prefixTokens + a.firstSingle) + a.roundTokens * 3;
@@ -137,6 +180,7 @@ describe('spend ceiling', () => {
     existing?: StressRecord[];
     retryFailed?: boolean;
     fail?: string;
+    reserve?: (entry: ChatCase) => number;
   }) {
     let spend = 3; // the month already holds 3 USD of other spend: only the delta counts
     const records: StressRecord[] = [];
@@ -166,6 +210,7 @@ describe('spend ceiling', () => {
           priorUsd: opts.priorUsd ?? 0,
           existing: new Map((opts.existing ?? []).map((r) => [r.id, r])),
           retryFailed: opts.retryFailed ?? false,
+          ...(opts.reserve ? { reserve: opts.reserve } : {}),
         },
         deps,
       );
@@ -185,6 +230,16 @@ describe('spend ceiling', () => {
       expect.closeTo(0.4, 6),
       expect.closeTo(0.4, 6),
     ]);
+  });
+
+  it('uses the selected OpenAI reserve before starting the first paid scenario', async () => {
+    const h = harness({
+      perScenario: 0.01,
+      maxUsd: 0.05,
+      reserve: (entry) => estimateCost([entry], 'gpt-6.2-sol').total.worst,
+    });
+    expect((await h.run(many(3))).stop).toBe('budget');
+    expect(h.ran).toEqual([]);
   });
 
   it('counts cost recorded by earlier sessions of the same run', async () => {

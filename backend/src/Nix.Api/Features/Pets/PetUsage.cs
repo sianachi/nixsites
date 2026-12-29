@@ -122,7 +122,7 @@ public sealed class PetUsageService(IPetUsageStore store, IPrincipalPreferencesS
     private static DateTimeOffset Start(DateTime localMidnight, TimeZoneInfo tz) =>
         new(TimeZoneInfo.ConvertTimeToUtc(tz.IsInvalidTime(localMidnight) ? localMidnight.AddHours(1) : localMidnight, tz), TimeSpan.Zero);
 
-    private async Task<string> ZoneAsync(CancellationToken cancellationToken)
+    internal async Task<string> ZoneAsync(CancellationToken cancellationToken)
     {
         var caller = Caller;
         var saved = await preferences.FindAsync(caller.TenantId, caller.PrincipalId, cancellationToken).ConfigureAwait(false);
@@ -130,11 +130,14 @@ public sealed class PetUsageService(IPetUsageStore store, IPrincipalPreferencesS
     }
 
     /// <summary>The current month's limit, spend and what is left.</summary>
-    public async Task<PetBudgetStatus> BudgetAsync(CancellationToken cancellationToken)
+    public Task<PetBudgetStatus> BudgetAsync(CancellationToken cancellationToken) =>
+        BudgetAtAsync(clock.GetUtcNow(), cancellationToken);
+
+    internal async Task<PetBudgetStatus> BudgetAtAsync(DateTimeOffset at, CancellationToken cancellationToken)
     {
         var caller = Caller;
         var zone = await ZoneAsync(cancellationToken).ConfigureAwait(false);
-        var (from, to, month) = MonthOf(clock.GetUtcNow(), zone);
+        var (from, to, month) = MonthOf(at, zone);
         var settings = await dispatcher.QueryAsync<GetPetSettings, PetSettingsResponse>(new(), cancellationToken).ConfigureAwait(false);
         var spent = await store.SpentAsync(caller.TenantId, caller.PrincipalId, from, to, cancellationToken).ConfigureAwait(false);
         var limit = settings.Settings.MonthlyBudgetUsd;
@@ -229,7 +232,7 @@ internal static class PetUsageEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (request.Provider is not (PetProviders.Anthropic or PetProviders.OpenRouter) || request.Model.Length > 160
+        if (!PetProviders.IsValid(request.Provider) || request.Model.Length > 160
             || request.InputTokens is < 0 or > 1_000_000_000 || request.CacheReadTokens is < 0 or > 1_000_000_000
             || request.CacheWriteTokens is < 0 or > 1_000_000_000 || request.OutputTokens is < 0 or > 1_000_000_000
             || request.CostUsd is < 0 or > 10_000 || request.DurationMs < 0)
