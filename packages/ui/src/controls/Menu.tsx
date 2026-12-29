@@ -7,6 +7,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -64,6 +65,7 @@ import { useAnchoredPanel } from './use-anchored-panel';
  */
 
 export interface MenuAction {
+  readonly buttonRef?: Ref<HTMLButtonElement>;
   readonly kind?: 'action';
   /** Stable identity for the list; falls back to `label` when every label in the menu is unique. */
   readonly key?: string;
@@ -597,6 +599,7 @@ export function MenuPanel(props: MenuPanelProps): ReactNode {
         role={role === 'menu' ? (entry.role ?? 'menuitem') : undefined}
         aria-checked={role === 'menu' && entry.role ? entry.checked === true : undefined}
         tabIndex={tabIndex}
+        ref={entry.buttonRef}
         disabled={entry.disabled}
         data-menu-item-index={index}
         className={cn(itemClass, tone)}

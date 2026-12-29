@@ -106,7 +106,9 @@ export function noteScopeToolRefusal(state: ScopeState, flat: string): string {
 }
 
 /** The tools thread/start offers for this request's scope. */
-export function workspaceToolsForRequest(r: Request): DynamicTool[] {
+export function workspaceToolsForRequest(
+  r: Pick<Request, 'conversationItemId' | 'rootItemId' | 'readOnly'>,
+): DynamicTool[] {
   const tools = workspaceTools();
   if (r.conversationItemId !== '') return conversationTools(tools);
   if (r.rootItemId === '') return tools;

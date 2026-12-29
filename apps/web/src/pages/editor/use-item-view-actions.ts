@@ -1,3 +1,4 @@
+import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 import { isNixApiError, views as coreViews } from '@nix/api-client';
 import { useUndo, type MenuEntry } from '@nix/ui';
 import { Eye, EyeOff, Pin, Settings2, Trash2 } from 'lucide-react';
@@ -195,7 +196,12 @@ export function useItemViewActions(
     const name = view?.name ?? 'Document';
     const actions: MenuEntry[] = [];
     if (canWrite && view !== undefined) {
-      actions.push({ label: 'Edit view settings', icon: Settings2, onSelect: editSettings });
+      actions.push({
+        label: 'Edit view settings',
+        buttonRef: voiceControl('Edit view settings'),
+        icon: Settings2,
+        onSelect: editSettings,
+      });
     }
     if (key !== null && (view !== undefined || id === DOCUMENT_VIEW) && !hidden.has(id)) {
       actions.push({

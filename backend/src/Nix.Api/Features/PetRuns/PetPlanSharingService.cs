@@ -71,6 +71,7 @@ internal sealed class PetPlanSharingService(INixSessionContextAccessor session,
         var destination = provider switch
         {
             PetProviders.Anthropic => "https://api.anthropic.com",
+            PetProviders.OpenAi => "https://api.openai.com",
             PetProviders.OpenRouter => "https://openrouter.ai/api/v1",
             _ => "unknown",
         };

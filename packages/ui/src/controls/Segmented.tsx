@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, type Ref } from 'react';
 
 import { cn } from '../lib/cn';
 import { focusRing } from '../primitives/interaction';
@@ -26,6 +26,7 @@ import { focusRing } from '../primitives/interaction';
 interface SegmentedOption<TValue extends string> {
   readonly value: TValue;
   readonly label: string;
+  readonly buttonRef?: Ref<HTMLButtonElement>;
 }
 
 export interface SegmentedProps<TValue extends string> {
@@ -73,6 +74,7 @@ export function Segmented<TValue extends string>(props: SegmentedProps<TValue>):
         return (
           <button
             key={option.value}
+            ref={option.buttonRef}
             type="button"
             title={option.label}
             aria-current={current ? 'true' : undefined}

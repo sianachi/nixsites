@@ -77,46 +77,53 @@ async function run(scenario = 'reading-log') {
 }
 
 describe('pet eval', () => {
-  it('answers a scripted question, captures a blueprint and declines the build', async () => {
-    const calls: Record<string, unknown>[] = [];
-    const build = tool('build-1', 'build_blueprint', { specJson: JSON.stringify(blueprint) });
-    let reads = 0;
-    server.use(
-      http.post(`${CORE}/api/v1/me/pets/runtime`, async ({ request }) => {
-        const body = (await request.json()) as Record<string, unknown>;
-        calls.push(body);
-        if (body.operation === 'read') {
-          reads += 1;
-          if (reads === 1)
+  it.each(['anthropic', 'openai'])(
+    'answers a scripted question, captures a blueprint and declines the build with %s',
+    async (provider) => {
+      const calls: Record<string, unknown>[] = [];
+      const build = tool('build-1', 'build_blueprint', { specJson: JSON.stringify(blueprint) });
+      let reads = 0;
+      server.use(
+        http.post(`${CORE}/api/v1/me/pets/runtime`, async ({ request }) => {
+          const body = (await request.json()) as Record<string, unknown>;
+          calls.push(body);
+          if (body.operation === 'read') {
+            reads += 1;
+            if (reads === 1)
+              return HttpResponse.json(
+                connection({
+                  provider,
+                  messages: [{ id: 'q-1', role: 'assistant', text: 'What is your goal?' }],
+                }),
+              );
+            return HttpResponse.json(connection({ provider, tools: [build] }));
+          }
+          if (body.operation === 'tool_claim')
             return HttpResponse.json(
               connection({
-                messages: [{ id: 'q-1', role: 'assistant', text: 'What is your goal?' }],
+                provider,
+                tools: [{ ...build, status: 'claimed', claimId: body.requestId }],
               }),
             );
-          return HttpResponse.json(connection({ tools: [build] }));
-        }
-        if (body.operation === 'tool_claim')
-          return HttpResponse.json(
-            connection({ tools: [{ ...build, status: 'claimed', claimId: body.requestId }] }),
-          );
-        return HttpResponse.json(connection());
-      }),
-    );
-    const [result] = await run();
-    expect(result).toMatchObject({ outcome: 'blueprint', gate: true, answersSent: 1 });
-    expect(result?.rawToolBytes).toBe(Buffer.byteLength(build.arguments, 'utf8'));
-    expect(calls.filter((call) => call.operation === 'send').map((call) => call.text)).toEqual([
-      'I want to track books I read, keep notes and maintain a reading habit.',
-      'I want a yearly book target.',
-    ]);
-    expect(calls.find((call) => call.operation === 'tool_result')).toMatchObject({
-      toolResult: 'Evaluation run: not building.',
-      toolSuccess: false,
-    });
-    expect(calls.filter((call) => call.operation === 'reset')).toHaveLength(2);
-    expect(calls.every((call) => call.mode === '')).toBe(true);
-    expect(calls.find((call) => call.operation === 'send')).toMatchObject({ model: '' });
-  });
+          return HttpResponse.json(connection({ provider }));
+        }),
+      );
+      const [result] = await run();
+      expect(result).toMatchObject({ outcome: 'blueprint', gate: true, answersSent: 1 });
+      expect(result?.rawToolBytes).toBe(Buffer.byteLength(build.arguments, 'utf8'));
+      expect(calls.filter((call) => call.operation === 'send').map((call) => call.text)).toEqual([
+        'I want to track books I read, keep notes and maintain a reading habit.',
+        'I want a yearly book target.',
+      ]);
+      expect(calls.find((call) => call.operation === 'tool_result')).toMatchObject({
+        toolResult: 'Evaluation run: not building.',
+        toolSuccess: false,
+      });
+      expect(calls.filter((call) => call.operation === 'reset')).toHaveLength(2);
+      expect(calls.every((call) => call.mode === '')).toBe(true);
+      expect(calls.find((call) => call.operation === 'send')).toMatchObject({ model: '' });
+    },
+  );
 
   it('scores the captured blueprint and records criterion scores', async () => {
     const build = tool('build-1', 'build_blueprint', { specJson: JSON.stringify(blueprint) });

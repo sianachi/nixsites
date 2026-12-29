@@ -737,6 +737,11 @@ describe('the demo', () => {
     const model = wizard.getByRole('combobox', { name: 'Chat model' });
     await user.selectOptions(model, 'openai/gpt-4o');
     expect(model).toHaveValue('openai/gpt-4o');
+    await user.click(wizard.getByRole('radio', { name: 'OpenAI' }));
+    await wizard.findByRole('option', { name: 'Default (GPT-6 Luna)' });
+    expect(wizard.getByRole('combobox', { name: 'Chat model' })).toHaveValue('');
+    expect(wizard.getByText(/Think harder uses GPT-6.2 Sol/)).toBeVisible();
+    expect(wizard.queryByLabelText(/API key/i)).toBeNull();
     await user.click(wizard.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog', { name: 'Welcome to Nix' })).toBeNull();
     expect(warnings).not.toHaveBeenCalledWith(
@@ -744,6 +749,13 @@ describe('the demo', () => {
       expect.anything(),
       expect.anything(),
     );
+  });
+
+  it('rejects a supplied provider key in the demo model lookup', async () => {
+    const nix = client();
+    await expect(
+      nix.execute(pets.providerModels('openai', 'demo-fixture-placeholder', '')),
+    ).rejects.toMatchObject({ status: 422 });
   });
 
   it('shows a connected pet and a conversation that already happened', async () => {

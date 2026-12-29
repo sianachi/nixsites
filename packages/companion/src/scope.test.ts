@@ -191,6 +191,30 @@ describe('note-scoped workspace tools', () => {
     );
   });
 
+  it('pages voice note listings without leaving the selected note', async () => {
+    const fake = setup();
+    for (let index = 0; index < 24; index++) {
+      const id = `${String(index).padStart(8, '0')}-4444-4444-8444-444444444444`;
+      fake.tree.set(id, item(id, rootId, 'Scoped row'));
+    }
+    const list = (skip: number) =>
+      runWorkspaceTool(
+        fake.ports,
+        workspaceId,
+        JSON.stringify(args('list_items', { query: JSON.stringify({ skip }) })),
+        fake.signal,
+        { scope, boundedVoiceRead: true },
+      );
+
+    const first = await list(0);
+    expect(JSON.parse(first.text)).toMatchObject({ truncated: true, nextSkip: 24 });
+    expect(first.sourceItemIds).toHaveLength(25);
+    const second = await list(24);
+    expect(second.sourceItemIds).toHaveLength(2);
+    expect(JSON.parse(second.text)).toMatchObject({ truncated: false });
+    expect(second.text).not.toContain('Private workspace material');
+  });
+
   it('refuses an explicit outside listing parent before listing it', async () => {
     const fake = setup();
     await expect(

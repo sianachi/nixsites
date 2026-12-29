@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { petUsageResponseSchema } from '../schemas/pets.js';
 import {
+  call,
+  type CallInput,
   providerModels,
+  providers,
+  removeProviderKey,
   runtime,
+  saveCallKey,
+  saveProviderKey,
   saveSettings,
   streamRuntimeRequest,
   usage,
@@ -13,6 +19,8 @@ import {
 const WORKSPACE_ID = 'a1000000-0000-4000-8000-000000000001';
 const PET_ID = 'a2000000-0000-4000-8000-000000000002';
 const ROOT_ITEM_ID = 'a3000000-0000-4000-8000-000000000003';
+const CALL_ID = 'a4000000-0000-4000-8000-000000000004';
+const CLAIM_ID = 'a5000000-0000-4000-8000-000000000005';
 
 describe('the pets resource', () => {
   it('lists provider models with the key only in the body and no settings writes', () => {
@@ -24,11 +32,128 @@ describe('the pets resource', () => {
       invalidates: [],
     });
     expect(providerModels('anthropic', null, '').body).toEqual({ key: null, model: '' });
+    expect(providerModels('openai', null, 'selected-chat-model')).toMatchObject({
+      path: '/api/v1/me/pets/providers/openai/models',
+      body: { key: null, model: 'selected-chat-model' },
+      invalidates: [],
+    });
     expect(
       request.schema.parse({ models: [{ id: 'lab/chat', name: 'Lab', default: true }] }).models[0]
         ?.supportsTools,
     ).toBe(true);
     expect(request.schema.safeParse({ models: [{ name: 'incomplete' }] }).success).toBe(false);
+  });
+
+  it.each(['personal', 'instance'] as const)(
+    'reserves calls with the selected %s payer',
+    (payer) => {
+      const input = {
+        operation: 'reserve',
+        requestId: ROOT_ITEM_ID,
+        workspaceId: WORKSPACE_ID,
+        petId: PET_ID,
+        payer,
+        minutes: 10,
+      } as const;
+      expect(call(input)).toMatchObject({
+        kind: 'command',
+        method: 'POST',
+        path: '/api/v1/me/pets/calls',
+        body: input,
+        invalidates: [],
+      });
+    },
+  );
+
+  it('carries explicit workspace scope on call connections and tool claims', () => {
+    const scope = { workspaceAccess: true, rootItemId: ROOT_ITEM_ID, readOnly: true };
+    const connect: CallInput = { operation: 'connect', callId: CALL_ID, offer: 'sdp', ...scope };
+    const claim: CallInput = {
+      operation: 'claim',
+      callId: CALL_ID,
+      toolId: 'call-tool',
+      claimId: CLAIM_ID,
+      ...scope,
+    };
+    for (const input of [connect, claim]) {
+      expect(call(input)).toMatchObject({
+        kind: 'command',
+        method: 'POST',
+        path: '/api/v1/me/pets/calls',
+        body: input,
+        invalidates: [],
+      });
+    }
+    expect(() => call({ ...claim, claimId: '00000000-0000-0000-0000-000000000000' })).toThrow(
+      'A call tool claim ID must be a nonempty UUID.',
+    );
+  });
+
+  it.each(['status', 'interrupt'] as const)(
+    'sends a scoped result for a claimed call tool on %s',
+    (operation) => {
+      const input = {
+        operation,
+        callId: CALL_ID,
+        toolId: 'call-tool',
+        claimId: CLAIM_ID,
+        outcome: 'confirmed',
+        toolResult: 'a'.repeat(32_000),
+        workspaceAccess: true,
+        rootItemId: ROOT_ITEM_ID,
+        readOnly: false,
+      } as const;
+      expect(call(input).body).toEqual(input);
+      expect(call({ operation, callId: CALL_ID }).body).toEqual({ operation, callId: CALL_ID });
+      for (const toolResult of ['a'.repeat(32_001), 'invalid\u0000text']) {
+        expect(() => call({ ...input, toolResult })).toThrow('A call tool result must be text');
+      }
+    },
+  );
+
+  it.each(['openai', 'openai-live'] as const)(
+    'saves and removes the shared key via %s and invalidates the provider list',
+    (provider) => {
+      const key = 'test-only-openai-key';
+      const path = `/api/v1/me/pets/providers/${provider}/key`;
+      const invalidates = [providers().cacheKey];
+      const save = provider === 'openai' ? saveProviderKey(provider, key) : saveCallKey(key);
+      expect(save).toMatchObject({
+        kind: 'command',
+        method: 'PUT',
+        path,
+        body: { key },
+        invalidates,
+      });
+      expect(removeProviderKey(provider)).toMatchObject({
+        kind: 'command',
+        method: 'DELETE',
+        path,
+        invalidates,
+      });
+      const metadata = { provider, keyHint: 'key', savedAt: '2026-12-28T10:00:00Z' };
+      expect(save.schema.parse({ ...metadata, key })).toEqual(metadata);
+    },
+  );
+
+  it('saves the selected OpenAI chat model with a pet profile', () => {
+    const profile = {
+      id: PET_ID,
+      name: 'Owl',
+      appearance: 'owl',
+      instructions: '',
+      applyWithoutAsking: false,
+      provider: 'openai',
+      model: 'selected-chat-model',
+    } as const;
+    expect(
+      saveSettings(1, {
+        enabled: true,
+        activePetId: PET_ID,
+        profiles: [profile],
+        inlineWriting: false,
+      }).body,
+    ).toMatchObject({ settings: { profiles: [profile] } });
   });
 
   it('opens the conversation stream on the chat or the note path', () => {

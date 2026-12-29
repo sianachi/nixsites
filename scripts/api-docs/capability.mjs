@@ -54,9 +54,38 @@ export function capability(method, path) {
  * @returns {{ can: string, cannot: string } | null}
  */
 function specificCapability(verb, path) {
+  if (path === '/api/v1/me/pets/calls' && verb === 'POST') {
+    return {
+      can: 'Check available billing sources, start or end a call, and save, read, or forget the caller’s saved history. Personal calls use the same saved OpenAI key as chat.',
+      cannot: 'Reveal provider keys or access another person’s calls or saved history.',
+    };
+  }
+
+  if (path === '/api/v1/me/pets/providers' && verb === 'GET') {
+    return {
+      can: 'List the caller’s saved provider key hints. OpenAI appears once, as openai.',
+      cannot: 'Reveal key values or access another person’s saved keys.',
+    };
+  }
+
+  if (path === '/api/v1/me/pets/providers/{provider}/key') {
+    if (verb === 'PUT') {
+      return {
+        can: 'Save or replace the caller’s key. The openai and openai-live paths save the same key used for text and personal calls.',
+        cannot: 'Reveal key values or change another person’s saved keys.',
+      };
+    }
+    if (verb === 'DELETE') {
+      return {
+        can: 'Remove the caller’s key. The openai and openai-live paths remove the same key used for text and personal calls.',
+        cannot: 'Reveal key values or change another person’s saved keys.',
+      };
+    }
+  }
+
   if (path === '/api/v1/me/pets/providers/{provider}/models' && verb === 'POST') {
     return {
-      can: 'List models using a supplied key or the signed-in person’s saved key.',
+      can: 'List chat models using a supplied key or the signed-in person’s saved key. Use openai to list OpenAI chat models.',
       cannot: 'Save or replace a key, change a pet or send a chat message.',
     };
   }

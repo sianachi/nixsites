@@ -18,10 +18,11 @@ public sealed class PetProviderKeyTests
         Assert.True(PetProviders.IsValid("anthropic"));
         Assert.True(PetProviders.NeedsKey("anthropic"));
         Assert.True(PetProviders.NeedsKey("openrouter"));
-        // Retired providers are unknown now: the migration moves profiles off them.
+        Assert.True(PetProviders.IsValid("openai"));
+        Assert.True(PetProviders.NeedsKey("openai"));
         Assert.False(PetProviders.IsValid("chatgpt"));
-        Assert.False(PetProviders.IsValid("openai"));
-        Assert.False(PetProviders.NeedsKey("openai"));
+        Assert.False(PetProviders.NeedsKey("chatgpt"));
+        Assert.False(PetProviders.IsValid("openai-live"));
         Assert.False(PetProviders.IsValid("gemini"));
         Assert.True(PetProviders.IsPlausibleKey("sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"));
         Assert.False(PetProviders.IsPlausibleKey("short"));
@@ -66,7 +67,7 @@ public sealed class PetProviderKeyTests
         Assert.Equal("anthropic", Assert.Single(listed.Keys).Provider);
         Assert.DoesNotContain("sk-ant", System.Text.Json.JsonSerializer.Serialize(listed), StringComparison.Ordinal);
 
-        var unknown = await new SavePetProviderKeyHandler(store, protector, session).HandleAsync(new("openai", "sk-xxxxxxxxxxxxxxxxxxxxxxxx"), Cancellation);
+        var unknown = await new SavePetProviderKeyHandler(store, protector, session).HandleAsync(new("chatgpt", "sk-xxxxxxxxxxxxxxxxxxxxxxxx"), Cancellation);
         Assert.True(unknown.IsFailure);
         Assert.Equal("pets.unknown_provider", unknown.Error.Code);
         var bad = await new SavePetProviderKeyHandler(store, protector, session).HandleAsync(new("openrouter", "nope"), Cancellation);

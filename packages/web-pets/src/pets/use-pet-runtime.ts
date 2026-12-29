@@ -256,7 +256,9 @@ export function usePetRuntime(
         const detail =
           isNixApiError(cause) &&
           cause.kind === 'problem' &&
-          cause.code.startsWith('pets.provider_')
+          (cause.code.startsWith('pets.provider_') ||
+            cause.code === 'pets.model_unavailable' ||
+            cause.code === 'pets.model_tools_unsupported')
             ? cause.detail?.trim()
             : undefined;
         if (

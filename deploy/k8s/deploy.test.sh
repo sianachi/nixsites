@@ -233,6 +233,9 @@ assert_before \
   "rollout:-n nix rollout status deployment/nix-api"
 
 test "$(grep -Fc 'nix.io/object-store-secret-version: "67890"' "$RENDERED_API")" -eq 1
+grep -Fq 'name: Nix__Pets__WorkerUrl, value: "http://nix-node:8302"' "$RENDERED_API"
+grep -A1 -F 'name: Nix__Pets__Calls__Enabled' "$RENDERED_API" | grep -Fq 'configMapKeyRef: { name: nix-calls, key: enabled, optional: true'
+grep -A1 -F 'name: Nix__Pets__Calls__OpenAiKey' "$RENDERED_API" | grep -Fq 'secretKeyRef: { name: nix-calls, key: openai-key, optional: true'
 grep -Fq 'name: Nix__ObjectStorage__PublicOrigin' "$RENDERED_API"
 grep -Fq 'key: public-origin' "$RENDERED_API"
 # Core refuses a plain-HTTP endpoint off loopback, so it never gets the in-cluster one.

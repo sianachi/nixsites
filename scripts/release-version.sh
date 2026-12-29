@@ -17,13 +17,12 @@ cd "$(git rev-parse --show-toplevel)"
 # Also invoked before publishing images and packaging standalone releases.
 # Check the index even in sparse CI checkouts. Recording works without calls.
 held=$(git ls-files --cached --others --exclude-standard -- \
-  'packages/web-pets/src/pets/calls/' \
-  'apps/companion/src/server/live-call*.ts' \
-  'backend/src/Nix.Api/Features/Pets/PetCall*.cs' \
+  'packages/web-pets/src/pets/calls/recording-*' \
+  'packages/web-pets/src/pets/calls/capture.ts' \
   'apps/web/src/files/saved-recording-player.tsx' \
   'packages/web-foundation/src/audio/recording-*')
 if [ -n "$held" ]; then
-  printf 'Release blocked: companion calls and recording are on hold. Use a clean release tree.\n%s\n' "$held" >&2
+  printf 'Release blocked: standalone recording is on hold. Use a clean release tree.\n%s\n' "$held" >&2
   exit 1
 fi
 if [ "${1:-}" = --check-edition ]; then

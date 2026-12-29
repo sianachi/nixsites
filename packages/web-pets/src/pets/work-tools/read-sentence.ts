@@ -66,6 +66,12 @@ function readPhrase(args: WorkspaceToolArgs): ReadPhrase {
         past: `Looked for ${target}`,
       };
     }
+    case 'run_action':
+      return {
+        base: `Run ${args.query}`,
+        progressive: `Running ${args.query}`,
+        past: `Ran ${args.query}`,
+      };
     case 'web_search': {
       const target = `the web for "${args.query}"`;
       return {
@@ -103,6 +109,10 @@ function readPhrase(args: WorkspaceToolArgs): ReadPhrase {
         past: 'Ran a read-only request',
       };
   }
+}
+
+export function readRequestHeadline(args: WorkspaceToolArgs): string {
+  return readPhrase(args).base;
 }
 
 /** " from 2026-10-05 to 2026-10-11" for a calendar read's sentence, or nothing when its range

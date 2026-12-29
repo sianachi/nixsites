@@ -16,6 +16,7 @@ import { runPetCanvas } from '../tools/pet-canvas.ts';
 import { runPetSheet } from '../tools/pet-sheet.ts';
 import { createWorkspacePlanRpc } from '../tools/plan-workspace.ts';
 import { createServerTools } from '../tools/server-tools.ts';
+import { createLiveCalls } from './live-calls.ts';
 
 export interface CompanionDeps extends ManagerDeps {
   /** Whether Core accepts the service credential; default a GET /healthz against NIX_COMPANION_API_URL. */
@@ -26,6 +27,7 @@ export interface Companion {
   /** Mount this on any http server (or call it per request) to serve the companion routes. */
   readonly listener: RequestListener;
   readonly manager: Manager;
+  readonly stopCalls: () => Promise<void>;
 }
 
 function json(
@@ -66,11 +68,23 @@ async function readRouteRequest(req: IncomingMessage, limit: number): Promise<un
 }
 
 export function createCompanion(config: CompanionConfig, deps: CompanionDeps = {}): Companion {
+  const core = new CoreClient({
+    baseUrl: config.apiUrl,
+    secret: config.internalSecret,
+    release: config.release,
+    fetch: deps.fetch,
+  });
+  const calls = createLiveCalls({ fetch: deps.fetch, report: core.reportCallReceipt });
   const workspacePlan = createWorkspacePlanRpc(config, deps.fetch);
   const petRoutes = new Map<
     string,
-    { run: (value: unknown) => Promise<unknown>; limit: number; invalid: string }
+    {
+      run: (value: unknown, signal: AbortSignal) => Promise<unknown>;
+      limit: number;
+      invalid: string;
+    }
   >([
+    ['/v1/pets/call', { run: calls.run, limit: 256 << 10, invalid: 'invalid_call' }],
     [
       '/v1/pets/pet-workspace-plan',
       { run: workspacePlan, limit: 1_100_000, invalid: 'invalid_workspace_plan_request' },
@@ -92,12 +106,6 @@ export function createCompanion(config: CompanionConfig, deps: CompanionDeps = {
       },
     ],
   ]);
-  const core = new CoreClient({
-    baseUrl: config.apiUrl,
-    secret: config.internalSecret,
-    release: config.release,
-    fetch: deps.fetch,
-  });
   const manager = new Manager(config, {
     executeConversationTool: core.executeConversationTool,
     validateSharing: core.validateSharing,
@@ -149,9 +157,22 @@ export function createCompanion(config: CompanionConfig, deps: CompanionDeps = {
           return;
         }
         if (route !== undefined) {
-          const reply = await route.run(await readRouteRequest(req, route.limit));
-          if (reply === undefined) json(res, 400, { code: route.invalid });
-          else json(res, 200, reply);
+          const disconnect = new AbortController();
+          const abandoned = () => {
+            if (!res.writableFinished) disconnect.abort();
+          };
+          res.once('close', abandoned);
+          try {
+            const reply = await route.run(
+              await readRouteRequest(req, route.limit),
+              disconnect.signal,
+            );
+            if (res.destroyed) return;
+            if (reply === undefined) json(res, 400, { code: route.invalid });
+            else json(res, 200, reply);
+          } finally {
+            res.off('close', abandoned);
+          }
         } else {
           await manager.serve(req, res);
         }
@@ -163,15 +184,19 @@ export function createCompanion(config: CompanionConfig, deps: CompanionDeps = {
       res.end();
     });
   };
-  return { listener, manager };
+  return { listener, manager, stopCalls: calls.stop };
 }
 
-/** The standalone http server; closing it also stops every provider process. */
-export function createCompanionServer(config: CompanionConfig, deps: CompanionDeps = {}): Server {
-  const { listener, manager } = createCompanion(config, deps);
+/** The standalone HTTP server. Closing it also stops the providers. */
+export function createCompanionServer(
+  config: CompanionConfig,
+  deps: CompanionDeps = {},
+): Server & Pick<Companion, 'stopCalls'> {
+  const { listener, manager, stopCalls } = createCompanion(config, deps);
   const server = createServer(listener);
   server.on('close', () => {
+    void stopCalls();
     manager.close();
   });
-  return server;
+  return Object.assign(server, { stopCalls });
 }

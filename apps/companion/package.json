@@ -14,10 +14,12 @@
     "@nix/companion": "workspace:*",
     "@nix/sheet": "workspace:*",
     "@nix/structure-spec": "workspace:*",
+    "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "@types/ws": "^8.18.1",
     "typescript": "^5.9.0",
     "vitest": "^3.2.7"
   }

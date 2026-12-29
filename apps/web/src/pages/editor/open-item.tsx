@@ -1,3 +1,4 @@
+import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 import { useChatActions } from '@nix/web-foundation/layout/chat-actions';
 import { useVisibleBacklinks } from '../../links/use-backlinks';
 import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
@@ -459,6 +460,7 @@ function OpenItemContents({
       {askPet}
       <Button
         variant="ghost"
+        ref={voiceControl('Item details')}
         aria-label="Item details"
         aria-expanded={panelOpen}
         onClick={togglePanel}
@@ -467,6 +469,7 @@ function OpenItemContents({
       </Button>
       <Button
         variant="icon"
+        ref={voiceControl('Item actions')}
         aria-label="Item actions"
         onClick={() => {
           setActionsOpen(true);
@@ -517,6 +520,7 @@ function OpenItemContents({
   const commentEntry: MenuEntry = {
     kind: 'action',
     label: 'Comments',
+    buttonRef: voiceControl('Comments'),
     icon: MessageSquare,
     onSelect: openCommentsPane,
   };
@@ -535,6 +539,7 @@ function OpenItemContents({
           {
             kind: 'action' as const,
             label: 'Enter Zen mode',
+            buttonRef: voiceControl('Enter Zen mode'),
             icon: Maximize2,
             onSelect: toggleZenMode,
           },
@@ -546,6 +551,7 @@ function OpenItemContents({
       {askPet}
       <Button
         variant="icon"
+        ref={voiceControl('Item settings')}
         aria-label="Item settings"
         title="Item settings"
         aria-haspopup="dialog"
@@ -559,8 +565,12 @@ function OpenItemContents({
           <Button
             {...trigger}
             ref={(node) => {
-              trigger.ref.current = node;
               lockButtonRef.current = node;
+              const detach = voiceControl('Item actions', trigger.ref)(node);
+              return () => {
+                detach?.();
+                lockButtonRef.current = null;
+              };
             }}
             variant="icon"
             aria-label="Item actions"
@@ -590,7 +600,12 @@ function OpenItemContents({
           />
         )}
         {canOpenComments && (
-          <Button variant="ghost" className="justify-start" onClick={select(openCommentsPane)}>
+          <Button
+            variant="ghost"
+            className="justify-start"
+            ref={voiceControl('Comments')}
+            onClick={select(openCommentsPane)}
+          >
             <Icon icon={MessageSquare} size="sm" />
             Comments
           </Button>
@@ -598,6 +613,7 @@ function OpenItemContents({
         {actionEntries.map((entry) => (
           <Button
             key={entry.key}
+            ref={entry.buttonRef}
             variant="ghost"
             className="justify-start"
             onClick={select(entry.onSelect)}
@@ -607,12 +623,22 @@ function OpenItemContents({
           </Button>
         ))}
         {zenAvailable ? (
-          <Button variant="ghost" aria-label="Enter Zen mode" onClick={select(toggleZenMode)}>
+          <Button
+            variant="ghost"
+            ref={voiceControl('Enter Zen mode')}
+            aria-label="Enter Zen mode"
+            onClick={select(toggleZenMode)}
+          >
             <Icon icon={Maximize2} size="sm" />
             Zen
           </Button>
         ) : null}
-        <Button variant="ghost" aria-expanded={panelOpen} onClick={select(togglePanel)}>
+        <Button
+          variant="ghost"
+          aria-expanded={panelOpen}
+          ref={voiceControl('Settings')}
+          onClick={select(togglePanel)}
+        >
           <Icon icon={Settings2} size="sm" />
           Settings
         </Button>

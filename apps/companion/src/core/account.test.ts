@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Account, TOOL_VERSION, turnPrompt } from './account.ts';
+import { OPENAI_CHAT_MODEL, OPENAI_DEEP_MODEL } from '../shared/models.ts';
 import {
   completed,
   FakeTransport,
@@ -46,6 +47,29 @@ describe('conversation protocol', () => {
     const other = harness({ home: h.home });
     other.account.load(keyOf(r));
     expect(other.account.snapshot(keyOf(r)).messages).toHaveLength(2);
+  });
+
+  it('uses the OpenAI default for chat and high effort with the deeper model for think harder', async () => {
+    const h = harness({ provider: 'openai', chatEffort: 'low' });
+    h.transport.models = [OPENAI_CHAT_MODEL, OPENAI_DEEP_MODEL].map((model) => ({
+      model,
+      displayName: model,
+      isDefault: model === OPENAI_CHAT_MODEL,
+      supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }],
+    }));
+    await send(h, { provider: 'openai' });
+    expect(h.transport.last('thread/start')).toMatchObject({ model: OPENAI_CHAT_MODEL });
+    expect(h.transport.last('turn/start')).toMatchObject({ effort: 'low' });
+    for (const [method, params] of completed()) h.notify(method, params);
+
+    await send(h, {
+      provider: 'openai',
+      requestId: IDS.other,
+      model: OPENAI_CHAT_MODEL,
+      thinkHarder: true,
+    });
+    expect(h.transport.last('thread/resume')).toMatchObject({ model: OPENAI_DEEP_MODEL });
+    expect(h.transport.last('turn/start')).toMatchObject({ effort: 'high' });
   });
 
   it('preserves legacy cache members and stores private source provenance', async () => {
@@ -341,7 +365,7 @@ describe('connection', () => {
     h.transport.script = (m) => (m === 'account/read' ? { account: null } : undefined);
     expect(await send(h, { operation: 'status' })).toMatchObject({
       status: 'disconnected',
-      reason: 'Add a Claude or OpenRouter key in Settings > Pets.',
+      reason: 'Add an OpenAI, Claude or OpenRouter key in Settings > AI.',
       canConnect: true,
     });
   });
@@ -437,6 +461,15 @@ describe('model choice and effort', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('does not cache a workspace refresh under the last key previewed', async () => {
+      const h = keyed();
+      const preview = request({ operation: 'models', workspaceId: '', apiKey: 'preview-key' });
+      await h.account.handle(h.signal, preview);
+      await h.account.handle(h.signal, request({ operation: 'models', apiKey: 'saved-key' }));
+      await h.account.handle(h.signal, preview);
+      expect(listed(h)).toBe(3);
     });
 
     it('re-lists once when a model is missing from a cached list, not when the list is fresh', async () => {

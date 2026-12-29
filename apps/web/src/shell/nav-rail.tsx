@@ -1,3 +1,4 @@
+import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 import { sidebarDestinationSchema, type SidebarDestination } from '@nix/api-client';
 import {
   Button,
@@ -384,6 +385,7 @@ export function NavRail({
         {
           label: unread > 0 ? `Notifications, ${String(unread)} unread` : 'Notifications',
           icon: Bell,
+          buttonRef: voiceControl('Notifications'),
           onSelect: phoneMenu.onOpenInbox,
         },
         { kind: 'separator' },
@@ -392,6 +394,7 @@ export function NavRail({
         { kind: 'separator' },
         {
           label: 'Enter Zen mode',
+          buttonRef: voiceControl('Enter Zen mode'),
           icon: Maximize2,
           onSelect: () => {
             onNavigate?.();
@@ -405,7 +408,12 @@ export function NavRail({
         label={phoneMenu ? 'Menu' : 'Workspace pages'}
         items={entries}
         renderLink={({ href, ...props }) => (
-          <Link to={href} {...props} aria-current={href === currentHref ? 'page' : undefined} />
+          <Link
+            to={href}
+            {...props}
+            data-companion-destination={href.slice(workspaceRoot.length + 1) || 'home'}
+            aria-current={href === currentHref ? 'page' : undefined}
+          />
         )}
       >
         {(trigger) =>
@@ -413,6 +421,7 @@ export function NavRail({
             <button
               {...trigger}
               aria-label={unread > 0 ? `Menu, ${String(unread)} unread` : 'Menu'}
+              ref={voiceControl('Menu', trigger.ref)}
               title="Menu"
               className={`relative flex size-(--control-lg) shrink-0 items-center justify-center rounded-full text-foreground hover:bg-foreground/7 active:bg-foreground/10 ${focusRing}`}
             >
@@ -425,7 +434,12 @@ export function NavRail({
               ) : null}
             </button>
           ) : (
-            <Button {...trigger} variant="subtle" className="w-full justify-between">
+            <Button
+              {...trigger}
+              ref={voiceControl('Workspace pages', trigger.ref)}
+              variant="subtle"
+              className="w-full justify-between"
+            >
               {items[currentIndex]?.label ?? 'Workspace pages'}
               <Icon icon={ChevronDown} size="sm" />
             </Button>
@@ -524,6 +538,7 @@ export function NavRail({
               controlRefs.current[index] = node;
             }}
             draggable={movable ? false : undefined}
+            data-companion-destination={item.to.slice(1) || 'home'}
             to={`${workspaceRoot}${item.to}`}
             aria-current={current ? 'page' : undefined}
             onClick={onNavigate}

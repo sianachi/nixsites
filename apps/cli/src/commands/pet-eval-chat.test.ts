@@ -439,6 +439,14 @@ describe('pet eval chat', () => {
   });
 
   it.each([
+    [
+      'OpenAI reports a billing or usage limit. Check the API project’s billing and limits.',
+      'pets.provider_credit_balance',
+    ],
+    [
+      'The OpenAI API key, project, or organization has reached its spend limit.',
+      'pets.provider_spend_limit',
+    ],
     ['Claude reports that this API key has insufficient credit.', 'pets.provider_credit_balance'],
     [
       'This history could not be verified for sending. Start a new conversation; your existing messages remain available.',

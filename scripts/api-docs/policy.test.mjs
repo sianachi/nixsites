@@ -58,8 +58,35 @@ test('previewing provider models is interactive and does not save credentials', 
   const path = '/api/v1/me/pets/providers/{provider}/models';
   assert.equal(tokenScope('POST', path), 'interactive');
   const effect = capability('POST', path);
-  assert.match(effect.can, /List models/);
+  assert.match(effect.can, /List chat models/);
   assert.match(effect.cannot, /Save or replace a key/);
+});
+
+test('private companion calls and call key changes use the interactive scope', () => {
+  const calls = '/api/v1/me/pets/calls';
+  assert.equal(tokenScope('POST', calls), 'interactive');
+  for (const provider of ['openai', 'openai-live']) {
+    const key = `/api/v1/me/pets/providers/${provider}/key`;
+    assert.equal(tokenScope('PUT', key), 'interactive');
+    assert.equal(tokenScope('DELETE', key), 'interactive');
+  }
+
+  const effect = capability('POST', calls);
+  assert.match(effect.can, /available billing sources/);
+  assert.match(effect.can, /saved history/);
+  assert.match(effect.cannot, /Reveal provider keys/);
+  assert.match(effect.can, /same saved OpenAI key as chat/);
+});
+
+test('OpenAI credential references describe the shared key and the legacy alias', () => {
+  const key = '/api/v1/me/pets/providers/{provider}/key';
+  assert.match(capability('PUT', key).can, /openai and openai-live/);
+  assert.match(capability('DELETE', key).can, /same key used for text and personal calls/);
+  assert.match(capability('GET', '/api/v1/me/pets/providers').can, /appears once, as openai/);
+  assert.match(
+    capability('POST', '/api/v1/me/pets/providers/{provider}/models').can,
+    /Use openai to list OpenAI chat models/,
+  );
 });
 
 test('renaming an item does not edit a note body', () => {

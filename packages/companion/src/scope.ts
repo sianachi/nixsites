@@ -124,18 +124,26 @@ export async function listNoteScopedItems(
   parentId: string,
   signal: AbortSignal,
   scope: NoteToolScope,
-): Promise<{ result: ReturnType<typeof listedItems>; contentSources: string[] }> {
+  page?: { limit: number; skip: number },
+): Promise<{
+  result: ReturnType<typeof listedItems> & { nextSkip?: number };
+  contentSources: string[];
+}> {
   await checkNoteScopedItem(ports, workspaceId, parentId, signal, scope);
   const requestOptions = { signal, forceRefresh: true };
   const children: Item[] = [];
+  const { limit, skip } = page ?? { limit: MAX_RESULTS, skip: 0 };
   let truncated = false;
+  let nextSkip: number | undefined;
   let scanned = 0;
   for await (const listed of ports.core.paginate(
-    items.listItems(workspaceId, { parentId, pageSize: MAX_RESULTS }),
+    items.listItems(workspaceId, { parentId, pageSize: limit }),
     requestOptions,
   )) {
-    if (++scanned > MAX_RESULTS) {
+    if (scanned++ < skip) continue;
+    if (scanned - skip > limit) {
       truncated = true;
+      if (page) nextSkip = skip + limit;
       break;
     }
     const child = await scopedItemInWorkspace(ports, workspaceId, listed.id, signal, scope);
@@ -147,7 +155,10 @@ export async function listNoteScopedItems(
   const fields = (await ports.core.query(structure.effectiveSchema(parentId), requestOptions))
     .properties;
   return {
-    result: listedItems(children, fields, truncated),
+    result: {
+      ...listedItems(children, fields, truncated),
+      ...(nextSkip === undefined ? {} : { nextSkip }),
+    },
     contentSources: children.map((x) => x.id),
   };
 }

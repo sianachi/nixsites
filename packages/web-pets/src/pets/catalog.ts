@@ -2,6 +2,7 @@ import type { PetProfile } from '@nix/api-client';
 
 export const petProviderLabels: Record<PetProfile['provider'], string> = {
   anthropic: 'Claude',
+  openai: 'OpenAI',
   openrouter: 'OpenRouter',
 };
 

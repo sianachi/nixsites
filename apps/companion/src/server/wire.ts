@@ -32,6 +32,8 @@ export interface ProviderMessage {
    * saved and never carried into a later turn: the transport strips them.
    */
   thinking?: Record<string, unknown>[] | undefined;
+  /** Stateless OpenAI items used for later tool rounds of this same turn. Never saved. */
+  responseItems?: Record<string, unknown>[] | undefined;
   /** Answers the previous assistant message's toolCalls, in order. */
   toolResults?: ProviderToolResult[] | undefined;
   /**
@@ -67,10 +69,11 @@ export interface WireContext {
   base: string;
   apiKey: string;
   signal: AbortSignal;
+  effort?: string | undefined;
   model?: ModelInfo | undefined;
 }
 
-interface ToolAllowance {
+export interface ToolAllowance {
   readonly limit: number;
   readonly remaining: number;
 }
@@ -102,7 +105,7 @@ function toolAllowanceNotice(thread: HttpThread, allowance: ToolAllowance | unde
 }
 
 /** Writes this round's allowance on the newest user message, once: a retry repeats the same text. */
-function stampAllowance(thread: HttpThread, allowance: ToolAllowance | undefined): void {
+export function stampAllowance(thread: HttpThread, allowance: ToolAllowance | undefined): void {
   const last = thread.messages.at(-1);
   if (last?.role !== 'user' || last.allowance !== undefined) return;
   const notice = toolAllowanceNotice(thread, allowance);
@@ -114,6 +117,7 @@ export interface ProviderStreamResult {
   calls: ProviderToolCall[];
   /** Anthropic only: this round's thinking blocks, for replay within the turn. */
   thinking?: Record<string, unknown>[];
+  responseItems?: Record<string, unknown>[];
 }
 
 /** Bounds one provider request; the 15-minute thinking expiry is the outer guard. */
@@ -202,7 +206,7 @@ function splitDataUrl(url: string | undefined): { media: string; data: string } 
   return media !== '' && data !== '' ? { media, data } : undefined;
 }
 
-function declaredTools(
+export function declaredTools(
   tools: unknown[],
 ): { name: string; description: string; inputSchema: unknown }[] {
   const declared: { name: string; description: string; inputSchema: unknown }[] = [];

@@ -89,7 +89,7 @@ internal sealed partial class WebAssets
             headers.TryAdd("X-Frame-Options", "DENY");
             headers.TryAdd("X-Content-Type-Options", "nosniff");
             headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
-            headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+            headers.TryAdd("Permissions-Policy", "camera=(self), microphone=(self), display-capture=(self), geolocation=()");
             if (https)
             {
                 headers.TryAdd("Strict-Transport-Security", "max-age=31536000; includeSubDomains");

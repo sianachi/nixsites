@@ -13,11 +13,14 @@ import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode }
 export function ApprovalFrame({
   heading,
   anchor = false,
+  embedded = false,
   children,
   actions,
 }: {
   /** The first thing waiting on the owner: the chat scrolls to its top. */
   readonly anchor?: boolean;
+  /** The surrounding call sheet already provides the card surface. */
+  readonly embedded?: boolean;
   /** The preview's headline: the operation and what it acts on. */
   readonly heading: string;
   readonly children: ReactNode;
@@ -30,7 +33,11 @@ export function ApprovalFrame({
       role="group"
       data-pet-latest-message={anchor ? '' : undefined}
       aria-labelledby={headingId}
-      className="my-1 flex min-w-0 flex-col gap-2 rounded-md border border-divider p-3 wrap-anywhere"
+      className={
+        embedded
+          ? 'flex min-w-0 flex-col gap-3 wrap-anywhere'
+          : 'my-1 flex min-w-0 flex-col gap-2 rounded-md border border-divider p-3 wrap-anywhere'
+      }
     >
       <Text as="h3" variant="h5" id={headingId}>
         {heading}
@@ -42,7 +49,10 @@ export function ApprovalFrame({
 }
 
 /** The action names say what will happen and the descriptions identify the proposal. */
+export type VoiceApproval = (label: string, approve: () => void, decline: () => void) => ReactNode;
+
 export function ApprovalActions({
+  voiceApproval,
   headingId,
   approveLabel = 'Approve request',
   approveDisabled,
@@ -54,6 +64,7 @@ export function ApprovalActions({
   onEdit,
   onUndo,
 }: {
+  readonly voiceApproval?: VoiceApproval | undefined;
   readonly headingId: string;
   readonly approveLabel?: string | undefined;
   readonly approveDisabled: boolean;
@@ -138,6 +149,7 @@ export function ApprovalActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {!approveDisabled && !busy ? voiceApproval?.(approveLabel, onApprove, onDecline) : null}
       <Button
         variant="primary"
         aria-describedby={headingId}

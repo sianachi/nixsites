@@ -2607,7 +2607,19 @@
 
 <p>Responses: <code>200</code>.</p>
 </article></section>
-<section id="pets"><h2>Pets</h2><article id="petinlinewrite" data-search="post /api/v1/me/pets/inline petinlinewrite stream an inline writing result for text selected in a note sends the selected text to the companion and streams the answer back as server-sent events, unchanged from the worker. 'delta' events carry {&quot;text&quot;: &quot;...&quot;} for each piece as it is written; the stream then ends with exactly one 'done' event carrying {&quot;text&quot;: &quot;&lt;the whole text&gt;&quot;} or one 'error' event carrying {&quot;code&quot;: &quot;inline.provider_failed | inline.timeout | inline.too_long | inline.refused | inline.cancelled&quot;, &quot;message&quot;: &quot;...&quot;}. comment lines ': keep-alive' arrive after 15 seconds of silence. closing the connection cancels the model's turn. the request is refused before anything is sent when it is malformed (422 'pets.invalid_request', byte limits apply to the utf-8 encoding), when inline writing is not turned on in the caller's pet settings (409 'pets.inline_disabled'), when the item is not readable in that workspace (404 'pets.not_found'), when the item is locked or under a locked ancestor even if this credential has it unlocked (409 'pets.inline_item_locked'), or when two requests are already open (429 'pets.inline_busy'). a companion that cannot answer is 503 'pets.unavailable'. the server does not read the item's body: 'selection' and 'context' come from the client and are not verified to belong to 'itemid'. pets">
+<section id="pets"><h2>Pets</h2><article id="petcall" data-search="post /api/v1/me/pets/calls petcall manage private companion calls, usage and saved call history  pets">
+<h3><span class="verb">POST</span> <code>/api/v1/me/pets/calls</code></h3>
+<p>Manage private Companion calls, usage and saved call history</p>
+<p class="id">Operation id: <code>PetCall</code></p>
+<p><strong>Can.</strong> Check available billing sources, start or end a call, and save, read, or forget the caller’s saved history. Personal calls use the same saved OpenAI key as chat.</p>
+<p><strong>Cannot.</strong> Reveal provider keys or access another person’s calls or saved history.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+
+<p>Request body: <code>PetCallRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>503</code>.</p>
+</article>
+<article id="petinlinewrite" data-search="post /api/v1/me/pets/inline petinlinewrite stream an inline writing result for text selected in a note sends the selected text to the companion and streams the answer back as server-sent events, unchanged from the worker. 'delta' events carry {&quot;text&quot;: &quot;...&quot;} for each piece as it is written; the stream then ends with exactly one 'done' event carrying {&quot;text&quot;: &quot;&lt;the whole text&gt;&quot;} or one 'error' event carrying {&quot;code&quot;: &quot;inline.provider_failed | inline.timeout | inline.too_long | inline.refused | inline.cancelled&quot;, &quot;message&quot;: &quot;...&quot;}. comment lines ': keep-alive' arrive after 15 seconds of silence. closing the connection cancels the model's turn. the request is refused before anything is sent when it is malformed (422 'pets.invalid_request', byte limits apply to the utf-8 encoding), when inline writing is not turned on in the caller's pet settings (409 'pets.inline_disabled'), when the item is not readable in that workspace (404 'pets.not_found'), when the item is locked or under a locked ancestor even if this credential has it unlocked (409 'pets.inline_item_locked'), or when two requests are already open (429 'pets.inline_busy'). a companion that cannot answer is 503 'pets.unavailable'. the server does not read the item's body: 'selection' and 'context' come from the client and are not verified to belong to 'itemid'. pets">
 <h3><span class="verb">POST</span> <code>/api/v1/me/pets/inline</code></h3>
 <p>Stream an inline writing result for text selected in a note</p>
 <p class="id">Operation id: <code>PetInlineWrite</code></p>
@@ -2623,8 +2635,8 @@
 <h3><span class="verb">GET</span> <code>/api/v1/me/pets/providers</code></h3>
 <p></p>
 <p class="id">Operation id: <code>ListPetProviderKeys</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Can.</strong> List the caller’s saved provider key hints. OpenAI appears once, as openai.</p>
+<p><strong>Cannot.</strong> Reveal key values or access another person’s saved keys.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
 
 
@@ -2635,8 +2647,8 @@
 <h3><span class="verb">PUT</span> <code>/api/v1/me/pets/providers/{provider}/key</code></h3>
 <p></p>
 <p class="id">Operation id: <code>SavePetProviderKey</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Can.</strong> Save or replace the caller’s key. The openai and openai-live paths save the same key used for text and personal calls.</p>
+<p><strong>Cannot.</strong> Reveal key values or change another person’s saved keys.</p>
 <p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
 
 <ul><li><code>provider</code> in path (required, string)</li></ul>
@@ -2647,8 +2659,8 @@
 <h3><span class="verb">DELETE</span> <code>/api/v1/me/pets/providers/{provider}/key</code></h3>
 <p></p>
 <p class="id">Operation id: <code>RemovePetProviderKey</code></p>
-<p><strong>Can.</strong> Delete or revoke what the summary names.</p>
-<p><strong>Cannot.</strong> Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.</p>
+<p><strong>Can.</strong> Remove the caller’s key. The openai and openai-live paths remove the same key used for text and personal calls.</p>
+<p><strong>Cannot.</strong> Reveal key values or change another person’s saved keys.</p>
 <p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
 
 <ul><li><code>provider</code> in path (required, string)</li></ul>
@@ -2659,7 +2671,7 @@
 <h3><span class="verb">POST</span> <code>/api/v1/me/pets/providers/{provider}/models</code></h3>
 <p>List models for a saved or unsaved pet provider key</p>
 <p class="id">Operation id: <code>ListPetProviderModels</code></p>
-<p><strong>Can.</strong> List models using a supplied key or the signed-in person’s saved key.</p>
+<p><strong>Can.</strong> List chat models using a supplied key or the signed-in person’s saved key. Use openai to list OpenAI chat models.</p>
 <p><strong>Cannot.</strong> Save or replace a key, change a pet or send a chat message.</p>
 <p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
 <p>Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or pet is saved.</p>

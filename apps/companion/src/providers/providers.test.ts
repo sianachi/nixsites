@@ -1430,7 +1430,10 @@ describe('provider failures', () => {
     expect(providerFailureMessage('anthropic', 'anthropic.credit_balance.400')).toContain(
       'insufficient credit',
     );
-    expect(providerFailureMessage('openai', 'openai.authentication.401')).toBe('');
+    expect(providerFailureMessage('openai', 'openai.authentication.401')).toContain(
+      'OpenAI rejected the API key',
+    );
+    expect(providerFailureMessage('openai', 'anthropic.authentication.401')).toBe('');
     expect(providerFailureMessage('anthropic', 'anthropic.model_unavailable.404')).toContain(
       'Choose an available model',
     );

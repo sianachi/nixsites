@@ -1,9 +1,11 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation, useNavigationType } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { STUB_WORKSPACE_ID, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
+import { pets } from '@nix/api-client';
+import { requestUrl } from '@nix/web-foundation/testing/request-url';
+import { STUB_AI_ON, STUB_WORKSPACE_ID, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { App } from '../../app';
 import { SettingsPage } from '../../pages/settings-page';
@@ -80,6 +82,48 @@ describe('reaching the settings screen', () => {
     expect(within(preferences).getByRole('radio', { name: 'System' })).toBeVisible();
     expect(within(preferences).getByRole('radio', { name: 'Pine' })).toBeVisible();
   });
+
+  it.each([true, false])(
+    'finds Calls in Settings and opens the selected pet without dialing (wide: %s)',
+    async (wide) => {
+      stubViewport(wide);
+      stubCoreApi({ petSettings: STUB_AI_ON });
+      const core = fetch;
+      const commands: unknown[] = [];
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(requestUrl(input), 'http://nix.test').pathname;
+        if (path === pets.providers().path) return Promise.resolve(Response.json({ keys: [] }));
+        if (path === pets.call({ operation: 'info' }).path) {
+          if (typeof init?.body !== 'string') throw new Error('Missing call request.');
+          commands.push(JSON.parse(init.body));
+          return Promise.resolve(Response.json({ state: 'ready', instanceAvailable: true }));
+        }
+        return core(input, init);
+      });
+      const user = userEvent.setup();
+      renderAt(<App />, '/settings');
+      await user.type(await screen.findByRole('searchbox', { name: 'Search settings' }), 'calls');
+      await user.click(screen.getByRole('link', { name: 'AI' }));
+      expect(await screen.findByRole('option', { name: 'OpenAI' })).toBeInTheDocument();
+      await user.click(await screen.findByRole('button', { name: 'Calls' }));
+      expect(await screen.findByText('Using the instance key for calls.')).toBeVisible();
+      expect(screen.queryByLabelText('Personal OpenAI API key')).toBeNull();
+      expect(
+        screen.getByRole('checkbox', { name: 'Allow everything without asking' }),
+      ).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Allow verbal approvals' })).toBeVisible();
+      await user.click(await screen.findByRole('button', { name: 'Open call with Owl' }));
+      const panel = await screen.findByLabelText('Companion call');
+      expect(within(panel).getByRole('heading', { name: 'Owl' })).toBeVisible();
+      expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(within(panel).queryByText('Checking call access…')).toBeNull();
+      });
+      expect(within(panel).queryByText('Instance key')).toBeNull();
+      expect(within(panel).queryByRole('combobox', { name: 'Bill this call to' })).toBeNull();
+      expect(commands).toEqual([{ operation: 'info' }, { operation: 'info' }]);
+    },
+  );
 
   it('opens sidebar preferences directly from General', async () => {
     stubViewport(true);

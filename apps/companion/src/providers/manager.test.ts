@@ -27,7 +27,7 @@ describe('the retired ChatGPT link', () => {
     expect(existsSync(join(dataDir, 'stray.txt'))).toBe(true);
   });
 
-  it.each(['', 'chatgpt', 'openai'])(
+  it.each(['', 'chatgpt', 'openai-live'])(
     'answers 503 for a request whose provider is %j, without starting one',
     async (provider) => {
       let launches = 0;

@@ -34,6 +34,10 @@
       "types": "./dist/canvas-plan.d.ts",
       "default": "./dist/canvas-plan.js"
     },
+    "./canvas-reader": {
+      "types": "./dist/canvas-reader.d.ts",
+      "default": "./dist/canvas-reader.js"
+    },
     "./canvas-render": {
       "types": "./dist/canvas-render.d.ts",
       "default": "./dist/canvas-render.js"

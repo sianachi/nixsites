@@ -228,7 +228,7 @@ export interface ProviderUsage {
   cache_read_input_tokens: number;
   cache_creation_input_tokens: number;
   output_tokens: number;
-  /** The provider's own price for the turn (OpenRouter), when it sent one. */
+  /** The measured or estimated cost of all provider requests in the turn. */
   cost_usd?: number;
 }
 

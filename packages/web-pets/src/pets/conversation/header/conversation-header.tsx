@@ -1,7 +1,7 @@
 import { chatHeader } from '@nix/web-foundation/layout/chat-surface';
 import { type PetProfile } from '@nix/api-client';
 import { Button, ContextMenu, Icon, Menu, Text, type MenuEntry } from '@nix/ui';
-import { ChevronDown, MoreHorizontal, X } from 'lucide-react';
+import { ChevronDown, MoreHorizontal, Phone, X } from 'lucide-react';
 import { type ReactElement, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { NewGroupChatLink } from '../../chat/new-group-chat-link';
@@ -103,6 +103,7 @@ export function ConversationHeader({
   onCancelRename,
   menuItems,
   menuTrigger,
+  onCall,
   onClose,
   noteScope,
   locked,
@@ -124,6 +125,7 @@ export function ConversationHeader({
   readonly onCancelRename: () => void;
   readonly menuItems: MenuEntry[];
   readonly menuTrigger: RefObject<{ current: HTMLButtonElement | null } | null>;
+  readonly onCall?: ((source: HTMLButtonElement) => void) | undefined;
   readonly onClose: (() => void) | undefined;
   readonly noteScope: NoteScope | undefined;
   /** A turn is running: the note access cannot change. */
@@ -179,6 +181,19 @@ export function ConversationHeader({
             <div className="flex shrink-0 items-center gap-1">
               {noteScope ? <NoteAccessChip noteScope={noteScope} locked={locked} /> : null}
               {!backToChats ? <NewGroupChatLink workspaceId={workspaceId} /> : null}
+              {onCall ? (
+                <Button
+                  variant="icon"
+                  type="button"
+                  aria-label="Call companion"
+                  title="Call companion"
+                  onClick={(event) => {
+                    onCall(event.currentTarget);
+                  }}
+                >
+                  <Icon icon={Phone} size="sm" />
+                </Button>
+              ) : null}
               <Menu label="Conversation actions" items={menuItems} renderLink={renderMenuLink}>
                 {(trigger) => {
                   menuTrigger.current = trigger.ref;

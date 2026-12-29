@@ -1,5 +1,9 @@
 [
   {
+    "method": "POST",
+    "path": "/api/v1/me/pets/calls"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/me/chat-follow-ups"
   },
@@ -70,6 +74,18 @@
   {
     "method": "POST",
     "path": "/api/v1/me/pets/providers/anthropic/models"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/me/pets/providers/openai/models"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/pets/providers/openai/key"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/me/pets/providers/openai-live/key"
   },
   {
     "method": "POST",

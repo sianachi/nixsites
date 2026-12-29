@@ -1,3 +1,4 @@
+import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 import { Icon, Text, cn, chromeSurface, focusRing } from '@nix/ui';
 import { ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { type ReactNode, type RefObject } from 'react';
@@ -101,7 +102,10 @@ export function ShellHeader({
       >
         {docked ? <WorkspaceMenuButton /> : null}
         <button
-          ref={sidebarToggleRef}
+          ref={voiceControl(
+            sidebarVisible ? 'Hide the Explorer' : 'Show the Explorer',
+            sidebarToggleRef,
+          )}
           type="button"
           aria-label={sidebarVisible ? 'Hide the Explorer' : 'Show the Explorer'}
           aria-expanded={sidebarVisible}
@@ -154,6 +158,7 @@ export function ShellHeader({
       <div className="ml-2 flex shrink-0 items-center gap-2 self-center">
         <button
           type="button"
+          ref={voiceControl('Search all workspaces')}
           onClick={account.onOpenSearch}
           aria-label="Search all workspaces"
           className={`group-has-[[data-tour=search]]/workspace:ring-4 group-has-[[data-tour=search]]/workspace:ring-accent flex min-h-(--control-md) w-64 items-center gap-2 rounded-md border border-divider bg-background px-3 py-1.5 text-base text-muted hover:bg-foreground/7 max-lg:w-auto pointer-coarse:min-h-(--control-lg) ${focusRing}`}
@@ -167,7 +172,11 @@ export function ShellHeader({
         </button>
         {compactDestinations}
         {companion}
-        <NotificationBell unread={account.unreadNotifications} onClick={account.onOpenInbox} />
+        <NotificationBell
+          ref={voiceControl('Notifications')}
+          unread={account.unreadNotifications}
+          onClick={account.onOpenInbox}
+        />
         <ProfileMenu
           principal={account.principal}
           preferences={preferences}

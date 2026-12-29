@@ -57,6 +57,7 @@ export function classify(method, path) {
   if (
     startsWithSegment(lowerPath, '/api/v1/me/tokens') ||
     startsWithSegment(lowerPath, '/api/v1/me/pets/runtime') ||
+    startsWithSegment(lowerPath, '/api/v1/me/pets/calls') ||
     startsWithSegment(lowerPath, '/api/v1/me/pets/connection') ||
     startsWithSegment(lowerPath, '/api/v1/me/pets/inline') ||
     (startsWithSegment(lowerPath, '/api/v1/conversations') &&

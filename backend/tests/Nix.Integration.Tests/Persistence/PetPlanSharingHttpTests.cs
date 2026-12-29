@@ -26,15 +26,17 @@ public sealed partial class PetPlanSharingHttpTests(NixPostgresFixture fixture) 
     }
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    [Fact]
-    public async Task Model_lookup_is_interactive_and_can_preview_a_key_without_changing_the_saved_connection()
+    [Theory]
+    [InlineData("openrouter", "provider/model")]
+    [InlineData("openai", "gpt-6-luna")]
+    public async Task Model_lookup_is_interactive_and_can_preview_a_key_without_changing_the_saved_connection(string provider, string model)
     {
-        const string path = "/api/v1/me/pets/providers/openrouter/models";
+        var path = $"/api/v1/me/pets/providers/{provider}/models";
         const string draft = "fixture-unsaved-provider-key";
         const string saved = "fixture-stored-provider-key";
         using var worker = new RecordingWorker
         {
-            Response = new("openrouter", "connected", "", false, Models: [new("provider/model", "Model", true)]),
+            Response = new(provider, "connected", "", false, Models: [new(model, "Model", true)]),
         };
         await using var host = CreateHost(worker);
         var token = await host.TokenAsync(TestTenants.AlphaContext);
@@ -45,23 +47,23 @@ public sealed partial class PetPlanSharingHttpTests(NixPostgresFixture fixture) 
         Assert.Equal("pets.no_provider_key", await SiteHttpHost.ProblemCodeAsync(missing));
         using var invalid = await host.SendAsync(HttpMethod.Post, path, browser, new { key = "bad" });
         Assert.Equal("pets.invalid_key", await SiteHttpHost.ProblemCodeAsync(invalid));
-        using var unknown = await host.SendAsync(HttpMethod.Post, "/api/v1/me/pets/providers/unknown/models", browser, new { key = draft });
+        using var unknown = await host.SendAsync(HttpMethod.Post, "/api/v1/me/pets/providers/chatgpt/models", browser, new { key = draft });
         Assert.Equal("pets.unknown_provider", await SiteHttpHost.ProblemCodeAsync(unknown));
         Assert.Equal(0, worker.Calls);
 
-        using var stored = await host.SendAsync(HttpMethod.Put, "/api/v1/me/pets/providers/openrouter/key", browser, new { key = saved });
+        using var stored = await host.SendAsync(HttpMethod.Put, $"/api/v1/me/pets/providers/{provider}/key", browser, new { key = saved });
         stored.EnsureSuccessStatusCode();
-        using var preview = await host.SendAsync(HttpMethod.Post, path, browser, new { key = draft, model = "provider/model" });
+        using var preview = await host.SendAsync(HttpMethod.Post, path, browser, new { key = draft, model });
         preview.EnsureSuccessStatusCode();
         Assert.True(preview.Headers.CacheControl?.NoStore);
         using var catalog = await SiteHttpHost.JsonAsync(preview);
         Assert.Single(catalog.RootElement.EnumerateObject());
-        Assert.Equal("provider/model", catalog.RootElement.GetProperty("models")[0].GetProperty("id").GetString());
+        Assert.Equal(model, catalog.RootElement.GetProperty("models")[0].GetProperty("id").GetString());
         using var forwarded = JsonDocument.Parse(worker.Body);
         Assert.Equal("models", forwarded.RootElement.GetProperty("operation").GetString());
-        Assert.Equal("openrouter", forwarded.RootElement.GetProperty("provider").GetString());
+        Assert.Equal(provider, forwarded.RootElement.GetProperty("provider").GetString());
         Assert.Equal(draft, forwarded.RootElement.GetProperty("apiKey").GetString());
-        Assert.Equal("provider/model", forwarded.RootElement.GetProperty("model").GetString());
+        Assert.Equal(model, forwarded.RootElement.GetProperty("model").GetString());
 
         using var reused = await host.SendAsync(HttpMethod.Post, path, browser, new { });
         reused.EnsureSuccessStatusCode();
@@ -70,10 +72,13 @@ public sealed partial class PetPlanSharingHttpTests(NixPostgresFixture fixture) 
         Assert.Equal(2, worker.Calls);
     }
 
-    [Fact]
-    public async Task A_saved_key_is_the_only_consent_a_turn_needs_and_no_key_sends_nothing()
+    [Theory]
+    [InlineData("anthropic", "")]
+    [InlineData("openai", "gpt-6-luna")]
+    public async Task A_saved_key_is_the_only_consent_a_turn_needs_and_no_key_sends_nothing(string provider, string model)
     {
-        using var worker = new RecordingWorker();
+        const string personalKey = "fixture-provider-key-abcdefghijklmnopqrstuvwxyz";
+        using var worker = new RecordingWorker { Response = new(provider, "connected", "", false) };
         await using var host = CreateHost(worker);
         var browser = await SignIn(host);
         var pet = Guid.NewGuid();
@@ -82,7 +87,7 @@ public sealed partial class PetPlanSharingHttpTests(NixPostgresFixture fixture) 
         using var settings = await SiteHttpHost.JsonAsync(settingsResponse);
         using (var saved = await host.SendAsync(HttpMethod.Put, "/api/v1/me/pets/settings", browser,
             new SavePetSettingsRequest(settings.RootElement.GetProperty("revision").GetInt64(),
-                new PetSettings(true, pet, [new(pet, "Fixture", "owl", "", Provider: "anthropic")]))))
+                new PetSettings(true, pet, [new(pet, "Fixture", "owl", "", Provider: provider, Model: model)]))))
         {
             saved.EnsureSuccessStatusCode();
         }
@@ -93,8 +98,8 @@ public sealed partial class PetPlanSharingHttpTests(NixPostgresFixture fixture) 
         }
         Assert.Equal(0, worker.Calls);
         Assert.Empty(worker.Body);
-        using (var key = await host.SendAsync(HttpMethod.Put, "/api/v1/me/pets/providers/anthropic/key", browser,
-            new { key = "fixture-provider-key-abcdefghijklmnopqrstuvwxyz" }))
+        using (var key = await host.SendAsync(HttpMethod.Put, $"/api/v1/me/pets/providers/{provider}/key", browser,
+            new { key = personalKey }))
         {
             key.EnsureSuccessStatusCode();
         }
@@ -103,16 +108,24 @@ public sealed partial class PetPlanSharingHttpTests(NixPostgresFixture fixture) 
             sent.EnsureSuccessStatusCode();
         }
         Assert.Equal(1, worker.Calls);
+        using var forwarded = JsonDocument.Parse(worker.Body);
+        Assert.Equal("send", forwarded.RootElement.GetProperty("operation").GetString());
+        Assert.Equal(provider, forwarded.RootElement.GetProperty("provider").GetString());
+        Assert.Equal(model, forwarded.RootElement.GetProperty("model").GetString());
+        Assert.Equal(personalKey, forwarded.RootElement.GetProperty("apiKey").GetString());
+        Assert.False(string.IsNullOrEmpty(forwarded.RootElement.GetProperty("usageTicket").GetString()));
     }
 
-    [Fact]
-    public async Task Private_turn_attestation_checks_every_posted_identity_and_stops_after_the_key_changes()
+    [Theory]
+    [InlineData("anthropic")]
+    [InlineData("openai")]
+    public async Task Private_turn_attestation_checks_every_posted_identity_and_stops_after_the_key_changes(string provider)
     {
-        using var worker = new RecordingWorker();
+        using var worker = new RecordingWorker { Response = new(provider, "connected", "", false) };
         await using var host = CreateHost(worker);
         var browser = await SignIn(host);
         var pet = Guid.NewGuid();
-        await Configure(host, browser, pet, "anthropic");
+        await Configure(host, browser, pet, provider);
         using (var sent = await Runtime(host, browser, pet))
         {
             sent.EnsureSuccessStatusCode();
@@ -127,7 +140,7 @@ public sealed partial class PetPlanSharingHttpTests(NixPostgresFixture fixture) 
             ["principalId"] = TestTenants.AlphaPrincipal,
             ["workspaceId"] = Workspace,
             ["petId"] = pet,
-            ["provider"] = "anthropic",
+            ["provider"] = provider,
             ["turnId"] = turnId,
         };
         Assert.True(await Validate(host, values));
@@ -138,7 +151,7 @@ public sealed partial class PetPlanSharingHttpTests(NixPostgresFixture fixture) 
         }
         var forged = new Dictionary<string, object?>(values) { ["attestation"] = "forged" };
         Assert.False(await Validate(host, forged));
-        using (var replaced = await host.SendAsync(HttpMethod.Put, "/api/v1/me/pets/providers/anthropic/key", browser,
+        using (var replaced = await host.SendAsync(HttpMethod.Put, $"/api/v1/me/pets/providers/{provider}/key", browser,
             new { key = "fixture-replacement-key-abcdefghijklmnopqrstuvwxyz" }))
         {
             replaced.EnsureSuccessStatusCode();

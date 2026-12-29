@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,6 +8,7 @@ import type { EffectiveSchema, View } from '@nix/web-collections/core/container-
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aView, datedItem } from '@nix/web-collections/testing/view-fixture';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
+import { activateVoiceControl } from '@nix/web-foundation/lib/voice-control';
 
 /**
  * The calendar at a day and a week, and the reason those modes needed a timestamp type.
@@ -85,6 +86,37 @@ describe('choosing a grain', () => {
     render({}, viewOf({ mode: 'month' }), '/?mode=day');
 
     expect(screen.getByRole('button', { name: 'Day' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('uses the visible calendar controls by voice without changing the saved week view', () => {
+    const view = viewOf({ mode: 'week' });
+    render({}, view);
+    function press(name: string, group?: string) {
+      const button = screen.getByRole('button', { name });
+      vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(2, 2, 80, 32));
+      Object.defineProperty(document, 'elementFromPoint', {
+        configurable: true,
+        value: () => button,
+      });
+      act(() => {
+        expect(activateVoiceControl(group ?? name, group ? name : '')).toBe(true);
+      });
+    }
+    try {
+      press('Month', 'Calendar period');
+      expect(screen.getByRole('button', { name: 'Month' })).toHaveAttribute('aria-current', 'true');
+      expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('March 2026');
+      press('Next month');
+      expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('April 2026');
+      press('Today');
+      press('Day');
+      expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Tuesday 17 March 2026');
+      expect(activateVoiceControl('Calendar period', 'Year')).toBe(false);
+      expect(activateVoiceControl('Calendar period', 'Add to today')).toBe(false);
+      expect(view.mode).toBe('week');
+    } finally {
+      Reflect.deleteProperty(document, 'elementFromPoint');
+    }
   });
 });
 

@@ -78,6 +78,25 @@ describe('routes and authentication', () => {
     expect(invalid.headers.get('Cache-Control')).toBe('no-store');
     expect(await invalid.json()).toEqual({ code: 'invalid_sheet_request' });
   });
+  it('keeps the Live call RPC private and returns an uncached status for a missing reservation', async () => {
+    const b = await up();
+    const url = `${b.url}/v1/pets/call`;
+    const body = JSON.stringify({
+      operation: 'reconcile',
+      id: '11aed89c-bd4d-4d01-8f36-cb54265174e6',
+    });
+    const denied = await fetch(url, { method: 'POST', body });
+    expect(denied.status).toBe(401);
+    expect(denied.headers.get('Cache-Control')).toBe('no-store');
+    const reply = await fetch(url, {
+      method: 'POST',
+      headers: { 'X-Nix-Internal-Secret': SECRET },
+      body,
+    });
+    expect(reply.status).toBe(200);
+    expect(reply.headers.get('Cache-Control')).toBe('no-store');
+    expect(await reply.json()).toEqual({ state: 'missing' });
+  });
 });
 
 describe('request handling', () => {
@@ -487,7 +506,7 @@ describe('providers over HTTP', () => {
     );
     expect(status).toMatchObject({
       status: 'disconnected',
-      reason: 'Add a Claude or OpenRouter key in Settings > Pets.',
+      reason: 'Add an OpenAI, Claude or OpenRouter key in Settings > AI.',
       provider: 'anthropic',
     });
   });

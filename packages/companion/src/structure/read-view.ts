@@ -14,6 +14,7 @@ import { isComputedType, SORTED_VIEW_KINDS } from '@nix/structure-spec';
 import { z } from 'zod';
 import { canReadOpaqueWorkspaceData, checkItem, petSourceIds } from '../guards.js';
 import type { CompanionPorts } from '../ports.js';
+import { MAX_LOCK_CHECKS, voiceRows } from '../read/locks.js';
 import { WorkspaceToolRefusal } from '../tool-args.js';
 import { describeView, type ReadStructureView } from './read-structure.js';
 
@@ -80,6 +81,7 @@ export async function readView(
   itemId: string,
   queryJson: string,
   signal: AbortSignal,
+  boundedVoiceRead = false,
 ): Promise<ReadViewResult> {
   let raw: unknown;
   try {
@@ -208,17 +210,25 @@ export async function readView(
       (view.sortBy === null
         ? undefined
         : { property: view.sortBy, descending: view.sortDescending }));
+  // Keep room for the view owner when checking every row before a call can share it.
+  const limit = boundedVoiceRead
+    ? Math.min(request.pageSize, MAX_LOCK_CHECKS - 1)
+    : request.pageSize;
   const queryMatch = {
     ...match,
     ...(sort === undefined || computed.has(sort.property) ? {} : { sort }),
-    limit: request.pageSize,
+    limit,
   };
-  const summariesPermitted = await canReadOpaqueWorkspaceData(ports, workspaceId, signal);
+  const summariesPermitted =
+    !boundedVoiceRead && (await canReadOpaqueWorkspaceData(ports, workspaceId, signal));
   const result = await ports.core.execute(
     workspaceQuery.runWorkspaceQuery(workspaceId, queryMatch),
     { signal },
   );
-  const sample = result.results.slice(0, request.pageSize);
+  const rows = result.results.slice(0, limit);
+  const sample = boundedVoiceRead
+    ? voiceRows(rows, (row) => [row.id, row.containerId], new Set([itemId]))
+    : rows;
   const visible = await visibleRows(ports, workspaceId, sample, signal);
   const configuredAggregates = appliesSavedRules ? view.aggregates : [];
   const noRedactions =
@@ -308,6 +318,8 @@ export async function readView(
     totalCount: complete ? visible.length : summariesAllowed ? (count?.count ?? null) : null,
     truncated: result.truncated || result.results.length > visible.length,
     ...(summariesAllowed ? { groups: result.groups.slice(0, request.pageSize), aggregates } : {}),
-    hasUnboundedProvenance: !complete,
+    // A partial voice read sends only the verified sample, with no out-of-sample
+    // summaries or group labels. A failed source check must still hold the call.
+    hasUnboundedProvenance: !complete && (!boundedVoiceRead || !noRedactions),
   };
 }

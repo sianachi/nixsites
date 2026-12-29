@@ -132,6 +132,11 @@ export const ClaudeSettings = {
   render: (): ReactElement => settingsStory('anthropic'),
   play: keySettingsPlay('Claude API key', 'OpenRouter API key'),
 };
+export const OpenAISettings = {
+  render: (): ReactElement => settingsStory('openai'),
+  play: keySettingsPlay('OpenAI API key', 'Claude API key'),
+};
+export const DarkOpenAISettings = { ...OpenAISettings, globals: { ground: 'dark' } };
 export const OpenRouterSettings = {
   render: (): ReactElement => settingsStory('openrouter'),
   play: keySettingsPlay('OpenRouter API key', 'Claude API key'),

@@ -155,6 +155,9 @@ public static class NixTables
     /// <summary>One finished pet turn; private to the person, kept 13 months.</summary>
     public const string PetUsage = "pet_usage";
 
+    /// <summary>Private voice session reservations and explicitly retained call content.</summary>
+    public const string PetCall = "pet_call";
+
     /// <summary>A skill for pets in a workspace library or a person's own; a personal one is visible only to its owner.</summary>
     public const string PetSkill = "pet_skill";
 
@@ -375,6 +378,7 @@ public static class NixTables
         PetPlanConsent,
         PetPlanDecisionContext,
         PetUsage,
+        PetCall,
         PetSkill,
         ChatSkill,
         ItemLinkTarget,
@@ -599,6 +603,7 @@ public static class NixTables
             [PetPlanDecisionContext] = FullDml,
             // Rows are only ever added and read as the person; the retention function deletes them.
             [PetUsage] = ImmutableRegistration,
+            [PetCall] = RevocableHistory,
             [PetSkill] = FullDml,
             [ChatSkill] = ReplaceableGrant,
             [ItemLinkTarget] = ReplaceableGrant,

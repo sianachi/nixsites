@@ -7,6 +7,10 @@ import {
 import type { components } from '../generated/api.js';
 import { noContentSchema } from '../schemas/index.js';
 import {
+  petCallSchema,
+  petCallKeySchema,
+  type PetCall,
+  type PetCallKey,
   petConnectionSchema,
   petSettingsResponseSchema,
   petUsageResponseSchema,
@@ -21,6 +25,7 @@ import {
   type PetProvidersResponse,
   type PetProviderKey,
 } from '../schemas/pets.js';
+import { isUuid } from '../util.js';
 
 const settingsKey = ['me', 'pets', 'settings'] as const;
 
@@ -91,7 +96,7 @@ export const providerModels = (
 
 /** Stores or replaces the owner's key for a provider; the key is never returned. */
 export const saveProviderKey = (
-  provider: 'anthropic' | 'openrouter',
+  provider: PetProviderKey['provider'],
   key: string,
 ): CommandEndpoint<PetProviderKey> =>
   defineCommand({
@@ -103,8 +108,88 @@ export const saveProviderKey = (
     invalidates: [providersKey],
   });
 
+/** Saves the same personal OpenAI key through the legacy call-key route. */
+export const saveCallKey = (key: string): CommandEndpoint<PetCallKey> =>
+  defineCommand({
+    operation: 'pets.saveCallKey',
+    method: 'PUT',
+    path: '/api/v1/me/pets/providers/openai-live/key',
+    schema: petCallKeySchema,
+    body: { key } satisfies components['schemas']['SavePetProviderKeyRequest'],
+    invalidates: [providersKey],
+  });
+
+interface CallScope {
+  workspaceAccess?: boolean;
+  rootItemId?: string;
+  readOnly?: boolean;
+}
+
+export type CallInput =
+  | { operation: 'info' }
+  | {
+      operation: 'reserve';
+      requestId: string;
+      workspaceId: string;
+      petId: string;
+      payer: 'personal' | 'instance';
+      minutes: number;
+    }
+  | ({
+      operation: 'connect';
+      callId: string;
+      offer: string;
+      timeZone?: string;
+      today?: string;
+    } & CallScope)
+  | ({ operation: 'prompt'; callId: string; toolId: string; content: string } & CallScope)
+  | ({ operation: 'claim'; callId: string; toolId: string; claimId: string } & CallScope)
+  | ({
+      operation: 'status' | 'interrupt';
+      callId: string;
+      today?: string;
+      toolId?: string;
+      outcome?: 'confirmed' | 'declined' | 'pending_save' | 'uncertain';
+      claimId?: string;
+      /** A tool result of up to 32,000 UTF-16 code units. Omit when there is no result to share. */
+      toolResult?: string;
+    } & CallScope)
+  | { operation: 'end' | 'read' | 'forget'; callId: string }
+  | { operation: 'save'; callId: string; kind: 'transcript' | 'summary'; content: string }
+  | { operation: 'history'; workspaceId: string; petId: string };
+
+export const call = (input: CallInput): CommandEndpoint<PetCall> => {
+  if ('claimId' in input) {
+    const { claimId } = input;
+    if (!isUuid(claimId) || claimId === '00000000-0000-0000-0000-000000000000') {
+      throw new TypeError('A call tool claim ID must be a nonempty UUID.');
+    }
+  }
+  if ('toolResult' in input) {
+    const { toolResult } = input;
+    if (
+      typeof toolResult !== 'string' ||
+      toolResult.length > 32_000 ||
+      toolResult.includes('\u0000')
+    ) {
+      throw new TypeError(
+        'A call tool result must be text with at most 32,000 UTF-16 code units and no NUL characters.',
+      );
+    }
+  }
+
+  return defineCommand({
+    operation: 'pets.call',
+    method: 'POST',
+    path: '/api/v1/me/pets/calls',
+    body: input satisfies components['schemas']['PetCallRequest'],
+    schema: petCallSchema,
+    invalidates: [],
+  });
+};
+
 export const removeProviderKey = (
-  provider: 'anthropic' | 'openrouter',
+  provider: PetProviderKey['provider'] | 'openai-live',
 ): CommandEndpoint<undefined> =>
   defineCommand({
     operation: 'pets.removeProviderKey',

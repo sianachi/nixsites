@@ -93,7 +93,13 @@ const settingsSections: readonly {
   { id: 'daily-notes', label: 'Daily notes', group: 'You' },
   { id: 'notifications', label: 'Notifications', group: 'You', keywords: 'inbox reminders push' },
   { id: 'integrations', label: 'Calendars', group: 'You', keywords: 'sync google outlook' },
-  { id: 'pets', label: 'AI', group: 'You', keywords: 'pets ai chat' },
+  {
+    id: 'pets',
+    label: 'AI',
+    group: 'You',
+    keywords:
+      'pets ai chat companion provider model Claude OpenRouter OpenAI API key calls voice camera screen sharing memory usage budget',
+  },
   {
     id: 'security',
     label: 'Security',

@@ -1,3 +1,4 @@
+import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 import { Avatar, Menu, Text, focusRing, type MenuEntry } from '@nix/ui';
 import { Compass, KeyRound, LogOut, Settings, SlidersHorizontal } from 'lucide-react';
 import { type ReactNode } from 'react';
@@ -81,6 +82,7 @@ export function ProfileMenu({
     {
       kind: 'action',
       label: 'Preferences',
+      buttonRef: voiceControl('Preferences'),
       icon: SlidersHorizontal,
       onSelect: () => {
         if (preferences.draft === null) preferences.open();
@@ -141,8 +143,12 @@ export function ProfileMenu({
               trigger.onClick();
             }}
             ref={(element) => {
-              trigger.ref.current = element;
               preferences.setTrigger(element);
+              const detach = voiceControl('Account', trigger.ref)(element);
+              return () => {
+                detach?.();
+                preferences.setTrigger(null);
+              };
             }}
             title={name}
             aria-label={name}

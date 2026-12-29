@@ -113,6 +113,8 @@ export async function readGuardedBody(
       url.searchParams.set('fromCheckpoint', 'true');
       const response = await request(url, {
         headers: { authorization: `Bearer ${source.token}` },
+        cache: 'no-store',
+        credentials: 'omit',
         redirect: 'error',
         signal: abort,
       });

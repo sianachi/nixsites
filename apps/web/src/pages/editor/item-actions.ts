@@ -1,3 +1,4 @@
+import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 import type { ChatActions } from '@nix/web-foundation/layout/chat-actions';
 import { chatLinkEntries } from '@nix/web-collections/items/item-menu-entries';
 import type { MenuAction } from '@nix/ui';
@@ -70,6 +71,7 @@ export function itemActionEntries({
           {
             key: 'focus-graph',
             label: 'Focus in graph',
+            buttonRef: voiceControl('Focus in graph'),
             icon: Network,
             onSelect: () => {
               onNavigateAway?.();
@@ -112,7 +114,15 @@ export function itemActionEntries({
     },
     ...(openDocument === undefined
       ? []
-      : [{ key: 'document', label: 'Open document', icon: FileText, onSelect: openDocument }]),
+      : [
+          {
+            key: 'document',
+            label: 'Open document',
+            buttonRef: voiceControl('Open document'),
+            icon: FileText,
+            onSelect: openDocument,
+          },
+        ]),
     {
       key: 'export',
       label: 'Export',
@@ -144,6 +154,7 @@ export function itemActionEntries({
           {
             key: 'history',
             label: historyOpen ? 'Close history' : 'History',
+            buttonRef: voiceControl(historyOpen ? 'Close history' : 'History'),
             icon: Clock,
             onSelect: () => {
               setHistoryOpen(!historyOpen);

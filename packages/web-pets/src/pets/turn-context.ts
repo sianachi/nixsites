@@ -29,20 +29,11 @@ const MAP_TIMEOUT_MS = 3000;
 /** The owner's day and zone as the browser knows them, sent with every message so the pet can
  * resolve "tomorrow" or "this Friday" in the owner's own calendar rather than the server's. */
 export function ownerTurnContext(now: Date = new Date()): { today: string; timeZone: string } {
-  const timeZone = localTimeZone();
-  let today: string;
-  try {
-    // en-CA formats a calendar day as yyyy-MM-dd.
-    today = new Intl.DateTimeFormat('en-CA', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(now);
-  } catch {
-    today = now.toISOString().slice(0, 10);
-  }
-  return { today, timeZone };
+  // Use local components so the wire format never depends on locale-specific date ordering.
+  const year = String(now.getFullYear()).padStart(4, '0');
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return { today: `${year}-${month}-${day}`, timeZone: localTimeZone() };
 }
 
 /** View kinds for a container only when this client already holds them: the map never spends a

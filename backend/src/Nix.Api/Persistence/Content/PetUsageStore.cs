@@ -49,5 +49,6 @@ public sealed class PetUsageStore(NixDbContext db, INixSessionContextAccessor se
               FROM pet_usage
              WHERE tenant_id = {tenantId.Value} AND principal_id = {principalId.Value}
                AND started_at >= {from} AND started_at < {until}
+               AND source <> 'call.instance'
             """).SingleAsync(cancellationToken).ConfigureAwait(false);
 }

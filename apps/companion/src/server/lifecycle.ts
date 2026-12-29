@@ -16,12 +16,16 @@ export async function startCompanion(
     });
   });
   return {
-    stop: () =>
-      new Promise<void>((resolve) => {
-        server.close(() => {
-          resolve();
-        });
-        server.closeAllConnections();
-      }),
+    async stop() {
+      await Promise.all([
+        server.stopCalls(),
+        new Promise<void>((resolve) => {
+          server.close(() => {
+            resolve();
+          });
+          server.closeAllConnections();
+        }),
+      ]);
+    },
   };
 }

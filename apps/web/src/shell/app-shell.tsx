@@ -26,6 +26,7 @@ import { MobileNavigation } from './mobile-navigation';
 import { petAttentionText } from '@nix/web-pets/pets/pet-attention';
 import { usePetNavEntry } from '@nix/web-pets/pets/use-pet-nav-entry';
 import { ImportDialog } from './lazy-screens';
+import { MediaHost } from '@nix/web-pets/pets/calls/media-host';
 import { PetJobCompanion } from '../pages/pet-page';
 import { PwaControls } from '@nix/web-platform/pwa/pwa-controls';
 import { useRememberLocation } from '@nix/web-platform/pwa/use-remember-location';
@@ -241,7 +242,9 @@ function WorkspaceReads({
           viewerId={viewerId}
           closeSettings={closeSettings}
         >
-          {children}
+          <MediaHost workspaceId={workspaceId} workspaceName={workspace.name} subject={subject}>
+            {children}
+          </MediaHost>
         </WorkspaceChatProvider>
       </SidebarOrderProvider>
     </WorkspaceOpeningContext>

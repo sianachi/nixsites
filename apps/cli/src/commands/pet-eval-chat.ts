@@ -1418,6 +1418,26 @@ export async function runChatCase(
           // provider diagnostics, which can quote conversation text.
           const recoveryReasons = [
             [
+              'OpenAI reports a billing or usage limit. Check the API project’s billing and limits.',
+              'pets.provider_credit_balance',
+            ],
+            [
+              'The OpenAI API key, project, or organization has reached its spend limit.',
+              'pets.provider_spend_limit',
+            ],
+            [
+              'The connection to OpenAI ended before the response finished. Try again.',
+              'pets.provider_stream_truncated',
+            ],
+            [
+              'OpenAI stopped before finishing the response. Review any tool receipts before retrying.',
+              'pets.provider_stream_truncated',
+            ],
+            [
+              'OpenAI reported an error during the response. Review any tool receipts before retrying.',
+              'pets.provider_stream_error',
+            ],
+            [
               'This history could not be verified for sending. Start a new conversation; your existing messages remain available.',
               'pets.history_sharing_unverified',
             ],

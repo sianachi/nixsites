@@ -1,3 +1,4 @@
+import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 import { isNixApiError, items as coreItems, type GraphNode } from '@nix/api-client';
 import { Button, Select, Text, useUndo } from '@nix/ui';
 import { useState, type ReactElement, type ReactNode } from 'react';
@@ -265,6 +266,7 @@ export function GraphPage(): ReactElement {
             Open items in
           </Text>
           <Select
+            ref={voiceControl('Open items in')}
             value={openMode}
             onChange={(event) => {
               const parsed = GraphOpenModeSchema.safeParse(event.target.value);

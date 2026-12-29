@@ -15,10 +15,12 @@ material and live in `docs/agent-guides/`.
   API, CLI, MCP, deployment, updates, security fixes, backups and data portability.
   Keep personal-key text chat (including OpenAI), memory, skills and reviewed actions
   independent of paid services.
-- Companion calls and standalone meeting, room, system audio and screen recording
-  are on hold for both editions until explicit owner approval. Exclude capture,
-  live sharing, voice controls and meeting processing from Community. Ordinary
-  audio attachments, calendar events and written meeting notes remain supported.
+- Companion calls are shared, including live camera and screen sharing, spoken
+  approvals and hands-free workspace actions. Keep them operator opt-in and
+  preserve Core permissions, scoped consent and call usage limits.
+- Standalone room, meeting, system audio and screen recording, dedicated playback
+  and meeting processing remain private and on hold for both editions. Keep live
+  streams separate from recording. Ordinary audio attachments remain supported.
 - Before tagging any RC or stable release, publishing images or packaging files,
   run `bash scripts/release-version.sh --check-edition` on the candidate.
   It detects known implementation paths. Also review UI, APIs, workers, generated

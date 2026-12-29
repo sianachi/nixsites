@@ -50,10 +50,12 @@ export function providerFailureToken(error: unknown): string {
 
 /** Only fixed messages cross the provider boundary; error text is used for classification only. */
 export function providerFailureMessage(provider: string, token: string): string {
-  if (!['anthropic', 'openrouter'].includes(provider) || !token.startsWith(`${provider}.`))
-    return '';
+  if (!token.startsWith(`${provider}.`)) return '';
+  const issue = token.slice(provider.length + 1);
+  if (provider === 'openai') return openAiFailureMessage(issue);
+  if (provider !== 'anthropic' && provider !== 'openrouter') return '';
   const name = provider === 'anthropic' ? 'Claude' : 'OpenRouter';
-  switch (token.slice(provider.length + 1)) {
+  switch (issue) {
     case 'credit_balance.400':
     case 'credit_balance.402':
     case 'credit_balance.429':
@@ -102,6 +104,64 @@ export function providerFailureMessage(provider: string, token: string): string 
   }
 }
 
+function openAiFailureMessage(issue: string): string {
+  switch (issue) {
+    case 'authentication.401':
+      return 'OpenAI rejected the API key. Update it in Settings > Pets.';
+    case 'permission.403':
+      return 'OpenAI refused access for this API key. Check the key’s permissions and available models.';
+    case 'credit_balance.200':
+    case 'credit_balance.400':
+    case 'credit_balance.402':
+    case 'credit_balance.429':
+      return 'OpenAI reports a billing or usage limit. Check the API project’s billing and limits.';
+    case 'spend_limit.200':
+    case 'spend_limit.400':
+    case 'spend_limit.429':
+      return 'The OpenAI API key, project, or organization has reached its spend limit.';
+    case 'rate_limited.200':
+    case 'rate_limited.429':
+      return 'OpenAI is rate limiting this API key. Wait briefly, then try again.';
+    case 'model_unavailable.400':
+    case 'model_unavailable.404':
+      return 'OpenAI could not use the selected model. Choose one available to your API key.';
+    case 'models_rejected.400':
+      return 'OpenAI rejected model discovery for this API key. Check its API access.';
+    case 'invalid_request.400':
+      return 'OpenAI rejected the request for this model. Try a smaller message or a different model.';
+    case 'overloaded.500':
+    case 'overloaded.502':
+    case 'overloaded.503':
+    case 'overloaded.504':
+      return 'OpenAI is temporarily unavailable. Try again in a moment.';
+    case 'stream_truncated.200':
+      return 'The connection to OpenAI ended before the response finished. Try again.';
+    case 'stream_incomplete.200':
+      return 'OpenAI stopped before finishing the response. Review any tool receipts before retrying.';
+    case 'stream_error.200':
+      return 'OpenAI reported an error during the response. Review any tool receipts before retrying.';
+    default:
+      return '';
+  }
+}
+
+export function openAiQuotaCode(code: unknown): string {
+  switch (code) {
+    case 'insufficient_quota':
+    case 'billing_hard_limit_reached':
+    case 'billing_not_active':
+    case 'credit_balance_exhausted':
+    case 'organization_usage_limit_exceeded':
+      return 'credit_balance';
+    case 'organization_spend_limit_exceeded':
+    case 'project_spend_limit_exceeded':
+    case 'api_key_spend_limit_exceeded':
+      return 'spend_limit';
+    default:
+      return '';
+  }
+}
+
 /** Reads a provider body, refusing to hold more than `limit` bytes. */
 export async function readBounded(response: Response, limit: number): Promise<string> {
   const reader = response.body?.getReader() as ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -135,10 +195,16 @@ export async function providerResponseError(
       code = 'permission';
       break;
     case 404:
-      if (provider === 'anthropic' && !models) code = 'model_unavailable';
+      if ((provider === 'anthropic' || provider === 'openai') && !models)
+        code = 'model_unavailable';
       break;
     case 402:
       code = 'credit_balance';
+      break;
+    case 500:
+    case 502:
+    case 504:
+      if (provider === 'openai') code = 'overloaded';
       break;
     case 503:
     case 529:
@@ -147,6 +213,7 @@ export async function providerResponseError(
     case 400:
     case 429:
       if (provider === 'anthropic') code = await anthropicRequestErrorCode(response, models);
+      if (provider === 'openai') code = await openAiRequestErrorCode(response, models);
       if (code === '' && response.status === 429) code = 'rate_limited';
       break;
     default:
@@ -157,8 +224,27 @@ export async function providerResponseError(
     provider,
     response.status,
     code,
-    code === 'spend_limit' ? undefined : retryDelay(response),
+    code === 'spend_limit' ||
+      (provider === 'openai' &&
+        (code === 'credit_balance' || response.headers.get('x-should-retry') === 'false'))
+      ? undefined
+      : retryDelay(response, code === 'overloaded'),
   );
+}
+
+async function openAiRequestErrorCode(response: Response, models: boolean): Promise<string> {
+  const fallback = response.status === 400 ? (models ? 'models_rejected' : 'invalid_request') : '';
+  try {
+    const envelope: unknown = JSON.parse(await readBounded(response, 4 << 10));
+    const error = isRecord(envelope) ? envelope.error : undefined;
+    if (!isRecord(error)) return fallback;
+    return (
+      openAiQuotaCode(error.code ?? error.type) ||
+      (error.code === 'model_not_found' ? 'model_unavailable' : fallback)
+    );
+  } catch {
+    return fallback;
+  }
 }
 
 async function anthropicRequestErrorCode(response: Response, models: boolean): Promise<string> {

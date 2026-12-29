@@ -33,6 +33,38 @@
       "types": "./src/openui/save-artifact.tsx",
       "default": "./src/openui/save-artifact.tsx"
     },
+    "./pets/calls/assist": {
+      "types": "./src/pets/calls/assist.tsx",
+      "default": "./src/pets/calls/assist.tsx"
+    },
+    "./pets/calls/call-controls": {
+      "types": "./src/pets/calls/call-controls.tsx",
+      "default": "./src/pets/calls/call-controls.tsx"
+    },
+    "./pets/calls/call-history": {
+      "types": "./src/pets/calls/call-history.tsx",
+      "default": "./src/pets/calls/call-history.tsx"
+    },
+    "./pets/calls/call-panel": {
+      "types": "./src/pets/calls/call-panel.tsx",
+      "default": "./src/pets/calls/call-panel.tsx"
+    },
+    "./pets/calls/call-settings": {
+      "types": "./src/pets/calls/call-settings.tsx",
+      "default": "./src/pets/calls/call-settings.tsx"
+    },
+    "./pets/calls/media-controls": {
+      "types": "./src/pets/calls/media-controls.tsx",
+      "default": "./src/pets/calls/media-controls.tsx"
+    },
+    "./pets/calls/media-panel": {
+      "types": "./src/pets/calls/media-panel.tsx",
+      "default": "./src/pets/calls/media-panel.tsx"
+    },
+    "./pets/calls/media-host": {
+      "types": "./src/pets/calls/media-host.tsx",
+      "default": "./src/pets/calls/media-host.tsx"
+    },
     "./pets/approval/approval-card": {
       "types": "./src/pets/approval/approval-card.tsx",
       "default": "./src/pets/approval/approval-card.tsx"

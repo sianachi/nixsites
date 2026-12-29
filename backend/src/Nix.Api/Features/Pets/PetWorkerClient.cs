@@ -59,10 +59,14 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         }
     }
 
-    public const string NoKeyMessage = "Add a Claude or OpenRouter key in Settings > AI.";
+    public const string NoKeyMessage = "Add a Claude, OpenRouter or OpenAI key in Settings > AI.";
 
-    private static string ProviderName(string provider) =>
-        provider == PetProviders.Anthropic ? "Claude" : "OpenRouter";
+    private static string ProviderName(string provider) => provider switch
+    {
+        PetProviders.Anthropic => "Claude",
+        PetProviders.OpenAi => "OpenAI",
+        _ => "OpenRouter",
+    };
 
     private static NixError? ProviderFailure(HttpResponseMessage response, string provider)
     {
@@ -88,16 +92,19 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         return token[(provider.Length + 1)..] switch
         {
             "credit_balance.400" when provider == PetProviders.Anthropic => new("pets.provider_credit_balance", $"{name} reports that this API key has insufficient credit. Check API billing for the key, then try again."),
+            "credit_balance.429" when provider == PetProviders.OpenAi => new("pets.provider_credit_balance", "OpenAI reports that this API key has insufficient credit. Check API billing for the key, then try again."),
             "credit_balance.402" => new("pets.provider_credit_balance", $"{name} reports that this API key has insufficient credit. Check API billing for the key, then try again."),
             "authentication.401" => new("pets.provider_authentication", $"{name} rejected the API key. Update it in Settings > AI."),
             "permission.403" => new("pets.provider_permission", $"{name} refused access for this API key. Check the key's permissions and API access."),
             "rate_limited.429" => new("pets.provider_rate_limited", $"{name} is rate limiting this API key. Wait briefly, then try again."),
             "spend_limit.400" or "spend_limit.429" when provider == PetProviders.Anthropic => new("pets.provider_spend_limit", "Claude reports that an API spending limit has been reached. Check spend limits in the Claude Console and retry when access resumes."),
+            "spend_limit.429" when provider == PetProviders.OpenAi => new("pets.provider_spend_limit", "OpenAI reports that an API spending limit has been reached. Check spend limits in the OpenAI Platform and retry when access resumes."),
+            "overloaded.500" when provider == PetProviders.OpenAi => new("pets.provider_overloaded", "OpenAI is temporarily unavailable. Try again in a moment."),
             "overloaded.503" or "overloaded.529" => new("pets.provider_overloaded", $"{name} is temporarily unavailable. Try again in a moment."),
             "model_unavailable" or "model_unavailable.404" => new("pets.model_unavailable", $"{name} does not list the selected model for this key. Choose an available model in Settings > AI."),
             "model_tools_unsupported" => new("pets.model_tools_unsupported", $"{name} does not support workspace tools with the selected model. Choose a model that supports tools or turn off workspace access for this message."),
             "invalid_request.400" when provider == PetProviders.Anthropic => new("pets.provider_request_rejected", "Claude rejected the request for this model. Try a different model."),
-            "models_rejected.400" when provider == PetProviders.Anthropic => new("pets.provider_models_rejected", $"{name} rejected model discovery for this API key. Check its API access and billing, then try again."),
+            "models_rejected.400" when provider is PetProviders.Anthropic or PetProviders.OpenAi => new("pets.provider_models_rejected", $"{name} rejected model discovery for this API key. Check its API access and billing, then try again."),
             _ => null,
         };
     }
@@ -107,7 +114,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
     {
         if (!PetProviders.IsValid(provider))
         {
-            return Task.FromResult(Result.Failure<PetConnectionResponse>(new("pets.unknown_provider", "Choose Claude or OpenRouter.")));
+            return Task.FromResult(Result.Failure<PetConnectionResponse>(new("pets.unknown_provider", "Choose Claude, OpenRouter or OpenAI.")));
         }
 
         var key = request.Key?.Trim();

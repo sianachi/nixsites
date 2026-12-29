@@ -29,6 +29,11 @@ basic=json.load(open(sys.argv[1]))['services']
 assert set(basic)=={'nix-api','nix-node','postgres','nix-versitygw'}
 api=basic['nix-api']
 assert api['environment']['Nix__PetRuns__Enabled']=='false'
+assert api['environment']['Nix__Pets__Calls__Enabled']=='false'
+assert api['environment']['Nix__Pets__Calls__AllowShared']=='false'
+assert api['environment']['Nix__Pets__Calls__SharedKeyVerified']=='false'
+assert not api['environment']['Nix__Pets__Calls__OpenAiKey']
+assert all('Nix__Pets__Calls__OpenAiKey' not in service.get('environment', {}) for name,service in basic.items() if name != 'nix-api')
 assert api['environment']['NIX_STORAGE_PROVIDER']=='s3'
 assert api['environment']['Nix__Web__Enabled']=='true'
 assert not any(v.get('target')==8080 for v in api.get('ports',[]))

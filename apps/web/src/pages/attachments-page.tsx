@@ -1,3 +1,4 @@
+import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 import {
   Button,
   Checkbox,
@@ -365,6 +366,7 @@ export function AttachmentsPage(): ReactElement {
             State
           </Text>
           <Select
+            ref={voiceControl('State')}
             aria-label="State"
             value={state}
             onChange={(event) => {

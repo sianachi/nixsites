@@ -43,7 +43,7 @@ export function claudeModelId(openRouterId: string): string {
   return id.startsWith('claude-') ? id.replaceAll('.', '-') : openRouterId;
 }
 
-/** The estimated cost of one turn in USD; OpenRouter's own figure when it sent one, else unknown. */
+/** The cost estimate in USD, calculated from Anthropic usage or supplied by the provider wire. */
 export function estimateCostUsd(
   provider: string,
   model: string,
