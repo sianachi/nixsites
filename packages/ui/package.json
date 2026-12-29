@@ -36,7 +36,7 @@
     "@mdx-js/react": "^3.1.0",
     "@storybook/addon-a11y": "^9.1.20",
     "@storybook/addon-docs": "^9.1.20",
-    "@storybook/addon-vitest": "^9.1.20",
+    "@storybook/addon-vitest": "^11.1.0",
     "@storybook/react-vite": "^9.1.20",
     "@tailwindcss/vite": "^4.1.11",
     "@testing-library/dom": "^10.4.0",
