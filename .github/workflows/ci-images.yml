@@ -59,6 +59,7 @@ jobs:
       retag: ${{ steps.plan.outputs.retag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash scripts/release-version.sh --check-edition
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:

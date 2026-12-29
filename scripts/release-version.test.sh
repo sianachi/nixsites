@@ -19,6 +19,19 @@ git add CHANGELOG.md package.json packages/a/package.json apps/cli/src/mcp.ts
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
+"$script" --check-edition
+for held in packages/web-pets/src/pets/calls/recording-panel.tsx \
+  apps/companion/src/server/live-calls.ts backend/src/Nix.Api/Features/Pets/PetCalls.cs \
+  apps/web/src/files/saved-recording-player.tsx packages/web-foundation/src/audio/recording-source.ts; do
+  mkdir -p "$(dirname "$held")"
+  touch "$held"
+  "$script" --check-edition >/dev/null 2>&1 && fail "untracked $held should block publication"
+  git add "$held"
+  "$script" 0.2.0 >/dev/null 2>&1 && fail "tracked $held should block versioning"
+  git rm -qf "$held"
+done
+git diff --quiet || fail 'release hold should leave version files untouched'
+
 for invalid in 1.2 v1.0.0-rc.1 1.0.0-rc 1.0.0-rc.-1 1.0.0-rc.01 1.0.0-rc.1extra; do
   "$script" "$invalid" >/dev/null 2>&1 && fail "invalid version $invalid should be refused"
 done

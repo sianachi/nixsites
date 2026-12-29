@@ -4,6 +4,27 @@ Read this file first. It is the short, always-applicable contract; before acting
 read every guide named by the path you will change. Guides are local standards
 material and live in `docs/agent-guides/`.
 
+## Community edition
+
+- This repository owns shared functionality. Develop shared fixes and features here
+  first, then carry reviewed changes downstream. For mixed work, split out the
+  reusable change. Keep commercial implementations, private pilots and internal
+  roadmaps out of this repository, including disabled code and generated contracts.
+- Preserve self-hosting without activation or artificial user, workspace or storage
+  limits. Protect collaboration, messaging, Sites, existing permissions, automations,
+  API, CLI, MCP, deployment, updates, security fixes, backups and data portability.
+  Keep personal-key text chat (including OpenAI), memory, skills and reviewed actions
+  independent of paid services.
+- Companion calls and standalone meeting, room, system audio and screen recording
+  are on hold for both editions until explicit owner approval. Exclude capture,
+  live sharing, voice controls and meeting processing from Community. Ordinary
+  audio attachments, calendar events and written meeting notes remain supported.
+- Before tagging any RC or stable release, publishing images or packaging files,
+  run `bash scripts/release-version.sh --check-edition` on the candidate.
+  It detects known implementation paths. Also review UI, APIs, workers, generated
+  clients, deployment settings, release notes and built artifacts for held features.
+  Stop publication on any exposure. A disabled setting does not lift the hold.
+
 ## Always
 
 - Product direction is in `README.md` and native reference notes; accepted architecture is in
