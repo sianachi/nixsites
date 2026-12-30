@@ -312,6 +312,29 @@ public static class QuerySql
                   )
                   """
                 : "\n  AND item.parent_id = @scope_parent_id");
+
+            // Narrow the same permission-filtered match before ordering or limiting.
+            // Two children with the same title must remain two rows.
+            if (scope.RowId is { } rowId)
+            {
+                parameters.Add(NixParameter.Uuid("scope_row_id", rowId.Value));
+                sql.Append("\n  AND item.id = @scope_row_id");
+            }
+
+            if (scope.RowTitle is { } title)
+            {
+                // Match the companion's ECMAScript whitespace set. The database
+                // locale can omit nonbreaking and thin spaces from POSIX space.
+                const string whitespace = "[\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
+                parameters.Add(NixParameter.Text("scope_title_whitespace", whitespace));
+                parameters.Add(NixParameter.Text("scope_row_title", title));
+                sql.Append(
+                    """
+
+                      AND lower(btrim(regexp_replace(normalize(item.properties ->> 'title'), @scope_title_whitespace, ' ', 'g')))
+                        = lower(btrim(regexp_replace(normalize(@scope_row_title), @scope_title_whitespace, ' ', 'g')))
+                    """);
+            }
         }
 
         var rules = spec.Rules;

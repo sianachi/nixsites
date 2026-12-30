@@ -2,6 +2,7 @@ import * as editFields from './structure/edit-fields.js';
 import { z } from 'zod';
 import { destinationLabels, destinationPath, workspaceDestination } from './call-shortcuts.js';
 import { batchReceipt } from './batch-receipt.js';
+import { chatToolResult } from './call-results.js';
 import { boundedActionReader } from './read/action.js';
 import {
   type CommandEndpoint,
@@ -160,6 +161,8 @@ function parseJsonOrNull(text: string): unknown {
 }
 
 export interface RunOptions {
+  /** Use bounded receipts for chat and plans, excluding unrelated workspace data. */
+  chatReceipt?: boolean;
   toolId?: string;
   claimId?: string;
   fence?: StructureFingerprint;
@@ -1433,7 +1436,7 @@ export async function runWorkspaceTool(
       ...affectedItemIds,
     ]),
   ];
-  return {
+  const outcome: WorkspaceToolOutcome = {
     lockedContent,
     sourceItemIds: sourceItemIds.slice(0, 128),
     unboundedSourceProvenance: unboundedReadProvenance || actionRead || sourceItemIds.length > 128,
@@ -1456,6 +1459,8 @@ export async function runWorkspaceTool(
         ? [args.itemId]
         : affectedItemIds,
   };
+  if (options.chatReceipt) outcome.text = chatToolResult(args, outcome);
+  return outcome;
 }
 
 /** Ids and counts the pet needs to chain a follow-up (create, then append); never a body or properties. */

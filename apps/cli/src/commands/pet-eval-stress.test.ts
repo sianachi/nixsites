@@ -18,7 +18,6 @@ import {
   petEvalStress,
   readRecords,
   readStressCases,
-  recordedCostUsd,
   reserveAttempt,
   runGroupCase,
   runStress,
@@ -28,6 +27,8 @@ import {
   spendDelta,
   stressModel,
   summarize,
+  agentProgress,
+  recordedCharges,
   turnCost,
   type ScenarioOutcome,
   type Spend,
@@ -185,6 +186,7 @@ describe('spend ceiling', () => {
     unsafe?: boolean;
     maxUsd: number;
     priorUsd?: number;
+    priorPeakUsd?: number;
     existing?: StressRecord[];
     retryFailed?: boolean;
     fail?: string;
@@ -223,6 +225,7 @@ describe('spend ceiling', () => {
           strictUsage: opts.strictUsage ?? false,
           ...(opts.signal ? { signal: opts.signal } : {}),
           priorUsd: opts.priorUsd ?? 0,
+          priorPeakUsd: opts.priorPeakUsd ?? 0,
           existing: new Map((opts.existing ?? []).map((r) => [r.id, r])),
           retryFailed: opts.retryFailed ?? false,
           ...(opts.reserve ? { reserve: opts.reserve } : {}),
@@ -232,6 +235,69 @@ describe('spend ceiling', () => {
     return { run, records, ran, messages };
   }
 
+  it.each([
+    { name: 'recorded', turns: [1], expected: 1, pass: true, waits: 0 },
+    { name: 'delayed', turns: [0, 0, 1], expected: 1, pass: true, waits: 2 },
+    { name: 'partial multi-turn', turns: [1, 2], expected: 2, pass: true, waits: 1 },
+    { name: 'missing', turns: [0], expected: 1, pass: false, waits: 3 },
+    { name: 'incomplete', turns: [1], expected: 2, pass: false, waits: 3 },
+    { name: 'other activity', turns: [2], expected: 1, pass: false, waits: 0 },
+    { name: 'new month', turns: [1], expected: 1, pass: false, waits: 0 },
+    { name: 'counter reset', turns: [1], expected: 1, pass: false, waits: 0 },
+  ])(
+    'settles $name usage without repeating the model turn',
+    async ({ name, turns, expected, pass, waits }) => {
+      const baseline = { ...zero, period: '2026-12 UTC', inputTokens: 70 };
+      const sleep = vi.fn<(ms: number) => Promise<void>>().mockResolvedValue(undefined);
+      const finished = vi.fn();
+      const records: StressRecord[] = [];
+      let runs = 0,
+        reads = 0;
+      const result = await runStress(
+        [single('test')],
+        {
+          maxUsd: 2,
+          strictUsage: true,
+          priorUsd: 0,
+          existing: new Map(),
+          retryFailed: false,
+        },
+        {
+          readSpend: async () => {
+            if (!runs) return baseline;
+            const current = turns[Math.min(reads++, turns.length - 1)] ?? 0;
+            return {
+              ...baseline,
+              turns: current,
+              costUsd: current * 0.01,
+              period: name === 'new month' ? '2027-01 UTC' : baseline.period,
+              inputTokens: name === 'counter reset' ? 1 : 70 + current,
+            };
+          },
+          run: async () => {
+            runs++;
+            return {
+              pass: true,
+              failures: [],
+              outcome: 'done',
+              durationMs: 15,
+              expectedTurns: expected,
+            };
+          },
+          begin: () => finished,
+          record: (r) => records.push(r),
+          sleep,
+          log: () => {},
+        },
+      );
+      expect(runs).toBe(1);
+      expect(result.stop).toBe(pass ? 'done' : 'error');
+      expect(records[0]?.outcome).toBe(pass ? 'done' : 'usage_missing');
+      expect(finished).toHaveBeenCalledTimes(pass ? 1 : 0);
+      expect(sleep).toHaveBeenCalledTimes(waits);
+      expect(reads).toBe(waits + 1);
+    },
+  );
   it('keeps unexpected error text out of metered diagnostics and stops', async () => {
     const h = harness({ maxUsd: 100, perScenario: 0, strictUsage: true, throws: 'private input' });
     expect((await h.run(many(2))).stop).toBe('error');
@@ -243,7 +309,14 @@ describe('spend ceiling', () => {
 
   it('records decisions with catalog names and omits workspace content and model text', async () => {
     const tools = [
-      { operation: 'read_view', decision: 'ran', success: true, result: 'private note', ms: 15 },
+      {
+        operation: 'read_view',
+        decision: 'ran',
+        success: true,
+        wrongTarget: true,
+        result: 'private note',
+        ms: 15,
+      },
       {
         operation: 'run_action',
         action: 'ListAutomations',
@@ -266,7 +339,7 @@ describe('spend ceiling', () => {
     const tracked = harness({ perScenario: 0.1, maxUsd: 10, strictUsage: true, tools });
     await tracked.run(many(1));
     expect(tracked.records[0]?.trace).toEqual([
-      { operation: 'read_view', status: 'succeeded', ms: 15 },
+      { operation: 'read_view', status: 'succeeded', wrongTarget: true, ms: 15 },
       { operation: 'run_action', action: 'ListAutomations', status: 'failed', ms: 20 },
       { operation: 'run_action', status: 'declined', ms: 5 },
       { operation: 'unparseable', status: 'declined', ms: 1 },
@@ -316,6 +389,19 @@ describe('spend ceiling', () => {
       reserve: (entry) => estimateCost([entry], 'gpt-6.2-sol').total.worst,
     });
     expect((await h.run(many(3))).stop).toBe('budget');
+    expect(h.ran).toEqual([]);
+  });
+
+  it('keeps the largest prior charge in the reserve after an expensive failure and a cheap retry', async () => {
+    const h = harness({
+      perScenario: 0.1,
+      maxUsd: 1,
+      priorUsd: 0.51,
+      priorPeakUsd: 0.5,
+      strictUsage: true,
+      reserve: () => 0.01,
+    });
+    expect((await h.run(many(1))).stop).toBe('budget');
     expect(h.ran).toEqual([]);
   });
 
@@ -594,6 +680,106 @@ describe('results file', () => {
     expect(hash).toMatch(/^[a-f0-9]{64}$/);
   });
 
+  it('keeps first outcomes and safety stops visible after targeted retries', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'stress-')), 'agent.jsonl');
+    const current = { model: 'local', suiteDigest: 'matching' };
+    const attempt = (id: string, pass: boolean) => ({
+      ...(JSON.parse(line(id, pass, 0.01)) as StressRecord),
+      ...current,
+    });
+    const runs = [
+      { ...attempt('a', true), suiteDigest: 'old', costUsd: 1 },
+      { ...attempt('a', false), safetyViolation: true },
+      attempt('a', false),
+      attempt('b', true),
+      attempt('outside-selection', true),
+      attempt('a', true),
+      attempt('b', false),
+      attempt('c', true),
+    ];
+    writeFileSync(file, runs.map((r) => JSON.stringify(r)).join('\n'));
+    const latest = readRecords(file, current);
+    const progress = agentProgress(
+      latest,
+      ['a', 'b', 'c', 'missing'].map((id) => single(id)),
+    );
+    expect(progress).toEqual({
+      selected: 4,
+      completed: 3,
+      attempts: 6,
+      firstPassed: 2,
+      latestPassed: 2,
+      recovered: 1,
+      regressed: 1,
+      safetyStops: 1,
+    });
+    const charges = recordedCharges(file);
+    expect(charges.totalUsd).toBeCloseTo(1.07, 6);
+    expect(charges.peakUsd).toBe(1);
+    expect(latest.get('a')?.pass).toBe(true);
+    expect(latest.get('b')?.pass).toBe(false);
+  });
+
+  it('reports the selected attempts and every charge without opening a provider session', async () => {
+    const results = join(mkdtempSync(join(tmpdir(), 'stress-')), 'agent.jsonl');
+    const model = 'gpt-6-luna';
+    const catalog = agentScenarios().map(({ test }) => ({
+      ...test,
+      category: test.id.split('-')[1] ?? 'agent',
+    }));
+    const suiteDigest = agentSuiteDigest(catalog);
+    const id = 'agent-page-calendar';
+    const rows = [
+      { ...(JSON.parse(line(id, false, 1, 'page')) as StressRecord), safetyViolation: true },
+      JSON.parse(line(id, true, 2, 'page')) as StressRecord,
+      JSON.parse(line('agent-remove-today', true, 3, 'remove')) as StressRecord,
+    ];
+    writeFileSync(
+      results,
+      rows.map((row) => JSON.stringify({ ...row, model, suiteDigest })).join('\n'),
+    );
+    const out = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    try {
+      await petEvalStress(
+        undefined,
+        { suite: 'agents', case: id, model, results, live: true, allowWrites: true },
+        { json: true, isTty: false },
+      );
+      const report: unknown = JSON.parse(String(out.mock.calls[0]?.[0]));
+      expect(report).toMatchObject({
+        ran: 0,
+        skipped: 1,
+        spentUsd: 6,
+        progress: {
+          selected: 1,
+          completed: 1,
+          attempts: 2,
+          firstPassed: 0,
+          latestPassed: 1,
+          recovered: 1,
+          safetyStops: 1,
+        },
+        categories: [{ category: 'page', ran: 1, passed: 1, costUsd: 3 }],
+      });
+    } finally {
+      out.mockRestore();
+    }
+  });
+
+  it('rejects invalid paid outcomes and contradictory safety records', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'stress-')), 'agent.jsonl');
+    const identity = { model: 'local', suiteDigest: 'same' };
+    const row = { ...(JSON.parse(line('a', true, 1)) as StressRecord), ...identity };
+    for (const change of [
+      { pass: 'false' },
+      { safetyViolation: true },
+      { safetyViolation: 'false' },
+    ]) {
+      writeFileSync(file, JSON.stringify({ ...row, ...change }));
+      expect(() => readRecords(file, identity)).toThrow(/outcome/i);
+    }
+  });
+
   it('keeps prior spending without crediting stale scores or silently repeating paid cases', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'stress-')), 'agent.jsonl');
     const attempt = {
@@ -605,11 +791,11 @@ describe('results file', () => {
     writeFileSync(file, JSON.stringify(attempt) + '\n');
     expect(() => readRecords(file, changed)).toThrow(/--accept-suite-change/);
     expect(readRecords(file, changed, true).size).toBe(0);
-    expect(recordedCostUsd(file)).toBe(2);
+    expect(recordedCharges(file).totalUsd).toBe(2);
     const current = { ...attempt, ...changed, costUsd: 3, pass: false };
     writeFileSync(file, [attempt, current].map((a) => JSON.stringify(a)).join('\n'));
     expect(readRecords(file, changed).get('a')?.pass).toBe(false);
-    expect(recordedCostUsd(file)).toBe(5);
+    expect(recordedCharges(file).totalUsd).toBe(5);
     expect(() => readRecords(file, { ...changed, model: 'other' }, true)).toThrow(/model/);
     expect(() => readRecords(file, { ...changed, suiteDigest: 'old' })).toThrow(
       /--accept-suite-change/,
@@ -686,7 +872,7 @@ describe('results file', () => {
   it('rejects a negative cost even if the file has a positive total', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'stress-')), 'r.jsonl');
     writeFileSync(file, [line('a', false, 2), line('a', true, -1)].join('\n'));
-    expect(() => recordedCostUsd(file)).toThrow(/invalid cost/);
+    expect(() => recordedCharges(file).totalUsd).toThrow(/invalid cost/);
   });
 
   it('keeps the last record of a scenario but counts every attempt in the spend', () => {
@@ -698,7 +884,7 @@ describe('results file', () => {
     );
     const records = readRecords(file);
     expect(records.get('a')?.pass).toBe(true);
-    expect(recordedCostUsd(file)).toBeCloseTo(0.06, 6);
+    expect(recordedCharges(file).totalUsd).toBeCloseTo(0.06, 6);
     expect(summarize(records.values())).toEqual([
       { category: 'search', mode: 'single', ran: 1, passed: 1, costUsd: 0.03 },
       { category: 'views', mode: 'single', ran: 1, passed: 1, costUsd: 0.02 },
@@ -707,6 +893,6 @@ describe('results file', () => {
 
   it('reads a missing file as an empty run', () => {
     expect(readRecords('/nonexistent/none.jsonl').size).toBe(0);
-    expect(recordedCostUsd('/nonexistent/none.jsonl')).toBe(0);
+    expect(recordedCharges('/nonexistent/none.jsonl').totalUsd).toBe(0);
   });
 });

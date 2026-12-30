@@ -44,6 +44,8 @@ describe('workspace destinations', () => {
   );
   it.each([
     'none',
+    'automations',
+    'chats?tab=automations',
     'https://example.test',
     '../chats',
     '/calendar',

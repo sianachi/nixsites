@@ -107,7 +107,7 @@ function setup({
           Review stored batch
         </Button>
         <Button onClick={() => jobs.startFresh?.()}>New conversation</Button>
-        {jobs.panel(message)}
+        {jobs.panel()}
         {jobs.timeline.map((entry) => (
           <div key={entry.id}>{entry.content}</div>
         ))}

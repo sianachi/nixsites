@@ -267,6 +267,8 @@ public sealed class WorkspaceQueryPlanEvidenceTests : IAsyncLifetime
             FROM generate_series(1, {{(Roots + 1) * ContainersPerRoot}}) AS c,
                  generate_series(1, {{ChildrenPerContainer}}) AS n;
 
+            -- Let the closure join and its foreign keys see the full item count.
+            ANALYZE item;
             INSERT INTO item_closure (descendant_id, ancestor_id, tenant_id, workspace_id, depth)
             SELECT id, id, tenant_id, workspace_id, 0 FROM item WHERE seq >= 90000 AND tenant_id = {{tenant}};
 
@@ -280,13 +282,13 @@ public sealed class WorkspaceQueryPlanEvidenceTests : IAsyncLifetime
             JOIN item AS container ON container.id = child.parent_id
             WHERE child.seq >= 200000 AND child.tenant_id = {{tenant}};
 
-            ANALYZE item;
             ANALYZE item_closure;
             """;
 
         var connection = await _fixture.OpenMigratorConnectionAsync();
         await using (connection.ConfigureAwait(false))
         {
+            await RawSql.PrepareItemSeedAsync(connection);
             // Bulk fixture setup can exceed the default 30 seconds on shared CI runners.
             await RawSql.ExecuteAsync(connection, transaction: null, sql, commandTimeoutSeconds: 120);
         }

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { items } from '@nix/api-client';
 import { openSession } from '../session.ts';
+import { buildFixture } from './pet-eval-chat.ts';
 import { petEvalTools } from './pet-eval-tools.ts';
 
 const fixture = vi.hoisted(() => ({ build: vi.fn(), session: vi.fn(), requireEmpty: vi.fn() }));
@@ -46,7 +47,33 @@ async function interruptedReport(mode: string, filter = 'agent-row-change-*') {
   return JSON.parse(text) as { results: unknown[]; total: number };
 }
 
-it.each(['partial', 'interrupted', 'listing'])(
+it('removes its own fixture when listing roots for the general chat suite fails', async () => {
+  const { session, send } = mockWorkspace();
+  fixture.build.mockResolvedValueOnce({ complete: true, ledger: [] });
+  vi.spyOn(session.client, 'paginate').mockImplementation(() => {
+    throw new Error('listing interrupted');
+  });
+  await expect(buildFixture(session, workspaceId, '2026-10-01')).rejects.toThrow(
+    'listing interrupted',
+  );
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1]?.[0]).toEqual(items.deleteItem(workspaceId, rootId));
+});
+
+it('does not list or claim unrelated workspace roots for agent cases', async () => {
+  const { session, send } = mockWorkspace();
+  fixture.build.mockResolvedValueOnce({ complete: true, ledger: [] });
+  const list = vi.spyOn(session.client, 'paginate').mockImplementation(() => {
+    throw new Error('unexpected root listing');
+  });
+  const result = await buildFixture(session, workspaceId, '2026-10-01', 'agent');
+  expect(result.rootId).toBe(rootId);
+  expect(result.rootsBefore).toBeUndefined();
+  expect(list).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each(['partial', 'interrupted'])(
   'reports %s setup separately and removes only its own root',
   async (failure) => {
     const { session, send } = mockWorkspace();
@@ -56,7 +83,7 @@ it.each(['partial', 'interrupted', 'listing'])(
     if (failure === 'interrupted') fixture.build.mockRejectedValueOnce(new Error('private input'));
     else
       fixture.build.mockResolvedValueOnce({
-        complete: failure === 'listing',
+        complete: false,
         instruction: 'private response',
         ledger: [{ step: 'appendBody', status: 'failed' }],
       });

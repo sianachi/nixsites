@@ -20,7 +20,6 @@ import {
   DayPetSpend,
 } from '../../productivity/day-pet-widgets';
 import {
-  DayAutomations,
   DayCountdown,
   DayHabitStreaks,
   DayRecentFiles,
@@ -311,29 +310,6 @@ const cases: Case[] = [
     emptyText: '0 turns this month, no monthly limit',
   },
   {
-    name: 'Automation runs and failures',
-    widget: DayAutomations,
-    label: 'Automation runs',
-    rows: {
-      'automations.list': {
-        items: [
-          {
-            id: 'r1',
-            name: 'Nightly tidy',
-            scopeItemId: ITEM,
-            consecutiveFailures: 2,
-            disabledReason: null,
-            lastRunAt: null,
-          },
-        ],
-      },
-    },
-    shows: 'Failed 2 times in a row',
-    empty: { 'automations.list': { items: [] } },
-    emptyText: 'You have no automations in this workspace.',
-    opens: 'Nightly tidy',
-  },
-  {
     name: 'Recent files',
     widget: DayRecentFiles,
     label: 'Recent files',
@@ -410,7 +386,6 @@ describe.each(cases)('$name widget', (entry) => {
       'notifications.list': new Error('Core is down.'),
       'petRuns.listWorkspace': new Error('Core is down.'),
       'pets.usage': new Error('Core is down.'),
-      'automations.list': new Error('Core is down.'),
       'attachments.list': new Error('Core is down.'),
       'items.get': new Error('Core is down.'),
     };

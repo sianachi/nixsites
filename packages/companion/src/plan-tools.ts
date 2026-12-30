@@ -225,6 +225,7 @@ export async function runPreparedWorkspacePlanTool(input: {
     input.scope,
   );
   return runWorkspaceTool(ports, input.workspaceId, prepared.arguments, input.signal, {
+    chatReceipt: true,
     toolId: execution.stepId,
     claimId: execution.claimId,
     fence: context.fingerprint,

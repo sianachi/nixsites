@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 
-import { viewSetupSpecSchema } from '@nix/structure-spec';
+import {
+  compileFields,
+  compileView,
+  entriesSpecSchema,
+  viewSetupSpecSchema,
+} from '@nix/structure-spec';
 import { test } from 'vitest';
 
 import { builtInSkills, parseSkill, skillsFor } from './skills.ts';
@@ -67,8 +72,11 @@ const phrasings: [string, string[]][] = [
   ['Convert this CSV note to rows in a sheet', ['views', 'records']],
   ['Add a sheet with Owner and Cost', ['views', 'looking']],
   ['Show the outline', ['views', 'looking']],
+  ['Check if an invoice appears in Receivables', ['views', 'looking']],
   ['Check if the invoice appears in Overdue', ['views', 'looking']],
   ['Is the draft visible in Archive?', ['views', 'looking']],
+  ['Does Taylor show up in Onboarding?', ['views', 'looking']],
+  ['Is the invoice visible in Receivables?', ['views', 'looking']],
   ['get rid of the calendar view', ['views']],
   ['put the table first', ['views']],
   ['show how my notes link together as a graph', ['views']],
@@ -108,6 +116,35 @@ test('the suggested add-view specs match the tool schema', () => {
       views.some((view) => view.kind === kind),
       kind,
     );
+});
+
+test('tabular note examples compile with the requested numeric column and keep zero values', () => {
+  const body = builtInSkills().find((skill) => skill.name === 'views')?.body ?? '';
+  const example = body
+    .split('\n')
+    .map((line) => line.trim())
+    .find((line) => line.startsWith('{"entries":'));
+  assert.ok(example);
+  const entries = entriesSpecSchema.parse(JSON.parse(example)).entries;
+  assert.deepEqual(entries, [{ title: 'Sample', values: { cost: 0 } }]);
+  const setups = body
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('{"views":') && line.includes('"fields"'));
+  const kinds = setups.map((text) => {
+    const setup = viewSetupSpecSchema.parse(JSON.parse(text));
+    const { properties } = compileFields(setup.fields ?? [], { existing: [] });
+    assert.deepEqual(
+      properties.map(({ key, type }) => ({ key, type })),
+      [{ key: 'cost', type: 'number' }],
+    );
+    const first = setup.views[0];
+    assert.ok(first);
+    const view = compileView(first, properties, new Set());
+    assert.deepEqual(view.columns, ['cost']);
+    return view.kind;
+  });
+  assert.deepEqual(kinds.sort(), ['list', 'sheet']);
 });
 
 test('a notification draft includes only the requested action and no invented start date', () => {

@@ -10,7 +10,6 @@ import {
   STUB_WORKSPACE_ID,
   stubCoreApi,
 } from '@nix/web-foundation/testing/api-stub';
-import { stubAutomations } from '@nix/web-foundation/testing/api-stub/automations';
 import { json } from '@nix/web-foundation/testing/json-response';
 import { requestUrl } from '@nix/web-foundation/testing/request-url';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
@@ -102,7 +101,6 @@ describe('workspace screens as dialogs', () => {
     stubCoreApi({
       workspacePrincipals: [{ principalId, displayName: 'Eli Editor', kind: 'user' }],
     });
-    stubAutomations();
     renderAt(<App />, `${WORKSPACE}/chats`);
     await user.click(await screen.findByRole('button', { name: 'New chat' }));
     expect(screen.queryByRole('menuitem', { name: 'Chat note' })).toBeNull();
@@ -128,7 +126,7 @@ describe('workspace screens as dialogs', () => {
     });
   });
 
-  it('opens the created group, refreshes its row and keeps a reply across Automations', async () => {
+  it('opens the created group and keeps a reply while filtering chats', async () => {
     const user = userEvent.setup();
     const group = item({
       id: 'aaaaaaaa-0000-4000-8000-00000000c111',
@@ -139,7 +137,6 @@ describe('workspace screens as dialogs', () => {
       },
     });
     stubCoreApi({ petSettings: STUB_AI_ON, items: [group] });
-    stubAutomations();
     const core = globalThis.fetch;
     let created = false;
     vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
@@ -180,10 +177,9 @@ describe('workspace screens as dialogs', () => {
     });
     expect(selected).toHaveAttribute('href', `${WORKSPACE}/chats?group=${group.id}`);
     await user.type(reply, 'Still writing');
-    await user.click(screen.getByRole('button', { name: 'Automations' }));
-    await screen.findByRole('heading', { name: 'No automations yet' });
-    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Automations' }));
+    const search = conversations.getByRole('searchbox', { name: 'Search chats' });
+    await user.type(search, 'Release');
+    expect(conversations.queryByRole('button', { name: 'Automations' })).toBeNull();
     expect(await screen.findByRole('textbox', { name: 'Message' })).toHaveValue('Still writing');
   });
 
@@ -203,7 +199,6 @@ describe('workspace screens as dialogs', () => {
         },
       });
       stubCoreApi({ items: [group] });
-      stubAutomations();
       const core = globalThis.fetch;
       vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
         const path = new URL(requestUrl(input), globalThis.location.origin).pathname;
@@ -273,7 +268,6 @@ describe('workspace screens as dialogs', () => {
       unread: 0,
     };
     stubCoreApi({ items: [note] });
-    stubAutomations();
     const core = globalThis.fetch;
     const sent: unknown[] = [];
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -336,7 +330,7 @@ describe('workspace screens as dialogs', () => {
     expect(dialog).not.toBeInTheDocument();
   });
 
-  it('redirects a legacy automation link to the Automations tab of Chats', async () => {
+  it('redirects a legacy automation link to the chat list', async () => {
     function CurrentPath() {
       const { pathname, search } = useLocation();
       return <output>{pathname + search}</output>;
@@ -349,7 +343,7 @@ describe('workspace screens as dialogs', () => {
       `${WORKSPACE}/automations?new=1`,
     );
 
-    expect(await screen.findByText(`${WORKSPACE}/chats?tab=automations`)).toBeVisible();
+    expect(await screen.findByText(`${WORKSPACE}/chats`)).toBeVisible();
     expect(screen.queryByRole('dialog', { name: 'Automations' })).not.toBeInTheDocument();
   });
 

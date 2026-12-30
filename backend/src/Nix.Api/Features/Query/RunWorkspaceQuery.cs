@@ -22,6 +22,8 @@ namespace Nix.Features.Query;
 /// <param name="GroupBy">The grouping key, or null.</param>
 /// <param name="GroupOrder">The caller's group order.</param>
 /// <param name="Today">The caller's own day, <c>yyyy-MM-dd</c>, or null when no rule needs it.</param>
+/// <param name="RowId">Optional identifier to restrict a direct-child query.</param>
+/// <param name="RowTitle">Optional title to restrict a direct-child query instead of an identifier.</param>
 public sealed record WorkspaceQueryInput(
     WorkspaceId WorkspaceId,
     ItemId? ScopeParentId,
@@ -32,7 +34,9 @@ public sealed record WorkspaceQueryInput(
     bool SortDescending,
     string? GroupBy,
     ImmutableArray<string> GroupOrder,
-    string? Today);
+    string? Today,
+    ItemId? RowId = null,
+    string? RowTitle = null);
 
 /// <summary>Runs an ad-hoc query over one workspace and returns its rows.</summary>
 /// <param name="Input">What to match, order and group.</param>
@@ -266,6 +270,24 @@ public sealed class WorkspaceQueryHandler(
         WorkspaceQueryInput input,
         CancellationToken cancellationToken)
     {
+        if (input.RowId is not null || input.RowTitle is not null)
+        {
+            if (input.ScopeParentId is null || input.Descendants)
+            {
+                return Refused("a row lookup needs a parent and descendants false");
+            }
+
+            if (input.RowId is not null && input.RowTitle is not null)
+            {
+                return Refused("choose either rowId or rowTitle");
+            }
+
+            if (input.RowTitle is { } title && (string.IsNullOrWhiteSpace(title) || title.Length > 240 || title.Contains('\0', StringComparison.Ordinal)))
+            {
+                return Refused("a row title must be nonblank text of at most 240 characters");
+            }
+        }
+
         ImmutableArray<FilterRule> presetRules = [];
         if (input.Preset is { } preset)
         {
@@ -372,7 +394,7 @@ public sealed class WorkspaceQueryHandler(
                     ItemErrors.Locked($"Item {parentId} is locked. Unlock it to see what is inside."));
             }
 
-            scope = new QueryScope(parentId, input.Descendants);
+            scope = new QueryScope(parentId, input.Descendants, input.RowId, input.RowTitle);
         }
 
         var resolved = QueryEvaluation.ResolveCaller(rules, caller.PrincipalId.ToString());

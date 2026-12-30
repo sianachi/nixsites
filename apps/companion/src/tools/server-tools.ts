@@ -154,6 +154,7 @@ export function createServerTools(config: CompanionConfig): ServerTools | undefi
           return { kind: 'result', ...seen, unbounded: false };
         }
         const out = await runWorkspaceTool(ports, input.workspaceId, input.args, signal, {
+          chatReceipt: true,
           toolId: input.toolId,
           claimId: input.claimId,
           deferOpaqueViewSharingCheck: input.deferOpaqueViewSharingCheck === true,

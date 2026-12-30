@@ -1,4 +1,4 @@
-import { checkedSelection, selectedViewId } from '../selected-view';
+import { checkedSelection, useSelectedViewId } from '../selected-view';
 import {
   assistArguments,
   callDestinationAllowed,
@@ -108,28 +108,6 @@ export function proposedWrite(
     propertiesJson: '',
     specJson: task ? JSON.stringify({ entries: [entry] }) : '',
   });
-}
-
-const createdNote = z.object({
-  id: z.uuid(),
-  created: z.literal(true),
-  contentConfirmed: z.literal(true),
-});
-const createdTask = z.object({
-  created: z.array(z.object({ index: z.literal(0), id: z.uuid() })).length(1),
-  failed: z.never().optional(),
-  notAttempted: z.tuple([]),
-  contentConfirmed: z.literal(true).optional(),
-});
-
-export function confirmedWrite(operation: string, text: string): boolean {
-  try {
-    const result: unknown = JSON.parse(text);
-    if (operation === 'create_note') return createdNote.safeParse(result).success;
-    return operation === 'create_entries' && createdTask.safeParse(result).success;
-  } catch {
-    return false;
-  }
 }
 
 async function workspaceTools(client: NixClient, signal: AbortSignal, canvas?: CompanionCanvas) {
@@ -309,10 +287,11 @@ function AssistRequest({
     (location.pathname === root || location.pathname === root + '/') && !primary?.chat
       ? (primary?.itemId ?? null)
       : null;
-  const selected =
-    currentParent && (!launch.scope || launch.scope.rootItemId === currentParent)
-      ? selectedViewId(params)
-      : null;
+  const selected = useSelectedViewId(
+    workspaceId,
+    !launch.scope || launch.scope.rootItemId === currentParent ? currentParent : null,
+    params,
+  );
   const selection = JSON.stringify([
     location.pathname,
     selected,
@@ -929,9 +908,15 @@ function AssistRequest({
       );
       afterWrite(client, workspaceId, args, outcome);
       signal.throwIfAborted();
+      const receipt = workspaceWriteReceipt(
+        args,
+        outcome,
+        canonical
+          ? decision.ownerEdited === true
+          : JSON.stringify(args) !== JSON.stringify(review.args),
+      );
+      if (outcome.lockedContent || outcome.unboundedSourceProvenance) markHeld();
       if (canonical) {
-        const receipt = workspaceWriteReceipt(args, outcome, decision.ownerEdited === true);
-        if (outcome.lockedContent || outcome.unboundedSourceProvenance) markHeld();
         if (receipt.outcome === 'confirmed') rememberAssignment(previous, intent, args);
         const message =
           receipt.progress ??
@@ -940,15 +925,19 @@ function AssistRequest({
             : receipt.outcome === 'declined'
               ? 'No change was made.'
               : checkDestination);
-        done(receipt.outcome, message, outcome.lockedContent ? undefined : receipt.result);
-      } else if (!outcome.readOnly && confirmedWrite(args.operation, outcome.text))
+        const response =
+          receipt.result ?? (receipt.outcome === 'uncertain' ? checkDestination : undefined);
+        done(receipt.outcome, message, outcome.lockedContent ? undefined : response);
+      } else if (
+        receipt.outcome === 'confirmed' &&
+        (args.operation === 'create_entries' || args.operation === 'create_note')
+      ) {
         done(
           'confirmed',
           args.operation === 'create_entries' ? 'Task added.' : 'Note created.',
-          workspaceWriteReceipt(args, outcome, JSON.stringify(args) !== JSON.stringify(review.args))
-            .result,
+          outcome.lockedContent ? undefined : receipt.result,
         );
-      else done('uncertain', checkDestination);
+      } else done('uncertain', receipt.progress ?? checkDestination);
     } catch (reason) {
       if (reason instanceof WorkspaceToolRefusal) {
         previous.delete(intent);

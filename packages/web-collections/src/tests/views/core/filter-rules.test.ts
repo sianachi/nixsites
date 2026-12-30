@@ -79,6 +79,17 @@ describe('client-side filter rules', () => {
     );
   });
 
+  it('matches Core number filters even when imported values look numeric', () => {
+    const positive = rule('amount', 'greater-than', '0');
+    const small = rule('amount', 'less-than', '10');
+    for (const amount of ['1', '1.5', '1e1', '  ', '', null, undefined, false, [], NaN, Infinity]) {
+      expect(evaluateRule(owner({ amount }), positive, CONTEXT)).toBe(false);
+      expect(evaluateRule(owner({ amount }), small, CONTEXT)).toBe(false);
+    }
+    expect(evaluateRule(owner({ amount: 0 }), small, CONTEXT)).toBe(true);
+    expect(evaluateRule(owner({ amount: 1.5 }), positive, CONTEXT)).toBe(true);
+  });
+
   it('reads contains case-insensitively and empty as absent, blank or an empty list', () => {
     expect(
       evaluateRule(owner({ name: 'Quarterly Plan' }), rule('name', 'contains', 'plan'), CONTEXT),

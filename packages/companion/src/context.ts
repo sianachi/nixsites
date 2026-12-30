@@ -322,11 +322,19 @@ export async function loadPreviewContext(
       parentId: row.parentId,
       updatedAt: row.updatedAt,
     };
+    const changes = JSON.parse(args.propertiesJson) as Record<string, unknown>;
+    const values = row.properties;
+    const previousProperties = Object.fromEntries(
+      Object.keys(changes)
+        .filter((key) => !key.startsWith('$'))
+        .map((key) => [key, Object.hasOwn(values, key) ? values[key] : null]),
+    );
     if (!args.specJson)
       return {
         destination: await itemDestination(ports, workspaceId, row.id, signal, scope),
         inheritedFields: [],
         propertyReview,
+        previousProperties,
         fingerprint: JSON.stringify([row.id, propertyReview]),
         problems: [],
       };
@@ -358,13 +366,6 @@ export async function loadPreviewContext(
         'This server did not supply the versions needed for a reviewed view edit.',
       );
     const review = { ...propertyReview, viewId: view.viewId, viewVersion: evidence.viewVersion };
-    const changes = JSON.parse(args.propertiesJson) as Record<string, unknown>;
-    const values = row.properties;
-    const previousProperties = Object.fromEntries(
-      Object.keys(changes)
-        .filter((key) => !key.startsWith('$'))
-        .map((key) => [key, Object.hasOwn(values, key) ? values[key] : null]),
-    );
     return {
       destination: await itemDestination(ports, workspaceId, row.id, signal, scope),
       viewName: evidence.view.name,

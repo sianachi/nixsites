@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { withViewTransition } from '@nix/web-foundation/lib/view-transition';
 
-export type DayWidget = NonNullable<UiSettings['myDay.widgets']>[number];
+export type DayWidget = Exclude<NonNullable<UiSettings['myDay.widgets']>[number], 'automations'>;
 export type DayWidgetSizes = NonNullable<UiSettings['myDay.widgetSizes']>;
 export type DayWidgetSize = NonNullable<DayWidgetSizes[DayWidget]>;
 export type DayWidgetConfig = NonNullable<UiSettings['myDay.widgetConfig']>;
@@ -32,7 +32,6 @@ export const WIDGET_CATALOG: DayWidget[] = [
   'pet-activity',
   'ask-pet',
   'pet-spend',
-  'automations',
   'recent-files',
   'saved-view',
   'countdown',
@@ -62,7 +61,6 @@ export const WIDGET_NAMES: Record<DayWidget, string> = {
   'pet-activity': 'Recent pet activity',
   'ask-pet': 'Ask my pet',
   'pet-spend': 'Pet spend this month',
-  automations: 'Automation runs and failures',
   'recent-files': 'Recent files',
   'saved-view': 'Item shortcut',
   countdown: 'Countdown to a date',
@@ -101,7 +99,10 @@ export function useMyDayWidgets(): {
     void readAccountSetting(client, uiSettings.settings(), controller.signal, generation === 0)
       .then((result) => {
         if (controller.signal.aborted) return;
-        const next = result.settings['myDay.widgets'] ?? DEFAULT_WIDGETS;
+        // Older layouts can still include the retired widget. Preserve the other choices in order.
+        const next =
+          result.settings['myDay.widgets']?.filter((widget) => widget !== 'automations') ??
+          DEFAULT_WIDGETS;
         current.current = next;
         setWidgets(next);
         const nextSizes = result.settings['myDay.widgetSizes'] ?? {};

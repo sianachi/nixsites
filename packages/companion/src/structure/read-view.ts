@@ -27,11 +27,27 @@ export const readViewQuerySchema = z
   .strictObject({
     viewId: z.string().min(1).max(128),
     rowId: z.uuid().optional(),
-    rowTitle: z.string().trim().min(1).max(240).optional(),
+    rowTitle: z
+      .string()
+      .trim()
+      .min(1)
+      .max(240)
+      .refine((title) => !title.includes('\0'))
+      .optional(),
+    rowMatch: z
+      .strictObject({
+        key: z.string().min(1).max(128),
+        value: z
+          .string()
+          .min(1)
+          .max(240)
+          .refine((value) => !!value.trim() && !value.includes('\0')),
+      })
+      .optional(),
     pageSize: z.int().min(1).max(MAX_VIEW_SAMPLE).default(MAX_VIEW_SAMPLE),
     cursor: z.string().max(1024).optional(),
   })
-  .refine((query) => !query.rowId || !query.rowTitle);
+  .refine((query) => (!query.rowId || !query.rowTitle) && (!query.rowMatch || !!query.rowTitle));
 
 function normalizedTitle(title: string) {
   return title.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase();
@@ -125,7 +141,7 @@ export async function readView(
   const parsed = readViewQuerySchema.safeParse(raw);
   if (!parsed.success)
     throw new WorkspaceToolRefusal(
-      'read_view requires viewId. Pass either rowId or rowTitle to check one row. Optional pageSize is 1 to 25. No additional rules are accepted.',
+      'read_view requires viewId. Pass either rowId or rowTitle to check one row. Only rowTitle can include rowMatch with an exact key and value. Optional pageSize is 1 to 25. No additional rules are accepted.',
     );
   const request = parsed.data;
   if (request.cursor)
@@ -265,23 +281,52 @@ export async function readView(
       ? { ...row, eventHref: base.href + '&event=' + row.id }
       : row;
   }
-  // A selected row may be outside the normal sample. Match only against the
-  // saved rules evaluated by Core, up to its query limit. Never disclose other
-  // rows, counts or group labels while verifying an individual match.
+  // Let Core match the target and saved rules before limiting the results.
+  // A second title match is enough to refuse an ambiguous edit. Never disclose
+  // other rows, counts or group labels while verifying an individual match.
   if (request.rowId || request.rowTitle) {
+    const extra = request.rowMatch;
+    // A distinguishing field may only narrow the saved match. Use a declared
+    // string value, never a computed, structural, internal or arbitrary key.
+    if (
+      extra &&
+      !schema.properties.some(
+        (property) =>
+          property.key === extra.key &&
+          !property.key.startsWith('$') &&
+          ['text', 'select', 'date', 'datetime'].includes(property.type),
+      )
+    )
+      throw new WorkspaceToolRefusal(
+        'Use an exact text, select, date or datetime field key from read_structure to distinguish rows.',
+      );
     const { results, truncated } = await ports.core.execute(
       workspaceQuery.runWorkspaceQuery(workspaceId, {
-        scope: { parentId: itemId, descendants: false },
-        filters: view.filters,
+        scope: {
+          parentId: itemId,
+          descendants: false,
+          ...(request.rowTitle
+            ? { rowTitle: request.rowTitle }
+            : request.rowId
+              ? { rowId: request.rowId }
+              : {}),
+        },
+        filters: extra
+          ? [...view.filters, { property: extra.key, operator: 'equals', value: extra.value }]
+          : view.filters,
         today: base.today,
-        limit: 500,
+        limit: request.rowId ? 1 : 2,
       }),
       { signal },
     );
     const title = request.rowTitle && normalizedTitle(request.rowTitle);
     const selected = results.filter(
       (row) =>
+        row.workspaceId === workspaceId &&
         row.containerId === itemId &&
+        (!extra ||
+          (Object.hasOwn(row.properties, extra.key) &&
+            row.properties[extra.key] === extra.value)) &&
         (title ? normalizedTitle(row.title ?? '') === title : row.id === request.rowId),
     );
     // A partial result cannot establish uniqueness. Do not disclose whether a
@@ -298,8 +343,8 @@ export async function readView(
       limits: [
         ...base.limits,
         title
-          ? 'Only a unique exact title within a complete saved view of up to 500 rows can be returned. Without a match, ask for an identifying detail before editing.'
-          : 'Only the requested row was checked against up to 500 saved matches. No result does not prove absence. Do not edit without a verified match.',
+          ? 'Only a unique match for the title and any specified field within the saved view can be returned. Without a match, ask for an identifying detail before editing.'
+          : 'Only the requested row was checked against the saved view. No result does not prove absence. Do not edit without a verified match.',
       ],
     };
   }

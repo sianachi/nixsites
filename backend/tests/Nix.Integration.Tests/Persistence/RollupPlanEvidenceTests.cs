@@ -632,15 +632,7 @@ public sealed class RollupPlanEvidenceTests : IAsyncLifetime
         var connection = await _fixture.OpenMigratorConnectionAsync();
         await using (connection.ConfigureAwait(false))
         {
-            // Respawn empties the tables with DELETE, so the previous class's corpus is still on
-            // disk as dead rows, under that class's statistics. Start from a vacuumed table with
-            // fresh statistics so the seed's plans do not depend on which class ran before it -
-            // on CI the children insert ran past two minutes against a table left that way.
-            // VACUUM cannot share the pipelined batch below, so each runs on its own.
-            foreach (var table in (string[])["item", "item_closure"])
-            {
-                await RawSql.ExecuteAsync(connection, transaction: null, $"VACUUM (ANALYZE) {table}", commandTimeoutSeconds: 120);
-            }
+            await RawSql.PrepareItemSeedAsync(connection);
 
             // Bulk fixture setup can exceed the default 30 seconds on shared CI runners.
             // Keep the measured runtime queries on their normal timeout.

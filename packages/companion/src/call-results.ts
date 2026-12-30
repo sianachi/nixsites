@@ -8,6 +8,7 @@ import {
   type NixClient,
 } from '@nix/api-client';
 import {
+  entriesSpecSchema,
   fieldsSpecSchema,
   recurrenceSpecSchema,
   removeViewSpecSchema,
@@ -17,6 +18,8 @@ import { weekdayName } from './structure/recurrence.js';
 import type { WorkspaceToolOutcome } from './run.js';
 import { workspaceToolSchema, type WorkspaceToolArgs } from './tool-args.js';
 import { z } from 'zod';
+import { actionRequestSchema } from './action.js';
+import { parseObject } from './tool-json.js';
 import { batchSummary } from './batch-receipt.js';
 
 export function parseWorkspaceCall(raw: string): WorkspaceToolArgs | null {
@@ -129,12 +132,41 @@ interface WriteReceipt {
   readonly progress?: string;
 }
 
-/** A mutation can return the entire item, including unrelated views or properties.
+/** A mutation can return the entire item or rule, including unrelated views, properties or actions.
  * Acknowledge the write separately from a fresh, permission-checked read of its result. */
 export function chatToolResult(args: WorkspaceToolArgs, outcome: WorkspaceToolOutcome): string {
   const { operation, itemId } = args;
   let verification: string;
   switch (operation) {
+    case 'create_entries': {
+      const saved = workspaceWriteReceipt(args, outcome, false);
+      return (
+        saved.result ??
+        JSON.stringify({
+          operation,
+          outcome: 'uncertain',
+          instruction: 'Do not repeat this import. Inspect the destination before continuing.',
+        })
+      );
+    }
+    case 'run_action': {
+      const actionId = args.query.trim();
+      if (actionId !== 'CreateAutomation' && actionId !== 'UpdateAutomation') return outcome.text;
+      const receipt = workspaceWriteReceipt(args, outcome, false);
+      const saved =
+        receipt.outcome === 'confirmed' && receipt.result ? parseObject(receipt.result) : undefined;
+      return JSON.stringify({
+        operation,
+        actionId,
+        ...(saved ? { id: saved.id, enabled: saved.enabled, revision: saved.revision } : {}),
+        outcome: saved ? 'confirmed' : 'uncertain',
+        verification:
+          (saved
+            ? 'This is a write receipt. '
+            : 'The schedule could not be confirmed. Do not repeat it. ') +
+          'Check the saved rule and whether it is enabled with nix_run_action ListAutomations.',
+      });
+    }
     case 'set_properties':
       verification =
         'For a requested readback, check the saved fields with nix_read_item by itemId. The row may have left the filtered view.';
@@ -173,6 +205,7 @@ export function workspaceWriteReceipt(
   try {
     if (outcome.readOnly) return { outcome: 'uncertain' };
     const raw: unknown = JSON.parse(outcome.text);
+    if (operation === 'create_entries') return entryReceipt(args, raw, ownerEdited);
     if (['set_recurrence', 'edit_fields', 'update_view', 'remove_view'].includes(operation)) {
       const saved = savedStructure(args, raw);
       if (!saved) return { outcome: 'uncertain' };
@@ -189,12 +222,13 @@ export function workspaceWriteReceipt(
     const actionId = operation === 'run_action' ? args.query.trim() : undefined;
     if (actionId === 'CreateAutomation' || actionId === 'UpdateAutomation') {
       const input = z.object({ enabled: z.boolean(), scopeItemId: id.nullable().optional() });
+      const parts = actionRequestSchema.parse(JSON.parse(args.specJson));
       const request =
         actionId === 'UpdateAutomation'
           ? z
               .object({ path: z.object({ ruleId: id }), body: z.object({ rule: input }) })
-              .parse(JSON.parse(args.specJson))
-          : z.object({ body: input }).parse(JSON.parse(args.specJson));
+              .parse(parts)
+          : z.object({ body: input }).parse(parts);
       const rule = 'rule' in request.body ? request.body.rule : request.body;
       const saved = z
         .object({
@@ -277,8 +311,6 @@ export function workspaceWriteReceipt(
           safe.completed !== task.parse(JSON.parse(args.specJson)).completed)) ||
       (operation === 'set_properties' &&
         (safe.id !== args.itemId || !propertiesMatch(raw, args.propertiesJson))) ||
-      (operation === 'create_entries' &&
-        (!notAttempted || !entriesMatch(safe.created, args.specJson))) ||
       (operation === 'build_blueprint' && safe.complete !== true)
     )
       return { outcome: 'uncertain', result };
@@ -370,13 +402,69 @@ function propertiesMatch(result: unknown, requested: string) {
   });
 }
 
-function entriesMatch(created: z.infer<typeof receipt>['created'], specJson: string): boolean {
-  const spec = z.object({ entries: z.array(z.unknown()).min(1) }).safeParse(JSON.parse(specJson));
-  return (
-    spec.success &&
-    Array.isArray(created) &&
-    created.length === spec.data.entries.length &&
-    created.every((entry, index) => entry.index === index) &&
-    new Set(created.map((entry) => entry.id)).size === created.length
-  );
+const createdEntries = z.object({
+  created: z.array(z.object({ index: z.int().nonnegative(), id })).max(25),
+  notAttempted: z.array(z.int().nonnegative()).max(25),
+  failed: z.object({ index: z.int().nonnegative() }).optional(),
+  contentConfirmed: z.literal(false).optional(),
+  truncated: z.literal(false).optional(),
+  complete: z.literal(true).optional(),
+});
+
+// A failed POST may have reached Core. A failed append leaves a known item ID.
+// Only the exact created prefix and unattempted suffix are safe to report.
+function entryReceipt(args: WorkspaceToolArgs, raw: unknown, ownerEdited: boolean): WriteReceipt {
+  const { entries } = entriesSpecSchema.parse(JSON.parse(args.specJson));
+  const { created, failed, notAttempted, contentConfirmed } = createdEntries.parse(raw);
+  if (
+    !created.every((row, index) => row.index === index) ||
+    new Set(created.map((row) => row.id)).size !== created.length
+  )
+    return { outcome: 'uncertain' };
+  const facts = {
+    operation: args.operation,
+    created,
+    notAttempted,
+    ...(ownerEdited ? { ownerEdited: true } : {}),
+  };
+  if (!failed) {
+    if (contentConfirmed === false || created.length !== entries.length || notAttempted.length)
+      return { outcome: 'uncertain' };
+    return {
+      outcome: 'confirmed',
+      result: JSON.stringify({
+        ...facts,
+        complete: true,
+        instruction:
+          'Do not recreate the confirmed entries. Check the final rows with nix_list_items.',
+      }),
+    };
+  }
+  const index = failed.index;
+  const body = contentConfirmed === false;
+  if (
+    index >= entries.length ||
+    created.length !== index + (body ? 1 : 0) ||
+    (body && !entries[index]?.markdown) ||
+    notAttempted.length !== entries.length - index - 1 ||
+    !notAttempted.every((value, offset) => value === index + offset + 1)
+  )
+    return { outcome: 'uncertain' };
+  const progress =
+    (body
+      ? `Row ${String(index + 1)} exists, but its body is unconfirmed.`
+      : `Row ${String(index + 1)} may have been saved.`) +
+    ` ${String(index)} of ${String(entries.length)} rows fully confirmed. ${String(notAttempted.length)} unattempted. Check the saved rows before continuing.`;
+  return {
+    outcome: 'uncertain',
+    progress,
+    result: JSON.stringify({
+      ...facts,
+      complete: false,
+      ...(body ? { unconfirmedBodyIndex: index } : { uncertainIndex: index }),
+      instruction:
+        progress +
+        ' Indexes start at zero. Do not repeat the batch. Inspect the uncertain row and resume only missing work.',
+    }),
+  };
 }

@@ -226,6 +226,7 @@ public sealed class SiteEligibilityPlanEvidenceTests(NixPostgresFixture fixture,
             SELECT gen_random_uuid() AS id, section.id AS section_id, p AS n FROM section, generate_series(1, 100) AS p;
             INSERT INTO item (id, tenant_id, workspace_id, type, parent_id, seq, properties, lifecycle_state, created_by, last_modified_by, created_at, last_modified_at)
             SELECT id, {{tenant}}, {{workspace}}, 'note', section_id, n * 100, jsonb_build_object('title', 'Page ' || n), 'active', {{principal}}, {{principal}}, now(), now() FROM page;
+            ANALYZE item;
             INSERT INTO item_closure (descendant_id, ancestor_id, tenant_id, workspace_id, depth)
             SELECT id, id, {{tenant}}, {{workspace}}, 0 FROM page
             UNION ALL SELECT id, section_id, {{tenant}}, {{workspace}}, 1 FROM page
@@ -236,6 +237,7 @@ public sealed class SiteEligibilityPlanEvidenceTests(NixPostgresFixture fixture,
             CREATE TEMP TABLE body AS SELECT gen_random_uuid() AS doc_id, id AS item_id, n FROM page;
             INSERT INTO content_doc (doc_id, tenant_id, item_id, workspace_id, schema_version, head_seq, created_at)
             SELECT doc_id, {{tenant}}, item_id, {{workspace}}, 1, 50, now() FROM body;
+            ANALYZE content_doc;
             INSERT INTO content_update (doc_id, seq, tenant_id, update_bytes, actor_id, client_id, created_at)
             SELECT doc_id, s, {{tenant}}, '\x0102'::bytea, {{principal}}, 'plan-client', now()
             FROM body, generate_series(1, 50) AS s WHERE s < 50 OR n % 2 = 0;
@@ -261,6 +263,7 @@ public sealed class SiteEligibilityPlanEvidenceTests(NixPostgresFixture fixture,
             CREATE TEMP TABLE noise AS SELECT gen_random_uuid() AS id, n FROM generate_series(1, 20000) AS n;
             INSERT INTO item (id, tenant_id, workspace_id, type, parent_id, seq, properties, lifecycle_state, created_by, last_modified_by, created_at, last_modified_at)
             SELECT id, {{tenant}}, {{workspace}}, 'note', NULL, 200000 + n, jsonb_build_object('title', 'Noise ' || n), 'active', {{principal}}, {{principal}}, now(), now() FROM noise;
+            ANALYZE item;
             INSERT INTO item_closure (descendant_id, ancestor_id, tenant_id, workspace_id, depth) SELECT id, id, {{tenant}}, {{workspace}}, 0 FROM noise;
             CREATE TEMP TABLE beta_noise AS SELECT gen_random_uuid() AS id, n FROM generate_series(1, 2000) AS n;
             INSERT INTO item (id, tenant_id, workspace_id, type, parent_id, seq, properties, lifecycle_state, created_by, last_modified_by, created_at, last_modified_at)
@@ -300,6 +303,9 @@ public sealed class SiteEligibilityPlanEvidenceTests(NixPostgresFixture fixture,
         var connection = await fixture.OpenMigratorConnectionAsync();
         await using (connection.ConfigureAwait(false))
         {
+            await RawSql.PrepareItemSeedAsync(connection);
+            await RawSql.ExecuteAsync(connection, transaction: null,
+                "VACUUM (ANALYZE) public.content_doc, public.content_update, public.content_snapshot", commandTimeoutSeconds: 120);
             await RawSql.ExecuteAsync(connection, transaction: null, sql, commandTimeoutSeconds: 300);
         }
     }

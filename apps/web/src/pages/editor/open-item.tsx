@@ -39,6 +39,7 @@ import { useForgetLockedBody } from '../../locks/use-forget-locked-body';
 import { useItemLock } from '../../locks/use-item-lock';
 import { recordRecentItem } from '@nix/web-foundation/lib/recent-items';
 import { toggleZenMode, useZenActive } from '@nix/web-foundation/lib/zen-mode';
+import { useReportDisplayedView } from '@nix/web-platform/panes/displayed-view';
 import { usePaneIndex } from '@nix/web-platform/panes/pane-context';
 import {
   OPEN_SITE_PANE_EVENT,
@@ -392,6 +393,18 @@ function OpenItemContents({
         : showChildren
           ? ''
           : activeId;
+  useReportDisplayedView(
+    onNavigateAway === undefined ? workspace?.workspaceId : undefined,
+    itemId,
+    paneIndex,
+    lock.open &&
+      container.status === 'ready' &&
+      active?.id === selectedViewId &&
+      !hidden.has(active.id) &&
+      !unrenderable.includes(active.id)
+      ? active.id
+      : null,
+  );
   // A message's body is its thread, shown as a chat; an artifact's body is the program it draws.
   const documentName =
     bodyKind === 'message' || bodyKind === 'chat'

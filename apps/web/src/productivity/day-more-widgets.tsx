@@ -1,5 +1,5 @@
 import { readTrackerPages } from '@nix/web-views/habit-tracker/read-tracker-pages';
-import { attachments, automations, items } from '@nix/api-client';
+import { attachments, items } from '@nix/api-client';
 import { Button, Field, Input, Text, useUndo } from '@nix/ui';
 import { useState, type ReactNode } from 'react';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
@@ -56,47 +56,6 @@ export function DayHabitStreaks(): ReactNode {
           rows={rows}
           empty="No habits yet."
           seeAll={{ to: `/w/${workspaceId}/habits`, label: 'Open Habits' }}
-        />
-      )}
-    </DayData>
-  );
-}
-
-/** Rules that failed or were paused come first, then the rest by most recent run. */
-export function DayAutomations(): ReactNode {
-  const { workspaceId } = useWorkspace();
-  return (
-    <DayData
-      label="Automation runs"
-      load={async (client, signal): Promise<DayRow[]> => {
-        const { items: rules } = await client.query(automations.list(workspaceId), { signal });
-        const trouble = (rule: (typeof rules)[number]): number =>
-          rule.consecutiveFailures > 0 || rule.disabledReason !== null ? 0 : 1;
-        return [...rules]
-          .sort(
-            (a, b) =>
-              trouble(a) - trouble(b) || (b.lastRunAt ?? '').localeCompare(a.lastRunAt ?? ''),
-          )
-          .map((rule) => ({
-            id: rule.id,
-            itemId: rule.scopeItemId,
-            title: rule.name,
-            note:
-              rule.disabledReason !== null
-                ? `Paused: ${rule.disabledReason}`
-                : rule.consecutiveFailures > 0
-                  ? `Failed ${String(rule.consecutiveFailures)} time${rule.consecutiveFailures === 1 ? '' : 's'} in a row`
-                  : rule.lastRunAt === null
-                    ? 'Has not run yet'
-                    : `Last ran ${new Date(rule.lastRunAt).toLocaleString()}`,
-          }));
-      }}
-    >
-      {(rows) => (
-        <DayRows
-          rows={rows}
-          empty="You have no automations in this workspace."
-          seeAll={{ to: `/w/${workspaceId}/chats?tab=automations`, label: 'See all automations' }}
         />
       )}
     </DayData>

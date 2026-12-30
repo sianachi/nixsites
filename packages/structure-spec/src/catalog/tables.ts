@@ -329,7 +329,6 @@ export const WORKSPACE_DESTINATIONS = [
   'chats',
   'settings',
   'attachments',
-  'automations',
   'activity',
   'companion',
   'workspaces',

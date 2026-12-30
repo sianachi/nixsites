@@ -71,7 +71,8 @@
             "kind": "calendar",
             "name": "Dates",
             "date": "start",
-            "endDate": "end"
+            "endDate": "end",
+            "mode": "month"
           },
           {
             "kind": "sheet",
@@ -156,20 +157,20 @@
             "title": "Badge 1"
           },
           {
-            "id": "badge-2",
-            "title": "Badge 2"
-          },
-          {
             "id": "badge-3",
             "title": "Badge 3"
           },
           {
-            "id": "badge-4",
-            "title": "Badge 4"
+            "id": "badge-9",
+            "title": "Badge 9"
           },
           {
-            "id": "badge-5",
-            "title": "Badge 5"
+            "id": "badge-16",
+            "title": "Badge 16"
+          },
+          {
+            "id": "badge-24",
+            "title": "Badge 24"
           }
         ]
       },

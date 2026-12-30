@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useMyDayWidgets } from '../../productivity/use-my-day-widgets';
+import { useMyDayWidgets, WIDGET_CATALOG } from '../../productivity/use-my-day-widgets';
 
 const client = {
   cache: { peek: () => undefined },
@@ -13,6 +13,20 @@ beforeEach(() => {
   client.query.mockClear();
   client.execute.mockReset();
   client.execute.mockResolvedValue(undefined);
+});
+
+it('skips the retired automation widget in older layouts without rewriting preferences', async () => {
+  client.query.mockResolvedValueOnce({
+    settings: { 'myDay.widgets': ['reminders', 'automations', 'schedule'] },
+    revision: 2,
+  });
+  const { result } = renderHook(useMyDayWidgets);
+  await waitFor(() => {
+    expect(result.current.status).toBe('ready');
+  });
+  expect(result.current.widgets).toEqual(['reminders', 'schedule']);
+  expect(WIDGET_CATALOG).not.toContain('automations');
+  expect(client.execute).not.toHaveBeenCalled();
 });
 
 it('keeps both changes when an undo arrives before the current layout save finishes', async () => {

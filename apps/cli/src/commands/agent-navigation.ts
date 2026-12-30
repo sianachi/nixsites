@@ -22,7 +22,6 @@ const destinationRequests = {
   chats: 'my workspace chat threads',
   settings: 'this workspace’s settings',
   attachments: 'the file attachments page',
-  automations: 'the automations tab where I can inspect schedules',
   activity: 'companion activity where I can check running jobs',
   companion: 'my companion conversation',
   workspaces: 'the workspace directory',
@@ -46,13 +45,13 @@ function lookup(name: string, row: Row) {
 export function addNavigation(add: AddScenario): void {
   for (const pages of [
     ['home', 'workspaces'],
-    ['my-day', 'activity'],
+    ['my-day'],
     ['daily'],
     ['calendar'],
     ['habits'],
     ['graph'],
     ['bookmarks'],
-    ['chats', 'automations'],
+    ['chats'],
     ['settings', 'companion'],
     ['attachments', 'trash'],
   ] as const) {

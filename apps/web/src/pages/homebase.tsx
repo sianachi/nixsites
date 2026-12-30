@@ -140,7 +140,7 @@ export function Homebase({
     {
       key: 'chats',
       label: 'Chats',
-      detail: 'Every conversation and automation in one place',
+      detail: 'All your conversations in one place',
       icon: MessagesSquare,
       to: `${home}/chats`,
     },

@@ -157,9 +157,15 @@ export function flattenToolCall(tool: string, raw: unknown): Flattened | Refused
         if (
           operation === 'set_properties' &&
           key === 'properties' &&
-          typeof value.reminder === 'string' &&
-          value.reminder.trim().endsWith(']')
+          Object.hasOwn(value, 'reminder') &&
+          value.reminder !== null
         ) {
+          if (typeof value.reminder !== 'string')
+            return {
+              flat: undefined,
+              reason:
+                'Check the reminder. Use a date and time with a named time zone, or null to cancel.',
+            };
           try {
             value = { ...value, reminder: zonedReminder(value.reminder) };
           } catch {
@@ -352,7 +358,7 @@ export function validateToolArguments(raw: string): string {
       if (!UUID.test(itemId)) return 'nix_read_view requires the exact itemId UUID.';
       return isJsonObject(query)
         ? ''
-        : 'nix_read_view requires query with an exact viewId, optionally rowId or rowTitle, and optional pageSize (1 to 25).';
+        : 'nix_read_view requires query with an exact viewId, optionally rowId or rowTitle with an optional rowMatch, and optional pageSize (1 to 25).';
     case 'replace_section':
     case 'replace_passage':
       if (!UUID.test(itemId)) return needsItem();

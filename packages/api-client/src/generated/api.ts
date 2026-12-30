@@ -7659,6 +7659,9 @@ export interface components {
       /** Format: uuid */
       parentId: null | string;
       descendants: null | boolean;
+      /** Format: uuid */
+      rowId?: null | string;
+      rowTitle?: null | string;
     };
     QuerySortContract: {
       property: null | string;

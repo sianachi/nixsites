@@ -29179,6 +29179,19 @@
               "null",
               "boolean"
             ]
+          },
+          "rowId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "rowTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

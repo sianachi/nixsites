@@ -1,7 +1,8 @@
 import { createNixClient, type NixClient } from '@nix/api-client';
 import { requestUrl } from '@nix/web-foundation/testing/request-url';
 import { item } from '@nix/web-foundation/testing/api-stub';
-import { selectedViewId } from '../../../pets/selected-view';
+import { useReportDisplayedView } from '@nix/web-platform/panes/displayed-view';
+import { selectedViewId, useSelectedViewId } from '../../../pets/selected-view';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useMessageContext } from '../../../pets/conversation/state/use-message-context';
@@ -123,6 +124,51 @@ it.each([
     expect(calls.filter((url) => url.endsWith('/views'))).toHaveLength(1);
   },
 );
+
+it('uses the displayed default only in the matching pane, and clears stale or conflicting selections', () => {
+  const editor = renderHook<undefined, string | null>(
+    (view) => {
+      useReportDisplayedView('workspace', 'page', 1, view);
+    },
+    { initialProps: 'saved' },
+  );
+  const { result, rerender } = renderHook(
+    (raw: string) => {
+      const query = new URLSearchParams(raw);
+      return [
+        useSelectedViewId('workspace', 'page', query, 1),
+        useSelectedViewId('workspace', 'page', query, 0),
+        useSelectedViewId('other', 'page', query, 1),
+        useSelectedViewId('workspace', 'other', query, 1),
+      ];
+    },
+    { initialProps: 'f.owner=Private' },
+  );
+  expect(result.current).toEqual(['saved', null, null, null]);
+  for (const raw of [
+    'view2=document',
+    'view2=other',
+    'view2=',
+    'view2=saved&view2=saved',
+    'view2=not%20valid',
+  ]) {
+    rerender(raw);
+    expect(result.current[0]).toBeNull();
+  }
+  rerender('');
+  const second = renderHook(() => {
+    useReportDisplayedView('workspace', 'page', 1, 'other');
+  });
+  expect(result.current[0]).toBeNull();
+  second.unmount();
+  expect(result.current[0]).toBe('saved');
+  editor.rerender(null);
+  expect(result.current[0]).toBeNull();
+  editor.rerender('updated');
+  expect(result.current[0]).toBe('updated');
+  editor.unmount();
+  expect(result.current[0]).toBeNull();
+});
 
 it('selects only an unambiguous view in this pane and leaves filters out', () => {
   const search = new URLSearchParams('view=first&view2=second&f2.owner=Sam&event=some-id');

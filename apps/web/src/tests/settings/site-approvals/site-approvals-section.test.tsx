@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../../../app';
+// Load the real lazy route during collection so the first assertion waits only for the UI.
+import '../../../pages/settings-page';
 import { stubCoreApi } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { layerRoutes, reply } from './fake-routes';
@@ -76,7 +78,7 @@ describe('Settings > Site approvals', () => {
     expect(await screen.findByText(/No site is waiting for approval/)).toBeVisible();
   });
 
-  it('names the requester from the workspace members, and falls back to the short id', async () => {
+  it('names the requester from the workspace members', async () => {
     stubCoreApi({
       siteApprover: true,
       members: [
@@ -92,11 +94,15 @@ describe('Settings > Site approvals', () => {
     serve();
     renderAt(<App />, '/settings?tab=site-approvals');
     expect(await screen.findByText('Ada Lovelace')).toBeVisible();
+  });
 
+  it('shows the short requester id when members cannot be loaded', async () => {
     stubCoreApi({ siteApprover: true, membersFail: true });
     serve();
     renderAt(<App />, '/settings?tab=site-approvals');
-    expect((await screen.findAllByText('9b9b9b9b')).length).toBeGreaterThan(0);
+    const requester = await screen.findByText('9b9b9b9b');
+    expect(requester).toBeVisible();
+    expect(requester).toHaveAttribute('title', entry.requestedBy);
   });
 
   it('rejects with an optional note', async () => {

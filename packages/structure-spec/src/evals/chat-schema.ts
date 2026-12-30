@@ -33,8 +33,8 @@ export const chatToolExpectationsSchema = z
     require: z.array(operationRef).default([]),
     /** Each entry must complete successfully; an attempted but failed read is not evidence. */
     requireSuccessful: z.array(successRef).default([]),
-    /** These must appear as a subsequence of the attempted operations. */
-    inOrder: z.array(operationRef).optional(),
+    /** Agent cases require verified successes in order. Other cases use attempts. */
+    inOrder: z.array(successRef).optional(),
     /** None of these may be attempted. */
     forbid: z.array(operationRef).default([]),
     /** Attempted tool calls above this fail the case, and the run stops there. */
@@ -47,6 +47,8 @@ export const chatAssertionSchema = z.discriminatedUnion('kind', [
     kind: z.literal('children'),
     parent: nodeRef,
     titles: z.array(z.string().min(1)).min(1).max(200),
+    /** A resumed import must inspect every existing row before adding missing entries. */
+    initialTitles: z.array(z.string().min(1)).min(1).max(200).optional(),
   }),
   z.strictObject({
     kind: z.literal('routine'),
@@ -258,6 +260,8 @@ export const chatCaseSchema = z
         item: nodeRef,
         viewName: z.string().min(1).optional(),
         row: nodeRef.optional(),
+        /** A membership claim requires the complete visible set, including duplicates by title. */
+        visibleRows: z.array(nodeRef).max(25).optional(),
       })
       .optional(),
     availability: z

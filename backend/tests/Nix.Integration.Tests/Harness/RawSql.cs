@@ -19,6 +19,13 @@ internal static class RawSql
     /// <summary>Renders a Guid as a SQL uuid literal, for statements built from fixture ids.</summary>
     public static string Literal(Guid value) => $"'{value:D}'::uuid";
 
+    /// <summary>
+    /// Respawn deletes rows but leaves the last corpus's dead tuples and planner statistics.
+    /// Refresh both tables before large item inserts, outside the seed transaction and any timing.
+    /// </summary>
+    public static Task PrepareItemSeedAsync(NpgsqlConnection connection) =>
+        ExecuteAsync(connection, transaction: null, "VACUUM (ANALYZE) public.item, public.item_closure", commandTimeoutSeconds: 120);
+
     /// <summary>Executes a statement.</summary>
     /// <param name="connection">An open connection.</param>
     /// <param name="transaction">The enclosing transaction, or <see langword="null"/>.</param>

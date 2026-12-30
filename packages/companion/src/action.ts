@@ -68,7 +68,7 @@ const objectPart = z.preprocess(
   z.record(z.string(), z.unknown()).optional(),
 );
 
-const callSchema = z.object({
+export const actionRequestSchema = z.object({
   path: objectPart.pipe(z.record(z.string(), z.string()).optional()),
   params: objectPart.pipe(
     z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
@@ -112,9 +112,9 @@ export function parseActionRun(query: string, specJson: string, workspaceId: str
     throw new WorkspaceToolRefusal(
       'This action is unavailable in pet chat because its workspace scope cannot be checked. Choose a task or use a specific workspace tool.',
     );
-  let parts: z.infer<typeof callSchema>;
+  let parts: z.infer<typeof actionRequestSchema>;
   try {
-    parts = callSchema.parse(specJson.trim() ? JSON.parse(specJson) : {});
+    parts = actionRequestSchema.parse(specJson.trim() ? JSON.parse(specJson) : {});
   } catch {
     throw new WorkspaceToolRefusal(
       'path and params must be objects of strings, and body an object. Nothing was run.',
@@ -310,6 +310,29 @@ export const runAction = (
   signal: AbortSignal,
 ): Promise<unknown> => callOperation(client, run.entry.id, run.call, signal);
 
+// The generated contract deliberately leaves trigger and actions opaque. Supply
+// two minimal drafts at discovery time, without changing Core's request schema.
+const draftGuidance = [
+  'For a scoped automation, first use nix_read_structure to verify the target item ID. Use that UUID as scopeItemId. Keep a requested draft disabled. Use only the requested schedule, notification title or exact brief. Omit unrequested dates, message bodies and permissions.',
+  'For a disabled notification or a read-only task adapt one of these bodies. Use the requested time zone. After saving, check the rule with ListAutomations. Saving a draft does not run it.',
+  '{"name":"Reading break","enabled":false,"scopeItemId":"<item id>","trigger":{"type":"schedule","freq":"daily","interval":1,"time":"18:00","timeZone":"Europe/Paris"},"conditions":[],"actions":[{"type":"notify","title":"Reading break"}]}',
+  '{"name":"Reading digest","enabled":false,"scopeItemId":"<item id>","trigger":{"type":"schedule","freq":"weekly","interval":1,"weekdays":["fr"],"time":"09:00","timeZone":"Europe/Paris"},"conditions":[],"actions":[{"type":"start_pet_run","brief":"Summarize the reading list.","abilities":[],"sourceItemIds":[]}]}',
+].join('\n');
+
+function actionSummary(entry: OperationEntry): string {
+  if (entry.summary) return entry.summary;
+  switch (entry.id) {
+    case 'CreateAutomation':
+      return 'Save an automation. A background task must start as a disabled draft.';
+    case 'UpdateAutomation':
+      return 'Update a saved automation using its rule ID and expected revision.';
+    case 'ListAutomations':
+      return 'Check the saved automations in this workspace, including disabled drafts.';
+    default:
+      return entry.summary;
+  }
+}
+
 /** What `nix_find_action` answers. Words get the best matches by id, summary and risk; an action id
  * (or a single match) gets everything needed to call it. Eight full request shapes overran the
  * result budget. */
@@ -325,7 +348,7 @@ export function findActions(query: string): {
     return {
       actions: matches.map((entry) => ({
         id: entry.id,
-        summary: entry.summary,
+        summary: actionSummary(entry),
         risk: operationRisk(entry),
       })),
       ...(matches.length === 0
@@ -339,8 +362,11 @@ export function findActions(query: string): {
       id: entry.id,
       method: entry.method,
       path: entry.path,
-      summary: entry.summary,
-      detail: entry.detail,
+      summary: actionSummary(entry),
+      detail:
+        entry.id === 'CreateAutomation'
+          ? [entry.detail, draftGuidance].filter(Boolean).join('\n')
+          : entry.detail,
       pathParams: entry.pathParams,
       queryParams: entry.queryParams,
       body: entry.body,
@@ -397,6 +423,7 @@ const ruleSummary = z.object({
   enabled: z.boolean(),
   scopeItemId: z.uuid().nullish(),
   trigger: z.unknown(),
+  actions: z.array(z.unknown()).optional(),
 });
 
 export function automationForPreview(run: ActionRun): z.infer<typeof ruleSummary> | undefined {
@@ -440,6 +467,66 @@ function scheduleNotes(trigger: unknown): string[] {
   return [`Every ${when} at ${schedule.time} ${schedule.timeZone}.`];
 }
 
+// The exact escaped body stays on the approval card. These lines explain
+// effects that are easy to miss, including the default access to note text.
+const jobEffect = z.object({
+  type: z.literal('start_pet_run'),
+  brief: z.string(),
+  includeTargetText: z.boolean().optional(),
+  sourceItemIds: z.array(z.string()).optional(),
+  abilities: z.array(z.string()).optional(),
+  autoWrites: z.array(z.enum(['properties.set', 'note.append', 'records.upsert'])).optional(),
+  webDomains: z.array(z.string()).optional(),
+  autoRename: z.object({ from: z.string(), to: z.string() }).optional(),
+});
+const notificationEffect = z.object({
+  type: z.literal('notify'),
+  title: z.string(),
+  onlyWhenChanged: z.boolean().optional(),
+});
+const visibleText = (text: string): string => shown(text).slice(1, -1);
+
+function ruleEffects(actions: readonly unknown[]): string[] {
+  const notes: string[] = [];
+  if (actions.length > 1)
+    notes.push(`Review all ${String(actions.length)} actions in the request below.`);
+  for (const action of actions) {
+    const notification = notificationEffect.safeParse(action).data;
+    if (notification) {
+      const condition = notification.onlyWhenChanged ? ' when something changes' : '';
+      notes.push(`Sends a notification titled “${visibleText(notification.title)}”${condition}.`);
+      continue;
+    }
+    const job = jobEffect.safeParse(action).data;
+    if (!job) continue;
+    notes.push(`Starts a background task with the brief “${visibleText(job.brief)}”.`);
+    notes.push(
+      job.includeTargetText === false
+        ? 'The task excludes the target note text.'
+        : 'The task can read the target note text.',
+    );
+    const count = job.sourceItemIds?.length ?? 0;
+    if (count)
+      notes.push(`The task has ${String(count)} additional source${count === 1 ? '' : 's'}.`);
+    if (job.abilities?.length)
+      notes.push(`The task requests ${job.abilities.map(visibleText).join(', ')}.`);
+    const writes = {
+      'properties.set': 'change properties',
+      'note.append': 'append to notes',
+      'records.upsert': 'add or update rows',
+    };
+    for (const write of job.autoWrites ?? [])
+      notes.push(`The task can ${writes[write]} without asking.`);
+    if (job.autoRename)
+      notes.push(
+        `The task can rename “${visibleText(job.autoRename.from)}” to “${visibleText(job.autoRename.to)}” without asking.`,
+      );
+    if (job.webDomains?.length)
+      notes.push(`The task can read ${job.webDomains.map(visibleText).join(', ')} without asking.`);
+  }
+  return notes;
+}
+
 /** The card's lines for a run: the exact request, any warning, and the body in full. */
 export function describeActionRun(run: ActionRun): {
   headline: string;
@@ -464,8 +551,9 @@ export function describeActionRun(run: ActionRun): {
         ? [
             rule.enabled
               ? 'This automation can run as soon as its trigger matches.'
-              : 'This automation stays off until you turn it on in Automations.',
+              : 'This automation is disabled and will not run.',
             ...scheduleNotes(rule.trigger),
+            ...ruleEffects(rule.actions ?? []),
           ]
         : []),
       `${request.method} ${shown(request.path).slice(1, -1)}${query ? `?${shown(query).slice(1, -1)}` : ''}`,

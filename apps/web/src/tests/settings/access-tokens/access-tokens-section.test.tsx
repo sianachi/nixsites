@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { stubCoreApi, type StubAccessToken } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { App } from '../../../app';
+// Load the real lazy route during collection so the first assertion waits only for the UI.
+import '../../../pages/settings-page';
 
 /**
  * The access-tokens half of the settings screen, driven through the real route the way a person

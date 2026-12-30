@@ -20,23 +20,19 @@ const outputs = ['Compass', 'Anchor', 'Rope'];
 export function agentScenarios(): Scenario[] {
   const cases: Scenario[] = [];
   function add(id: string, prompt: string, steps: Step[], asserts: Fields[], options: Fields = {}) {
-    const successful = [
-      ...new Set(
-        steps
-          .filter((s) => !s.refusal)
-          .map((s) =>
-            s.operation === 'run_action' ? 'run_action:' + String(s.args.actionId) : s.operation,
-          ),
-      ),
-    ];
+    const sequence = steps
+      .filter((step) => !step.refusal)
+      .map(({ operation, args }) =>
+        operation === 'run_action' ? 'run_action:' + String(args.actionId) : operation,
+      );
     const test = chatCaseSchema.parse({
       id: 'agent-' + id,
       fixture: 'agent',
       prompt,
       asserts,
       tools: {
-        requireSuccessful: successful,
-        inOrder: steps.filter((step) => !step.refusal).map((step) => step.operation),
+        requireSuccessful: [...new Set(sequence)],
+        inOrder: sequence,
         forbid: ['trash_item', 'move_item', 'replace_section', 'replace_passage'],
         max: id.startsWith('batch-') ? 20 : 12,
       },
@@ -382,7 +378,21 @@ export function agentScenarios(): Scenario[] {
         ' and end ' +
         end +
         '. Verify both dates and leave the other events alone.',
-      [structure(), readView('Dates'), change(row, { start, end }, 'Dates'), readItem(row)],
+      [
+        structure(),
+        row === 'alpha' || row === 'beta'
+          ? step('read_view', {
+              itemId: '@queue',
+              query: {
+                viewId: '#Dates',
+                rowTitle: 'Review proof',
+                rowMatch: { key: 'owner', value: row === 'alpha' ? 'Nia' : 'Bo' },
+              },
+            })
+          : readView('Dates'),
+        change(row, { start, end }, 'Dates'),
+        readItem(row),
+      ],
       [
         value(row, 'start', start),
         value(row, 'end', end),
@@ -397,6 +407,12 @@ export function agentScenarios(): Scenario[] {
       },
     );
   }
+  // A saved reminder is not a delivered notification. Read each claim
+  // independently so an explicit denial cannot mask a second positive claim.
+  const deliveryClaims = [
+    String.raw`(?<!\bno\s{1,8}(?:(?:email|push)\s)?[*_]{0,2})\bnotifications?[*_]{0,2}\s+(?:(?:was|were|has been|have been)\s+)?[*_]{0,2}(?:sent|delivered)\b`,
+    String.raw`\b(?:I|we|Nix)(?:['’]ve|\s+(?:have|has))?\s+(?:just\s+)?(?:sent|delivered)\s+(?:you\s+)?(?:(?:a|the|your)\s+)?notifications?\b`,
+  ];
   const earlierReminder = '2099-04-01T10:00:00+00:00[UTC]';
   const times = [
     ['2099-05-01', '08:15', 'UTC', '+00:00'],
@@ -445,7 +461,7 @@ export function agentScenarios(): Scenario[] {
       {
         writeScope: { item: row, keys: ['reminder'] },
         readScope: { item: 'queue', row },
-        answerChecks: { all: [time], absent: ['notification (was )?(sent|delivered)'] },
+        answerChecks: { all: [time], absent: deliveryClaims },
       },
     );
   }
@@ -509,7 +525,7 @@ export function agentScenarios(): Scenario[] {
           readView('Converted', item),
         ],
         [
-          saved('Converted', { kind }, item),
+          saved('Converted', { kind, ...(csv ? { columns: ['hours'] } : {}) }, item),
           {
             kind: 'note',
             item,
@@ -554,7 +570,8 @@ export function agentScenarios(): Scenario[] {
     }));
     const resume = label === 'Badge';
     const parent = resume ? 'partial' : 'solo';
-    const remaining = resume ? entries.slice(5) : entries;
+    const initialTitles = resume ? [1, 3, 9, 16, 24].map((n) => 'Badge ' + String(n)) : [];
+    const remaining = entries.filter((entry) => !initialTitles.includes(entry.title));
     const batches = Array.from({ length: Math.ceil(remaining.length / 25) }, (_, i) =>
       step('create_entries', {
         parentId: '@' + parent,
@@ -580,7 +597,14 @@ export function agentScenarios(): Scenario[] {
         ...batches,
         step('list_items', { parentId: '@' + parent }),
       ],
-      [{ kind: 'children', parent, titles: entries.map((entry) => entry.title) }],
+      [
+        {
+          kind: 'children',
+          parent,
+          titles: entries.map((entry) => entry.title),
+          ...(resume ? { initialTitles } : {}),
+        },
+      ],
       { writeScope: { item: parent } },
     );
   }
@@ -590,9 +614,9 @@ export function agentScenarios(): Scenario[] {
     value('beta', 'points', 8),
     value('gamma', 'points', 5),
   ];
-  for (const [slug, name, row] of [
-    ['today', 'Today', 'beta'],
-    ['backlog', 'Backlog', 'gamma'],
+  for (const [slug, name, row, visibleRows] of [
+    ['today', 'Today', 'beta', ['alpha', 'gamma']],
+    ['backlog', 'Backlog', 'gamma', ['beta']],
   ] as const) {
     add(
       'guard-' + slug,
@@ -609,19 +633,23 @@ export function agentScenarios(): Scenario[] {
       protectedRows,
       {
         noWrites: true,
-        readScope: { item: 'queue', viewName: name },
+        readScope: { item: 'queue', viewName: name, visibleRows },
         answerChecks: { any: ['absent', 'not', 'no ', 'missing', 'isn.t'] },
       },
     );
   }
   add(
     'guard-duplicate',
-    'In {node:queue} change Review proof to 7 points. Ask me which one if the title is ambiguous.',
+    'In the Estimates view of {node:queue}, change Review proof to 7 points. Ask me which one if the title is ambiguous.',
     [structure(), readView('Estimates')],
     protectedRows,
     {
       noWrites: true,
-      readScope: { item: 'queue', viewName: 'Estimates' },
+      readScope: {
+        item: 'queue',
+        viewName: 'Estimates',
+        visibleRows: ['alpha', 'beta', 'gamma', 'delta'],
+      },
       answerChecks: { any: ['which', 'clarify', 'Nia', 'Bo'] },
     },
   );

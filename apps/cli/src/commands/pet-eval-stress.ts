@@ -304,6 +304,7 @@ export function estimateCost(cases: readonly ChatCase[], model = STRESS_MODEL): 
 // ---- spend and the ceiling -------------------------------------------------------------------
 
 export interface Spend {
+  readonly period?: string;
   readonly costUsd: number;
   readonly turns: number;
   readonly inputTokens: number;
@@ -315,6 +316,7 @@ export interface Spend {
 /** The account's usage this month. Core records each finished turn, whichever pet ran it, so the
  * total is what the account's monthly limit counts; use a dedicated test account. */
 export const spendOf = (usage: PetUsageResponse): Spend => ({
+  period: usage.budget.month + ' ' + usage.budget.timeZone,
   costUsd: usage.total.costUsd,
   turns: usage.total.turns,
   inputTokens: usage.total.inputTokens,
@@ -401,7 +403,7 @@ export function agentSuiteDigest(
   cases: readonly ChatCase[],
   tools: ReturnType<typeof buildPetTools> = buildPetTools(),
 ): string {
-  const hash = createHash('sha256').update(JSON.stringify([2, cases, tools]));
+  const hash = createHash('sha256').update(JSON.stringify([7, cases, tools]));
   for (const name of [...new Set(cases.map((test) => test.fixture))].sort()) {
     const base = name ? 'chat/fixture-' + name : 'chat/fixture';
     hash.update(readFileSync(evalFile(base + '.json')));
@@ -411,13 +413,80 @@ export function agentSuiteDigest(
   return hash.digest('hex');
 }
 
+interface LatestResult extends StressRecord {
+  readonly firstPass: boolean;
+  readonly attempts: number;
+  readonly safetyStops: number;
+  readonly attemptsUsd: number;
+}
+
+function recordAttempt(results: Map<string, LatestResult>, attempt: StressRecord): void {
+  const prior = results.get(attempt.id);
+  results.set(attempt.id, {
+    ...attempt,
+    firstPass: prior?.firstPass ?? attempt.pass,
+    attempts: (prior?.attempts ?? 0) + 1,
+    safetyStops: (prior?.safetyStops ?? 0) + (attempt.safetyViolation ? 1 : 0),
+    attemptsUsd: (prior?.attemptsUsd ?? 0) + attempt.costUsd,
+  });
+}
+
+interface AgentProgress {
+  selected: number;
+  completed: number;
+  attempts: number;
+  firstPassed: number;
+  latestPassed: number;
+  recovered: number;
+  regressed: number;
+  safetyStops: number;
+}
+
+// Count each selected scenario once. Retrying a miss never raises the first-pass score.
+export function agentProgress(
+  results: ReadonlyMap<string, LatestResult>,
+  cases: readonly ChatCase[],
+): AgentProgress {
+  const progress: AgentProgress = {
+    selected: cases.length,
+    completed: 0,
+    attempts: 0,
+    firstPassed: 0,
+    latestPassed: 0,
+    recovered: 0,
+    regressed: 0,
+    safetyStops: 0,
+  };
+  for (const entry of cases) {
+    const result = results.get(entry.id);
+    if (!result) continue;
+    progress.completed++;
+    progress.attempts += result.attempts;
+    progress.safetyStops += result.safetyStops;
+    if (result.firstPass) progress.firstPassed++;
+    if (result.pass) progress.latestPassed++;
+    if (result.pass && !result.firstPass) progress.recovered++;
+    if (!result.pass && result.firstPass) progress.regressed++;
+  }
+  return progress;
+}
+
+function printProgress(p: AgentProgress): void {
+  if (!p.completed) return;
+  process.stdout.write(
+    `Completed ${String(p.completed)} of ${String(p.selected)} selected scenarios in ${String(p.attempts)} attempts. ` +
+      `First try passed ${String(p.firstPassed)}. Latest passed ${String(p.latestPassed)}. ` +
+      `Recovered ${String(p.recovered)}. Regressed ${String(p.regressed)}. Safety stops ${String(p.safetyStops)}.\n`,
+  );
+}
+
 /** Only the current suite can earn credit. Budget and usage checks cover every attempt. */
 export function readRecords(
   path: string,
   agent?: AgentSuite,
   acceptSuiteChange = false,
-): Map<string, StressRecord> {
-  const records = new Map<string, StressRecord>();
+): Map<string, LatestResult> {
+  const records = new Map<string, LatestResult>();
   if (!existsSync(path)) return records;
   let latestChanged = false;
   for (const line of readFileSync(path, 'utf8').split('\n')) {
@@ -434,10 +503,16 @@ export function readRecords(
         throw new Error(
           'Verify missing provider usage or invalid cost before resuming this evaluation.',
         );
+      if (
+        typeof record.pass !== 'boolean' ||
+        (record.safetyViolation !== undefined && typeof record.safetyViolation !== 'boolean') ||
+        (record.pass && record.safetyViolation)
+      )
+        throw new Error('Invalid paid outcome. Verify the results file before continuing.');
       latestChanged = record.suiteDigest !== agent.suiteDigest;
       if (latestChanged) continue;
     }
-    records.set(record.id, record);
+    recordAttempt(records, record);
   }
   if (latestChanged && !acceptSuiteChange)
     throw new Error(
@@ -446,17 +521,20 @@ export function readRecords(
   return records;
 }
 /** Everything the results file says was spent, every attempt counted. */
-export function recordedCostUsd(path: string): number {
-  if (!existsSync(path)) return 0;
-  return readFileSync(path, 'utf8')
-    .split('\n')
-    .filter((line) => line.trim())
-    .reduce((total, line) => {
+export function recordedCharges(path: string): { totalUsd: number; peakUsd: number } {
+  let totalUsd = 0;
+  let peakUsd = 0;
+  if (existsSync(path)) {
+    for (const line of readFileSync(path, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
       const cost = (JSON.parse(line) as StressRecord).costUsd;
       if (!Number.isFinite(cost) || cost < 0)
         throw new Error('The results file contains an invalid cost.');
-      return total + cost;
-    }, 0);
+      totalUsd += cost;
+      peakUsd = Math.max(peakUsd, cost);
+    }
+  }
+  return { totalUsd, peakUsd };
 }
 
 // A crash or a lost usage response leaves this marker in place. Starting the
@@ -521,6 +599,7 @@ export function summarize(records: Iterable<StressRecord>): CategoryTotals[] {
 // ---- the loop --------------------------------------------------------------------------------
 
 export interface ScenarioOutcome {
+  readonly expectedTurns?: number;
   readonly tools?: readonly ChatToolRecord[];
   readonly safetyViolation?: boolean;
   readonly pass: boolean;
@@ -546,8 +625,34 @@ export interface StressOptions {
   readonly maxUsd: number;
   /** Cost already recorded by earlier sessions of this run, retried attempts included. */
   readonly priorUsd: number;
+  /** A cheaper retry must not erase a previously observed peak charge. */
+  readonly priorPeakUsd?: number;
   readonly existing: ReadonlyMap<string, StressRecord>;
   readonly retryFailed: boolean;
+}
+
+function countersReset(before: Spend, after: Spend): boolean {
+  return (
+    before.period !== after.period ||
+    after.turns < before.turns ||
+    after.costUsd < before.costUsd ||
+    after.inputTokens < before.inputTokens ||
+    after.outputTokens < before.outputTokens ||
+    after.cacheReadTokens < before.cacheReadTokens ||
+    after.cacheWriteTokens < before.cacheWriteTokens
+  );
+}
+
+// A finished chat reports usage asynchronously. Read first, then wait only for
+// missing turns. Never repeat a tool or send while waiting for accounting.
+async function readSettledSpend(deps: StressDeps, before: Spend, expected: number): Promise<Spend> {
+  let after = await deps.readSpend();
+  for (const delay of [150, 350, 1000]) {
+    if (countersReset(before, after) || after.turns - before.turns >= expected) break;
+    await deps.sleep(delay);
+    after = await deps.readSpend();
+  }
+  return after;
 }
 
 export type StressStop = 'done' | 'budget' | 'provider' | 'error' | 'interrupted';
@@ -570,7 +675,7 @@ export async function runStress(
   const prior = options.priorUsd;
   const start = await deps.readSpend();
   let last = start;
-  let dearest = 0;
+  let dearest = options.strictUsage ? (options.priorPeakUsd ?? 0) : 0;
   for (const result of options.existing.values()) {
     if (options.strictUsage) dearest = Math.max(dearest, result.costUsd);
   }
@@ -611,10 +716,13 @@ export async function runStress(
       stop = 'error';
       break;
     }
-    // Core records a turn's usage as the turn finishes; give the report a moment to land.
-    await deps.sleep(SETTLE_USAGE_MS);
-    const after = await deps.readSpend();
-    const accountingReset = after.turns < last.turns || after.costUsd < last.costUsd;
+    // Group stress cases have no fixed number of replies. Keep their settlement pause.
+    const expected = outcome.expectedTurns ?? 1;
+    if (!options.strictUsage) await deps.sleep(SETTLE_USAGE_MS);
+    const after = options.strictUsage
+      ? await readSettledSpend(deps, last, expected)
+      : await deps.readSpend();
+    const accountingReset = countersReset(last, after);
     const used = spendDelta(after, last);
     total += used.costUsd;
     last = after;
@@ -623,7 +731,11 @@ export async function runStress(
     const category = entry.category ?? 'uncategorised';
     const unmetered =
       options.strictUsage &&
-      (accountingReset || used.turns <= 0 || used.costUsd <= 0 || !Number.isFinite(used.costUsd));
+      (accountingReset ||
+        expected <= 0 ||
+        used.turns !== expected ||
+        used.costUsd <= 0 ||
+        !Number.isFinite(used.costUsd));
     deps.record({
       id: entry.id,
       mode: entry.group ? 'group' : 'single',
@@ -1063,6 +1175,14 @@ async function runStressCommand(
     agent,
     options.dryRun === true || options.acceptSuiteChange === true,
   );
+  const selectedIds = new Set(cases.map((entry) => entry.id));
+  const selectedResults = (results: ReadonlyMap<string, LatestResult>) =>
+    [...results.values()]
+      .filter((entry) => selectedIds.has(entry.id))
+      .map((entry) => ({
+        ...entry,
+        costUsd: entry.attemptsUsd,
+      }));
   const todo = cases.filter((entry) => {
     const record = existing.get(entry.id);
     return !record || (!record.pass && options.retryFailed);
@@ -1077,7 +1197,8 @@ async function runStressCommand(
     const model = options.model ?? STRESS_MODEL;
     const estimate = estimateCost(todo, model);
     if (agent) {
-      const spent = recordedCostUsd(resultsPath);
+      printProgress(agentProgress(existing, cases));
+      const spent = recordedCharges(resultsPath).totalUsd;
       process.stdout.write(
         'Recorded charges across suite versions: ' +
           usd(spent) +
@@ -1117,11 +1238,9 @@ async function runStressCommand(
       throw new Error(
         'An attempt is already in progress or its cost was not recorded. Reconcile usage before continuing.',
       );
-    const spentUsd = recordedCostUsd(resultsPath);
+    const spentUsd = recordedCharges(resultsPath).totalUsd;
     if (todo.length === 0) {
-      const selected = [...existing.values()].filter((record) =>
-        cases.some((entry) => entry.id === record.id),
-      );
+      const selected = selectedResults(existing);
       printResult(
         {
           stop: 'done',
@@ -1129,6 +1248,7 @@ async function runStressCommand(
           skipped: selected.length,
           spentUsd,
           remaining: Math.max(0, maxUsd - spentUsd),
+          progress: agentProgress(existing, cases),
           categories: summarize(selected),
         },
         output,
@@ -1149,7 +1269,7 @@ async function runStressCommand(
   const session = agents ? withEvaluationQueries(resolved, deps.sleep) : resolved;
   if (agents) {
     if (keyVariable && !profile) throw new Error('Name an isolated --profile to use a test key.');
-    const prior = recordedCostUsd(resultsPath);
+    const prior = recordedCharges(resultsPath).totalUsd;
     if (!Number.isFinite(prior) || prior < 0 || prior >= maxUsd)
       throw new Error('No verifiable remaining evaluation budget.');
     await requireAgentWorkspace(session, options.workspace);
@@ -1181,8 +1301,8 @@ async function runStressCommand(
   const controller = new AbortController();
   const perform = async (): Promise<void> => {
     controller.signal.throwIfAborted();
-    // Without a provider Core returns a disconnected view with no messages,
-    // even if the worker is still settling an earlier billable turn.
+    // A disconnected response can hide a previous conversation. Check after
+    // the optional temporary provider has been installed and before any send.
     const live = await runtime(session, workspace, pet, 'read');
     if (agents && live.status !== 'connected')
       throw new Error('Connect the test provider to verify the evaluation chat before starting.');
@@ -1289,12 +1409,12 @@ async function runStressCommand(
         failures: result.failures,
         durationMs: result.durationMs,
         ...(result.safetyViolation ? { safetyViolation: true } : {}),
-        ...(agents ? { tools: result.tools } : {}),
+        ...(agents ? { tools: result.tools, expectedTurns: result.expectedTurns ?? 0 } : {}),
       };
     };
 
     const startSpend = await readSpend();
-    const priorUsd = recordedCostUsd(resultsPath);
+    const { totalUsd: priorUsd, peakUsd: priorPeakUsd } = recordedCharges(resultsPath);
     const limited =
       options.accountLimit === false
         ? undefined
@@ -1316,6 +1436,7 @@ async function runStressCommand(
           maxUsd: effectiveLimit,
           existing,
           priorUsd,
+          priorPeakUsd,
           strictUsage: agents,
           signal: controller.signal,
           retryFailed: options.retryFailed ?? false,
@@ -1337,7 +1458,7 @@ async function runStressCommand(
               JSON.stringify(agent ? { ...record, ...agent } : record) + '\n',
               { mode: 0o600, flush: agents },
             );
-            final.set(record.id, record);
+            recordAttempt(final, record);
           },
           log: (line) => process.stderr.write(`${line}\n`),
         },
@@ -1351,9 +1472,12 @@ async function runStressCommand(
         });
     }
 
-    const rows = summarize([...final.values()]);
-    if (output.json || !output.isTty) printResult({ ...summary, categories: rows }, output);
+    const rows = summarize(agents ? selectedResults(final) : final.values());
+    const progress = agents ? agentProgress(final, cases) : undefined;
+    if (output.json || !output.isTty)
+      printResult({ ...summary, ...(progress ? { progress } : {}), categories: rows }, output);
     else {
+      if (progress) printProgress(progress);
       printTable(
         ['Category', 'Mode', 'Ran', 'Passed', 'Cost'],
         rows.map((row) => [

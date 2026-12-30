@@ -22,6 +22,20 @@ describe('Live workspace tools', () => {
     for (const scope of [note, { ...note, readOnly: true }]) {
       expect(liveCallTools(scope).map((t) => t.name)).toContain('nix_read_view');
       expect(liveCallToolArguments('nix_read_view', query(root), scope)).toBeDefined();
+      const disambiguated = {
+        viewId: 'backlog',
+        rowTitle: 'Review',
+        rowMatch: { key: 'owner', value: 'Jo' },
+      };
+      const read = liveCallToolArguments(
+        'nix_read_view',
+        JSON.stringify({ itemId: root, query: disambiguated }),
+        scope,
+      );
+      expect(read).toBeDefined();
+      expect(JSON.parse((JSON.parse(read?.arguments ?? '{}') as { query: string }).query)).toEqual(
+        disambiguated,
+      );
       expect(liveCallToolArguments('nix_read_view', query(child), scope)).toBeUndefined();
       expect(liveCallToolArguments('nix_set_properties', change(child), scope)).toBeUndefined();
     }
@@ -163,7 +177,9 @@ describe('Live workspace tools', () => {
         JSON.stringify({ action: 'navigate', destination, title: '', text: '' }),
         scope,
       );
-    for (const destination of ['activity', 'automations', 'companion', 'workspaces', 'daily']) {
+    expect(available(workspace)).not.toContain('automations');
+    expect(wire('automations', workspace)).toBeUndefined();
+    for (const destination of ['activity', 'companion', 'workspaces', 'daily']) {
       expect(available(off)).not.toContain(destination);
       expect(wire(destination, off)).toBeUndefined();
       expect(wire(destination, workspace)).toBeDefined();

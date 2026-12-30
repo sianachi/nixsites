@@ -616,7 +616,7 @@ describe('CreateAutomation by a pet', () => {
       expect(model.headline).toContain('“Weekly review”');
       expect(model.headline).toContain('disabled');
       expect(model.notes).toContain('Every Monday and Friday at 09:15 Europe/Paris.');
-      expect(model.notes.join(' ')).toContain('turn it on in Automations');
+      expect(model.notes.join(' ')).toContain('is disabled and will not run');
       expect(model.notes.join(' ')).toContain('Check the queue');
       const withStart = JSON.stringify({
         body: { ...rule, trigger: { ...rule.trigger, startDate: '2045-01-01' } },

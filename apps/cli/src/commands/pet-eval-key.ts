@@ -128,20 +128,19 @@ export async function withEvaluationKey(
         throw new Error('Provider still connected.');
     }
   };
-  const verifyRemoval = async () => {
-    try {
-      await restoreAfterThrottle(disconnect);
-    } catch {
-      // A failed cleanup needs attention even if the scenario also failed.
-      // Never expose a raw provider error through the evaluation log.
-      throw new Error(
-        'Test key removal could not be verified. Check Settings > AI on the isolated test account.',
-      );
-    }
-  };
+  let failure: Error | undefined;
   try {
     await run();
-  } finally {
-    await verifyRemoval();
+  } catch (error) {
+    failure = error instanceof Error ? error : new Error('The evaluation failed.');
   }
+  try {
+    await restoreAfterThrottle(disconnect);
+  } catch {
+    throw new Error(
+      (failure ? 'The evaluation failed. ' : '') +
+        'Test key removal could not be verified. Check Settings > AI on the isolated test account.',
+    );
+  }
+  if (failure) throw failure;
 }

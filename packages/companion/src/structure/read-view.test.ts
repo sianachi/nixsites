@@ -33,6 +33,7 @@ function setup(
   hasProtectedItems = false,
   lockedId?: string,
   rowParent = itemId,
+  reminder?: string,
 ) {
   const fake = createFakePorts();
   fake.query.mockImplementation((endpoint: { operation: string; path?: string }) => {
@@ -48,6 +49,7 @@ function setup(
           ? {
               status: 'Ready',
               due: '2026-09-25',
+              ...(reminder ? { reminder } : {}),
               private: 'Unrelated',
               $reminder_set_by: 'operator',
             }
@@ -67,7 +69,11 @@ function setup(
       });
     if (endpoint.operation === 'schema.get')
       return Promise.resolve({
-        properties: [{ key: 'status', label: 'Status', type: 'select' }],
+        properties: [
+          { key: 'status', label: 'Status', type: 'select' },
+          { key: 'due', label: 'Due', type: 'date' },
+          { key: 'estimate', label: 'Estimate', type: 'formula' },
+        ],
         declared: [],
         inherit: true,
       });
@@ -262,7 +268,24 @@ describe('pet view result evidence', () => {
     expect(
       (await loadPreviewContext(ports, workspaceId, { ...args, specJson: '' }, signal))
         .previousProperties,
-    ).toBeUndefined();
+    ).toEqual({ status: 'Ready', reminder: null });
+  });
+
+  it('shows only the current reminder when cancelling outside a saved view', async () => {
+    const { ports, signal } = setup({}, false, undefined, itemId, '2099-10-04T08:00:00+00:00[UTC]');
+    const args = workspaceToolSchema.parse({
+      operation: 'set_properties',
+      itemId: rowId,
+      parentId: '',
+      title: '',
+      markdown: '',
+      query: '',
+      propertiesJson: JSON.stringify({ reminder: null }),
+      specJson: '',
+    });
+    const context = await loadPreviewContext(ports, workspaceId, args, signal);
+    expect(context.previousProperties).toEqual({ reminder: '2099-10-04T08:00:00+00:00[UTC]' });
+    expect(context.viewName).toBeUndefined();
   });
 
   it('requires the previewed row to still be in the saved view before writing', async () => {
@@ -365,7 +388,11 @@ describe('pet view result evidence', () => {
     expect(result.aggregates).toBeUndefined();
     expect(execute).toHaveBeenCalledTimes(1);
     expect(execute.mock.calls[0]?.[0]).toMatchObject({
-      body: { filters: view.filters, scope: { parentId: itemId, descendants: false }, limit: 500 },
+      body: {
+        filters: view.filters,
+        scope: { parentId: itemId, descendants: false, rowId },
+        limit: 1,
+      },
     });
   });
   it('selects a unique exact title within the saved filter and withholds incomplete or ambiguous matches', async () => {
@@ -384,10 +411,18 @@ describe('pet view result evidence', () => {
       truncated: false,
     });
     expect((await read()).results).toMatchObject([{ id: rowId }]);
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({
+      body: {
+        filters: view.filters,
+        scope: { parentId: itemId, descendants: false, rowTitle: 'PREPARE' },
+        limit: 2,
+      },
+    });
     for (const response of [
       { results: [row, other], truncated: false },
       { results: [row], truncated: true },
       { results: [{ ...row, containerId: workspaceId }], truncated: false },
+      { results: [{ ...row, workspaceId: itemId }], truncated: false },
     ]) {
       execute.mockResolvedValueOnce(response);
       expect(await read()).toMatchObject({ results: [], totalCount: null });
@@ -401,6 +436,56 @@ describe('pet view result evidence', () => {
         signal,
       ),
     ).rejects.toThrow('either rowId or rowTitle');
+  });
+
+  it('disambiguates a calendar entry by exact stored value inside all saved filters', async () => {
+    const { ports, signal, execute } = setup({ kind: 'calendar', dateProperty: 'due' });
+    const rowMatch = { key: 'due', value: '2026-09-25' };
+    const query = JSON.stringify({ viewId: 'work', rowTitle: 'Prepare', rowMatch });
+    const read = () => readView(ports, workspaceId, itemId, query, signal, true);
+    execute.mockResolvedValueOnce({ results: [row], truncated: false });
+    const result = await read();
+    expect(result.results).toMatchObject([
+      { id: rowId, eventHref: expect.stringContaining('&event=' + rowId) as unknown },
+    ]);
+    expect(result.totalCount).toBeNull();
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({
+      body: {
+        scope: { parentId: itemId, descendants: false, rowTitle: 'Prepare' },
+        filters: [...view.filters, { property: 'due', operator: 'equals', value: '2026-09-25' }],
+        limit: 2,
+      },
+    });
+    for (const response of [
+      { results: [row, { ...row, id: '88888888-8888-4888-8888-888888888888' }], truncated: false },
+      { results: [row], truncated: true },
+      { results: [{ ...row, properties: { due: '2026-09-24' } }], truncated: false },
+      { results: [{ ...row, properties: { due: ['2026-09-25'] } }], truncated: false },
+      { results: [{ ...row, properties: {} }], truncated: false },
+    ]) {
+      execute.mockResolvedValueOnce(response);
+      expect(await read()).toMatchObject({ results: [], returned: 0, totalCount: null });
+    }
+  });
+  it('refuses an extra rule, a row ID plus a field, or an unknown field before reading any rows', async () => {
+    const { ports, signal, execute } = setup();
+    const rowMatch = { key: 'status', value: 'Ready' };
+    for (const extra of [
+      { rowMatch },
+      { rowId, rowMatch },
+      { rowTitle: 'Prepare', rowMatch: { ...rowMatch, operator: 'not-equals' } },
+      { rowTitle: 'Prepare', rowMatch: { ...rowMatch, value: '   ' } },
+      { rowTitle: 'Prepare', rowMatch: { ...rowMatch, key: 'private' } },
+      { rowTitle: 'Prepare', rowMatch: { ...rowMatch, key: 'estimate' } },
+      { rowTitle: 'Prepare', rowMatch: { ...rowMatch, key: '$type' } },
+      { rowTitle: 'Prepare', rowMatch: { ...rowMatch, key: 'constructor' } },
+      { rowTitle: 'Prepare', filters: [] },
+    ]) {
+      await expect(
+        readView(ports, workspaceId, itemId, JSON.stringify({ viewId: 'work', ...extra }), signal),
+      ).rejects.toThrow();
+    }
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('never builds navigation links from untrusted view ids', async () => {

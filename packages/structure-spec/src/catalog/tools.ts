@@ -35,6 +35,8 @@ const FORM_MODE_DESCRIPTION =
   ' For form and interactive_form views, mode:"temporary" keeps answers in memory and creates no entry; mode:"saved" creates entries. Put calculations in formula schema fields, not input blocks.';
 const FORM_SETUP_DESCRIPTION =
   ' Use kind:"sheet" for a table. For kind:"form", name fields in order using columns. Use kind:"interactive_form" for form.pages.';
+const VERIFY_VIEW =
+  ' After saving, check the view order and IDs with nix_read_structure, then verify each changed view with nix_read_view.';
 const HABIT_DESCRIPTION =
   ' Habit configuration belongs on each child node.habit (frequency, weekdays, target, unit); habit_tracker has no column mappings.';
 
@@ -266,7 +268,7 @@ interface ToolBuild {
 const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   list_items: () => ({
     description:
-      'List an item\'s direct children (id, title, type, whether it has children) with their property values: dueDate, startDate and completed when the task fields exist, other values under properties. Omit parentId to list the workspace root. When nextSkip is present continue with query {skip:nextSkip} on this same parent. Pass query {depth:2} or {depth:3} to also get each child\'s own children (subgroups and their entries) in one call. For extraction pass query {properties:[...],skip} to get only those columns, up to 100 rows per call (columns + rows arrays, nextSkip to continue). For any total, count, average or open amount pass query {aggregate:{function:"sum",property:key},filters:[...],descendants:true}; Core computes it, so quote its number and never add numbers yourself. Read-only; reads may run without a card; changes always ask for approval.',
+      'List an item\'s direct children (id, title, type, whether it has children) with their property values: dueDate, startDate and completed when the task fields exist, other values under properties. Omit parentId to list the workspace root. These are unfiltered children. Confirm a specific row with nix_read_item and saved view membership with nix_read_view. When nextSkip is present continue with query {skip:nextSkip} on this same parent. Pass query {depth:2} or {depth:3} to also get each child\'s own children (subgroups and their entries) in one call. For extraction pass query {properties:[...],skip} to get only those columns, up to 100 rows per call (columns + rows arrays, nextSkip to continue). For any total, count, average or open amount pass query {aggregate:{function:"sum",property:key},filters:[...],descendants:true}; Core computes it, so quote its number and never add numbers yourself. Read-only; reads may run without a card; changes always ask for approval.',
     properties: {
       parentId: stringProperty(PARENT_ID_DESCRIPTION),
       query: {
@@ -333,13 +335,13 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   read_item: () => ({
     description:
-      "Read one item's id, title, type, workspace and local href. Use its href to link to the item. Read-only.",
+      "Read one item's id, title, type, workspace, saved properties and local href. For a current reminder read the parent with nix_read_structure first, then this exact row. Use the href to link to it. Read-only.",
     properties: { itemId: stringProperty(ITEM_ID_DESCRIPTION) },
     required: ['itemId'],
   }),
   read_note: () => ({
     description:
-      "Read a note's text, or a file item's content: text, CSV, JSON and PDF as text, images as a picture. Read-only.",
+      'Read a note or file. Confirm facts from a named note here after locating it. Text, CSV, JSON and PDF return text. Images return a picture. Read-only.',
     properties: { itemId: stringProperty(ITEM_ID_DESCRIPTION) },
     required: ['itemId'],
   }),
@@ -362,7 +364,7 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   read_view: () => ({
     description:
-      'Read at most 25 permission-filtered results for one saved view. Read nix_read_structure first for its exact viewId. Returns configuration, counts, truncation and display limitations; a sample cannot prove the whole view. For navigation, link the returned href exactly. To open a specific calendar entry, link its eventHref. Read-only.',
+      'Read at most 25 permission-filtered results for one saved view. Read nix_read_structure first for its exact viewId. For absence check that saved rules applied and the full result is complete. A single-row lookup or truncated sample cannot prove absence. Returns configuration, counts and display limitations. For navigation, link the returned href exactly. To open a specific calendar entry, link its eventHref. Read-only.',
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),
       query: {
@@ -372,8 +374,21 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
           rowTitle: stringProperty(
             'Return a unique exact title within this saved view. Use instead of rowId. No result if the match is ambiguous or the search incomplete.',
           ),
+          rowMatch: {
+            type: 'object',
+            description:
+              'With rowTitle only, narrow duplicate titles to a unique match on one exact stored value supplied by the owner. Keep the saved filters.',
+            properties: {
+              key: stringProperty(
+                'Text, select, date or datetime field key from nix_read_structure.',
+              ),
+              value: stringProperty('Exact value, including case.'),
+            },
+            required: ['key', 'value'],
+            additionalProperties: false,
+          },
           rowId: stringProperty(
-            'Check one known row UUID against up to 500 saved matches. Only this row can be returned. An empty result does not prove absence.',
+            'Check one known row UUID against the saved view, even outside the first page. Only this row can be returned. An empty result does not prove absence.',
           ),
           pageSize: { type: 'integer', description: 'Maximum rows, 1 to 25; default 25.' },
         },
@@ -476,7 +491,7 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   set_properties: () => ({
     description:
-      'Patch only the named properties of one item. For an edit in a saved view, first read its structure and results, pass view and the exact visible row itemId, then verify with nix_read_item. Ask which row if ambiguous. Changing a filter field can move the row out of view. For a one-time reminder use reminder with a local time and zone like 2027-06-01T09:00[Europe/London] or null to cancel.',
+      'Patch only the named properties of one item. For an edit in a saved view, first read its structure and results, pass view and the exact visible row itemId, then verify with nix_read_item. Ask which row if ambiguous. Changing a filter field can move the row out of view. For a one-time reminder, check the parent with nix_read_structure and the target with nix_read_item first. Set reminder to a local time and zone like 2027-06-01T09:00[Europe/London] or null to cancel. Verify with nix_read_item.',
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),
       properties: propertiesValueProperty(),
@@ -514,7 +529,7 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
     required: ['title', 'spec'],
   }),
   add_view: () => ({
-    description: `Add fields and up to ${String(LIMITS.viewsPerAddView)} views per call to an item's existing schema, within its ${String(LIMITS.viewsPerContainer)}-view total limit. Read nix_read_structure.viewCapacity first and split batches within remaining capacity. Never removes or retypes a field, never deletes an existing view. A custom view takes program, an openui-lang program (see Custom views).${TASK_KEYS_DESCRIPTION}${FORM_MODE_DESCRIPTION}${FORM_SETUP_DESCRIPTION}`,
+    description: `Add fields and up to ${String(LIMITS.viewsPerAddView)} views per call to an item's existing schema, within its ${String(LIMITS.viewsPerContainer)}-view total limit. Read nix_read_structure.viewCapacity first. Add required new fields in this same spec. Keep names and visible fields in order. The title is implicit. For a numeric Cost column use columns:["cost"] and a number field. A hidden sort key goes only in sortBy. Existing fields and views stay. A custom view takes an openui-lang program (see Custom views).${VERIFY_VIEW}${TASK_KEYS_DESCRIPTION}${FORM_MODE_DESCRIPTION}${FORM_SETUP_DESCRIPTION}`,
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),
       spec: jsonSchemaOf(viewSetupSpecSchema),
@@ -523,7 +538,8 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   update_view: () => ({
     description:
-      "Refine one existing view using exact field keys from nix_read_structure. Only patch named settings; unmentioned settings, fields, kind, default and companions stay intact. Shows before and after and always asks for approval. Use nix_edit_form for form pages; read structure and results back after success. On a custom view, patch.program replaces its whole program. On a graph view, patch.graph merges depth, includeNeighbours, types, colorBy and positions into the stored options; send positions only when asked to arrange. patch.position (0-based) moves the view to that place in the item's view order. To change one entry of a list, use patch.addColumns/removeColumns or patch.addFilters/removeFilters (plain conditions; one is removed by its exact property, operator and value) and leave columns/filters out; an any-of group changes through patch.filters. patch.makeDefault makes this view open first; patch.hideDocument hides or shows the note body." +
+      "Refine one existing view using exact field keys from nix_read_structure. Only patch named settings; unmentioned settings, fields, kind, default and companions stay intact. Shows before and after and always asks for approval. Use nix_edit_form for form pages. On a custom view, patch.program replaces its whole program. On a graph view, patch.graph merges depth, includeNeighbours, types, colorBy and positions into the stored options; send positions only when asked to arrange. patch.position (0-based) moves the view to that place in the item's view order. To change one entry of a list, use patch.addColumns/removeColumns or patch.addFilters/removeFilters (plain conditions; one is removed by its exact property, operator and value) and leave columns/filters out; an any-of group changes through patch.filters. patch.makeDefault makes this view open first; patch.hideDocument hides or shows the note body." +
+      VERIFY_VIEW +
       FORM_MODE_DESCRIPTION,
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),
@@ -533,7 +549,7 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   remove_view: () => ({
     description:
-      'Remove one view from an item; its other views, their order and all items stay. Refused when it is the only view. Shows the view and always asks for approval. Read nix_read_structure for the exact viewId.',
+      'Remove one saved view. Use nix_read_structure to get its exact viewId. Never remove the only view. Shows the view and always asks for approval. After saving, check the remaining views and their order with nix_read_structure. All items stay.',
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),
       viewId: stringProperty('The exact id of the view to remove, from nix_read_structure.'),
@@ -542,7 +558,7 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   create_entries: () => ({
     description:
-      'Create up to 25 child entries under parentId per batch. Check existing rows and each batch receipt. Stop and reconcile uncertain writes before resuming.',
+      'Create up to 25 child entries under parentId per batch. Before an import or resume, check required and unique fields with nix_read_structure, then existing rows with nix_list_items. Add only missing rows. Check each receipt and verify the final count. On a partial batch check the uncertain row before continuing. notAttempted lists untouched indices from zero.',
     properties: {
       parentId: stringProperty("The container item's UUID."),
       spec: jsonSchemaOf(entriesSpecSchema),

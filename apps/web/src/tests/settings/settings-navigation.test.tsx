@@ -9,6 +9,8 @@ import { STUB_AI_ON, STUB_WORKSPACE_ID, stubCoreApi } from '@nix/web-foundation/
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { App } from '../../app';
 import { SettingsPage } from '../../pages/settings-page';
+// Collect the lazy panel before starting the interaction timeout.
+import '@nix/web-pets/pets/calls/media-panel';
 import {
   CapabilitiesProvider,
   NO_CAPABILITIES,

@@ -3,7 +3,8 @@ import { Menu } from '@nix/ui';
 import { clearPetDrafts, usePetDraft } from '@nix/web-foundation/lib/pet-drafts';
 import { petSettingsSchema } from '@nix/api-client';
 import { WorkspaceToolRefusal } from '@nix/companion/tool-args';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useReportDisplayedView } from '@nix/web-platform/panes/displayed-view';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Link, MemoryRouter, NavigationType, useLocation } from 'react-router';
 import {
@@ -12,7 +13,7 @@ import {
 } from '@nix/web-foundation/layout/route-dialog-context';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Assist, Pointer, confirmedWrite, parseAssist } from '../../../pets/calls/assist';
+import { Assist, Pointer, parseAssist } from '../../../pets/calls/assist';
 import type { CallLaunch } from '../../../pets/calls/media-host';
 import type { Voice } from '../../../pets/calls/voice';
 import {
@@ -385,7 +386,14 @@ describe('call tool proposals', () => {
     await waitFor(() => {
       expect(call.respond).toHaveBeenCalledExactlyOnceWith(
         'confirmed',
-        JSON.stringify({ operation: 'create_entries', created: [{ index: 0, id: created }] }),
+        JSON.stringify({
+          operation: 'create_entries',
+          created: [{ index: 0, id: created }],
+          notAttempted: [],
+          complete: true,
+          instruction:
+            'Do not recreate the confirmed entries. Check the final rows with nix_list_items.',
+        }),
       );
     });
     expect(mocks.run).toHaveBeenCalledTimes(1);
@@ -396,6 +404,23 @@ describe('call tool proposals', () => {
       specJson: JSON.stringify({
         entries: [{ title: task.title, values: { deadline: task.text } }],
       }),
+    });
+  });
+
+  it('never describes a truncated task result as confirmed', async () => {
+    mocks.run.mockResolvedValue({
+      text: JSON.stringify({
+        created: [{ index: 0, id: created }],
+        notAttempted: [],
+        truncated: true,
+      }),
+      readOnly: false,
+      touchedParents: [project],
+    });
+    const call = renderAssist(task, { entry: root + '?item=' + project, automatic: false });
+    fireEvent.click(await enabledButton('Add task'));
+    await waitFor(() => {
+      expect(call.respond).toHaveBeenCalledExactlyOnceWith('uncertain');
     });
   });
 
@@ -910,7 +935,6 @@ describe('visible call guidance', () => {
 
   it.each([
     ['activity', 'Pet activity', '/pet/activity'],
-    ['automations', 'Automations', '/chats?tab=automations'],
     ['companion', 'Companion', '/pet'],
     ['workspaces', 'Workspaces', '/workspaces'],
   ] as const)(
@@ -998,35 +1022,37 @@ describe('visible call guidance', () => {
 });
 
 it('requires a complete create receipt for the exact requested operation', () => {
-  expect(
-    confirmedWrite(
-      'create_note',
-      JSON.stringify({
-        id: created,
-        created: true,
-        contentConfirmed: false,
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    confirmedWrite(
+  for (const [operation, raw] of [
+    ['create_note', { id: created, created: true, contentConfirmed: false }],
+    [
       'create_entries',
-      JSON.stringify({
-        created: [{ index: 0, id: created }],
-        notAttempted: [],
-        contentConfirmed: false,
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    confirmedWrite(
-      'create_entries',
-      JSON.stringify({
-        created: [{ index: 1, id: created }],
-        notAttempted: [],
-      }),
-    ),
-  ).toBe(false);
+      { created: [{ index: 0, id: created }], notAttempted: [], contentConfirmed: false },
+    ],
+    ['create_entries', { created: [{ index: 1, id: created }], notAttempted: [] }],
+  ] as const) {
+    const args = parseWorkspaceCall(
+      JSON.stringify(
+        workspaceArgs(operation, {
+          parentId: project,
+          specJson: operation === 'create_entries' ? '{"entries":[{"title":"Milk"}]}' : '',
+          title: operation === 'create_note' ? 'Milk' : '',
+        }),
+      ),
+    );
+    if (!args) throw new Error('Invalid test request');
+    expect(
+      workspaceWriteReceipt(
+        args,
+        {
+          text: JSON.stringify(raw),
+          readOnly: false,
+          lockedContent: false,
+          touchedParents: [project],
+        },
+        false,
+      ).outcome,
+    ).toBe('uncertain');
+  }
 });
 
 function workspaceArgs(operation: string, fields: Record<string, string> = {}) {
@@ -1122,6 +1148,28 @@ describe('calls with Allow everything enabled', () => {
       expect(call.onHeld).toHaveBeenCalledTimes(locked ? 1 : 0);
     },
   );
+
+  it('checks the displayed default before sharing it on a call with no view in the address', async () => {
+    renderHook(() => {
+      useReportDisplayedView(workspace, project, 0, 'planning');
+    });
+    mockRead();
+    mocks.client.query.mockResolvedValueOnce({
+      views: [{ id: 'planning', name: 'Private board name', kind: 'board' }],
+      unrenderable: [],
+    });
+    const call = renderAssist(
+      { action: 'current_item', destination: 'none', title: '', text: '' },
+      { entry: root + '?item=' + project + '&f.owner=Private', allowEverything: true },
+    );
+    await waitFor(() => {
+      expect(call.respond).toHaveBeenCalledExactlyOnceWith(
+        'confirmed',
+        JSON.stringify({ itemId: project, currentViewId: 'planning' }),
+      );
+    });
+    expect(JSON.stringify(call.respond.mock.calls)).not.toContain('Private');
+  });
 
   it.each(['planning', 'no-longer-there'])(
     'returns only an available saved view ID on current_item (%s)',

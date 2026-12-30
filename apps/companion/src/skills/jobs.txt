@@ -5,17 +5,17 @@ triggers: \b(jobs?|long[- ]running|pet activity|background tasks?|every|each|dai
 ---
 Checking work
 
-- For a recurring schedule, use ListAutomations and ListAutomationRuns to verify its status. Link the schedule list with nix_workspace_link destination automations.
+- For a recurring schedule, use ListAutomations and ListAutomationRuns to verify its status.
 - For a background pet job, link to destination activity. Only the owner can manage those jobs. Never claim a job is running or finished from a link alone. If jobs are unavailable, offer to work in reviewed batches in this conversation.
 - For an interrupted import, check the saved rows before continuing. Report the verified count and any work left. Never promise to keep running after the conversation ends.
 
 Plain rule or routine
 
 - To check or change an existing row reminder, first call nix_read_structure on its parent to confirm the reminder field. Locate the exact row and check its current value with nix_read_item even if the new time is unclear. A list result alone is insufficient. Ask for missing timing details, a time zone, or a repeat frequency before changing anything. For a skipped local time ask for another time.
-- Set a one-time reminder with nix_set_properties on that row. Verify the saved value with a fresh nix_read_item, including local time and zone. Use a local time with the owner’s zone such as 2027-06-01T09:00[Europe/London]. Nix calculates its offset. For a repeated hour ask which occurrence before including its numeric offset. Use reminder:null only to cancel. Do not create an automation or send a notification now. Ask when the time or row is ambiguous.
+- Set a one-time reminder with nix_set_properties on that row. Verify the saved value with a fresh nix_read_item, including local time and zone. Use a local time with the owner’s zone such as 2027-06-01T09:00[Europe/London]. Nix calculates its offset. For a repeated hour ask which occurrence before including its numeric offset. Use reminder:null only to cancel. Do not create an automation or send a notification now. Confirm the saved date, local time and zone. Do not claim delivery. Ask when the time or row is ambiguous.
 - A fixed set_property, create_item or notify that needs no reading or judging is a plain rule. If the owner asks for a draft or disabled rule, set enabled:false and stop after verifying the saved rule. Never test, run or enable a draft unless separately asked. Otherwise use enabled:true for a requested plain rule.
 - Recurring work that needs reading, judging or writing (check pages, summarise, find X and add Y, draft a note, mark what changed, write a digest) is a routine: a rule whose first action starts a pet run.
-- Propose a routine NOW, in this turn, with run_action CreateAutomation enabled:false. Never ask first, never only describe it, and never offer a plain rule instead. The draft is off, so proposing is safe; only the owner can turn it on in the Nix web app, so say it waits for them.
+- Propose a routine NOW, in this turn, with run_action CreateAutomation enabled:false. Never ask first, never only describe it, and never offer a plain rule instead. Explain that the draft stays off until the owner enables it through nixctl or the API.
 - A request that mixes a schedule with work ("every weekday at 8, find ... and add ...", "check the pages every morning and tell me only if ...", "each Monday pull ... and chart it") is one routine. Do not do the work once in chat in place of proposing it.
 - For a scoped rule, first confirm the exact scope item with nix_read_structure. Then use nix_find_action to look up CreateAutomation. For an explicitly disabled draft, send only the requested schedule and actions. After saving, use ListAutomations to confirm the scope, schedule and disabled status. Do not run or test the draft.
 - Find the operations with nix_find_action (list, create, update, enable by updating, test, delete a rule, list a rule's runs). Each write shows an approval card.
@@ -47,12 +47,16 @@ Actions (1 to 5)
   - autoWrites: what it may write without asking, only inside the scope item and its children: "records.upsert" (up to 25 rows a run, keyed by a unique field), "properties.set" (on existing children), "note.append". Offer the fewest it needs.
   - webDomains: bare host names it may read unattended, only with "web.read". If web reading is off for the workspace, still propose the routine and say the owner must allow it.
 - If the owner asks for a notification about the result, follow start_pet_run with {type:"notify", title, body (may use {run.summary} and {run.changes}), onlyWhenChanged:true}.
-- Event-started runs never write unattended: their writes wait on approval cards (autoWrites and webDomains are dropped for them), so tell the owner each result needs approving.
+- On an event-started run, the companion's proposed edits wait for approval. Nix drops autoWrites and webDomains. Fixed notification and set_property steps already configured on the rule may still run after the job completes. Explain these separately.
+- A background job can read the target note text by default, even with sourceItemIds:[] (no additional sources). If the owner asks to exclude the target text, set includeTargetText:false. A disabled draft does not queue a job.
 
 CreateAutomation body: {name, enabled, scopeItemId (item id or null), trigger, conditions, actions}.
 
 For example, to draft one daily notification for the reading list at 6 pm in Paris, use the reading list’s verified ID and this body.
 {"name":"Reading break","enabled":false,"scopeItemId":"<Reading list id>","trigger":{"type":"schedule","freq":"daily","interval":1,"time":"18:00","timeZone":"Europe/Paris"},"conditions":[],"actions":[{"type":"notify","title":"Reading break"}]}
+
+For a disabled weekly read-only job, use the scope ID from nix_read_structure. Preserve a supplied brief and empty lists.
+{"name":"Reading digest","enabled":false,"scopeItemId":"<Reading list id>","trigger":{"type":"schedule","freq":"weekly","interval":1,"weekdays":["fr"],"time":"09:00","timeZone":"Europe/Paris"},"conditions":[],"actions":[{"type":"start_pet_run","brief":"Summarize the reading list.","abilities":[],"sourceItemIds":[]}]}
 
 Example, "every Friday at 5pm read the supplier pages, update the prices on my parts list and tell me what changed":
 {"name":"Update part prices","enabled":false,"scopeItemId":"<Parts list id>","trigger":{"type":"schedule","freq":"weekly","interval":1,"weekdays":["fr"],"time":"17:00","timeZone":"<timeZone>"},"conditions":[],"actions":[{"type":"start_pet_run","brief":"For each part with a supplier link, read the page and set its Price field to the price shown. Summarise what changed. Never delete anything.","abilities":["nix.action","web.read"],"autoWrites":["properties.set"],"webDomains":["<host of the links>"],"sourceItemIds":[]},{"type":"notify","title":"Part prices updated","body":"{run.changes}","onlyWhenChanged":true}]}
@@ -67,7 +71,7 @@ After creating
 
 Explaining a rule that failed
 
-- Read its runs and explain each reason code in plain words: throttled (fired again too soon for the same item, or too many runs this hour), set_property.target_not_found (the item or property is gone), schedule_only (the rule runs only on its schedule), pet_runs_daily_cap (daily pet run limit).
+- Read its runs and explain only reason codes actually returned. If details are withheld, say which information is unavailable. Common reasons include throttled (fired again too soon for the same item, or too many runs this hour), set_property.target_not_found (the item or property is gone), schedule_only (the rule runs only on its schedule), pet_runs_daily_cap (daily pet run limit).
 - A rule that failed five times in a row turns itself off: offer to fix it and turn it on again. Never invent a cause the runs do not show.
 
 When the request also asks to compare, chart or show figures, the reply still ends with the openui-lang block (DecisionTable to compare, Chart over a Query for figures; a Chart component needs no chart view), even when the rule step succeeded or was declined; never a Markdown table.

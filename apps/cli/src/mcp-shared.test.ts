@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createWorkspaceMcpServer } from './mcp.ts';
 import { browserOrigin, itemUrl } from './mcp-support.ts';
+import { workspaceTools } from '@nix/companion/tool-catalog';
 import { checkSharedReview } from './mcp-shared.ts';
 import { openSession, type FetchImpl } from './session.ts';
 import { z } from 'zod';
@@ -127,6 +128,7 @@ describe('shared workspace tool review', () => {
         'nix_update_view',
         'nix_remove_view',
         'nix_set_properties',
+        'nix_create_entries',
         'nix_run_action',
       ]) {
         const result = await client.callTool({
@@ -135,9 +137,12 @@ describe('shared workspace tool review', () => {
         });
         const text = z.array(z.object({ text: z.string() })).parse(result.content)[0]?.text;
         const found = z
-          .object({ tools: z.array(z.object({ tool: z.string() })) })
+          .object({ tools: z.array(z.object({ tool: z.string(), description: z.string() })) })
           .parse(JSON.parse(text ?? '{}'));
         expect(found.tools[0]?.tool).toBe(query);
+        const shared = workspaceTools().find((tool) => tool.name === query);
+        expect(shared).toBeDefined();
+        expect(found.tools[0]?.description.startsWith(shared?.description ?? '')).toBe(true);
       }
       for (const [name, input] of [
         ['nix_remember', { workspaceId, fact: 'private' }],

@@ -254,10 +254,7 @@ export function AppRoutes(): ReactElement {
                   element={<LegacyWorkspaceGroupRedirect />}
                 />
 
-                <Route
-                  path="automations"
-                  element={<Navigate to="../chats?tab=automations" replace />}
-                />
+                <Route path="automations" element={<Navigate to="../chats" replace />} />
 
                 {/* Where the installed app lands from a shortcut, the share sheet or an opened
             file. `/launch/...` outside a workspace is routed here by

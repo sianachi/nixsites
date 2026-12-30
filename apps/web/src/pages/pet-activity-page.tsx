@@ -62,7 +62,7 @@ function ActivityFrame({ children }: { readonly children: ReactNode }): ReactEle
         Pet activity
       </Text>
       <Link to={`/w/${workspaceId}/chats`} className={`self-start underline ${focusRing}`}>
-        <Text as="span">All chats and automations</Text>
+        <Text as="span">All chats</Text>
       </Link>
       {children}
     </div>

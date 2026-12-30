@@ -141,9 +141,11 @@ public sealed class WorkspaceTransferGuardTests(NixPostgresFixture fixture, ITes
     public async Task Ten_thousand_bulk_children_commit_and_the_parent_probe_uses_the_existing_index()
     {
         var alpha = M0SchemaSeed.Alpha;
-        var watch = Stopwatch.StartNew();
+        var watch = new Stopwatch();
         await using (var seed = await fixture.OpenMigratorConnectionAsync())
         {
+            await RawSql.PrepareItemSeedAsync(seed);
+            watch.Start();
             await RawSql.ExecuteAsync(seed, null, $"""
                 INSERT INTO item (id, tenant_id, workspace_id, type, parent_id, seq, properties,
                     lifecycle_state, created_by, last_modified_by, created_at, last_modified_at)
@@ -151,14 +153,14 @@ public sealed class WorkspaceTransferGuardTests(NixPostgresFixture fixture, ITes
                     '{alpha.ItemId:D}'::uuid, 200000 + n, jsonb_build_object(), 'active',
                     '{alpha.PrincipalId:D}'::uuid, '{alpha.PrincipalId:D}'::uuid, now(), now()
                 FROM generate_series(1, 10000) n;
+                ANALYZE item;
                 INSERT INTO item_closure (tenant_id, workspace_id, ancestor_id, descendant_id, depth)
                 SELECT tenant_id, workspace_id, id, id, 0 FROM item WHERE seq >= 200000;
                 INSERT INTO item_closure (tenant_id, workspace_id, ancestor_id, descendant_id, depth)
                 SELECT tenant_id, workspace_id, parent_id, id, 1 FROM item WHERE seq >= 200000;
-                ANALYZE item;
                 """);
+            watch.Stop();
         }
-        watch.Stop();
         output.WriteLine("10,000 children, closure and deferred containment checks committed in {0} ms.", watch.ElapsedMilliseconds);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), "Bulk creation exceeded the fixture command bound.");
         await using var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);

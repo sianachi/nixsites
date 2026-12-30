@@ -33,16 +33,17 @@ describe('pet result links', () => {
       root + '/calendar',
     ]);
   });
-  it('opens only the known automation tab and owner-facing activity page', () => {
+  it('opens Chats and owner-facing pages but does not link to the retired tab', () => {
     const root = '/w/' + workspace;
     const links = [
-      root + '/chats?tab=automations',
+      root + '/chats',
       root + '/pet/activity',
       root + '/pet',
       root + '/trash',
       root + '/workspaces',
     ];
     const extra = [
+      '/chats?tab=automations',
       '/chats?tab=automations&run=true',
       '/chats?tab=triggers',
       '/pet/activity?run=1',

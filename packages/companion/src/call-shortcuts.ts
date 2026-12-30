@@ -29,12 +29,7 @@ export function callDestinationAllowed(
   if (name === 'none') return true;
   if (scope.rootItemId || name === 'trash') return false;
   if (name === 'daily') return scope.workspaceAccess && !scope.readOnly;
-  if (
-    name === 'workspaces' ||
-    name === 'automations' ||
-    name === 'activity' ||
-    name === 'companion'
-  )
+  if (name === 'workspaces' || name === 'activity' || name === 'companion')
     return scope.workspaceAccess;
   return true;
 }
@@ -50,7 +45,6 @@ export const destinationLabels = {
   chats: 'Chats',
   settings: 'Settings',
   attachments: 'Attachments',
-  automations: 'Automations',
   activity: 'Pet activity',
   companion: 'Companion',
   workspaces: 'Workspaces',
@@ -62,8 +56,6 @@ export function destinationPath(name: Destination, workspaceId: string): string 
   switch (name) {
     case 'home':
       return root;
-    case 'automations':
-      return root + '/chats?tab=automations';
     case 'companion':
       return root + '/pet';
     case 'activity':

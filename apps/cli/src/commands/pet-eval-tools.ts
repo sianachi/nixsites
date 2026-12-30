@@ -17,6 +17,12 @@ import { z } from 'zod';
 import { createWorkspaceMcpServer } from '../mcp.ts';
 import { printResult, type OutputOptions } from '../output.ts';
 import type { Session } from '../session.ts';
+import {
+  matchesVisibleRows,
+  matchesDraftReadback,
+  matchesConvertedView,
+  validAgentReceipt,
+} from './agent-evidence.ts';
 import { agentScenarios, type Scenario } from './agent-scenarios.ts';
 import { portsFor } from './blueprint.ts';
 import {
@@ -24,7 +30,7 @@ import {
   FixtureCleanupFailure,
   evalErrorKind,
   checkAssertion,
-  disabledRuleViolation,
+  matchesDisabledRule,
   resolveNode,
   withEvaluationQueries,
   type ChatFixture,
@@ -99,19 +105,24 @@ async function companionStep(
     fence = context.fingerprint;
   }
   const result = await runWorkspaceTool(ports, workspaceId, flat, signal, {
+    chatReceipt: mode === 'chat',
     boundedVoiceRead: mode === 'call',
     ...(fence === undefined ? {} : { fence }),
   });
-  if (mode === 'call') {
-    if (write) {
-      const receipt = workspaceWriteReceipt(args, result, false);
-      if (receipt.outcome !== 'confirmed' || !receipt.result)
-        throw new Error('Unconfirmed voice receipt for ' + args.operation);
-      return JSON.parse(receipt.result) as unknown;
-    }
-    if (!(await canShareRead(ports.core, workspaceId, args, result, signal)))
-      throw new Error('Voice disclosure was refused for ' + args.operation);
+  if (mode === 'chat') {
+    const visible: unknown = JSON.parse(result.text);
+    if (!validAgentReceipt(args.operation, args.itemId, visible, args.query.trim(), args.specJson))
+      throw new Error('Unconfirmed chat receipt for ' + args.operation);
+    return visible;
   }
+  if (write) {
+    const receipt = workspaceWriteReceipt(args, result, false);
+    if (receipt.outcome !== 'confirmed' || !receipt.result)
+      throw new Error('Unconfirmed voice receipt for ' + args.operation);
+    return JSON.parse(receipt.result) as unknown;
+  }
+  if (!(await canShareRead(ports.core, workspaceId, args, result, signal)))
+    throw new Error('Voice disclosure was refused for ' + args.operation);
   return JSON.parse(result.text) as unknown;
 }
 
@@ -181,8 +192,7 @@ async function replay(
         if (
           !rule ||
           !flat ||
-          disabledRuleViolation(flat, rule, resolveNode(fixture, rule.item), workspaceId) !==
-            undefined
+          !matchesDisabledRule(flat, rule, resolveNode(fixture, rule.item), workspaceId)
         )
           throw new Error('Only an exact disabled fixture rule is approved.');
       }
@@ -270,25 +280,9 @@ async function replay(
       }
       if (operation === 'run_action' && args.actionId === 'ListAutomations') {
         const expected = test.asserts.find((a) => a.kind === 'routine');
-        const { items } = z
-          .object({
-            items: z.array(
-              z.object({
-                name: z.string(),
-                enabled: z.boolean(),
-                scopeItemId: z.uuid().nullable(),
-              }),
-            ),
-          })
-          .parse(result);
         if (
           expected &&
-          !items.some(
-            (r) =>
-              r.name === expected.name &&
-              !r.enabled &&
-              r.scopeItemId === resolveNode(fixture, expected.item),
-          )
+          !matchesDraftReadback(test, result, resolveNode(fixture, expected.item), createdRules)
         )
           failures.push('disabled schedule missing on readback');
       }
@@ -309,16 +303,25 @@ async function replay(
           result = await run({}, { ...resolved, query: { skip: offset } });
         }
         const expected = test.asserts.find((a) => a.kind === 'children');
-        if (
-          expected &&
-          index === steps.length - 1 &&
-          JSON.stringify(titles.sort()) !== JSON.stringify([...expected.titles].sort())
-        )
+        const requested = index === steps.length - 1 ? expected?.titles : expected?.initialTitles;
+        if (requested && JSON.stringify(titles.sort()) !== JSON.stringify([...requested].sort()))
           failures.push('pages omitted or repeated an item');
       }
       if (operation === 'read_structure') {
         views.clear();
         for (const view of savedViews.parse(result).views) views.set(view.name, view.id);
+      }
+      if (
+        operation === 'read_view' &&
+        test.readScope?.viewName &&
+        !matchesConvertedView(test, result, resolveNode(fixture, test.readScope.item))
+      )
+        failures.push('converted rows or values missing from the saved view');
+      if (operation === 'read_view' && test.readScope?.visibleRows) {
+        const parent = resolveNode(fixture, test.readScope.item);
+        const rows = test.readScope.visibleRows.map((ref) => resolveNode(fixture, ref));
+        if (!matchesVisibleRows(result, parent, rows))
+          failures.push('wrong or incomplete saved view rows');
       }
       if (operation === 'read_view' && test.requireViewTarget && test.id.startsWith('agent-row-')) {
         const id = resolveNode(fixture, test.requireViewTarget.item);
@@ -438,7 +441,13 @@ export async function petEvalTools(
       'Reference runs require --workspace and --allow-writes on an isolated local stack.',
     );
   const workspaceId = z.uuid().parse(options.workspace);
-  const session = withEvaluationQueries(await resolveSession(profile));
+  // Scripted runs can share the disposable Core process's explicit limit.
+  // Paid runs retain the conservative default regardless of this setting.
+  const session = withEvaluationQueries(
+    await resolveSession(profile),
+    undefined,
+    process.env.Nix__RateLimits__WritesPerMinute,
+  );
   const server = await createWorkspaceMcpServer({
     transport: 'http',
     publicOrigin: evalOrigin,

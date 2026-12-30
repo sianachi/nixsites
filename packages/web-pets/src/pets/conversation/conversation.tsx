@@ -16,7 +16,7 @@ import { useNarrowViewport } from '@nix/web-foundation/layout/viewport';
 import { useZenActive } from '@nix/web-foundation/lib/zen-mode';
 import { usePaneIndex } from '@nix/web-platform/panes/pane-context';
 import { selectedItemParam } from '@nix/web-platform/panes/pane-params';
-import { selectedViewId } from '../selected-view';
+import { useSelectedViewId } from '../selected-view';
 import { NewChatNote } from '../chat/new-chat-note';
 import { PetDiagnostics } from '../chat/pet-diagnostics';
 import { SaveInsightNote } from '../chat/save-insight-note';
@@ -54,7 +54,7 @@ import { useResumeUndo } from './state/use-resume-undo';
 import { PetHistory } from '../pet-history';
 import { useTurns } from './state/use-turns';
 import { sharingScope } from './state/sharing-scope';
-import { type ConversationJobDraft, type ConversationJobs } from './conversation-jobs';
+import type { ConversationJobs } from './conversation-jobs';
 
 type ConversationPanel = 'chat' | 'settings' | 'history';
 const emptyMessages: NonNullable<PetConnection['messages']> = [];
@@ -116,7 +116,8 @@ export function Conversation({
   // This pane's own item: a conversation shown in pane 2 is about pane 2's note.
   const pane = usePaneIndex();
   const launchMedia = useMediaLauncher();
-  const currentItem = noteScope?.rootItemId ?? search.get(selectedItemParam(pane));
+  const displayedItem = search.get(selectedItemParam(pane));
+  const currentItem = noteScope?.rootItemId ?? displayedItem;
   const {
     runtime,
     models,
@@ -139,7 +140,6 @@ export function Conversation({
   // The draft lives in a small in-memory store rather than here so it survives the
   // conversation moving between the floating panel and its page.
   const [draft, setDraft] = usePetDraft(workspaceId, pet.id, noteScope?.rootItemId);
-  const [draftRestorations, setDraftRestorations] = useState(0);
   const [model, setModel] = useState(() =>
     readConversationModel(workspaceId, pet.id, pet.provider),
   );
@@ -170,9 +170,6 @@ export function Conversation({
     currentEdit.current = editing;
   }, [editing]);
   const input = useRef<HTMLTextAreaElement | null>(null);
-  useEffect(() => {
-    if (draftRestorations > 0) input.current?.focus();
-  }, [draftRestorations]);
   const dialog = useRef<HTMLDivElement | null>(null);
   // Must-fix 7: `Text` deliberately takes no `ref`/`tabIndex` (its own contract refuses an open
   // prop spread), so the focus target on open is a plain wrapper around the visible `<h3>` -
@@ -242,12 +239,15 @@ export function Conversation({
     input.current?.focus();
   }
 
+  const currentViewId = useSelectedViewId(
+    workspaceId,
+    displayedItem === currentItem ? currentItem : null,
+    search,
+    pane,
+  );
   const context = useMessageContext({
     currentItem,
-    currentViewId:
-      !noteScope || search.get(selectedItemParam(pane)) === noteScope.rootItemId
-        ? selectedViewId(search, pane)
-        : null,
+    currentViewId,
     noteScope,
     workspaceAccess,
     autoAttachPage: !planConsent,
@@ -314,18 +314,6 @@ export function Conversation({
     });
   }, [jobs, runtime?.plannedBatch, messages, noteScope]);
 
-  const jobDraft: ConversationJobDraft = {
-    text: draft,
-    restore: (text, replaces = []) => {
-      setDraft((current) =>
-        current.trim() === '' || replaces.includes(current.trim()) ? text : current,
-      );
-      setDraftRestorations((current) => current + 1);
-    },
-    onStarted: () => {
-      setDraft((current) => (current === draft ? '' : current));
-    },
-  };
   const canRouteToJob = jobs !== undefined && context.contexts.length === 0;
   // The person's choice for this draft; null leaves it to the wording.
   const [routeOverride, setRouteOverride] = useState<'chat' | 'job' | null>(null);
@@ -350,7 +338,10 @@ export function Conversation({
     if (route === 'job') {
       jobs?.submit(
         {
-          ...jobDraft,
+          text: draft,
+          onStarted: () => {
+            setDraft((current) => (current === draft ? '' : current));
+          },
           afterMessageId: messages.findLast((message) => !message.id.includes(':draft:'))?.id,
           focusComposer: () => input.current?.focus(),
         },
@@ -854,7 +845,7 @@ export function Conversation({
         ) : null}
         {panel === 'chat' && jobs ? (
           <div className="min-h-0 max-h-1/2 shrink-0 overflow-y-auto overscroll-contain">
-            {jobs.panel(jobDraft)}
+            {jobs.panel()}
             {jobs.options}
           </div>
         ) : null}

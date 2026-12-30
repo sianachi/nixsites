@@ -69,6 +69,26 @@ function fixture(
 }
 describe('evaluation cleanup after a Core rate refusal', () => {
   const throttled = NixApiError.fromProblemDetails(429, { code: 'request.rate_limited' }, 2);
+  it('removes the original temporary key after a pre-dispatch throttle', async () => {
+    vi.useFakeTimers();
+    try {
+      const { session, client, connected } = fixture();
+      const run = vi.fn(() => {
+        client.execute.mockRejectedValueOnce(throttled);
+        return Promise.resolve();
+      });
+      const result = withEvaluationKey(session, petId, testOnly, run);
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(connected()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      await result;
+      expect(connected()).toBe(false);
+      expect(run).toHaveBeenCalledOnce();
+      expect(client.execute).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('waits once, then checks the current provider again without repeating the run', async () => {
     vi.useFakeTimers();
     try {
@@ -91,6 +111,17 @@ describe('evaluation cleanup after a Core rate refusal', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  it('reports both failures without echoing private error details', async () => {
+    const { session, client } = fixture();
+    const run = () => {
+      client.execute.mockRejectedValueOnce(new Error('private cleanup details'));
+      return Promise.reject(new Error('private provider details'));
+    };
+    const result = withEvaluationKey(session, petId, testOnly, run);
+    await expect(result).rejects.toThrow(/^The evaluation failed\. Test key removal/);
+    await expect(result).rejects.not.toThrow(/private/);
+    expect(client.execute).toHaveBeenCalledTimes(2);
   });
   it('does not retry an uncertain write, a provider refusal or a missing delay', async () => {
     for (const failure of [

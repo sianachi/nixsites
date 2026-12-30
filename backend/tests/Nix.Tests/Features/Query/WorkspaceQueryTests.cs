@@ -128,6 +128,28 @@ public sealed class WorkspaceQueryTests
         Assert.Equal(new QueryScope(Folder, descendants), query.LastSpec!.Scope);
     }
 
+    [Fact]
+    public async Task A_row_lookup_requires_one_unambiguous_target_and_a_direct_parent()
+    {
+        var query = new RecordingQuery();
+        var direct = Input(parent: Folder, descendants: false);
+        foreach (var invalid in new[]
+        {
+            Input() with { RowId = Folder },
+            Input(parent: Folder, descendants: true) with { RowTitle = "First" },
+            direct with { RowId = Folder, RowTitle = "First" },
+            direct with { RowTitle = "  " },
+            direct with { RowTitle = new string('a', 241) },
+            direct with { RowTitle = "not\0text" },
+        })
+        {
+            var result = await Run(query, invalid);
+            Assert.Equal("query.invalid_request", result.Error.Code);
+        }
+
+        Assert.Equal(0, query.Calls);
+    }
+
     [Theory]
     [InlineData(null, 100)]
     [InlineData(25, 25)]

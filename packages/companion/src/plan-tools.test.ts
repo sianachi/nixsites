@@ -130,6 +130,64 @@ describe('trusted workspace plan preparation', () => {
     expect(result.text).toContain('Release brief');
   });
 
+  it.each([true, false])(
+    'returns a bounded plan receipt for row imports (complete = %s)',
+    async (complete) => {
+      const fake = setup();
+      fake.query.mockImplementation((endpoint: { operation: string }) =>
+        Promise.resolve(
+          endpoint.operation === 'schema.get'
+            ? { properties: [], declared: [], inherit: true }
+            : endpoint.operation.includes('views')
+              ? { views: [] }
+              : {
+                  id: target,
+                  workspaceId: workspace,
+                  parentId: null,
+                  title: 'Import',
+                  type: 'note',
+                  properties: {},
+                  settings: { withholdFromPets: false },
+                },
+        ),
+      );
+      fake.paginate.mockReturnValue([]);
+      fake.execute.mockResolvedValueOnce({ id: workspace, title: 'Acorn' });
+      if (!complete) fake.execute.mockRejectedValueOnce(new Error('private failure details'));
+      const raw = JSON.stringify({
+        operation: 'create_entries',
+        itemId: '',
+        parentId: target,
+        title: '',
+        markdown: '',
+        query: '',
+        propertiesJson: '',
+        specJson: JSON.stringify({ entries: [{ title: 'Acorn' }, { title: 'Beech' }] }),
+      });
+      const prepared = await prepareWorkspacePlanTool({
+        ports: fake.ports,
+        workspaceId: workspace,
+        arguments: raw,
+        signal: fake.signal,
+        lockedRead: false,
+      });
+      const result = await runPreparedWorkspacePlanTool({
+        ports: fake.ports,
+        workspaceId: workspace,
+        prepared,
+        signal: fake.signal,
+        executionContext: execution,
+        dispatch: () => Promise.resolve(fake.ports),
+      });
+      expect(JSON.parse(result.text)).toMatchObject({
+        operation: 'create_entries',
+        complete,
+        ...(!complete ? { uncertainIndex: 1 } : {}),
+      });
+      expect(result.text).not.toContain('private failure details');
+    },
+  );
+
   it('retains the protected-read memory refusal', async () => {
     const fake = setup();
     const memory = JSON.stringify({

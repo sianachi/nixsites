@@ -34,6 +34,14 @@ beforeEach(() => {
 });
 
 describe('workspace query', () => {
+  it('keeps a single-row constraint inside the direct parent scope', () => {
+    for (const selector of [{ rowId: row.id }, { rowTitle: row.title }]) {
+      const scope = { parentId: FOLDER_ID, descendants: false, ...selector };
+      const filters = [{ property: 'status', operator: 'equals', value: 'Doing' }];
+      const query = runWorkspaceQuery(WORKSPACE_ID, { scope, filters, limit: 2 });
+      expect(query.body).toMatchObject({ scope, filters, limit: 2 });
+    }
+  });
   it('posts the whole rule shape, nulls for what was not asked, and parses grouped rows', async () => {
     let sent: unknown = null;
     server.use(

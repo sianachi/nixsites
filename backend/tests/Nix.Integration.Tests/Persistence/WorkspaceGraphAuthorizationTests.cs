@@ -325,7 +325,8 @@ public sealed class WorkspaceGraphAuthorizationTests : IAsyncLifetime
         var migrator = await _fixture.OpenMigratorConnectionAsync();
         await using (migrator.ConfigureAwait(false))
         {
-            await RawSql.ExecuteAsync(migrator, transaction: null, seed);
+            await RawSql.PrepareItemSeedAsync(migrator);
+            await RawSql.ExecuteAsync(migrator, transaction: null, seed, commandTimeoutSeconds: 120);
         }
 
         var work = await _fixture.Application.BeginUnitOfWorkAsync(MemberContext, Cancellation);

@@ -3,24 +3,14 @@ import { ChatProductivity } from '../chats/chat-productivity';
 import { FollowUpDestination } from '../chats/follow-up-destination';
 import { chatLinkPreview } from '../chats/chat-link-preview';
 import { useCacheInvalidation } from '@nix/web-platform/api/use-cache-invalidation';
-import { automations, directMessages, type DirectConversation } from '@nix/api-client';
+import { directMessages, type DirectConversation } from '@nix/api-client';
 import { Button, Icon, Text } from '@nix/ui';
-import {
-  Activity,
-  lazy,
-  Suspense,
-  useEffect,
-  useEffectEvent,
-  useState,
-  type ReactElement,
-} from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { lazy, Suspense, useEffect, useEffectEvent, useState, type ReactElement } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import { MessagesSquare } from 'lucide-react';
 import { ChatBack } from '../chats/chat-details';
-import { isRecord } from '@nix/web-foundation/lib/guards';
 import { paneColumn } from '@nix/web-foundation/layout/regions';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
-import { AutomationsTab } from '../chats/automations-tab';
 import { ConversationsTab, type KindFilter } from '../chats/conversations-tab';
 import { useConversationRows, type ChatRow } from '../chats/use-conversation-rows';
 import { useLoad } from '../chats/use-load';
@@ -42,8 +32,6 @@ const PetConversation = lazy(async () => ({
 const GroupConversation = lazy(async () => ({
   default: (await import('../messages/message-view')).MessageView,
 }));
-
-type Tab = 'conversations' | 'automations';
 
 const kinds = new Set<string>([
   'unread',
@@ -71,7 +59,6 @@ export function Chats({
 }): ReactElement {
   const client = useApiClient();
   const navigate = useNavigate();
-  const location = useLocation();
   const [petSession, setPetSession] = useState(0);
   const drafts = useChatDrafts();
   const controller = useWorkspaceChat();
@@ -87,18 +74,10 @@ export function Chats({
   const [directError, setDirectError] = useState(false);
   const [routeParams, setParams] = useSearchParams();
   const params = panel?.params ?? routeParams;
-  const tab: Tab = params.get('tab') === 'automations' ? 'automations' : 'conversations';
   const kindParam = params.get('kind') ?? '';
   const kind: KindFilter = kinds.has(kindParam) ? (kindParam as KindFilter) : 'all';
   const query = params.get('q') ?? '';
-  const rules = useLoad(`rules:${workspaceId}`, async (client, signal) => {
-    const { items } = await client.query(automations.list(workspaceId), {
-      signal,
-      forceRefresh: true,
-    });
-    return items;
-  });
-  const data = useConversationRows(workspaceId, rules.state);
+  const data = useConversationRows(workspaceId);
   const selected = params.get('direct');
   const group = params.get('group') ?? params.get('thread');
   const followUpId = params.get('followUp');
@@ -106,7 +85,6 @@ export function Chats({
   const groupRow = group ? data.rows.find((row) => row.key === `group_chat:${group}`) : undefined;
   const pet = params.get('pet') === '1';
   const profileId = pet && selected === null && group === null ? params.get('profile') : null;
-  const automationsOpen = tab === 'automations';
   const hasConversation = selected !== null || group !== null || pet;
   const activeUrl = `/w/${workspaceId}/chats?${selected !== null ? `direct=${selected}` : group !== null ? `group=${group}` : 'pet=1'}`;
   const direct = useLoad(
@@ -159,8 +137,7 @@ export function Chats({
     at: entry.updatedAt,
     needsYou: entry.unread > 0,
     unreadCount: entry.unread,
-    routine: null,
-    draft: !automationsOpen && entry.id === selected ? '' : drafts.preview(entry.id),
+    draft: entry.id === selected ? '' : drafts.preview(entry.id),
     open: { to: `/w/${workspaceId}/chats?direct=${entry.id}` },
   }));
   const before = visibleOlder === null ? directPage?.before : visibleOlder.before;
@@ -208,8 +185,7 @@ export function Chats({
         if (!('to' in row.open))
           return {
             ...row,
-            selected:
-              !automationsOpen && row.open.petId === profileId && row.open.historyId === null,
+            selected: row.open.petId === profileId && row.open.historyId === null,
           };
         if (!row.open.to.startsWith(`${listPath}?`)) return row;
         return {
@@ -218,7 +194,6 @@ export function Chats({
             ? { draft: drafts.preview(row.key.replace('group_chat:', 'group:')) }
             : {}),
           selected:
-            !automationsOpen &&
             hasConversation &&
             row.open.to === activeUrl &&
             (profileId === null || profileId === data.pet?.id),
@@ -257,20 +232,6 @@ export function Chats({
     else setParams(next, { replace: true });
   }
 
-  function toggleAutomations(): void {
-    if (panel) {
-      change('tab', automationsOpen ? 'conversations' : 'automations', 'conversations');
-    } else if (!automationsOpen) {
-      const next = new URLSearchParams(params);
-      next.set('tab', 'automations');
-      setParams(next, { state: { openedFromChats: true } });
-    } else if (isRecord(location.state) && location.state.openedFromChats === true) {
-      void navigate(-1);
-    } else {
-      // Direct links and edited filters have no matching background entry.
-      change('tab', 'conversations', 'conversations');
-    }
-  }
   return (
     <ChatProductivity key={workspaceId}>
       <LinkedMessage value={linked}>
@@ -288,7 +249,7 @@ export function Chats({
             <div className="flex min-h-0 min-w-0 flex-1">
               <aside
                 aria-label="Conversations"
-                className={`${hasConversation || automationsOpen ? 'hidden sm:@2xl/chats:flex' : 'flex'} min-h-0 min-w-0 w-full shrink-0 flex-col bg-surface sm:@2xl/chats:w-[32%] sm:@2xl/chats:min-w-72 sm:@2xl/chats:max-w-96 sm:@2xl/chats:border-r sm:@2xl/chats:border-divider`}
+                className={`${hasConversation ? 'hidden sm:@2xl/chats:flex' : 'flex'} min-h-0 min-w-0 w-full shrink-0 flex-col bg-surface sm:@2xl/chats:w-[32%] sm:@2xl/chats:min-w-72 sm:@2xl/chats:max-w-96 sm:@2xl/chats:border-r sm:@2xl/chats:border-divider`}
               >
                 {sharing ? (
                   <div className="shrink-0 px-3 pt-3">
@@ -328,8 +289,6 @@ export function Chats({
                   onNewDirect={() => {
                     setNewMessage(true);
                   }}
-                  automationsOpen={automationsOpen}
-                  onAutomations={toggleAutomations}
                   onPet={() => {
                     setPetSession((current) => current + 1);
                     select(new URLSearchParams(`pet=1${suffix}`));
@@ -350,82 +309,73 @@ export function Chats({
                   ) : null}
                 </ConversationsTab>
               </aside>
-              {automationsOpen ? (
-                <AutomationsTab
-                  workspaceId={workspaceId}
-                  rules={rules}
-                  onBack={toggleAutomations}
-                />
-              ) : null}
-              <Activity mode={automationsOpen ? 'hidden' : 'visible'}>
-                {!hasConversation ? (
-                  <div className="hidden min-w-0 flex-1 flex-col items-center justify-center gap-2 bg-view-row p-5 text-center sm:@2xl/chats:flex">
-                    <span className="mb-2 grid size-16 place-items-center rounded-full bg-view-selected text-accent-text">
-                      <Icon icon={MessagesSquare} size="lg" />
-                    </span>
-                    <Text variant="h4" as="h2">
-                      Select a chat
-                    </Text>
-                    <Text variant="bodySmall" tone="muted">
-                      Choose a conversation or start a new one.
-                    </Text>
-                    <Button
-                      className="mt-3"
-                      onClick={() => {
-                        setNewMessage(true);
-                      }}
-                    >
-                      New message
-                    </Button>
-                  </div>
-                ) : selected !== null ? (
-                  <DirectThread
-                    key={selected}
-                    linkedPosition={Number(params.get('position'))}
-                    workspace={workspaceId}
-                    id={selected}
-                    back={back}
-                    onActivity={direct.reload}
-                    composer={drafts.forThread(selected)}
-                  />
-                ) : (
-                  <section
-                    aria-label={group !== null ? 'Group chat' : 'Pet conversation'}
-                    className={paneColumn}
+              {!hasConversation ? (
+                <div className="hidden min-w-0 flex-1 flex-col items-center justify-center gap-2 bg-view-row p-5 text-center sm:@2xl/chats:flex">
+                  <span className="mb-2 grid size-16 place-items-center rounded-full bg-view-selected text-accent-text">
+                    <Icon icon={MessagesSquare} size="lg" />
+                  </span>
+                  <Text variant="h4" as="h2">
+                    Select a chat
+                  </Text>
+                  <Text variant="bodySmall" tone="muted">
+                    Choose a conversation or start a new one.
+                  </Text>
+                  <Button
+                    className="mt-3"
+                    onClick={() => {
+                      setNewMessage(true);
+                    }}
                   >
-                    <Suspense
-                      fallback={
-                        <>
-                          <ChatBack onBack={back} />
-                          <Text role="status" className="p-3">
-                            Loading conversation…
-                          </Text>
-                        </>
-                      }
-                    >
-                      {group !== null ? (
-                        <GroupConversation
-                          key={group}
-                          itemId={group}
-                          connectedPetIds={data.connectedPetIds}
-                          groupListed={groupRow !== undefined}
-                          hasUnread={groupRow?.needsYou ?? false}
-                          onRead={data.refresh}
-                          onBackToChats={back}
-                        />
-                      ) : (
-                        <PetConversation
-                          key={petSession}
-                          profileId={profileId}
-                          workspaceId={workspaceId}
-                          rootItemId={null}
-                          backToChats={<ChatBack onBack={back} />}
-                        />
-                      )}
-                    </Suspense>
-                  </section>
-                )}
-              </Activity>
+                    New message
+                  </Button>
+                </div>
+              ) : selected !== null ? (
+                <DirectThread
+                  key={selected}
+                  linkedPosition={Number(params.get('position'))}
+                  workspace={workspaceId}
+                  id={selected}
+                  back={back}
+                  onActivity={direct.reload}
+                  composer={drafts.forThread(selected)}
+                />
+              ) : (
+                <section
+                  aria-label={group !== null ? 'Group chat' : 'Pet conversation'}
+                  className={paneColumn}
+                >
+                  <Suspense
+                    fallback={
+                      <>
+                        <ChatBack onBack={back} />
+                        <Text role="status" className="p-3">
+                          Loading conversation…
+                        </Text>
+                      </>
+                    }
+                  >
+                    {group !== null ? (
+                      <GroupConversation
+                        key={group}
+                        itemId={group}
+                        connectedPetIds={data.connectedPetIds}
+                        groupListed={groupRow !== undefined}
+                        hasUnread={groupRow?.needsYou ?? false}
+                        onRead={data.refresh}
+                        onBackToChats={back}
+                      />
+                    ) : (
+                      <PetConversation
+                        key={petSession}
+                        profileId={profileId}
+                        workspaceId={workspaceId}
+                        rootItemId={null}
+                        backToChats={<ChatBack onBack={back} />}
+                      />
+                    )}
+                  </Suspense>
+                </section>
+              )}
               {newGroup && tree ? (
                 <Suspense fallback={<Text role="status">Loading group…</Text>}>
                   <NewGroupChat

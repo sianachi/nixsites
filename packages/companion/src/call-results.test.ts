@@ -193,6 +193,64 @@ describe('schedule receipts', () => {
     actions: [{ type: 'start_pet_run', brief: 'Private brief' }],
   };
   const saved = { ...rule, id: ruleId, revision: 2 };
+  it.each([true, false])(
+    'returns the same minimal schedule facts in chat after update=%s and asks for verification',
+    (update) => {
+      const actionId = update ? 'UpdateAutomation' : 'CreateAutomation';
+      const request = update
+        ? { actionId, path: { ruleId }, body: { rule, expectedRevision: 1 } }
+        : { actionId, body: rule };
+      const { flat } = flattenToolCall('nix_run_action', request);
+      const args = workspaceToolSchema.parse(JSON.parse(flat ?? '{}'));
+      for (const specJson of [
+        args.specJson,
+        JSON.stringify({
+          ...(update ? { path: JSON.stringify({ ruleId }) } : {}),
+          body: JSON.stringify(request.body),
+        }),
+      ]) {
+        const reply = (value: unknown) =>
+          chatToolResult(
+            { ...args, specJson },
+            {
+              text: JSON.stringify(value),
+              readOnly: false,
+              lockedContent: false,
+              touchedParents: [],
+            },
+          );
+        const actual = reply({ ...saved, lastFailure: 'Private error' });
+        expect(JSON.parse(actual)).toEqual({
+          operation: 'run_action',
+          actionId,
+          id: ruleId,
+          enabled: false,
+          revision: 2,
+          outcome: 'confirmed',
+          verification: expect.stringContaining('ListAutomations') as unknown,
+        });
+        expect(actual).not.toContain('Private');
+        expect(actual).not.toContain(itemId);
+        const uncertain = reply({ ...saved, enabled: true });
+        expect(JSON.parse(uncertain)).toEqual({
+          operation: 'run_action',
+          actionId,
+          outcome: 'uncertain',
+          verification: expect.stringContaining('Do not repeat') as unknown,
+        });
+        expect(uncertain).not.toContain('Private');
+        expect(uncertain).not.toContain(ruleId);
+      }
+    },
+  );
+  it('leaves authorized schedule lookups intact', () => {
+    const { flat } = flattenToolCall('nix_run_action', { actionId: 'ListAutomations' });
+    const args = workspaceToolSchema.parse(JSON.parse(flat ?? '{}'));
+    const text = JSON.stringify({ items: [saved] });
+    expect(
+      chatToolResult(args, { text, readOnly: true, lockedContent: false, touchedParents: [] }),
+    ).toBe(text);
+  });
   function share(update: boolean, result: object) {
     const data = update
       ? { actionId: 'UpdateAutomation', path: { ruleId }, body: { rule, expectedRevision: 1 } }
@@ -223,4 +281,85 @@ describe('schedule receipts', () => {
       if (update) expect(share(update, { ...saved, id: itemId })).toEqual({ outcome: 'uncertain' });
     },
   );
+});
+describe('entry import receipts', () => {
+  const prefix = [{ index: 0, id: itemId }];
+  const second = { index: 1, id: '33333333-3333-4333-8333-333333333333' };
+  const third = { index: 2, id: '44444444-4444-4444-8444-444444444444' };
+  function check(raw: unknown) {
+    const request = flattenToolCall('nix_create_entries', {
+      parentId: itemId,
+      spec: {
+        entries: [{ title: 'One' }, { title: 'Two', markdown: 'Private body' }, { title: 'Three' }],
+      },
+    });
+    const args = workspaceToolSchema.parse(JSON.parse(request.flat ?? '{}'));
+    const outcome = {
+      readOnly: false,
+      lockedContent: false,
+      touchedParents: [],
+      text: JSON.stringify(raw),
+    };
+    const shared = workspaceWriteReceipt(args, outcome, false);
+    const chat = chatToolResult(args, outcome);
+    expect(chat).not.toContain('Private');
+    if (shared.result) expect(JSON.parse(chat)).toEqual(JSON.parse(shared.result));
+    return shared;
+  }
+  it('marks the unconfirmed row for inspection and never echoes an exception', () => {
+    const progress = check({
+      created: prefix,
+      failed: { index: 1, reason: 'Private error' },
+      notAttempted: [2],
+    });
+    expect(progress.outcome).toBe('uncertain');
+    expect(progress.progress).toContain('Row 2');
+    expect(JSON.parse(progress.result ?? 'null')).toMatchObject({
+      operation: 'create_entries',
+      complete: false,
+      created: prefix,
+      uncertainIndex: 1,
+      notAttempted: [2],
+    });
+    expect(progress.result).toContain('Do not repeat');
+  });
+  it('keeps a row whose note body may not have saved separate from an unconfirmed create', () => {
+    const created = [...prefix, second];
+    const progress = check({
+      created,
+      failed: { index: 1, reason: 'Private error' },
+      notAttempted: [2],
+      contentConfirmed: false,
+    });
+    expect(progress.outcome).toBe('uncertain');
+    expect(progress.progress).toContain('body');
+    expect(JSON.parse(progress.result ?? 'null')).toMatchObject({
+      complete: false,
+      created,
+      unconfirmedBodyIndex: 1,
+      notAttempted: [2],
+    });
+    expect(progress.result).not.toContain('uncertainIndex');
+  });
+  it('requires the exact prefix and suffix for progress, and unique ordered IDs for success', () => {
+    const all = [...prefix, second, third];
+    const success = check({ created: all, notAttempted: [] });
+    expect(success.outcome).toBe('confirmed');
+    expect(JSON.parse(success.result ?? 'null')).toMatchObject({
+      operation: 'create_entries',
+      complete: true,
+      created: all,
+      notAttempted: [],
+    });
+    for (const bad of [
+      { created: prefix, notAttempted: [] },
+      { created: [...prefix, second, { ...third, id: itemId }], notAttempted: [] },
+      { created: prefix, failed: { index: 1 }, notAttempted: [] },
+      { created: prefix, failed: { index: 1 }, notAttempted: [3] },
+      { created: prefix, failed: { index: 0 }, contentConfirmed: false, notAttempted: [1, 2] },
+      { created: prefix, failed: { index: 2 }, notAttempted: [] },
+      { created: all, notAttempted: [], truncated: true },
+    ])
+      expect(check(bad)).toEqual({ outcome: 'uncertain' });
+  });
 });

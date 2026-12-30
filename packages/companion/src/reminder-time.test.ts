@@ -3,7 +3,7 @@ import { flattenToolCall } from './tool-wire.js';
 import { workspaceToolSchema } from './tool-args.js';
 
 const itemId = '11111111-1111-4111-8111-111111111111';
-const stage = (reminder: string | null) =>
+const stage = (reminder: unknown) =>
   flattenToolCall('nix_set_properties', { itemId, properties: { reminder, owner: 'Ayo' } });
 describe('one-time reminder review', () => {
   it.each([
@@ -18,6 +18,12 @@ describe('one-time reminder review', () => {
     expect(JSON.parse(args.propertiesJson)).toEqual({ reminder: expected, owner: 'Ayo' });
   });
   it.each([
+    '2027-06-01T09:00',
+    '2027-06-01T09:00+01:00',
+    '2027-06-01T08:00Z',
+    0,
+    false,
+    { when: '2027-06-01T09:00[Europe/London]' },
     '2027-03-28T01:30[Europe/London]',
     '2026-10-25T01:30[Europe/London]',
     '2027-02-30T13:00[Europe/London]',

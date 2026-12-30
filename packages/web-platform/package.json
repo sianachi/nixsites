@@ -25,6 +25,10 @@
       "types": "./src/export/export-dialog.tsx",
       "default": "./src/export/export-dialog.tsx"
     },
+    "./panes/displayed-view": {
+      "types": "./src/panes/displayed-view.ts",
+      "default": "./src/panes/displayed-view.ts"
+    },
     "./panes/pane-context": {
       "types": "./src/panes/pane-context.tsx",
       "default": "./src/panes/pane-context.tsx"

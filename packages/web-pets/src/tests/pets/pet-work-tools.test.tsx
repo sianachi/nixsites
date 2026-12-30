@@ -876,6 +876,7 @@ describe('companion work approvals', () => {
       expect.any(String),
       expect.anything(),
       {
+        chatReceipt: true,
         toolId: 'tool-1',
         claimId: claimRequestId,
         fence: JSON.stringify({ schema: { declared: [] }, views: [] }),

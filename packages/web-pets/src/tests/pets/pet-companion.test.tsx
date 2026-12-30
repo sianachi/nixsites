@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { PetCompanion } from '../../pets/pet-companion';
+// Collect the lazy panel before starting the interaction timeout.
+import '../../pets/conversation/conversation';
 import { NixApiError, type PetProfile } from '@nix/api-client';
 import { clearPetDrafts } from '@nix/web-foundation/lib/pet-drafts';
 import { writeWorkspaceAccess } from '@nix/web-foundation/lib/device-preferences';
