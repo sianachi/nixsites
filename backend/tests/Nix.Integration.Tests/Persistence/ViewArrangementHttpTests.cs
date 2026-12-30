@@ -248,6 +248,68 @@ public sealed class ViewArrangementHttpTests : IAsyncLifetime
         Assert.True(current.RootElement.GetProperty("hideDocument").GetBoolean());
     }
 
+    [Fact]
+    public async Task Reviewed_property_edits_require_the_same_row_parent_workspace_and_view_at_commit()
+    {
+        var token = await AccessTokenAsync("reviewed-properties");
+        var row = await CreateScratchItemAsync(token);
+        var workspace = M0SchemaSeed.Alpha.WorkspaceId;
+        var parent = M0SchemaSeed.Alpha.ItemId;
+        var views = $"/api/v1/items/{parent}/views";
+        var path = $"/api/v1/items/{row}";
+
+        async Task<string> SaveView(string name)
+        {
+            var body = JsonSerializer.Serialize(new
+            {
+                views = new[] { new { id = "tasks", name, kind = "list", columns = (string[])["title"] } },
+                @default = "tasks",
+            });
+            using var put = await SendRawAsync(HttpMethod.Put, views, token, body);
+            put.EnsureSuccessStatusCode();
+            using var get = await SendRawAsync(HttpMethod.Get, views, token, null);
+            get.EnsureSuccessStatusCode();
+            using var read = JsonDocument.Parse(await get.Content.ReadAsStringAsync(Cancellation));
+            return read.RootElement.GetProperty("version").GetString()!;
+        }
+
+        async Task<JsonElement> GetRow()
+        {
+            using var get = await SendRawAsync(HttpMethod.Get, path, token, null);
+            get.EnsureSuccessStatusCode();
+            using var read = JsonDocument.Parse(await get.Content.ReadAsStringAsync(Cancellation));
+            return read.RootElement.Clone();
+        }
+
+        async Task<HttpStatusCode> Edit(object review, int points)
+        {
+            using var patch = await SendRawAsync(HttpMethod.Patch, path + "/properties", token,
+                JsonSerializer.Serialize(new { properties = new { points }, companionReview = review }));
+            return patch.StatusCode;
+        }
+
+        var version = await SaveView("My tasks");
+        var expected = new
+        {
+            workspaceId = workspace,
+            parentId = parent,
+            updatedAt = (await GetRow()).GetProperty("updatedAt").GetString(),
+            viewId = "tasks",
+            viewVersion = version,
+        };
+        Assert.Equal(HttpStatusCode.Conflict, await Edit(expected with { workspaceId = Guid.NewGuid() }, 1));
+        Assert.Equal(HttpStatusCode.Conflict, await Edit(expected with { parentId = Guid.NewGuid() }, 2));
+        Assert.Equal(HttpStatusCode.Conflict, await Edit(expected with { viewId = "other" }, 3));
+        Assert.Equal(HttpStatusCode.Conflict, await Edit(expected with { viewVersion = "" }, 4));
+        var revised = await SaveView("Renamed");
+        Assert.NotEqual(version, revised);
+        Assert.Equal(HttpStatusCode.Conflict, await Edit(expected, 5));
+        var approved = expected with { viewVersion = revised };
+        Assert.Equal(HttpStatusCode.OK, await Edit(approved, 6));
+        Assert.Equal(HttpStatusCode.Conflict, await Edit(approved, 7));
+        Assert.Equal(6, (await GetRow()).GetProperty("properties").GetProperty("points").GetInt32());
+    }
+
     private async Task<string> CreateScratchItemAsync(string bearer)
     {
         using var created = await SendRawAsync(

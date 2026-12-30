@@ -8,6 +8,28 @@ const workspace = { workspaceAccess: true, rootItemId: '', readOnly: false };
 const note = { ...workspace, rootItemId: '691d62a8-65e2-44f2-87cf-af6d1df5828c' };
 
 describe('Live workspace tools', () => {
+  it('keeps named view requests on the source note and separates editing consent', () => {
+    const root = note.rootItemId;
+    const child = '77777777-7777-4777-8777-777777777777';
+    const query = (itemId: string) =>
+      JSON.stringify({ itemId, query: { viewId: 'backlog', rowTitle: 'Review' } });
+    const change = (containerId: string) =>
+      JSON.stringify({
+        itemId: child,
+        properties: { points: 7 },
+        view: { containerId, viewId: 'backlog' },
+      });
+    for (const scope of [note, { ...note, readOnly: true }]) {
+      expect(liveCallTools(scope).map((t) => t.name)).toContain('nix_read_view');
+      expect(liveCallToolArguments('nix_read_view', query(root), scope)).toBeDefined();
+      expect(liveCallToolArguments('nix_read_view', query(child), scope)).toBeUndefined();
+      expect(liveCallToolArguments('nix_set_properties', change(child), scope)).toBeUndefined();
+    }
+    expect(liveCallToolArguments('nix_set_properties', change(root), note)).toBeDefined();
+    expect(
+      liveCallToolArguments('nix_set_properties', change(root), { ...note, readOnly: true }),
+    ).toBeUndefined();
+  });
   it('lets the browser resolve the current item without a model-supplied target', () => {
     const current = { action: 'current_item', destination: 'none', title: '', text: '' };
     for (const scope of [workspace, note, { ...note, readOnly: true }]) {
@@ -50,6 +72,30 @@ describe('Live workspace tools', () => {
         liveCallToolArguments('nix_assist', JSON.stringify({ ...click, ...change }), workspace),
       ).toBeUndefined();
     }
+  });
+
+  it('limits opening a calendar event to its local workspace and an exact title', () => {
+    const request = { action: 'open_event', title: 'Review', text: 'Dates', destination: 'none' };
+    const raw = JSON.stringify(request);
+    expect(liveCallToolArguments('nix_assist', raw, workspace)?.arguments).toBe(
+      JSON.stringify({ action: 'open_event', destination: 'none', title: 'Review', text: 'Dates' }),
+    );
+    for (const scope of [
+      { ...workspace, workspaceAccess: false },
+      { ...workspace, rootItemId: 'scoped' },
+    ]) {
+      expect(liveCallToolArguments('nix_assist', raw, scope)).toBeUndefined();
+      expect(JSON.stringify(liveCallTools(scope)[0]?.parameters)).not.toContain('"open_event"');
+    }
+    for (const change of [
+      { title: '' },
+      { text: 'x'.repeat(241) },
+      { destination: 'home' },
+      { eventId: 'untrusted' },
+    ])
+      expect(
+        liveCallToolArguments('nix_assist', JSON.stringify({ ...request, ...change }), workspace),
+      ).toBeUndefined();
   });
 
   it('accepts local item and view navigation only in workspace calls', () => {
@@ -102,6 +148,32 @@ describe('Live workspace tools', () => {
         parameters: inputSchema,
       });
     }
+  });
+
+  it('keeps sensitive shortcut destinations out of the schema and rejects forged navigation', () => {
+    const off = { ...workspace, workspaceAccess: false };
+    const available = (scope: typeof workspace) => {
+      const tool = liveCallTools(scope).find((t) => t.name === 'nix_assist');
+      const params = tool?.parameters as { properties: { destination: { enum: string[] } } };
+      return params.properties.destination.enum;
+    };
+    const wire = (destination: string, scope: typeof workspace) =>
+      liveCallToolArguments(
+        'nix_assist',
+        JSON.stringify({ action: 'navigate', destination, title: '', text: '' }),
+        scope,
+      );
+    for (const destination of ['activity', 'automations', 'companion', 'workspaces', 'daily']) {
+      expect(available(off)).not.toContain(destination);
+      expect(wire(destination, off)).toBeUndefined();
+      expect(wire(destination, workspace)).toBeDefined();
+    }
+    const readOnly = { ...workspace, readOnly: true };
+    expect(available(readOnly)).not.toContain('daily');
+    expect(wire('daily', readOnly)).toBeUndefined();
+    expect(available(workspace)).not.toContain('trash');
+    expect(wire('trash', workspace)).toBeUndefined();
+    expect(wire('calendar', off)).toBeDefined();
   });
 
   it('limits workspace-off and note-scoped sessions at declaration and argument time', () => {

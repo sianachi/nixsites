@@ -1,3 +1,4 @@
+import { destinationLabel } from '@nix/companion/call-shortcuts';
 import { nixSchema } from '@nix/editor-schema';
 import { cleanModelMarkdown, markdownToDocument } from '@nix/markdown';
 import { Button, Icon, ScrollRegion, Text, focusRing } from '@nix/ui';
@@ -20,22 +21,42 @@ import { pieceKind, type ProgramPiece } from '../openui/fence';
 // The renderer is its own chunk, loaded on first use.
 const OpenUiBlock = lazy(() => import('../openui/openui-block'));
 
+const uuidPattern = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+const localLink = new RegExp(
+  '^/w/(' +
+    uuidPattern +
+    ')/?[?]item=' +
+    uuidPattern +
+    '(?:&view=[A-Za-z0-9_-]{1,128}(?:&event=' +
+    uuidPattern +
+    ')?)?$',
+);
+
 function workspaceHref(href: string, workspaceIds: readonly string[]): boolean {
-  const match = /^\/w\/([a-f0-9-]{36})\/?\?item=[a-f0-9-]{36}$/.exec(href);
-  return workspaceIds.includes(match?.[1] ?? '');
+  const match = localLink.exec(href);
+  return match
+    ? workspaceIds.includes(match[1] ?? '')
+    : destinationLabel(href, workspaceIds) !== undefined;
 }
 
 function plainText(text: string, workspaceIds: readonly string[]): ReactNode {
   const pattern =
-    /\[([^\]\n]{1,240})\]\((\/w\/([a-f0-9-]{36})\/?\?item=([a-f0-9-]{36}))\)|(?<![\w/:])(\/w\/([a-f0-9-]{36})\/?\?item=([a-f0-9-]{36}))/g;
+    /\[([^\]\n]{1,240})\]\((\/w\/[^\s)]+)\)|(?<![\w/:])(\/w\/[^\s)\],.!;:]+)(?=$|[\s)\],.!;:])/g;
   const parts: ReactNode[] = [];
   let start = 0;
   for (const match of text.matchAll(pattern)) {
-    if (!workspaceIds.includes(match[3] ?? match[6] ?? '')) continue;
+    const href = match[2] ?? match[3] ?? '';
+    if (!workspaceHref(href, workspaceIds)) continue;
     parts.push(text.slice(start, match.index));
     parts.push(
-      <Link key={match.index} to={match[2] ?? match[5] ?? ''} className="underline">
-        {match[1] ?? 'Open note'}
+      <Link key={match.index} to={href} className="underline">
+        {match[1] ??
+          destinationLabel(href, workspaceIds) ??
+          (href.includes('&event=')
+            ? 'Open event'
+            : href.includes('&view=')
+              ? 'Open view'
+              : 'Open note')}
       </Link>,
     );
     start = match.index + match[0].length;

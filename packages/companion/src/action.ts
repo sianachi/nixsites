@@ -1,5 +1,6 @@
 import {
   agentGate,
+  assertAgentAutomation,
   automations,
   callOperation,
   findOperations,
@@ -21,7 +22,7 @@ import { z } from 'zod';
 import { READ_ACTIONS, WorkspaceToolRefusal } from './tool-args.js';
 
 /** Path parameters that name an item: each is checked to be in this workspace before a run. */
-const ITEM_PARAMS = ['itemId', 'sourceItemId', 'containerItemId'];
+const ITEM_PARAMS = ['itemId', 'sourceItemId', 'containerItemId', 'parentId'];
 const SCOPED_ACTION_PARAMS = ['workspaceId', 'siteId', 'ruleId', ...ITEM_PARAMS];
 
 export function canUseAction(entry: OperationEntry): boolean {
@@ -57,6 +58,8 @@ export interface ActionRun {
   itemIds: string[];
   /** Titles of the checked items by id, filled in by `confineActionRun` for the card. */
   titles?: Record<string, string>;
+  /** The owner-checked rule scope for a run history read. */
+  ruleScopeId?: string | null;
 }
 
 /** An object the model may send natively or as JSON text. */
@@ -124,11 +127,37 @@ export function parseActionRun(query: string, specJson: string, workspaceId: str
   const body =
     entry.id === 'BeginExport' && parts.body !== undefined
       ? { ...parts.body, toFile: true }
-      : entry.id === 'CreateAutomation' || entry.id === 'UpdateAutomation'
+      : entry.id === 'CreateAutomation'
         ? withoutEventUnattended(parts.body)
-        : parts.body;
+        : entry.id === 'UpdateAutomation' && parts.body
+          ? {
+              ...parts.body,
+              rule: withoutEventUnattended(
+                z.record(z.string(), z.unknown()).safeParse(parts.body.rule).data,
+              ),
+            }
+          : parts.body;
+  if (entry.id === 'BatchRecords' && Array.isArray(body?.rows)) {
+    const id = z.string().trim().min(1).nullish();
+    const row = z.object({ itemId: id, keyField: id, keyValue: id, idempotencyKey: id });
+    for (const raw of body.rows) {
+      const parsed = row.safeParse(raw);
+      if (
+        !parsed.success ||
+        !(
+          parsed.data.itemId ||
+          parsed.data.idempotencyKey ||
+          (parsed.data.keyField && parsed.data.keyValue)
+        )
+      )
+        throw new WorkspaceToolRefusal(
+          'Every batch create needs an idempotencyKey or a unique keyField and keyValue. Use an itemId for updates. Nothing was sent.',
+        );
+    }
+  }
   const call: OperationCall = { path: parts.path, query: parts.params, body };
   try {
+    assertAgentAutomation(entry.id, body);
     operationRequest(entry, call);
   } catch (reason) {
     if (reason instanceof OperationCallError) throw new WorkspaceToolRefusal(reason.message);
@@ -142,6 +171,20 @@ export function parseActionRun(query: string, specJson: string, workspaceId: str
     risk: operationRisk(entry),
     itemIds: ITEM_PARAMS.flatMap((name) => parts.path?.[name] ?? []),
   };
+}
+
+/** A batch names the containers to refresh in the body. Other actions use the path. */
+export function actionParents(run: ActionRun): string[] {
+  if (run.entry.id !== 'BatchRecords') return run.itemIds;
+  const record = z.object({ parentId: z.uuid() });
+  const parsed = z.object({ rows: z.array(z.unknown()).max(100) }).safeParse(run.call.body);
+  if (!parsed.success) return [];
+  const parents = new Set<string>();
+  for (const row of parsed.data.rows) {
+    const value = record.safeParse(row);
+    if (value.success) parents.add(value.data.parentId);
+  }
+  return [...parents];
 }
 
 /** Keys that name a workspace or items anywhere in the request's query or body. */
@@ -188,11 +231,17 @@ export async function confineActionRun(
   }
   const path = run.call.path ?? {};
   const options = { signal, forceRefresh: true };
-  const owners = [
-    path.siteId && (await client.query(sites.getSite(path.siteId), options)).workspaceId,
-    path.ruleId && (await client.query(automations.get(path.ruleId), options)).workspaceId,
-  ];
-  if (owners.some((owner) => owner && owner !== workspaceId)) throw elsewhere();
+  if (
+    path.siteId &&
+    (await client.query(sites.getSite(path.siteId), options)).workspaceId !== workspaceId
+  )
+    throw elsewhere();
+  if (path.ruleId) {
+    const rule = await client.query(automations.get(path.ruleId), options);
+    if (rule.workspaceId !== workspaceId) throw elsewhere();
+    if (run.entry.id === 'ListAutomationRuns' && rule.id === path.ruleId)
+      run.ruleScopeId = rule.scopeItemId;
+  }
 
   // The pet runs on the person's own session, so Core cannot tell it from them. This is a guard
   // against mistakes, not a boundary: approving or revoking a file version and creating a public
@@ -341,6 +390,56 @@ function batchRowLines(run: ActionRun): string[] {
   });
 }
 
+// Summarize only the fields we recognize. The exact request remains on the
+// card even when Core supports a trigger or schedule this client cannot label.
+const ruleSummary = z.object({
+  name: z.string().trim().min(1).max(200),
+  enabled: z.boolean(),
+  scopeItemId: z.uuid().nullish(),
+  trigger: z.unknown(),
+});
+
+export function automationForPreview(run: ActionRun): z.infer<typeof ruleSummary> | undefined {
+  if (run.entry.id !== 'CreateAutomation' && run.entry.id !== 'UpdateAutomation') return undefined;
+  const body =
+    run.entry.id === 'CreateAutomation'
+      ? run.call.body
+      : z.object({ rule: z.unknown() }).safeParse(run.call.body).data?.rule;
+  return ruleSummary.safeParse(body).data;
+}
+
+const weeklyDays = {
+  mo: 'Monday',
+  tu: 'Tuesday',
+  we: 'Wednesday',
+  th: 'Thursday',
+  fr: 'Friday',
+  sa: 'Saturday',
+  su: 'Sunday',
+};
+
+const simpleSchedule = z.strictObject({
+  type: z.literal('schedule'),
+  freq: z.enum(['daily', 'weekly']),
+  interval: z.literal(1),
+  weekdays: z
+    .array(z.enum(['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su']))
+    .max(7)
+    .optional(),
+  time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+  timeZone: z.string().regex(/^[\w+.-]+(?:\/[\w+.-]+)*$/),
+});
+
+function scheduleNotes(trigger: unknown): string[] {
+  const schedule = simpleSchedule.safeParse(trigger).data;
+  if (!schedule) return [];
+  const days = schedule.weekdays ?? [];
+  if (schedule.freq === 'weekly' ? days.length === 0 : days.length > 0) return [];
+  const when =
+    days.length === 0 ? 'day' : new Intl.ListFormat('en').format(days.map((d) => weeklyDays[d]));
+  return [`Every ${when} at ${schedule.time} ${schedule.timeZone}.`];
+}
+
 /** The card's lines for a run: the exact request, any warning, and the body in full. */
 export function describeActionRun(run: ActionRun): {
   headline: string;
@@ -352,9 +451,23 @@ export function describeActionRun(run: ActionRun): {
   const query = new URLSearchParams(
     Object.entries(request.query).map(([name, value]) => [name, String(value)]),
   ).toString();
+  const rule = automationForPreview(run);
+  const name = rule ? shown(rule.name).slice(1, -1) : '';
   return {
-    headline: `I will run “${entry.summary || entry.id}” (${entry.id}).`,
+    headline: !rule
+      ? `I will run “${entry.summary || entry.id}” (${entry.id}).`
+      : entry.id === 'CreateAutomation'
+        ? `I will save “${name}” as ${rule.enabled ? 'an enabled' : 'a disabled'} automation.`
+        : `I will save changes to “${name}” with the automation ${rule.enabled ? 'enabled' : 'disabled'}.`,
     notes: [
+      ...(rule
+        ? [
+            rule.enabled
+              ? 'This automation can run as soon as its trigger matches.'
+              : 'This automation stays off until you turn it on in Automations.',
+            ...scheduleNotes(rule.trigger),
+          ]
+        : []),
       `${request.method} ${shown(request.path).slice(1, -1)}${query ? `?${shown(query).slice(1, -1)}` : ''}`,
       ...(entry.id === 'BatchRecords' ? batchRowLines(run) : []),
       ...(call.body === undefined ? [] : [`Body: ${shown(call.body)}`]),

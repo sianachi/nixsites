@@ -12,7 +12,12 @@ import {
   viewSetupSpecSchema,
   updateViewSpecSchema,
 } from '../spec/index.js';
-import { LIMITS, WORKSPACE_OPERATIONS, type WorkspaceOperation } from './tables.js';
+import {
+  LIMITS,
+  WORKSPACE_DESTINATIONS,
+  WORKSPACE_OPERATIONS,
+  type WorkspaceOperation,
+} from './tables.js';
 
 /**
  * Generates the model-facing typed tools straight from the same Zod schemas
@@ -29,7 +34,7 @@ const TASK_KEYS_DESCRIPTION = ` choiceSource:{} learns this field from sibling e
 const FORM_MODE_DESCRIPTION =
   ' For form and interactive_form views, mode:"temporary" keeps answers in memory and creates no entry; mode:"saved" creates entries. Put calculations in formula schema fields, not input blocks.';
 const FORM_SETUP_DESCRIPTION =
-  ' For kind:"form", name fields in order using columns. Use kind:"interactive_form" for form.pages.';
+  ' Use kind:"sheet" for a table. For kind:"form", name fields in order using columns. Use kind:"interactive_form" for form.pages.';
 const HABIT_DESCRIPTION =
   ' Habit configuration belongs on each child node.habit (frequency, weekdays, target, unit); habit_tracker has no column mappings.';
 
@@ -261,7 +266,7 @@ interface ToolBuild {
 const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   list_items: () => ({
     description:
-      'List an item\'s direct children (id, title, type, whether it has children) with their property values: dueDate, startDate and completed when the task fields exist, other values under properties. Omit parentId to list the workspace root. Pass query {depth:2} or {depth:3} to also get each child\'s own children (subgroups and their entries) in one call. For extraction pass query {properties:[...],skip} to get only those columns, up to 100 rows per call (columns + rows arrays, nextSkip to continue). For any total, count, average or open amount pass query {aggregate:{function:"sum",property:key},filters:[...],descendants:true}; Core computes it, so quote its number and never add numbers yourself. Read-only; reads may run without a card; changes always ask for approval.',
+      'List an item\'s direct children (id, title, type, whether it has children) with their property values: dueDate, startDate and completed when the task fields exist, other values under properties. Omit parentId to list the workspace root. When nextSkip is present continue with query {skip:nextSkip} on this same parent. Pass query {depth:2} or {depth:3} to also get each child\'s own children (subgroups and their entries) in one call. For extraction pass query {properties:[...],skip} to get only those columns, up to 100 rows per call (columns + rows arrays, nextSkip to continue). For any total, count, average or open amount pass query {aggregate:{function:"sum",property:key},filters:[...],descendants:true}; Core computes it, so quote its number and never add numbers yourself. Read-only; reads may run without a card; changes always ask for approval.',
     properties: {
       parentId: stringProperty(PARENT_ID_DESCRIPTION),
       query: {
@@ -320,8 +325,15 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
     properties: { query: stringProperty('What to search for.') },
     required: ['query'],
   }),
+  workspace_link: () => ({
+    description:
+      'Get a local link to a workspace page such as My Day, Calendar or Settings. Return the href as a Markdown link. This does not change the screen. Use nix_read_item for an item or nix_read_view for a saved view.',
+    properties: { destination: { type: 'string', enum: [...WORKSPACE_DESTINATIONS] } },
+    required: ['destination'],
+  }),
   read_item: () => ({
-    description: "Read one item's id, title, type and workspace. Read-only.",
+    description:
+      "Read one item's id, title, type, workspace and local href. Use its href to link to the item. Read-only.",
     properties: { itemId: stringProperty(ITEM_ID_DESCRIPTION) },
     required: ['itemId'],
   }),
@@ -350,13 +362,19 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   read_view: () => ({
     description:
-      'Read at most 25 permission-filtered results for one saved view. Read nix_read_structure first for its exact viewId. Returns configuration, counts, truncation and display limitations; a sample cannot prove the whole view. Read-only.',
+      'Read at most 25 permission-filtered results for one saved view. Read nix_read_structure first for its exact viewId. Returns configuration, counts, truncation and display limitations; a sample cannot prove the whole view. For navigation, link the returned href exactly. To open a specific calendar entry, link its eventHref. Read-only.',
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),
       query: {
         type: 'object',
         properties: {
           viewId: stringProperty('The exact saved view id, from nix_read_structure.'),
+          rowTitle: stringProperty(
+            'Return a unique exact title within this saved view. Use instead of rowId. No result if the match is ambiguous or the search incomplete.',
+          ),
+          rowId: stringProperty(
+            'Check one known row UUID against up to 500 saved matches. Only this row can be returned. An empty result does not prove absence.',
+          ),
           pageSize: { type: 'integer', description: 'Maximum rows, 1 to 25; default 25.' },
         },
         required: ['viewId'],
@@ -457,10 +475,22 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
     required: ['itemId', 'parentId'],
   }),
   set_properties: () => ({
-    description: "Set one or more of an item's property values. Call nix_read_structure first.",
+    description:
+      'Patch only the named properties of one item. For an edit in a saved view, first read its structure and results, pass view and the exact visible row itemId, then verify with nix_read_item. Ask which row if ambiguous. Changing a filter field can move the row out of view. For a one-time reminder use reminder with a local time and zone like 2027-06-01T09:00[Europe/London] or null to cancel.',
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),
       properties: propertiesValueProperty(),
+      view: {
+        type: 'object',
+        description:
+          'For a saved view edit, verify the row still appears in this view before writing.',
+        properties: {
+          containerId: stringProperty('Item that owns the view, not the row.'),
+          viewId: stringProperty('Exact saved view id from nix_read_structure.'),
+        },
+        required: ['containerId', 'viewId'],
+        additionalProperties: false,
+      },
     },
     required: ['itemId', 'properties'],
   }),
@@ -511,7 +541,8 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
     required: ['itemId', 'viewId'],
   }),
   create_entries: () => ({
-    description: 'Create up to 25 child entries under parentId in one call.',
+    description:
+      'Create up to 25 child entries under parentId per batch. Check existing rows and each batch receipt. Stop and reconcile uncertain writes before resuming.',
     properties: {
       parentId: stringProperty("The container item's UUID."),
       spec: jsonSchemaOf(entriesSpecSchema),
@@ -548,7 +579,8 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
     required: ['itemId', 'spec'],
   }),
   set_recurrence: () => ({
-    description: 'Set or replace a recurring due-date rule on an item.',
+    description:
+      'Set or replace the rule for an item with a due_date. Weekdays are 1 (Monday) through 7 (Sunday) on weekly rules only. The returned rule confirms the schedule. A calendar needs a saved calendar view using due_date to show the repeats.',
     properties: {
       itemId: stringProperty(ITEM_ID_DESCRIPTION),
       spec: jsonSchemaOf(recurrenceSpecSchema),
@@ -565,7 +597,7 @@ const TOOL_BUILDS: Readonly<Record<WorkspaceOperation, () => ToolBuild>> = {
   }),
   read_calendar: () => ({
     description:
-      "Read every dated item in this workspace's calendars between from and to (inclusive, at most 31 days): title, container, date, end date, and completion for repeating tasks. Read-only.",
+      "Read every dated item in this workspace's calendars between from and to (inclusive, at most 31 days): title, container, date, end date, and completion for repeating tasks. Only collections with a saved calendar view are included. The first calendar view supplies the date field. Read-only.",
     properties: {
       from: stringProperty('The first day, yyyy-MM-dd.'),
       to: stringProperty('The last day, yyyy-MM-dd, at most 30 days after from.'),

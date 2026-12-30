@@ -7,6 +7,19 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Added
 
+- Review all the views in a proposed setup. The approval and decline buttons come before editing and feedback controls. When editing a row in a saved view, compare the current and proposed values before approving in chat or during a call. MCP previews include the current values of the fields being changed.
+- Use Ask pet on a note to inspect its saved views in chat or during a call. The note stays read-only until you choose Approved edits. A row must still belong to that note and match the saved view when you approve the change. Removing the view chip keeps the conversation on that note.
+- Automation approvals show which item the rule covers, whether the automation will be on or off and the time zone for simple daily or weekly schedules. The full request stays available for review.
+- Share the selected saved view with the companion when you share an open page. The removable page chip shows the view name. Calls can identify the selected view on the current item. Temporary filters stay in the browser.
+- Find the right MCP tools by a page name or a request such as “Open Calendar”, “Rename a saved view” or “Move a calendar event”.
+- Get links to Homebase, My Day, Calendar, Automations, Pet activity and other workspace pages from chat or MCP. Calls can open these destinations directly, with Trash reserved for a person to open and Daily notes reviewed before opening. Deploy Core and the companion together for the updated tool catalog and selected view support.
+- Open a saved view from a companion reply. Links to individual calendar events open on the event’s current date when the row is visible. During a call you can ask to open a uniquely named event in the current calendar. When editing a row in a named view, the companion can check the row against the saved filters at review and again before saving. MCP clients can discover the same workspace tools through `find_nix_action`, preview changes and confirm them.
+- Core checks a reviewed property edit again when saving. If the row moved, someone changed it or the saved view changed, refresh and review the new state.
+- Ask about available working times and automation schedules during calls or through MCP. Nix checks the items involved before sharing the result. Suggestions account for visible timed events only. A calendar free-time query can request the contributing item IDs with `includeSourceIds=true` for a complete result of up to 25 sources.
+- See how many records a companion batch saved and which rows failed. Successful rows stay saved when others fail.
+- Set a one-time reminder in a named time zone through companion tools. The companion can calculate the offset and ask about skipped or repeated hours.
+- Check a repeating task’s saved schedule through MCP or a call. The companion flags invalid end dates and weekdays on nonweekly schedules before saving.
+- Use `node --experimental-strip-types apps/cli/src/dev.ts pet eval --suite tools` to check 200 scenarios against MCP, chat and call tools without a model, or `--suite agents` to run the same prompts as budgeted OpenAI chat evaluations in an empty local shared workspace. The agent results show tool names, decisions and timing without storing tool inputs or responses. Scripted results distinguish setup and cleanup failures from failed actions. After changing the suite, tool descriptions or schemas, check `--dry-run` and use `--accept-suite-change` to run the revised evaluations. Only matching scores carry over. Every earlier attempt still counts against the budget. Only one paid run at a time can use the same results file. On a fresh local test account, use `--use-openai-key` for `OPENAI_API_KEY` or `--use-test-key` for `OPENAI_API_KEY_FOR_TEST`. The runner connects only the selected key and removes it when the run finishes.
 - Ask your companion to press supported visible controls, open menus and select options during a workspace call. In Call options or Settings → AI → Calls, let the pet ask for approval in its OpenAI call voice and answer with a spoken code. Choose “Allow everything without asking” to share verified reads and apply eligible changes automatically for this pet and workspace on this device. Requests requiring manual review are skipped.
 - During a companion call with workspace access, open a note by title or switch views by voice. Try “Open Projects in board view” or “Switch to Document.”
 - Choose OpenAI alongside Claude and OpenRouter for companion chat. In Settings → AI, switch between Chat, Calls, Memory and Usage. One personal OpenAI key covers both chat and voice. Setup selects your only saved provider automatically. Save a new key with your pet settings or discard unsaved edits.
@@ -28,6 +41,20 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- Agent evaluations pace local commands to leave room for cleanup. If Core rate limits cleanup, the runner rechecks the account before trying to restore its spending limit or remove the temporary key.
+- Companion chat receives a short receipt for row and view edits, with a reminder to check the saved result. The receipt omits unrelated fields and views.
+- The companion can add a view and new fields together when converting CSV text inside a note. It checks for existing rows before resuming an import.
+- Calendar guidance now accounts for moves across a clock change. A requested draft rule stays disabled and uses only the requested actions.
+- You can cancel an unapproved plan after resetting its chat or restarting the companion worker if no step has started. Cancelling again leaves it closed. Missing results for steps that may have run still need review.
+- Start, review and end a companion call from inside a note chat. The call controls stay in front of the note on phones and desktops.
+
+- Screen readers and voice controls can distinguish “End call” from a calendar column named “End” while editing a view.
+- When Past conversations is full, the companion keeps your current chat and workspace context, explains how to free a slot and waits for a successful reset before showing a new chat.
+- Leaving a companion stream during navigation rolls back its open transaction without logging a failed commit.
+- Trash loads beyond the first page of deleted items, including when several items were deleted at the same time.
+- Pet activity now distinguishes an empty plan list from unavailable background jobs. Both offer a link back to companion chat.
+- Call controls and approval buttons stay available when a desktop workspace dialog opens. Calls confirm the visible destination and no longer treat the note behind a dialog as the current item.
+
 - During a call, ask to see the day, week or month on an open calendar without changing its saved settings. Short time slots keep the title and time readable and give the reschedule button more room.
 - Companion calls use your local date and time zone for scheduling. New schedules support timed and all-day events together. Calls can edit the current note, add views, build lists with totals and comparison charts and move rows between board columns, including back to an earlier state. Calls follow your automatic read preference and leave approval prompts to Nix. You can turn off automatic access during a pending read without blocking the next request.
 - Automatic updates wait for unsent messages, attachments and edits to chat forms, even when you close the chat panel with a draft.
@@ -36,6 +63,13 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Security
 
+- Nix stops on redirects when checking a companion model or saving a provider key, including the shared OpenAI key for calls. This keeps the key at the configured Core address.
+- Paid agent evaluations check the connected worker for an active chat before each case. They stop if an archive cannot be matched to the exact test messages and leave unverified history alone.
+- When a companion evaluation declines a change, it blocks further writes in that case and still allows verification reads.
+- Companion review now includes text inside lists, including links embedded in a view or a row’s property values. External links still require your approval when automatic changes are on.
+- A companion approval applies only to the request you reviewed. If a chat provider reuses a tool identifier in a later message, Nix asks for a fresh decision and keeps old receipts separate.
+- **Breaking:** MCP and companion actions can save background pet routines only as disabled drafts, including edits to an existing routine. Send `enabled: false` and enable the reviewed routine in Nix. Ordinary notification schedules are unchanged.
+- **Breaking:** HTTP MCP servers without a public address now return relative item links to keep the internal Core address private. If your client needs absolute links, set `--public-url` or `NIX_MCP_PUBLIC_URL` to the public MCP URL. This also enables direct links to saved views, calendar events and workspace pages. Local stdio clients can pass `--public-url` when the web app and API have different origins.
 - Group chats are private, including existing groups. Only current members with workspace access can read a group and its history. Leaving or being removed hides earlier message notifications, including for a former owner. Existing groups with only pets stay with their creator.
 
 ## 1.0.0-rc.2 - 2026-12-26

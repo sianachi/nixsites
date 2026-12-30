@@ -87,6 +87,7 @@ export const providerModels = (
 ): CommandEndpoint<PetProviderModels> =>
   defineCommand({
     operation: 'pets.providerModels',
+    redirect: 'error',
     method: 'POST',
     path: `/api/v1/me/pets/providers/${provider}/models`,
     schema: petProviderModelsSchema,
@@ -101,6 +102,7 @@ export const saveProviderKey = (
 ): CommandEndpoint<PetProviderKey> =>
   defineCommand({
     operation: 'pets.saveProviderKey',
+    redirect: 'error',
     method: 'PUT',
     path: `/api/v1/me/pets/providers/${provider}/key`,
     schema: petProviderKeySchema,
@@ -112,6 +114,7 @@ export const saveProviderKey = (
 export const saveCallKey = (key: string): CommandEndpoint<PetCallKey> =>
   defineCommand({
     operation: 'pets.saveCallKey',
+    redirect: 'error',
     method: 'PUT',
     path: '/api/v1/me/pets/providers/openai-live/key',
     schema: petCallKeySchema,
@@ -220,6 +223,8 @@ export interface RuntimeInput {
   readonly requestId?: string;
   readonly text?: string;
   readonly itemId?: string;
+  /** The explicitly selected saved view when sharing the open item with the assistant. */
+  readonly currentViewId?: string;
   /** More items to attach to a send (five in all, with `itemId`); each gets the same checks. */
   readonly itemIds?: readonly string[];
   readonly sharedText?: string;

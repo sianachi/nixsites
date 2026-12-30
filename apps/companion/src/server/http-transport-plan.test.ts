@@ -423,9 +423,10 @@ describe('plan recipient credential pinning', () => {
     const asked: string[] = [];
     const held = new Map<string, unknown>();
     transport.setRequestHandler((id, _method, params) => {
-      const callId = (params as { callId: string }).callId;
-      asked.push(callId);
-      held.set(callId, id);
+      const { tool, arguments: args } = params as { tool: string; arguments: { itemId: string } };
+      const label = tool + ':' + args.itemId;
+      asked.push(label);
+      held.set(label, id);
       return true;
     });
     const answerCall = (callId: string): void => {
@@ -444,14 +445,14 @@ describe('plan recipient credential pinning', () => {
       });
       // Both leading reads are asked at once; the write and the read after it are not.
       await eventually(() => asked.length === 2);
-      expect(asked).toEqual(['r1', 'r2']);
-      answerCall('r2');
-      answerCall('r1');
+      expect(asked).toEqual(['nix_read_item:one', 'nix_read_item:two']);
+      answerCall('nix_read_item:two');
+      answerCall('nix_read_item:one');
       await eventually(() => asked.length === 3);
-      expect(asked).toEqual(['r1', 'r2', 'w1']);
-      answerCall('w1');
+      expect(asked).toEqual(['nix_read_item:one', 'nix_read_item:two', 'nix_append_note:one']);
+      answerCall('nix_append_note:one');
       await eventually(() => asked.length === 4);
-      answerCall('r3');
+      answerCall('nix_read_item:three');
       await eventually(() => completed);
       const results = (
         JSON.parse(bodies[1] ?? '{}') as { messages: { content: unknown }[] }
@@ -608,8 +609,9 @@ describe('plan recipient credential pinning', () => {
         },
       });
       // r1 succeeds, r2 is refused by the handler, r3 fails.
-      transport.setRequestHandler((id, _method, params) => {
-        const callId = (params as { callId: string }).callId;
+      let read = 0;
+      transport.setRequestHandler((id) => {
+        const callId = 'r' + String(++read);
         if (callId === 'r2') return false;
         transport.reply(id, {
           success: callId === 'r1',

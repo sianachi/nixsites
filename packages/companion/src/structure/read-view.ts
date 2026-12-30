@@ -23,21 +23,32 @@ const MAX_AGGREGATES = 4;
 /** Core's six named series and its possible Other series. */
 const MAX_CHART_SERIES = 7;
 
-export const readViewQuerySchema = z.strictObject({
-  viewId: z.string().min(1).max(128),
-  pageSize: z.int().min(1).max(MAX_VIEW_SAMPLE).default(MAX_VIEW_SAMPLE),
-  cursor: z.string().max(1024).optional(),
-});
+export const readViewQuerySchema = z
+  .strictObject({
+    viewId: z.string().min(1).max(128),
+    rowId: z.uuid().optional(),
+    rowTitle: z.string().trim().min(1).max(240).optional(),
+    pageSize: z.int().min(1).max(MAX_VIEW_SAMPLE).default(MAX_VIEW_SAMPLE),
+    cursor: z.string().max(1024).optional(),
+  })
+  .refine((query) => !query.rowId || !query.rowTitle);
+
+function normalizedTitle(title: string) {
+  return title.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase();
+}
 
 export interface ReadViewResult {
   item: { id: string; title: string; type: string };
   view: ReadStructureView;
+  viewVersion?: string;
+  /** Generated from the authorized item and saved view, never from a model URL. */
+  href?: string;
   source: 'workspace_query' | 'chart' | 'configuration_only';
   today: string;
   timeZone: string;
   /** Whether the saved filter rules were applied to these rows by Core. */
   appliedViewRules: boolean;
-  results: WorkspaceQueryResults['results'];
+  results: (WorkspaceQueryResults['results'][number] & { eventHref?: string })[];
   returned: number;
   totalCount: number | null;
   truncated: boolean;
@@ -58,13 +69,29 @@ async function visibleRows<Row extends WorkspaceQueryResults['results'][number]>
   workspaceId: string,
   rows: readonly Row[],
   signal: AbortSignal,
+  noteRoot?: string,
 ): Promise<Row[]> {
+  const invalidChild = () =>
+    new WorkspaceToolRefusal(
+      'I could not verify the direct children of this note. Refresh the view and try again.',
+    );
+  if (noteRoot && rows.some((row) => row.containerId !== noteRoot || row.id === noteRoot))
+    throw invalidChild();
   const allowed = await petSourceIds(
     ports,
     workspaceId,
     rows.flatMap(({ id, containerId }) => [id, containerId]),
     signal,
+    noteRoot,
   );
+  // A row can move after Core's query. Verify its live parent again before
+  // disclosing its contents, and never return a partial scoped result on failure.
+  if (
+    noteRoot &&
+    rows.length &&
+    (!allowed.has(noteRoot) || rows.some((row) => !allowed.has(row.id)))
+  )
+    throw invalidChild();
   return rows.flatMap((row) => {
     if (!allowed.has(row.id)) return [];
     if (row.containerId === null || allowed.has(row.containerId)) return [row];
@@ -82,7 +109,11 @@ export async function readView(
   queryJson: string,
   signal: AbortSignal,
   boundedVoiceRead = false,
+  noteRoot?: string,
 ): Promise<ReadViewResult> {
+  if (noteRoot && itemId !== noteRoot)
+    throw new WorkspaceToolRefusal('Only views of this note are available.');
+  const bounded = boundedVoiceRead || !!noteRoot;
   let raw: unknown;
   try {
     raw = JSON.parse(queryJson) as unknown;
@@ -94,7 +125,7 @@ export async function readView(
   const parsed = readViewQuerySchema.safeParse(raw);
   if (!parsed.success)
     throw new WorkspaceToolRefusal(
-      'read_view requires viewId and an optional pageSize from 1 to 25; no additional query rules are accepted.',
+      'read_view requires viewId. Pass either rowId or rowTitle to check one row. Optional pageSize is 1 to 25. No additional rules are accepted.',
     );
   const request = parsed.data;
   if (request.cursor)
@@ -119,6 +150,10 @@ export async function readView(
   const base: ReadViewResult = {
     item: { id: item.id, title: item.title, type: item.type },
     view,
+    ...(configuration.version ? { viewVersion: configuration.version } : {}),
+    ...(view.canRender && /^[a-zA-Z0-9_-]{1,128}$/.test(view.id)
+      ? { href: `/w/${workspaceId}?item=${item.id}&view=${view.id}` }
+      : {}),
     source: 'configuration_only',
     today: ports.clock.today(),
     timeZone: ports.clock.timeZone(),
@@ -136,6 +171,15 @@ export async function readView(
   if (!view.canRender)
     throw new WorkspaceToolRefusal(
       'Core marks this view as unrenderable. Inspect read_structure for its configured fields and types. No data result was attempted; this is not an empty view.',
+    );
+  if (noteRoot && !(SORTED_VIEW_KINDS as readonly string[]).includes(view.kind))
+    throw new WorkspaceToolRefusal('This note chat can only inspect views of its direct children.');
+  if (
+    (request.rowId || request.rowTitle) &&
+    !(SORTED_VIEW_KINDS as readonly string[]).includes(view.kind)
+  )
+    throw new WorkspaceToolRefusal(
+      'Row matching needs a saved view with supported filters. Read its structure first.',
     );
   if (view.kind === 'chart') {
     const showWithholdingMessage = () =>
@@ -210,26 +254,73 @@ export async function readView(
       (view.sortBy === null
         ? undefined
         : { property: view.sortBy, descending: view.sortDescending }));
+  function withEventLink(row: WorkspaceQueryResults['results'][number]) {
+    const date = view.dateProperty ? row.properties[view.dateProperty] : undefined;
+    return view.kind === 'calendar' &&
+      typeof date === 'string' &&
+      /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(date) &&
+      base.href &&
+      row.containerId === itemId &&
+      z.uuid().safeParse(row.id).success
+      ? { ...row, eventHref: base.href + '&event=' + row.id }
+      : row;
+  }
+  // A selected row may be outside the normal sample. Match only against the
+  // saved rules evaluated by Core, up to its query limit. Never disclose other
+  // rows, counts or group labels while verifying an individual match.
+  if (request.rowId || request.rowTitle) {
+    const { results, truncated } = await ports.core.execute(
+      workspaceQuery.runWorkspaceQuery(workspaceId, {
+        scope: { parentId: itemId, descendants: false },
+        filters: view.filters,
+        today: base.today,
+        limit: 500,
+      }),
+      { signal },
+    );
+    const title = request.rowTitle && normalizedTitle(request.rowTitle);
+    const selected = results.filter(
+      (row) =>
+        row.containerId === itemId &&
+        (title ? normalizedTitle(row.title ?? '') === title : row.id === request.rowId),
+    );
+    // A partial result cannot establish uniqueness. Do not disclose whether a
+    // title has a second match, is withheld, or simply was not found.
+    const candidates = selected.length === 1 && (!title || !truncated) ? selected : [];
+    const visible = await visibleRows(ports, workspaceId, candidates, signal, noteRoot);
+    return {
+      ...base,
+      source: 'workspace_query',
+      appliedViewRules: true,
+      results: visible.map((row) => withEventLink({ ...row, group: null })),
+      returned: visible.length,
+      truncated,
+      limits: [
+        ...base.limits,
+        title
+          ? 'Only a unique exact title within a complete saved view of up to 500 rows can be returned. Without a match, ask for an identifying detail before editing.'
+          : 'Only the requested row was checked against up to 500 saved matches. No result does not prove absence. Do not edit without a verified match.',
+      ],
+    };
+  }
   // Keep room for the view owner when checking every row before a call can share it.
-  const limit = boundedVoiceRead
-    ? Math.min(request.pageSize, MAX_LOCK_CHECKS - 1)
-    : request.pageSize;
+  const limit = bounded ? Math.min(request.pageSize, MAX_LOCK_CHECKS - 1) : request.pageSize;
   const queryMatch = {
     ...match,
     ...(sort === undefined || computed.has(sort.property) ? {} : { sort }),
     limit,
   };
   const summariesPermitted =
-    !boundedVoiceRead && (await canReadOpaqueWorkspaceData(ports, workspaceId, signal));
+    !bounded && (await canReadOpaqueWorkspaceData(ports, workspaceId, signal));
   const result = await ports.core.execute(
     workspaceQuery.runWorkspaceQuery(workspaceId, queryMatch),
     { signal },
   );
   const rows = result.results.slice(0, limit);
-  const sample = boundedVoiceRead
+  const sample = bounded
     ? voiceRows(rows, (row) => [row.id, row.containerId], new Set([itemId]))
     : rows;
-  const visible = await visibleRows(ports, workspaceId, sample, signal);
+  const visible = await visibleRows(ports, workspaceId, sample, signal, noteRoot);
   const configuredAggregates = appliesSavedRules ? view.aggregates : [];
   const noRedactions =
     visible.length === sample.length && visible.every((row, index) => row === sample[index]);
@@ -295,9 +386,13 @@ export async function readView(
       'This renderer does not apply saved filters or sorting. The read ignores those settings and samples direct children in Core default query order; its count describes children, not the specialized display.',
     );
   const summariesAllowed =
-    complete ||
+    (!noteRoot && complete) ||
     (readOpaqueSummaries && (await canReadOpaqueWorkspaceData(ports, workspaceId, signal)));
-  if (!summariesAllowed)
+  if (noteRoot)
+    base.limits.push(
+      'This note chat shows verified direct children only. Counts, grouping and summaries are omitted.',
+    );
+  else if (!summariesAllowed)
     base.limits.push(
       'Counts, groups and summaries are unavailable because their contributing items could not be verified.',
     );
@@ -313,13 +408,14 @@ export async function readView(
     ...base,
     source: 'workspace_query',
     appliedViewRules: appliesSavedRules,
-    results: summariesAllowed ? visible : visible.map((row) => ({ ...row, group: null })),
+    results: visible.map((row) => withEventLink(summariesAllowed ? row : { ...row, group: null })),
     returned: visible.length,
-    totalCount: complete ? visible.length : summariesAllowed ? (count?.count ?? null) : null,
+    totalCount:
+      !noteRoot && complete ? visible.length : summariesAllowed ? (count?.count ?? null) : null,
     truncated: result.truncated || result.results.length > visible.length,
     ...(summariesAllowed ? { groups: result.groups.slice(0, request.pageSize), aggregates } : {}),
     // A partial voice read sends only the verified sample, with no out-of-sample
     // summaries or group labels. A failed source check must still hold the call.
-    hasUnboundedProvenance: !complete && (!boundedVoiceRead || !noRedactions),
+    hasUnboundedProvenance: !complete && (!bounded || !noRedactions),
   };
 }

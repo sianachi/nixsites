@@ -206,6 +206,25 @@ describe('tool_approve', () => {
     expect(run).toHaveBeenCalledOnce();
   });
 
+  it('holds an automatic row edit until the preview identifies the reviewed revision', async () => {
+    const { tools, run } = fake();
+    const { snap, approve } = await start(tools, 'nix_set_properties', {
+      itemId: IDS.item,
+      properties: { points: 3 },
+    });
+    await approve({ approvedOperation: 'set_properties', automatic: true });
+    await settle();
+    expect(run).not.toHaveBeenCalled();
+    expect(snap().tools[0]?.status).toBe('pending');
+    await approve({
+      approvedOperation: 'set_properties',
+      automatic: true,
+      fingerprint: 'reviewed-row',
+    });
+    await eventually(() => snap().tools[0]?.status === 'completed');
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it('refuses app-only operations', async () => {
     const { tools, run } = fake();
     const { approve } = await start(tools, 'nix_remember', { fact: 'Prefers tea.' });

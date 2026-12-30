@@ -50,6 +50,7 @@ export interface PetSendInput {
   readonly workspaceAccess: boolean;
   readonly readOnly?: boolean;
   readonly itemId?: string;
+  readonly currentViewId?: string;
   /** The notes attached to this message; the server accepts five at most. */
   readonly itemIds?: readonly string[];
   readonly sharedText?: string;
@@ -91,7 +92,7 @@ export interface UsePetRuntimeResult {
   readonly regenerateRequestId: () => void;
   readonly send: (input: PetSendInput) => Promise<boolean>;
   readonly interrupt: () => Promise<void>;
-  readonly reset: () => Promise<void>;
+  readonly reset: () => Promise<boolean>;
   readonly reload: () => Promise<void>;
   /** Wakes a watch loop that is mid-backoff after a load failure, rather than waiting out the
    * remaining delay - the retry action behind a `load` error's "Retry now". */
@@ -149,10 +150,9 @@ function hasPendingTool(runtime: PetConnection | null): boolean {
 
 function noteScopeRefused(cause: unknown): boolean {
   if (!isNixApiError(cause)) return false;
-  // Core also uses 403 for the spend limit and 409 for a concurrent turn. Both allow
-  // the existing note conversation to be read and the refused command to be retried.
+  // Budget, concurrent turns and a full chat archive leave note access intact.
   if (cause.status === 403) return cause.code !== 'pets.budget_exhausted';
-  if (cause.status === 409) return cause.code !== 'pets.busy';
+  if (cause.status === 409) return cause.code !== 'pets.busy' && cause.code !== 'pets.history_full';
   return cause.status === 404;
 }
 
@@ -603,6 +603,14 @@ export function usePetRuntime(
                   ...(input.itemId
                     ? { itemId: input.itemId, sharedText: input.sharedText ?? '' }
                     : {}),
+                  ...(input.itemId &&
+                  input.currentViewId &&
+                  input.workspaceAccess &&
+                  (!rootItemId || rootItemId === input.itemId) &&
+                  !input.itemIds?.length &&
+                  !input.consentMode
+                    ? { currentViewId: input.currentViewId }
+                    : {}),
                   ...(input.itemIds?.length
                     ? { itemIds: input.itemIds, sharedText: input.sharedText ?? '' }
                     : {}),
@@ -682,9 +690,7 @@ export function usePetRuntime(
     interrupt: async () => {
       await command('interrupt');
     },
-    reset: async () => {
-      await command('reset');
-    },
+    reset: () => command('reset'),
     reload: async () => {
       await command('read');
     },

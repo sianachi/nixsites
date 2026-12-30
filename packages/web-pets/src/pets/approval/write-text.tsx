@@ -2,7 +2,7 @@ import { Text, cn, focusRing } from '@nix/ui';
 import type { ReactElement } from 'react';
 
 import type { WriteTextItem } from './write-gate';
-import { ValueFields } from './value-fields';
+import { PropertyComparison, ValueFields } from './value-fields';
 
 /** Security fix S1: every string a pending write would store, in a focusable scroll region so
  * nothing here can hide or truncate behind a click before Approve. */
@@ -74,8 +74,10 @@ export function WriteTextSection({
  * instead of) `WriteTextSection`'s full text of every string among them. */
 export function PropertyValueList({
   propertiesJson,
+  previousProperties,
 }: {
   readonly propertiesJson: string;
+  readonly previousProperties?: Record<string, unknown> | undefined;
 }): ReactElement | null {
   let entries: [string, unknown][] = [];
   try {
@@ -92,5 +94,9 @@ export function PropertyValueList({
     return null;
   }
   if (entries.length === 0) return null;
-  return <ValueFields label="Property values" value={Object.fromEntries(entries)} />;
+  return previousProperties ? (
+    <PropertyComparison previous={previousProperties} entries={entries} />
+  ) : (
+    <ValueFields label="Property values" value={Object.fromEntries(entries)} />
+  );
 }

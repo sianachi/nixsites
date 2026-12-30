@@ -1,5 +1,10 @@
+import { workspaceDestination } from './call-shortcuts.js';
 import { z } from 'zod';
 import { READ_ONLY_OPERATION_NAMES, WORKSPACE_OPERATIONS } from '@nix/structure-spec';
+
+export const viewTargetSchema = z.strictObject({
+  view: z.strictObject({ containerId: z.uuid(), viewId: z.string().trim().min(1).max(128) }),
+});
 
 const optionalId = z.union([z.literal(''), z.uuid()]);
 export const workspaceToolSchema = z
@@ -35,6 +40,7 @@ export const workspaceToolSchema = z
       'create_structured',
       'create_entries',
       'build_blueprint',
+      'workspace_link',
       'read_calendar',
       'remember',
       'find_action',
@@ -102,6 +108,12 @@ export const workspaceToolSchema = z
         message: 'markdown must be empty when specJson is used.',
       });
     }
+    if (args.operation === 'workspace_link' && !workspaceDestination.safeParse(args.query).success)
+      context.addIssue({
+        code: 'custom',
+        path: ['query'],
+        message: 'Choose a supported workspace page.',
+      });
     if (args.operation === 'read_calendar') {
       const range = readSpecObject(args.specJson);
       if (!range || !isDay(range.from) || !isDay(range.to))
@@ -129,6 +141,12 @@ export const workspaceToolSchema = z
         });
     }
     if (args.operation === 'set_properties') {
+      if (args.specJson && !viewTargetSchema.safeParse(readSpecObject(args.specJson)).success)
+        context.addIssue({
+          code: 'custom',
+          path: ['specJson'],
+          message: 'Provide a view with its containerId and viewId.',
+        });
       try {
         z.record(z.string().max(160), z.unknown()).parse(JSON.parse(args.propertiesJson));
       } catch {
@@ -197,6 +215,49 @@ export class WebApprovalRequired extends WorkspaceToolRefusal {
 export const READ_ONLY_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = new Set(
   READ_ONLY_OPERATION_NAMES,
 );
+
+/** New operations need an explicit subtree check before becoming available to note chats. */
+export const NOTE_SCOPED_OPERATIONS: ReadonlySet<string> = new Set([
+  'list_items',
+  'search',
+  'read_item',
+  'read_note',
+  'search_note',
+  'read_structure',
+  'read_view',
+  'create_note',
+  'append_note',
+  'replace_section',
+  'replace_passage',
+  'rename_item',
+  'move_item',
+  'set_properties',
+  'trash_item',
+  'create_structured',
+  'add_view',
+  'update_view',
+  'remove_view',
+  'create_entries',
+  'add_fields',
+  'edit_fields',
+  'edit_form',
+  'set_recurrence',
+] satisfies WorkspaceToolArgs['operation'][]);
+
+/** The root's own saved views can only select direct children. A view on
+ * the parent of the root could disclose its siblings, even on a plain read. */
+export function withinNoteView(
+  root: string,
+  operation: string,
+  itemId: unknown,
+  specJson: unknown,
+): boolean {
+  if (operation === 'read_view') return itemId === root;
+  if (operation !== 'set_properties' || specJson === '' || specJson === undefined) return true;
+  if (typeof specJson !== 'string' || itemId === root) return false;
+  const target = viewTargetSchema.safeParse(readSpecObject(specJson));
+  return target.success && target.data.view.containerId === root;
+}
 
 /** Catalog actions a `run_action` may run without an approval card: GET-only reads whose answers
  * are bound to the conversation's workspace (`hasWorkspaceResult`). Ids only, so the web bundle

@@ -134,7 +134,11 @@ export function createMcpHttpHandler(
     // The tools are loaded with the first request that reaches them: the service runs on every
     // install, and one nobody connects an agent to should not hold the whole tool set in memory.
     (async (session: () => Promise<Session>) =>
-      (await import('./mcp.ts')).createWorkspaceMcpServer({ resolve: session, transport: 'http' }));
+      (await import('./mcp.ts')).createWorkspaceMcpServer({
+        resolve: session,
+        transport: 'http',
+        publicOrigin: options.publicOrigin,
+      }));
 
   return async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost');

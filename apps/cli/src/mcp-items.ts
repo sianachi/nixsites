@@ -7,7 +7,7 @@ import { editBody, readBodyMarkdown, writeBodyMarkdown } from './body.ts';
 import { identifier, itemUrl, jsonObjectInput, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
-export function registerItemTools(server: McpServer, { session }: McpToolDeps): void {
+export function registerItemTools(server: McpServer, { session, options }: McpToolDeps): void {
   // Notes and items (requirement 9): the general read/write surface a remote client needs, through
   // the same Core and Collab paths the CLI's `item` and `note` commands use. Core authorizes each
   // call; a locked or invisible note is refused with Core's words, never read around.
@@ -83,7 +83,7 @@ export function registerItemTools(server: McpServer, { session }: McpToolDeps): 
             ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
           }),
         );
-        return { ...item, url: itemUrl(current, item.workspaceId, item.id) };
+        return { ...item, url: itemUrl(current, item.workspaceId, item.id, options) };
       }),
   );
   server.registerTool(
@@ -129,7 +129,7 @@ export function registerItemTools(server: McpServer, { session }: McpToolDeps): 
           token,
           markdown,
         });
-        return { ...written, url: itemUrl(current, workspaceId, itemId) };
+        return { ...written, url: itemUrl(current, workspaceId, itemId, options) };
       }),
   );
   server.registerTool(
@@ -179,7 +179,7 @@ export function registerItemTools(server: McpServer, { session }: McpToolDeps): 
               };
             },
           });
-          return { seq, ...result, url: itemUrl(current, workspaceId, itemId) };
+          return { seq, ...result, url: itemUrl(current, workspaceId, itemId, options) };
         } catch (error) {
           // The shared edit code words its refusals for the pet; these are the names here.
           if (error instanceof Error)

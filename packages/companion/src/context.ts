@@ -14,8 +14,14 @@ import {
   structureFingerprint,
   type StructureFingerprint,
 } from './guards.js';
-import { WorkspaceToolRefusal } from './tool-args.js';
-import { confineActionRun, parseActionRun, type ActionRun } from './action.js';
+import { viewTargetSchema, WorkspaceToolRefusal } from './tool-args.js';
+import { readView } from './structure/read-view.js';
+import {
+  automationForPreview,
+  confineActionRun,
+  parseActionRun,
+  type ActionRun,
+} from './action.js';
 import { crossWorkspaceMove, type CrossWorkspaceMove } from './move.js';
 import { prepareNoteScopedTool, checkNoteScopedItem, type NoteToolScope } from './scope.js';
 import { validateBlueprint } from '@nix/structure-spec';
@@ -53,6 +59,10 @@ export interface PreviewExisting {
  * the caller's own client - never sent to the model (architecture 1.2). */
 export interface PreviewContext {
   destination: PreviewDestination;
+  viewName?: string;
+  /** Owner preview of the exact row. Excludes unrelated columns and system metadata. */
+  previousProperties?: Record<string, unknown>;
+  propertyReview?: structure.PropertyWriteReview;
   existing?: PreviewExisting;
   itemValues?: Record<string, unknown>;
   inheritedFields: StructureProperty[];
@@ -255,12 +265,10 @@ export async function loadPreviewContext(
     try {
       const run = parseActionRun(args.query, args.specJson, workspaceId);
       await confineActionRun(ports.core, run, workspaceId, check, signal);
-      const [first] = run.itemIds;
+      const first = run.itemIds[0] ?? automationForPreview(run)?.scopeItemId;
       return {
         destination:
-          first === undefined
-            ? root
-            : await itemDestination(ports, workspaceId, first, signal, scope),
+          first == null ? root : await itemDestination(ports, workspaceId, first, signal, scope),
         inheritedFields: [],
         fingerprint: 'action',
         problems: [],
@@ -305,6 +313,67 @@ export async function loadPreviewContext(
         problems: [{ path: 'itemId', code: 'task_refused', message: reason.message }],
       };
     }
+  }
+
+  if (args.operation === 'set_properties') {
+    const row = await check(args.itemId);
+    const propertyReview: structure.PropertyWriteReview = {
+      workspaceId,
+      parentId: row.parentId,
+      updatedAt: row.updatedAt,
+    };
+    if (!args.specJson)
+      return {
+        destination: await itemDestination(ports, workspaceId, row.id, signal, scope),
+        inheritedFields: [],
+        propertyReview,
+        fingerprint: JSON.stringify([row.id, propertyReview]),
+        problems: [],
+      };
+    const { view } = viewTargetSchema.parse(JSON.parse(args.specJson));
+    if (row.parentId !== view.containerId)
+      throw new WorkspaceToolRefusal(
+        'That row does not belong to this view’s container. Read the view again.',
+      );
+    // Note conversations can bind only a direct child to the root's own view.
+    const evidence = await readView(
+      ports,
+      workspaceId,
+      view.containerId,
+      JSON.stringify({ viewId: view.viewId, rowId: row.id }),
+      signal,
+      true,
+      scope?.rootItemId,
+    );
+    if (
+      !evidence.view.canRender ||
+      !evidence.appliedViewRules ||
+      !evidence.results.some((entry) => entry.id === row.id)
+    )
+      throw new WorkspaceToolRefusal(
+        'I could not verify this row in the saved view. Refresh the view and choose a visible row.',
+      );
+    if (!evidence.viewVersion || !row.updatedAt)
+      throw new WorkspaceToolRefusal(
+        'This server did not supply the versions needed for a reviewed view edit.',
+      );
+    const review = { ...propertyReview, viewId: view.viewId, viewVersion: evidence.viewVersion };
+    const changes = JSON.parse(args.propertiesJson) as Record<string, unknown>;
+    const values = row.properties;
+    const previousProperties = Object.fromEntries(
+      Object.keys(changes)
+        .filter((key) => !key.startsWith('$'))
+        .map((key) => [key, Object.hasOwn(values, key) ? values[key] : null]),
+    );
+    return {
+      destination: await itemDestination(ports, workspaceId, row.id, signal, scope),
+      viewName: evidence.view.name,
+      previousProperties,
+      inheritedFields: [],
+      propertyReview: review,
+      fingerprint: JSON.stringify([row.id, review]),
+      problems: [],
+    };
   }
 
   // Legacy item operations are workspace-checked here and intentionally receive no structure

@@ -1,4 +1,5 @@
 import { items, locks } from '@nix/api-client';
+import { checkedSelection } from '../../selected-view';
 import { useEffect, useState } from 'react';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 
@@ -20,11 +21,13 @@ export interface SharedContext {
  * page and its title, and the page selection that "Share selected text" can attach. */
 export function useMessageContext({
   currentItem,
+  currentViewId,
   noteScope,
   workspaceAccess,
   autoAttachPage = true,
 }: {
   readonly currentItem: string | null;
+  readonly currentViewId?: string | null;
   readonly noteScope: { readonly rootItemId: string; readonly readOnly: boolean } | undefined;
   readonly workspaceAccess: boolean;
   readonly autoAttachPage?: boolean;
@@ -40,10 +43,19 @@ export function useMessageContext({
 } {
   const client = useApiClient();
   const [contexts, setContexts] = useState<readonly SharedContext[]>([]);
-  const [currentItemTitle, setCurrentItemTitle] = useState<string | null>(null);
-  // The open note is known to be readable without an unlock. Core refuses a send that names a
-  // locked note, so the page is never offered to the model until this is known.
-  const [currentItemOpen, setCurrentItemOpen] = useState(false);
+  const selection =
+    autoAttachPage && workspaceAccess && (!noteScope || noteScope.rootItemId === currentItem)
+      ? currentViewId
+      : null;
+  const [open, setOpen] = useState<{
+    itemId: string;
+    title: string;
+    selection: string | null | undefined;
+    view?: { id: string; name: string };
+  } | null>(null);
+  // A previous page's successful lock check cannot authorize a newly selected page.
+  const page = open?.itemId === currentItem && open.selection === selection ? open : null;
+  const currentItemTitle = page?.title;
   // The owner removed the automatic "This page" context: it stays off for this conversation.
   const [autoPageOff, setAutoPageOff] = useState(false);
   const [hasSelection, setHasSelection] = useState(false);
@@ -58,8 +70,7 @@ export function useMessageContext({
     // `react-hooks/set-state-in-effect` exists to stop.
     queueMicrotask(() => {
       if (controller.signal.aborted) return;
-      setCurrentItemTitle(null);
-      setCurrentItemOpen(false);
+      setOpen(null);
     });
     if (!currentItem) return;
     void Promise.all([
@@ -69,12 +80,26 @@ export function useMessageContext({
       }),
       client.query(items.itemById(currentItem), { signal: controller.signal, forceRefresh: true }),
     ])
-      .then(([lock, value]) => {
-        if (controller.signal.aborted) return;
-        setCurrentItemTitle(value.title);
-        setCurrentItemOpen(
-          !lock.locked && !value.settings.withholdFromPets && !value.withheldFromPets,
-        );
+      .then(async ([lock, value]) => {
+        if (
+          controller.signal.aborted ||
+          value.id !== currentItem ||
+          lock.locked ||
+          value.settings.withholdFromPets ||
+          value.withheldFromPets
+        )
+          return;
+        const view = selection
+          ? await checkedSelection(
+              client,
+              value.workspaceId,
+              currentItem,
+              selection,
+              controller.signal,
+            )
+          : undefined;
+        controller.signal.throwIfAborted();
+        setOpen({ itemId: currentItem, title: value.title, selection, ...(view ? { view } : {}) });
       })
       .catch(() => {
         /* Unknown or protected pages are never attached automatically. */
@@ -82,7 +107,7 @@ export function useMessageContext({
     return () => {
       controller.abort();
     };
-  }, [client, currentItem]);
+  }, [client, currentItem, selection]);
 
   // Must-fix 24: "Share selected text" is only ever meaningfully enabled while there really is a
   // selection on the page.
@@ -118,19 +143,24 @@ export function useMessageContext({
   }
 
   /** The open note as a removable chip, sent as `itemId` with no text, when nothing else is chosen
-   * and the note is known to be readable. Not in a note conversation, which has its own scope. */
+   * and the note is known to be readable. In a note conversation, only the saved
+   * view is optional. Removing its chip never removes or widens the note scope. */
   const autoPage: SharedContext | null =
     currentItem &&
     autoAttachPage &&
-    !noteScope &&
     workspaceAccess &&
-    currentItemOpen &&
+    page &&
+    (!noteScope || page.view) &&
     !autoPageOff &&
     contexts.length === 0
       ? {
           itemId: currentItem,
           sharedText: '',
-          label: `This page: ${currentItemTitle ?? 'Untitled'}`,
+          label: page.view
+            ? noteScope
+              ? `${page.view.name} view`
+              : `${page.title} · ${page.view.name} view`
+            : `This page: ${currentItemTitle ?? 'Untitled'}`,
         }
       : null;
 
@@ -149,10 +179,16 @@ export function useMessageContext({
   /** What a turn sends as its context: the attached notes, with the text selected in any of
    * them joined into one `sharedText` (the request has a single field for it). */
   function contextFields() {
-    if (noteScope) return { itemId: noteScope.rootItemId, readOnly: noteScope.readOnly };
+    if (noteScope)
+      return {
+        itemId: noteScope.rootItemId,
+        readOnly: noteScope.readOnly,
+        ...(autoPage && page?.view ? { currentViewId: page.view.id } : {}),
+      };
     // With nothing chosen, the open note goes along as its id alone. The model decides whether to
     // read it; nothing of its text is sent from here.
-    if (autoPage) return { itemId: autoPage.itemId };
+    if (autoPage)
+      return { itemId: autoPage.itemId, ...(page?.view ? { currentViewId: page.view.id } : {}) };
     if (contexts.length === 0) return {};
     return {
       itemIds: [...new Set(contexts.map((context) => context.itemId))],

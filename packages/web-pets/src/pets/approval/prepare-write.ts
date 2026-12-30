@@ -8,7 +8,7 @@ import { resolveCallTimes } from '../calls/calendar';
 
 export interface PreparedPreview {
   timedArgs?: WorkspaceToolArgs;
-  model: PreviewModel;
+  model: PreviewModel & { previousProperties?: Record<string, unknown> };
   fingerprint: StructureFingerprint;
   /** The write completes one occurrence of a repeating task, which Core cannot reopen. */
   taskOccurrence: boolean;
@@ -53,7 +53,10 @@ export async function prepareWrite(
       : preparedArgs;
   return {
     ...(reviewed === preparedArgs ? {} : { timedArgs: reviewed }),
-    model: describeToolCall(reviewed, context),
+    model: {
+      ...describeToolCall(reviewed, context),
+      ...(context.previousProperties && { previousProperties: context.previousProperties }),
+    },
     fingerprint: context.fingerprint,
     taskOccurrence: context.taskCompletion?.kind === 'occurrence',
     refusalQuotesLockedContent: context.refusalQuotesLockedContent ?? false,
@@ -86,7 +89,8 @@ export function afterWrite(
       'trash_item',
       'restore_item',
       'build_blueprint',
-    ].includes(args.operation)
+    ].includes(args.operation) ||
+    (args.operation === 'run_action' && ['BatchRecords', 'UpsertRecord'].includes(args.query))
   ) {
     client.invalidate(['workspaces', workspaceId, 'calendar']);
     client.invalidate(['me', 'calendar']);

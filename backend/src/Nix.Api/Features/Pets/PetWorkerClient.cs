@@ -11,6 +11,7 @@ using Nix.Authentication;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Domain.Tenancy;
+using Nix.Domain.Views;
 using Nix.Features.Items;
 using Nix.Features.Locks;
 using Nix.Features.Workspaces;
@@ -221,6 +222,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         var foreignSkills = false;
         var title = string.Empty;
         var sharedItems = new List<PetWorkerItem>();
+        string? currentViewId = null;
         IReadOnlyList<PetWorkspaceMapEntry>? workspaceMap = null;
         string? sharingAttestation = null;
         var ownerTextOnly = false;
@@ -342,6 +344,17 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
                     return Result.Failure<PetConnectionResponse>(new("pets.not_found", "The shared item is unavailable."));
                 }
 
+                if (request.CurrentViewId is { } selected)
+                {
+                    // Check the stored views on the very item whose visibility and lock we verified.
+                    // Never forward a free-form address parameter or silently switch to another view.
+                    currentViewId = ViewDefinitionsJson.Read(item.Value.Views).Views.FirstOrDefault(view => view.Id == selected)?.Id;
+                    if (currentViewId is null)
+                    {
+                        return Result.Failure<PetConnectionResponse>(new("pets.invalid_request", "Reopen the saved view or remove the page from this message."));
+                    }
+                }
+
                 sharedItems.Add(new(sharedId.ToString(), ClipTitle(ItemProperties.ReadTitle(item.Value.Properties))));
             }
 
@@ -458,7 +471,8 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             request.Operation == "send" && (request.ConsentMode == "plan" ? request.ReadWithoutAsking : turnToken is not null),
             NullIfEmpty(request.Fingerprint), NullIfEmpty(request.EditedArguments), NullIfEmpty(request.EditNote), request.Automatic,
             NullIfEmpty(request.ApprovedOperation), sharingAttestation, NullIfEmpty(request.ConsentMode), request.ThinkHarder, pet is null ? null : usage?.Ticket(pet.Id, usageSource), budgetLine, request.MessageId?.ToString(),
-            request.MaxToolCalls, NullIfEmpty((configuration["Nix:Bff:PublicOrigin"] ?? "").Trim().TrimEnd('/'))), PetJsonContext.Default.PetWorkerRequest);
+            request.MaxToolCalls, NullIfEmpty((configuration["Nix:Bff:PublicOrigin"] ?? "").Trim().TrimEnd('/')),
+            currentViewId), PetJsonContext.Default.PetWorkerRequest);
         try
         {
             if (slot is not null)
@@ -488,6 +502,13 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             using var response = await http.SendAsync(outgoing, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
+                // On reset only, a full archive leaves the current chat in place.
+                // Do not forward the worker body or treat it as a provider error.
+                if (request.Operation == "reset" && response.StatusCode == HttpStatusCode.UnprocessableEntity)
+                {
+                    return Result.Failure<PetConnectionResponse>(new("pets.history_full",
+                        "Your chat history is full. Your current chat is still here. Open Past conversations, export any chats you want to keep, then delete one saved chat and try again."));
+                }
                 var providerFailure = ProviderFailure(response, provider);
                 var code = providerFailure?.Code ?? (response.StatusCode switch
                 {
@@ -626,6 +647,15 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
 
     private static bool IsValidTurnContext(PetRuntimeRequest request)
     {
+        if (request.CurrentViewId is { } selected && (request.Operation != "send" || !request.WorkspaceAccess
+            || request.ItemId is null || request.ItemIds is { Count: > 0 }
+            || request.RootItemId is { } root && root != request.ItemId
+            || request.MessageId is not null || request.ConsentMode is not { Length: 0 } || selected.Length is 0 or > 128
+            || selected == ViewDefinitionsJson.DocumentView || selected.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '_' or '-'))))
+        {
+            return false;
+        }
+
         if (request.Today is null || request.TimeZone is null)
         {
             return false;

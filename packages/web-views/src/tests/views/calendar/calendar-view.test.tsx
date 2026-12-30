@@ -137,6 +137,26 @@ describe('the calendar view', () => {
     );
   });
 
+  it('opens the current date of a linked event and still lets the reader browse', async () => {
+    const id = '77777777-7777-4777-8777-777777777777';
+    renderCalendar(
+      { children: [itemOf(id, 'Review', { due: '2026-06-20' })] },
+      { url: '/?view=' + VIEW.id + '&event=' + id },
+    );
+    expect(screen.getByRole('heading', { name: 'June 2026' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeVisible();
+    await user().click(screen.getByRole('button', { name: 'Previous month' }));
+    expect(screen.getByRole('heading', { name: 'May 2026' })).toBeVisible();
+  });
+
+  it('stays on today for missing or out-of-view event links', () => {
+    renderCalendar(
+      { children: [KICKOFF] },
+      { url: '/?view=' + VIEW.id + '&event=77777777-7777-4777-8777-777777777777' },
+    );
+    expect(screen.getByRole('heading', { name: 'March 2026' })).toBeVisible();
+  });
+
   it('moves to the next month and back again', async () => {
     const person = user();
     renderCalendar({

@@ -1,6 +1,6 @@
 import { HISTORY_SHARING_RECOVERY } from '../core/context-provenance.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -440,6 +440,18 @@ export class HttpTransport implements Transport {
     let interruptedRound: ProviderMessage | undefined;
     let retried = false;
     let remainingToolCalls = maxToolCalls;
+    // Providers can reuse a call ID on the next turn. A prior claim or browser
+    // receipt must never match that new request. Within this turn keep repeats
+    // identical so Account can still deduplicate or reject a changed request.
+    const approvals = new Map<string, string>();
+    const approvalId = (providerId: string): string => {
+      if (!providerId || Buffer.byteLength(providerId) > 200) return '';
+      const existing = approvals.get(providerId);
+      if (existing !== undefined) return existing;
+      const id = randomUUID();
+      approvals.set(providerId, id);
+      return id;
+    };
     try {
       for (let round = 0; ;) {
         const itemId = `${turnId}-${String(round)}`;
@@ -545,7 +557,7 @@ export class HttpTransport implements Transport {
               this.askTool(
                 signal,
                 thread.id,
-                call.id,
+                approvalId(call.id),
                 call.name,
                 call.arguments,
                 `${turnId}:${String(round)}`,
@@ -561,7 +573,7 @@ export class HttpTransport implements Transport {
           if (call === undefined) return Promise.resolve(undefined);
           let p = asked.get(i);
           if (p === undefined) {
-            p = this.askTool(signal, thread.id, call.id, call.name, call.arguments);
+            p = this.askTool(signal, thread.id, approvalId(call.id), call.name, call.arguments);
             asked.set(i, p);
           }
           return p;

@@ -23,7 +23,8 @@ const quote = (text: string): string => JSON.stringify(text);
 export function previewProgram(args: WorkspaceToolArgs): string | null {
   const statements: string[] = [];
   const parts: string[] = [];
-  if (args.operation === 'set_properties') {
+  // Saved-view edits already compare each current and proposed value in the card.
+  if (args.operation === 'set_properties' && !args.specJson) {
     let values: unknown;
     try {
       values = JSON.parse(args.propertiesJson);

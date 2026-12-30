@@ -12,7 +12,7 @@ import { Link } from 'react-router';
 import { PetBodyEditPreview } from '../pet-body-edit-preview';
 import { PetStructurePreview } from '../pet-structure-preview';
 import { type VoiceApproval, ApprovalActions, ApprovalFrame, touchLink } from './approval-frame';
-import { approvalLabels } from './approval-labels';
+import { approvalLabel } from './approval-labels';
 import { ApprovalSummary } from './approval-summary';
 import { EditRequest, isEditable } from './edit-request';
 import { prepareWrite, type PreparedPreview } from './prepare-write';
@@ -217,9 +217,7 @@ export function ApprovalCard({
           headingId={headingId}
           voiceApproval={unattended && !mayApply && !editing ? voiceApproval : undefined}
           approveLabel={
-            taskEntry && args.operation === 'create_entries'
-              ? 'Add task'
-              : approvalLabels[args.operation]
+            taskEntry && args.operation === 'create_entries' ? 'Add task' : approvalLabel(args)
           }
           approveDisabled={!clean || editing}
           editLabel={edited === null ? 'Edit' : 'Edit again'}
@@ -268,7 +266,10 @@ export function ApprovalCard({
         </Text>
       ) : null}
       {args.operation === 'set_properties' ? (
-        <PropertyValueList propertiesJson={args.propertiesJson} />
+        <PropertyValueList
+          propertiesJson={args.propertiesJson}
+          previousProperties={prepared?.model.previousProperties}
+        />
       ) : null}
       <WriteTextSection items={writeTextItems(args)} />
       {target ? (

@@ -318,6 +318,24 @@ export const STRUCTURE_OPERATIONS = [
   'build_blueprint',
 ] as const satisfies readonly string[];
 
+export const WORKSPACE_DESTINATIONS = [
+  'home',
+  'my-day',
+  'daily',
+  'calendar',
+  'habits',
+  'graph',
+  'bookmarks',
+  'chats',
+  'settings',
+  'attachments',
+  'automations',
+  'activity',
+  'companion',
+  'workspaces',
+  'trash',
+] as const;
+
 /**
  * Every operation a pet tool may name, in the order `@nix/companion`'s `workspaceToolSchema`
  * declares its flat `operation` enum. This package is the source of truth for that order:
@@ -354,6 +372,7 @@ export const WORKSPACE_OPERATIONS = [
   'remove_view',
   'set_recurrence',
   'build_blueprint',
+  'workspace_link',
   'read_calendar',
   'complete_task',
   'remember',
@@ -378,6 +397,7 @@ export const READ_ONLY_OPERATION_NAMES = [
   'look',
   // The elements of a canvas, paged; writes nothing.
   'read_canvas',
+  'workspace_link',
   'read_calendar',
   // Writes nothing in the workspace: only the owner's private memory, shown in Settings.
   'remember',

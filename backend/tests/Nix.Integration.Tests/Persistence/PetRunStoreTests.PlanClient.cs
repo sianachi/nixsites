@@ -808,6 +808,6 @@ public sealed partial class PetRunStoreTests
         internal static readonly string[] ClientCapabilityNames = ["list_items", "search", "read_item", "read_note", "search_note", "remember",
             "read_structure", "read_view", "look", "read_canvas", "edit_canvas", "create_note", "append_note", "replace_section", "replace_passage", "rename_item", "move_item", "set_properties",
             "trash_item", "restore_item", "create_structured", "add_view", "update_view", "remove_view", "create_entries", "edit_fields", "add_fields", "edit_form", "set_recurrence",
-            "build_blueprint", "read_calendar", "complete_task", "find_action", "run_action", "web_search", "web_read"];
+            "build_blueprint", "workspace_link", "read_calendar", "complete_task", "find_action", "run_action", "web_search", "web_read"];
     }
 }

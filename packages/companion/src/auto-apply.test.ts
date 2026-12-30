@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { canApplyWithoutAsking, hasExternalLink, mayApplyUnasked } from './auto-apply.js';
+import {
+  canApplyWithoutAsking,
+  hasExternalLink,
+  mayApplyUnasked,
+  writeTextItems,
+} from './auto-apply.js';
 import { READ_ONLY_OPERATIONS, workspaceToolSchema } from './tool-args.js';
 
 const everyOperation = workspaceToolSchema.shape.operation.options;
@@ -89,6 +94,31 @@ describe('mayApplyUnasked', () => {
     propertiesJson: '',
     specJson: '',
   });
+  it('reviews links inside lists of property and view values', () => {
+    const link = 'https://example.test/plan';
+    const row = {
+      ...base,
+      operation: 'set_properties' as const,
+      markdown: '',
+      propertiesJson: JSON.stringify({ tags: ['Nix', [link]] }),
+    };
+    const view = {
+      ...base,
+      operation: 'add_view' as const,
+      markdown: '',
+      specJson: JSON.stringify({
+        views: [{ name: 'Projects', filters: [{ values: ['Open', link] }] }],
+      }),
+    };
+    expect(writeTextItems(row).map((entry) => entry.text)).toEqual(['Nix', link]);
+    expect(writeTextItems(view).map((entry) => entry.text)).toContain(link);
+    expect(mayApplyUnasked(row, false)).toBe(false);
+    expect(mayApplyUnasked(view, false)).toBe(false);
+    expect(
+      mayApplyUnasked({ ...row, propertiesJson: JSON.stringify({ tags: ['Open', 'Nix'] }) }, false),
+    ).toBe(true);
+  });
+
   it('allows a plain write, and refuses a protected read, a link or an always-ask operation', () => {
     expect(mayApplyUnasked(base, false)).toBe(true);
     expect(mayApplyUnasked(base, true)).toBe(false);

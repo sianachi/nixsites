@@ -27,6 +27,7 @@ const FIELDS: Readonly<Record<keyof Request, Kind>> = {
   instructions: 'string',
   itemId: 'string',
   itemTitle: 'string',
+  currentViewId: 'string',
   sharedText: 'string',
   model: 'string',
   mode: 'string',
@@ -188,6 +189,21 @@ const TURN_TOKEN = /^[\w-]+\.[\w-]+\.[\w-]+$/;
 
 export function validTurnContext(r: Request): boolean {
   if (!validConversationContext(r)) return false;
+  if (
+    r.currentViewId !== '' &&
+    (r.operation !== 'send' ||
+      !r.workspaceAccess ||
+      !UUID.test(r.itemId) ||
+      r.conversationItemId ||
+      (r.rootItemId && r.rootItemId !== r.itemId) ||
+      r.messageId ||
+      r.consentMode ||
+      r.items.length !== 1 ||
+      r.items[0]?.id !== r.itemId ||
+      r.currentViewId === 'document' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(r.currentViewId))
+  )
+    return false;
   if (
     !['', 'plan'].includes(r.consentMode) ||
     r.sharingAttestation.length > 16384 ||

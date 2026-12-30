@@ -16,6 +16,7 @@ import { useNarrowViewport } from '@nix/web-foundation/layout/viewport';
 import { useZenActive } from '@nix/web-foundation/lib/zen-mode';
 import { usePaneIndex } from '@nix/web-platform/panes/pane-context';
 import { selectedItemParam } from '@nix/web-platform/panes/pane-params';
+import { selectedViewId } from '../selected-view';
 import { NewChatNote } from '../chat/new-chat-note';
 import { PetDiagnostics } from '../chat/pet-diagnostics';
 import { SaveInsightNote } from '../chat/save-insight-note';
@@ -243,6 +244,10 @@ export function Conversation({
 
   const context = useMessageContext({
     currentItem,
+    currentViewId:
+      !noteScope || search.get(selectedItemParam(pane)) === noteScope.rootItemId
+        ? selectedViewId(search, pane)
+        : null,
     noteScope,
     workspaceAccess,
     autoAttachPage: !planConsent,
@@ -436,11 +441,12 @@ export function Conversation({
       setSaveChat(true);
     },
     onNewConversation: () => {
-      context.setAutoPageOff(false);
-      setContextChoice(null);
       const hadMessages = messages.length > 0;
-      jobs?.startFresh?.();
-      void reset().then(() => {
+      void reset().then((started) => {
+        if (!started) return;
+        context.setAutoPageOff(false);
+        setContextChoice(null);
+        jobs?.startFresh?.();
         undoResume('Started a new conversation', hadMessages);
       });
     },

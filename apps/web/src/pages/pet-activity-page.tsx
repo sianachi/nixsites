@@ -95,8 +95,14 @@ export function PetActivityPage(): ReactElement {
 function PetActivity({ workspaceId }: { readonly workspaceId: string }): ReactElement {
   const { feed, retry } = usePetRunFeed('workspace', workspaceId);
   const plans = usePetPlanFeed(workspaceId);
-  const planRuns =
-    plans.feed.status === 'ready' && plans.feed.data.enabled ? plans.feed.data.runs : [];
+  const planFeed =
+    plans.feed.status === 'ready' && plans.feed.data.enabled ? plans.feed.data : null;
+  const planRuns = planFeed?.runs ?? [];
+  const chatLink = (
+    <Link to={`/w/${workspaceId}/pet`} className={`underline ${focusRing}`}>
+      <Text as="span">Open companion chat</Text>
+    </Link>
+  );
   if (feed.status === 'loading' && planRuns.length === 0) {
     return (
       <ActivityFrame>
@@ -117,7 +123,7 @@ function PetActivity({ workspaceId }: { readonly workspaceId: string }): ReactEl
   }
   if (
     (feed.status !== 'ready' || !feed.data.enabled) &&
-    planRuns.length === 0 &&
+    planFeed === null &&
     plans.feed.status !== 'loading' &&
     plans.feed.status !== 'error'
   ) {
@@ -125,7 +131,8 @@ function PetActivity({ workspaceId }: { readonly workspaceId: string }): ReactEl
       <ActivityFrame>
         <EmptyPanel
           title="Pet jobs are unavailable"
-          detail="Check the AI settings for this workspace."
+          detail="Background jobs are off here. Ask your companion to work in smaller batches and review each change in chat."
+          action={chatLink}
         />
       </ActivityFrame>
     );
@@ -171,7 +178,12 @@ function PetActivity({ workspaceId }: { readonly workspaceId: string }): ReactEl
       plans.feed.status !== 'error' ? (
         <EmptyPanel
           title="No pet jobs yet"
-          detail="Open the pet dialog on a task to hand your pet a job."
+          detail={
+            planFeed
+              ? 'Ask your companion to prepare changes in chat. Plans waiting for review will appear here.'
+              : 'Open the pet dialog on a task to hand your pet a job.'
+          }
+          action={planFeed ? chatLink : undefined}
         />
       ) : (
         groups

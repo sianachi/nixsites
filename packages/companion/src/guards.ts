@@ -43,6 +43,7 @@ export async function petSourceIds(
   workspaceId: string,
   ids: readonly (string | null)[],
   signal: AbortSignal,
+  directParentId?: string,
 ): Promise<Set<string>> {
   const distinct = [
     ...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length > 0)),
@@ -52,7 +53,11 @@ export async function petSourceIds(
     await Promise.allSettled(
       distinct.slice(offset, offset + 8).map(async (id) => {
         const item = await checkItem(ports, workspaceId, id, signal);
-        if (item.id === id) allowed.add(id);
+        if (
+          item.id === id &&
+          (!directParentId || id === directParentId || item.parentId === directParentId)
+        )
+          allowed.add(id);
       }),
     );
     signal.throwIfAborted();

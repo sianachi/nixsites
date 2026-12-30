@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { chatToolResult } from '@nix/companion/call-results';
 import { pets, type NixClient, type PetToolCall } from '@nix/api-client';
 import {
   createCompanionBodies,
@@ -406,7 +407,7 @@ export async function executePetToolRun(
               : {}),
         },
       );
-      toolResult = outcome.text;
+      toolResult = parsed.success ? chatToolResult(parsed.data, outcome) : outcome.text;
       toolSuccess = true;
       toolLockedContent = outcome.lockedContent;
     } catch (reason) {

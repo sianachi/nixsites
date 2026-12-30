@@ -309,6 +309,20 @@ function showTask(
   return calls;
 }
 
+it('keeps call controls inside the active note dialog', async () => {
+  showTask(null);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Chat about this note' }, dialogLoad),
+  );
+  await user.click(await dialog.findByRole('button', { name: 'Call companion' }, dialogLoad));
+  const close = await dialog.findByRole('button', { name: 'Close call setup' }, dialogLoad);
+  expect(close).toBeEnabled();
+  await user.click(close);
+  expect(await dialog.findByRole('button', { name: 'Call companion' }, dialogLoad)).toBeVisible();
+});
+
 it('starts a job from the message box with the current item only', async () => {
   const calls = showTask(null);
   const user = userEvent.setup();

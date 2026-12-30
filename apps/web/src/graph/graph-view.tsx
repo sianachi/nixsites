@@ -1518,7 +1518,7 @@ function GraphDrawing({
       setSelectedId(null);
       onOpen(itemId);
     },
-    [onOpen],
+    [onOpen, setSelectedId],
   );
 
   // A wheel listener React cannot attach: its `onWheel` is passive, and a passive listener may not
@@ -1668,7 +1668,7 @@ function GraphDrawing({
       // move into, link to) are offered below, so nothing needs a drag, a hover or a right-click.
       setSelectedId(node.id);
     },
-    [moveTargetAt, toGraph, representation, restoreOffset],
+    [moveTargetAt, toGraph, representation, restoreOffset, setSelectedId],
   );
 
   // Presses on the pane itself, as opposed to on a node. Kept by pointer id because a pinch is

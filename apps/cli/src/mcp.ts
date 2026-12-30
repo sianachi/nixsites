@@ -14,6 +14,7 @@ import { registerAutomationTools } from './mcp-automations.ts';
 import { registerItemTools } from './mcp-items.ts';
 import { registerHistoryTools } from './mcp-history.ts';
 import { registerActionTools } from './mcp-actions.ts';
+import { registerSharedTools } from './mcp-shared.ts';
 import { registerViewTools } from './mcp-views.ts';
 import { registerCanvasTools } from './mcp-canvas.ts';
 import { registerRecordTools } from './mcp-records.ts';
@@ -24,6 +25,8 @@ import type { Session } from './session.ts';
 
 export interface WorkspaceMcpOptions {
   readonly transport?: 'stdio' | 'http';
+  /** Trusted install address for links returned to clients. Never use the client Host. */
+  readonly publicOrigin?: string | undefined;
   readonly profileName?: string;
   readonly sessionDeps?: SessionDeps;
   readonly resolve?: (profileName: string | undefined, deps: SessionDeps) => Promise<Session>;
@@ -56,6 +59,7 @@ export async function createWorkspaceMcpServer(
   registerRecordTools(server, deps);
   registerViewTools(server, deps);
   registerCanvasTools(server, deps);
+  registerSharedTools(server, deps);
   const limitListedTools = registerActionTools(server, deps);
   if (options.transport === 'http') {
     // Core permissions cannot authorize access to the MCP host's filesystem or saved profiles.
@@ -69,8 +73,14 @@ export async function createWorkspaceMcpServer(
 }
 
 /** Runs `nixctl mcp` on stdio. Protocol messages are the only bytes written to stdout. */
-export async function runWorkspaceMcpServer(profileName: string | undefined): Promise<void> {
-  const server = await createWorkspaceMcpServer(profileName === undefined ? {} : { profileName });
+export async function runWorkspaceMcpServer(
+  profileName: string | undefined,
+  publicOrigin?: string,
+): Promise<void> {
+  const server = await createWorkspaceMcpServer({
+    publicOrigin,
+    ...(profileName === undefined ? {} : { profileName }),
+  });
   const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
   await server.connect(new StdioServerTransport());
 }

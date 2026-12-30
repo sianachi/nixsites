@@ -35,10 +35,13 @@ public sealed class UnitOfWorkResponseTests(NixPostgresFixture fixture) : IAsync
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    [Fact]
-    public async Task A_read_only_event_stream_still_reaches_the_client_before_the_endpoint_finishes()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_event_stream_reaches_the_client_early_and_commits_only_on_normal_completion(bool disconnected)
     {
-        await using var app = BuildApp(new CommitGate(false));
+        var gate = new CommitGate(false);
+        await using var app = BuildApp(gate);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         app.MapGet("/stream", async (HttpContext context) =>
         {
@@ -46,12 +49,19 @@ public sealed class UnitOfWorkResponseTests(NixPostgresFixture fixture) : IAsync
             await context.Response.WriteAsync("data: first\n\n", context.RequestAborted);
             await context.Response.Body.FlushAsync(context.RequestAborted);
             await resume.Task.WaitAsync(context.RequestAborted);
+            if (disconnected)
+            {
+                // PetStreamResult handles the disconnect and returns with the 200 headers already sent.
+                context.RequestAborted = new CancellationToken(canceled: true);
+            }
             return TypedResults.Empty;
         }).Produces(StatusCodes.Status200OK, contentType: "text/event-stream");
         var bearer = await SeedSessionAsync(app);
         await app.StartAsync(Cancellation);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        gate.Enabled = true;
+        gate.Resume.TrySetResult();
         try
         {
             using var response = await client.GetAsync(new Uri("/stream", UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, Cancellation)
@@ -65,6 +75,8 @@ public sealed class UnitOfWorkResponseTests(NixPostgresFixture fixture) : IAsync
             resume.TrySetResult();
         }
         await app.StopAsync(Cancellation);
+        Assert.Equal(!disconnected, gate.BeforeCommit.Task.IsCompleted);
+        Assert.Equal(disconnected, gate.RolledBack);
     }
 
     [Theory]
@@ -210,6 +222,17 @@ public sealed class UnitOfWorkResponseTests(NixPostgresFixture fixture) : IAsync
         internal IHttpContextAccessor Context { get; set; } = null!;
         internal TaskCompletionSource BeforeCommit { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal bool RolledBack { get; private set; }
+
+        public override Task TransactionRolledBackAsync(DbTransaction transaction,
+            TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (Enabled)
+            {
+                RolledBack = true;
+            }
+            return Task.CompletedTask;
+        }
 
         public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,
             TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)

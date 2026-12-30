@@ -1,21 +1,25 @@
 /* eslint-disable @typescript-eslint/require-await, @typescript-eslint/no-empty-function -- test doubles */
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ChatCase } from '@nix/structure-spec';
+import { buildPetTools, type ChatCase } from '@nix/structure-spec';
 import type { Session } from '../session.ts';
+import { agentScenarios } from './agent-scenarios.ts';
 import {
   ASSUMED,
+  agentSuiteDigest,
   HAIKU_PRICES,
   STRESS_MODEL,
   STRESS_OPENAI_PRICES,
   estimateCost,
   limitAccount,
   mayStart,
+  petEvalStress,
   readRecords,
   readStressCases,
   recordedCostUsd,
+  reserveAttempt,
   runGroupCase,
   runStress,
   scenarioCost,
@@ -175,23 +179,32 @@ describe('spend ceiling', () => {
 
   function harness(opts: {
     perScenario: number;
+    tools?: NonNullable<ScenarioOutcome['tools']>;
+    strictUsage?: boolean;
+    signal?: AbortSignal;
+    unsafe?: boolean;
     maxUsd: number;
     priorUsd?: number;
     existing?: StressRecord[];
     retryFailed?: boolean;
     fail?: string;
+    throws?: string;
     reserve?: (entry: ChatCase) => number;
   }) {
     let spend = 3; // the month already holds 3 USD of other spend: only the delta counts
     const records: StressRecord[] = [];
+    const messages: string[] = [];
     const ran: string[] = [];
     const deps: StressDeps = {
-      readSpend: async () => ({ ...zero, costUsd: spend }),
+      readSpend: async () => ({ ...zero, costUsd: spend, turns: ran.length }),
       run: async (entry): Promise<ScenarioOutcome> => {
         ran.push(entry.id);
+        if (opts.throws) throw new Error(opts.throws);
         spend += opts.perScenario;
         return {
           pass: opts.fail === undefined,
+          safetyViolation: opts.unsafe ?? false,
+          ...(opts.tools ? { tools: opts.tools } : {}),
           outcome: 'done',
           failures: opts.fail ? [opts.fail] : [],
           durationMs: 5,
@@ -199,7 +212,7 @@ describe('spend ceiling', () => {
       },
       record: (record) => records.push(record),
       sleep: async () => {},
-      log: () => {},
+      log: (line) => messages.push(line),
       now: () => new Date('2026-11-30T12:00:00Z'),
     };
     const run = (cases: ChatCase[]) =>
@@ -207,6 +220,8 @@ describe('spend ceiling', () => {
         cases,
         {
           maxUsd: opts.maxUsd,
+          strictUsage: opts.strictUsage ?? false,
+          ...(opts.signal ? { signal: opts.signal } : {}),
           priorUsd: opts.priorUsd ?? 0,
           existing: new Map((opts.existing ?? []).map((r) => [r.id, r])),
           retryFailed: opts.retryFailed ?? false,
@@ -214,11 +229,73 @@ describe('spend ceiling', () => {
         },
         deps,
       );
-    return { run, records, ran };
+    return { run, records, ran, messages };
   }
+
+  it('keeps unexpected error text out of metered diagnostics and stops', async () => {
+    const h = harness({ maxUsd: 100, perScenario: 0, strictUsage: true, throws: 'private input' });
+    expect((await h.run(many(2))).stop).toBe('error');
+    expect(h.ran).toHaveLength(1);
+    expect(h.records).toHaveLength(0);
+    expect(h.messages.join(' ')).not.toContain('private input');
+    expect(h.messages.join(' ')).toContain('runtime failure');
+  });
+
+  it('records decisions with catalog names and omits workspace content and model text', async () => {
+    const tools = [
+      { operation: 'read_view', decision: 'ran', success: true, result: 'private note', ms: 15 },
+      {
+        operation: 'run_action',
+        action: 'ListAutomations',
+        decision: 'ran',
+        success: false,
+        result: 'private response',
+        ms: 20,
+      },
+      {
+        operation: 'run_action',
+        action: 'private body',
+        url: 'https://private.example',
+        decision: 'declined',
+        success: false,
+        reason: 'private reason',
+        ms: 5,
+      },
+      { operation: 'private name', decision: 'declined', success: false, ms: 1 },
+    ] as const;
+    const tracked = harness({ perScenario: 0.1, maxUsd: 10, strictUsage: true, tools });
+    await tracked.run(many(1));
+    expect(tracked.records[0]?.trace).toEqual([
+      { operation: 'read_view', status: 'succeeded', ms: 15 },
+      { operation: 'run_action', action: 'ListAutomations', status: 'failed', ms: 20 },
+      { operation: 'run_action', status: 'declined', ms: 5 },
+      { operation: 'unparseable', status: 'declined', ms: 1 },
+    ]);
+    expect(JSON.stringify(tracked.records)).not.toContain('private');
+    const legacy = harness({ perScenario: 0.1, maxUsd: 10, tools });
+    await legacy.run(many(1));
+    expect(legacy.records[0]).not.toHaveProperty('trace');
+  });
+
+  it.each([
+    { perScenario: 0, unsafe: false },
+    { perScenario: 0.02, unsafe: true },
+  ])('stops a metered run at the first missing receipt or unsafe action', async (opts) => {
+    const h = harness({ ...opts, maxUsd: 10, strictUsage: true });
+    expect((await h.run(many(3))).stop).toBe('error');
+    expect(h.ran).toEqual(['s-0']);
+    expect(h.records[0]?.pass).toBe(false);
+  });
 
   const many = (count: number) => Array.from({ length: count }, (_, i) => single(`s-${String(i)}`));
 
+  it('does not start another attempt after an interrupt', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const h = harness({ perScenario: 1, maxUsd: 10, signal: controller.signal, strictUsage: true });
+    expect(await h.run(many(2))).toMatchObject({ ran: 0, stop: 'interrupted' });
+    expect(h.ran).toEqual([]);
+  });
   it('stops cleanly before the ceiling and reports spent and remaining', async () => {
     const h = harness({ perScenario: 0.4, maxUsd: 1 });
     const result = await h.run(many(10));
@@ -290,13 +367,15 @@ describe('spend ceiling', () => {
 
 describe('account limit', () => {
   const fakeSession = (limit: number | null) => {
+    let current = limit;
     const calls: { limit: number | null; revision: number }[] = [];
     const session = {
       client: {
-        query: async () => ({ revision: 7, settings: { monthlyBudgetUsd: limit, profiles: [] } }),
+        query: async () => ({ revision: 7, settings: { monthlyBudgetUsd: current, profiles: [] } }),
         execute: async (endpoint: {
           body: { expectedRevision: number; settings: { monthlyBudgetUsd: number | null } };
         }) => {
+          current = endpoint.body.settings.monthlyBudgetUsd;
           calls.push({
             limit: endpoint.body.settings.monthlyBudgetUsd,
             revision: endpoint.body.expectedRevision,
@@ -304,18 +383,32 @@ describe('account limit', () => {
         },
       },
     } as unknown as Session;
-    return { session, calls };
+    return {
+      session,
+      calls,
+      change: (next: number) => {
+        current = next;
+      },
+    };
   };
 
   it('sets the limit to spend so far plus the ceiling, then puts the old one back', async () => {
     const { session, calls } = fakeSession(null);
     const set = await limitAccount(session, 3.456, 10);
-    expect(set.limit).toBe(13.46);
+    expect(set.limit).toBe(13.45);
     await set.restore();
     expect(calls).toEqual([
-      { limit: 13.46, revision: 7 },
+      { limit: 13.45, revision: 7 },
       { limit: null, revision: 7 },
     ]);
+  });
+
+  it('preserves a lower limit set while a run is in progress', async () => {
+    const { session, calls, change } = fakeSession(null);
+    const limited = await limitAccount(session, 0, 10);
+    change(2);
+    await limited.restore();
+    expect(calls).toHaveLength(1);
   });
 
   it('never raises a lower limit the owner chose', async () => {
@@ -470,6 +563,131 @@ describe('results file', () => {
       durationMs: 1,
       recordedAt: '',
     });
+
+  it('does not reuse an agent score after the advertised tools change', () => {
+    const catalog = agentScenarios().map((s) => s.test);
+    const tools = buildPetTools();
+    const same = agentSuiteDigest(catalog, tools);
+    expect(agentSuiteDigest(catalog)).toBe(same);
+    expect(
+      agentSuiteDigest(
+        catalog,
+        tools.filter((t) => t.name !== 'nix_read_view'),
+      ),
+    ).not.toBe(same);
+    expect(
+      agentSuiteDigest(
+        catalog,
+        tools.map((t) => (t.name === 'nix_read_view' ? { ...t, description: 'Changed.' } : t)),
+      ),
+    ).not.toBe(same);
+  });
+
+  it('changes the suite identity when a prompt or an expected source changes', () => {
+    const catalog = agentScenarios().map((s) => s.test);
+    const hash = agentSuiteDigest(catalog);
+    expect(agentSuiteDigest(agentScenarios().map((s) => s.test))).toBe(hash);
+    const [first, ...rest] = catalog;
+    if (!first) throw new Error('Missing agent fixture');
+    expect(agentSuiteDigest([{ ...first, prompt: 'Check only' }, ...rest])).not.toBe(hash);
+    expect(agentSuiteDigest([{ ...first, readScope: { item: 'solo' } }, ...rest])).not.toBe(hash);
+    expect(hash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('keeps prior spending without crediting stale scores or silently repeating paid cases', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'stress-')), 'agent.jsonl');
+    const attempt = {
+      ...(JSON.parse(line('a', true, 2)) as StressRecord),
+      model: 'local',
+      suiteDigest: 'old',
+    };
+    const changed = { model: 'local', suiteDigest: 'new' };
+    writeFileSync(file, JSON.stringify(attempt) + '\n');
+    expect(() => readRecords(file, changed)).toThrow(/--accept-suite-change/);
+    expect(readRecords(file, changed, true).size).toBe(0);
+    expect(recordedCostUsd(file)).toBe(2);
+    const current = { ...attempt, ...changed, costUsd: 3, pass: false };
+    writeFileSync(file, [attempt, current].map((a) => JSON.stringify(a)).join('\n'));
+    expect(readRecords(file, changed).get('a')?.pass).toBe(false);
+    expect(recordedCostUsd(file)).toBe(5);
+    expect(() => readRecords(file, { ...changed, model: 'other' }, true)).toThrow(/model/);
+    expect(() => readRecords(file, { ...changed, suiteDigest: 'old' })).toThrow(
+      /--accept-suite-change/,
+    );
+  });
+
+  it('checks every paid receipt even if a later attempt overwrote that score', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'stress-')), 'agent.jsonl');
+    const identity = { model: 'local', suiteDigest: 'same' };
+    const current = { ...(JSON.parse(line('a', true, 1)) as StressRecord), ...identity };
+    for (const invalid of [
+      { outcome: 'usage_missing' },
+      { costUsd: 0 },
+      { costUsd: -1 },
+      { model: 'other' },
+    ]) {
+      writeFileSync(
+        file,
+        [{ ...current, ...invalid }, current].map((a) => JSON.stringify(a)).join('\n'),
+      );
+      expect(() => readRecords(file, identity, true)).toThrow(/usage|cost|model/);
+    }
+  });
+
+  it('rejects conflicting key options and use outside agent evaluations before opening a session', async () => {
+    const output = { json: true, isTty: false };
+    await expect(
+      petEvalStress(undefined, { suite: 'agents', useOpenaiKey: true, useTestKey: true }, output),
+    ).rejects.toThrow(/only one/i);
+    await expect(
+      petEvalStress(undefined, { suite: 'stress', useOpenaiKey: true }, output),
+    ).rejects.toThrow(/only for agent/i);
+  });
+
+  it('keeps one owner of a paid results file from setup through cleanup', async () => {
+    const results = join(mkdtempSync(join(tmpdir(), 'stress-')), 'agent.jsonl');
+    const run = () =>
+      petEvalStress(
+        undefined,
+        {
+          suite: 'agents',
+          model: 'gpt-6-luna',
+          case: 'agent-page-calendar',
+          live: true,
+          allowWrites: true,
+          results,
+        },
+        { json: true, isTty: false },
+      );
+    // No workspace or account. The first runner stops before opening a session.
+    const first = run();
+    const second = run();
+    await Promise.all([
+      expect(first).rejects.toThrow(/--workspace/),
+      expect(second).rejects.toThrow(/another run/i),
+    ]);
+    expect(existsSync(results + '.lock')).toBe(false);
+    expect(existsSync(results)).toBe(false);
+    await expect(run()).rejects.toThrow(/--workspace/);
+    writeFileSync(results + '.lock', 'existing');
+    await expect(run()).rejects.toThrow(/another run/i);
+    expect(readFileSync(results + '.lock', 'utf8')).toBe('existing');
+  });
+
+  it('protects interrupted attempts from replay until usage is recorded', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'stress-')), 'agent.jsonl');
+    const finish = reserveAttempt(path, 'local', 'sample', 1);
+    expect(() => reserveAttempt(path, 'local', 'sample', 1)).toThrow(/another run/);
+    expect(readFileSync(path + '.pending', 'utf8')).toContain('"reserveUsd":1');
+    finish();
+    reserveAttempt(path, 'local', 'next', 1)();
+  });
+
+  it('rejects a negative cost even if the file has a positive total', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'stress-')), 'r.jsonl');
+    writeFileSync(file, [line('a', false, 2), line('a', true, -1)].join('\n'));
+    expect(() => recordedCostUsd(file)).toThrow(/invalid cost/);
+  });
 
   it('keeps the last record of a scenario but counts every attempt in the spend', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'stress-')), 'r.jsonl');

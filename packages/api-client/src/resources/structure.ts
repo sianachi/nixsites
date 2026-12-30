@@ -56,6 +56,8 @@ export const setItemSchema = (
     invalidates: [schemaKey(itemId), itemKey(itemId)],
   });
 
+export type PropertyWriteReview = components['schemas']['PropertyWriteReview'];
+
 /**
  * Merges property values onto an item, returning the item as it now stands.
  *
@@ -67,13 +69,18 @@ export const setItemProperties = (
   itemId: string,
   properties: Readonly<Record<string, unknown>>,
   strict?: boolean,
+  companionReview?: PropertyWriteReview,
 ): CommandEndpoint<Item> =>
   defineCommand<Item>({
     operation: 'properties.set',
     method: 'PATCH',
     path: `/api/v1/items/${itemId}/properties`,
     schema: itemSchema,
-    body: strict === undefined ? { properties } : { properties, strict },
+    body: {
+      properties,
+      ...(strict === undefined ? {} : { strict }),
+      ...(companionReview ? { companionReview } : {}),
+    },
     invalidates: [itemKey(itemId)],
   });
 

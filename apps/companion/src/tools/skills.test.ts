@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { viewSetupSpecSchema } from '@nix/structure-spec';
 import { test } from 'vitest';
 
 import { builtInSkills, parseSkill, skillsFor } from './skills.ts';
@@ -63,12 +64,18 @@ const phrasings: [string, string[]][] = [
   ['make the arrows go away', ['canvas']],
   ['make this page look nicer', ['views', 'looking']],
   ['turn this list into a board', ['views']],
+  ['Convert this CSV note to rows in a sheet', ['views', 'records']],
+  ['Add a sheet with Owner and Cost', ['views', 'looking']],
+  ['Show the outline', ['views', 'looking']],
+  ['Check if the invoice appears in Overdue', ['views', 'looking']],
+  ['Is the draft visible in Archive?', ['views', 'looking']],
   ['get rid of the calendar view', ['views']],
   ['put the table first', ['views']],
   ['show how my notes link together as a graph', ['views']],
   ['link these two notes', ['views']],
   ['I keep forgetting who owes me money', ['suggest']],
   ['add these 40 emails to the contacts', ['records']],
+  ['Resume the interrupted import of 200 children', ['records']],
   ['set up a system for my reading', ['design']],
   ['what does their pricing page say?', ['web']],
   ['what can you do?', ['capabilities']],
@@ -87,6 +94,43 @@ test('a view or a canvas always brings the looking rule with it', () => {
   for (const message of ['Add a board view', 'sketch a flow', 'redo the dashboard layout']) {
     assert.ok(names(message).includes('looking'), message);
   }
+});
+
+test('the suggested add-view specs match the tool schema', () => {
+  const body = builtInSkills().find((skill) => skill.name === 'views')?.body ?? '';
+  const examples = body
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('{"views":'));
+  const views = examples.flatMap((example) => viewSetupSpecSchema.parse(JSON.parse(example)).views);
+  for (const kind of ['board', 'calendar', 'timeline', 'sheet'])
+    assert.ok(
+      views.some((view) => view.kind === kind),
+      kind,
+    );
+});
+
+test('a notification draft includes only the requested action and no invented start date', () => {
+  const example = builtInSkills()
+    .find((skill) => skill.name === 'jobs')
+    ?.body.split('\n')
+    .find((line) => line.startsWith('{"name"') && line.includes('"freq":"daily"'));
+  assert.ok(example);
+  const body: unknown = JSON.parse(example);
+  assert.deepEqual(body, {
+    name: 'Reading break',
+    enabled: false,
+    scopeItemId: '<Reading list id>',
+    trigger: {
+      type: 'schedule',
+      freq: 'daily',
+      interval: 1,
+      time: '18:00',
+      timeZone: 'Europe/Paris',
+    },
+    conditions: [],
+    actions: [{ type: 'notify', title: 'Reading break' }],
+  });
 });
 
 test('a follow-up keeps the skill the conversation already loaded', () => {

@@ -330,6 +330,7 @@ describe('toolIdentity', () => {
       'look',
       'read_canvas',
       'read_calendar',
+      'workspace_link',
       'remember',
       'find_action',
       'web_search',

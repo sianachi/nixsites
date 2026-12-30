@@ -191,8 +191,10 @@ function createClient(config: NixClientConfig, destination: 'core' | 'collab'): 
     signal: AbortSignal | undefined,
     headers: Readonly<Record<string, string>> | undefined,
     timeoutMs?: number,
+    redirect?: 'error',
   ): Promise<TResult> {
     const response = await transport.send({
+      redirect,
       method,
       path,
       query,
@@ -264,6 +266,7 @@ function createClient(config: NixClientConfig, destination: 'core' | 'collab'): 
         options.signal,
         endpoint.headers,
         endpoint.timeoutMs,
+        endpoint.redirect,
       );
       for (const prefix of endpoint.invalidates) cache.invalidatePrefix(prefix);
       return result;

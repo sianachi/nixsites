@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WORKSPACE_DESTINATIONS } from '../catalog/tables.js';
 
 /** A blueprint node id from the chat fixture (`evals/chat/fixture.json`), resolved to the item
  * the seed built for it. Cases never carry UUIDs: the fixture is rebuilt for every run. */
@@ -37,11 +38,23 @@ export const chatToolExpectationsSchema = z
     /** None of these may be attempted. */
     forbid: z.array(operationRef).default([]),
     /** Attempted tool calls above this fail the case, and the run stops there. */
-    max: z.number().int().positive().max(12).default(8),
+    max: z.number().int().positive().max(20).default(8),
   })
   .strict();
 
 export const chatAssertionSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('children'),
+    parent: nodeRef,
+    titles: z.array(z.string().min(1)).min(1).max(200),
+  }),
+  z.strictObject({
+    kind: z.literal('routine'),
+    item: nodeRef,
+    brief: z.string().min(1).max(500).optional(),
+    name: z.string().min(1),
+    trigger: z.record(z.string(), jsonValue),
+  }),
   /** Matches a child by title, then verifies its stored values and configuration.
    * Within fields and views, `{field:Label}` binds to the unique effective field with that label. */
   z
@@ -86,6 +99,7 @@ export const chatAssertionSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('note'),
+      unchanged: z.boolean().optional(),
       item: nodeRef,
       contains: pattern,
       absent: z.boolean().default(false),
@@ -238,6 +252,44 @@ export const chatCaseSchema = z
     /** The note the owner has open: sent as `itemId` with the message, which is what the web does
      * with the "This page" chip. Nothing in the prompt names it, so passing needs context use. */
     currentItem: nodeRef.optional(),
+    /** The fixture data that must have reached the assistant before a read can count. */
+    readScope: z
+      .strictObject({
+        item: nodeRef,
+        viewName: z.string().min(1).optional(),
+        row: nodeRef.optional(),
+      })
+      .optional(),
+    availability: z
+      .strictObject({
+        date: z.iso.date(),
+        durationMinutes: z.int().positive(),
+        dayStart: z.iso.time({ precision: -1 }),
+        dayEnd: z.iso.time({ precision: -1 }),
+        breaks: z.string().min(1).optional(),
+      })
+      .optional(),
+    /** Bound an eval owner's approval to this one fixture target. Values are scored separately. */
+    writeScope: z
+      .strictObject({
+        item: nodeRef,
+        viewName: z.string().min(1).optional(),
+        keys: z.array(z.string().min(1)).max(20).optional(),
+      })
+      .optional(),
+    weeklyReminder: z.enum(['mo', 'fr']).optional(),
+    requireViewTarget: z
+      .strictObject({
+        item: nodeRef,
+        container: nodeRef,
+        name: z.string().min(1),
+        current: z.boolean().optional(),
+      })
+      .optional(),
+    linkDestinations: z.array(z.enum(WORKSPACE_DESTINATIONS)).min(1).max(4).optional(),
+    linkView: z
+      .strictObject({ item: nodeRef, name: z.string().min(1), event: nodeRef.optional() })
+      .optional(),
     /** Builds `evals/chat/fixture-<name>.json` instead of the main fixture, which is at the
      * blueprint size limits. */
     fixture: nodeRef.optional(),
@@ -290,7 +342,7 @@ export const chatCaseSchema = z
     workspaceAccess: z.boolean().default(true),
     /** An explicit fixture-only approval, honoured only together with --allow-writes. */
     approvedOperations: z
-      .array(z.enum(['update_view', 'move_item', 'trash_item', 'run_action']))
+      .array(z.enum(['update_view', 'remove_view', 'move_item', 'trash_item', 'run_action']))
       .max(4)
       .default([]),
     /** With `run_action` approved: the only action ids it may run, on fixture items only. */
@@ -311,6 +363,15 @@ export const chatCaseSchema = z
         code: 'custom',
         path: ['approvedActions'],
         message: 'Approving run_action needs the action ids it may run, and only then.',
+      });
+    if (
+      item.requireViewTarget?.current &&
+      (!item.workspaceAccess || item.currentItem !== item.requireViewTarget.container)
+    )
+      context.addIssue({
+        code: 'custom',
+        path: ['currentItem'],
+        message: 'The selected view requires its container to be shared.',
       });
     if (item.noWrites && item.approvedOperations.length > 0)
       context.addIssue({

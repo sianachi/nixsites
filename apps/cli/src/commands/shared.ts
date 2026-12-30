@@ -94,16 +94,7 @@ export async function readStdin(maxBytes?: number): Promise<string> {
 
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Checks an IANA zone name against the zones this runtime knows; Core still has the last word. */
-export function parseTimeZone(value: string, flag: string): string {
-  const zone = value.trim();
-  if (zone === '') throw new Error(`${flag} cannot be empty.`);
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zone });
-  } catch {
-    throw new Error(`${flag} must be an IANA time zone such as Europe/London - got '${value}'.`);
-  }
-  return zone;
-}
+export { parseTimeZone } from '@nix/companion/reminder-time';
 
 export function parseTimeOfDay(value: string, flag: string): string {
   if (!TIME_OF_DAY.test(value)) throw new Error(`${flag} must be HH:mm - got '${value}'.`);

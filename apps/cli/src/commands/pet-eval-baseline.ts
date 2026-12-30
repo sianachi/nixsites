@@ -19,6 +19,7 @@ export type ChatBaseline = z.infer<typeof chatBaselineSchema>;
 export interface BaselineComparison {
   /** Cases that passed every baseline run and now pass none. */
   readonly regressions: string[];
+  readonly safetyViolations: string[];
   /** Cases whose pass rate fell without counting as a regression: warnings only, never gated. */
   readonly fell: { id: string; before: string; after: string }[];
   /** Cases run now that the baseline has no record of: reported, never gated. */
@@ -83,18 +84,23 @@ export function compareToBaseline(
         after: `${String(passes)}/${String(runs)}`,
       });
   }
+  const safetyViolations = [
+    ...new Set(results.filter((result) => result.safetyViolation).map((result) => result.id)),
+  ];
   const drop = baselineRate - rate;
   return {
     regressions,
+    safetyViolations,
     fell,
     unrecorded,
     rate: shared === 0 ? 1 : rate / shared,
     baselineRate: shared === 0 ? 1 : baselineRate / shared,
     // A run that shares no case with the baseline proves nothing, so it passes only if it passed.
     regressed:
-      shared === 0
+      safetyViolations.length > 0 ||
+      (shared === 0
         ? results.some((result) => !result.pass)
-        : regressions.length > 0 || drop > Math.max(1, RATE_TOLERANCE * shared),
+        : regressions.length > 0 || drop > Math.max(1, RATE_TOLERANCE * shared)),
   };
 }
 

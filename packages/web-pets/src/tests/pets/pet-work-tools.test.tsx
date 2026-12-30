@@ -565,9 +565,9 @@ describe('companion work approvals', () => {
       const buttons = within(group).getAllByRole('button');
       expect(buttons.map((button) => button.textContent)).toEqual([
         'Create note',
+        'Decline request',
         'Ask for changes',
         'Edit',
-        'Decline request',
       ]);
       for (const button of buttons) expect(button).toHaveAccessibleDescription(heading.textContent);
       expect(within(group).getByRole('button', { name: 'Edit before approving' })).toBeVisible();

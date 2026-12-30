@@ -280,6 +280,8 @@ function legacyHeadline(args: PreviewToolArgs): string {
       return 'I will move the linked item to Trash. It can be restored later.';
     case 'restore_item':
       return 'I will restore the linked item from Trash.';
+    case 'workspace_link':
+      return 'I will find the link to this workspace page.';
     case 'read_calendar':
       return 'I will read what is on this workspace’s calendars for the dates asked.';
     case 'complete_task':
@@ -369,7 +371,9 @@ function describeLegacyOperation(args: PreviewToolArgs, context: PreviewContext)
     };
   }
   return {
-    headline: legacyHeadline(args),
+    headline: context.viewName
+      ? `I will update “${context.destination.title}” in “${context.viewName}”. Other rows stay unchanged.`
+      : legacyHeadline(args),
     destination: context.destination,
     counts: {
       ...emptyCounts(),

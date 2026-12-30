@@ -54,6 +54,38 @@
     "./plan-tools": {
       "types": "./dist/plan-tools.d.ts",
       "default": "./dist/plan-tools.js"
+    },
+    "./reminder-time": {
+      "types": "./dist/reminder-time.d.ts",
+      "default": "./dist/reminder-time.js"
+    },
+    "./tool-json": {
+      "types": "./dist/tool-json.d.ts",
+      "default": "./dist/tool-json.js"
+    },
+    "./tool-wire": {
+      "types": "./dist/tool-wire.d.ts",
+      "default": "./dist/tool-wire.js"
+    },
+    "./tool-catalog": {
+      "types": "./dist/tool-catalog.d.ts",
+      "default": "./dist/tool-catalog.js"
+    },
+    "./tool-scope": {
+      "types": "./dist/tool-scope.d.ts",
+      "default": "./dist/tool-scope.js"
+    },
+    "./live-call-tools": {
+      "types": "./dist/live-call-tools.d.ts",
+      "default": "./dist/live-call-tools.js"
+    },
+    "./call-shortcuts": {
+      "types": "./dist/call-shortcuts.d.ts",
+      "default": "./dist/call-shortcuts.js"
+    },
+    "./call-results": {
+      "types": "./dist/call-results.d.ts",
+      "default": "./dist/call-results.js"
     }
   },
   "main": "./dist/index.js",

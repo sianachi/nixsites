@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { RECURRENCE } from '../catalog/tables.js';
 import { fieldSpecSchema } from './field.js';
 import { formSpecSchema } from './form.js';
 
@@ -22,8 +23,8 @@ export type FormEditSpec = z.infer<typeof formEditSpecSchema>;
 /** A new recurrence rule for an existing item. */
 export const recurrenceSpecSchema = z
   .object({
-    frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
-    interval: z.number().int().min(1).max(366),
+    frequency: z.enum(RECURRENCE.frequencies),
+    interval: z.number().int().min(RECURRENCE.intervalMin).max(RECURRENCE.intervalMax),
     weekdays: z.array(z.number().int().min(1).max(7)).max(7).optional(),
     until: z
       .string()
@@ -32,7 +33,17 @@ export const recurrenceSpecSchema = z
   })
   .strict()
   .superRefine((spec, context) => {
+    if (spec.until !== undefined && !z.iso.date().safeParse(spec.until).success) {
+      context.addIssue({ code: 'custom', path: ['until'], message: 'Choose a real end date.' });
+    }
     if (spec.weekdays === undefined) return;
+    if (spec.weekdays.length > 0 && spec.frequency !== 'weekly') {
+      context.addIssue({
+        code: 'custom',
+        path: ['weekdays'],
+        message: 'Only weekly recurrence accepts weekdays.',
+      });
+    }
     if (new Set(spec.weekdays).size !== spec.weekdays.length) {
       context.addIssue({
         code: 'custom',

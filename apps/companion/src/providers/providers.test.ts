@@ -377,6 +377,63 @@ describe('Anthropic', () => {
     expect(models.models.find((m) => m.default)?.id).toBe('claude-haiku-5-5');
   });
 
+  it('keeps decisions separate when a provider reuses a call ID in a later turn', async () => {
+    let round = 0;
+    const server = await track(
+      startServer((seen, res) => {
+        if (seen.url.startsWith('/v1/models'))
+          return jsonResponse(res, 200, { data: [{ id: 'claude-x' }] });
+        round++;
+        sse(
+          res,
+          round % 2 === 0
+            ? anthropicTurn('Finished.')
+            : anthropicTool(
+                'call_0',
+                'nix_append_note',
+                JSON.stringify({ itemId: IDS.item, markdown: 'Note ' + String(round) }),
+              ),
+        );
+      }),
+    );
+    const k = keyAccount('anthropic', server);
+    try {
+      let previous = '';
+      for (const requestId of [IDS.request, IDS.other]) {
+        await k.send({ workspaceAccess: true, requestId });
+        await eventually(() => k.account.snapshot(key).tools[0]?.status === 'pending');
+        const toolId = k.account.snapshot(key).tools[0]?.id ?? '';
+        expect(toolId).not.toBe('');
+        const claim = request({ operation: 'tool_claim', toolId, requestId: IDS.item });
+        if (previous) {
+          await expect(k.account.handle(k.signal, { ...claim, toolId: previous })).rejects.toThrow(
+            'unknown tool call',
+          );
+          expect(k.account.snapshot(key).tools[0]?.status).toBe('pending');
+          expect(toolId).not.toBe(previous);
+        }
+        await k.account.handle(k.signal, claim);
+        await k.account.handle(k.signal, {
+          ...claim,
+          operation: 'tool_result',
+          toolSuccess: true,
+          toolResult: 'Saved',
+        });
+        await eventually(() => k.account.snapshot(key).state === 'success');
+        previous = toolId;
+      }
+      const posts = server.seen.filter((entry) => entry.method === 'POST');
+      for (const index of [1, 3]) {
+        const body = JSON.parse(posts[index]?.body ?? '{}') as { messages: { content: unknown }[] };
+        expect(body.messages.at(-1)?.content).toContainEqual(
+          expect.objectContaining({ type: 'tool_result', tool_use_id: 'call_0' }),
+        );
+      }
+    } finally {
+      k.transport.close();
+    }
+  });
+
   it('round-trips a tool call through the approval path', async () => {
     let round = 0;
     const server = await track(
@@ -400,16 +457,17 @@ describe('Anthropic', () => {
     const k = keyAccount('anthropic', server);
     await k.send({ workspaceAccess: true });
     await eventually(() => k.account.snapshot(key).tools.length === 1);
+    const toolId = k.account.snapshot(key).tools[0]?.id ?? '';
     expect(k.account.snapshot(key).messages.map((m) => m.text)).toContain('Reading the note.');
     await k.account.handle(
       k.signal,
-      request({ operation: 'tool_claim', toolId: 'toolu_1', requestId: IDS.other }),
+      request({ operation: 'tool_claim', toolId, requestId: IDS.other }),
     );
     await k.account.handle(
       k.signal,
       request({
         operation: 'tool_result',
-        toolId: 'toolu_1',
+        toolId,
         requestId: IDS.other,
         toolResult: 'hi',
         toolSuccess: true,
@@ -553,8 +611,9 @@ describe('Anthropic', () => {
       const start = request({ workspaceAccess: true });
       try {
         await k.account.handle(k.signal, start);
-        await eventually(() => k.account.snapshot(key).tools[0]?.id === 'chart-read');
-        const claim = request({ operation: 'tool_claim', toolId: 'chart-read' });
+        await eventually(() => k.account.snapshot(key).tools[0]?.status === 'pending');
+        const toolId = k.account.snapshot(key).tools[0]?.id ?? '';
+        const claim = request({ operation: 'tool_claim', toolId });
         await k.account.handle(k.signal, claim);
         await k.account.handle(k.signal, {
           ...claim,
@@ -666,15 +725,16 @@ describe('Anthropic', () => {
     const k = keyAccount('anthropic', server);
     await k.send({ workspaceAccess: true });
     await eventually(() => k.account.snapshot(key).tools.length === 1);
+    const toolId = k.account.snapshot(key).tools[0]?.id ?? '';
     await k.account.handle(
       k.signal,
-      request({ operation: 'tool_claim', toolId: 'a', requestId: IDS.other }),
+      request({ operation: 'tool_claim', toolId, requestId: IDS.other }),
     );
     await k.account.handle(
       k.signal,
       request({
         operation: 'tool_result',
-        toolId: 'a',
+        toolId,
         requestId: IDS.other,
         toolResult: 'a picture',
         toolSuccess: true,
@@ -971,15 +1031,16 @@ describe('OpenRouter', () => {
     const k = keyAccount('openrouter', server);
     await k.send({ workspaceAccess: true });
     await eventually(() => k.account.snapshot(key).tools.length === 1);
+    const toolId = k.account.snapshot(key).tools[0]?.id ?? '';
     await k.account.handle(
       k.signal,
-      request({ operation: 'tool_claim', toolId: 'call_1', requestId: IDS.other }),
+      request({ operation: 'tool_claim', toolId, requestId: IDS.other }),
     );
     await k.account.handle(
       k.signal,
       request({
         operation: 'tool_result',
-        toolId: 'call_1',
+        toolId,
         requestId: IDS.other,
         toolResult: 'one hit',
         toolSuccess: true,
@@ -1069,6 +1130,7 @@ describe('OpenRouter', () => {
 
   it.each([
     { initialModel: 'vendor/tools', model: 'vendor/plain', workspaceAccess: false, tools: false },
+    { initialModel: 'vendor/tools', model: 'vendor/tools', workspaceAccess: false, tools: false },
     { initialModel: 'vendor/plain', model: 'vendor/tools', workspaceAccess: true, tools: true },
   ])('refreshes tools when changing from $initialModel to $model', async (fixture) => {
     const server = await track(
@@ -1078,7 +1140,11 @@ describe('OpenRouter', () => {
       }),
     );
     const k = keyAccount('openrouter', server);
-    await k.send({ text: 'First question.', model: fixture.initialModel, workspaceAccess: false });
+    await k.send({
+      text: 'First question.',
+      model: fixture.initialModel,
+      workspaceAccess: fixture.initialModel === 'vendor/tools',
+    });
     await eventually(() => k.account.snapshot(key).state === 'success');
     await k.send({
       requestId: IDS.other,
@@ -1144,15 +1210,16 @@ describe('OpenRouter', () => {
       const tools = model === 'vendor/plain' ? 'vendor/tools' : model;
       await k.send({ workspaceAccess: true, model: tools });
       await eventually(() => k.account.snapshot(key).tools.length === 1);
+      const toolId = k.account.snapshot(key).tools[0]?.id ?? '';
       await k.account.handle(
         k.signal,
-        request({ operation: 'tool_claim', toolId: 'c1', requestId: IDS.other }),
+        request({ operation: 'tool_claim', toolId, requestId: IDS.other }),
       );
       await k.account.handle(
         k.signal,
         request({
           operation: 'tool_result',
-          toolId: 'c1',
+          toolId,
           requestId: IDS.other,
           toolResult: 'pic',
           toolSuccess: true,
@@ -1242,8 +1309,9 @@ describe('tool call allowance', () => {
       const k = keyAccount(provider, server);
       try {
         await k.send({ workspaceAccess: true, maxToolCalls: 2 });
-        const settle = async (toolId: string, toolResult: string): Promise<void> => {
-          await eventually(() => k.account.snapshot(key).tools.some((call) => call.id === toolId));
+        const settle = async (index: number, toolResult: string): Promise<string> => {
+          await eventually(() => k.account.snapshot(key).tools[index]?.status === 'pending');
+          const toolId = k.account.snapshot(key).tools[index]?.id ?? '';
           const claim = request({ operation: 'tool_claim', toolId, requestId: IDS.other });
           await k.account.handle(k.signal, claim);
           await k.account.handle(k.signal, {
@@ -1252,12 +1320,14 @@ describe('tool call allowance', () => {
             toolSuccess: true,
             toolResult,
           });
+          return toolId;
         };
-        await settle(read.id, 'Read-only evidence: original note.');
-        await settle(write.id, 'Confirmed write: appended approved content.');
+        const readId = await settle(0, 'Read-only evidence: original note.');
+        const writeId = await settle(1, 'Confirmed write: appended approved content.');
         await eventually(() => k.account.snapshot(key).state === 'success');
         const { tools, messages } = k.account.snapshot(key);
-        expect(tools.map((call) => call.id)).toEqual([read.id, write.id]);
+        expect(tools.map((call) => call.id)).toEqual([readId, writeId]);
+        expect(readId).not.toBe(writeId);
         expect(messages.at(-1)?.text).toBe(finalAnswer);
         const posts = server.seen.filter((entry) => entry.method === 'POST');
         expect(posts).toHaveLength(3);

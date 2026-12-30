@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { validTurnContext } from '../tools/validation.ts';
 import { Account, TOOL_VERSION, turnPrompt } from './account.ts';
 import { OPENAI_CHAT_MODEL, OPENAI_DEEP_MODEL } from '../shared/models.ts';
 import {
@@ -500,6 +501,31 @@ describe('model choice and effort', () => {
 });
 
 describe('turn prompt', () => {
+  it('accepts a saved view only for a single shared workspace item on this turn', () => {
+    const shared = request({
+      workspaceAccess: true,
+      itemId: IDS.item,
+      currentViewId: 'backlog-2',
+      items: [{ id: IDS.item, title: 'Orders' }],
+    });
+    expect(validTurnContext(shared)).toBe(true);
+    expect(validTurnContext({ ...shared, rootItemId: IDS.item, readOnly: true })).toBe(true);
+    expect(turnPrompt(shared, '', false).currentViewId).toBe('backlog-2');
+    expect(turnPrompt(request(), '', false)).not.toHaveProperty('currentViewId');
+    for (const overrides of [
+      { workspaceAccess: false },
+      { operation: 'read' },
+      { rootItemId: IDS.other },
+      { items: [] },
+      { items: [...shared.items, { id: IDS.other, title: 'Other' }] },
+      { itemId: IDS.other },
+      { currentViewId: 'view&another=1' },
+      { currentViewId: 'document' },
+      { currentViewId: 'a'.repeat(129) },
+    ])
+      expect(validTurnContext({ ...shared, ...overrides })).toBe(false);
+  });
+
   it('carries date, zone and the workspace map only on a turn that starts a thread', () => {
     const map = [{ id: IDS.item, title: 'Tasks', type: 'list' }];
     const r = request({

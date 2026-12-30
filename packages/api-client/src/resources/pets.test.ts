@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { createInMemoryTokenStore } from '../auth.js';
+import { createNixClient } from '../client.js';
+import { TEST_BASE_URL } from '../testing/server.js';
 import { petUsageResponseSchema } from '../schemas/pets.js';
 import {
   call,
@@ -23,6 +26,33 @@ const CALL_ID = 'a4000000-0000-4000-8000-000000000004';
 const CLAIM_ID = 'a5000000-0000-4000-8000-000000000005';
 
 describe('the pets resource', () => {
+  it('refuses redirects for model previews and key saves, including the call alias', async () => {
+    const redirects: RequestRedirect[] = [];
+    const client = createNixClient({
+      baseUrl: TEST_BASE_URL,
+      tokens: createInMemoryTokenStore({
+        initialAccessToken: 'test-session',
+        refresh: () => Promise.resolve(null),
+      }),
+      fetch: (url, init) => {
+        const request = new Request(url, init);
+        redirects.push(request.redirect);
+        const provider = request.url.includes('/openai-live/') ? 'openai-live' : 'openai';
+        return Promise.resolve(
+          Response.json(
+            request.url.endsWith('/models')
+              ? { models: [] }
+              : { provider, keyHint: 'test', savedAt: '2026-12-30T00:00:00Z' },
+          ),
+        );
+      },
+    });
+    await client.execute(providerModels('openai', 'fixture-only', 'selected-chat-model'));
+    await client.execute(saveProviderKey('openai', 'fixture-only'));
+    await client.execute(saveCallKey('fixture-only'));
+    expect(redirects).toEqual(['error', 'error', 'error']);
+  });
+
   it('lists provider models with the key only in the body and no settings writes', () => {
     const request = providerModels('openrouter', 'test-only', 'lab/chat');
     expect(request).toMatchObject({
@@ -223,6 +253,21 @@ describe('the pets resource', () => {
       body: { operation: 'read', workspaceId: WORKSPACE_ID, petId: PET_ID },
     });
     expect(built.body).not.toHaveProperty('after');
+  });
+
+  it('sends a selected view id only when the caller supplied one', () => {
+    const input = {
+      operation: 'send' as const,
+      workspaceId: WORKSPACE_ID,
+      petId: PET_ID,
+      itemId: ROOT_ITEM_ID,
+      workspaceAccess: true,
+    };
+    expect(runtime({ ...input, currentViewId: 'work' }).body).toMatchObject({
+      itemId: ROOT_ITEM_ID,
+      currentViewId: 'work',
+    });
+    expect(runtime(input).body).not.toHaveProperty('currentViewId');
   });
 
   it('runtime sends the owner date, zone and workspace map, defaulting each to empty', () => {

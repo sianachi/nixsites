@@ -84,6 +84,14 @@ describe('buildPetTools', () => {
       expect(description).toContain(FORMULA_FUNCTION_NAMES.join(', '));
     }
   });
+  it('clarifies table views and fixed reminder keys where a tool proposes fields', () => {
+    for (const name of ['nix_add_view', 'nix_create_structured']) {
+      const tool = buildPetTools().find((entry) => entry.name === name);
+      expect(tool?.description).toContain('kind:"sheet" for a table');
+      expect(JSON.stringify(tool?.inputSchema)).toContain('Omit key for reminder');
+    }
+  });
+
   it('keeps per-call and total capacity guidance after provider schema normalization', () => {
     const tools = new Map(buildPetTools().map((tool) => [tool.name, tool]));
     expect(tools.get('nix_create_structured')?.description).toContain('up to 6 views per call');

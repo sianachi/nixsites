@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { views, type ViewConfiguration } from '@nix/api-client';
-import { patchViewNow } from '@nix/companion/update-view';
+import { patchViewNow, removeViewNow } from '@nix/companion/update-view';
 import { identifier, jsonObjectInput, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
@@ -121,11 +121,8 @@ export function registerViewTools(server: McpServer, { session }: McpToolDeps): 
       inputSchema: { itemId: identifier, viewId: z.string().min(1) },
     },
     ({ itemId, viewId }) =>
-      toolResult(() =>
-        change(itemId, (list) => {
-          list.splice(find(list, viewId), 1);
-          return list;
-        }),
+      toolResult(async () =>
+        removeViewNow((await session()).client, itemId, viewId, AbortSignal.timeout(30000)),
       ),
   );
 }

@@ -3,7 +3,26 @@ import { expect, it } from 'vitest';
 import { createInMemoryTokenStore } from '../auth.js';
 import { createNixClient } from '../client.js';
 import { server, testUrl, TEST_BASE_URL } from '../testing/server.js';
-import { changeStructure } from './structure.js';
+import { changeStructure, setItemProperties } from './structure.js';
+
+it('keeps the companion review outside the property bag and preserves legacy patches', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const properties = { points: 4 };
+  const review = {
+    workspaceId: '22222222-2222-4222-8222-222222222222',
+    parentId: '33333333-3333-4333-8333-333333333333',
+    updatedAt: '2026-10-01T12:13:14.123456Z',
+    viewId: 'today',
+    viewVersion: 'revision',
+  };
+  expect(setItemProperties(id, properties).body).toEqual({ properties });
+  expect(setItemProperties(id, properties, false).body).toEqual({ properties, strict: false });
+  expect(setItemProperties(id, properties, true, review).body).toEqual({
+    properties,
+    strict: true,
+    companionReview: review,
+  });
+});
 
 it('previews without invalidating data, then submits the reviewed version and undo receipt', async () => {
   const id = 'a1111111-1111-4111-8111-111111111111';

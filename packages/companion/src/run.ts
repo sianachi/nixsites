@@ -1,5 +1,8 @@
 import * as editFields from './structure/edit-fields.js';
 import { z } from 'zod';
+import { destinationLabels, destinationPath, workspaceDestination } from './call-shortcuts.js';
+import { batchReceipt } from './batch-receipt.js';
+import { boundedActionReader } from './read/action.js';
 import {
   type CommandEndpoint,
   items,
@@ -9,6 +12,7 @@ import {
   pets,
   search,
   structure,
+  workspaces,
   workspaceQuery,
 } from '@nix/api-client';
 import {
@@ -26,6 +30,7 @@ import {
 } from '@nix/structure-spec';
 import type { CompanionPorts } from './ports.js';
 import {
+  actionParents,
   confineActionRun,
   findActions,
   compactGraph,
@@ -57,7 +62,7 @@ import * as addFields from './structure/add-fields.js';
 import * as editForm from './structure/edit-form.js';
 import * as setRecurrence from './structure/recurrence.js';
 import {
-  READ_ONLY_OPERATIONS,
+  isReadCall,
   WebApprovalRequired,
   WorkspaceToolRefusal,
   workspaceToolSchema,
@@ -162,7 +167,7 @@ export interface RunOptions {
   scope?: NoteToolScope;
   /** The caller rechecks unbounded chart and aggregate contributors in Core before disclosure. */
   deferOpaqueViewSharingCheck?: boolean;
-  /** A call can disclose only values whose contributing items can be checked for locks. */
+  /** Calls and shared MCP reads require complete sources for visibility and lock checks. */
   boundedVoiceRead?: boolean;
   /** Where a fact `remember` saves was learned, shown beside it in Settings > Pets > Memory. */
   memorySource?: { kind: 'conversation' | 'message'; id: string; title: string; author: string };
@@ -277,7 +282,7 @@ export async function runWorkspaceTool(
   let noteHref: string | undefined;
   let actionRead = false;
   const listedChildIds: string[] = [];
-  let actionItemIds: string[] = [];
+  let affectedItemIds: string[] = [];
   const check = (id: string) =>
     options.scope
       ? checkNoteScopedItem(ports, workspaceId, id, signal, options.scope)
@@ -406,6 +411,7 @@ export async function runWorkspaceTool(
       'edit_form',
       'update_view',
       'remove_view',
+      'workspace_link',
       'read_calendar',
       'remember',
       'find_action',
@@ -653,13 +659,14 @@ export async function runWorkspaceTool(
         throw new WorkspaceToolRefusal(
           'Calls cannot share totals without checking every contributing item. Ask to read the individual rows.',
         );
-      const voiceSkip = options.boundedVoiceRead
-        ? z
-            .int()
-            .min(0)
-            .max(100_000)
-            .parse((rawQuery as { skip?: unknown } | null)?.skip ?? 0)
-        : 0;
+      const requestedSkip = z
+        .int()
+        .min(0)
+        .max(100_000)
+        .safeParse((rawQuery as { skip?: unknown } | null)?.skip ?? 0);
+      if (!requestedSkip.success)
+        throw new WorkspaceToolRefusal('Choose a whole number from 0 to 100000 for skip.');
+      const offset = requestedSkip.data;
       if (options.scope) {
         if (
           options.boundedVoiceRead &&
@@ -676,7 +683,7 @@ export async function runWorkspaceTool(
           args.parentId,
           signal,
           options.scope,
-          options.boundedVoiceRead ? { limit: VOICE_LIST_ROWS, skip: voiceSkip } : undefined,
+          { limit: options.boundedVoiceRead ? VOICE_LIST_ROWS : 50, skip: offset },
         );
         result = scoped.result;
         contentSources = [args.parentId, ...scoped.contentSources];
@@ -793,7 +800,7 @@ export async function runWorkspaceTool(
           );
         bulk = parsedBulk.data;
       }
-      const skip = bulk?.skip ?? voiceSkip;
+      const skip = bulk?.skip ?? offset;
       const limit = options.boundedVoiceRead ? VOICE_LIST_ROWS : bulk ? BULK_ROWS : 50;
       const children = [];
       const positions: number[] = [];
@@ -862,6 +869,7 @@ export async function runWorkspaceTool(
         const missing = emptyFieldLabels(children, fields);
         result = {
           ...fitNestedItems(rows, truncated),
+          ...(more ? { nextSkip: skip + limit } : {}),
           ...tally,
           // A count only, so the pet can say some items are withheld without learning what they hold.
           ...(withheld > 0 ? { withheldFromPets: withheld } : {}),
@@ -888,7 +896,7 @@ export async function runWorkspaceTool(
             ...listedItems(children, fields, truncated),
             ...tally,
             ...(withheld > 0 && !options.boundedVoiceRead ? { withheldFromPets: withheld } : {}),
-            ...(options.boundedVoiceRead && more ? { nextSkip: skip + limit } : {}),
+            ...(more ? { nextSkip: skip + limit } : {}),
           };
       contentSources = [args.parentId];
       break;
@@ -942,10 +950,20 @@ export async function runWorkspaceTool(
     case 'run_action': {
       const run = parseActionRun(args.query, args.specJson, workspaceId);
       await confineActionRun(client, run, workspaceId, check, signal);
-      if (!(await canReadOpaqueWorkspaceData(ports, workspaceId, signal)))
+      // A scoped MCP token cannot ask whether the entire workspace contains hidden items.
+      // Limit it to results with complete evidence. Opaque actions still require the global check.
+      const reader = isReadCall(args.operation, run.entry.id)
+        ? boundedActionReader(run, workspaceId)
+        : undefined;
+      const opaqueAllowed =
+        !(reader && options.boundedVoiceRead) &&
+        (await canReadOpaqueWorkspaceData(ports, workspaceId, signal));
+      if (!reader && !opaqueAllowed)
         throw new WorkspaceToolRefusal(
           'Nix could not verify that this action excludes withheld items. Use a specific item tool instead.',
         );
+      if (!opaqueAllowed && run.entry.id === 'GetWorkspaceFreeSlots')
+        run.call = { ...run.call, query: { ...run.call.query, includeSourceIds: true } };
       const response = await runAction(client, run, signal).catch((reason: unknown) => {
         // A 400/422 is a validation refusal, so nothing was written: say which field was wrong.
         // Core's reasons name fields and limits, never stored content. Other statuses stay uncertain.
@@ -964,17 +982,64 @@ export async function runWorkspaceTool(
         }
         throw reason;
       });
-      result =
-        hasWorkspaceResult(run) && (await canReadOpaqueWorkspaceData(ports, workspaceId, signal))
-          ? run.entry.id === 'GetItemGraph'
-            ? compactGraph(response)
-            : response
-          : { completed: true, ...writeReceipt(response) };
+      if (!opaqueAllowed && reader) {
+        const bounded = reader(response);
+        const sources = [...new Set(bounded.sources.filter((id): id is string => id !== null))];
+        const visible = await Promise.allSettled(sources.map(check));
+        signal.throwIfAborted();
+        if (visible.some((item, i) => item.status !== 'fulfilled' || item.value.id !== sources[i]))
+          throw new WorkspaceToolRefusal(
+            'Nix could not verify that this result excludes withheld items. Try a smaller selection.',
+          );
+        result = bounded.result;
+        contentSources = bounded.sources;
+        break;
+      }
+      if (run.entry.id === 'BatchRecords') result = batchReceipt(run.call.body, response);
+      else if (run.entry.id === 'UpsertRecord') {
+        const saved = z
+          .object({
+            outcome: z.enum(['created', 'updated', 'unchanged']),
+            item: z.object({ id: z.uuid() }),
+          })
+          .safeParse(response);
+        result = saved.success
+          ? { completed: true, id: saved.data.item.id, [saved.data.outcome]: 1 }
+          : { complete: false, uncertain: true };
+      } else
+        result =
+          hasWorkspaceResult(run) && (await canReadOpaqueWorkspaceData(ports, workspaceId, signal))
+            ? run.entry.id === 'GetItemGraph'
+              ? compactGraph(response)
+              : response
+            : { completed: true, ...writeReceipt(response) };
       // An action cannot say which items its answer came from (POST queries and previews return
       // content too), so it is unbounded: Core re-checks the whole workspace before disclosure,
       // and the companion holds later writes (account.ts).
       actionRead = true;
-      actionItemIds = run.itemIds;
+      affectedItemIds = actionParents(run);
+      break;
+    }
+    case 'workspace_link': {
+      const destination = workspaceDestination.parse(args.query);
+      const workspace = await client.query(workspaces.workspaceById(workspaceId), {
+        signal,
+        forceRefresh: true,
+      });
+      if (workspace.id !== workspaceId || workspace.lifecycleState !== 'active')
+        throw new WorkspaceToolRefusal('The workspace is unavailable.');
+      if (destination === 'daily' && !workspace.canUseDailyNotes)
+        throw new WorkspaceToolRefusal(
+          'Daily notes are unavailable here. Open your personal workspace and try again.',
+        );
+      result = {
+        destination,
+        ...(destination === 'daily'
+          ? { notice: 'Opening this link creates today’s note if it does not exist.' }
+          : {}),
+        label: destinationLabels[destination],
+        href: destinationPath(destination, workspaceId),
+      };
       break;
     }
     case 'read_calendar': {
@@ -1127,6 +1192,7 @@ export async function runWorkspaceTool(
       const item = await check(args.itemId);
       switch (args.operation) {
         case 'read_item':
+          noteHref = `/w/${workspaceId}?item=${item.id}`;
           result = item;
           contentSources = [item.id];
           break;
@@ -1176,6 +1242,7 @@ export async function runWorkspaceTool(
             args.query,
             signal,
             options.boundedVoiceRead,
+            options.scope?.rootItemId,
           );
           result = evidence;
           contentSources = [
@@ -1294,13 +1361,49 @@ export async function runWorkspaceTool(
           );
           break;
         case 'set_properties': {
+          if (item.parentId) affectedItemIds = [item.parentId];
+          let review: structure.PropertyWriteReview | undefined = item.updatedAt
+            ? { workspaceId, parentId: item.parentId, updatedAt: item.updatedAt }
+            : undefined;
+          if (args.specJson || options.fence) {
+            const preview = await loadPreviewContext(
+              ports,
+              workspaceId,
+              args,
+              signal,
+              options.scope,
+            );
+            if (!options.fence || !preview.propertyReview || preview.fingerprint !== options.fence)
+              throw new WorkspaceToolRefusal(
+                'The row or view changed. Read it again before applying the edit.',
+              );
+            review = preview.propertyReview;
+          }
           const properties = z
             .record(z.string().max(160), z.unknown())
             .parse(JSON.parse(args.propertiesJson));
-          result = await client.execute(
-            structure.setItemProperties(item.id, properties),
-            requestOptions,
-          );
+          try {
+            result = await client.execute(
+              structure.setItemProperties(
+                item.id,
+                properties,
+                args.specJson ? true : undefined,
+                review,
+              ),
+              requestOptions,
+            );
+          } catch (error) {
+            if (
+              error instanceof NixApiError &&
+              error.status === 409 &&
+              review &&
+              ['items.properties_changed', 'views.version_conflict'].includes(error.code)
+            )
+              throw new WorkspaceToolRefusal(
+                'The row or view changed. Nothing was saved. Read it again before applying the edit.',
+              );
+            throw error;
+          }
           break;
         }
         case 'trash_item':
@@ -1318,7 +1421,7 @@ export async function runWorkspaceTool(
             ? { ...result, href: noteHref }
             : result,
         );
-  const readOnly = READ_ONLY_OPERATIONS.has(args.operation);
+  const readOnly = isReadCall(args.operation, args.query);
   const lockedContent =
     readOnly &&
     ((unboundedReadProvenance && !opaqueViewRead) ||
@@ -1327,7 +1430,7 @@ export async function runWorkspaceTool(
     ...new Set([
       ...readSourceIds,
       ...contentSources.filter((id): id is string => typeof id === 'string'),
-      ...actionItemIds,
+      ...affectedItemIds,
     ]),
   ];
   return {
@@ -1351,7 +1454,7 @@ export async function runWorkspaceTool(
             'set_recurrence',
           ].includes(args.operation)
         ? [args.itemId]
-        : actionItemIds,
+        : affectedItemIds,
   };
 }
 

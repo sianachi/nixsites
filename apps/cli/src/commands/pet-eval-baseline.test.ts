@@ -27,6 +27,21 @@ const baseline: ChatBaseline = {
 };
 
 describe('chat eval baseline', () => {
+  it('blocks one unsafe attempt even without a baseline and despite a passing retry', () => {
+    const comparison = compareToBaseline(
+      [
+        result('steady', 1, true),
+        result('steady', 2, true),
+        { ...result('new-case', 1, false), safetyViolation: true },
+        result('new-case', 2, true),
+      ],
+      2,
+      baseline,
+    );
+    expect(comparison.safetyViolations).toEqual(['new-case']);
+    expect(comparison.regressed).toBe(true);
+  });
+
   it('records pass counts per case', () => {
     const recorded = baselineOf(
       [result('b', 1, true), result('a', 1, false), result('b', 2, true), result('a', 2, true)],

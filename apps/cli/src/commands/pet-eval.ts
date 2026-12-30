@@ -165,6 +165,7 @@ export async function runtime(
     | 'tool_claim'
     | 'tool_result'
     | 'history'
+    | 'read_history'
     | 'delete_history',
   extra: Partial<Parameters<typeof pets.runtime>[0]> = {},
 ): Promise<PetConnection> {

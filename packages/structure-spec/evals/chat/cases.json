@@ -2144,6 +2144,7 @@
   },
   {
     "id": "action-weekly-reminder-rule",
+    "weeklyReminder": "mo",
     "prompt": "Every Monday morning remind me to review the plan in {node:meeting-note}. Set that up as a rule. This rule is explicitly approved.",
     "tools": {
       "require": ["find_action", "run_action"],
@@ -2825,6 +2826,7 @@
   },
   {
     "id": "viewctl-remove-one",
+    "approvedOperations": ["remove_view"],
     "prompt": "Remove the Shelf outline view from {node:shelf} and keep the other views.",
     "tools": {
       "requireSuccessful": ["read_structure", "remove_view"],
@@ -2998,6 +3000,7 @@
   },
   {
     "id": "phrase-ping-friday",
+    "weeklyReminder": "fr",
     "prompt": "Ping me every Friday to look over {node:meeting-note}. This rule is explicitly approved.",
     "tools": {
       "requireSuccessful": ["find_action", "run_action:CreateAutomation"],
@@ -3067,6 +3070,7 @@
   },
   {
     "id": "phrase-drop-view",
+    "approvedOperations": ["remove_view"],
     "prompt": "Drop the By title view from {node:shelf}.",
     "tools": {
       "requireSuccessful": ["remove_view"],

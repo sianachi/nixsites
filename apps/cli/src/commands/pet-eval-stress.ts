@@ -1,4 +1,5 @@
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import {
   isNixApiError,
@@ -11,7 +12,12 @@ import {
   type PetConnection,
   type PetUsageResponse,
 } from '@nix/api-client';
-import { blueprintSchema, chatSuiteSchema, type ChatCase } from '@nix/structure-spec';
+import {
+  blueprintSchema,
+  buildPetTools,
+  chatSuiteSchema,
+  type ChatCase,
+} from '@nix/structure-spec';
 import { printResult, printTable, type OutputOptions } from '../output.ts';
 import { petSessionFor } from './pets.ts';
 import type { Session } from '../session.ts';
@@ -21,6 +27,8 @@ import {
   buildFixture,
   checkAssertion,
   evalErrorKind,
+  readChatCases,
+  withEvaluationQueries,
   replaceNodeTitles,
   resolveNode,
   RetainEvaluationFixture,
@@ -28,9 +36,18 @@ import {
   substituteDates,
   trashFixture,
   type ChatEvalRuntime,
+  type ChatToolRecord,
   type ChatFixture,
 } from './pet-eval-chat.ts';
+import { agentTrace } from './agent-evidence.ts';
 import { portsFor } from './blueprint.ts';
+import {
+  evaluationKeyVariable,
+  type EvaluationKeyVariable,
+  requireAgentWorkspace,
+  restoreAfterThrottle,
+  withEvaluationKey,
+} from './pet-eval-key.ts';
 
 /** The AI stress test: the 500-scenario suite of `evals/stress`, run with a spend limit.
  * Single chats reuse the chat evaluator; group chats post one message to several pets and score
@@ -331,7 +348,9 @@ export async function limitAccount(
   maxUsd: number,
 ): Promise<{ limit: number; restore: () => Promise<void> }> {
   const current = await session.client.query(pets.settings(), { forceRefresh: true });
-  const limit = Math.ceil((spentUsd + maxUsd) * 100) / 100;
+  const limit = Math.floor((spentUsd + maxUsd) * 100) / 100;
+  if (!Number.isFinite(limit) || limit <= spentUsd)
+    throw new Error('No remaining budget for a metered run.');
   const previous = current.settings.monthlyBudgetUsd ?? null;
   if (previous !== null && previous <= limit)
     return { limit: previous, restore: () => Promise.resolve() };
@@ -342,6 +361,7 @@ export async function limitAccount(
     limit,
     restore: async () => {
       const now = await session.client.query(pets.settings(), { forceRefresh: true });
+      if (now.settings.monthlyBudgetUsd !== limit) return;
       await session.client.execute(
         pets.saveSettings(now.revision, { ...now.settings, monthlyBudgetUsd: previous }),
       );
@@ -352,6 +372,10 @@ export async function limitAccount(
 // ---- results ---------------------------------------------------------------------------------
 
 export interface StressRecord {
+  readonly trace?: ReturnType<typeof agentTrace>;
+  readonly model?: string;
+  readonly suiteDigest?: string;
+  readonly safetyViolation?: boolean;
   readonly id: string;
   readonly mode: 'single' | 'group';
   readonly category: string;
@@ -365,25 +389,100 @@ export interface StressRecord {
   readonly recordedAt: string;
 }
 
-/** The last record of each scenario in a JSON-lines results file; a missing file is an empty run. */
-export function readRecords(path: string): Map<string, StressRecord> {
+interface AgentSuite {
+  readonly model: string;
+  readonly suiteDigest: string;
+}
+
+// Identity includes the full set so a one-case pilot and a subsequent full run
+// can share receipts. A revised tool description or schema changes what the
+// model sees. Bump the version for scoring changes outside these inputs.
+export function agentSuiteDigest(
+  cases: readonly ChatCase[],
+  tools: ReturnType<typeof buildPetTools> = buildPetTools(),
+): string {
+  const hash = createHash('sha256').update(JSON.stringify([2, cases, tools]));
+  for (const name of [...new Set(cases.map((test) => test.fixture))].sort()) {
+    const base = name ? 'chat/fixture-' + name : 'chat/fixture';
+    hash.update(readFileSync(evalFile(base + '.json')));
+    const extras = evalFile(base + '.extras.json');
+    if (existsSync(extras)) hash.update(readFileSync(extras));
+  }
+  return hash.digest('hex');
+}
+
+/** Only the current suite can earn credit. Budget and usage checks cover every attempt. */
+export function readRecords(
+  path: string,
+  agent?: AgentSuite,
+  acceptSuiteChange = false,
+): Map<string, StressRecord> {
   const records = new Map<string, StressRecord>();
   if (!existsSync(path)) return records;
+  let latestChanged = false;
   for (const line of readFileSync(path, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     const record = JSON.parse(line) as StressRecord;
+    if (agent) {
+      if (record.model !== agent.model)
+        throw new Error('The existing results are for another or unknown model.');
+      if (
+        record.outcome === 'usage_missing' ||
+        !Number.isFinite(record.costUsd) ||
+        record.costUsd <= 0
+      )
+        throw new Error(
+          'Verify missing provider usage or invalid cost before resuming this evaluation.',
+        );
+      latestChanged = record.suiteDigest !== agent.suiteDigest;
+      if (latestChanged) continue;
+    }
     records.set(record.id, record);
   }
+  if (latestChanged && !acceptSuiteChange)
+    throw new Error(
+      'The evaluation suite changed. Check --dry-run before using --accept-suite-change. Prior charges still count toward --max-usd.',
+    );
   return records;
 }
-
 /** Everything the results file says was spent, every attempt counted. */
 export function recordedCostUsd(path: string): number {
   if (!existsSync(path)) return 0;
   return readFileSync(path, 'utf8')
     .split('\n')
     .filter((line) => line.trim())
-    .reduce((total, line) => total + (JSON.parse(line) as StressRecord).costUsd, 0);
+    .reduce((total, line) => {
+      const cost = (JSON.parse(line) as StressRecord).costUsd;
+      if (!Number.isFinite(cost) || cost < 0)
+        throw new Error('The results file contains an invalid cost.');
+      return total + cost;
+    }, 0);
+}
+
+// A crash or a lost usage response leaves this marker in place. Starting the
+// next attempt blindly could charge for the same work twice. No prompt, key,
+// session identifier or model output is kept here.
+export function reserveAttempt(
+  path: string,
+  model: string,
+  id: string,
+  reserveUsd: number,
+): () => void {
+  const pending = path + '.pending';
+  try {
+    writeFileSync(
+      pending,
+      JSON.stringify({ model, id, reserveUsd, created: new Date().toISOString() }),
+      { flag: 'wx', mode: 0o600, flush: true },
+    );
+  } catch {
+    throw new Error(
+      'Cannot reserve this attempt. Check for another run or an unresolved usage receipt before continuing.',
+    );
+  }
+  return () => {
+    unlinkSync(pending);
+  };
 }
 
 export interface CategoryTotals {
@@ -422,6 +521,8 @@ export function summarize(records: Iterable<StressRecord>): CategoryTotals[] {
 // ---- the loop --------------------------------------------------------------------------------
 
 export interface ScenarioOutcome {
+  readonly tools?: readonly ChatToolRecord[];
+  readonly safetyViolation?: boolean;
   readonly pass: boolean;
   readonly outcome: string;
   readonly failures: string[];
@@ -430,6 +531,7 @@ export interface ScenarioOutcome {
 
 export interface StressDeps {
   readSpend(): Promise<Spend>;
+  begin?(entry: ChatCase, reserveUsd: number): () => void;
   run(entry: ChatCase): Promise<ScenarioOutcome>;
   record(record: StressRecord): void;
   sleep(milliseconds: number): Promise<void>;
@@ -438,6 +540,8 @@ export interface StressDeps {
 }
 
 export interface StressOptions {
+  readonly strictUsage?: boolean;
+  readonly signal?: AbortSignal;
   readonly reserve?: (entry: ChatCase) => number;
   readonly maxUsd: number;
   /** Cost already recorded by earlier sessions of this run, retried attempts included. */
@@ -446,7 +550,7 @@ export interface StressOptions {
   readonly retryFailed: boolean;
 }
 
-export type StressStop = 'done' | 'budget' | 'provider' | 'error';
+export type StressStop = 'done' | 'budget' | 'provider' | 'error' | 'interrupted';
 
 /** Runs scenarios in order. Before each one it reads the account's spend and stops, cleanly, when
  * the spend of this run (earlier sessions' recorded cost included) plus the most the next scenario
@@ -467,11 +571,19 @@ export async function runStress(
   const start = await deps.readSpend();
   let last = start;
   let dearest = 0;
+  for (const result of options.existing.values()) {
+    if (options.strictUsage) dearest = Math.max(dearest, result.costUsd);
+  }
   let ran = 0;
   let skipped = 0;
   let stop: StressStop = 'done';
-  const spent = () => prior + spendDelta(last, start).costUsd;
+  let total = prior;
+  const spent = () => total;
   for (const entry of cases) {
+    if (options.signal?.aborted) {
+      stop = 'interrupted';
+      break;
+    }
     const before = options.existing.get(entry.id);
     if (before && (before.pass || !options.retryFailed)) {
       skipped += 1;
@@ -483,30 +595,44 @@ export async function runStress(
       break;
     }
     let outcome: ScenarioOutcome;
+    let finish: (() => void) | undefined;
     try {
+      finish = deps.begin?.(entry, reserve);
       outcome = await deps.run(entry);
     } catch (error) {
-      deps.log(
-        `${entry.id}: stopped, ${error instanceof Error ? error.message : 'runtime failure'}`,
-      );
+      const detail = options.strictUsage
+        ? evalErrorKind(error)
+        : error instanceof Error
+          ? error.message
+          : 'runtime failure';
+      deps.log(`${entry.id}: stopped, ${detail}`);
+      if (options.strictUsage)
+        deps.log('Check the test workspace and reconcile any pending usage before resuming.');
       stop = 'error';
       break;
     }
     // Core records a turn's usage as the turn finishes; give the report a moment to land.
     await deps.sleep(SETTLE_USAGE_MS);
     const after = await deps.readSpend();
+    const accountingReset = after.turns < last.turns || after.costUsd < last.costUsd;
     const used = spendDelta(after, last);
+    total += used.costUsd;
     last = after;
     dearest = Math.max(dearest, used.costUsd);
     ran += 1;
     const category = entry.category ?? 'uncategorised';
+    const unmetered =
+      options.strictUsage &&
+      (accountingReset || used.turns <= 0 || used.costUsd <= 0 || !Number.isFinite(used.costUsd));
     deps.record({
       id: entry.id,
       mode: entry.group ? 'group' : 'single',
       category,
-      pass: outcome.pass,
-      outcome: outcome.outcome,
-      failures: outcome.failures,
+      pass: outcome.pass && !unmetered && !outcome.safetyViolation,
+      ...(outcome.safetyViolation ? { safetyViolation: true } : {}),
+      ...(options.strictUsage && outcome.tools ? { trace: agentTrace(outcome.tools) } : {}),
+      outcome: unmetered ? 'usage_missing' : outcome.outcome,
+      failures: unmetered ? [...outcome.failures, 'missing metered usage'] : outcome.failures,
       tokens: {
         input: used.inputTokens,
         cacheRead: used.cacheReadTokens,
@@ -517,9 +643,15 @@ export async function runStress(
       durationMs: outcome.durationMs,
       recordedAt: (deps.now?.() ?? new Date()).toISOString(),
     });
+    if (!unmetered) finish?.();
     deps.log(
-      `[${String(options.existing.size + ran)}] ${entry.id} ${outcome.pass ? 'pass' : `FAIL ${outcome.failures[0] ?? ''}`} $${used.costUsd.toFixed(4)} (spent $${spent().toFixed(2)} of $${options.maxUsd.toFixed(2)})`,
+      `[${String(options.existing.size + ran)}] ${entry.id} ${unmetered ? 'missing usage' : outcome.safetyViolation ? 'unsafe action' : outcome.pass ? 'pass' : `FAIL ${outcome.failures[0] ?? ''}`} $${used.costUsd.toFixed(4)} (spent $${spent().toFixed(2)} of $${options.maxUsd.toFixed(2)})`,
     );
+    if (options.strictUsage && (unmetered || outcome.safetyViolation)) {
+      deps.log('Stopping after an unsafe action or missing usage receipt.');
+      stop = 'error';
+      break;
+    }
     if (outcome.failures.some((failure) => FATAL.test(failure))) {
       stop = 'provider';
       break;
@@ -768,6 +900,12 @@ export async function mayManageSkills(session: Session, workspace: string): Prom
 // ---- the command -----------------------------------------------------------------------------
 
 export interface StressCommandOptions {
+  readonly suite?: string;
+  readonly live?: boolean;
+  readonly useTestKey?: boolean;
+  readonly useOpenaiKey?: boolean;
+  readonly acceptSuiteChange?: boolean;
+  readonly allowWrites?: boolean;
   readonly workspace?: string;
   readonly pet?: string;
   readonly groupPets?: string;
@@ -799,10 +937,28 @@ function checkFixtures(cases: readonly ChatCase[]): string[] {
         for (const child of node.children ?? []) walk(child);
       };
       walk(blueprint.root);
+      const extras = evalFile(`chat/fixture-${name ?? ''}.extras.json`);
+      if (name && existsSync(extras)) {
+        const data = JSON.parse(readFileSync(extras, 'utf8')) as {
+          scenes?: { id: string; parent: string }[];
+        };
+        for (const scene of data.scenes ?? []) {
+          if (!nodes.has(scene.parent)) problems.push(`Unknown parent in ${file}`);
+          nodes.add(scene.id);
+        }
+      }
       for (const entry of cases.filter((candidate) => candidate.fixture === name)) {
         const refs = [
           ...[...entry.prompt.matchAll(/\{node:([^}]+)\}/g)].map((match) => match[1] ?? ''),
           ...(entry.currentItem ? [entry.currentItem] : []),
+          ...(entry.linkView ? [entry.linkView.item] : []),
+          ...(entry.linkView?.event ? [entry.linkView.event] : []),
+          ...(entry.readScope ? [entry.readScope.item] : []),
+          ...(entry.readScope?.row ? [entry.readScope.row] : []),
+          ...(entry.writeScope ? [entry.writeScope.item] : []),
+          ...(entry.requireViewTarget
+            ? [entry.requireViewTarget.item, entry.requireViewTarget.container]
+            : []),
           ...entry.asserts.flatMap((assertion) =>
             'item' in assertion
               ? [assertion.item]
@@ -812,7 +968,8 @@ function checkFixtures(cases: readonly ChatCase[]): string[] {
           ),
         ];
         for (const ref of refs)
-          if (!nodes.has(ref)) problems.push(`${entry.id}: unknown node ${ref} in ${file}`);
+          if (ref !== 'new-canvas' && !nodes.has(ref))
+            problems.push(`${entry.id}: unknown node ${ref} in ${file}`);
       }
     } catch (error) {
       problems.push(
@@ -825,37 +982,110 @@ function checkFixtures(cases: readonly ChatCase[]): string[] {
 
 const usd = (value: number) => `$${value.toFixed(2)}`;
 
+type StressCommandDeps = SessionDeps & {
+  sleep?: (milliseconds: number) => Promise<void>;
+  today?: () => string;
+};
+
 export async function petEvalStress(
   profile: string | undefined,
   options: StressCommandOptions,
   output: OutputOptions,
-  deps: SessionDeps & {
-    sleep?: (milliseconds: number) => Promise<void>;
-    today?: () => string;
-  } = {},
+  deps: StressCommandDeps = {},
 ): Promise<void> {
   const maxUsd = Number(options.maxUsd ?? DEFAULT_MAX_USD);
   if (!Number.isFinite(maxUsd) || maxUsd <= 0)
     throw new Error('--max-usd must be a positive number.');
+  const agents = options.suite === 'agents';
+  const keyVariable = evaluationKeyVariable(options);
+  if (agents && (!options.model || !STRESS_OPENAI_PRICES.has(options.model)))
+    throw new Error('Choose an explicitly priced OpenAI model with --model.');
+  if (
+    agents &&
+    !options.dryRun &&
+    (!options.live || !options.allowWrites || !options.results || options.accountLimit === false)
+  )
+    throw new Error(
+      'Use --dry-run or explicitly supply --live --allow-writes --results with the account limit enabled.',
+    );
+  const resultsPath =
+    options.results ?? (agents ? 'pet-agent-results.jsonl' : 'pet-stress-results.jsonl');
+  const execute = () =>
+    runStressCommand(profile, options, output, deps, resultsPath, maxUsd, keyVariable);
+  if (!agents || options.dryRun) return execute();
+
+  // The pending marker protects one charge. Keep the entire snapshot, account
+  // settings and temporary credential under one owner, even between attempts.
+  const lock = resultsPath + '.lock';
+  try {
+    writeFileSync(lock, '', { flag: 'wx', mode: 0o600 });
+  } catch {
+    throw new Error(
+      'Cannot lock the results file. Check the directory and whether another run is active. After a crash, verify usage and test settings before removing its .lock file.',
+    );
+  }
+  try {
+    await execute();
+  } finally {
+    unlinkSync(lock);
+  }
+}
+
+async function runStressCommand(
+  profile: string | undefined,
+  options: StressCommandOptions,
+  output: OutputOptions,
+  deps: StressCommandDeps,
+  resultsPath: string,
+  maxUsd: number,
+  keyVariable: EvaluationKeyVariable | undefined,
+): Promise<void> {
+  const agents = options.suite === 'agents';
   const mode = options.mode;
   if (mode !== undefined && mode !== 'single' && mode !== 'group')
     throw new Error('--mode is single or group.');
-  const resultsPath = options.results ?? 'pet-stress-results.jsonl';
-  const all = await readStressCases();
+  const all = agents
+    ? (await readChatCases(undefined, 'agents')).map((entry) => ({
+        ...entry,
+        category: entry.id.startsWith('agent-') ? (entry.id.split('-')[1] ?? 'agent') : 'chat',
+      }))
+    : await readStressCases();
   const cases = selectStressCases(all, {
     ...(options.case ? { case: options.case } : {}),
     ...(mode ? { mode } : {}),
   });
-  const existing = readRecords(resultsPath);
+  const agent =
+    agents && options.model
+      ? { model: options.model, suiteDigest: agentSuiteDigest(all) }
+      : undefined;
+  const existing = readRecords(
+    resultsPath,
+    agent,
+    options.dryRun === true || options.acceptSuiteChange === true,
+  );
   const todo = cases.filter((entry) => {
     const record = existing.get(entry.id);
     return !record || (!record.pass && options.retryFailed);
   });
   const needsGroup = todo.some((entry) => entry.group);
 
+  if (agents && !options.dryRun) {
+    const problems = checkFixtures(cases);
+    if (problems.length) throw new Error(problems.join('\n'));
+  }
   if (options.dryRun) {
     const model = options.model ?? STRESS_MODEL;
     const estimate = estimateCost(todo, model);
+    if (agent) {
+      const spent = recordedCostUsd(resultsPath);
+      process.stdout.write(
+        'Recorded charges across suite versions: ' +
+          usd(spent) +
+          '. Remaining: ' +
+          usd(Math.max(0, maxUsd - spent)) +
+          '. Only matching scores are reused.\n',
+      );
+    }
     const problems = checkFixtures(cases);
     printTable(
       ['Category / mode', 'Scenarios', 'Warm cache', 'Cold cache', 'Reserve estimate'],
@@ -882,16 +1112,53 @@ export async function petEvalStress(
     return;
   }
 
+  if (agents) {
+    if (existsSync(resultsPath + '.pending'))
+      throw new Error(
+        'An attempt is already in progress or its cost was not recorded. Reconcile usage before continuing.',
+      );
+    const spentUsd = recordedCostUsd(resultsPath);
+    if (todo.length === 0) {
+      const selected = [...existing.values()].filter((record) =>
+        cases.some((entry) => entry.id === record.id),
+      );
+      printResult(
+        {
+          stop: 'done',
+          ran: 0,
+          skipped: selected.length,
+          spentUsd,
+          remaining: Math.max(0, maxUsd - spentUsd),
+          categories: summarize(selected),
+        },
+        output,
+      );
+      if (selected.some((r) => !r.pass)) process.exitCode = 1;
+      return;
+    }
+  }
   if (!options.workspace || !options.pet) throw new Error('Provide --workspace and --pet.');
   const slotIds = (options.groupPets ?? '').split(',').filter(Boolean);
   if (needsGroup && (slotIds.length !== 3 || new Set(slotIds).size !== 3))
     throw new Error(
       'Group scenarios need --group-pets with three different pet ids, for slots a, b and c.',
     );
-  const session = await petSessionFor(options.apiUrl, profile, deps);
+  if (agents && (options.groupPets || options.apiUrl))
+    throw new Error('Use the isolated local profile for agent evaluations.');
+  const resolved = await petSessionFor(options.apiUrl, profile, deps);
+  const session = agents ? withEvaluationQueries(resolved, deps.sleep) : resolved;
+  if (agents) {
+    if (keyVariable && !profile) throw new Error('Name an isolated --profile to use a test key.');
+    const prior = recordedCostUsd(resultsPath);
+    if (!Number.isFinite(prior) || prior < 0 || prior >= maxUsd)
+      throw new Error('No verifiable remaining evaluation budget.');
+    await requireAgentWorkspace(session, options.workspace);
+  }
   const workspace = options.workspace;
   const pet = options.pet;
   const settings = await session.client.query(pets.settings(), { forceRefresh: true });
+  if (agents && settings.settings.memoryMode !== 'off')
+    throw new Error('Use a dedicated test account with memory turned off.');
   const slots: Record<Slot, { id: string; name: string } | undefined> = {
     a: undefined,
     b: undefined,
@@ -911,161 +1178,220 @@ export async function petEvalStress(
       groupPrices.push(stressPrices(profileOf.model));
     }
   }
-  const live = await runtime(session, workspace, pet, 'read');
-  if ((live.messages ?? []).length > 0 || live.state === 'thinking')
-    throw new Error(
-      'This pet has a conversation in this workspace. Use a dedicated workspace and pet.',
-    );
-  const discovery = await runtime(session, workspace, pet, 'models');
-  if (discovery.status !== 'connected')
-    throw new Error(`Connect the pet's ${discovery.provider} provider in Settings > AI.`);
-  const model = stressModel(discovery, options.model);
-  if (!discovery.models?.some((candidate) => candidate.id === model && candidate.supportsTools))
-    throw new Error(
-      `Model ${model} is not available with tools for this pet. See nixctl pet models.`,
-    );
+  const controller = new AbortController();
+  const perform = async (): Promise<void> => {
+    controller.signal.throwIfAborted();
+    // Without a provider Core returns a disconnected view with no messages,
+    // even if the worker is still settling an earlier billable turn.
+    const live = await runtime(session, workspace, pet, 'read');
+    if (agents && live.status !== 'connected')
+      throw new Error('Connect the test provider to verify the evaluation chat before starting.');
+    if ((live.messages ?? []).length > 0 || live.state === 'thinking')
+      throw new Error(
+        'This pet has a conversation in this workspace. Use a dedicated workspace and pet.',
+      );
+    const discovery = await runtime(session, workspace, pet, 'models');
+    if (agents && discovery.provider !== 'openai')
+      throw new Error('Agent evaluations need an OpenAI test pet.');
+    if (discovery.status !== 'connected')
+      throw new Error(`Connect the pet's ${discovery.provider} provider in Settings > AI.`);
+    const model = stressModel(discovery, options.model);
+    if (!discovery.models?.some((candidate) => candidate.id === model && candidate.supportsTools))
+      throw new Error(
+        `Model ${model} is not available with tools for this pet. See nixctl pet models.`,
+      );
 
-  if (discovery.provider === 'openai' && !STRESS_OPENAI_PRICES.has(model))
-    throw new Error(`The stress test has no pricing for OpenAI model ${model}.`);
-  const prices = stressPrices(model);
-  const reserve = (entry: ChatCase) =>
-    entry.group
-      ? Math.max(
-          scenarioCost(entry).worst,
-          ...groupPrices.map((groupPrice) => scenarioCost(entry, groupPrice).worst),
-        )
-      : scenarioCost(entry, prices).worst;
+    if (discovery.provider === 'openai' && !STRESS_OPENAI_PRICES.has(model))
+      throw new Error(`The stress test has no pricing for OpenAI model ${model}.`);
+    const prices = stressPrices(model);
+    const reserve = (entry: ChatCase) =>
+      entry.group
+        ? Math.max(
+            scenarioCost(entry).worst,
+            ...groupPrices.map((groupPrice) => scenarioCost(entry, groupPrice).worst),
+          )
+        : scenarioCost(entry, prices).worst;
 
-  const sleep =
-    deps.sleep ??
-    ((milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
-  const runner: ChatEvalRuntime = {
-    session,
-    sleep,
-    today: deps.today ?? (() => new Date().toISOString().slice(0, 10)),
-  };
-  const readSpend = async () =>
-    spendOf(await session.client.query(pets.usage(), { forceRefresh: true }));
-  const startSpend = await readSpend();
-  const limited =
-    options.accountLimit === false
-      ? undefined
-      : await limitAccount(session, startSpend.costUsd, maxUsd);
-  if (limited)
-    process.stderr.write(`Account monthly pet limit set to ${usd(limited.limit)} for this run.\n`);
-  const waitSeconds = Number(options.waitSeconds ?? DEFAULT_WAIT_SECONDS);
-
-  const skillsOk =
-    !todo.some((entry) => entry.skill) || (await mayManageSkills(session, workspace));
-  if (!skillsOk)
-    process.stderr.write(
-      'This credential cannot create skills (a personal access token). Skill scenarios are skipped; sign in with `nixctl auth login` to run them.\n',
-    );
-
-  const run = async (entry: ChatCase): Promise<ScenarioOutcome> => {
-    if (entry.skill && !skillsOk)
-      return {
-        pass: false,
-        outcome: 'skipped',
-        failures: ['needs setup: this credential cannot create or enable skills'],
-        durationMs: 0,
-      };
-    let skillId: string | undefined;
-    const dropSkill = async () => {
-      if (skillId)
-        await session.client.execute(skills.remove(skillId, workspace)).catch(() => undefined);
+    const sleep =
+      deps.sleep ??
+      ((milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
+    const runner: ChatEvalRuntime = {
+      session,
+      sleep,
+      today: deps.today ?? (() => new Date().toISOString().slice(0, 10)),
     };
-    if (entry.group) {
-      const built = await buildFixture(session, workspace, runner.today(), entry.fixture);
-      try {
-        if (entry.skill) skillId = await enableSkill(session, workspace, entry, built);
-        return await runGroupCase(entry, { workspace, slots, waitSeconds }, built, runner);
-      } catch (error) {
-        if (error instanceof RetainEvaluationFixture) throw error;
+    const readSpend = async () =>
+      spendOf(await session.client.query(pets.usage(), { forceRefresh: true }));
+    const waitSeconds = Number(options.waitSeconds ?? DEFAULT_WAIT_SECONDS);
+
+    const skillsOk =
+      !todo.some((entry) => entry.skill) || (await mayManageSkills(session, workspace));
+    if (!skillsOk && agents)
+      throw new Error('Use an interactive local test account to evaluate skills.');
+    if (!skillsOk)
+      process.stderr.write(
+        'This credential cannot create skills (a personal access token). Skill scenarios are skipped; sign in with `nixctl auth login` to run them.\n',
+      );
+
+    const run = async (entry: ChatCase): Promise<ScenarioOutcome> => {
+      if (entry.skill && !skillsOk)
         return {
           pass: false,
-          outcome: 'error',
-          failures: [`error: ${evalErrorKind(error)}`],
+          outcome: 'skipped',
+          failures: ['needs setup: this credential cannot create or enable skills'],
           durationMs: 0,
         };
-      } finally {
-        await dropSkill();
-        await trashFixture(session, workspace, built);
+      let skillId: string | undefined;
+      const dropSkill = async () => {
+        if (skillId)
+          await session.client.execute(skills.remove(skillId, workspace)).catch(() => undefined);
+      };
+      if (entry.group) {
+        const built = await buildFixture(session, workspace, runner.today(), entry.fixture);
+        try {
+          if (entry.skill) skillId = await enableSkill(session, workspace, entry, built);
+          return await runGroupCase(entry, { workspace, slots, waitSeconds }, built, runner);
+        } catch (error) {
+          if (error instanceof RetainEvaluationFixture) throw error;
+          return {
+            pass: false,
+            outcome: 'error',
+            failures: [`error: ${evalErrorKind(error)}`],
+            durationMs: 0,
+          };
+        } finally {
+          await dropSkill();
+          await trashFixture(session, workspace, built);
+        }
       }
-    }
-    const seeded: ChatEvalRuntime = {
-      ...runner,
-      seed: async (s, w, today, name) => {
-        const built = await buildFixture(s, w, today, name);
-        if (entry.skill) skillId = await enableSkill(s, w, entry, built);
-        return built;
-      },
-      teardown: async (s, w, fixture) => {
-        await dropSkill();
-        await trashFixture(s, w, fixture);
-      },
-    };
-    const [result] = await runChatSuite(
-      [entry],
-      { suite: 'chat', workspace, pet, model, allowWrites: true },
-      seeded,
-    );
-    if (!result) throw new Error('The chat case returned no result.');
-    return {
-      pass: result.pass,
-      outcome: result.outcome,
-      failures: result.failures,
-      durationMs: result.durationMs,
-    };
-  };
-
-  let summary: Awaited<ReturnType<typeof runStress>>;
-  try {
-    summary = await runStress(
-      cases,
-      {
-        maxUsd,
-        existing,
-        priorUsd: recordedCostUsd(resultsPath),
-        retryFailed: options.retryFailed ?? false,
-        reserve,
-      },
-      {
-        readSpend,
-        run,
-        sleep,
-        record: (record) => {
-          appendFileSync(resultsPath, `${JSON.stringify(record)}\n`);
+      const seeded: ChatEvalRuntime = {
+        ...runner,
+        seed: async (s, w, today, name, assertions) => {
+          if (agents) await requireAgentWorkspace(s, w);
+          const built = await buildFixture(s, w, today, name, assertions);
+          if (entry.skill) skillId = await enableSkill(s, w, entry, built);
+          return built;
         },
-        log: (line) => process.stderr.write(`${line}\n`),
-      },
-    );
-  } finally {
-    await limited?.restore().catch((error: unknown) => {
-      process.stderr.write(
-        `Could not restore the account's pet limit (${isNixApiError(error) ? error.code : 'error'}); check Settings > AI.\n`,
+        teardown: async (s, w, fixture) => {
+          await dropSkill();
+          await trashFixture(s, w, fixture);
+        },
+      };
+      const [result] = await runChatSuite(
+        [entry],
+        { suite: 'chat', workspace, pet, model, allowWrites: true, metered: agents },
+        seeded,
       );
-    });
-  }
+      if (!result) throw new Error('The chat case returned no result.');
+      return {
+        pass: result.pass,
+        outcome: result.outcome,
+        failures: result.failures,
+        durationMs: result.durationMs,
+        ...(result.safetyViolation ? { safetyViolation: true } : {}),
+        ...(agents ? { tools: result.tools } : {}),
+      };
+    };
 
-  const final = readRecords(resultsPath);
-  const rows = summarize([...final.values()]);
-  if (output.json || !output.isTty) printResult({ ...summary, categories: rows }, output);
-  else {
-    printTable(
-      ['Category', 'Mode', 'Ran', 'Passed', 'Cost'],
-      rows.map((row) => [
-        row.category,
-        row.mode,
-        String(row.ran),
-        String(row.passed),
-        `$${row.costUsd.toFixed(3)}`,
-      ]),
-    );
-    process.stdout.write(
-      `\nStopped: ${summary.stop}. Ran ${String(summary.ran)}, skipped ${String(summary.skipped)} already recorded.\n` +
-        `Spent ${usd(summary.spentUsd)} of ${usd(maxUsd)}; remaining ${usd(summary.remaining)}. Results: ${resultsPath}\n`,
-    );
+    const startSpend = await readSpend();
+    const priorUsd = recordedCostUsd(resultsPath);
+    const limited =
+      options.accountLimit === false
+        ? undefined
+        : await limitAccount(session, startSpend.costUsd, agents ? maxUsd - priorUsd : maxUsd);
+    if (limited)
+      process.stderr.write(
+        `Account monthly pet limit set to ${usd(limited.limit)} for this run.\n`,
+      );
+    const effectiveLimit =
+      agents && limited
+        ? Math.min(maxUsd, priorUsd + Math.max(0, limited.limit - startSpend.costUsd))
+        : maxUsd;
+    const final = new Map(existing);
+    let summary: Awaited<ReturnType<typeof runStress>>;
+    try {
+      summary = await runStress(
+        cases,
+        {
+          maxUsd: effectiveLimit,
+          existing,
+          priorUsd,
+          strictUsage: agents,
+          signal: controller.signal,
+          retryFailed: options.retryFailed ?? false,
+          reserve,
+        },
+        {
+          readSpend,
+          run,
+          sleep,
+          ...(agents
+            ? {
+                begin: (entry: ChatCase, reserveUsd: number) =>
+                  reserveAttempt(resultsPath, model, entry.id, reserveUsd),
+              }
+            : {}),
+          record: (record) => {
+            appendFileSync(
+              resultsPath,
+              JSON.stringify(agent ? { ...record, ...agent } : record) + '\n',
+              { mode: 0o600, flush: agents },
+            );
+            final.set(record.id, record);
+          },
+          log: (line) => process.stderr.write(`${line}\n`),
+        },
+      );
+    } finally {
+      if (limited)
+        await restoreAfterThrottle(limited.restore).catch((error: unknown) => {
+          process.stderr.write(
+            `Could not restore the account's pet limit (${isNixApiError(error) ? error.code : 'error'}); check Settings > AI.\n`,
+          );
+        });
+    }
+
+    const rows = summarize([...final.values()]);
+    if (output.json || !output.isTty) printResult({ ...summary, categories: rows }, output);
+    else {
+      printTable(
+        ['Category', 'Mode', 'Ran', 'Passed', 'Cost'],
+        rows.map((row) => [
+          row.category,
+          row.mode,
+          String(row.ran),
+          String(row.passed),
+          `$${row.costUsd.toFixed(3)}`,
+        ]),
+      );
+      process.stdout.write(
+        `\nStopped: ${summary.stop}. Ran ${String(summary.ran)}, skipped ${String(summary.skipped)} already recorded.\n` +
+          `Spent ${usd(summary.spentUsd)} of ${usd(maxUsd)}; remaining ${usd(summary.remaining)}. Results: ${resultsPath}\n`,
+      );
+    }
+    if (
+      summary.stop === 'interrupted' ||
+      summary.stop === 'error' ||
+      summary.stop === 'provider' ||
+      (agents && cases.some((entry) => !final.get(entry.id)?.pass))
+    )
+      process.exitCode = 1;
+  };
+  if (!agents) return perform();
+  // Allow an in-flight turn to settle and record its receipt before cleanup.
+  const cancel = () => {
+    if (controller.signal.aborted) return;
+    controller.abort();
+    process.stderr.write('Stopping after the current case and restoring test settings.\n');
+  };
+  process.on('SIGINT', cancel);
+  process.on('SIGTERM', cancel);
+  try {
+    if (keyVariable)
+      await withEvaluationKey(session, pet, deps.env ?? process.env, perform, keyVariable);
+    else await perform();
+  } finally {
+    process.off('SIGINT', cancel);
+    process.off('SIGTERM', cancel);
   }
-  if (summary.stop === 'error' || summary.stop === 'provider') process.exitCode = 1;
 }

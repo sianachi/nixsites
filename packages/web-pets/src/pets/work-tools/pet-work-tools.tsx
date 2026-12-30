@@ -6,6 +6,7 @@ import {
   type PetToolCall,
   type NixClient,
 } from '@nix/api-client';
+import { chatToolResult } from '@nix/companion/call-results';
 import { APP_ONLY_OPERATIONS } from '@nix/companion/auto-apply';
 import { knownWebUrls } from '@nix/companion/web-urls';
 import { isReadCall, WorkspaceToolRefusal, workspaceToolSchema } from '@nix/companion/tool-args';
@@ -424,7 +425,7 @@ function PetWorkToolsView({
             },
           );
           // An owner's edit is what ran, so the pet hears it before the result.
-          toolResult = outcome.text;
+          toolResult = chatToolResult(args, outcome);
           toolImage = outcome.image;
           toolSuccess = true;
           toolLockedContent = outcome.lockedContent;

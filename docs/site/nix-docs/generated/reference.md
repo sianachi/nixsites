@@ -629,7 +629,7 @@ Operation id: `GetWorkspaceFreeSlots`.
 
 **Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
 
-Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00), leaving out the daily 'breaks' (up to 5 comma-separated HH:mm-HH:mm windows, such as lunch '12:30-13:15'), in the caller's own time zone from their preferences (UTC when unset). Built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriesTruncated' says when busy time may be missing. Only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. Slots start no earlier than the next half hour and are given as RFC 9557 timestamps, the form items store.
+Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00), leaving out the daily 'breaks' (up to 5 comma-separated HH:mm-HH:mm windows, such as lunch '12:30-13:15'), in the caller's own time zone from their preferences (UTC when unset). Built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriesTruncated' says when busy time may be missing. Only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. Slots start no earlier than the next half hour and are given as RFC 9557 timestamps, the form items store. With 'includeSourceIds=true', 'sourceItemIds' identifies contributors to a complete read of up to 25 distinct items and containers. If missing, the sources cannot be verified.
 
 Parameters:
 
@@ -640,6 +640,7 @@ Parameters:
 - `dayStart` in query (optional, string)
 - `dayEnd` in query (optional, string)
 - `breaks` in query (optional, string)
+- `includeSourceIds` in query (optional, boolean)
 
 Responses: `200`, `400`, `404`.
 
@@ -6367,7 +6368,7 @@ Operation id: `SetItemProperties`.
 
 **Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
 
-Merges the supplied properties into the item's bag: a member set to null clears that property, and anything not mentioned is left alone. This is what a board drag and a calendar drag both perform - the change is to the item, so it is visible in every view. Fails with 'properties.invalid' when a value does not fit the schema in force.
+Merges the supplied properties into the item's bag: a member set to null clears that property, and anything not mentioned is left alone. This is what a board drag and a calendar drag both perform - the change is to the item, so it is visible in every view. Fails with 'properties.invalid' when a value does not fit the schema in force. Optional 'companionReview' binds a reviewed edit to the row's workspace, parent and updatedAt, and optionally a viewId and viewVersion from its parent. A stale review returns 409 without applying the edit.
 
 Parameters:
 

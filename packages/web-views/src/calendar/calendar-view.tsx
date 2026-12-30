@@ -110,8 +110,6 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
    * shared in March would still open on March in June, and the reader would have to notice and
    * correct it before believing anything on the screen.
    */
-  const [anchor, setAnchor] = useState<CalendarDay>(todayDay);
-  const month: CalendarMonth = { year: anchor.year, month: anchor.month };
 
   function setMonth(next: CalendarMonth | ((current: CalendarMonth) => CalendarMonth)): void {
     setAnchor((current) => {
@@ -187,6 +185,26 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
     sortBy: null,
     descending: false,
   });
+
+  // An event link chooses the starting day from rows already visible in this
+  // view. No extra item lookup, and browsing the calendar still stays local.
+  const event =
+    chrome.kind !== 'chrome' && viewState.viewId === view.id && viewState.eventId
+      ? chrome.items.find((item) => item.id === viewState.eventId)
+      : undefined;
+  const linkedDate = event && configured ? readDayValue(event, configured, readerZone()) : null;
+  const linkedDay = linkedDate ? dayFromText(linkedDate) : null;
+  const link = linkedDay ? event?.id : undefined;
+  const [followed, setFollowed] = useState(link);
+  const [anchor, setAnchor] = useState<CalendarDay>(() => linkedDay ?? todayDay());
+  if (link !== followed) {
+    setFollowed(link);
+    if (linkedDay) {
+      setAnchor(linkedDay);
+      setPicked(null);
+    }
+  }
+  const month: CalendarMonth = { year: anchor.year, month: anchor.month };
 
   if (chrome.kind === 'chrome') {
     return chrome.node;

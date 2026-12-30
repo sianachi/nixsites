@@ -20,6 +20,7 @@
 import { readFile } from 'node:fs/promises';
 import {
   automations,
+  assertAgentAutomation,
   type AutomationRuleInput,
   type AutomationRuleResponse,
   type AutomationRunResponse,
@@ -519,7 +520,9 @@ export async function executeCreateAutomation(
   session: Session,
   workspaceId: string,
   rule: AutomationRuleInput,
+  actor: 'assistant' | 'person',
 ): Promise<AutomationRuleResponse> {
+  if (actor === 'assistant') assertAgentAutomation('CreateAutomation', rule);
   return session.client.execute(automations.create(workspaceId, rule));
 }
 
@@ -528,11 +531,14 @@ export async function executeUpdateAutomation(
   session: Session,
   ruleId: string,
   patch: RulePatch,
+  actor: 'assistant' | 'person',
   expectedRevision?: number,
 ): Promise<AutomationRuleResponse> {
   const current = await executeGetAutomation(session, ruleId);
+  const rule = mergeRule(current, patch);
+  if (actor === 'assistant') assertAgentAutomation('UpdateAutomation', { rule });
   return session.client.execute(
-    automations.update(ruleId, expectedRevision ?? current.revision, mergeRule(current, patch)),
+    automations.update(ruleId, expectedRevision ?? current.revision, rule),
   );
 }
 
@@ -541,12 +547,13 @@ export async function executeSetAutomationEnabled(
   session: Session,
   ruleId: string,
   enabled: boolean,
+  actor: 'assistant' | 'person',
 ): Promise<AutomationRuleResponse> {
   const current = await executeGetAutomation(session, ruleId);
   if (current.enabled === enabled) return current;
-  return session.client.execute(
-    automations.update(ruleId, current.revision, mergeRule(current, { enabled })),
-  );
+  const rule = mergeRule(current, { enabled });
+  if (actor === 'assistant') assertAgentAutomation('UpdateAutomation', { rule });
+  return session.client.execute(automations.update(ruleId, current.revision, rule));
 }
 
 export async function executeDeleteAutomation(
@@ -636,7 +643,7 @@ export async function createAutomation(
   parseUuid(options.workspace, '--workspace');
   const rule = buildCreateRule(options, await readRuleFile(options.file));
   const session = await resolveSession(profileName, deps);
-  printResult(await executeCreateAutomation(session, options.workspace, rule), output);
+  printResult(await executeCreateAutomation(session, options.workspace, rule, 'person'), output);
 }
 
 export interface UpdateAutomationOptions extends RuleFlags {
@@ -661,7 +668,7 @@ export async function updateAutomation(
       ? fileRevision
       : parseWhole(options.revision, '--revision', 0, Number.MAX_SAFE_INTEGER);
   const session = await resolveSession(profileName, deps);
-  printResult(await executeUpdateAutomation(session, ruleId, patch, revision), output);
+  printResult(await executeUpdateAutomation(session, ruleId, patch, 'person', revision), output);
 }
 
 export async function setAutomationEnabled(
@@ -673,7 +680,7 @@ export async function setAutomationEnabled(
 ): Promise<void> {
   parseUuid(ruleId, 'The automation id');
   const session = await resolveSession(profileName, deps);
-  printResult(await executeSetAutomationEnabled(session, ruleId, enabled), output);
+  printResult(await executeSetAutomationEnabled(session, ruleId, enabled, 'person'), output);
 }
 
 export async function deleteAutomation(

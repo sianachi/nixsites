@@ -204,6 +204,35 @@ export interface OperationCall {
 
 export class OperationCallError extends Error {}
 
+/** Core can see the owner's browser session even when a tool supplied the request.
+ * Apply this to complete assistant requests, after merging any MCP rule patch. */
+export function assertAgentAutomation(operation: string, body: unknown): void {
+  if (operation !== 'CreateAutomation' && operation !== 'UpdateAutomation') return;
+  const record = z.record(z.string(), z.unknown());
+  const check = (value: unknown, names: string[]) => {
+    const input = record.safeParse(value);
+    if (
+      !input.success ||
+      Object.keys(input.data).some(
+        (key) => names.includes(key.toLowerCase()) && !names.includes(key),
+      )
+    )
+      throw new OperationCallError(
+        'Use the exact automation field names before submitting the rule.',
+      );
+    return input.data;
+  };
+  const input = operation === 'UpdateAutomation' ? check(body, ['rule']).rule : body;
+  const rule = check(input, ['actions', 'enabled']);
+  if (rule.actions === undefined) return; // Core validates incomplete rules.
+  const actions = z.array(z.object({ type: z.string() })).safeParse(rule.actions);
+  if (!actions.success) throw new OperationCallError('Choose a type for each automation action.');
+  if (rule.enabled !== false && actions.data.some((action) => action.type === 'start_pet_run'))
+    throw new OperationCallError(
+      'Save a pet routine as a disabled draft with enabled=false. Only its owner can turn it on in Nix.',
+    );
+}
+
 /** The request an operation call would send, without sending it. */
 export function operationRequest(
   entry: OperationEntry,

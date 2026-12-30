@@ -1869,7 +1869,7 @@ export interface paths {
     head?: never;
     /**
      * Write property values onto an item
-     * @description Merges the supplied properties into the item's bag: a member set to null clears that property, and anything not mentioned is left alone. This is what a board drag and a calendar drag both perform - the change is to the item, so it is visible in every view. Fails with 'properties.invalid' when a value does not fit the schema in force.
+     * @description Merges the supplied properties into the item's bag: a member set to null clears that property, and anything not mentioned is left alone. This is what a board drag and a calendar drag both perform - the change is to the item, so it is visible in every view. Fails with 'properties.invalid' when a value does not fit the schema in force. Optional 'companionReview' binds a reviewed edit to the row's workspace, parent and updatedAt, and optionally a viewId and viewVersion from its parent. A stale review returns 409 without applying the edit.
      */
     patch: operations['SetItemProperties'];
     trace?: never;
@@ -3433,7 +3433,7 @@ export interface paths {
     };
     /**
      * The earliest free working time in a workspace's calendar
-     * @description Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00), leaving out the daily 'breaks' (up to 5 comma-separated HH:mm-HH:mm windows, such as lunch '12:30-13:15'), in the caller's own time zone from their preferences (UTC when unset). Built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriesTruncated' says when busy time may be missing. Only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. Slots start no earlier than the next half hour and are given as RFC 9557 timestamps, the form items store.
+     * @description Returns up to 20 free slots of 'durationMinutes' (5 to 480, default 60), earliest first, between 'from' and 'to' inclusive (yyyy-MM-dd, required, at most 60 days), on Monday to Friday between 'dayStart' and 'dayEnd' (HH:mm, default 09:00 and 17:00), leaving out the daily 'breaks' (up to 5 comma-separated HH:mm-HH:mm windows, such as lunch '12:30-13:15'), in the caller's own time zone from their preferences (UTC when unset). Built on the workspace calendar read, so the same permission and lock rules and entry ceiling apply; 'entriesTruncated' says when busy time may be missing. Only timed entries block: an entry without an end lasts an hour, and all-day entries do not block. Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. Slots start no earlier than the next half hour and are given as RFC 9557 timestamps, the form items store. With 'includeSourceIds=true', 'sourceItemIds' identifies contributors to a complete read of up to 25 distinct items and containers. If missing, the sources cannot be verified.
      */
     get: operations['GetWorkspaceFreeSlots'];
     put?: never;
@@ -6153,6 +6153,7 @@ export interface components {
       durationMinutes: number | string;
       slots: components['schemas']['FreeSlot'][];
       entriesTruncated: boolean;
+      sourceItemIds?: null | string[];
     };
     GraphLinkResponse: {
       /** Format: uuid */
@@ -7360,6 +7361,7 @@ export interface components {
       messageId?: null | string;
       /** Format: int32 */
       maxToolCalls?: null | number | string;
+      currentViewId?: null | string;
     };
     PetSettings: {
       enabled: boolean;
@@ -7542,6 +7544,16 @@ export interface components {
     PropertyViolation: {
       key: string;
       reason: string;
+    };
+    PropertyWriteReview: {
+      /** Format: uuid */
+      workspaceId: string;
+      /** Format: uuid */
+      parentId: null | string;
+      /** Format: date-time */
+      updatedAt: string;
+      viewId?: null | string;
+      viewVersion?: null | string;
     };
     PublicFormBlockResponse: {
       id: string;
@@ -7887,6 +7899,7 @@ export interface components {
     SetPropertiesRequest: {
       properties: components['schemas']['JsonObject'];
       strict?: null | boolean;
+      companionReview?: null | components['schemas']['PropertyWriteReview'];
     };
     SetRecurrenceRequest: {
       freq: string;
@@ -16843,6 +16856,7 @@ export interface operations {
         dayStart?: string;
         dayEnd?: string;
         breaks?: string;
+        includeSourceIds?: boolean;
       };
       header?: never;
       path: {

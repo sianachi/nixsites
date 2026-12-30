@@ -234,6 +234,17 @@ internal sealed partial class PetRunService
         return await StopAsync(run, state, status, cancellationToken).ConfigureAwait(false);
     }
 
+    // A reset chat cannot receive the cancellation of an unstarted plan. Only an
+    // explicit inactive response can close it. Keep any issued or uncertain work
+    // in review, and never record a missing receipt as a successful delivery.
+    private static bool InactiveCancellation(PetRunCheckpoint state, Result<JsonElement> response, string acknowledgement) =>
+        state.PlanRequest is { PendingFinalStatus: "cancelled", SourceSuperseded: false }
+        && (state.Plan is null || (state.Plan is { Status: "cancelled", Decision: not { Approve: true } } plan
+            && plan.Steps.All(item => item is { Status: "cancelled", Execution: null, Receipt: null, UndoId: null })))
+        && response.IsSuccess && response.Value.ValueKind == JsonValueKind.Object
+        && response.Value.TryGetProperty(acknowledgement, out var accepted) && accepted.ValueKind == JsonValueKind.False
+        && response.Value.TryGetProperty("sourceInactive", out var inactive) && inactive.ValueKind == JsonValueKind.True;
+
     private Task<bool> ResolveSourceReceiptsAsync(Work work, Step step, CancellationToken cancellationToken) =>
         InWorkerScopeAsync(work, async (handler, job, ct) =>
         {
@@ -252,12 +263,13 @@ internal sealed partial class PetRunService
                         ["runId"] = current.Run.Id,
                     }), ct).ConfigureAwait(false);
                 var accepted = cancelled.IsSuccess && cancelled.Value.TryGetProperty("cancelled", out var value) && value.ValueKind == JsonValueKind.True;
+                var stopped = accepted || InactiveCancellation(current.State, cancelled, "cancelled");
                 var saved = await handler.StopAsync(current.Run, current.State with
                 {
                     PlanRequest = request with { SourceResolved = accepted, PendingFinalStatus = null },
-                    Failure = accepted ? null : new("receipt", "pet_plans.source_unavailable",
+                    Failure = stopped ? null : new("receipt", "pet_plans.source_unavailable",
                         "The plan is stopped in Nix. Stop the original conversation before starting another request."),
-                }, accepted ? finalStatus : "review_required", ct).ConfigureAwait(false);
+                }, stopped ? finalStatus : "review_required", ct).ConfigureAwait(false);
                 return new IsolatedOutcome<bool>(saved, saved);
             }
             if (current.State.Plan is not { } plan)
@@ -279,6 +291,7 @@ internal sealed partial class PetRunService
             }
             var aggregate = superseded ? AggregateSourceReceipt(plan,
                 disclosure.Where(value => !value.Value.Available).Select(value => value.Key).ToHashSet()) : null;
+            var received = true;
             foreach (var binding in bindings)
             {
                 var effect = plan.Steps.FirstOrDefault(candidate => candidate.Id == binding.StepId);
@@ -292,6 +305,11 @@ internal sealed partial class PetRunService
                     : available && effect!.UnboundedSourceProvenance;
                 var result = await handler.Services.GetRequiredService<PetWorkerClient>().PlanToolsRpcAsync(ChatRequest(current.Run, current.State,
                     "plan_tools_resolve", SourceReceiptPayload(binding, success, receipt, request.ProtectedRead, sources, unbounded)), ct).ConfigureAwait(false);
+                if (InactiveCancellation(current.State, result, "resolved"))
+                {
+                    received = false;
+                    break;
+                }
                 if (result.IsFailure || !result.Value.TryGetProperty("resolved", out var resolved) || resolved.ValueKind != JsonValueKind.True)
                 {
                     var saved = await handler.StopAsync(current.Run, current.State with
@@ -302,7 +320,11 @@ internal sealed partial class PetRunService
                     return new IsolatedOutcome<bool>(saved, saved);
                 }
             }
-            var state = current.State with { PlanRequest = request with { SourceResolved = true, PendingFinalStatus = null } };
+            var state = current.State with
+            {
+                PlanRequest = request with { SourceResolved = received, PendingFinalStatus = null },
+                Failure = received ? current.State.Failure : null
+            };
             var completed = await handler.StopAsync(current.Run, state, finalStatus, ct).ConfigureAwait(false);
             return new IsolatedOutcome<bool>(completed, completed);
         }, cancellationToken);
