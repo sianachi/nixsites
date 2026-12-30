@@ -11,7 +11,7 @@ const PETS = [DEMO_FOX, DEMO_OCTO, PIP];
 
 const THINKING_MS = 600;
 const MESSAGE_SCRIPTED_REPLY =
-  'In this demo, our replies are scripted. Add a provider API key in Settings → AI on your own Nix to chat with your pets.';
+  'In this demo, our replies are scripted. Add a provider API key in Settings → AI on your own Nix to chat with your companions.';
 
 export interface DemoMessagesEnv {
   readonly items: () => readonly DemoItem[];

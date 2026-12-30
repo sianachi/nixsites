@@ -39,7 +39,8 @@ const SCOPE_DESCRIPTIONS: Readonly<Record<(typeof ACCESS_TOKEN_SCOPES)[number], 
   read: 'Read items and search',
   write: 'Create and change items',
   admin: 'Administrative endpoints',
-  agents: 'Act as an agent: message your pets and agents, read its own inbox (needs write)',
+  agents:
+    'Act as an agent, message your companions and agents, and read the agent’s inbox (needs write)',
 };
 
 /** The expiries offered as one press, in days. Anything else is the custom field. */

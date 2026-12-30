@@ -165,7 +165,7 @@ export function WorkspaceManagementSection({
               <WorkspacePasswordSection embedded />
             </SettingsGroup>
           ) : null}
-          <SettingsGroup icon={Bot} label="Agents and pets">
+          <SettingsGroup icon={Bot} label="Agents and companions">
             <SharingSwitches group="agents" />
             {skills}
           </SettingsGroup>

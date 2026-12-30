@@ -37,12 +37,12 @@ internal static class PetWebEndpoints
     internal static IEndpointRouteBuilder MapPetWebEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        var group = endpoints.MapGroup("/api/v1/workspaces/{workspaceId:guid}/pets/web").WithTags("Pets")
+        var group = endpoints.MapGroup("/api/v1/workspaces/{workspaceId:guid}/pets/web").WithTags("Companions")
             .AddEndpointFilter(WorkspaceLocks.ClosedWorkspaceFilter.InvokeAsync)
             .RequireRateLimiting(RateLimitRefusal.QueriesPolicyName);
-        group.MapPost("/read", Read).WithName("PetWebRead").WithSummary("Read a public web page as text for a pet")
+        group.MapPost("/read", Read).WithName("PetWebRead").WithSummary("Read a public web page as text for a companion")
             .WithDescription("Returns the page text (about 8,000 characters) and its links, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.");
-        group.MapPost("/search", Search).WithName("PetWebSearch").WithSummary("Search the web for a pet")
+        group.MapPost("/search", Search).WithName("PetWebSearch").WithSummary("Search the web for a companion")
             .WithDescription("Returns result links only, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.");
         return endpoints;
     }
@@ -63,7 +63,7 @@ internal static class PetWebEndpoints
         http.Response.Headers.CacheControl = "no-store";
         if (!credential.IsInteractive && !credential.IsPetTurn)
         {
-            return Refuse(http, 403, "pets.web_not_for_tokens", "Not allowed", "Only a person or their pet can read the web through Nix.");
+            return Refuse(http, 403, "pets.web_not_for_tokens", "Not allowed", "Only a person or their companion can read the web through Nix.");
         }
 
         if (await store.FindForResponseAsync(WorkspaceId.From(workspaceId), http.RequestAborted).ConfigureAwait(false) is not { } workspace)
@@ -73,12 +73,12 @@ internal static class PetWebEndpoints
 
         if (workspace.PetsReadWeb == "off")
         {
-            return Refuse(http, 403, "pets.web_disabled", "Web reading is off", "An owner can let pets read the web in the workspace's sharing settings.");
+            return Refuse(http, 403, "pets.web_disabled", "Web reading is off", "An owner can let companions read the web in the workspace's sharing settings.");
         }
 
         if (workspace.PetsReadWeb == "ask" && !(approved && credential.IsInteractive && !credential.IsPetTurn))
         {
-            return Refuse(http, 409, "pets.web_approval_required", "Approval needed", "This workspace asks before a pet reads the web. Approve the card in the app.");
+            return Refuse(http, 409, "pets.web_approval_required", "Approval needed", "This workspace asks before a companion reads the web. Approve the card in the app.");
         }
 
         try

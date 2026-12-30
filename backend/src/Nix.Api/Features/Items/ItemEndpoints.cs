@@ -241,8 +241,8 @@ internal static class ItemEndpoints
 
         items.MapPut("/{itemId:guid}/pet-protection", ItemPetProtectionEndpoints.Set)
             .WithName("SetItemPetProtection")
-            .WithSummary("Control whether pets can use an item")
-            .WithDescription("A workspace owner may withhold this item from pets in a signed-in browser session.")
+            .WithSummary("Control whether companions can use an item")
+            .WithDescription("A workspace owner may withhold this item from companions in a signed-in browser session.")
             .Produces<ItemResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -252,8 +252,8 @@ internal static class ItemEndpoints
         endpoints.MapGet("/api/v1/workspaces/{workspaceId:guid}/pet-protection", ItemPetProtectionEndpoints.ReadWorkspace)
             .WithTags("Items")
             .WithName("GetWorkspacePetProtection")
-            .WithSummary("Check whether a workspace contains any items withheld from pets")
-            .WithDescription("Available only in the workspace owner's browser or its signed pet turn. Returns a boolean without item details.")
+            .WithSummary("Check whether a workspace contains any items withheld from companions")
+            .WithDescription("Available only in the workspace owner's browser or its signed companion turn. Returns a boolean without item details.")
             .Produces<WorkspacePetProtectionResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound);
 

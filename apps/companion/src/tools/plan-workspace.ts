@@ -455,7 +455,7 @@ export function createWorkspacePlanRpc(
             JSON.stringify({
               at: new Date().toISOString(),
               level: 'error',
-              message: 'pet plan step failed',
+              message: 'companion plan step failed',
               operation: action.prepared.operation,
               error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
               cause:

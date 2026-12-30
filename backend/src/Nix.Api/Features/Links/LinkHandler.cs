@@ -56,7 +56,7 @@ public sealed class LinkHandler(
         // Links are made by a person; the policy lists the route as human-only, this is the second lock.
         if (scope.IsPetTurn)
         {
-            return Result.Failure<Item>(new NixError("links.interactive_only", "Pets cannot create links."));
+            return Result.Failure<Item>(new NixError("links.interactive_only", "Companions cannot create links."));
         }
 
         // Creating needs read on the target now; one answer for missing, trashed, locked and other-workspace.

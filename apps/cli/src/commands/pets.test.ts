@@ -70,7 +70,7 @@ describe('pet commands', () => {
   });
   it('rejects unknown operations before contacting the service', async () => {
     await expect(petCommand(undefined, 'exec', {}, { json: true, isTty: false })).rejects.toThrow(
-      'Choose a pet operation',
+      'Choose a companion operation',
     );
   });
   it.each([0, 21, 1.5, Number.NaN])(
@@ -497,7 +497,7 @@ describe('pet tools run', () => {
     expect(results).toEqual([
       expect.objectContaining({
         toolSuccess: false,
-        toolResult: 'The item changed since you approved this. Ask the pet to look again.',
+        toolResult: 'The item changed since you approved this. Ask the companion to look again.',
       }),
     ]);
   });

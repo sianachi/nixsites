@@ -69,7 +69,7 @@ export function GroupChatPets({
       <legend className="mb-2 w-full">
         <span className="flex items-center justify-between gap-2">
           <Text as="span" variant="bodySmall" className="font-semibold">
-            Pets
+            Companions
           </Text>
           <Text as="span" variant="note" tone="muted" role="status">
             {limit

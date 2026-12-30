@@ -193,8 +193,8 @@ export function PetConversationPane({
       <>
         {backToChats}
         <EmptyPanel
-          title="This Pet conversation is unavailable"
-          detail="You can only open messages from your own Pets."
+          title="This companion conversation is unavailable"
+          detail="You can only open messages from your own companions."
         />
       </>
     );
@@ -347,7 +347,7 @@ function PetActivityLink({ workspaceId }: { readonly workspaceId: string }): Rea
       className={`mx-3 mb-3 inline-flex w-fit underline ${focusRing}`}
     >
       <Text variant="note" as="span">
-        Pet activity
+        Companion activity
       </Text>
     </Link>
   );

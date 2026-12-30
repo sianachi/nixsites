@@ -145,7 +145,7 @@ describe('companion workflow', () => {
 
     await userEvent.click(launcher);
 
-    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
+    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
     // jsdom lays the panel out at 0x0, so the panel's bottom aligns with the launcher's bottom
     // (760) and the viewport clamp keeps it 8px inside the window's bottom edge.
     expect(companion).toHaveStyle({
@@ -436,7 +436,7 @@ describe('companion workflow', () => {
         ...connected,
         provider,
         status: 'disconnected',
-        reason: `Add a ${label} API key in Pet settings.`,
+        reason: `Add a ${label} API key in Companion settings.`,
       });
       const user = userEvent.setup();
       render(
@@ -446,7 +446,7 @@ describe('companion workflow', () => {
       );
       await user.click(screen.getByRole('button', { name: 'Talk with Cat' }));
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        `Add a ${label} API key in Pet settings.`,
+        `Add a ${label} API key in Companion settings.`,
       );
       expect(screen.getByRole('link', { name: 'Open AI settings' })).toHaveAttribute(
         'href',
@@ -564,12 +564,12 @@ describe('companion workflow', () => {
         status: 'disconnected',
         revision: 0,
         messages: [],
-        reason: 'Add a Claude API key in Pet settings.',
+        reason: 'Add a Claude API key in Companion settings.',
       });
       await setup;
     });
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Add a Claude API key in Pet settings.',
+      'Add a Claude API key in Companion settings.',
     );
     expect(screen.queryByText('Claude conversation')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Message Cat' })).not.toBeInTheDocument();
@@ -689,7 +689,7 @@ describe('companion workflow', () => {
         {
           id: 'notice',
           role: 'system',
-          text: 'Your pet was updated and starts a fresh conversation.',
+          text: 'Your companion was updated and starts a fresh conversation.',
         },
       ],
     });
@@ -700,13 +700,43 @@ describe('companion workflow', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Talk with Cat' }));
     expect(
-      await screen.findByText('Your pet was updated and starts a fresh conversation.'),
+      await screen.findByText('Your companion was updated and starts a fresh conversation.'),
     ).toBeVisible();
     const log = within(screen.getByRole('log', { name: 'Conversation messages' }));
     expect(log.queryByText('You')).not.toBeInTheDocument();
     expect(log.queryByText('Cat')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Dictate' })).not.toBeInTheDocument();
     expect(log.queryByRole('button', { name: 'Read this reply aloud' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['claimed', 'working'],
+    ['completed', 'thinking'],
+  ])('animates a %s tool in the header and reply row', async (status, pose) => {
+    const turn = {
+      ...connected,
+      state: 'thinking',
+      messages: [{ id: 'msg-1', role: 'user', text: 'Find my reading notes' }],
+      tools: [
+        {
+          id: 'tool-one',
+          arguments: JSON.stringify({ operation: 'search', query: 'reading' }),
+          status,
+          result: '',
+          claimId: 'claim-one',
+        },
+      ],
+    };
+    client.execute.mockResolvedValue(turn);
+    client.query.mockResolvedValue(turn);
+    render(
+      <MemoryRouter>
+        <PetCompanion />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Talk with Cat' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Conversation with Cat' });
+    expect(await within(dialog).findAllByLabelText(`Cat: ${pose}`)).toHaveLength(2);
   });
 
   it('approval state derives only from pending tool calls', async () => {
@@ -1061,7 +1091,7 @@ describe('companion workflow', () => {
     );
     // jsdom applies no stylesheet, so `hidden` is asserted as the class the other launcher tests
     // assert; in a browser it takes both out of the layout and the accessibility tree.
-    expect(screen.getByRole('complementary', { name: 'Cat pet' })).toHaveClass('hidden');
+    expect(screen.getByRole('complementary', { name: 'Cat companion' })).toHaveClass('hidden');
     expect(screen.getByRole('button', { name: 'Open Cat' })).toHaveClass('hidden');
   });
   it('starts a conversation with the switch on when the pet is saved that way', async () => {

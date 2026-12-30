@@ -230,8 +230,8 @@ public sealed class NotificationStore(
     {
         ArgumentNullException.ThrowIfNull(target);
         return CreateCoreAsync(principal, NotificationKind.System,
-            target.IsQuestion ? "Pet has a question" : "Pet needs approval",
-            "Open the pet dialog to continue.",
+            target.IsQuestion ? "Companion has a question" : "Companion needs approval",
+            "Open the companion dialog to continue.",
             itemId, workspaceId, $"pet-run:{target.RunId:D}:attention:{target.DecisionId:D}", target, cancellationToken);
     }
 

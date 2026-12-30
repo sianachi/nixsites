@@ -183,8 +183,8 @@ export function AllowEverythingSetting({ mode }: { readonly mode: ApprovalMode }
         }}
       />
       <Text variant="note">
-        On calls with this pet in this workspace, share permitted results with OpenAI and apply
-        eligible changes automatically. Skip actions that require review.
+        On calls with this companion in this workspace, share permitted results with OpenAI and
+        apply eligible changes automatically. Skip actions that require review.
       </Text>
       {mode.error ? (
         <Text role="alert" variant="note">
@@ -210,8 +210,8 @@ export function VoiceApprovalSetting({
         }}
       />
       <Text variant="note">
-        When approval is needed, say “Approve” and the code your pet reads aloud, or “Decline”.
-        Anyone near your microphone can answer. Sensitive changes still require a click.
+        When approval is needed, say “Approve” and the code your companion reads aloud, or
+        “Decline”. Anyone near your microphone can answer. Sensitive changes still require a click.
       </Text>
     </div>
   );
@@ -457,7 +457,7 @@ export function CallSettings({
         <Text variant="note" tone="muted">
           {pending || keyPending
             ? 'Save or clear your changes before opening a call.'
-            : 'In Chat, add a pet, turn on “Show pet in my workspaces” and save.'}
+            : 'In Chat, add a companion, turn on “Show companion in my workspaces” and save.'}
         </Text>
       ) : null}
       {access.info && ready ? (
@@ -496,8 +496,8 @@ export function CallSettings({
               />
               <Text variant="note" tone="muted">
                 {workspaceAccess
-                  ? 'Your pet can read and edit items you have access to.'
-                  : 'Your pet can talk with you without reading or editing this workspace.'}{' '}
+                  ? 'Your companion can read and edit items you have access to.'
+                  : 'Your companion can talk with you without reading or editing this workspace.'}{' '}
                 This setting applies to chat and calls on this device.
               </Text>
             </div>
@@ -509,9 +509,9 @@ export function CallSettings({
             <VoiceApprovalSetting options={preferences} />
           ) : null}
           <Text variant="note" tone="muted">
-            OpenAI receives your voice, pet instructions, enabled memories, action results and any
-            video you choose to share. Your pet can see other apps during screen sharing but can’t
-            control them.
+            OpenAI receives your voice, companion instructions, enabled memories, action results and
+            any video you choose to share. Your companion can see other apps during screen sharing
+            but can’t control them.
           </Text>
           <Text variant="note" tone="muted">
             Discard removes the conversation and pending memories. Completed changes and billing

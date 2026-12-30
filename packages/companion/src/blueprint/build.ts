@@ -70,7 +70,7 @@ export async function executeBuild(
     plan.steps.some((step) => 'sandboxParent' in step)
   )
     throw new WorkspaceToolRefusal(
-      'Pet drafts changed since you approved this. Review the design again before building.',
+      'The draft destination changed since you approved this. Review the design again before building.',
     );
 
   let completed = 0;

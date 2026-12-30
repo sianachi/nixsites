@@ -136,7 +136,7 @@ export async function planTaskCompletion(
     if (occurrences.length > 0) {
       if (!completed)
         throw new WorkspaceToolRefusal(
-          `“${item.title}” repeats, and reopening one of its occurrences is not something the pet can do. Nothing was changed.`,
+          `“${item.title}” repeats, and reopening one of its occurrences is not something the companion can do. Nothing was changed.`,
         );
       const open = occurrences.filter((occurrence) => !occurrence.completed);
       const target = open.find((occurrence) => occurrence.day <= today);
@@ -145,7 +145,7 @@ export async function planTaskCompletion(
         throw new WorkspaceToolRefusal(
           next === undefined
             ? `Every occurrence of “${item.title}” from ${from} to ${to} is already done. Nothing was changed.`
-            : `“${item.title}” has nothing open up to today; its next occurrence is on ${next.day}. Completing a future occurrence cannot be undone, so the pet does not do it. Nothing was changed.`,
+            : `“${item.title}” has nothing open up to today; its next occurrence is on ${next.day}. Completing a future occurrence cannot be undone, so the companion does not do it. Nothing was changed.`,
         );
       }
       return { kind: 'occurrence', itemId: item.id, title: item.title, occurredOn: target.day };

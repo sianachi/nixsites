@@ -45,9 +45,9 @@ const FILE_ENTRY: Entry = {
 
 const PET_ENTRY: Entry = {
   key: 'withholdFromPets',
-  label: 'Withhold from pets',
-  on: 'Pets cannot use this item or its contents in a job or a handoff.',
-  off: 'Turn this on to exclude this item and its contents from pet jobs and handoffs.',
+  label: 'Withhold from companions',
+  on: 'Companions cannot use this item or its contents in a job or a handoff.',
+  off: 'Turn this on to exclude this item and its contents from companion jobs and handoffs.',
 };
 
 export function ItemSettingsPane({ details }: { readonly details: ItemProperties }): ReactNode {
@@ -172,7 +172,7 @@ export function ItemSettingsPane({ details }: { readonly details: ItemProperties
               className="ps-(--control-sm) any-pointer-coarse:ps-(--control-lg)"
             >
               {inherited
-                ? 'A parent already keeps this item out of pet jobs. Turn this on to protect it independently.'
+                ? 'A parent already keeps this item out of companion jobs. Turn this on to protect it independently.'
                 : checked
                   ? entry.on
                   : entry.off}

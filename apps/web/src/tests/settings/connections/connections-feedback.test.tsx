@@ -56,7 +56,7 @@ const saved: PetSettingsResponse = {
   },
 };
 
-describe('Pet settings undo', () => {
+describe('Companion settings undo', () => {
   beforeEach(() => {
     client.query.mockReset();
   });
@@ -70,12 +70,12 @@ describe('Pet settings undo', () => {
         <StatusLine />
       </UndoProvider>,
     );
-    await user.click(screen.getByRole('button', { name: 'Remove pet' }));
-    expect(screen.getByRole('button', { name: 'Add pet' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Remove companion' }));
+    expect(screen.getByRole('button', { name: 'Add companion' })).toBeVisible();
     expect(screen.getByText('Removed Hoot')).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: 'Rename Hoot' })).toBeVisible();
-    expect(screen.getByRole('checkbox', { name: 'Show pet in my workspaces' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Show companion in my workspaces' })).toBeChecked();
   });
 });

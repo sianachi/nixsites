@@ -137,47 +137,50 @@ describe('blueprint build executor', () => {
     expect(fake.execute).toHaveBeenCalledOnce();
   });
 
-  it('resolves sandboxParent, parentNodeId and node targets to created ids', async () => {
-    const fake = createFakePorts();
-    fake.query.mockResolvedValue(item('parent'));
-    fake.paginate.mockImplementation(async function* () {
-      await Promise.resolve();
-      yield item('sandbox', 'Pet drafts');
-    });
-    fake.execute.mockResolvedValueOnce(item('root')).mockResolvedValueOnce(item('child'));
-    fake.bodies.append.mockResolvedValue({ appended: true });
-    const result = await executeBuild(
-      fake.ports,
-      workspace,
-      {
-        nodeOrder: ['root', 'child'],
-        steps: [
-          {
-            kind: 'createItem',
-            parentId: null,
-            sandboxParent: true,
-            title: 'Root',
-            properties: null,
-            nodeId: 'root',
-          },
-          {
-            kind: 'createItem',
-            parentId: null,
-            parentNodeId: 'root',
-            title: 'Child',
-            properties: null,
-            nodeId: 'child',
-          },
-          { kind: 'appendBody', target: { nodeId: 'child' }, markdown: 'Body' },
-        ],
-      },
-      fake.signal,
-    );
-    expect(result.complete).toBe(true);
-    expect(fake.execute).toHaveBeenCalledTimes(2);
-    expect(fake.bodies.append).toHaveBeenCalledWith('child', 'Body', fake.signal);
-    expect(result.rootId).toBe('root');
-  });
+  it.each(['Companion drafts', 'Pet drafts'])(
+    'reuses the existing %s note and resolves child targets',
+    async (title) => {
+      const fake = createFakePorts();
+      fake.query.mockResolvedValue(item('parent'));
+      fake.paginate.mockImplementation(async function* () {
+        await Promise.resolve();
+        yield item('sandbox', title);
+      });
+      fake.execute.mockResolvedValueOnce(item('root')).mockResolvedValueOnce(item('child'));
+      fake.bodies.append.mockResolvedValue({ appended: true });
+      const result = await executeBuild(
+        fake.ports,
+        workspace,
+        {
+          nodeOrder: ['root', 'child'],
+          steps: [
+            {
+              kind: 'createItem',
+              parentId: null,
+              sandboxParent: true,
+              title: 'Root',
+              properties: null,
+              nodeId: 'root',
+            },
+            {
+              kind: 'createItem',
+              parentId: null,
+              parentNodeId: 'root',
+              title: 'Child',
+              properties: null,
+              nodeId: 'child',
+            },
+            { kind: 'appendBody', target: { nodeId: 'child' }, markdown: 'Body' },
+          ],
+        },
+        fake.signal,
+      );
+      expect(result.complete).toBe(true);
+      expect(fake.execute).toHaveBeenCalledTimes(2);
+      expect(fake.bodies.append).toHaveBeenCalledWith('child', 'Body', fake.signal);
+      expect(result.rootId).toBe('root');
+    },
+  );
 
   it('checks a provided destination workspace before the first write', async () => {
     const fake = createFakePorts();

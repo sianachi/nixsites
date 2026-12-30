@@ -48,7 +48,7 @@ function refuse(model: string, owner: string): WorkspaceToolRefusal {
 function unsafe(): WorkspaceToolRefusal {
   return refuse(
     'This note has content the companion cannot edit safely. No change was made; use nix_append_note instead.',
-    'This note has content the pet cannot edit safely, so nothing was edited.',
+    'This note has content the companion cannot edit safely, so nothing was edited.',
   );
 }
 
@@ -211,7 +211,7 @@ function placeSection(
     });
     throw refuse(
       `The heading "${edit.heading}" appears ${String(matches.length)} times (${described.join('; ')}). Ask the owner which one, or change text inside it with nix_replace_passage.`,
-      `The heading “${edit.heading}” appears ${String(matches.length)} times in this note, so the pet could not tell which section to change. Nothing was edited.`,
+      `The heading “${edit.heading}” appears ${String(matches.length)} times in this note, so the companion could not tell which section to change. Nothing was edited.`,
     );
   }
   const match = matches[0] as { node: NodeJson; index: number; level: number };
@@ -267,7 +267,7 @@ function placePassage(
   if (total > 1)
     throw refuse(
       `"${edit.find}" appears ${String(total)} times. Include more of the surrounding text so it matches exactly once.`,
-      `“${edit.find}” appears ${String(total)} times in this note, so the pet could not tell which one to change. Nothing was edited.`,
+      `“${edit.find}” appears ${String(total)} times in this note, so the companion could not tell which one to change. Nothing was edited.`,
     );
   const [hit] = hits;
   if (hit === undefined) throw unsafe();

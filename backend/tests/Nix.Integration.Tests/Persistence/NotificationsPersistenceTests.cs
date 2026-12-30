@@ -178,8 +178,8 @@ public sealed class NotificationsPersistenceTests(NixPostgresFixture fixture) : 
     }
 
     [Theory]
-    [InlineData(true, "question", "Pet has a question")]
-    [InlineData(false, "proposal", "Pet needs approval")]
+    [InlineData(true, "question", "Companion has a question")]
+    [InlineData(false, "proposal", "Companion needs approval")]
     public async Task A_pet_decision_creates_one_private_inbox_notice(
         bool isQuestion, string kind, string title)
     {
@@ -208,7 +208,7 @@ public sealed class NotificationsPersistenceTests(NixPostgresFixture fixture) : 
             Assert.Equal(1, page.Revision);
             Assert.Equal("system", notice.Kind);
             Assert.Equal(title, notice.Title);
-            Assert.Equal("Open the pet dialog to continue.", notice.Body);
+            Assert.Equal("Open the companion dialog to continue.", notice.Body);
             Assert.Equal(itemId.Value, notice.ItemId);
             Assert.Equal(workspaceId.Value, notice.WorkspaceId);
             Assert.Equal(new NotificationPetDecisionDto(target.RunId, target.DecisionId, kind), notice.PetDecision);

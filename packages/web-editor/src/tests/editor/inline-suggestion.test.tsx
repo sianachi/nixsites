@@ -137,7 +137,7 @@ describe('suggestionFailure', () => {
       'pets.no_provider_key',
       'Add a Claude or OpenRouter key in Settings > AI to use the assistant.',
     ],
-    ['pets.budget_exhausted', 'This month’s pet budget is spent.'],
+    ['pets.budget_exhausted', 'This month’s companion budget is spent.'],
     ['inline.offline', 'Nix could not be reached. Check your connection and try again.'],
     ['pets.not_found', 'This note could not be found, so nothing was sent.'],
   ])('maps %s', (code, words) => {

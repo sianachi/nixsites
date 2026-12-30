@@ -113,6 +113,15 @@ export const AppearanceGallery = {
     const gallery = within(await canvas.findByRole('dialog', { name: 'Change appearance' }));
     gallery.getByText('Fox', { selector: 'label span', exact: true }).click();
     await gallery.findByRole('heading', { name: 'Fox' });
+    for (const [type, name] of [
+      ['Humans', 'Jules'],
+      ['Blobs', 'Dew'],
+      ['Animals', 'Fox'],
+    ] as const) {
+      gallery.getByRole('button', { name: type }).click();
+      (await gallery.findByRole('radio', { name })).click();
+      await gallery.findByRole('heading', { name });
+    }
   },
 };
 
@@ -1297,7 +1306,7 @@ function keyDisconnectedPlay(reason: string) {
     const canvas = within(canvasElement);
     const alert = await canvas.findByRole('alert');
     if (alert.textContent !== reason)
-      throw new Error('A disconnected pet must explain how to set up its selected provider.');
+      throw new Error('A disconnected companion must explain how to set up its selected provider.');
     const settings = canvas.getByRole('link', { name: 'Open AI settings' });
     if (settings.getAttribute('href') !== `/w/${PHONE_WORKSPACE}/settings?tab=pets`)
       throw new Error('Provider setup must open settings in the current workspace.');
@@ -1310,14 +1319,14 @@ export const ClaudeDisconnected = {
       connection={petConnectionSchema.parse({
         provider: 'anthropic',
         status: 'disconnected',
-        reason: 'Add a Claude API key in Pet settings.',
+        reason: 'Add a Claude API key in Companion settings.',
         canConnect: false,
       })}
     >
       <AutoOpenCompanion />
     </DesktopFrame>
   ),
-  play: keyDisconnectedPlay('Add a Claude API key in Pet settings.'),
+  play: keyDisconnectedPlay('Add a Claude API key in Companion settings.'),
 };
 export const OpenRouterDisconnected = {
   render: (): ReactElement => (
@@ -1325,14 +1334,14 @@ export const OpenRouterDisconnected = {
       connection={petConnectionSchema.parse({
         provider: 'openrouter',
         status: 'disconnected',
-        reason: 'Add an OpenRouter API key in Pet settings.',
+        reason: 'Add an OpenRouter API key in Companion settings.',
         canConnect: false,
       })}
     >
       <AutoOpenCompanion />
     </DesktopFrame>
   ),
-  play: keyDisconnectedPlay('Add an OpenRouter API key in Pet settings.'),
+  play: keyDisconnectedPlay('Add an OpenRouter API key in Companion settings.'),
 };
 export const DarkClaudeDisconnected = { ...ClaudeDisconnected, globals: { ground: 'dark' } };
 export const DarkOpenRouterDisconnected = {

@@ -73,7 +73,7 @@ internal static class SearchEndpoints
                 + "limit is never spent on rows that would then be discarded. An item in a "
                 + "workspace the caller cannot reach is omitted entirely rather than redacted. A "
                 + "blank query returns no results rather than every item. 'petWorkspaceId' "
-                + "limits the search to items available to pet work in one workspace.")
+                + "limits the search to items available to companion work in one workspace.")
             .Produces<SearchResponse>(StatusCodes.Status200OK);
 
         search.MapGet("/passages", SearchPassagesEndpoint.Handle)

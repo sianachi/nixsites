@@ -222,7 +222,7 @@ it('does not claim settings were saved when the settings request rejects before 
     return settings.promise.catch(() => undefined);
   });
   expect(execute).not.toHaveBeenCalled();
-  expect(screen.getByRole('alert')).not.toHaveTextContent('Your pet settings were saved');
+  expect(screen.getByRole('alert')).not.toHaveTextContent('Your companion settings were saved');
   expect(input).toHaveValue('synthetic-key-5678');
   expect(input).toHaveAttribute('type', 'password');
   expect(screen.getByRole('button', { name: 'Replace OpenRouter key' })).toBeEnabled();

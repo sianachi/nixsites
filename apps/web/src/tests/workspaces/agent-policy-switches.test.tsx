@@ -66,7 +66,7 @@ describe('agent policy switches', () => {
     });
   });
 
-  it('sets "agents may address pets" alone, off by default', async () => {
+  it('sets "agents may address companions" alone, off by default', async () => {
     const bodies: unknown[] = [];
     vi.stubGlobal(
       'fetch',
@@ -87,7 +87,7 @@ describe('agent policy switches', () => {
         <SharingSwitches />
       </ApiClientOverrideProvider>,
     );
-    const select = screen.getByRole('combobox', { name: 'Agents may address pets' });
+    const select = screen.getByRole('combobox', { name: 'Agents may address companions' });
     expect(select).toHaveValue('off');
     await userEvent.selectOptions(select, 'ask');
     await waitFor(() => {
@@ -102,7 +102,7 @@ describe('agent policy switches', () => {
     });
   });
 
-  it('sets "pets may read the web" alone, off by default', async () => {
+  it('sets "companions may read the web" alone, off by default', async () => {
     const bodies: unknown[] = [];
     vi.stubGlobal(
       'fetch',
@@ -123,7 +123,7 @@ describe('agent policy switches', () => {
         <SharingSwitches />
       </ApiClientOverrideProvider>,
     );
-    const select = screen.getByRole('combobox', { name: 'Pets may read the web' });
+    const select = screen.getByRole('combobox', { name: 'Companions may read the web' });
     expect(select).toHaveValue('off');
     await userEvent.selectOptions(select, 'on');
     await waitFor(() => {

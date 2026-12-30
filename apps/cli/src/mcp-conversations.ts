@@ -114,7 +114,7 @@ export function registerConversationMcpTools(
     'configure_chat_note',
     {
       description:
-        'Configure a compatible existing note as a durable chat using explicit source workspaces and pet. Core validates message fields and permissions.',
+        'Configure a compatible existing note as a durable chat using explicit source workspaces and a companion. Core validates message fields and permissions.',
       inputSchema: {
         ...itemInput,
         sourceWorkspaceIds: z.array(z.uuid()).min(1),

@@ -148,12 +148,12 @@ public sealed partial class GroupChatHandler(
         var otherCount = others?.Length ?? current?.People?.Count(person => person.Id != owner) ?? 0;
         if ((current is null && petCount + otherCount == 0) || petCount > ChatItem.MaxPets || ids?.Contains(Guid.Empty) == true)
         {
-            return Result.Failure<string>(Invalid($"Choose at least one other person or pet, with up to {ChatItem.MaxPets} of your pets."));
+            return Result.Failure<string>(Invalid($"Choose at least one other person or companion, with up to {ChatItem.MaxPets} of your companions."));
         }
 
         if (petCount + otherCount >= MessageItem.MaxRecipients || others?.Contains(Guid.Empty) == true)
         {
-            return Result.Failure<string>(Invalid($"Choose up to {MessageItem.MaxRecipients - 1} other people and pets."));
+            return Result.Failure<string>(Invalid($"Choose up to {MessageItem.MaxRecipients - 1} other people and companions."));
         }
 
         // An omitted field is preserved, including an old pet whose profile was since removed.
@@ -168,7 +168,7 @@ public sealed partial class GroupChatHandler(
                 {
                     if (profiles.FirstOrDefault(pet => pet.Id == id) is not { } pet)
                     {
-                        return Result.Failure<string>(Invalid("You can only add your own pets."));
+                        return Result.Failure<string>(Invalid("You can only add your own companions."));
                     }
 
                     chosen.Add(new(id, pet.Name));
@@ -203,8 +203,8 @@ public static partial class GroupChatEndpoints
     public static IEndpointRouteBuilder MapGroupChatEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/api/v1/workspaces/{workspaceId:guid}/group-chats", Create).WithTags("GroupChats").WithName("CreateGroupChat")
-            .WithSummary("Create a private group chat with workspace members, your own pets or both")
-            .WithDescription("The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Choose 1 to 19 other participants, including at most 5 of your pets. Only the owner and the people added can read the group and its full history. They must still have access to the workspace.")
+            .WithSummary("Create a private group chat with workspace members, your own companions or both")
+            .WithDescription("The app only (a token or a companion turn is refused with 403 'group_chats.interactive_only'). Choose 1 to 19 other participants, including at most 5 of your companions. Only the owner and the people added can read the group and its full history. They must still have access to the workspace.")
             .Produces<ItemResponse>(StatusCodes.Status201Created).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422)
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         endpoints.MapPut("/api/v1/items/{itemId:guid}/group-chat", Update).WithTags("GroupChats").WithName("UpdateGroupChat")
@@ -213,12 +213,12 @@ public static partial class GroupChatEndpoints
             .Produces<ItemResponse>().ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422).ProducesProblem(423)
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         endpoints.MapGet("/api/v1/items/{itemId:guid}/group-chat", Details).WithTags("GroupChats").WithName("GetGroupChatDetails")
-            .WithSummary("See the current owner, people and pets in a private group")
+            .WithSummary("See the current owner, people and companions in a private group")
             .WithDescription("Available to every current group member in the app, including workspace viewers.")
             .Produces<GroupChatDetails>().ProducesProblem(403).ProducesProblem(404).ProducesProblem(423);
         endpoints.MapPatch("/api/v1/items/{itemId:guid}/group-chat", Change).WithTags("GroupChats").WithName("ChangeGroupMembership")
             .WithSummary("Leave a group, transfer ownership or close the group as its last person")
-            .WithDescription("Use the revision from the group details. Any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorId, or 'close' when alone. A transfer removes the previous owner's pets. Leaving ends access to the full history.")
+            .WithDescription("Use the revision from the group details. Any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorId, or 'close' when alone. A transfer removes the previous owner's companions. Leaving ends access to the full history.")
             .Produces(204).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422).ProducesProblem(423)
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         return endpoints;

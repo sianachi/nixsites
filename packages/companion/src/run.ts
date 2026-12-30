@@ -173,7 +173,7 @@ export interface RunOptions {
   deferOpaqueViewSharingCheck?: boolean;
   /** Calls and shared MCP reads require complete sources for visibility and lock checks. */
   boundedVoiceRead?: boolean;
-  /** Where a fact `remember` saves was learned, shown beside it in Settings > Pets > Memory. */
+  /** Where a fact `remember` saves was learned, shown beside it in Settings > AI > Memory. */
   memorySource?: { kind: 'conversation' | 'message'; id: string; title: string; author: string };
   /** The owner approved this exact web search or page read on a card (a pet's own turn never sets it). */
   webApproved?: boolean;
@@ -200,7 +200,7 @@ export interface WorkspaceToolOutcome {
 /** The most memories the owner's settings hold; Core refuses more. */
 const MAX_MEMORIES = 50;
 
-/** Adds one fact to the owner's pet memory, the list Settings > Pets > Memory shows and edits.
+/** Adds one fact to the owner's pet memory, the list Settings > AI > Memory shows and edits.
  * The settings document is saved at the revision just read, once more if another save won. */
 async function remember(
   client: CompanionPorts['core'],
@@ -218,14 +218,14 @@ async function remember(
     const { revision, settings } = await client.query(pets.settings(), options);
     if (settings.memoryMode === 'off')
       throw new WorkspaceToolRefusal(
-        'The owner has turned memory off in Settings > Pets. Nothing was saved.',
+        'The owner has turned memory off in Settings > AI. Nothing was saved.',
       );
     const known = settings.memories ?? [];
     if (known.some((memory) => memory.text.toLowerCase() === text.toLowerCase()))
       return { remembered: text, alreadyKnown: true };
     if (known.length >= MAX_MEMORIES)
       throw new WorkspaceToolRefusal(
-        `Memory is full (${String(MAX_MEMORIES)} facts). Ask the owner to remove some in Settings > Pets > Memory.`,
+        `Memory is full (${String(MAX_MEMORIES)} facts). Ask the owner to remove some in Settings > AI > Memory.`,
       );
     const memories = [
       ...known,
@@ -448,7 +448,7 @@ export async function runWorkspaceTool(
     const context = await loadPreviewContext(ports, workspaceId, args, signal, options.scope);
     if (options.fence === undefined || context.fingerprint !== options.fence)
       throw new WorkspaceToolRefusal(
-        'The item changed since you approved this. Ask the pet to look again.',
+        'The item changed since you approved this. Ask the companion to look again.',
       );
     if (context.problems.length > 0)
       throw new WorkspaceToolRefusal(context.problems.map((problem) => problem.message).join('\n'));
@@ -937,7 +937,7 @@ export async function runWorkspaceTool(
         if (reason.status === 409) throw new WebApprovalRequired();
         if (reason.status === 403)
           throw new WorkspaceToolRefusal(
-            'The owner has not let pets read the web in this workspace. Say so; do not try again.',
+            'The owner has not let companions read the web in this workspace. Say so; do not try again.',
           );
         if (reason.status === 422 || reason.status === 502)
           throw new WorkspaceToolRefusal(
@@ -1077,7 +1077,7 @@ export async function runWorkspaceTool(
       );
       if (options.fence === undefined || taskCompletionFingerprint(plan) !== options.fence)
         throw new WorkspaceToolRefusal(
-          'The task changed since you approved this. Ask the pet to look again.',
+          'The task changed since you approved this. Ask the companion to look again.',
         );
       result = await completeTask(ports, plan, signal);
       break;

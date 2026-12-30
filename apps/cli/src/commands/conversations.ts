@@ -175,7 +175,7 @@ export function registerConversationCommands(program: Command, act: Act): void {
       'Configure a compatible existing note as a chat. Core validates its message fields.',
     )
     .requiredOption('--workspaces <ids>', 'comma-separated source workspace UUIDs')
-    .requiredOption('--pet <id>', 'pet UUID')
+    .requiredOption('--pet <id>', 'companion UUID')
     .option(
       '--acknowledge-shared-sources',
       'confirm that readers of the chat see answers drawn from sources in other workspaces',

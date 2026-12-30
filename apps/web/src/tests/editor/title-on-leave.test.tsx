@@ -280,7 +280,7 @@ describe('automatic title suggestion on leaving an untitled item', () => {
     expect(useTitleOffers.getState().offers.n1?.title).toBe('Trip plan');
   });
 
-  it('never sends the title of a child withheld from pets', async () => {
+  it('never sends the title of a child withheld from companions', async () => {
     const { unmount } = render(
       <Harness
         text={null}

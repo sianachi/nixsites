@@ -36,7 +36,7 @@ internal static class PetPlanEndpoints
 
     internal static void MapPetPlanEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var plans = endpoints.MapGroup("/api/v1/workspaces/{workspaceId:guid}/pet-plans").WithTags("Pet Plans");
+        var plans = endpoints.MapGroup("/api/v1/workspaces/{workspaceId:guid}/pet-plans").WithTags("Companion Plans");
         plans.MapGet("", List).WithName("ListPetPlans").WithSummary("List the caller's workspace plans.");
         plans.MapGet("/{runId:guid}", Read).WithName("GetPetPlan").WithSummary("Inspect an owned plan and its observed results.");
         plans.MapGet("/{runId:guid}/watch", Watch).WithName("WatchPetPlan").WithSummary("Poll the current plan revision.");

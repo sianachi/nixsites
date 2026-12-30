@@ -54,12 +54,12 @@ public static class AutomationRuleValidator
             if (actions.Value[0] is not StartPetRunAction || actions.Value.Count(action => action is StartPetRunAction) != 1
                 || actions.Value.Skip(1).Any(action => action is not (SetPropertyAction or NotifyAction)))
             {
-                violations.Add(new AutomationViolation("actions", "a pet routine must start with one start_pet_run, followed only by set_property or notify"));
+                violations.Add(new AutomationViolation("actions", "a companion routine must start with one start_pet_run, followed only by set_property or notify"));
             }
 
             if (trigger.Value is null || (trigger.Value is ScheduleTrigger && input.ScopeItemId is null))
             {
-                violations.Add(new AutomationViolation("actions", "a pet routine on a schedule needs a scoped task"));
+                violations.Add(new AutomationViolation("actions", "a companion routine on a schedule needs a scoped task"));
             }
 
             // An event-started run must never auto-apply anything: every effect waits for the owner.

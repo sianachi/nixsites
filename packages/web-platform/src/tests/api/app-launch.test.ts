@@ -156,7 +156,7 @@ describe('workspace launch', () => {
     expect(launch.takeWorkspace(id)).toBeNull();
     expect(launch.takeInbox()).toBeNull();
     const key = pets.settings().cacheKey;
-    if (!key) throw new Error('Missing pet settings cache key.');
+    if (!key) throw new Error('Missing companion settings cache key.');
     expect(client.cache.peek(key)).toBeUndefined();
   });
 });

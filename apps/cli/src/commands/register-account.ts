@@ -16,7 +16,7 @@ export function registerAccountCommands(program: Command, act: Act): void {
     )
     .option('--api-url <url>', 'Core origin when supplying an interactive bearer token')
     .option('--workspace <id>', 'workspace identity')
-    .option('--pet <id>', 'saved pet identity')
+    .option('--pet <id>', 'saved companion identity')
     .option('--root-item <id>', 'limit the conversation to this note and its readable children')
     .option('--allow-edits', 'allow approval-gated edits within --root-item', false)
     .option(

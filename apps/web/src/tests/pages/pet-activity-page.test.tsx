@@ -156,13 +156,13 @@ it('lists jobs by status and opens the exact pending decision in the task', asyn
 it('links an empty enabled plan feed back to the companion when background jobs are off', async () => {
   client.query.mockResolvedValue({ enabled: false, abilities: [], runs: [] });
   openActivity();
-  expect(await screen.findByText('No pet jobs yet')).toBeVisible();
+  expect(await screen.findByText('No companion jobs yet')).toBeVisible();
   expect(screen.getByText(/Plans waiting for review/)).toBeVisible();
   expect(screen.getByRole('link', { name: 'Open companion chat' })).toHaveAttribute(
     'href',
     `/w/${workspaceId}/pet`,
   );
-  expect(screen.queryByText('Pet jobs are unavailable')).not.toBeInTheDocument();
+  expect(screen.queryByText('Companion jobs are unavailable')).not.toBeInTheDocument();
   expect(client.execute).not.toHaveBeenCalled();
 });
 
@@ -175,7 +175,7 @@ it('keeps jobs hidden when the workspace feature is disabled', async () => {
   });
   openActivity();
 
-  expect(await screen.findByText('Pet jobs are unavailable')).toBeVisible();
+  expect(await screen.findByText('Companion jobs are unavailable')).toBeVisible();
   expect(screen.getByText(/smaller batches/)).toBeVisible();
   expect(screen.queryByText('Prepare the next steps')).not.toBeInTheDocument();
   expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([

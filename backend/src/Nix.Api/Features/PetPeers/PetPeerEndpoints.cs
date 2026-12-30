@@ -25,7 +25,7 @@ internal static class PetPeerEndpoints
 
     internal static void MapPetPeers(this IEndpointRouteBuilder endpoints)
     {
-        var peers = endpoints.MapGroup("/api/v1/items/{itemId:guid}/pet-peers").WithTags("Pet peers");
+        var peers = endpoints.MapGroup("/api/v1/items/{itemId:guid}/pet-peers").WithTags("Companion peers");
         peers.MapGet("", List).WithName("ListPetPeers").Produces<PetPeersResponse>();
         peers.MapGet("/work", ListWork).WithName("ListPetPeerWork").Produces<PetPeerWorkResponse>();
         peers.MapPost("", Register).WithName("RegisterPetPeer").Produces<RegisteredPetPeer>(StatusCodes.Status201Created)
@@ -139,12 +139,12 @@ internal static class PetPeerEndpoints
     internal static IResult Unauthenticated(HttpContext http)
     {
         http.Response.Headers.WWWAuthenticate = "Bearer realm=\"nix-pet\", error=\"invalid_token\"";
-        return Error(http, StatusCodes.Status401Unauthorized, "pet_peers.credential", "A live credential for this pet registration is required.");
+        return Error(http, StatusCodes.Status401Unauthorized, "pet_peers.credential", "A live credential for this companion registration is required.");
     }
 
     internal static IResult Refused(HttpContext http) =>
         Error(http, StatusCodes.Status403Forbidden, "pet_peers.denied", "This peer operation is unavailable for this task.");
 
     internal static IResult Error(HttpContext http, int status, string code, string detail) =>
-        TypedResults.Problem(ApiProblem.Create(http, status, code, "Pet peer request refused", detail));
+        TypedResults.Problem(ApiProblem.Create(http, status, code, "Companion peer request refused", detail));
 }

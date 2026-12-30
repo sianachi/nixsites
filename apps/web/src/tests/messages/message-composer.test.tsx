@@ -18,7 +18,7 @@ vi.mock('@nix/web-platform/api/api-client-provider', () => ({
 }));
 
 describe('the message composer', () => {
-  it('sends each addressed pet its selected provider model', async () => {
+  it('sends each addressed companion its selected provider model', async () => {
     execute.mockReset().mockImplementation((endpoint: { operation: string }) =>
       Promise.resolve(
         endpoint.operation === 'pets.runtime'
@@ -110,7 +110,7 @@ describe('the message composer', () => {
     execute.mockClear();
   });
 
-  it('offers Discuss only when 2 or more pets are addressed, and sends the flag when ticked', async () => {
+  it('offers Discuss only when 2 or more companions are addressed, and sends the flag when ticked', async () => {
     execute.mockReset();
     execute.mockResolvedValue({ message: { id: 'new' }, pets: [], budget: null });
     const other = '66666666-6666-4666-8666-666666666666';
@@ -143,7 +143,7 @@ describe('the message composer', () => {
     execute.mockClear();
   });
 
-  it('in a group chat, Discuss is always shown, on by default, and explains why it is off beyond 5 pets', async () => {
+  it('in a group chat, Discuss is always shown, on by default, and explains why it is off beyond 5 companions', async () => {
     execute.mockReset();
     execute.mockResolvedValue({ message: { id: 'new' }, pets: [], budget: null });
     const pets = ['a', 'b', 'c', 'd', 'e', 'f'].map((name, index) => ({
@@ -162,7 +162,7 @@ describe('the message composer', () => {
       />,
     );
     expect(screen.getByRole('checkbox', { name: 'Discuss' })).toBeDisabled();
-    expect(screen.getByText('A discussion takes 2 to 5 pets; 6 are addressed.')).toBeVisible();
+    expect(screen.getByText('A discussion needs 2 to 5 companions. You selected 6.')).toBeVisible();
 
     rerender(
       <MessageComposer
@@ -193,7 +193,7 @@ describe('the message composer', () => {
     execute.mockClear();
   });
 
-  it('takes the participants from the thread: not the viewer, only their own pets, a token post as its agent', () => {
+  it('takes the participants from the thread: not the viewer, only their own companions, a token post as its agent', () => {
     const msg = (author: object, to: object[] = []) => ({
       type: 'message',
       properties: { $message: JSON.stringify({ text: 'x', author, to }) },
@@ -228,7 +228,7 @@ describe('the message composer', () => {
 
     // The @ button types the @, which opens the one picker.
     await user.click(screen.getByRole('button', { name: 'Address someone' }));
-    await user.click(await screen.findByRole('option', { name: 'Pip (pet)' }));
+    await user.click(await screen.findByRole('option', { name: 'Pip (companion)' }));
     await user.click(screen.getByRole('button', { name: 'Address someone' }));
     await user.click(await screen.findByRole('option', { name: 'Ada' }));
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('@Pip @Ada ');

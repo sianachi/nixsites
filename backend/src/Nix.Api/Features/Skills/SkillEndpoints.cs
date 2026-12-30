@@ -38,7 +38,7 @@ internal static class SkillEndpoints
 
         var item = endpoints.MapGroup("/api/v1/items/{itemId:guid}/skills").WithTags("Skills");
         item.MapGet("", Enabled).WithName("ListItemSkills")
-            .WithSummary("The skills enabled on an item that the caller's pets may use: workspace skills, and the caller's own personal skills");
+            .WithSummary("The skills enabled on an item that the caller's companions may use: workspace skills, and the caller's own personal skills");
         item.MapPut("", Enable).WithName("SetItemSkills").RequireRateLimiting(RateLimitRefusal.WritesPolicyName)
             .WithSummary("Replace the skills the caller enables on an item; other people's personal skills stay as they are");
         return endpoints;
@@ -49,7 +49,7 @@ internal static class SkillEndpoints
 
     // Writes are for people; a pet turn is refused here too, whatever its scope.
     private static ProblemHttpResult? Refuse(HttpContext h, SkillContext c) =>
-        c.Credential.IsPetTurn ? Problem(h, 403, "skills.interactive_only", "Pets cannot change skills.") : null;
+        c.Credential.IsPetTurn ? Problem(h, 403, "skills.interactive_only", "Companions cannot change skills.") : null;
 
     // The workspace library, or null for the caller's own. A workspace the caller cannot read is not found.
     private static async Task<ProblemHttpResult?> Reach(HttpContext h, SkillContext c, Guid? workspaceId, bool write)

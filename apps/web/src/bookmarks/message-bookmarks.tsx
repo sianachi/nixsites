@@ -13,11 +13,11 @@ const kinds = {
   group: 'Group chat',
   direct: 'Direct message',
   thread: 'Thread',
-  pet: 'Pet conversation',
+  pet: 'Companion conversation',
 } as const;
 
 function title(row: ChatFollowUp): string {
-  if (row.kind === 'pet') return 'Pet message';
+  if (row.kind === 'pet') return 'Companion message';
   return row.preview
     ? chatLinkPreview(row.preview, row.workspaceId)
     : row.kind === 'direct'

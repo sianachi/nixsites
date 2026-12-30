@@ -60,7 +60,7 @@ internal sealed class PetPlanSharingService(INixSessionContextAccessor session,
         var pet = settings.Settings.Profiles.FirstOrDefault(value => value.Id == petId);
         if (pet is null)
         {
-            return Result.Failure<PetPlanDisclosure>(new("pets.invalid_request", "Choose a saved pet."));
+            return Result.Failure<PetPlanDisclosure>(new("pets.invalid_request", "Choose a saved companion."));
         }
 
         var provider = pet.Provider;

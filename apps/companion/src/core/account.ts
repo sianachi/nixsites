@@ -936,7 +936,7 @@ export class Account {
       const message =
         current !== undefined && (current.messages.length > 0 || current.threadId !== '')
           ? HISTORY_SHARING_RECOVERY
-          : 'This content could not be verified for sending. Check your provider key in Settings > Pets.';
+          : 'This content could not be verified for sending. Check your provider key in Settings > AI.';
       if (current !== undefined) {
         current.state = 'error';
         current.reason = message;
@@ -1044,14 +1044,14 @@ export class Account {
       c.messages.push({
         id: `${r.requestId}:tools`,
         role: 'system',
-        text: 'Your pet was updated and starts a fresh conversation.',
+        text: 'Your companion was updated and starts a fresh conversation.',
       });
     }
     if (c.threadId !== '' && c.readOnly !== r.readOnly) {
       c.messages.push({
         id: `${r.requestId}:access`,
         role: 'system',
-        text: 'Chat access changed. The pet will read this note again as needed.',
+        text: 'Chat access changed. The companion will read this note again as needed.',
       });
     }
     // Internal provider-thread replacement keeps the visible conversation and its read hold.
@@ -1569,7 +1569,7 @@ export class Account {
         // Protected text in the thread could otherwise leave its lock as a "fact" the owner never
         // approved; memory runs without a card, so it stops here instead.
         refusal =
-          'This conversation has read protected content, so nothing from it is remembered. The owner can add the fact in Settings > Pets > Memory.';
+          'This conversation has read protected content, so nothing from it is remembered. The owner can add the fact in Settings > AI > Memory.';
       }
       if (refusal !== '') return this.reply(id, toolOutput(false, refusal, ''));
       const { fingerprint, readOnly } = toolIdentity(flat);

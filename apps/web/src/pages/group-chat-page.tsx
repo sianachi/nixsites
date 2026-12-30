@@ -211,7 +211,7 @@ export function NewGroupChat({
             className={`self-start underline ${focusRing}`}
             to={`/w/${workspaceId}/settings?tab=pets`}
           >
-            Add another pet in Settings
+            Add another companion in Settings
           </Link>
         ) : null}
         <div className="flex min-w-0 flex-col divide-y divide-divider border-y border-divider">

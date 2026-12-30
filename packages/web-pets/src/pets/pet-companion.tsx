@@ -369,7 +369,7 @@ function Companion({
         !open && toolPending
           ? ' (needs approval)'
           : !open && jobsNeedDecision
-            ? ' (pet job needs attention)'
+            ? ' (companion job needs attention)'
             : !open && unseenReply
               ? ' (new reply)'
               : ''
@@ -445,7 +445,7 @@ function Companion({
       onPointerCancel={() => {
         drag.current = null;
       }}
-      title={movable ? 'Drag to move pet' : `Talk with ${pet.name}`}
+      title={movable ? 'Drag to move companion' : `Talk with ${pet.name}`}
     >
       <span className={`flex items-center justify-center ${docked ? '' : 'p-1'}`}>
         <PetAvatar
@@ -479,7 +479,7 @@ function Companion({
   return (
     <aside
       ref={aside}
-      aria-label={`${pet.name} pet`}
+      aria-label={`${pet.name} companion`}
       className={`fixed z-40 max-w-full flex-col gap-2 p-2 ${floats && (!docked || open) ? 'flex' : 'hidden'} ${floatingPosition ? '' : `${narrowOffset} ${wideOffset} ${!drawer && placement === 'left' ? 'left-0 items-start sm:left-4 group-has-[[data-toolbar-position=left]]/workspace:left-20' : 'right-0 items-end sm:right-4 group-has-[[data-toolbar-position=right]]/workspace:right-20'}`}`}
       style={
         floatingPosition

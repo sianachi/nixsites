@@ -12,7 +12,7 @@ internal static class PetEndpoints
 {
     internal static IEndpointRouteBuilder MapPetEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/v1/me/pets").WithTags("Pets");
+        var group = endpoints.MapGroup("/api/v1/me/pets").WithTags("Companions");
         group.MapPost("/calls", PetCallEndpoint.Handle)
             .WithName("PetCall")
             .WithSummary("Manage private Companion calls, usage and saved call history")
@@ -28,8 +28,8 @@ internal static class PetEndpoints
         // person's pets bill to.
         group.MapGet("/providers", ListProviderKeys).WithName("ListPetProviderKeys");
         group.MapPost("/providers/{provider}/models", ListProviderModels).WithName("ListPetProviderModels")
-            .WithSummary("List models for a saved or unsaved pet provider key")
-            .WithDescription("Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or pet is saved.")
+            .WithSummary("List models for a saved or unsaved companion provider key")
+            .WithDescription("Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or companion is saved.")
             .WithRequestBodyLimit(4096)
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
@@ -62,7 +62,7 @@ internal static class PetEndpoints
                 + "Comment lines ': keep-alive' arrive after 15 seconds of silence. Closing the "
                 + "connection cancels the model's turn. The request is refused before anything is sent "
                 + "when it is malformed (422 'pets.invalid_request', byte limits apply to the UTF-8 "
-                + "encoding), when inline writing is not turned on in the caller's pet settings (409 "
+                + "encoding), when inline writing is not turned on in the caller's companion settings (409 "
                 + "'pets.inline_disabled'), when the item is not readable in that workspace (404 "
                 + "'pets.not_found'), when the item is locked or under a locked ancestor even if this "
                 + "credential has it unlocked (409 'pets.inline_item_locked'), or when two requests are "
@@ -219,7 +219,7 @@ internal static class PetEndpoints
             settings => TypedResults.Ok(settings),
             error => TypedResults.Problem(ApiProblem.Create(context,
                 error.Code == "pets.settings_conflict" ? StatusCodes.Status409Conflict : StatusCodes.Status422UnprocessableEntity,
-                error.Code, "Pet settings could not be saved", error.Message)));
+                error.Code, "Companion settings could not be saved", error.Message)));
     }
 
     private static async Task<Ok<PetProvidersResponse>> ListProviderKeys(HttpContext context, [FromServices] NixDispatcher dispatcher) =>

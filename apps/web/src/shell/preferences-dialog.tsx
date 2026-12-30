@@ -325,9 +325,13 @@ function PreviewPane({
       </Text>
       {preview.section === 'ai' ? (
         <div className="flex min-w-0 flex-col items-center gap-3 text-center">
-          <PetAvatar appearance={ai?.pet?.appearance ?? 'owl'} motion="reduced" size="preview" />
+          <PetAvatar
+            appearance={ai?.pet?.appearance ?? 'owl'}
+            motion={ai?.settings?.enabled && ai.pet && !ai.stale ? ai.previews.motion : 'reduced'}
+            size="preview"
+          />
           <Text as="span" variant="h3" truncate className="max-w-full">
-            {ai?.settings?.enabled ? ai.pet?.name : 'Your AI pet'}
+            {ai?.settings?.enabled ? ai.pet?.name : 'Your AI companion'}
           </Text>
           <Text variant="bodySmall" tone="muted" className="max-w-72">
             {ai?.settings?.enabled
@@ -498,7 +502,7 @@ const sections = {
   },
   ai: {
     heading: 'Set up AI',
-    detail: 'Choose your pet and AI provider.',
+    detail: 'Choose your companion and AI provider.',
   },
   tools: {
     heading: 'Choose your tools',

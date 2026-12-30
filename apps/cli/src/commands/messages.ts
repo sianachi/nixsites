@@ -41,7 +41,7 @@ export async function executePostMessage(
   const to = (input.to ?? []).map(parseAddressee);
   // Core treats a browser-approved login as a person, who may address pets with no scope, cap or approval.
   if (to.some((address) => address.kind !== 'person'))
-    assertTokenSession(session, 'Addressing a pet or an agent');
+    assertTokenSession(session, 'Addressing a companion or an agent');
   const parent = await session.client.query(items.itemById(parentId), { forceRefresh: true });
   return session.client.execute(
     messages.post(parent.workspaceId, parentId, {

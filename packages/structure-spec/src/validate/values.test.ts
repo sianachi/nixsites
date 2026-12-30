@@ -170,7 +170,7 @@ describe('validateValue', () => {
   it('always refuses an assignee value, even a well-formed one', () => {
     const assignee = property({ type: 'assignee' });
     expect(validateValue(assignee, '11111111-1111-4111-8111-111111111111')).toBe(
-      "Field is a person's assignment; a pet request cannot set who something belongs to.",
+      "Field is a person's assignment; a companion request cannot set who something belongs to.",
     );
   });
 });

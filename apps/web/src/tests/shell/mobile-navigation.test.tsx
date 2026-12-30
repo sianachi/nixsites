@@ -22,7 +22,7 @@ it('announces the unread count as part of the inbox control name', () => {
   expect(screen.getByRole('button', { name: 'Notifications, 3 unread' })).toBeVisible();
 });
 
-it('offers the pet as its own entry, named, with what it is waiting on', () => {
+it('shows the companion’s name and status in its own entry', () => {
   render(
     <MemoryRouter>
       <MobileNavigation
@@ -45,7 +45,7 @@ it('offers the pet as its own entry, named, with what it is waiting on', () => {
   expect(screen.getByRole('button', { name: 'Explorer' })).toBeVisible();
 });
 
-it('has no pet entry while the pet page is not offered', () => {
+it('hides the companion entry when its page is unavailable', () => {
   render(
     <MemoryRouter>
       <MobileNavigation

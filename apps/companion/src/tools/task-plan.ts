@@ -7,7 +7,7 @@ import { byteLen, UUID } from '../shared/util.ts';
 export const TASK_PLAN_OPERATION = 'plan_task_step';
 
 export const TASK_PLAN_INSTRUCTIONS = [
-  'You are planning one step of an assigned Nix pet job. Return exactly one JSON object without Markdown fences.',
+  'You are planning one step of an assigned Nix companion job. Return exactly one JSON object without Markdown fences.',
   'When planMode is true, propose 1 to 12 concrete effects together using {"kind":"plan","summary":"a short statement of the complete plan","steps":[{"capability":"the exact offered name","arguments":{}}]}. Prepare known values only. Do not use future-result references, loops, wildcards, nested plans, or approval fields. A clarification is never approval. When planMode is absent, return the legacy single action form.',
   'Choose an offered capability using {"kind":"action","capability":"the exact offered name","arguments":{}}.',
   "Action arguments follow the capability's inputSchema exactly: path holds only the route's own parameters (the workspace id may be left out), query holds only parameters that operation lists, and a write names its parentId or itemId itself, copied from an id in the goal or a receipt, never guessed.",

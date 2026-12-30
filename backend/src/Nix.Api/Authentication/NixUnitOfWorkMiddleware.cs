@@ -196,8 +196,8 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
                 context,
                 StatusCodes.Status403Forbidden,
                 InsufficientScopeCode,
-                "Pet turn token out of scope",
-                "This pet turn token cannot call this route.")
+                "Companion turn token out of scope",
+                "This companion turn token cannot call this route.")
                 .ConfigureAwait(false);
             return;
         }
@@ -522,7 +522,7 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
                     context,
                     StatusCodes.Status409Conflict,
                     "pet_runs.stale_review",
-                    "Pet action has changed",
+                    "Companion action has changed",
                     "An affected item changed or became locked. Review a new preview.").ConfigureAwait(false);
                 return;
             }

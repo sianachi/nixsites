@@ -45,7 +45,7 @@ export function usePetSettings(): PetSettingsState {
         setConnection(null);
       } catch (cause) {
         if (signal.aborted || isCanceledError(cause)) return;
-        setError('Pet settings could not be loaded. Check your connection and try again.');
+        setError('Companion settings could not be loaded. Check your connection and try again.');
       } finally {
         if (!signal.aborted) setLoading(false);
       }
@@ -96,7 +96,7 @@ export function usePetSettings(): PetSettingsState {
       if (controller.signal.aborted || isCanceledError(cause)) return null;
       setError(
         isNixApiError(cause) && cause.status === 409
-          ? 'Your pets changed on another device. Reload saved settings before saving again.'
+          ? 'Your companions changed on another device. Reload saved settings before saving again.'
           : 'The save could not be confirmed. Reload saved settings before trying again.',
       );
       return null;

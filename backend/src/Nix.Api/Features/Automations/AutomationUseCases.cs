@@ -305,7 +305,7 @@ public sealed class CreateAutomationHandler(
 
         if (proposed)
         {
-            await notifications.CreateAsync(context.PrincipalId, NotificationKind.Automation, "Pet proposed a routine",
+            await notifications.CreateAsync(context.PrincipalId, NotificationKind.Automation, "Companion proposed a routine",
                 "A draft is waiting in the scope item's Scheduled routines. Check what it may do, then turn it on.", row.ScopeItemId, command.WorkspaceId,
                 $"automation-proposed:{row.Id:D}", cancellationToken).ConfigureAwait(false);
         }

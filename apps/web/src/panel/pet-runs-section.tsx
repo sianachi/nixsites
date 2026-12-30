@@ -338,7 +338,7 @@ export function usePetDialogJobs({
     panel: (): ReactNode =>
       client === null || (feed.status === 'loading' && error === null) ? null : (
         <section
-          aria-label="Pet work"
+          aria-label="Companion work"
           className="flex min-w-0 flex-col gap-2 border-t border-divider p-3"
         >
           {activeRunId !== undefined &&
@@ -775,7 +775,7 @@ function SourcePicker({
         </Text>
       ) : available.length === 0 ? (
         <Text variant="note" role="status">
-          No matching items available to the pet.
+          No matching items available to the companion.
         </Text>
       ) : (
         <ul

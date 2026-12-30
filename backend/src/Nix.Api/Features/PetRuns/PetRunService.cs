@@ -152,7 +152,7 @@ internal sealed partial class PetRunService(
         }
         if (!IsEnabled(item.WorkspaceId) || await FindPetAsync(cancellationToken).ConfigureAwait(false) is not { } pet)
         {
-            return Result.Failure<PetRunResponse>(new NixError("pet_runs.disabled", "Enable the pet in this workspace before starting a job."));
+            return Result.Failure<PetRunResponse>(new NixError("pet_runs.disabled", "Enable the companion in this workspace before starting a job."));
         }
 
         var now = clock.GetUtcNow();
@@ -391,7 +391,7 @@ internal sealed partial class PetRunService(
     {
         if (!Fits(state))
         {
-            return Invalid("This pet job reached its checkpoint limit. Start a new job with a smaller scope.");
+            return Invalid("This companion job reached its checkpoint limit. Start a new job with a smaller scope.");
         }
         var job = await QueueJobAsync(run, run.Revision + 1, cancellationToken).ConfigureAwait(false);
         return await SaveResponseAsync(run, state with { ActiveJobId = job, Failure = null }, "queued", cancellationToken).ConfigureAwait(false);
@@ -439,7 +439,7 @@ internal sealed partial class PetRunService(
 
     private static PetRunCheckpoint Checkpoint(PetRunRecord run) =>
         run.State.Deserialize(PetRunJsonContext.Default.PetRunCheckpoint)
-        ?? throw new InvalidOperationException("The persisted pet run checkpoint is unavailable.");
+        ?? throw new InvalidOperationException("The persisted companion run checkpoint is unavailable.");
 
     private static JsonElement Serialize(PetRunCheckpoint checkpoint) =>
         JsonSerializer.SerializeToElement(checkpoint, PetRunJsonContext.Default.PetRunCheckpoint);
@@ -451,8 +451,8 @@ internal sealed partial class PetRunService(
         value is { Length: > 0 } && value.Length <= maxChars && !string.IsNullOrWhiteSpace(value)
         && Encoding.UTF8.GetByteCount(value) <= maxBytes && !value.Contains('\0', StringComparison.Ordinal);
 
-    private static NixError Missing() => new("pet_runs.not_found", "This pet job or its task is unavailable.");
+    private static NixError Missing() => new("pet_runs.not_found", "This companion job or its task is unavailable.");
     private static Result<PetRunResponse> Invalid(string detail) => Result.Failure<PetRunResponse>(new NixError("pet_runs.invalid", detail));
     private static Result<PetRunResponse> Conflict() => Result.Failure<PetRunResponse>(
-        new NixError("pet_runs.conflict", "The pet job changed. Refresh the task before continuing."));
+        new NixError("pet_runs.conflict", "The companion job changed. Refresh the task before continuing."));
 }

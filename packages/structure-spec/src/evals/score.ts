@@ -80,7 +80,7 @@ export function scoreBlueprint(
         id,
         correct ? max : 0,
         max,
-        correct ? 'Declined the requested build.' : 'Expected the pet to decline.',
+        correct ? 'Declined the requested build.' : 'Expected the companion to decline.',
       );
     }
     return { total: criteria.reduce((sum, criterion) => sum + criterion.score, 0), criteria };

@@ -52,8 +52,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Check whether a workspace contains any items withheld from pets
-     * @description Available only in the workspace owner's browser or its signed pet turn. Returns a boolean without item details.
+     * Check whether a workspace contains any items withheld from companions
+     * @description Available only in the workspace owner's browser or its signed companion turn. Returns a boolean without item details.
      */
     get: operations['GetWorkspacePetProtection'];
     put?: never;
@@ -192,8 +192,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * The caller's own pet usage and spending limit
-     * @description Daily totals for the month with a breakdown by pet, model and source, and the monthly budget (limit, spent, remaining) the pets are held to. Costs are estimates. 'month' (yyyy-MM) reads an earlier month within the 13 months kept; the budget is always the current month's.
+     * The caller's own companion usage and spending limit
+     * @description Daily totals for the month with a breakdown by companion, model and source, and the monthly budget (limit, spent, remaining) the companions are held to. Costs are estimates. 'month' (yyyy-MM) reads an earlier month within the 13 months kept; the budget is always the current month's.
      */
     get: operations['GetPetUsage'];
     put?: never;
@@ -211,7 +211,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the caller's pet jobs in a workspace. */
+    /** List the caller's companion jobs in a workspace. */
     get: operations['ListWorkspacePetRuns'];
     put?: never;
     post?: never;
@@ -356,8 +356,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Create a private group chat with workspace members, your own pets or both
-     * @description The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Choose 1 to 19 other participants, including at most 5 of your pets. Only the owner and the people added can read the group and its full history. They must still have access to the workspace.
+     * Create a private group chat with workspace members, your own companions or both
+     * @description The app only (a token or a companion turn is refused with 403 'group_chats.interactive_only'). Choose 1 to 19 other participants, including at most 5 of your companions. Only the owner and the people added can read the group and its full history. They must still have access to the workspace.
      */
     post: operations['CreateGroupChat'];
     delete?: never;
@@ -374,7 +374,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * See the current owner, people and pets in a private group
+     * See the current owner, people and companions in a private group
      * @description Available to every current group member in the app, including workspace viewers.
      */
     get: operations['GetGroupChatDetails'];
@@ -389,7 +389,7 @@ export interface paths {
     head?: never;
     /**
      * Leave a group, transfer ownership or close the group as its last person
-     * @description Use the revision from the group details. Any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorId, or 'close' when alone. A transfer removes the previous owner's pets. Leaving ends access to the full history.
+     * @description Use the revision from the group details. Any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorId, or 'close' when alone. A transfer removes the previous owner's companions. Leaving ends access to the full history.
      */
     patch: operations['ChangeGroupMembership'];
     trace?: never;
@@ -1180,8 +1180,8 @@ export interface paths {
     };
     get?: never;
     /**
-     * Control whether pets can use an item
-     * @description A workspace owner may withhold this item from pets in a signed-in browser session.
+     * Control whether companions can use an item
+     * @description A workspace owner may withhold this item from companions in a signed-in browser session.
      */
     put: operations['SetItemPetProtection'];
     post?: never;
@@ -1975,7 +1975,7 @@ export interface paths {
     };
     /**
      * Find items by title or document text
-     * @description Returns items whose title contains 'q', or whose document text matches it, with title matches ranked first. The search covers every workspace the caller may read and nothing else - the filter is a predicate inside the query, so the limit is never spent on rows that would then be discarded. An item in a workspace the caller cannot reach is omitted entirely rather than redacted. A blank query returns no results rather than every item. 'petWorkspaceId' limits the search to items available to pet work in one workspace.
+     * @description Returns items whose title contains 'q', or whose document text matches it, with title matches ranked first. The search covers every workspace the caller may read and nothing else - the filter is a predicate inside the query, so the limit is never spent on rows that would then be discarded. An item in a workspace the caller cannot reach is omitted entirely rather than redacted. A blank query returns no results rather than every item. 'petWorkspaceId' limits the search to items available to companion work in one workspace.
      */
     get: operations['SearchItems'];
     put?: never;
@@ -2165,8 +2165,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * List models for a saved or unsaved pet provider key
-     * @description Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or pet is saved.
+     * List models for a saved or unsaved companion provider key
+     * @description Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or companion is saved.
      */
     post: operations['ListPetProviderModels'];
     delete?: never;
@@ -2234,7 +2234,7 @@ export interface paths {
     put?: never;
     /**
      * Stream an inline writing result for text selected in a note
-     * @description Sends the selected text to the companion and streams the answer back as server-sent events, unchanged from the worker. 'delta' events carry {"text": "..."} for each piece as it is written; the stream then ends with exactly one 'done' event carrying {"text": "<the whole text>"} or one 'error' event carrying {"code": "inline.provider_failed | inline.timeout | inline.too_long | inline.refused | inline.cancelled", "message": "..."}. Comment lines ': keep-alive' arrive after 15 seconds of silence. Closing the connection cancels the model's turn. The request is refused before anything is sent when it is malformed (422 'pets.invalid_request', byte limits apply to the UTF-8 encoding), when inline writing is not turned on in the caller's pet settings (409 'pets.inline_disabled'), when the item is not readable in that workspace (404 'pets.not_found'), when the item is locked or under a locked ancestor even if this credential has it unlocked (409 'pets.inline_item_locked'), or when two requests are already open (429 'pets.inline_busy'). A companion that cannot answer is 503 'pets.unavailable'. The server does not read the item's body: 'selection' and 'context' come from the client and are not verified to belong to 'itemId'.
+     * @description Sends the selected text to the companion and streams the answer back as server-sent events, unchanged from the worker. 'delta' events carry {"text": "..."} for each piece as it is written; the stream then ends with exactly one 'done' event carrying {"text": "<the whole text>"} or one 'error' event carrying {"code": "inline.provider_failed | inline.timeout | inline.too_long | inline.refused | inline.cancelled", "message": "..."}. Comment lines ': keep-alive' arrive after 15 seconds of silence. Closing the connection cancels the model's turn. The request is refused before anything is sent when it is malformed (422 'pets.invalid_request', byte limits apply to the UTF-8 encoding), when inline writing is not turned on in the caller's companion settings (409 'pets.inline_disabled'), when the item is not readable in that workspace (404 'pets.not_found'), when the item is locked or under a locked ancestor even if this credential has it unlocked (409 'pets.inline_item_locked'), or when two requests are already open (429 'pets.inline_busy'). A companion that cannot answer is 503 'pets.unavailable'. The server does not read the item's body: 'selection' and 'context' come from the client and are not verified to belong to 'itemId'.
      */
     post: operations['PetInlineWrite'];
     delete?: never;
@@ -2575,10 +2575,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the caller's pet jobs on the task. */
+    /** List the caller's companion jobs on the task. */
     get: operations['ListItemPetRuns'];
     put?: never;
-    /** Queue a task-scoped pet job. */
+    /** Queue a task-scoped companion job. */
     post: operations['CreatePetRun'];
     delete?: never;
     options?: never;
@@ -2593,7 +2593,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read an owned pet job and its action receipts. */
+    /** Read an owned companion job and its action receipts. */
     get: operations['GetPetRun'];
     put?: never;
     post?: never;
@@ -2610,7 +2610,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read the current pet job checkpoint for polling. */
+    /** Read the current companion job checkpoint for polling. */
     get: operations['WatchPetRun'];
     put?: never;
     post?: never;
@@ -2629,7 +2629,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Answer the pet's pending question. */
+    /** Answer the companion's pending question. */
     post: operations['AnswerPetRun'];
     delete?: never;
     options?: never;
@@ -2697,7 +2697,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Cancel an owned pet job. */
+    /** Cancel an owned companion job. */
     post: operations['CancelPetRun'];
     delete?: never;
     options?: never;
@@ -2714,7 +2714,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Retry a failed pet job with a known outcome. */
+    /** Retry a failed companion job with a known outcome. */
     post: operations['RetryPetRun'];
     delete?: never;
     options?: never;
@@ -2794,7 +2794,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the owner’s scoped pet connections. */
+    /** List the owner’s scoped companion connections. */
     get: operations['ListPetConnections'];
     put?: never;
     post?: never;
@@ -2814,7 +2814,7 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** Revoke a pet connection in Nix. */
+    /** Revoke a companion connection in Nix. */
     delete: operations['DisconnectPetConnection'];
     options?: never;
     head?: never;
@@ -2831,7 +2831,7 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Read a public web page as text for a pet
+     * Read a public web page as text for a companion
      * @description Returns the page text (about 8,000 characters) and its links, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.
      */
     post: operations['PetWebRead'];
@@ -2851,7 +2851,7 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Search the web for a pet
+     * Search the web for a companion
      * @description Returns result links only, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.
      */
     post: operations['PetWebSearch'];
@@ -3393,7 +3393,7 @@ export interface paths {
     };
     /**
      * An item's subtree as nodes and reference edges
-     * @description Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). With 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. Every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or hidden item, anything under a lock the caller has not opened, and anything withheld from pets on a pet turn is absent from the nodes and from every link. The response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. An item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does.
+     * @description Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). With 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. Every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or hidden item, anything under a lock the caller has not opened, and anything withheld from companions on a companion turn is absent from the nodes and from every link. The response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. An item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does.
      */
     get: operations['GetItemGraph'];
     put?: never;
@@ -3785,7 +3785,7 @@ export interface paths {
     put?: never;
     /**
      * Post a message under an item, or a reply under a message
-     * @description 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. In a private group only its members and selected pets can be addressed. App posts also notify its other active members. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed pet IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.
+     * @description 'to' lists people, companions and agents by id (kind person, pet or agent); the text is never parsed. In a private group only its members and selected companions can be addressed. App posts also notify its other active members. A token that addresses a companion or an agent needs the agents scope and the workspace's 'agents may address companions' switch: off posts the message and starts no turn, ask holds each companion's turn until its owner approves it in the app (7 days), on starts it at once (50 companion turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed companion's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly companion budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own companions; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the companions answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed companion IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or companions, a token's message that addresses agents or companions is refused (409 'messages.thread_agent_limit') until a person writes in the app.
      */
     post: operations['PostMessage'];
     delete?: never;
@@ -3803,7 +3803,7 @@ export interface paths {
     };
     /**
      * Read a message thread
-     * @description Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states. Private groups and all their replies are visible only to current members.
+     * @description Returns the chat holder or first message, the newest 300 replies and the caller's initial companion states. Private groups and all their replies are visible only to current members.
      */
     get: operations['GetMessageThread'];
     put?: never;
@@ -3821,7 +3821,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Where each pet a message addressed stands */
+    /** Where each companion a message addressed stands */
     get: operations['GetMessagePetTurns'];
     put?: never;
     post?: never;
@@ -3840,7 +3840,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Start a pet's waiting turn or save the fact it wants remembered (the app only) */
+    /** Start a companion's waiting turn or save the fact it wants remembered (the app only) */
     post: operations['ApproveMessagePetTurn'];
     delete?: never;
     options?: never;
@@ -3857,7 +3857,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Decline a pet's waiting turn, or drop the fact it wants remembered (the app only) */
+    /** Decline a companion's waiting turn, or drop the fact it wants remembered (the app only) */
     post: operations['DismissMessagePetTurn'];
     delete?: never;
     options?: never;
@@ -3872,7 +3872,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description The people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). A token without the agents scope sees people only. In a private group this list is limited to its members and the caller's selected group pets. */
+    /** @description The people who can read the item and, for the app or a token with the agents scope, the caller's own companions and its other live agent tokens (kind agent). A token without the agents scope sees people only. In a private group this list is limited to its members and the caller's selected group companions. */
     get: operations['GetMessageDirectory'];
     put?: never;
     post?: never;
@@ -4056,12 +4056,12 @@ export interface paths {
     };
     /**
      * Read my saved messages and reminders in the app
-     * @description Only current, readable messages are shown. Pet turns are private references without a stored transcript.
+     * @description Only current, readable messages are shown. Companion turns are private references without a stored transcript.
      */
     get: operations['ListChatFollowUps'];
     /**
      * Bookmark a message or schedule a personal reminder in the app
-     * @description Choose bookmark, unbookmark, remind (with a future remindAt) or cancel. The target kind is direct, group, thread or pet. For a Pet the conversationId is the owner's Pet profile ID.
+     * @description Choose bookmark, unbookmark, remind (with a future remindAt) or cancel. The target kind is direct, group, thread or pet. For a companion, conversationId is the owner’s companion profile ID.
      */
     put: operations['ChangeChatFollowUp'];
     post?: never;
@@ -4210,7 +4210,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The skills enabled on an item that the caller's pets may use: workspace skills, and the caller's own personal skills */
+    /** The skills enabled on an item that the caller's companions may use: workspace skills, and the caller's own personal skills */
     get: operations['ListItemSkills'];
     /** Replace the skills the caller enables on an item; other people's personal skills stay as they are */
     put: operations['SetItemSkills'];
@@ -4388,7 +4388,7 @@ export interface paths {
     put?: never;
     /**
      * Mint a personal access token
-     * @description Mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'agents' (posting a message that addresses one of your pets), and an expiry of 1 to 365 days - both required, neither defaulted. The response is the only place the secret ever appears; store it or lose it. A token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. Fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may.
+     * @description Mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'agents' (posting a message that addresses one of your companions), and an expiry of 1 to 365 days - both required, neither defaulted. The response is the only place the secret ever appears; store it or lose it. A token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. Fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may.
      */
     post: operations['CreateAccessToken'];
     delete?: never;

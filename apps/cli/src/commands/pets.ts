@@ -175,7 +175,7 @@ export async function executePetRuntime(
 
 function validatePetRuntimeRequest(operation: string, options: PetOptions): void {
   if (!RUNTIME_OPERATIONS.includes(operation as RuntimeOperation))
-    throw new Error(`Choose a pet operation: ${RUNTIME_OPERATIONS.join(', ')}.`);
+    throw new Error(`Choose a companion operation: ${RUNTIME_OPERATIONS.join(', ')}.`);
   if (options.maxToolCalls !== undefined) {
     if (operation !== 'send') throw new Error('--max-tool-calls is only available with pet send.');
     if (

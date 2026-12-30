@@ -86,7 +86,7 @@ describe('reaching the settings screen', () => {
   });
 
   it.each([true, false])(
-    'finds Calls in Settings and opens the selected pet without dialing (wide: %s)',
+    'finds Calls in Settings and opens the selected companion without dialing (wide: %s)',
     async (wide) => {
       stubViewport(wide);
       stubCoreApi({ petSettings: STUB_AI_ON });

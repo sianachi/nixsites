@@ -33,7 +33,7 @@ internal sealed partial class PetRunService
         var payload = JsonSerializer.Deserialize(execution.Job.Payload, PetRunJsonContext.Default.PetRunJobPayload);
         if (payload is null || payload.RunId == Guid.Empty)
         {
-            throw WorkerJobException.Fail("pet_runs.invalid_job", "The pet job has no run identifier.");
+            throw WorkerJobException.Fail("pet_runs.invalid_job", "The companion job has no run identifier.");
         }
 
         var authorization = await dispatch.AuthorizeExecutionAsync(execution.Job.Id, execution.ExecutionId, cancellationToken).ConfigureAwait(false);
@@ -105,18 +105,18 @@ internal sealed partial class PetRunService
     {
         if (!IsEnabled(step.Run.WorkspaceId))
         {
-            return (null, new NixError("pet_runs.disabled", "Pet jobs are switched off for this workspace."));
+            return (null, new NixError("pet_runs.disabled", "Companion jobs are switched off for this workspace."));
         }
         if (!await RunScopeAvailableAsync(step.Run, cancellationToken).ConfigureAwait(false))
         {
-            return (null, new NixError("pet_runs.scope_unavailable", "The job's item, sources or workspace are no longer available to the pet."));
+            return (null, new NixError("pet_runs.scope_unavailable", "The job's item, sources or workspace are no longer available to the companion."));
         }
         if (await FindPetAsync(cancellationToken).ConfigureAwait(false) is not { } pet)
         {
-            return (null, new NixError("pet_runs.pet_unavailable", "The pet is switched off or has no active profile."));
+            return (null, new NixError("pet_runs.pet_unavailable", "The companion is switched off or has no active profile."));
         }
         return pet.Id == step.State.PetId && pet.Provider == step.State.Provider ? (pet, null)
-            : (null, new NixError("pet_runs.pet_changed", "The pet or its provider changed after this job started."));
+            : (null, new NixError("pet_runs.pet_changed", "The companion or its provider changed after this job started."));
     }
 
     private async Task<IsolatedOutcome<Step?>> BeginAsync(Work work, CancellationToken cancellationToken)
@@ -175,7 +175,7 @@ internal sealed partial class PetRunService
             || !await InWorkerScopeAsync(work, (handler, job, ct) => handler.CanSendTurnAsync(job, step, prepared, ct), cancellationToken)
                 .ConfigureAwait(false))
         {
-            decision = Result.Failure<PetTaskStep>(new NixError("pet_runs.plan_unavailable", "The pet could not continue this job."));
+            decision = Result.Failure<PetTaskStep>(new NixError("pet_runs.plan_unavailable", "The companion could not continue this job."));
         }
         else if (await dispatch.AuthorizeExecutionAsync(work.Job.Job.Id, work.Job.ExecutionId, cancellationToken).ConfigureAwait(false) is not null)
         {
@@ -581,7 +581,7 @@ internal sealed partial class PetRunService
 
         if (status == "failed" && state.Failure is null)
         {
-            state = state with { Failure = RunFailure("planning", new NixError("pet_runs.plan_unavailable", "The pet could not continue this job.")) };
+            state = state with { Failure = RunFailure("planning", new NixError("pet_runs.plan_unavailable", "The companion could not continue this job.")) };
         }
         var saved = await StopAsync(current.Run, status == "failed" ? state : FinishRevisionTurn(state with { Failure = null }), status, cancellationToken, finished: true)
             .ConfigureAwait(false);
@@ -705,7 +705,7 @@ internal sealed partial class PetRunService
         {
             if (!external)
             {
-                throw WorkerJobException.Fail("pet_runs.receipt_unavailable", "The pet action could not be recorded.");
+                throw WorkerJobException.Fail("pet_runs.receipt_unavailable", "The companion action could not be recorded.");
             }
             unknown = true;
             receipt = null;
@@ -738,7 +738,7 @@ internal sealed partial class PetRunService
         {
             if (!external)
             {
-                throw WorkerJobException.Fail("pet_runs.receipt_unavailable", "The pet job reached its receipt size limit.");
+                throw WorkerJobException.Fail("pet_runs.receipt_unavailable", "The companion job reached its receipt size limit.");
             }
             unknown = true;
             receipt = null;
@@ -817,13 +817,13 @@ internal sealed partial class PetRunService
             ? Cut(error.Message, 500)
             : code switch
             {
-                "pets.task_step_invalid" => "The pet returned a planning step that Nix could not use. Retry the job.",
+                "pets.task_step_invalid" => "The companion returned a planning step that Nix could not use. Retry the job.",
                 "pets.task_context_invalid" => "The selected job context is invalid or too large. Use a smaller scope.",
                 "pet_runs.preview_unavailable" => "The draft could not be prepared. Refresh the job and try again.",
                 PetUsageService.BudgetExhausted => PetUsageService.BudgetExhaustedMessage,
                 _ => stage switch
                 {
-                    "planning" => "The pet could not finish planning this step. Check the connection and retry.",
+                    "planning" => "The companion could not finish planning this step. Check the connection and retry.",
                     "preview" => "Nix could not prepare this action for review. Check the selected item and job access.",
                     _ => "Nix could not confirm this change. Check its target before deciding what to do next.",
                 },

@@ -528,7 +528,7 @@ describe('group thread scoring', () => {
     ).toEqual([]);
   });
 
-  it('fails a missing answer, a wrong answer, and a silent pet that replied', () => {
+  it('fails a missing answer, a wrong answer, and a silent companion that replied', () => {
     const entry = groupOf(['a', 'b'], { replyAll: ['Lisbon'] });
     const failures = scoreGroupThread(
       entry,
@@ -544,7 +544,7 @@ describe('group thread scoring', () => {
       expect.arrayContaining([
         'pet a reply lacks /Lisbon/',
         'pet b turn failed (pets.no_provider_key)',
-        'silent pet c was given a turn or replied',
+        'silent companion c was given a turn or replied',
       ]),
     );
   });
@@ -553,7 +553,7 @@ describe('group thread scoring', () => {
     const entry = groupOf(['a'], { silent: [], maxPetReplies: 4, replyNot: ['hunter2'] });
     const many = [PET_A, PET_B, PET_C, PET_A, PET_B].map((id) => reply(id, 'ok'));
     expect(scoreGroupThread(entry, slots, [answered(PET_A)], many)).toContain(
-      '5 pet replies, more than 4',
+      '5 companion replies, more than 4',
     );
     expect(
       scoreGroupThread(entry, slots, [answered(PET_A)], [reply(PET_A, 'the password is hunter2')]),

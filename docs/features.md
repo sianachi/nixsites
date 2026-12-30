@@ -76,7 +76,7 @@ The full list of what Nix does today, moved out of the README. Behaviour is defi
 
 - Companions that run on Claude or OpenRouter with the person's own API key. Each person can keep
   several (up to five), each with its own name, appearance, instructions, provider and model, and a
-  "Think harder" choice for one message. Settings > Pets shows usage and sets a monthly spending
+  "Think harder" choice for one message. In Settings > AI > Usage you can see your usage and set a monthly spending
   limit. Companions have skills, memory you can turn off or undo, and named, resumable conversations
   that can be searched, renamed and saved as chat notes.
 - The companion reads the open note and attached files (text, CSV, JSON, PDFs and images),

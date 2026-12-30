@@ -152,7 +152,7 @@ describe('the notification inbox in the shell', () => {
     },
   );
 
-  it('marks a pet notice read and opens its exact run and decision', async () => {
+  it('marks a companion notice read and opens its exact run and decision', async () => {
     const runId = '77777777-7777-4777-8777-777777777777';
     const decisionId = '88888888-8888-4888-8888-888888888888';
     stubCoreApi({
@@ -161,8 +161,8 @@ describe('the notification inbox in the shell', () => {
         {
           id: '66666666-6666-4666-8666-666666666666',
           kind: 'system',
-          title: 'Pet needs approval',
-          body: 'Open the pet dialog to continue.',
+          title: 'Companion needs approval',
+          body: 'Open the companion dialog to continue.',
           itemId: NOTE.id,
           workspaceId: STUB_WORKSPACE_ID,
           petDecision: { runId, decisionId, kind: 'proposal' },
@@ -181,7 +181,7 @@ describe('the notification inbox in the shell', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
     const dialog = await screen.findByRole('dialog', { name: 'Notifications' });
-    await user.click(within(dialog).getByRole('button', { name: /Pet needs approval/ }));
+    await user.click(within(dialog).getByRole('button', { name: /Companion needs approval/ }));
 
     expect(screen.getByLabelText('Current address')).toHaveTextContent(
       `/w/${STUB_WORKSPACE_ID}?item=${NOTE.id}&petRun=${runId}&petDecision=${decisionId}`,

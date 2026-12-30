@@ -277,7 +277,7 @@ internal static class PetInlineEndpoint
         if (pet is null)
         {
             return Refuse(context, StatusCodes.Status409Conflict, "pets.inline_disabled", "Inline writing is turned off",
-                "Choose a saved pet in settings first.");
+                "Choose a saved companion in settings first.");
         }
 
         // (c) The caller can read the item, and it is in the workspace they named.

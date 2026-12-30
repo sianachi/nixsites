@@ -33,7 +33,7 @@ import { afterWrite } from '../approval/prepare-write';
 import { PetWorkToolCard } from './tool-card';
 
 const LOCKED_IN_THREAD =
-  'That content is locked. A pet in a chat thread cannot read locked notes, because everyone in the thread would see the reply.';
+  'That content is locked. A companion in a chat thread cannot read locked notes, because everyone in the thread would see the reply.';
 
 /** Whether a tool call reads the open web (nix_web_search or nix_web_read). */
 function isWebTool(tool: PetToolCall): boolean {
@@ -44,7 +44,7 @@ function PetWorkToolsView({
   runtime,
   workspaceId,
   petId,
-  petName = 'your pet',
+  petName = 'your companion',
   onChange,
   onNeedsDecisionChange,
   applyWithoutAsking = false,
@@ -55,7 +55,7 @@ function PetWorkToolsView({
   memorySource,
   memoryMode = 'ask',
 }: {
-  /** The owner's memory setting (Settings > Pets > Memory); `ask` when unknown. */
+  /** The owner's memory setting (Settings > AI > Memory); `ask` when unknown. */
   readonly memoryMode?: PetMemoryMode;
   readonly noteScope?: { readonly rootItemId: string; readonly readOnly: boolean } | undefined;
   /** A chat message whose thread this pet's turn is in: its tools and approvals belong to that turn's own conversation. */

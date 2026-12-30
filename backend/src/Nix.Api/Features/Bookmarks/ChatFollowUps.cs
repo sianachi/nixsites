@@ -167,11 +167,11 @@ internal static class ChatFollowUpEndpoints
         var group = routes.MapGroup("/api/v1/me/chat-follow-ups").WithTags("Bookmarks");
         group.MapGet("", List).WithName("ListChatFollowUps")
             .WithSummary("Read my saved messages and reminders in the app")
-            .WithDescription("Only current, readable messages are shown. Pet turns are private references without a stored transcript.")
+            .WithDescription("Only current, readable messages are shown. Companion turns are private references without a stored transcript.")
             .Produces<ChatFollowUpPage>().ProducesProblem(403);
         group.MapPut("", Change).WithName("ChangeChatFollowUp")
             .WithSummary("Bookmark a message or schedule a personal reminder in the app")
-            .WithDescription("Choose bookmark, unbookmark, remind (with a future remindAt) or cancel. The target kind is direct, group, thread or pet. For a Pet the conversationId is the owner's Pet profile ID.")
+            .WithDescription("Choose bookmark, unbookmark, remind (with a future remindAt) or cancel. The target kind is direct, group, thread or pet. For a companion, conversationId is the owner’s companion profile ID.")
             .Produces(204).ProducesProblem(403).ProducesProblem(404).ProducesProblem(422)
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
     }

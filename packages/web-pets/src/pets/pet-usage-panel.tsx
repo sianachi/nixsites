@@ -99,7 +99,7 @@ export function PetUsagePanel({
       <Text as="h3" id={headingId} variant="h5">
         Usage
       </Text>
-      {failed ? <Text role="alert">Your pet usage could not be loaded.</Text> : null}
+      {failed ? <Text role="alert">Your companion usage could not be loaded.</Text> : null}
       {usage === null || budget === undefined ? (
         failed ? null : (
           <Text role="status" tone="muted">
@@ -117,7 +117,7 @@ export function PetUsagePanel({
             {share === null ? null : (
               <div
                 role="progressbar"
-                aria-label="Monthly pet budget used"
+                aria-label="Monthly companion budget used"
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={share}
@@ -131,7 +131,7 @@ export function PetUsagePanel({
             )}
             {budget.remainingUsd === 0 && budget.limitUsd !== null ? (
               <Text variant="note" tone="muted">
-                New pet turns are paused until next month. Raise the limit above to continue.
+                Companion replies are paused until next month. Raise the limit above to continue.
               </Text>
             ) : null}
           </div>
@@ -144,10 +144,10 @@ export function PetUsagePanel({
           <Breakdown title="By model" groups={usage.byModel} />
           <Breakdown title="By source" groups={usage.bySource} />
           <Breakdown
-            title="By pet"
+            title="By companion"
             groups={usage.byPet.map((group) => ({
               ...group,
-              key: petNames[group.key] ?? 'A removed pet',
+              key: petNames[group.key] ?? 'A removed companion',
             }))}
           />
           <details>

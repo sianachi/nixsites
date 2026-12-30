@@ -119,8 +119,8 @@ export function SkillLibrary({
       title="Skills"
       summary={
         scope === 'workspace'
-          ? 'Instructions any pet in this workspace can use, once a chat turns them on.'
-          : 'Instructions only your pets can use, in every workspace.'
+          ? 'Instructions any companion in this workspace can use, once a chat turns them on.'
+          : 'Instructions only your companions can use, in every workspace.'
       }
     >
       {rows === null ? (
@@ -232,7 +232,7 @@ export function SkillLibrary({
       </div>
       <Text variant="note" tone="muted">
         A skill is a SKILL.md file (a name, a description, then the instructions), alone or in a
-        folder with other text files. Nothing in it runs or gives a pet more access.
+        folder with other text files. Nothing in it runs or gives a companion more access.
       </Text>
       <input
         ref={files}

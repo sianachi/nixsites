@@ -104,7 +104,7 @@ export function NewChatNote({
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError('Pets could not be loaded.');
+        if (!controller.signal.aborted) setError('Companions could not be loaded.');
       });
     return () => {
       controller.abort();
@@ -187,7 +187,7 @@ export function NewChatNote({
       setError(
         saved
           ? 'The chat was saved, but the first message could not be confirmed. Open the saved chat before sending again.'
-          : 'The chat could not be created. Check your destination and pet connection.',
+          : 'The chat could not be created. Check your destination and companion connection.',
       );
     } finally {
       setBusy(false);
@@ -260,11 +260,11 @@ export function NewChatNote({
             </Field>
           ) : null}
           {profiles === undefined ? null : profiles.length === 0 ? (
-            <Text variant="note">Add a pet in AI settings to start a chat.</Text>
+            <Text variant="note">Add a companion in AI settings to start a chat.</Text>
           ) : profiles.length === 1 ? (
-            <Text variant="note">Pet: {profiles[0]?.name}</Text>
+            <Text variant="note">Companion: {profiles[0]?.name}</Text>
           ) : (
-            <Field label="Pet">
+            <Field label="Companion">
               {(control) => (
                 <Select
                   {...control}

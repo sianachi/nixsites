@@ -1361,7 +1361,7 @@ export async function checkAssertion(
           const made = await session.client.query(items.itemById(id), { forceRefresh: true });
           if (made.type === 'canvas') canvasId = id;
         }
-        if (canvasId === undefined) return 'the pet made no canvas';
+        if (canvasId === undefined) return 'the companion made no canvas';
       }
       const { elements } = await readCanvasBody({
         collabUrl: session.endpoints.collabUrl,
@@ -2457,12 +2457,12 @@ export async function petEvalChat(
   );
   if ((live.messages ?? []).length > 0 || live.state === 'thinking')
     throw new Error(
-      'This pet has a conversation in this workspace. Run evaluations in a dedicated workspace or with a dedicated pet.',
+      'This companion has a conversation in this workspace. Run evaluations in a dedicated workspace or with a dedicated companion.',
     );
   if (options.suite === 'workflows') {
     const discovery = await runtime(session, options.workspace, options.pet, 'models');
     if (discovery.status !== 'connected')
-      throw new Error(`Connect the pet's ${discovery.provider} provider in Settings > Pets.`);
+      throw new Error(`Connect the companion's ${discovery.provider} provider in Settings > AI.`);
     const model = discovery.models?.find(({ id }) => id === options.model);
     if (!model || (cases.some((entry) => entry.workspaceAccess) && !model.supportsTools))
       throw new Error(

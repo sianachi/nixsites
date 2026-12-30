@@ -1,12 +1,20 @@
 import { flushPendingWork } from '@nix/web-foundation/lib/pending-work';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
-import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useChatProviderPreference } from '../../pets/pet-provider-keys';
 import { PetSettingsEditor } from '../../pets/pet-settings-section';
 import type { PetProfile, PetProviderKey, PetSettingsResponse } from '@nix/api-client';
-import { petCatalog } from '../../pets/catalog';
+import { petCatalog, category } from '../../pets/catalog';
 
 const client = vi.hoisted(() => ({ query: vi.fn(), execute: vi.fn() }));
 vi.mock('@nix/web-platform/api/api-client-provider', () => ({ useApiClient: () => client }));
@@ -88,8 +96,10 @@ const providerQueries = () =>
   );
 
 async function addPet(user: ReturnType<typeof userEvent.setup>, name = 'Owl') {
-  await user.click(screen.getByRole('button', { name: 'Add pet' }));
-  const gallery = within(screen.getByRole('dialog', { name: 'Choose a pet' }));
+  await user.click(screen.getByRole('button', { name: 'Add companion' }));
+  const gallery = within(screen.getByRole('dialog', { name: 'Choose a companion' }));
+  const preset = petCatalog.find((entry) => entry.name === name);
+  if (preset) await user.click(gallery.getByRole('button', { name: category(preset.appearance) }));
   await user.click(gallery.getByText(name, { exact: true, selector: 'label span' }));
   expect(gallery.getByRole('radio', { name })).toBeChecked();
   await user.click(gallery.getByRole('button', { name: `Add ${name}` }));
@@ -180,6 +190,27 @@ describe('pet configuration', () => {
     });
   });
 
+  it('saves the chosen colour with the blob shape and name', async () => {
+    const save = vi.fn().mockResolvedValue(true);
+    const user = userEvent.setup();
+    render(<PetSettingsEditor initial={initial} saving={false} onSave={save} />);
+    await user.click(screen.getByRole('button', { name: 'Add companion' }));
+    const gallery = within(screen.getByRole('dialog', { name: 'Choose a companion' }));
+    await user.click(gallery.getByRole('button', { name: 'Blobs' }));
+    await user.click(gallery.getByRole('radio', { name: 'Dew' }));
+    const customColour = '0123ab';
+    fireEvent.change(gallery.getByLabelText('Blob colour'), {
+      target: { value: '#' + customColour },
+    });
+    expect(gallery.getByRole('radio', { name: 'Dew' })).toBeChecked();
+    await user.click(gallery.getByRole('button', { name: 'Add Dew' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(save.mock.calls[0]?.[0]).toMatchObject({
+        profiles: [expect.objectContaining({ name: 'Dew', appearance: `blob-01-${customColour}` })],
+      });
+    });
+  });
   it.each(petCatalog)('offers and saves $name', async ({ name, appearance }) => {
     const save = vi.fn().mockResolvedValue(true);
     const user = userEvent.setup();
@@ -197,8 +228,8 @@ describe('pet configuration', () => {
   it('omits the retired appearance from the gallery', async () => {
     const user = userEvent.setup();
     render(<PetSettingsEditor initial={initial} saving={false} onSave={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: 'Add pet' }));
-    const gallery = within(screen.getByRole('dialog', { name: 'Choose a pet' }));
+    await user.click(screen.getByRole('button', { name: 'Add companion' }));
+    const gallery = within(screen.getByRole('dialog', { name: 'Choose a companion' }));
     expect(gallery.queryByRole('radio', { name: 'Eye of Ra' })).not.toBeInTheDocument();
     expect(gallery.queryByRole('radio', { name: 'Demiurge' })).not.toBeInTheDocument();
     expect(gallery.getByRole('radio', { name: 'Owl' })).toBeInTheDocument();
@@ -221,12 +252,12 @@ describe('pet configuration', () => {
     });
   });
 
-  it('focuses Add pet after the last pet is removed and the removal can be saved', async () => {
+  it('focuses Add companion after the last companion is removed and the removal can be saved', async () => {
     const save = vi.fn().mockResolvedValue(true);
     const user = userEvent.setup();
     render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={save} />);
-    await user.click(screen.getByRole('button', { name: 'Remove pet' }));
-    expect(screen.getByRole('button', { name: 'Add pet' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Remove companion' }));
+    expect(screen.getByRole('button', { name: 'Add companion' })).toHaveFocus();
     expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(save).toHaveBeenCalledWith(
@@ -239,20 +270,20 @@ describe('pet configuration', () => {
     const user = userEvent.setup();
     render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={save} />);
     await addPet(user, 'Fox');
-    const group = within(screen.getByRole('radiogroup', { name: 'Pets' }));
+    const group = within(screen.getByRole('radiogroup', { name: 'Companions' }));
     expect(group.getAllByRole('radio')).toHaveLength(2);
     // The new pet is being edited; the first stays the active one the floating pet uses.
     await user.click(screen.getByRole('button', { name: 'Rename Fox' }));
     await user.type(screen.getByRole('textbox', { name: 'Name' }), ' Two', { skipClick: true });
     await user.keyboard('{Enter}');
-    await user.click(screen.getByRole('button', { name: 'Use this pet' }));
-    expect(screen.queryByRole('button', { name: 'Use this pet' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Use this companion' }));
+    expect(screen.queryByRole('button', { name: 'Use this companion' })).not.toBeInTheDocument();
     await user.click(group.getByRole('radio', { name: /Pip/ }));
     expect(screen.getByRole('button', { name: 'Rename Pip' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Use this pet' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Use this companion' })).toBeVisible();
     for (const name of ['Neko', 'Axolotl', 'Moth']) await addPet(user, name);
     expect(group.getAllByRole('radio')).toHaveLength(5);
-    expect(screen.getByRole('button', { name: 'Add pet' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add companion' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Save' }));
     const saved = save.mock.calls[0]?.[0] as PetSettingsResponse['settings'];
     expect(saved.profiles.map((pet) => pet.name)).toEqual([
@@ -270,15 +301,15 @@ describe('pet configuration', () => {
     render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={vi.fn()} />);
     await addPet(user, 'Fox');
     await user.click(
-      within(screen.getByRole('radiogroup', { name: 'Pets' })).getByRole('radio', {
+      within(screen.getByRole('radiogroup', { name: 'Companions' })).getByRole('radio', {
         name: /Pip/,
       }),
     );
-    await user.click(screen.getByRole('button', { name: 'Remove pet' }));
-    expect(screen.queryByRole('radiogroup', { name: 'Pets' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Remove companion' }));
+    expect(screen.queryByRole('radiogroup', { name: 'Companions' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Rename Fox' })).toBeVisible();
     expect(screen.getByText(/Active · Claude/)).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Use this pet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use this companion' })).not.toBeInTheDocument();
   });
 
   it('does not announce success after a failed save', async () => {
@@ -288,7 +319,7 @@ describe('pet configuration', () => {
     );
     await addPet(user);
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(screen.queryByText('Pet settings saved.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Companion settings saved.')).not.toBeInTheDocument();
     expect(screen.getByText('Unsaved changes')).toBeVisible();
   });
 
@@ -299,13 +330,13 @@ describe('pet configuration', () => {
     await addPet(user);
     const name = screen.getByRole('button', { name: 'Rename Owl' });
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Pet settings saved.')).toBeVisible();
+    expect(await screen.findByText('Companion settings saved.')).toBeVisible();
     const settings = save.mock.calls[0]?.[0] as PetSettingsResponse['settings'];
     view.rerender(
       <PetSettingsEditor initial={{ revision: 1, settings }} saving={false} onSave={save} />,
     );
     expect(screen.getByRole('button', { name: 'Rename Owl' })).toBe(name);
-    expect(screen.getByText('Pet settings saved.')).toBeVisible();
+    expect(screen.getByText('Companion settings saved.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
@@ -637,7 +668,7 @@ describe('pet configuration', () => {
     expect(client.execute).not.toHaveBeenCalled();
     expect(screen.queryByText(/ending 1234/)).not.toBeInTheDocument();
     expect(screen.queryByText('Claude API key saved.')).not.toBeInTheDocument();
-    expect(screen.queryByText('Pet settings saved.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Companion settings saved.')).not.toBeInTheDocument();
     expect(screen.getByText('Unsaved changes')).toBeVisible();
   });
 
@@ -673,7 +704,7 @@ describe('pet configuration', () => {
     await user.click(screen.getByRole('button', { name: 'Save Claude setup' }));
 
     expect(
-      await screen.findByText('Check the name and settings of each pet before saving.'),
+      await screen.findByText('Check the name and settings of each companion before saving.'),
     ).toBeVisible();
     expect(save).not.toHaveBeenCalled();
     expect(client.execute).not.toHaveBeenCalled();
@@ -703,7 +734,7 @@ describe('pet configuration', () => {
     render(<PetSettingsEditor initial={savedPet('anthropic')} saving={false} onSave={save} />);
 
     await addPet(user, 'Fox');
-    expect(await screen.findByText(/Shared by all Claude pets/)).toBeVisible();
+    expect(await screen.findByText(/Shared by all Claude companions/)).toBeVisible();
     expect(screen.queryByLabelText('Claude API key')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -729,7 +760,7 @@ describe('pet configuration', () => {
     await user.click(screen.getByRole('button', { name: 'Save Claude setup' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The key could not be saved. Your pet settings were saved; retry saving the key.',
+      'The key could not be saved. Your companion settings were saved. Try saving the key again.',
     );
     expect(screen.queryByText(/ending 1234/)).not.toBeInTheDocument();
     expect(screen.queryByText('Claude API key saved.')).not.toBeInTheDocument();
@@ -778,13 +809,13 @@ describe('pet configuration', () => {
     expect(localStorage.getItem('nix.pet.inlineContext')).toBe('true');
 
     await user.click(screen.getByRole('checkbox', { name: 'Use AI while writing notes' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Show pet in my workspaces' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Show companion in my workspaces' }));
     expect(screen.queryByRole('combobox', { name: 'Chat opens' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('checkbox', { name: 'Send note context with inline AI' }),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Show pet in my workspaces' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Show companion in my workspaces' }));
     expect(screen.getByRole('combobox', { name: 'Chat opens' })).toBeVisible();
     expect(
       screen.getByRole('checkbox', { name: 'Send note context with inline AI' }),
@@ -807,9 +838,9 @@ describe('pet configuration', () => {
     expect(screen.queryByRole('combobox', { name: 'Position' })).not.toBeInTheDocument();
     expect(localStorage.getItem('nix.pet.placement')).toBe('left');
 
-    await user.click(screen.getByRole('checkbox', { name: 'Show pet in my workspaces' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Show companion in my workspaces' }));
     expect(screen.queryByRole('combobox', { name: 'Chat opens' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'Show pet in my workspaces' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Show companion in my workspaces' }));
     expect(screen.getByRole('combobox', { name: 'Chat opens' })).toHaveValue('page');
     expect(screen.queryByRole('combobox', { name: 'Position' })).not.toBeInTheDocument();
 
@@ -865,7 +896,7 @@ describe('pet configuration', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Add' }));
     await user.selectOptions(
-      screen.getByRole('combobox', { name: 'When a pet learns something about you' }),
+      screen.getByRole('combobox', { name: 'When a companion learns something about you' }),
       "Don't remember",
     );
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -885,10 +916,9 @@ describe('pet configuration', () => {
     expect(
       await panel.findByText(/\$12\.40 of \$20\.00 used in 2026-11, \$7\.60 left/),
     ).toBeVisible();
-    expect(panel.getByRole('progressbar', { name: 'Monthly pet budget used' })).toHaveAttribute(
-      'aria-valuenow',
-      '62',
-    );
+    expect(
+      panel.getByRole('progressbar', { name: 'Monthly companion budget used' }),
+    ).toHaveAttribute('aria-valuenow', '62');
     expect(panel.getByText('Pip')).toBeVisible();
     expect(panel.getByText('app')).toBeVisible();
   });

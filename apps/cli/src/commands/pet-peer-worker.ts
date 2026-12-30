@@ -31,7 +31,7 @@ export async function servePetPeer(options: PetPeerWorkerOptions): Promise<void>
     peerIdAt(endpoint.pathname) === undefined
   ) {
     throw new Error(
-      'Use the exact HTTPS pet MCP URL. Loopback HTTP is supported for local development.',
+      'Use the exact HTTPS companion MCP URL. Loopback HTTP is supported for local development.',
     );
   }
   if (

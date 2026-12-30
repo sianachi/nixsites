@@ -137,7 +137,8 @@ export function NotificationInboxPanel({
           ) : null}
           {!inbox.loading && inbox.error === null && inbox.items.length === 0 ? (
             <Text variant="note" tone="muted">
-              No notifications yet. Reminders, replies and pet requests will show up here.
+              No notifications yet. Reminders, replies and requests from companions will show up
+              here.
             </Text>
           ) : null}
           {inbox.items.length > 0 ? (

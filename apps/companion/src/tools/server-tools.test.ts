@@ -268,7 +268,7 @@ describe('server-run reads', () => {
     expect(out).toMatchObject({
       kind: 'result',
       success: false,
-      text: 'This item is unavailable to pets.',
+      text: 'This item is unavailable to companions.',
     });
     expect(seen.every((request) => request.url === `/api/v1/items/${ITEM}`)).toBe(true);
     expect(seen.length).toBeGreaterThan(0);

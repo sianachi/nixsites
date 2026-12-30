@@ -28,7 +28,7 @@ export function petRunRow(run: PetRunResponse): {
   const decisionId =
     run.status === 'waiting_for_input' ? run.question?.id : needsReview ? proposal.id : undefined;
   const firstLine = run.brief.trim().split(/\r?\n/, 1)[0] ?? '';
-  const title = firstLine.length === 0 ? 'Pet job' : firstLine;
+  const title = firstLine.length === 0 ? 'Companion job' : firstLine;
   return {
     title: title.length > 160 ? `${title.slice(0, 159).trimEnd()}…` : title,
     status: proposal?.status === 'stale' ? 'Draft needs refresh' : petRunStatusText(run.status),
@@ -59,7 +59,7 @@ function ActivityFrame({ children }: { readonly children: ReactNode }): ReactEle
   return (
     <div className={`${paneScroller} flex flex-col gap-4 p-3 sm:p-4`}>
       <Text variant="h3" as="h1">
-        Pet activity
+        Companion activity
       </Text>
       <Link to={`/w/${workspaceId}/chats`} className={`self-start underline ${focusRing}`}>
         <Text as="span">All chats</Text>
@@ -106,7 +106,7 @@ function PetActivity({ workspaceId }: { readonly workspaceId: string }): ReactEl
   if (feed.status === 'loading' && planRuns.length === 0) {
     return (
       <ActivityFrame>
-        <LoadingPanel label="pet activity" />
+        <LoadingPanel label="companion activity" />
       </ActivityFrame>
     );
   }
@@ -114,7 +114,7 @@ function PetActivity({ workspaceId }: { readonly workspaceId: string }): ReactEl
     return (
       <ActivityFrame>
         <ErrorPanel
-          title="Pet activity could not be loaded"
+          title="Companion activity could not be loaded"
           detail="Try loading the jobs again."
           action={<Button onClick={retry}>Try again</Button>}
         />
@@ -130,7 +130,7 @@ function PetActivity({ workspaceId }: { readonly workspaceId: string }): ReactEl
     return (
       <ActivityFrame>
         <EmptyPanel
-          title="Pet jobs are unavailable"
+          title="Companion jobs are unavailable"
           detail="Background jobs are off here. Ask your companion to work in smaller batches and review each change in chat."
           action={chatLink}
         />
@@ -177,11 +177,11 @@ function PetActivity({ workspaceId }: { readonly workspaceId: string }): ReactEl
       plans.feed.status !== 'loading' &&
       plans.feed.status !== 'error' ? (
         <EmptyPanel
-          title="No pet jobs yet"
+          title="No companion jobs yet"
           detail={
             planFeed
               ? 'Ask your companion to prepare changes in chat. Plans waiting for review will appear here.'
-              : 'Open the pet dialog on a task to hand your pet a job.'
+              : 'Open a task and select Ask companion to assign a job.'
           }
           action={planFeed ? chatLink : undefined}
         />

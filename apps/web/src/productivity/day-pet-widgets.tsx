@@ -14,7 +14,7 @@ function PetRuns({ waiting }: { readonly waiting: boolean }): ReactNode {
   const { workspaceId } = useWorkspace();
   return (
     <DayData
-      label={waiting ? 'Pet approvals' : 'Pet activity'}
+      label={waiting ? 'Companion approvals' : 'Companion activity'}
       load={async (client, signal): Promise<DayRow[]> => {
         const [runs, plans] = await Promise.all([
           client.query(petRuns.listForWorkspace(workspaceId), { signal }),
@@ -51,9 +51,11 @@ function PetRuns({ waiting }: { readonly waiting: boolean }): ReactNode {
         <DayRows
           rows={rows}
           empty={
-            waiting ? 'No pet changes are waiting for you.' : 'Your pet has not done anything yet.'
+            waiting
+              ? 'No companion changes are waiting for you.'
+              : 'Your companion has not done anything yet.'
           }
-          seeAll={{ to: `/w/${workspaceId}/pet/activity`, label: 'Open pet activity' }}
+          seeAll={{ to: `/w/${workspaceId}/pet/activity`, label: 'Open companion activity' }}
         />
       )}
     </DayData>
@@ -73,7 +75,10 @@ const dollars = (value: number): string => `$${value.toFixed(2)}`;
 export function DayPetSpend(): ReactNode {
   const { workspaceId } = useWorkspace();
   return (
-    <DayData label="Pet spend" load={(client, signal) => client.query(pets.usage(), { signal })}>
+    <DayData
+      label="Companion spend"
+      load={(client, signal) => client.query(pets.usage(), { signal })}
+    >
       {(usage) => (
         <div className="flex flex-col gap-1">
           <Text variant="h3">{dollars(usage.budget.spentUsd)}</Text>
@@ -102,7 +107,9 @@ export function DayAskPet(): ReactNode {
   if (petId === null)
     return (
       <Text variant="body" tone="muted">
-        {loading ? 'Loading your pet…' : 'Turn your pet on in Settings to ask it things here.'}
+        {loading
+          ? 'Loading your companion…'
+          : 'Turn your companion on in Settings to ask it things here.'}
       </Text>
     );
   return (
@@ -116,7 +123,7 @@ export function DayAskPet(): ReactNode {
       }}
     >
       <div className="min-w-0 flex-1">
-        <Field label="Ask your pet">
+        <Field label="Ask your companion">
           {(control) => (
             <Input
               {...control}

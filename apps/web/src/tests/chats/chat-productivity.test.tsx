@@ -463,7 +463,7 @@ describe('work from private messages', () => {
 });
 
 describe('original message links', () => {
-  it('accepts exact local destinations only and distinguishes Pet profiles and direct message positions', () => {
+  it('accepts exact local destinations only and distinguishes companion profiles and direct message positions', () => {
     const origin = window.location.origin;
     for (const kind of ['direct', 'group', 'thread', 'pet'] as const) {
       const address = {

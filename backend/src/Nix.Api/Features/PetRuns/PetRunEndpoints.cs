@@ -36,13 +36,13 @@ internal static class PetRunEndpoints
     internal static void MapPetRunEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPetPlanEndpoints();
-        var runs = endpoints.MapGroup("/api/v1/items/{itemId:guid}/pet-runs").WithTags("Pet Runs");
-        runs.MapGet("", ListItem).WithName("ListItemPetRuns").WithSummary("List the caller's pet jobs on the task.");
-        runs.MapGet("/{runId:guid}", Read).WithName("GetPetRun").WithSummary("Read an owned pet job and its action receipts.");
-        runs.MapGet("/{runId:guid}/watch", Watch).WithName("WatchPetRun").WithSummary("Read the current pet job checkpoint for polling.");
-        runs.MapPost("", Start).WithName("CreatePetRun").WithSummary("Queue a task-scoped pet job.")
+        var runs = endpoints.MapGroup("/api/v1/items/{itemId:guid}/pet-runs").WithTags("Companion Runs");
+        runs.MapGet("", ListItem).WithName("ListItemPetRuns").WithSummary("List the caller's companion jobs on the task.");
+        runs.MapGet("/{runId:guid}", Read).WithName("GetPetRun").WithSummary("Read an owned companion job and its action receipts.");
+        runs.MapGet("/{runId:guid}/watch", Watch).WithName("WatchPetRun").WithSummary("Read the current companion job checkpoint for polling.");
+        runs.MapPost("", Start).WithName("CreatePetRun").WithSummary("Queue a task-scoped companion job.")
             .WithRequestBodyLimit(64 * 1024).RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
-        runs.MapPost("/{runId:guid}/answer", Answer).WithName("AnswerPetRun").WithSummary("Answer the pet's pending question.")
+        runs.MapPost("/{runId:guid}/answer", Answer).WithName("AnswerPetRun").WithSummary("Answer the companion's pending question.")
             .WithRequestBodyLimit(16 * 1024).RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         runs.MapPost("/{runId:guid}/proposals/{proposalId:guid}/decision", Decide).WithName("DecidePetRunProposal")
             .WithSummary("Approve or decline the exact pending proposal in an active browser.")
@@ -53,14 +53,14 @@ internal static class PetRunEndpoints
         runs.MapPost("/{runId:guid}/proposals/{proposalId:guid}/revise", Revise).WithName("RevisePetRunProposal")
             .WithSummary("Supersede the current proposal and prepare a fresh draft in the same job.")
             .WithRequestBodyLimit(16 * 1024).RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
-        runs.MapPost("/{runId:guid}/cancel", Cancel).WithName("CancelPetRun").WithSummary("Cancel an owned pet job.")
+        runs.MapPost("/{runId:guid}/cancel", Cancel).WithName("CancelPetRun").WithSummary("Cancel an owned companion job.")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
-        runs.MapPost("/{runId:guid}/retry", Retry).WithName("RetryPetRun").WithSummary("Retry a failed pet job with a known outcome.")
+        runs.MapPost("/{runId:guid}/retry", Retry).WithName("RetryPetRun").WithSummary("Retry a failed companion job with a known outcome.")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         runs.MapPost("/{runId:guid}/steps/{stepId:guid}/undo", Undo).WithName("UndoPetRunStep")
             .WithSummary("Queue the supported undo of an applied step.").RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         endpoints.MapGet("/api/v1/workspaces/{workspaceId:guid}/pet-runs", ListWorkspace)
-            .WithTags("Pet Runs").WithName("ListWorkspacePetRuns").WithSummary("List the caller's pet jobs in a workspace.");
+            .WithTags("Companion Runs").WithName("ListWorkspacePetRuns").WithSummary("List the caller's companion jobs in a workspace.");
     }
 
     private static Task<Results<Ok<PetRunsResponse>, ProblemHttpResult>> ListItem(
@@ -153,5 +153,5 @@ internal static class PetRunEndpoints
             "pet_runs.browser_required" or "pet_runs.disabled" => 403,
             "pet_runs.conflict" or "pet_runs.sources_unavailable" => 409,
             _ => 422,
-        }, error.Code, "Pet job request failed", error.Message));
+        }, error.Code, "Companion job request failed", error.Message));
 }

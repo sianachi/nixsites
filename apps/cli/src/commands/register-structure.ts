@@ -13,7 +13,7 @@ export function registerStructureCommands(program: Command, act: Act): void {
 
   const structureRead = program
     .command('structure')
-    .description("An item's fields, views and child count as the pet sees them.");
+    .description("An item's fields, views and child count as the companion sees them.");
 
   structureRead
     .command('read <itemId>')
@@ -26,7 +26,7 @@ export function registerStructureCommands(program: Command, act: Act): void {
   blueprint
     .command('catalog')
     .description('Print the generated structure catalog.')
-    .option('--text', 'print the rendered catalog text the pet reads', false)
+    .option('--text', 'print the rendered catalog text the companion reads', false)
     .action((options: { text: boolean }, command: Command) =>
       act(command, (_profile, output) => blueprintCatalog(options.text, output)),
     );
@@ -48,7 +48,7 @@ export function registerStructureCommands(program: Command, act: Act): void {
     .command('build <file>')
     .description('Build a blueprint as a draft and print its write ledger.')
     .option('--parent <id>', 'destination item')
-    .option('--workspace <id>', 'workspace for the Pet drafts sandbox')
+    .option('--workspace <id>', 'workspace for the Companion drafts sandbox')
     .option('--yes', 'confirm the blueprint build', false)
     .action(
       (

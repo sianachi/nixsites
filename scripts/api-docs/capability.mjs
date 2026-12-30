@@ -86,7 +86,7 @@ function specificCapability(verb, path) {
   if (path === '/api/v1/me/pets/providers/{provider}/models' && verb === 'POST') {
     return {
       can: 'List chat models using a supplied key or the signed-in person’s saved key. Use openai to list OpenAI chat models.',
-      cannot: 'Save or replace a key, change a pet or send a chat message.',
+      cannot: 'Save or replace a key, change a companion or send a chat message.',
     };
   }
 

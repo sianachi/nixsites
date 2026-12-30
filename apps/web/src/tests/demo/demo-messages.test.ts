@@ -48,7 +48,7 @@ describe('the demo group chat', () => {
     vi.useRealTimers();
   });
 
-  it('posts a message, then each addressed pet answers with a scripted reply', async () => {
+  it('posts a message, then each addressed companion answers with a scripted reply', async () => {
     vi.useFakeTimers();
     const nix = client();
     const root = await hostingDecision(nix);

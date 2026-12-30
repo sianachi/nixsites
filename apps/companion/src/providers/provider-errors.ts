@@ -62,7 +62,7 @@ export function providerFailureMessage(provider: string, token: string): string 
       if (provider !== 'anthropic' && token.endsWith('.400')) return '';
       return `${name} reports that this API key has insufficient credit. Check API billing for the key, then try again.`;
     case 'authentication.401':
-      return `${name} rejected the API key. Update it in Settings > Pets.`;
+      return `${name} rejected the API key. Update it in Settings > AI.`;
     case 'permission.403':
       return `${name} refused access for this API key. Check the key's permissions and API access.`;
     case 'rate_limited.429':
@@ -107,7 +107,7 @@ export function providerFailureMessage(provider: string, token: string): string 
 function openAiFailureMessage(issue: string): string {
   switch (issue) {
     case 'authentication.401':
-      return 'OpenAI rejected the API key. Update it in Settings > Pets.';
+      return 'OpenAI rejected the API key. Update it in Settings > AI.';
     case 'permission.403':
       return 'OpenAI refused access for this API key. Check the key’s permissions and available models.';
     case 'credit_balance.200':

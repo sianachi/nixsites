@@ -88,7 +88,7 @@ describe('container loading', () => {
 
   it('refreshes shared view data after an external item change, scoped to the workspace', async () => {
     const parentId = 'a1000000-0000-4000-8000-000000000020';
-    let title = 'Before pet update';
+    let title = 'Before companion update';
     let status = 'Todo';
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input);
@@ -118,7 +118,7 @@ describe('container loading', () => {
       notifyItemChildrenChanged('another-workspace', parentId);
     });
     expect(fetchMock.mock.calls).toHaveLength(calls);
-    title = 'After pet update';
+    title = 'After companion update';
     status = 'Done';
     act(() => {
       notifyItemChildrenChanged(STUB_WORKSPACE.id, parentId);

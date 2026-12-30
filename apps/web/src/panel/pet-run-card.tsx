@@ -271,7 +271,7 @@ export function PetRunCard({
         <section
           ref={activeDecisionId === run.question.id ? activeDecision : undefined}
           tabIndex={-1}
-          aria-label="Pet question"
+          aria-label="Companion question"
           key={run.question.id}
         >
           {run.question.scope == null ? (

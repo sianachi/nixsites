@@ -106,12 +106,12 @@ export function parseActionRun(query: string, specJson: string, workspaceId: str
     );
   if (isHumanOnlyOperation(entry))
     throw new WorkspaceToolRefusal(
-      'This changes credentials or the pet’s own settings. The owner does it in Settings; nothing was run.',
+      'This changes credentials or the companion’s own settings. The owner does it in Settings; nothing was run.',
       'This is something only you can do, in Settings, so nothing was run.',
     );
   if (!canUseAction(entry))
     throw new WorkspaceToolRefusal(
-      'This action is unavailable in pet chat because its workspace scope cannot be checked. Choose a task or use a specific workspace tool.',
+      'This action is unavailable in companion chat because its workspace scope cannot be checked. Choose a task or use a specific workspace tool.',
     );
   let parts: z.infer<typeof actionRequestSchema>;
   try {

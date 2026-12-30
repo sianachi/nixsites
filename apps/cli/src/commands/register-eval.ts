@@ -57,7 +57,7 @@ export function registerEvalCommands(program: Command, act: Act): void {
       '--results <file>',
       'agents or stress: JSON-lines results file. Completed cases are skipped. Live agents lock this file for the run.',
     )
-    .option('--group-pets <ids>', 'stress: three pet ids for group scenarios (slots a, b, c)')
+    .option('--group-pets <ids>', 'stress: three companion IDs for group scenarios (slots a, b, c)')
     .option('--mode <mode>', 'tools: mcp, chat or call. Stress: single or group')
     .option('--batch <n>', 'work: run only this batch (1 to 7) of the scenarios')
     .option('--category <n>', 'work: run only the scenarios of this category')
@@ -68,7 +68,10 @@ export function registerEvalCommands(program: Command, act: Act): void {
       'tools, agents or stress: validate every scenario and print the plan and cost estimate; no model call',
       false,
     )
-    .option('--no-account-limit', 'stress: do not set the account monthly pet limit for the run')
+    .option(
+      '--no-account-limit',
+      'stress: do not set the account monthly companion limit for the run',
+    )
     .option(
       '--wait-seconds <n>',
       'stress: how long a group write waits for approval before it is scored',

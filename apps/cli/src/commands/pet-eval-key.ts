@@ -104,7 +104,7 @@ export async function withEvaluationKey(
     profile.applyWithoutAsking
   )
     throw new Error(
-      'Use a fresh test account with one OpenAI pet, memory off, empty instructions and manual approvals.',
+      'Use a fresh test account with one OpenAI companion, memory off, empty instructions and manual approvals.',
     );
   const providers = async () =>
     (await session.client.query(pets.providers(), { forceRefresh: true })).keys;

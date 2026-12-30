@@ -21,7 +21,11 @@ const client = {
 };
 
 vi.mock('@nix/web-pets/pets/pet-avatar', () => ({
-  PetAvatar: ({ label }: { label: string }) => <span data-testid="pet-avatar">{label}</span>,
+  PetAvatar: ({ label, state }: { label: string; state?: string }) => (
+    <span data-testid="pet-avatar" data-state={state}>
+      {label}
+    </span>
+  ),
 }));
 
 vi.mock('@nix/web-pets/pets/work-tools/pet-work-tools', () => ({
@@ -78,7 +82,7 @@ function snapshot(
   };
 }
 
-describe('a message that addressed a pet', () => {
+describe('a message that addressed a companion', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     Element.prototype.scrollIntoView = vi.fn();
@@ -185,7 +189,7 @@ describe('a message that addressed a pet', () => {
     expect(paginate).not.toHaveBeenCalled();
   });
 
-  it('shows the waiting pet to its owner with Approve and Dismiss', async () => {
+  it('shows the waiting companion to its owner with Approve and Dismiss', async () => {
     const user = userEvent.setup();
     render(<MessageView itemId={ITEM} />);
     expect(await screen.findByText(/Pip is waiting for your approval/)).toBeTruthy();
@@ -283,7 +287,7 @@ describe('a message that addressed a pet', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it('offers a fact the pet wants to remember with Remember and Dismiss', async () => {
+  it('offers a fact the companion wants to remember with Remember and Dismiss', async () => {
     query.mockImplementation((endpoint: { path?: string }) => {
       if (endpoint.path?.endsWith('/thread'))
         return Promise.resolve(
@@ -375,7 +379,7 @@ describe('the chat', () => {
     execute.mockResolvedValue({ question: null });
   });
 
-  it('puts the viewer on the right, groups an author and gives pets their avatar', async () => {
+  it('puts the viewer on the right, groups an author and gives companions their avatar', async () => {
     const mine = { id: ME, kind: 'person', name: 'Ada Admin' };
     open(
       [],
@@ -395,16 +399,18 @@ describe('the chat', () => {
     expect(articles[2]?.className).toContain('justify-end');
     expect(articles[0]?.className).not.toContain('justify-end');
     expect(screen.getByTestId('pet-avatar')).toHaveTextContent('Pip');
+    expect(screen.getByTestId('pet-avatar')).toHaveAttribute('data-state', 'idle');
     expect(screen.getByRole('log', { name: 'Conversation' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeTruthy();
   });
 
-  it('shows a typing indicator while a pet works', async () => {
+  it('shows a typing indicator while a companion works', async () => {
     open([{ petId: PET, name: 'Pip', status: 'working', reason: null, expiresAt: null }], []);
-    expect(await screen.findByRole('status', { name: 'Pip is answering' })).toBeTruthy();
+    const typing = await screen.findByRole('status', { name: 'Pip is answering' });
+    expect(within(typing).getByTestId('pet-avatar')).toHaveAttribute('data-state', 'working');
   });
 
-  it('points to Settings when the pet has no provider key', async () => {
+  it('points to Settings when the companion has no provider key', async () => {
     open(
       [
         {
@@ -775,7 +781,7 @@ describe('the chat', () => {
       expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
     });
 
-    it('posts to the human group without inviting a disconnected pet', async () => {
+    it('posts to the human group without inviting a disconnected companion', async () => {
       const user = userEvent.setup();
       const view = open([], [], groupWithPeople, (path) => {
         if (path.endsWith('/thread'))
@@ -807,7 +813,7 @@ describe('the chat', () => {
       });
     });
 
-    it('does not offer another person’s pets or participant editing to a teammate', async () => {
+    it('does not offer another person’s companions or participant editing to a teammate', async () => {
       const user = userEvent.setup();
       open([], [], groupWithPeople, (path) => {
         if (path.endsWith('/thread'))
@@ -894,7 +900,7 @@ describe('the chat', () => {
       });
     });
 
-    it('shows an empty chat with the composer focused and its pets already addressed', async () => {
+    it('shows an empty chat with the composer focused and its companions already addressed', async () => {
       open([], [], chat, onChat);
       expect(
         (await screen.findAllByText('No messages yet. Write the first one below.')).length,
@@ -960,7 +966,7 @@ describe('the chat', () => {
       });
     });
 
-    it('posts later messages under the first one so a pet reads the whole chat', async () => {
+    it('posts later messages under the first one so a companion reads the whole chat', async () => {
       const user = userEvent.setup();
       const FIRST = '55555555-5555-4555-8555-555555555555';
       open(
@@ -991,7 +997,7 @@ describe('the chat', () => {
       expect(execute.mock.calls[0]?.[0]).toMatchObject({ path: `/api/v1/items/${FIRST}/messages` });
     });
 
-    it('renames the chat and changes its pets from the header', async () => {
+    it('renames the chat and changes its companions from the header', async () => {
       const user = userEvent.setup();
       open([], [], chat, onChat);
       execute.mockResolvedValue({ ...chat, title: 'Roadmap' });
@@ -1066,7 +1072,7 @@ describe('the chat', () => {
   });
 });
 
-describe('a working pet that asked to change something', () => {
+describe('a working companion that asked to change something', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     Element.prototype.scrollIntoView = vi.fn();
@@ -1086,7 +1092,7 @@ describe('a working pet that asked to change something', () => {
     });
   });
 
-  it("reads the turn's own conversation and shows the pet chat's approval cards under its bubble", async () => {
+  it("reads the turn's own conversation and shows the companion chat's approval cards under its bubble", async () => {
     render(<MessageView itemId={ITEM} />);
     expect(await screen.findByTestId('pet-work-tools')).toHaveTextContent(`${PET} ${ITEM} tool-1`);
     expect(execute.mock.calls[0]?.[0]).toMatchObject({

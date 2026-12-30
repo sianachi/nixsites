@@ -683,7 +683,7 @@ describe('Anthropic', () => {
     const k = keyAccount('anthropic', server);
     const rejected = k.account.handle(k.signal, request({ operation: 'models' }));
     await expect(rejected).rejects.toMatchObject({
-      message: 'Claude rejected the API key. Update it in Settings > Pets. (HTTP 401)',
+      message: 'Claude rejected the API key. Update it in Settings > AI. (HTTP 401)',
     });
   });
 

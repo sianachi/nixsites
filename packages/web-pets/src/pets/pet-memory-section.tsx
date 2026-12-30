@@ -6,10 +6,10 @@ import { useState, type ReactElement } from 'react';
 type Memory = NonNullable<PetSettings['memories']>[number];
 
 const MODE_HINTS: Record<PetMemoryMode, string> = {
-  off: 'Nothing listed here is sent to your pets, and they save nothing new.',
+  off: 'Nothing listed here is sent to your companions, and they save nothing new.',
   ask: 'Review new facts before saving. Each new conversation includes the facts below.',
   always:
-    'Pets save facts you tell them without asking, each with Undo. What is listed is sent with each new conversation.',
+    'Companions save facts automatically. You can undo each addition. Each new conversation includes the facts below.',
 };
 
 /** Core refuses more than this many memories, or a longer one. */
@@ -47,7 +47,7 @@ export function PetMemorySection({
       <Text as="h3" id="pet-memory-heading" variant="h5">
         Memory
       </Text>
-      <Field label="When a pet learns something about you" hint={MODE_HINTS[mode]}>
+      <Field label="When a companion learns something about you" hint={MODE_HINTS[mode]}>
         {(control) => (
           <Select
             {...control}

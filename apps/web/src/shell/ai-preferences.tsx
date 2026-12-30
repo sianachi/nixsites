@@ -11,9 +11,20 @@ import { Button, Checkbox, Field, Input, Text, cn } from '@nix/ui';
 import { use, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { isAborted } from '@nix/web-foundation/lib/guards';
-import { newPet, petCatalog, petProviderLabels } from '@nix/web-pets/pets/catalog';
+import {
+  newPet,
+  petCatalog,
+  category,
+  presetFor,
+  petProviderLabels,
+} from '@nix/web-pets/pets/catalog';
 import { ProviderModels, useChatProviderPreference } from '@nix/web-pets/pets/pet-provider-keys';
-import { PetPortraitChoice } from '@nix/web-pets/pets/pet-portrait-choice';
+import {
+  PetPortraitChoice,
+  PetGroups,
+  BlobColour,
+  usePetPreviews,
+} from '@nix/web-pets/pets/pet-portrait-choice';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
 import { DemoContext } from '../demo/demo-context';
@@ -26,6 +37,7 @@ export interface AiChange {
 type ModelLookup = 'idle' | 'loading' | 'rejected' | 'complete';
 
 export interface AiSetup {
+  readonly previews: ReturnType<typeof usePetPreviews>;
   readonly demo: boolean;
   readonly settings: PetSettings | undefined;
   readonly pet: PetProfile | undefined;
@@ -56,6 +68,7 @@ export interface AiSetup {
 /** Keep the connection separate from both the UI preferences patch and the Undo history. */
 export function useAiPreferences(open: boolean): AiSetup {
   const demo = use(DemoContext);
+  const previews = usePetPreviews();
   const client = useApiClient();
   const account = usePetSettings();
   const [draft, setDraft] = useState<PetSettingsResponse | null>(null);
@@ -235,6 +248,7 @@ export function useAiPreferences(open: boolean): AiSetup {
   }
 
   return {
+    previews,
     demo,
     settings,
     pet,
@@ -288,36 +302,56 @@ function PetChoices({
   const [expanded, setExpanded] = useState(false);
   const multiple = profiles.length > 1;
   const featured = petCatalog.slice(0, 4);
-  const selected = petCatalog.find((entry) => entry.appearance === pet.appearance);
-  if (selected && !featured.includes(selected)) featured[featured.length - 1] = selected;
-  const choices = expanded ? petCatalog : featured;
+  const selected = presetFor(pet.appearance);
+  const [petType, setGroup] = useState(category(pet.appearance));
+  if (!featured.includes(selected)) featured[featured.length - 1] = selected;
+  const choices = expanded
+    ? petCatalog.filter((entry) => category(entry.appearance) === petType)
+    : featured;
   return (
     <fieldset className="min-w-0" aria-labelledby={group}>
-      <div className="mb-1 flex min-w-0 items-center justify-between gap-2">
+      <div className="mb-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <Text
           as="span"
           id={group}
           variant="bodySmall"
-          className="min-w-0 wrap-anywhere font-semibold"
+          className="min-w-0 grow wrap-anywhere font-semibold"
         >
-          {multiple ? 'Active pet' : ai.newProfile ? 'Choose a pet' : 'Appearance for ' + pet.name}
+          {multiple
+            ? 'Active companion'
+            : ai.newProfile
+              ? 'Choose a companion'
+              : 'Appearance for ' + pet.name}
         </Text>
+        {ai.previews.control}
         {multiple ? null : (
           <Button
             type="button"
             variant="ghost"
             aria-expanded={expanded}
-            className="shrink-0"
+            className="max-w-full whitespace-normal"
             onClick={() => {
+              setGroup(category(pet.appearance));
               setExpanded(!expanded);
             }}
           >
             <Text as="span" variant="bodySmall" className="font-semibold">
-              {expanded ? 'Show fewer pets' : 'Show all ' + String(petCatalog.length) + ' pets'}
+              {expanded
+                ? 'Show fewer companions'
+                : 'Show all ' + String(petCatalog.length) + ' companions'}
             </Text>
           </Button>
         )}
       </div>
+      {!multiple && expanded && <PetGroups group={petType} select={setGroup} />}
+      {!multiple && (
+        <BlobColour
+          appearance={pet.appearance}
+          change={(appearance) => {
+            ai.updatePet({ appearance });
+          }}
+        />
+      )}
       <div
         className={cn(
           'grid gap-2',
@@ -333,6 +367,7 @@ function PetChoices({
               <PetPortraitChoice
                 key={profile.id}
                 group={group}
+                motion={ai.previews.motion}
                 name={profile.name}
                 appearance={profile.appearance}
                 checked={profile.id === pet.id}
@@ -345,9 +380,10 @@ function PetChoices({
               <PetPortraitChoice
                 key={entry.appearance}
                 group={group}
+                motion={ai.previews.motion}
                 name={entry.name}
-                appearance={entry.appearance}
-                checked={pet.appearance === entry.appearance}
+                appearance={entry === selected ? pet.appearance : entry.appearance}
+                checked={selected === entry}
                 onSelect={() => {
                   ai.updatePet({
                     appearance: entry.appearance,
@@ -463,7 +499,7 @@ export function AiControls({ ai }: { readonly ai: AiSetup }): ReactNode {
                   hint={
                     openAi
                       ? 'Nix stores one key on your server for OpenAI chat and personal voice calls.'
-                      : 'Nix saves the key on your server. Pets using this provider share it.'
+                      : 'Nix saves the key on your server. Companions using this provider share it.'
                   }
                 >
                   {(control) => (
@@ -546,7 +582,7 @@ export function AiControls({ ai }: { readonly ai: AiSetup }): ReactNode {
           <Text variant="note" tone="muted">
             {demo
               ? 'The demo uses scripted replies. No API key is needed.'
-              : 'Manage pets, models and budgets in Settings → AI.'}
+              : 'Manage companions, models and budgets in Settings → AI.'}
           </Text>
         </>
       ) : null}

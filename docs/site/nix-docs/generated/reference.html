@@ -24,7 +24,7 @@
 <p>Generated from <code>backend/openapi/nix-api.json</code>. Summaries and descriptions are the server's text. Can and Cannot say what each route changes. No route in this document replaces a note, canvas, or spreadsheet body.</p>
 <p>The guide to tokens, the first request, identifiers, resources, pagination, errors, rate limits, and versioning is <a href="../markdown/api/index.md">the API guide</a>.</p>
 <label>Filter <input id="filter" type="search" placeholder="Path, summary, or operation id"></label>
-<nav><a href="#accesstokens">AccessTokens</a><a href="#admin">Admin</a><a href="#attachments">Attachments</a><a href="#automations">Automations</a><a href="#bookmarks">Bookmarks</a><a href="#calendar">Calendar</a><a href="#calendarsync">CalendarSync</a><a href="#canvas">Canvas</a><a href="#charts">Charts</a><a href="#collaboration">Collaboration</a><a href="#comments">Comments</a><a href="#conversations">Conversations</a><a href="#direct-messages">Direct messages</a><a href="#exports">Exports</a><a href="#files">Files</a><a href="#forms">Forms</a><a href="#graph">Graph</a><a href="#groupchats">GroupChats</a><a href="#habits">Habits</a><a href="#health">Health</a><a href="#imports">Imports</a><a href="#item-locks">Item locks</a><a href="#items">Items</a><a href="#links">Links</a><a href="#localsecurity">LocalSecurity</a><a href="#me">Me</a><a href="#messages">Messages</a><a href="#notifications">Notifications</a><a href="#oauth">OAuth</a><a href="#operations">Operations</a><a href="#people">People</a><a href="#pet-connections">Pet Connections</a><a href="#pet-peers">Pet peers</a><a href="#pet-plans">Pet Plans</a><a href="#pet-runs">Pet Runs</a><a href="#pets">Pets</a><a href="#publiclinks">PublicLinks</a><a href="#query">Query</a><a href="#records">Records</a><a href="#recurrence">Recurrence</a><a href="#references">References</a><a href="#roles">Roles</a><a href="#search">Search</a><a href="#sites">Sites</a><a href="#skills">Skills</a><a href="#structure">Structure</a><a href="#workspace-passwords">Workspace passwords</a><a href="#workspaces">Workspaces</a></nav>
+<nav><a href="#accesstokens">AccessTokens</a><a href="#admin">Admin</a><a href="#attachments">Attachments</a><a href="#automations">Automations</a><a href="#bookmarks">Bookmarks</a><a href="#calendar">Calendar</a><a href="#calendarsync">CalendarSync</a><a href="#canvas">Canvas</a><a href="#charts">Charts</a><a href="#collaboration">Collaboration</a><a href="#comments">Comments</a><a href="#companion-connections">Companion Connections</a><a href="#companion-peers">Companion peers</a><a href="#companion-plans">Companion Plans</a><a href="#companion-runs">Companion Runs</a><a href="#companions">Companions</a><a href="#conversations">Conversations</a><a href="#direct-messages">Direct messages</a><a href="#exports">Exports</a><a href="#files">Files</a><a href="#forms">Forms</a><a href="#graph">Graph</a><a href="#groupchats">GroupChats</a><a href="#habits">Habits</a><a href="#health">Health</a><a href="#imports">Imports</a><a href="#item-locks">Item locks</a><a href="#items">Items</a><a href="#links">Links</a><a href="#localsecurity">LocalSecurity</a><a href="#me">Me</a><a href="#messages">Messages</a><a href="#notifications">Notifications</a><a href="#oauth">OAuth</a><a href="#operations">Operations</a><a href="#people">People</a><a href="#publiclinks">PublicLinks</a><a href="#query">Query</a><a href="#records">Records</a><a href="#recurrence">Recurrence</a><a href="#references">References</a><a href="#roles">Roles</a><a href="#search">Search</a><a href="#sites">Sites</a><a href="#skills">Skills</a><a href="#structure">Structure</a><a href="#workspace-passwords">Workspace passwords</a><a href="#workspaces">Workspaces</a></nav>
 </header>
 <main>
 <section id="accesstokens"><h2>AccessTokens</h2><article id="listaccesstokens" data-search="get /api/v1/me/tokens listaccesstokens the caller's personal access tokens returns every token the calling principal has issued, newest first, revoked and expired ones included: the list is an audit of what has been able to act as this principal, and an audit that forgets is not one. the secret is never here - it was shown once, at creation, and only its hash is stored. accesstokens">
@@ -39,14 +39,14 @@
 
 <p>Responses: <code>200</code>.</p>
 </article>
-<article id="createaccesstoken" data-search="post /api/v1/me/tokens createaccesstoken mint a personal access token mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'agents' (posting a message that addresses one of your pets), and an expiry of 1 to 365 days - both required, neither defaulted. the response is the only place the secret ever appears; store it or lose it. a token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may. accesstokens">
+<article id="createaccesstoken" data-search="post /api/v1/me/tokens createaccesstoken mint a personal access token mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'agents' (posting a message that addresses one of your companions), and an expiry of 1 to 365 days - both required, neither defaulted. the response is the only place the secret ever appears; store it or lose it. a token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may. accesstokens">
 <h3><span class="verb">POST</span> <code>/api/v1/me/tokens</code></h3>
 <p>Mint a personal access token</p>
 <p class="id">Operation id: <code>CreateAccessToken</code></p>
 <p><strong>Can.</strong> Mint a personal access token for the signed-in person. The secret is in this response only.</p>
 <p><strong>Cannot.</strong> Be called with a personal access token. Minting is an interactive session. The new token cannot outrun the person who minted it.</p>
 <p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-<p>Mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'agents' (posting a message that addresses one of your pets), and an expiry of 1 to 365 days - both required, neither defaulted. The response is the only place the secret ever appears; store it or lose it. A token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. Fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may.</p>
+<p>Mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'agents' (posting a message that addresses one of your companions), and an expiry of 1 to 365 days - both required, neither defaulted. The response is the only place the secret ever appears; store it or lose it. A token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. Fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may.</p>
 
 <p>Request body: <code>CreateAccessTokenRequest</code>.</p>
 <p>Responses: <code>201</code>, <code>409</code>, <code>422</code>.</p>
@@ -255,26 +255,26 @@
 
 <p>Responses: <code>200</code>.</p>
 </article>
-<article id="listchatfollowups" data-search="get /api/v1/me/chat-follow-ups listchatfollowups read my saved messages and reminders in the app only current, readable messages are shown. pet turns are private references without a stored transcript. bookmarks">
+<article id="listchatfollowups" data-search="get /api/v1/me/chat-follow-ups listchatfollowups read my saved messages and reminders in the app only current, readable messages are shown. companion turns are private references without a stored transcript. bookmarks">
 <h3><span class="verb">GET</span> <code>/api/v1/me/chat-follow-ups</code></h3>
 <p>Read my saved messages and reminders in the app</p>
 <p class="id">Operation id: <code>ListChatFollowUps</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-<p>Only current, readable messages are shown. Pet turns are private references without a stored transcript.</p>
+<p>Only current, readable messages are shown. Companion turns are private references without a stored transcript.</p>
 <ul><li><code>before</code> in query (optional, string (uuid))</li></ul>
 
 <p>Responses: <code>200</code>, <code>403</code>.</p>
 </article>
-<article id="changechatfollowup" data-search="put /api/v1/me/chat-follow-ups changechatfollowup bookmark a message or schedule a personal reminder in the app choose bookmark, unbookmark, remind (with a future remindat) or cancel. the target kind is direct, group, thread or pet. for a pet the conversationid is the owner's pet profile id. bookmarks">
+<article id="changechatfollowup" data-search="put /api/v1/me/chat-follow-ups changechatfollowup bookmark a message or schedule a personal reminder in the app choose bookmark, unbookmark, remind (with a future remindat) or cancel. the target kind is direct, group, thread or pet. for a companion, conversationid is the owner’s companion profile id. bookmarks">
 <h3><span class="verb">PUT</span> <code>/api/v1/me/chat-follow-ups</code></h3>
 <p>Bookmark a message or schedule a personal reminder in the app</p>
 <p class="id">Operation id: <code>ChangeChatFollowUp</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
 <p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-<p>Choose bookmark, unbookmark, remind (with a future remindAt) or cancel. The target kind is direct, group, thread or pet. For a Pet the conversationId is the owner's Pet profile ID.</p>
+<p>Choose bookmark, unbookmark, remind (with a future remindAt) or cancel. The target kind is direct, group, thread or pet. For a companion, conversationId is the owner’s companion profile ID.</p>
 
 <p>Request body: <code>ChatFollowUpRequest</code>.</p>
 <p>Responses: <code>204</code>, <code>403</code>, <code>404</code>, <code>422</code>.</p>
@@ -674,6 +674,630 @@
 <ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>threadId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>CommentResolvedRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>423</code>.</p>
+</article></section>
+<section id="companion-connections"><a id="pet-connections"></a><h2>Companion Connections</h2><article id="listpetconnections" data-search="get /api/v1/workspaces/{workspaceid}/pet-connections listpetconnections list the owner’s scoped companion connections.  companion connections">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-connections</code></h3>
+<p>List the owner’s scoped companion connections.</p>
+<p class="id">Operation id: <code>ListPetConnections</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="disconnectpetconnection" data-search="delete /api/v1/workspaces/{workspaceid}/pet-connections/{connectionid} disconnectpetconnection revoke a companion connection in nix.  companion connections">
+<h3><span class="verb">DELETE</span> <code>/api/v1/workspaces/{workspaceId}/pet-connections/{connectionId}</code></h3>
+<p>Revoke a companion connection in Nix.</p>
+<p class="id">Operation id: <code>DisconnectPetConnection</code></p>
+<p><strong>Can.</strong> Delete or revoke what the summary names.</p>
+<p><strong>Cannot.</strong> Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>connectionId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>204</code>.</p>
+</article></section>
+<section id="companion-peers"><a id="pet-peers"></a><h2>Companion peers</h2><article id="listpetpeers" data-search="get /api/v1/items/{itemid}/pet-peers listpetpeers   companion peers">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/pet-peers</code></h3>
+<p></p>
+<p class="id">Operation id: <code>ListPetPeers</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="registerpetpeer" data-search="post /api/v1/items/{itemid}/pet-peers registerpetpeer   companion peers">
+<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-peers</code></h3>
+<p></p>
+<p class="id">Operation id: <code>RegisterPetPeer</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>RegisterPetPeerRequest</code>.</p>
+<p>Responses: <code>201</code>.</p>
+</article>
+<article id="listpetpeerwork" data-search="get /api/v1/items/{itemid}/pet-peers/work listpetpeerwork   companion peers">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/pet-peers/work</code></h3>
+<p></p>
+<p class="id">Operation id: <code>ListPetPeerWork</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="revokepetpeer" data-search="delete /api/v1/items/{itemid}/pet-peers/{peerid} revokepetpeer   companion peers">
+<h3><span class="verb">DELETE</span> <code>/api/v1/items/{itemId}/pet-peers/{peerId}</code></h3>
+<p></p>
+<p class="id">Operation id: <code>RevokePetPeer</code></p>
+<p><strong>Can.</strong> Delete or revoke what the summary names.</p>
+<p><strong>Cannot.</strong> Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>peerId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>204</code>.</p>
+</article></section>
+<section id="companion-plans"><a id="pet-plans"></a><h2>Companion Plans</h2><article id="listpetplans" data-search="get /api/v1/workspaces/{workspaceid}/pet-plans listpetplans list the caller's workspace plans.  companion plans">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans</code></h3>
+<p>List the caller's workspace plans.</p>
+<p class="id">Operation id: <code>ListPetPlans</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="createpetplan" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans createpetplan prepare a workspace plan for owner review.  companion plans">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans</code></h3>
+<p>Prepare a workspace plan for owner review.</p>
+<p class="id">Operation id: <code>CreatePetPlan</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>StartPetPlanRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="getpetplan" data-search="get /api/v1/workspaces/{workspaceid}/pet-plans/{runid} getpetplan inspect an owned plan and its observed results.  companion plans">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}</code></h3>
+<p>Inspect an owned plan and its observed results.</p>
+<p class="id">Operation id: <code>GetPetPlan</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="answerpetplan" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/answer answerpetplan answer a clarification without approving effects.  companion plans">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/answer</code></h3>
+<p>Answer a clarification without approving effects.</p>
+<p class="id">Operation id: <code>AnswerPetPlan</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>AnswerPetPlanRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="cancelpetplan" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/cancel cancelpetplan cancel the plan's undispatched effects.  companion plans">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/cancel</code></h3>
+<p>Cancel the plan's undispatched effects.</p>
+<p class="id">Operation id: <code>CancelPetPlan</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>CancelPetPlanRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="authorizepetplandecisioncontext" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/decision-contexts authorizepetplandecisioncontext   companion plans">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-contexts</code></h3>
+<p></p>
+<p class="id">Operation id: <code>AuthorizePetPlanDecisionContext</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>CreatePetPlanDecisionContextRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="createpetplandecisionhandoff" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/decision-handoffs createpetplandecisionhandoff   companion plans">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-handoffs</code></h3>
+<p></p>
+<p class="id">Operation id: <code>CreatePetPlanDecisionHandoff</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>CreatePetPlanDecisionHandoffRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="getpetplandecisionhandoff" data-search="get /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/decision-handoffs/{handoffid} getpetplandecisionhandoff   companion plans">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-handoffs/{handoffId}</code></h3>
+<p></p>
+<p class="id">Operation id: <code>GetPetPlanDecisionHandoff</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>handoffId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="revokepetplandecisionhandoff" data-search="delete /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/decision-handoffs/{handoffid} revokepetplandecisionhandoff   companion plans">
+<h3><span class="verb">DELETE</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-handoffs/{handoffId}</code></h3>
+<p></p>
+<p class="id">Operation id: <code>RevokePetPlanDecisionHandoff</code></p>
+<p><strong>Can.</strong> Delete or revoke what the summary names.</p>
+<p><strong>Cannot.</strong> Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.</p>
+<p><strong>Token.</strong> Requires a personal access token with the admin scope, or an interactive session. Admin covers sharing, membership, automations, sites, and moving an item.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>handoffId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="revisepetplan" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/drafts revisepetplan prepare a fresh plan from stored editable fields or feedback.  companion plans">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/drafts</code></h3>
+<p>Prepare a fresh plan from stored editable fields or feedback.</p>
+<p class="id">Operation id: <code>RevisePetPlan</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>RevisePetPlanRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="getpetplanclientintent" data-search="get /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/io getpetplanclientintent read the next server-prepared exact request for an owner client.  companion plans">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/io</code></h3>
+<p>Read the next server-prepared exact request for an owner client.</p>
+<p class="id">Operation id: <code>GetPetPlanClientIntent</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="recordpetplanclientioresult" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/io/result recordpetplanclientioresult return the response to the exact dispatched owner-client request.  companion plans">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/io/result</code></h3>
+<p>Return the response to the exact dispatched owner-client request.</p>
+<p class="id">Operation id: <code>RecordPetPlanClientIoResult</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>PetPlanClientIoResult</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="decidepetplan" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/plans/{planid}/decision decidepetplan record exact owner or explicitly delegated consent for a prepared plan version.  companion plans">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/decision</code></h3>
+<p>Record exact owner or explicitly delegated consent for a prepared plan version.</p>
+<p class="id">Operation id: <code>DecidePetPlan</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>planId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>DecidePetPlanRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="claimpetplanstep" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/plans/{planid}/steps/{stepid}/claim claimpetplanstep claim the next frozen effect requiring an owner client.  companion plans">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/steps/{stepId}/claim</code></h3>
+<p>Claim the next frozen effect requiring an owner client.</p>
+<p class="id">Operation id: <code>ClaimPetPlanStep</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>planId</code> in path (required, string (uuid))</li><li><code>stepId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>ClaimPetPlanStepRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="recordpetplanstep" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/plans/{planid}/steps/{stepid}/result recordpetplanstep record a bounded receipt for the exact active client claim.  companion plans">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/steps/{stepId}/result</code></h3>
+<p>Record a bounded receipt for the exact active client claim.</p>
+<p class="id">Operation id: <code>RecordPetPlanStep</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>planId</code> in path (required, string (uuid))</li><li><code>stepId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>RecordPetPlanStepRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="undopetplanstep" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/plans/{planid}/steps/{stepid}/undo undopetplanstep queue the supported undo of one applied receipt.  companion plans">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/steps/{stepId}/undo</code></h3>
+<p>Queue the supported undo of one applied receipt.</p>
+<p class="id">Operation id: <code>UndoPetPlanStep</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>planId</code> in path (required, string (uuid))</li><li><code>stepId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>UndoPetPlanStepRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="watchpetplan" data-search="get /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/watch watchpetplan poll the current plan revision.  companion plans">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/watch</code></h3>
+<p>Poll the current plan revision.</p>
+<p class="id">Operation id: <code>WatchPetPlan</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>after</code> in query (optional, integer | string)</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article></section>
+<section id="companion-runs"><a id="pet-runs"></a><h2>Companion Runs</h2><article id="listitempetruns" data-search="get /api/v1/items/{itemid}/pet-runs listitempetruns list the caller's companion jobs on the task.  companion runs">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/pet-runs</code></h3>
+<p>List the caller's companion jobs on the task.</p>
+<p class="id">Operation id: <code>ListItemPetRuns</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="createpetrun" data-search="post /api/v1/items/{itemid}/pet-runs createpetrun queue a task-scoped companion job.  companion runs">
+<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs</code></h3>
+<p>Queue a task-scoped companion job.</p>
+<p class="id">Operation id: <code>CreatePetRun</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>StartPetRunRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="getpetrun" data-search="get /api/v1/items/{itemid}/pet-runs/{runid} getpetrun read an owned companion job and its action receipts.  companion runs">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}</code></h3>
+<p>Read an owned companion job and its action receipts.</p>
+<p class="id">Operation id: <code>GetPetRun</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="answerpetrun" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/answer answerpetrun answer the companion's pending question.  companion runs">
+<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/answer</code></h3>
+<p>Answer the companion's pending question.</p>
+<p class="id">Operation id: <code>AnswerPetRun</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>AnswerPetRunRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="cancelpetrun" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/cancel cancelpetrun cancel an owned companion job.  companion runs">
+<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/cancel</code></h3>
+<p>Cancel an owned companion job.</p>
+<p class="id">Operation id: <code>CancelPetRun</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="decidepetrunproposal" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/proposals/{proposalid}/decision decidepetrunproposal approve or decline the exact pending proposal in an active browser.  companion runs">
+<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/proposals/{proposalId}/decision</code></h3>
+<p>Approve or decline the exact pending proposal in an active browser.</p>
+<p class="id">Operation id: <code>DecidePetRunProposal</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>proposalId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>DecidePetProposalRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="revisepetrunproposal" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/proposals/{proposalid}/revise revisepetrunproposal supersede the current proposal and prepare a fresh draft in the same job.  companion runs">
+<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/proposals/{proposalId}/revise</code></h3>
+<p>Supersede the current proposal and prepare a fresh draft in the same job.</p>
+<p class="id">Operation id: <code>RevisePetRunProposal</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>proposalId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>RevisePetRunProposalRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="retrypetrun" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/retry retrypetrun retry a failed companion job with a known outcome.  companion runs">
+<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/retry</code></h3>
+<p>Retry a failed companion job with a known outcome.</p>
+<p class="id">Operation id: <code>RetryPetRun</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="decidepetrunscope" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/scope decidepetrunscope decide the exact pending request for a read-only source or one ability.  companion runs">
+<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/scope</code></h3>
+<p>Decide the exact pending request for a read-only source or one ability.</p>
+<p class="id">Operation id: <code>DecidePetRunScope</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>DecidePetRunScopeRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="undopetrunstep" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/steps/{stepid}/undo undopetrunstep queue the supported undo of an applied step.  companion runs">
+<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/steps/{stepId}/undo</code></h3>
+<p>Queue the supported undo of an applied step.</p>
+<p class="id">Operation id: <code>UndoPetRunStep</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>stepId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="watchpetrun" data-search="get /api/v1/items/{itemid}/pet-runs/{runid}/watch watchpetrun read the current companion job checkpoint for polling.  companion runs">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/watch</code></h3>
+<p>Read the current companion job checkpoint for polling.</p>
+<p class="id">Operation id: <code>WatchPetRun</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>after</code> in query (optional, integer | string)</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="listworkspacepetruns" data-search="get /api/v1/workspaces/{workspaceid}/pet-runs listworkspacepetruns list the caller's companion jobs in a workspace.  companion runs">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-runs</code></h3>
+<p>List the caller's companion jobs in a workspace.</p>
+<p class="id">Operation id: <code>ListWorkspacePetRuns</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>.</p>
+</article></section>
+<section id="companions"><a id="pets"></a><h2>Companions</h2><article id="petcall" data-search="post /api/v1/me/pets/calls petcall manage private companion calls, usage and saved call history  companions">
+<h3><span class="verb">POST</span> <code>/api/v1/me/pets/calls</code></h3>
+<p>Manage private Companion calls, usage and saved call history</p>
+<p class="id">Operation id: <code>PetCall</code></p>
+<p><strong>Can.</strong> Check available billing sources, start or end a call, and save, read, or forget the caller’s saved history. Personal calls use the same saved OpenAI key as chat.</p>
+<p><strong>Cannot.</strong> Reveal provider keys or access another person’s calls or saved history.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+
+<p>Request body: <code>PetCallRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>503</code>.</p>
+</article>
+<article id="petinlinewrite" data-search="post /api/v1/me/pets/inline petinlinewrite stream an inline writing result for text selected in a note sends the selected text to the companion and streams the answer back as server-sent events, unchanged from the worker. 'delta' events carry {&quot;text&quot;: &quot;...&quot;} for each piece as it is written; the stream then ends with exactly one 'done' event carrying {&quot;text&quot;: &quot;&lt;the whole text&gt;&quot;} or one 'error' event carrying {&quot;code&quot;: &quot;inline.provider_failed | inline.timeout | inline.too_long | inline.refused | inline.cancelled&quot;, &quot;message&quot;: &quot;...&quot;}. comment lines ': keep-alive' arrive after 15 seconds of silence. closing the connection cancels the model's turn. the request is refused before anything is sent when it is malformed (422 'pets.invalid_request', byte limits apply to the utf-8 encoding), when inline writing is not turned on in the caller's companion settings (409 'pets.inline_disabled'), when the item is not readable in that workspace (404 'pets.not_found'), when the item is locked or under a locked ancestor even if this credential has it unlocked (409 'pets.inline_item_locked'), or when two requests are already open (429 'pets.inline_busy'). a companion that cannot answer is 503 'pets.unavailable'. the server does not read the item's body: 'selection' and 'context' come from the client and are not verified to belong to 'itemid'. companions">
+<h3><span class="verb">POST</span> <code>/api/v1/me/pets/inline</code></h3>
+<p>Stream an inline writing result for text selected in a note</p>
+<p class="id">Operation id: <code>PetInlineWrite</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+<p>Sends the selected text to the companion and streams the answer back as server-sent events, unchanged from the worker. 'delta' events carry {&quot;text&quot;: &quot;...&quot;} for each piece as it is written; the stream then ends with exactly one 'done' event carrying {&quot;text&quot;: &quot;&lt;the whole text&gt;&quot;} or one 'error' event carrying {&quot;code&quot;: &quot;inline.provider_failed | inline.timeout | inline.too_long | inline.refused | inline.cancelled&quot;, &quot;message&quot;: &quot;...&quot;}. Comment lines ': keep-alive' arrive after 15 seconds of silence. Closing the connection cancels the model's turn. The request is refused before anything is sent when it is malformed (422 'pets.invalid_request', byte limits apply to the UTF-8 encoding), when inline writing is not turned on in the caller's companion settings (409 'pets.inline_disabled'), when the item is not readable in that workspace (404 'pets.not_found'), when the item is locked or under a locked ancestor even if this credential has it unlocked (409 'pets.inline_item_locked'), or when two requests are already open (429 'pets.inline_busy'). A companion that cannot answer is 503 'pets.unavailable'. The server does not read the item's body: 'selection' and 'context' come from the client and are not verified to belong to 'itemId'.</p>
+
+<p>Request body: <code>PetInlineRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>429</code>, <code>503</code>.</p>
+</article>
+<article id="listpetproviderkeys" data-search="get /api/v1/me/pets/providers listpetproviderkeys   companions">
+<h3><span class="verb">GET</span> <code>/api/v1/me/pets/providers</code></h3>
+<p></p>
+<p class="id">Operation id: <code>ListPetProviderKeys</code></p>
+<p><strong>Can.</strong> List the caller’s saved provider key hints. OpenAI appears once, as openai.</p>
+<p><strong>Cannot.</strong> Reveal key values or access another person’s saved keys.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="savepetproviderkey" data-search="put /api/v1/me/pets/providers/{provider}/key savepetproviderkey   companions">
+<h3><span class="verb">PUT</span> <code>/api/v1/me/pets/providers/{provider}/key</code></h3>
+<p></p>
+<p class="id">Operation id: <code>SavePetProviderKey</code></p>
+<p><strong>Can.</strong> Save or replace the caller’s key. The openai and openai-live paths save the same key used for text and personal calls.</p>
+<p><strong>Cannot.</strong> Reveal key values or change another person’s saved keys.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>provider</code> in path (required, string)</li></ul>
+<p>Request body: <code>SavePetProviderKeyRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>422</code>.</p>
+</article>
+<article id="removepetproviderkey" data-search="delete /api/v1/me/pets/providers/{provider}/key removepetproviderkey   companions">
+<h3><span class="verb">DELETE</span> <code>/api/v1/me/pets/providers/{provider}/key</code></h3>
+<p></p>
+<p class="id">Operation id: <code>RemovePetProviderKey</code></p>
+<p><strong>Can.</strong> Remove the caller’s key. The openai and openai-live paths remove the same key used for text and personal calls.</p>
+<p><strong>Cannot.</strong> Reveal key values or change another person’s saved keys.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>provider</code> in path (required, string)</li></ul>
+
+<p>Responses: <code>204</code>, <code>404</code>.</p>
+</article>
+<article id="listpetprovidermodels" data-search="post /api/v1/me/pets/providers/{provider}/models listpetprovidermodels list models for a saved or unsaved companion provider key uses the signed-in person's saved key when key is omitted. a supplied key is used only for this lookup. no key or companion is saved. companions">
+<h3><span class="verb">POST</span> <code>/api/v1/me/pets/providers/{provider}/models</code></h3>
+<p>List models for a saved or unsaved companion provider key</p>
+<p class="id">Operation id: <code>ListPetProviderModels</code></p>
+<p><strong>Can.</strong> List chat models using a supplied key or the signed-in person’s saved key. Use openai to list OpenAI chat models.</p>
+<p><strong>Cannot.</strong> Save or replace a key, change a companion or send a chat message.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+<p>Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or companion is saved.</p>
+<ul><li><code>provider</code> in path (required, string)</li></ul>
+<p>Request body: <code>ListPetProviderModelsRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>422</code>, <code>503</code>.</p>
+</article>
+<article id="petruntime" data-search="post /api/v1/me/pets/runtime petruntime   companions">
+<h3><span class="verb">POST</span> <code>/api/v1/me/pets/runtime</code></h3>
+<p></p>
+<p class="id">Operation id: <code>PetRuntime</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+
+<p>Request body: <code>PetRuntimeRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>403</code>, <code>409</code>.</p>
+</article>
+<article id="petnoteruntime" data-search="post /api/v1/me/pets/runtime/note petnoteruntime   companions">
+<h3><span class="verb">POST</span> <code>/api/v1/me/pets/runtime/note</code></h3>
+<p></p>
+<p class="id">Operation id: <code>PetNoteRuntime</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+
+<p>Request body: <code>PetRuntimeRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
+</article>
+<article id="streampetnoteruntime" data-search="post /api/v1/me/pets/runtime/note/stream streampetnoteruntime stream a note conversation as server-sent events the same events as the chat stream, for the conversation attached to 'rootitemid'. companions">
+<h3><span class="verb">POST</span> <code>/api/v1/me/pets/runtime/note/stream</code></h3>
+<p>Stream a note conversation as server-sent events</p>
+<p class="id">Operation id: <code>StreamPetNoteRuntime</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+<p>The same events as the chat stream, for the conversation attached to 'rootItemId'.</p>
+
+<p>Request body: <code>PetStreamRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>404</code>, <code>422</code>, <code>429</code>, <code>501</code>, <code>503</code>.</p>
+</article>
+<article id="watchpetnoteruntime" data-search="get /api/v1/me/pets/runtime/note/watch watchpetnoteruntime   companions">
+<h3><span class="verb">GET</span> <code>/api/v1/me/pets/runtime/note/watch</code></h3>
+<p></p>
+<p class="id">Operation id: <code>WatchPetNoteRuntime</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in query (required, string (uuid))</li><li><code>petId</code> in query (required, string (uuid))</li><li><code>rootItemId</code> in query (required, string (uuid))</li><li><code>mode</code> in query (optional, string)</li><li><code>after</code> in query (optional, integer | string)</li></ul>
+
+<p>Responses: <code>200</code>, <code>404</code>, <code>422</code>, <code>429</code>.</p>
+</article>
+<article id="streampetruntime" data-search="post /api/v1/me/pets/runtime/stream streampetruntime stream a conversation as server-sent events server-sent events for one conversation: 'snapshot' (the whole connection response, first on every open and after any change that is not a text append), 'delta' ({revision, base, id, append}, applicable only when the client's revision equals base) and 'end' ({revision}, at the lifetime, after which the client reopens). each event's id is the revision. a companion that cannot stream is 501 'pets.stream_unavailable'; the caller then uses the watch endpoint. companions">
+<h3><span class="verb">POST</span> <code>/api/v1/me/pets/runtime/stream</code></h3>
+<p>Stream a conversation as server-sent events</p>
+<p class="id">Operation id: <code>StreamPetRuntime</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+<p>Server-sent events for one conversation: 'snapshot' (the whole connection response, first on every open and after any change that is not a text append), 'delta' ({revision, base, id, append}, applicable only when the client's revision equals base) and 'end' ({revision}, at the lifetime, after which the client reopens). Each event's id is the revision. A companion that cannot stream is 501 'pets.stream_unavailable'; the caller then uses the watch endpoint.</p>
+
+<p>Request body: <code>PetStreamRequest</code>.</p>
+<p>Responses: <code>200</code>, <code>404</code>, <code>422</code>, <code>429</code>, <code>501</code>, <code>503</code>.</p>
+</article>
+<article id="watchpetruntime" data-search="get /api/v1/me/pets/runtime/watch watchpetruntime   companions">
+<h3><span class="verb">GET</span> <code>/api/v1/me/pets/runtime/watch</code></h3>
+<p></p>
+<p class="id">Operation id: <code>WatchPetRuntime</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
+
+<ul><li><code>workspaceId</code> in query (required, string (uuid))</li><li><code>petId</code> in query (required, string (uuid))</li><li><code>mode</code> in query (optional, string)</li><li><code>after</code> in query (optional, integer | string)</li><li><code>rootItemId</code> in query (optional, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>, <code>429</code>.</p>
+</article>
+<article id="getpetsettings" data-search="get /api/v1/me/pets/settings getpetsettings   companions">
+<h3><span class="verb">GET</span> <code>/api/v1/me/pets/settings</code></h3>
+<p></p>
+<p class="id">Operation id: <code>GetPetSettings</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+
+
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="savepetsettings" data-search="put /api/v1/me/pets/settings savepetsettings   companions">
+<h3><span class="verb">PUT</span> <code>/api/v1/me/pets/settings</code></h3>
+<p></p>
+<p class="id">Operation id: <code>SavePetSettings</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+
+<p>Request body: <code>SavePetSettingsRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="getpetusage" data-search="get /api/v1/me/pets/usage getpetusage the caller's own companion usage and spending limit daily totals for the month with a breakdown by companion, model and source, and the monthly budget (limit, spent, remaining) the companions are held to. costs are estimates. 'month' (yyyy-mm) reads an earlier month within the 13 months kept; the budget is always the current month's. companions">
+<h3><span class="verb">GET</span> <code>/api/v1/me/pets/usage</code></h3>
+<p>The caller's own companion usage and spending limit</p>
+<p class="id">Operation id: <code>GetPetUsage</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+<p>Daily totals for the month with a breakdown by companion, model and source, and the monthly budget (limit, spent, remaining) the companions are held to. Costs are estimates. 'month' (yyyy-MM) reads an earlier month within the 13 months kept; the budget is always the current month's.</p>
+<ul><li><code>month</code> in query (optional, string)</li></ul>
+
+<p>Responses: <code>200</code>, <code>422</code>.</p>
+</article>
+<article id="petwebread" data-search="post /api/v1/workspaces/{workspaceid}/pets/web/read petwebread read a public web page as text for a companion returns the page text (about 8,000 characters) and its links, marked as untrusted. needs the workspace switch on, or ask with a person's approval. companions">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pets/web/read</code></h3>
+<p>Read a public web page as text for a companion</p>
+<p class="id">Operation id: <code>PetWebRead</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+<p>Returns the page text (about 8,000 characters) and its links, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.</p>
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>PetWebReadRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
+</article>
+<article id="petwebsearch" data-search="post /api/v1/workspaces/{workspaceid}/pets/web/search petwebsearch search the web for a companion returns result links only, marked as untrusted. needs the workspace switch on, or ask with a person's approval. companions">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pets/web/search</code></h3>
+<p>Search the web for a companion</p>
+<p class="id">Operation id: <code>PetWebSearch</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+<p>Returns result links only, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.</p>
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>PetWebSearchRequest</code>.</p>
+<p>Responses: <code>200</code>.</p>
 </article></section>
 <section id="conversations"><h2>Conversations</h2><article id="getconversation" data-search="get /api/v1/conversations/{itemid} getconversation   conversations">
 <h3><span class="verb">GET</span> <code>/api/v1/conversations/{itemId}</code></h3>
@@ -1131,14 +1755,14 @@
 <p>Request body: <code>SubmitPublicFormRequest</code>.</p>
 <p>Responses: <code>201</code>, <code>400</code>, <code>404</code>.</p>
 </article></section>
-<section id="graph"><h2>Graph</h2><article id="getitemgraph" data-search="get /api/v1/items/{itemid}/graph getitemgraph an item's subtree as nodes and reference edges draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). with 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourids'; a link then needs only one end inside the subtree. every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or hidden item, anything under a lock the caller has not opened, and anything withheld from pets on a pet turn is absent from the nodes and from every link. the response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. an item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does. graph">
+<section id="graph"><h2>Graph</h2><article id="getitemgraph" data-search="get /api/v1/items/{itemid}/graph getitemgraph an item's subtree as nodes and reference edges draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). with 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourids'; a link then needs only one end inside the subtree. every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or hidden item, anything under a lock the caller has not opened, and anything withheld from companions on a companion turn is absent from the nodes and from every link. the response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. an item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does. graph">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/graph</code></h3>
 <p>An item's subtree as nodes and reference edges</p>
 <p class="id">Operation id: <code>GetItemGraph</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). With 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. Every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or hidden item, anything under a lock the caller has not opened, and anything withheld from pets on a pet turn is absent from the nodes and from every link. The response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. An item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does.</p>
+<p>Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). With 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. Every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or hidden item, anything under a lock the caller has not opened, and anything withheld from companions on a companion turn is absent from the nodes and from every link. The response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. An item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>depth</code> in query (optional, integer | string)</li><li><code>neighbours</code> in query (optional, boolean)</li></ul>
 
 <p>Responses: <code>200</code>, <code>404</code>, <code>423</code>.</p>
@@ -1155,9 +1779,9 @@
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
 </article></section>
-<section id="groupchats"><h2>GroupChats</h2><article id="getgroupchatdetails" data-search="get /api/v1/items/{itemid}/group-chat getgroupchatdetails see the current owner, people and pets in a private group available to every current group member in the app, including workspace viewers. groupchats">
+<section id="groupchats"><h2>GroupChats</h2><article id="getgroupchatdetails" data-search="get /api/v1/items/{itemid}/group-chat getgroupchatdetails see the current owner, people and companions in a private group available to every current group member in the app, including workspace viewers. groupchats">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/group-chat</code></h3>
-<p>See the current owner, people and pets in a private group</p>
+<p>See the current owner, people and companions in a private group</p>
 <p class="id">Operation id: <code>GetGroupChatDetails</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
@@ -1179,26 +1803,26 @@
 <p>Request body: <code>UpdateGroupChatRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>423</code>.</p>
 </article>
-<article id="changegroupmembership" data-search="patch /api/v1/items/{itemid}/group-chat changegroupmembership leave a group, transfer ownership or close the group as its last person use the revision from the group details. any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorid, or 'close' when alone. a transfer removes the previous owner's pets. leaving ends access to the full history. groupchats">
+<article id="changegroupmembership" data-search="patch /api/v1/items/{itemid}/group-chat changegroupmembership leave a group, transfer ownership or close the group as its last person use the revision from the group details. any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorid, or 'close' when alone. a transfer removes the previous owner's companions. leaving ends access to the full history. groupchats">
 <h3><span class="verb">PATCH</span> <code>/api/v1/items/{itemId}/group-chat</code></h3>
 <p>Leave a group, transfer ownership or close the group as its last person</p>
 <p class="id">Operation id: <code>ChangeGroupMembership</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
 <p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-<p>Use the revision from the group details. Any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorId, or 'close' when alone. A transfer removes the previous owner's pets. Leaving ends access to the full history.</p>
+<p>Use the revision from the group details. Any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorId, or 'close' when alone. A transfer removes the previous owner's companions. Leaving ends access to the full history.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>ChangeGroupMembershipRequest</code>.</p>
 <p>Responses: <code>204</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>423</code>.</p>
 </article>
-<article id="creategroupchat" data-search="post /api/v1/workspaces/{workspaceid}/group-chats creategroupchat create a private group chat with workspace members, your own pets or both the app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). choose 1 to 19 other participants, including at most 5 of your pets. only the owner and the people added can read the group and its full history. they must still have access to the workspace. groupchats">
+<article id="creategroupchat" data-search="post /api/v1/workspaces/{workspaceid}/group-chats creategroupchat create a private group chat with workspace members, your own companions or both the app only (a token or a companion turn is refused with 403 'group_chats.interactive_only'). choose 1 to 19 other participants, including at most 5 of your companions. only the owner and the people added can read the group and its full history. they must still have access to the workspace. groupchats">
 <h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/group-chats</code></h3>
-<p>Create a private group chat with workspace members, your own pets or both</p>
+<p>Create a private group chat with workspace members, your own companions or both</p>
 <p class="id">Operation id: <code>CreateGroupChat</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
 <p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-<p>The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Choose 1 to 19 other participants, including at most 5 of your pets. Only the owner and the people added can read the group and its full history. They must still have access to the workspace.</p>
+<p>The app only (a token or a companion turn is refused with 403 'group_chats.interactive_only'). Choose 1 to 19 other participants, including at most 5 of your companions. Only the owner and the people added can read the group and its full history. They must still have access to the workspace.</p>
 <ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>CreateGroupChatRequest</code>.</p>
 <p>Responses: <code>201</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
@@ -1575,14 +2199,14 @@
 
 <p>Responses: <code>200</code>, <code>404</code>, <code>409</code>, <code>423</code>.</p>
 </article>
-<article id="setitempetprotection" data-search="put /api/v1/items/{itemid}/pet-protection setitempetprotection control whether pets can use an item a workspace owner may withhold this item from pets in a signed-in browser session. items">
+<article id="setitempetprotection" data-search="put /api/v1/items/{itemid}/pet-protection setitempetprotection control whether companions can use an item a workspace owner may withhold this item from companions in a signed-in browser session. items">
 <h3><span class="verb">PUT</span> <code>/api/v1/items/{itemId}/pet-protection</code></h3>
-<p>Control whether pets can use an item</p>
+<p>Control whether companions can use an item</p>
 <p class="id">Operation id: <code>SetItemPetProtection</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
 <p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-<p>A workspace owner may withhold this item from pets in a signed-in browser session.</p>
+<p>A workspace owner may withhold this item from companions in a signed-in browser session.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>SetItemPetProtectionRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>400</code>, <code>403</code>, <code>404</code>.</p>
@@ -1683,14 +2307,14 @@
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
 </article>
-<article id="getworkspacepetprotection" data-search="get /api/v1/workspaces/{workspaceid}/pet-protection getworkspacepetprotection check whether a workspace contains any items withheld from pets available only in the workspace owner's browser or its signed pet turn. returns a boolean without item details. items">
+<article id="getworkspacepetprotection" data-search="get /api/v1/workspaces/{workspaceid}/pet-protection getworkspacepetprotection check whether a workspace contains any items withheld from companions available only in the workspace owner's browser or its signed companion turn. returns a boolean without item details. items">
 <h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-protection</code></h3>
-<p>Check whether a workspace contains any items withheld from pets</p>
+<p>Check whether a workspace contains any items withheld from companions</p>
 <p class="id">Operation id: <code>GetWorkspacePetProtection</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Available only in the workspace owner's browser or its signed pet turn. Returns a boolean without item details.</p>
+<p>Available only in the workspace owner's browser or its signed companion turn. Returns a boolean without item details.</p>
 <ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
@@ -1899,33 +2523,33 @@
 <p>Request body: <code>PatchUiSettingsRequest</code>.</p>
 <p>Responses: <code>200</code>, <code>422</code>.</p>
 </article></section>
-<section id="messages"><h2>Messages</h2><article id="getmessagedirectory" data-search="get /api/v1/items/{itemid}/message-directory getmessagedirectory  the people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). a token without the agents scope sees people only. in a private group this list is limited to its members and the caller's selected group pets. messages">
+<section id="messages"><h2>Messages</h2><article id="getmessagedirectory" data-search="get /api/v1/items/{itemid}/message-directory getmessagedirectory  the people who can read the item and, for the app or a token with the agents scope, the caller's own companions and its other live agent tokens (kind agent). a token without the agents scope sees people only. in a private group this list is limited to its members and the caller's selected group companions. messages">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/message-directory</code></h3>
 <p></p>
 <p class="id">Operation id: <code>GetMessageDirectory</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>The people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). A token without the agents scope sees people only. In a private group this list is limited to its members and the caller's selected group pets.</p>
+<p>The people who can read the item and, for the app or a token with the agents scope, the caller's own companions and its other live agent tokens (kind agent). A token without the agents scope sees people only. In a private group this list is limited to its members and the caller's selected group companions.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>query</code> in query (optional, string)</li></ul>
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
 </article>
-<article id="postmessage" data-search="post /api/v1/items/{itemid}/messages postmessage post a message under an item, or a reply under a message 'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. in a private group only its members and selected pets can be addressed. app posts also notify its other active members. a token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). the response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2n+1 turns. an agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. in the app, 'petmodels' maps addressed pet ids to model ids for this message and its discussion. a token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app. messages">
+<article id="postmessage" data-search="post /api/v1/items/{itemid}/messages postmessage post a message under an item, or a reply under a message 'to' lists people, companions and agents by id (kind person, pet or agent); the text is never parsed. in a private group only its members and selected companions can be addressed. app posts also notify its other active members. a token that addresses a companion or an agent needs the agents scope and the workspace's 'agents may address companions' switch: off posts the message and starts no turn, ask holds each companion's turn until its owner approves it in the app (7 days), on starts it at once (50 companion turns per token per day, 429 'messages.pet_turn_limit'). the response says where each addressed companion's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly companion budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own companions; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the companions answer, respond to each other once and then summarise, in at most 2n+1 turns. an agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. in the app, 'petmodels' maps addressed companion ids to model ids for this message and its discussion. a token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or companions, a token's message that addresses agents or companions is refused (409 'messages.thread_agent_limit') until a person writes in the app. messages">
 <h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/messages</code></h3>
 <p>Post a message under an item, or a reply under a message</p>
 <p class="id">Operation id: <code>PostMessage</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
 <p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-<p>'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. In a private group only its members and selected pets can be addressed. App posts also notify its other active members. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed pet IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.</p>
+<p>'to' lists people, companions and agents by id (kind person, pet or agent); the text is never parsed. In a private group only its members and selected companions can be addressed. App posts also notify its other active members. A token that addresses a companion or an agent needs the agents scope and the workspace's 'agents may address companions' switch: off posts the message and starts no turn, ask holds each companion's turn until its owner approves it in the app (7 days), on starts it at once (50 companion turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed companion's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly companion budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own companions; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the companions answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed companion IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or companions, a token's message that addresses agents or companions is refused (409 'messages.thread_agent_limit') until a person writes in the app.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>PostMessageRequest</code>.</p>
 <p>Responses: <code>201</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>429</code>.</p>
 </article>
-<article id="getmessagepetturns" data-search="get /api/v1/items/{itemid}/pet-turns getmessagepetturns where each pet a message addressed stands  messages">
+<article id="getmessagepetturns" data-search="get /api/v1/items/{itemid}/pet-turns getmessagepetturns where each companion a message addressed stands  messages">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/pet-turns</code></h3>
-<p>Where each pet a message addressed stands</p>
+<p>Where each companion a message addressed stands</p>
 <p class="id">Operation id: <code>GetMessagePetTurns</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
@@ -1935,9 +2559,9 @@
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
 </article>
-<article id="approvemessagepetturn" data-search="post /api/v1/items/{itemid}/pet-turns/{petid}/approve approvemessagepetturn start a pet's waiting turn or save the fact it wants remembered (the app only)  messages">
+<article id="approvemessagepetturn" data-search="post /api/v1/items/{itemid}/pet-turns/{petid}/approve approvemessagepetturn start a companion's waiting turn or save the fact it wants remembered (the app only)  messages">
 <h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-turns/{petId}/approve</code></h3>
-<p>Start a pet's waiting turn or save the fact it wants remembered (the app only)</p>
+<p>Start a companion's waiting turn or save the fact it wants remembered (the app only)</p>
 <p class="id">Operation id: <code>ApproveMessagePetTurn</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
@@ -1947,9 +2571,9 @@
 
 <p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>409</code>.</p>
 </article>
-<article id="dismissmessagepetturn" data-search="post /api/v1/items/{itemid}/pet-turns/{petid}/dismiss dismissmessagepetturn decline a pet's waiting turn, or drop the fact it wants remembered (the app only)  messages">
+<article id="dismissmessagepetturn" data-search="post /api/v1/items/{itemid}/pet-turns/{petid}/dismiss dismissmessagepetturn decline a companion's waiting turn, or drop the fact it wants remembered (the app only)  messages">
 <h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-turns/{petId}/dismiss</code></h3>
-<p>Decline a pet's waiting turn, or drop the fact it wants remembered (the app only)</p>
+<p>Decline a companion's waiting turn, or drop the fact it wants remembered (the app only)</p>
 <p class="id">Operation id: <code>DismissMessagePetTurn</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
@@ -1959,14 +2583,14 @@
 
 <p>Responses: <code>200</code>, <code>403</code>, <code>404</code>.</p>
 </article>
-<article id="getmessagethread" data-search="get /api/v1/items/{itemid}/thread getmessagethread read a message thread returns the chat holder or first message, the newest 300 replies and the caller's initial pet states. private groups and all their replies are visible only to current members. messages">
+<article id="getmessagethread" data-search="get /api/v1/items/{itemid}/thread getmessagethread read a message thread returns the chat holder or first message, the newest 300 replies and the caller's initial companion states. private groups and all their replies are visible only to current members. messages">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/thread</code></h3>
 <p>Read a message thread</p>
 <p class="id">Operation id: <code>GetMessageThread</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states. Private groups and all their replies are visible only to current members.</p>
+<p>Returns the chat holder or first message, the newest 300 replies and the caller's initial companion states. Private groups and all their replies are visible only to current members.</p>
 <ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
 
 <p>Responses: <code>200</code>, <code>404</code>, <code>423</code>.</p>
@@ -2233,630 +2857,6 @@
 
 <ul><li><code>id</code> in path (required, string (uuid))</li></ul>
 <p>Request body: <code>one of several shapes</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article></section>
-<section id="pet-connections"><h2>Pet Connections</h2><article id="listpetconnections" data-search="get /api/v1/workspaces/{workspaceid}/pet-connections listpetconnections list the owner’s scoped pet connections.  pet connections">
-<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-connections</code></h3>
-<p>List the owner’s scoped pet connections.</p>
-<p class="id">Operation id: <code>ListPetConnections</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="disconnectpetconnection" data-search="delete /api/v1/workspaces/{workspaceid}/pet-connections/{connectionid} disconnectpetconnection revoke a pet connection in nix.  pet connections">
-<h3><span class="verb">DELETE</span> <code>/api/v1/workspaces/{workspaceId}/pet-connections/{connectionId}</code></h3>
-<p>Revoke a pet connection in Nix.</p>
-<p class="id">Operation id: <code>DisconnectPetConnection</code></p>
-<p><strong>Can.</strong> Delete or revoke what the summary names.</p>
-<p><strong>Cannot.</strong> Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>connectionId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>204</code>.</p>
-</article></section>
-<section id="pet-peers"><h2>Pet peers</h2><article id="listpetpeers" data-search="get /api/v1/items/{itemid}/pet-peers listpetpeers   pet peers">
-<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/pet-peers</code></h3>
-<p></p>
-<p class="id">Operation id: <code>ListPetPeers</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="registerpetpeer" data-search="post /api/v1/items/{itemid}/pet-peers registerpetpeer   pet peers">
-<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-peers</code></h3>
-<p></p>
-<p class="id">Operation id: <code>RegisterPetPeer</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>RegisterPetPeerRequest</code>.</p>
-<p>Responses: <code>201</code>.</p>
-</article>
-<article id="listpetpeerwork" data-search="get /api/v1/items/{itemid}/pet-peers/work listpetpeerwork   pet peers">
-<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/pet-peers/work</code></h3>
-<p></p>
-<p class="id">Operation id: <code>ListPetPeerWork</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="revokepetpeer" data-search="delete /api/v1/items/{itemid}/pet-peers/{peerid} revokepetpeer   pet peers">
-<h3><span class="verb">DELETE</span> <code>/api/v1/items/{itemId}/pet-peers/{peerId}</code></h3>
-<p></p>
-<p class="id">Operation id: <code>RevokePetPeer</code></p>
-<p><strong>Can.</strong> Delete or revoke what the summary names.</p>
-<p><strong>Cannot.</strong> Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>peerId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>204</code>.</p>
-</article></section>
-<section id="pet-plans"><h2>Pet Plans</h2><article id="listpetplans" data-search="get /api/v1/workspaces/{workspaceid}/pet-plans listpetplans list the caller's workspace plans.  pet plans">
-<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans</code></h3>
-<p>List the caller's workspace plans.</p>
-<p class="id">Operation id: <code>ListPetPlans</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="createpetplan" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans createpetplan prepare a workspace plan for owner review.  pet plans">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans</code></h3>
-<p>Prepare a workspace plan for owner review.</p>
-<p class="id">Operation id: <code>CreatePetPlan</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>StartPetPlanRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="getpetplan" data-search="get /api/v1/workspaces/{workspaceid}/pet-plans/{runid} getpetplan inspect an owned plan and its observed results.  pet plans">
-<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}</code></h3>
-<p>Inspect an owned plan and its observed results.</p>
-<p class="id">Operation id: <code>GetPetPlan</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="answerpetplan" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/answer answerpetplan answer a clarification without approving effects.  pet plans">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/answer</code></h3>
-<p>Answer a clarification without approving effects.</p>
-<p class="id">Operation id: <code>AnswerPetPlan</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>AnswerPetPlanRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="cancelpetplan" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/cancel cancelpetplan cancel the plan's undispatched effects.  pet plans">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/cancel</code></h3>
-<p>Cancel the plan's undispatched effects.</p>
-<p class="id">Operation id: <code>CancelPetPlan</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>CancelPetPlanRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="authorizepetplandecisioncontext" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/decision-contexts authorizepetplandecisioncontext   pet plans">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-contexts</code></h3>
-<p></p>
-<p class="id">Operation id: <code>AuthorizePetPlanDecisionContext</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>CreatePetPlanDecisionContextRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="createpetplandecisionhandoff" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/decision-handoffs createpetplandecisionhandoff   pet plans">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-handoffs</code></h3>
-<p></p>
-<p class="id">Operation id: <code>CreatePetPlanDecisionHandoff</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>CreatePetPlanDecisionHandoffRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="getpetplandecisionhandoff" data-search="get /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/decision-handoffs/{handoffid} getpetplandecisionhandoff   pet plans">
-<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-handoffs/{handoffId}</code></h3>
-<p></p>
-<p class="id">Operation id: <code>GetPetPlanDecisionHandoff</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>handoffId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="revokepetplandecisionhandoff" data-search="delete /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/decision-handoffs/{handoffid} revokepetplandecisionhandoff   pet plans">
-<h3><span class="verb">DELETE</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-handoffs/{handoffId}</code></h3>
-<p></p>
-<p class="id">Operation id: <code>RevokePetPlanDecisionHandoff</code></p>
-<p><strong>Can.</strong> Delete or revoke what the summary names.</p>
-<p><strong>Cannot.</strong> Edit a note, canvas, or spreadsheet body, and it does not change resources the summary does not name.</p>
-<p><strong>Token.</strong> Requires a personal access token with the admin scope, or an interactive session. Admin covers sharing, membership, automations, sites, and moving an item.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>handoffId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="revisepetplan" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/drafts revisepetplan prepare a fresh plan from stored editable fields or feedback.  pet plans">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/drafts</code></h3>
-<p>Prepare a fresh plan from stored editable fields or feedback.</p>
-<p class="id">Operation id: <code>RevisePetPlan</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>RevisePetPlanRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="getpetplanclientintent" data-search="get /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/io getpetplanclientintent read the next server-prepared exact request for an owner client.  pet plans">
-<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/io</code></h3>
-<p>Read the next server-prepared exact request for an owner client.</p>
-<p class="id">Operation id: <code>GetPetPlanClientIntent</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="recordpetplanclientioresult" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/io/result recordpetplanclientioresult return the response to the exact dispatched owner-client request.  pet plans">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/io/result</code></h3>
-<p>Return the response to the exact dispatched owner-client request.</p>
-<p class="id">Operation id: <code>RecordPetPlanClientIoResult</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>PetPlanClientIoResult</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="decidepetplan" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/plans/{planid}/decision decidepetplan record exact owner or explicitly delegated consent for a prepared plan version.  pet plans">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/decision</code></h3>
-<p>Record exact owner or explicitly delegated consent for a prepared plan version.</p>
-<p class="id">Operation id: <code>DecidePetPlan</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>planId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>DecidePetPlanRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="claimpetplanstep" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/plans/{planid}/steps/{stepid}/claim claimpetplanstep claim the next frozen effect requiring an owner client.  pet plans">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/steps/{stepId}/claim</code></h3>
-<p>Claim the next frozen effect requiring an owner client.</p>
-<p class="id">Operation id: <code>ClaimPetPlanStep</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>planId</code> in path (required, string (uuid))</li><li><code>stepId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>ClaimPetPlanStepRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="recordpetplanstep" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/plans/{planid}/steps/{stepid}/result recordpetplanstep record a bounded receipt for the exact active client claim.  pet plans">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/steps/{stepId}/result</code></h3>
-<p>Record a bounded receipt for the exact active client claim.</p>
-<p class="id">Operation id: <code>RecordPetPlanStep</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>planId</code> in path (required, string (uuid))</li><li><code>stepId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>RecordPetPlanStepRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="undopetplanstep" data-search="post /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/plans/{planid}/steps/{stepid}/undo undopetplanstep queue the supported undo of one applied receipt.  pet plans">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/steps/{stepId}/undo</code></h3>
-<p>Queue the supported undo of one applied receipt.</p>
-<p class="id">Operation id: <code>UndoPetPlanStep</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>planId</code> in path (required, string (uuid))</li><li><code>stepId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>UndoPetPlanStepRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="watchpetplan" data-search="get /api/v1/workspaces/{workspaceid}/pet-plans/{runid}/watch watchpetplan poll the current plan revision.  pet plans">
-<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/watch</code></h3>
-<p>Poll the current plan revision.</p>
-<p class="id">Operation id: <code>WatchPetPlan</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>after</code> in query (optional, integer | string)</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article></section>
-<section id="pet-runs"><h2>Pet Runs</h2><article id="listitempetruns" data-search="get /api/v1/items/{itemid}/pet-runs listitempetruns list the caller's pet jobs on the task.  pet runs">
-<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/pet-runs</code></h3>
-<p>List the caller's pet jobs on the task.</p>
-<p class="id">Operation id: <code>ListItemPetRuns</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="createpetrun" data-search="post /api/v1/items/{itemid}/pet-runs createpetrun queue a task-scoped pet job.  pet runs">
-<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs</code></h3>
-<p>Queue a task-scoped pet job.</p>
-<p class="id">Operation id: <code>CreatePetRun</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>StartPetRunRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="getpetrun" data-search="get /api/v1/items/{itemid}/pet-runs/{runid} getpetrun read an owned pet job and its action receipts.  pet runs">
-<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}</code></h3>
-<p>Read an owned pet job and its action receipts.</p>
-<p class="id">Operation id: <code>GetPetRun</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="answerpetrun" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/answer answerpetrun answer the pet's pending question.  pet runs">
-<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/answer</code></h3>
-<p>Answer the pet's pending question.</p>
-<p class="id">Operation id: <code>AnswerPetRun</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>AnswerPetRunRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="cancelpetrun" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/cancel cancelpetrun cancel an owned pet job.  pet runs">
-<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/cancel</code></h3>
-<p>Cancel an owned pet job.</p>
-<p class="id">Operation id: <code>CancelPetRun</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="decidepetrunproposal" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/proposals/{proposalid}/decision decidepetrunproposal approve or decline the exact pending proposal in an active browser.  pet runs">
-<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/proposals/{proposalId}/decision</code></h3>
-<p>Approve or decline the exact pending proposal in an active browser.</p>
-<p class="id">Operation id: <code>DecidePetRunProposal</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>proposalId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>DecidePetProposalRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="revisepetrunproposal" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/proposals/{proposalid}/revise revisepetrunproposal supersede the current proposal and prepare a fresh draft in the same job.  pet runs">
-<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/proposals/{proposalId}/revise</code></h3>
-<p>Supersede the current proposal and prepare a fresh draft in the same job.</p>
-<p class="id">Operation id: <code>RevisePetRunProposal</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>proposalId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>RevisePetRunProposalRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="retrypetrun" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/retry retrypetrun retry a failed pet job with a known outcome.  pet runs">
-<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/retry</code></h3>
-<p>Retry a failed pet job with a known outcome.</p>
-<p class="id">Operation id: <code>RetryPetRun</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="decidepetrunscope" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/scope decidepetrunscope decide the exact pending request for a read-only source or one ability.  pet runs">
-<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/scope</code></h3>
-<p>Decide the exact pending request for a read-only source or one ability.</p>
-<p class="id">Operation id: <code>DecidePetRunScope</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>DecidePetRunScopeRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="undopetrunstep" data-search="post /api/v1/items/{itemid}/pet-runs/{runid}/steps/{stepid}/undo undopetrunstep queue the supported undo of an applied step.  pet runs">
-<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/steps/{stepId}/undo</code></h3>
-<p>Queue the supported undo of an applied step.</p>
-<p class="id">Operation id: <code>UndoPetRunStep</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>stepId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="watchpetrun" data-search="get /api/v1/items/{itemid}/pet-runs/{runid}/watch watchpetrun read the current pet job checkpoint for polling.  pet runs">
-<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/pet-runs/{runId}/watch</code></h3>
-<p>Read the current pet job checkpoint for polling.</p>
-<p class="id">Operation id: <code>WatchPetRun</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>runId</code> in path (required, string (uuid))</li><li><code>after</code> in query (optional, integer | string)</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="listworkspacepetruns" data-search="get /api/v1/workspaces/{workspaceid}/pet-runs listworkspacepetruns list the caller's pet jobs in a workspace.  pet runs">
-<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/pet-runs</code></h3>
-<p>List the caller's pet jobs in a workspace.</p>
-<p class="id">Operation id: <code>ListWorkspacePetRuns</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>.</p>
-</article></section>
-<section id="pets"><h2>Pets</h2><article id="petcall" data-search="post /api/v1/me/pets/calls petcall manage private companion calls, usage and saved call history  pets">
-<h3><span class="verb">POST</span> <code>/api/v1/me/pets/calls</code></h3>
-<p>Manage private Companion calls, usage and saved call history</p>
-<p class="id">Operation id: <code>PetCall</code></p>
-<p><strong>Can.</strong> Check available billing sources, start or end a call, and save, read, or forget the caller’s saved history. Personal calls use the same saved OpenAI key as chat.</p>
-<p><strong>Cannot.</strong> Reveal provider keys or access another person’s calls or saved history.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-
-<p>Request body: <code>PetCallRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>503</code>.</p>
-</article>
-<article id="petinlinewrite" data-search="post /api/v1/me/pets/inline petinlinewrite stream an inline writing result for text selected in a note sends the selected text to the companion and streams the answer back as server-sent events, unchanged from the worker. 'delta' events carry {&quot;text&quot;: &quot;...&quot;} for each piece as it is written; the stream then ends with exactly one 'done' event carrying {&quot;text&quot;: &quot;&lt;the whole text&gt;&quot;} or one 'error' event carrying {&quot;code&quot;: &quot;inline.provider_failed | inline.timeout | inline.too_long | inline.refused | inline.cancelled&quot;, &quot;message&quot;: &quot;...&quot;}. comment lines ': keep-alive' arrive after 15 seconds of silence. closing the connection cancels the model's turn. the request is refused before anything is sent when it is malformed (422 'pets.invalid_request', byte limits apply to the utf-8 encoding), when inline writing is not turned on in the caller's pet settings (409 'pets.inline_disabled'), when the item is not readable in that workspace (404 'pets.not_found'), when the item is locked or under a locked ancestor even if this credential has it unlocked (409 'pets.inline_item_locked'), or when two requests are already open (429 'pets.inline_busy'). a companion that cannot answer is 503 'pets.unavailable'. the server does not read the item's body: 'selection' and 'context' come from the client and are not verified to belong to 'itemid'. pets">
-<h3><span class="verb">POST</span> <code>/api/v1/me/pets/inline</code></h3>
-<p>Stream an inline writing result for text selected in a note</p>
-<p class="id">Operation id: <code>PetInlineWrite</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-<p>Sends the selected text to the companion and streams the answer back as server-sent events, unchanged from the worker. 'delta' events carry {&quot;text&quot;: &quot;...&quot;} for each piece as it is written; the stream then ends with exactly one 'done' event carrying {&quot;text&quot;: &quot;&lt;the whole text&gt;&quot;} or one 'error' event carrying {&quot;code&quot;: &quot;inline.provider_failed | inline.timeout | inline.too_long | inline.refused | inline.cancelled&quot;, &quot;message&quot;: &quot;...&quot;}. Comment lines ': keep-alive' arrive after 15 seconds of silence. Closing the connection cancels the model's turn. The request is refused before anything is sent when it is malformed (422 'pets.invalid_request', byte limits apply to the UTF-8 encoding), when inline writing is not turned on in the caller's pet settings (409 'pets.inline_disabled'), when the item is not readable in that workspace (404 'pets.not_found'), when the item is locked or under a locked ancestor even if this credential has it unlocked (409 'pets.inline_item_locked'), or when two requests are already open (429 'pets.inline_busy'). A companion that cannot answer is 503 'pets.unavailable'. The server does not read the item's body: 'selection' and 'context' come from the client and are not verified to belong to 'itemId'.</p>
-
-<p>Request body: <code>PetInlineRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>429</code>, <code>503</code>.</p>
-</article>
-<article id="listpetproviderkeys" data-search="get /api/v1/me/pets/providers listpetproviderkeys   pets">
-<h3><span class="verb">GET</span> <code>/api/v1/me/pets/providers</code></h3>
-<p></p>
-<p class="id">Operation id: <code>ListPetProviderKeys</code></p>
-<p><strong>Can.</strong> List the caller’s saved provider key hints. OpenAI appears once, as openai.</p>
-<p><strong>Cannot.</strong> Reveal key values or access another person’s saved keys.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="savepetproviderkey" data-search="put /api/v1/me/pets/providers/{provider}/key savepetproviderkey   pets">
-<h3><span class="verb">PUT</span> <code>/api/v1/me/pets/providers/{provider}/key</code></h3>
-<p></p>
-<p class="id">Operation id: <code>SavePetProviderKey</code></p>
-<p><strong>Can.</strong> Save or replace the caller’s key. The openai and openai-live paths save the same key used for text and personal calls.</p>
-<p><strong>Cannot.</strong> Reveal key values or change another person’s saved keys.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>provider</code> in path (required, string)</li></ul>
-<p>Request body: <code>SavePetProviderKeyRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>422</code>.</p>
-</article>
-<article id="removepetproviderkey" data-search="delete /api/v1/me/pets/providers/{provider}/key removepetproviderkey   pets">
-<h3><span class="verb">DELETE</span> <code>/api/v1/me/pets/providers/{provider}/key</code></h3>
-<p></p>
-<p class="id">Operation id: <code>RemovePetProviderKey</code></p>
-<p><strong>Can.</strong> Remove the caller’s key. The openai and openai-live paths remove the same key used for text and personal calls.</p>
-<p><strong>Cannot.</strong> Reveal key values or change another person’s saved keys.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>provider</code> in path (required, string)</li></ul>
-
-<p>Responses: <code>204</code>, <code>404</code>.</p>
-</article>
-<article id="listpetprovidermodels" data-search="post /api/v1/me/pets/providers/{provider}/models listpetprovidermodels list models for a saved or unsaved pet provider key uses the signed-in person's saved key when key is omitted. a supplied key is used only for this lookup. no key or pet is saved. pets">
-<h3><span class="verb">POST</span> <code>/api/v1/me/pets/providers/{provider}/models</code></h3>
-<p>List models for a saved or unsaved pet provider key</p>
-<p class="id">Operation id: <code>ListPetProviderModels</code></p>
-<p><strong>Can.</strong> List chat models using a supplied key or the signed-in person’s saved key. Use openai to list OpenAI chat models.</p>
-<p><strong>Cannot.</strong> Save or replace a key, change a pet or send a chat message.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-<p>Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or pet is saved.</p>
-<ul><li><code>provider</code> in path (required, string)</li></ul>
-<p>Request body: <code>ListPetProviderModelsRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>422</code>, <code>503</code>.</p>
-</article>
-<article id="petruntime" data-search="post /api/v1/me/pets/runtime petruntime   pets">
-<h3><span class="verb">POST</span> <code>/api/v1/me/pets/runtime</code></h3>
-<p></p>
-<p class="id">Operation id: <code>PetRuntime</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-
-<p>Request body: <code>PetRuntimeRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>403</code>, <code>409</code>.</p>
-</article>
-<article id="petnoteruntime" data-search="post /api/v1/me/pets/runtime/note petnoteruntime   pets">
-<h3><span class="verb">POST</span> <code>/api/v1/me/pets/runtime/note</code></h3>
-<p></p>
-<p class="id">Operation id: <code>PetNoteRuntime</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-
-<p>Request body: <code>PetRuntimeRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
-</article>
-<article id="streampetnoteruntime" data-search="post /api/v1/me/pets/runtime/note/stream streampetnoteruntime stream a note conversation as server-sent events the same events as the chat stream, for the conversation attached to 'rootitemid'. pets">
-<h3><span class="verb">POST</span> <code>/api/v1/me/pets/runtime/note/stream</code></h3>
-<p>Stream a note conversation as server-sent events</p>
-<p class="id">Operation id: <code>StreamPetNoteRuntime</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-<p>The same events as the chat stream, for the conversation attached to 'rootItemId'.</p>
-
-<p>Request body: <code>PetStreamRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>404</code>, <code>422</code>, <code>429</code>, <code>501</code>, <code>503</code>.</p>
-</article>
-<article id="watchpetnoteruntime" data-search="get /api/v1/me/pets/runtime/note/watch watchpetnoteruntime   pets">
-<h3><span class="verb">GET</span> <code>/api/v1/me/pets/runtime/note/watch</code></h3>
-<p></p>
-<p class="id">Operation id: <code>WatchPetNoteRuntime</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>workspaceId</code> in query (required, string (uuid))</li><li><code>petId</code> in query (required, string (uuid))</li><li><code>rootItemId</code> in query (required, string (uuid))</li><li><code>mode</code> in query (optional, string)</li><li><code>after</code> in query (optional, integer | string)</li></ul>
-
-<p>Responses: <code>200</code>, <code>404</code>, <code>422</code>, <code>429</code>.</p>
-</article>
-<article id="streampetruntime" data-search="post /api/v1/me/pets/runtime/stream streampetruntime stream a conversation as server-sent events server-sent events for one conversation: 'snapshot' (the whole connection response, first on every open and after any change that is not a text append), 'delta' ({revision, base, id, append}, applicable only when the client's revision equals base) and 'end' ({revision}, at the lifetime, after which the client reopens). each event's id is the revision. a companion that cannot stream is 501 'pets.stream_unavailable'; the caller then uses the watch endpoint. pets">
-<h3><span class="verb">POST</span> <code>/api/v1/me/pets/runtime/stream</code></h3>
-<p>Stream a conversation as server-sent events</p>
-<p class="id">Operation id: <code>StreamPetRuntime</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-<p>Server-sent events for one conversation: 'snapshot' (the whole connection response, first on every open and after any change that is not a text append), 'delta' ({revision, base, id, append}, applicable only when the client's revision equals base) and 'end' ({revision}, at the lifetime, after which the client reopens). Each event's id is the revision. A companion that cannot stream is 501 'pets.stream_unavailable'; the caller then uses the watch endpoint.</p>
-
-<p>Request body: <code>PetStreamRequest</code>.</p>
-<p>Responses: <code>200</code>, <code>404</code>, <code>422</code>, <code>429</code>, <code>501</code>, <code>503</code>.</p>
-</article>
-<article id="watchpetruntime" data-search="get /api/v1/me/pets/runtime/watch watchpetruntime   pets">
-<h3><span class="verb">GET</span> <code>/api/v1/me/pets/runtime/watch</code></h3>
-<p></p>
-<p class="id">Operation id: <code>WatchPetRuntime</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> A personal access token cannot call this. Only an interactive browser session can.</p>
-
-<ul><li><code>workspaceId</code> in query (required, string (uuid))</li><li><code>petId</code> in query (required, string (uuid))</li><li><code>mode</code> in query (optional, string)</li><li><code>after</code> in query (optional, integer | string)</li><li><code>rootItemId</code> in query (optional, string (uuid))</li></ul>
-
-<p>Responses: <code>200</code>, <code>429</code>.</p>
-</article>
-<article id="getpetsettings" data-search="get /api/v1/me/pets/settings getpetsettings   pets">
-<h3><span class="verb">GET</span> <code>/api/v1/me/pets/settings</code></h3>
-<p></p>
-<p class="id">Operation id: <code>GetPetSettings</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-
-
-
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="savepetsettings" data-search="put /api/v1/me/pets/settings savepetsettings   pets">
-<h3><span class="verb">PUT</span> <code>/api/v1/me/pets/settings</code></h3>
-<p></p>
-<p class="id">Operation id: <code>SavePetSettings</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-
-
-<p>Request body: <code>SavePetSettingsRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="getpetusage" data-search="get /api/v1/me/pets/usage getpetusage the caller's own pet usage and spending limit daily totals for the month with a breakdown by pet, model and source, and the monthly budget (limit, spent, remaining) the pets are held to. costs are estimates. 'month' (yyyy-mm) reads an earlier month within the 13 months kept; the budget is always the current month's. pets">
-<h3><span class="verb">GET</span> <code>/api/v1/me/pets/usage</code></h3>
-<p>The caller's own pet usage and spending limit</p>
-<p class="id">Operation id: <code>GetPetUsage</code></p>
-<p><strong>Can.</strong> Read the resource named in the summary.</p>
-<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
-<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Daily totals for the month with a breakdown by pet, model and source, and the monthly budget (limit, spent, remaining) the pets are held to. Costs are estimates. 'month' (yyyy-MM) reads an earlier month within the 13 months kept; the budget is always the current month's.</p>
-<ul><li><code>month</code> in query (optional, string)</li></ul>
-
-<p>Responses: <code>200</code>, <code>422</code>.</p>
-</article>
-<article id="petwebread" data-search="post /api/v1/workspaces/{workspaceid}/pets/web/read petwebread read a public web page as text for a pet returns the page text (about 8,000 characters) and its links, marked as untrusted. needs the workspace switch on, or ask with a person's approval. pets">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pets/web/read</code></h3>
-<p>Read a public web page as text for a pet</p>
-<p class="id">Operation id: <code>PetWebRead</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-<p>Returns the page text (about 8,000 characters) and its links, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.</p>
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>PetWebReadRequest</code>.</p>
-<p>Responses: <code>200</code>.</p>
-</article>
-<article id="petwebsearch" data-search="post /api/v1/workspaces/{workspaceid}/pets/web/search petwebsearch search the web for a pet returns result links only, marked as untrusted. needs the workspace switch on, or ask with a person's approval. pets">
-<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/pets/web/search</code></h3>
-<p>Search the web for a pet</p>
-<p class="id">Operation id: <code>PetWebSearch</code></p>
-<p><strong>Can.</strong> Write what the summary names.</p>
-<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
-<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
-<p>Returns result links only, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.</p>
-<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
-<p>Request body: <code>PetWebSearchRequest</code>.</p>
 <p>Responses: <code>200</code>.</p>
 </article></section>
 <section id="publiclinks"><h2>PublicLinks</h2><article id="getpubliclink" data-search="get /api/v1/items/{itemid}/public-link getpubliclink   publiclinks">
@@ -3159,14 +3159,14 @@
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
 </article>
-<article id="searchitems" data-search="get /api/v1/search searchitems find items by title or document text returns items whose title contains 'q', or whose document text matches it, with title matches ranked first. the search covers every workspace the caller may read and nothing else - the filter is a predicate inside the query, so the limit is never spent on rows that would then be discarded. an item in a workspace the caller cannot reach is omitted entirely rather than redacted. a blank query returns no results rather than every item. 'petworkspaceid' limits the search to items available to pet work in one workspace. search">
+<article id="searchitems" data-search="get /api/v1/search searchitems find items by title or document text returns items whose title contains 'q', or whose document text matches it, with title matches ranked first. the search covers every workspace the caller may read and nothing else - the filter is a predicate inside the query, so the limit is never spent on rows that would then be discarded. an item in a workspace the caller cannot reach is omitted entirely rather than redacted. a blank query returns no results rather than every item. 'petworkspaceid' limits the search to items available to companion work in one workspace. search">
 <h3><span class="verb">GET</span> <code>/api/v1/search</code></h3>
 <p>Find items by title or document text</p>
 <p class="id">Operation id: <code>SearchItems</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
 <p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
-<p>Returns items whose title contains 'q', or whose document text matches it, with title matches ranked first. The search covers every workspace the caller may read and nothing else - the filter is a predicate inside the query, so the limit is never spent on rows that would then be discarded. An item in a workspace the caller cannot reach is omitted entirely rather than redacted. A blank query returns no results rather than every item. 'petWorkspaceId' limits the search to items available to pet work in one workspace.</p>
+<p>Returns items whose title contains 'q', or whose document text matches it, with title matches ranked first. The search covers every workspace the caller may read and nothing else - the filter is a predicate inside the query, so the limit is never spent on rows that would then be discarded. An item in a workspace the caller cannot reach is omitted entirely rather than redacted. A blank query returns no results rather than every item. 'petWorkspaceId' limits the search to items available to companion work in one workspace.</p>
 <ul><li><code>q</code> in query (optional, string)</li><li><code>limit</code> in query (optional, integer | string)</li><li><code>petWorkspaceId</code> in query (optional, string (uuid))</li></ul>
 
 <p>Responses: <code>200</code>.</p>
@@ -3507,9 +3507,9 @@
 
 <p>Responses: <code>200</code>, <code>404</code>.</p>
 </article></section>
-<section id="skills"><h2>Skills</h2><article id="listitemskills" data-search="get /api/v1/items/{itemid}/skills listitemskills the skills enabled on an item that the caller's pets may use: workspace skills, and the caller's own personal skills  skills">
+<section id="skills"><h2>Skills</h2><article id="listitemskills" data-search="get /api/v1/items/{itemid}/skills listitemskills the skills enabled on an item that the caller's companions may use: workspace skills, and the caller's own personal skills  skills">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/skills</code></h3>
-<p>The skills enabled on an item that the caller's pets may use: workspace skills, and the caller's own personal skills</p>
+<p>The skills enabled on an item that the caller's companions may use: workspace skills, and the caller's own personal skills</p>
 <p class="id">Operation id: <code>ListItemSkills</code></p>
 <p><strong>Can.</strong> Read the resource named in the summary.</p>
 <p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>

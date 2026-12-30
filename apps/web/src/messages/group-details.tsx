@@ -72,7 +72,7 @@ function Handover({
       </label>
       {hasPets ? (
         <Text variant="bodySmall" tone="muted">
-          Your Pets will leave this group. Your personal skills stay with you.
+          Your companions will leave this group. Your personal skills stay with you.
         </Text>
       ) : null}
     </>
@@ -149,9 +149,9 @@ function Members({
         </ul>
       </section>
       {petCount > 0 ? (
-        <section aria-label="Pets">
+        <section aria-label="Companions">
           <Text as="h3" variant="bodySmall" tone="muted" className="mb-1 font-semibold">
-            Pets · {petCount}
+            Companions · {petCount}
           </Text>
           <ul className="divide-y divide-divider">
             {details.pets.map((pet) => {
@@ -180,7 +180,7 @@ function Members({
                     {pet.name}
                   </Text>
                   <Text variant="note" tone="muted" className="shrink-0">
-                    AI Pet
+                    AI companion
                   </Text>
                 </li>
               );

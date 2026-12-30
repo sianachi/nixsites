@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { PetCanvasReviewLayout, PetCanvasReviewPane } from '../panel/pet-canvas-review';
 import { PetRunCard } from '../panel/pet-run-card';
 
-export default { title: 'Nix/Companion/Pet jobs' };
+export default { title: 'Nix/Companion/Jobs' };
 
 const client = createNixClient({
   baseUrl: 'http://nix.invalid',

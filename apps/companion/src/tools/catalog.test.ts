@@ -66,7 +66,7 @@ describe('instructions', () => {
     expect(skill('views')).toContain('never make a new container for rows that already exist');
   });
 
-  it('tells the pet how to extract rows in bulk and convert documents and views', () => {
+  it('tells the companion how to extract rows in bulk and convert documents and views', () => {
     const text = instructions();
     expect(text).toContain('nextSkip');
     expect(skill('views')).toContain('ONE run_action BatchRecords, up to 100 rows');
@@ -136,11 +136,11 @@ describe('instructions', () => {
     expect(skill('design')).not.toMatch(/template/i);
   });
 
-  it('explains enabled pet jobs while preserving direct chat scope and approvals', () => {
+  it('explains enabled companion jobs while preserving direct chat scope and approvals', () => {
     const text = instructions();
     const jobs = skill('capabilities');
-    expect(jobs).toContain('When pet jobs are enabled in the workspace');
-    expect(jobs).toContain("sending an action request in an item's pet dialog");
+    expect(jobs).toContain('When companion jobs are enabled in the workspace');
+    expect(jobs).toContain("sending an action request in an item's companion dialog");
     expect(jobs).toContain('A job uses its selected sources and enabled abilities.');
     expect(jobs).toContain('Each approval covers the reviewed effect.');
     expect(jobs).toContain(

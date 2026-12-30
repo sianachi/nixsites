@@ -268,32 +268,32 @@ const cases: Case[] = [
     opens: 'Backup done',
   },
   {
-    name: 'Pet approvals waiting',
+    name: 'Companion approvals waiting',
     widget: DayPetApprovals,
-    label: 'Pet approvals',
+    label: 'Companion approvals',
     rows: {
       'petRuns.listWorkspace': run('waiting_for_approval'),
       'petPlans.list': { runs: [] },
     },
     shows: 'Tidy the inbox',
     empty: { 'petRuns.listWorkspace': run('completed'), 'petPlans.list': { runs: [] } },
-    emptyText: 'No pet changes are waiting for you.',
+    emptyText: 'No companion changes are waiting for you.',
     opens: 'Tidy the inbox',
   },
   {
-    name: 'Recent pet activity',
+    name: 'Recent companion activity',
     widget: DayPetActivity,
-    label: 'Pet activity',
+    label: 'Companion activity',
     rows: { 'petRuns.listWorkspace': run('completed'), 'petPlans.list': { runs: [] } },
     shows: 'Tidy the inbox',
     empty: { 'petRuns.listWorkspace': { runs: [] }, 'petPlans.list': { runs: [] } },
-    emptyText: 'Your pet has not done anything yet.',
+    emptyText: 'Your companion has not done anything yet.',
     opens: 'Tidy the inbox',
   },
   {
-    name: 'Pet spend this month',
+    name: 'Companion spend this month',
     widget: DayPetSpend,
-    label: 'Pet spend',
+    label: 'Companion spend',
     rows: {
       'pets.usage': {
         budget: { spentUsd: 1.5, limitUsd: 10, remainingUsd: 8.5 },
@@ -495,8 +495,8 @@ function Probe(): ReactNode {
   );
 }
 
-describe('Ask my pet widget', () => {
-  it('opens the pet chat with the typed line as its draft', async () => {
+describe('Ask my companion widget', () => {
+  it('opens the companion chat with the typed line as its draft', async () => {
     render(
       <MemoryRouter>
         <DayAskPet />
@@ -505,14 +505,16 @@ describe('Ask my pet widget', () => {
     );
     const user = userEvent.setup();
     expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled();
-    await user.type(screen.getByLabelText('Ask your pet'), 'Plan my morning');
+    await user.type(screen.getByLabelText('Ask your companion'), 'Plan my morning');
     await user.click(screen.getByRole('button', { name: 'Ask' }));
     expect(await screen.findByText(`/w/${W}/pet draft:Plan my morning`)).toBeVisible();
   });
 
-  it('says when the pet is off', () => {
+  it('says when the companion is off', () => {
     petSettings.enabled = false;
     mount(DayAskPet);
-    expect(screen.getByText('Turn your pet on in Settings to ask it things here.')).toBeVisible();
+    expect(
+      screen.getByText('Turn your companion on in Settings to ask it things here.'),
+    ).toBeVisible();
   });
 });

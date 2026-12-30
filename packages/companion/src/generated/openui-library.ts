@@ -610,7 +610,7 @@ export const OPENUI_LIBRARY = {
         "action"
       ],
       "additionalProperties": false,
-      "description": "Runs an Action: @Set or @Reset state, @Run a query, or ask the pet."
+      "description": "Runs an Action: @Set or @Reset state, @Run a query, or ask the companion."
     },
     "ActionExpression": {
       "anyOf": [

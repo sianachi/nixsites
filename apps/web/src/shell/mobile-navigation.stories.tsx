@@ -33,4 +33,7 @@ function Example({
 
 export const Navigation = { render: (): ReactNode => <Example /> };
 export const Creating = { render: (): ReactNode => <Example creating /> };
-export const WithoutPet = { render: (): ReactNode => <Example withPet={false} /> };
+export const WithoutPet = {
+  name: 'Without companion',
+  render: (): ReactNode => <Example withPet={false} />,
+};

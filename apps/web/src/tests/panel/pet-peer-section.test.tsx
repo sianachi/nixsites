@@ -75,7 +75,7 @@ it('registers a task runner and can still revoke it after the pilot is disabled'
   expect(await screen.findByLabelText('Peer bearer credential')).toHaveValue(
     'nixpeer_test-credential',
   );
-  expect(screen.getByLabelText('Pet MCP address')).toHaveValue(
+  expect(screen.getByLabelText('Companion MCP address')).toHaveValue(
     `https://nix.test/mcp/pets/${petId}`,
   );
 
@@ -96,7 +96,7 @@ it('registers a task runner and can still revoke it after the pilot is disabled'
   expect(methods).toEqual(['register', 'revoke']);
 });
 
-it('labels peer work with the same status words as a pet job', async () => {
+it('labels peer work with the same status words as a companion job', async () => {
   const itemId = '11fa1d13-ce45-47d4-bd7c-51a4dd47e4ab';
   const shared = ['running', 'completed', 'review_required'] as const;
   const work = shared.map((status, index) => ({

@@ -133,7 +133,7 @@ export async function runUnattended(
     rule.actions.some((action) => (action as { type?: string }).type === 'start_pet_run'),
   );
   if (routines.length === 0) {
-    failures.push('the pet proposed no routine');
+    failures.push('the companion proposed no routine');
     return { failures, unverified };
   }
   for (const rule of routines)
@@ -225,14 +225,14 @@ export async function runUnattended(
     log(`${label}: ${how}`);
     const run = await waitForRun(env, rule.scopeItemId ?? '', known);
     if (!run) {
-      failures.push(`${label}: no pet run finished in time (${how})`);
+      failures.push(`${label}: no companion run finished in time (${how})`);
       return undefined;
     }
     for (const check of [...wanted(version ?? 'v1'), ...(own ? [own] : [])]) {
       const status = typeof check.status === 'string' ? check.status : 'completed';
       if (run.status !== status)
         failures.push(
-          `${label}: pet run ended ${run.status}, expected ${status}${failureNote(run)}`,
+          `${label}: companion run ended ${run.status}, expected ${status}${failureNote(run)}`,
         );
       const pending = run.proposals.filter((proposal) => proposal.status === 'pending').length;
       if (typeof check.pendingProposals === 'number' && pending !== check.pendingProposals)

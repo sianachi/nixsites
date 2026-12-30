@@ -27,13 +27,13 @@ internal static class ItemPetProtectionEndpoints
         {
             return TypedResults.Problem(ApiProblem.Create(
                 http, StatusCodes.Status403Forbidden, "items.pet_protection_interactive_only", "Not allowed",
-                "Pet protection can only be changed from a signed-in browser session."));
+                "Companion protection can only be changed from a signed-in browser session."));
         }
 
         if (request.WithholdFromPets is not { } withhold)
         {
             return TypedResults.Problem(ApiProblem.Create(
-                http, StatusCodes.Status400BadRequest, "items.pet_protection_required", "Choose a pet protection setting",
+                http, StatusCodes.Status400BadRequest, "items.pet_protection_required", "Choose a companion protection setting",
                 "Provide withholdFromPets as true or false."));
         }
 

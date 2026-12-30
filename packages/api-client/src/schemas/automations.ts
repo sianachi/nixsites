@@ -31,7 +31,7 @@ const petAbilityIdSchema = z
   .string()
   .min(1)
   .max(100)
-  .refine((id) => !/[^A-Za-z0-9._-]/.test(id), 'Enter a valid pet ability ID.');
+  .refine((id) => !/[^A-Za-z0-9._-]/.test(id), 'Enter a valid companion ability ID.');
 
 const nonNilUuidSchema = z
   .uuid()
