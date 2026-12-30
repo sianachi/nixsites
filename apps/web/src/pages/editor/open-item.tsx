@@ -1,3 +1,5 @@
+import { supportsReview } from '@nix/api-client';
+import { VisitBanner } from '../../collaboration/visit-banner';
 import { voiceControl } from '@nix/web-foundation/lib/voice-control';
 import { useChatActions } from '@nix/web-foundation/layout/chat-actions';
 import { useVisibleBacklinks } from '../../links/use-backlinks';
@@ -73,7 +75,7 @@ import { useTitleAi, type TitleAiSource } from './title-ai';
 import { titleMaterial } from './title-suggestions';
 import { useTitleOnLeave } from './use-title-on-leave';
 import { InlineCommentCard } from '../../panel/inline-comment-card';
-import { CommentsOff, CommentsPane } from '../../panel/comments-pane';
+import { EnableDiscussionTool, CommentsPane } from '../../panel/comments-pane';
 import type { ItemProperties } from '@nix/web-collections/properties/use-item-properties';
 import { bodyNoun, clockTime } from './lock-copy';
 import { useItemViewActions } from './use-item-view-actions';
@@ -334,6 +336,26 @@ function OpenItemContents({
       window.removeEventListener(OPEN_SITE_PANE_EVENT, answer);
     };
   }, [itemId, openSitePane]);
+  useEffect(() => {
+    if (!primary || !lock.open || search.get('item') !== itemId || !supportsReview(bodyKind))
+      return;
+    const thread = bodyKind === 'note' ? search.get('thread') : null;
+    if (!thread && search.get('review') !== 'open') return;
+    const frame = requestAnimationFrame(() => {
+      setHistoryOpen(false);
+      setCommentThreadId(thread);
+      setPanelPane(thread ? 'comments' : 'review');
+      setPanelOpen(true);
+      const next = new URLSearchParams(search);
+      next.delete('thread');
+      next.delete('review');
+      setSearch(next, { replace: true });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [primary, lock.open, search, itemId, bodyKind, setSearch]);
+
   function openCommentsPane(): void {
     setHistoryOpen(false);
     setCommentThreadId(null);
@@ -506,6 +528,14 @@ function OpenItemContents({
     onClose,
     sitesEnabled,
     hasSite,
+    openReview:
+      workspace && lock.open && supportsReview(bodyKind)
+        ? () => {
+            setHistoryOpen(false);
+            setPanelPane('review');
+            setPanelOpen(true);
+          }
+        : undefined,
     openSitePane,
     openDocument:
       lock.open && documentTabHidden && selectedViewId !== DOCUMENT_VIEW
@@ -771,6 +801,17 @@ function OpenItemContents({
         />
       </div>
 
+      {primary && !zen && lock.open && workspace && supportsReview(bodyKind) && !tour ? (
+        <VisitBanner
+          key={itemId}
+          itemId={itemId}
+          onOpen={() => {
+            setHistoryOpen(false);
+            setPanelPane('catchup');
+            setPanelOpen(true);
+          }}
+        />
+      ) : null}
       {tour && container.status === 'ready' ? (
         <DemoWalkthrough
           tour={tour}
@@ -938,7 +979,7 @@ function OpenItemContents({
                       {commentsOn ? (
                         <CommentsPane key={itemId} itemId={itemId} conversation />
                       ) : details.item === null ? null : (
-                        <CommentsOff
+                        <EnableDiscussionTool
                           onTurnOn={async () => {
                             const refused = await details.setSettings({ comments: true });
                             if (refused === null) readComments(itemId).refresh();

@@ -79,11 +79,9 @@ internal static class PublicLinkFileEndpoints
             return DeadLink();
         }
 
-        return TypedResults.Redirect(SignShortLived(signer, choice));
+        var capability = signer.GetForPublicLink(choice.ObjectKey, choice.FileName, choice.MediaType, link.ExpiresAt);
+        return capability is null ? DeadLink() : TypedResults.Redirect(capability.Url.ToString());
     }
-
-    private static string SignShortLived(ObjectCapabilitySigner signer, PublicFileChoice choice) =>
-        signer.GetForPublicLink(choice.ObjectKey, choice.FileName, choice.MediaType).Url.ToString();
 
     // The same 404 every other dead public link gives, with no reason.
     private static Microsoft.AspNetCore.Http.HttpResults.NotFound DeadLink() => TypedResults.NotFound();

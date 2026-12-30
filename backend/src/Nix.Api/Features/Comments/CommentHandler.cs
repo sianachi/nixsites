@@ -404,32 +404,38 @@ public sealed class CommentHandler(
         Result.Failure<T>(new NixError("comments.disabled", "Comments are switched off for this note. Turn them on in its settings."));
 
     // The item-open handler has already checked note type, visibility and body access.
-    internal async ValueTask<CommentsResponse> ReadForCallerAsync(Item item, CancellationToken cancellationToken) =>
-        (await ReadAsync(item.Id, cancellationToken).ConfigureAwait(false)) with
-        {
-            CanComment = !Disabled(item)
-                && await permissions.CanCommentWorkspaceAsync(item.WorkspaceId, cancellationToken).ConfigureAwait(false),
-            Enabled = !Disabled(item),
-        };
-
-    private async ValueTask<CommentsResponse> ReadAsync(ItemId itemId, CancellationToken cancellationToken)
+    internal async ValueTask<CommentsResponse> ReadForCallerAsync(Item item, CancellationToken cancellationToken)
     {
-        // Revision first: a change landing between the two reads then shows up as a newer revision
-        // on the next watch instead of being missed.
-        var revision = await store.RevisionAsync(itemId, cancellationToken).ConfigureAwait(false);
-        var rows = await store.ListAsync(itemId, cancellationToken).ConfigureAwait(false);
-        var names = await store.NamesAsync(
-            [.. rows.Select(row => row.AuthorPrincipalId.Value).Concat(rows.Where(row => row.ResolvedBy is not null).Select(row => row.ResolvedBy!.Value.Value)).Distinct()],
-            cancellationToken).ConfigureAwait(false);
-        return new CommentsResponse(revision, [.. rows.Where(row => row.ThreadId == row.Id).Select(root => Thread(root, rows, names))]);
+        // Pair switches with the cursor, then read threads. A later change is picked up by the
+        // next watch even when it commits between the permission check and these reads.
+        var (revision, settings) = await store.DiscussionAsync(item.Id, cancellationToken).ConfigureAwait(false);
+        var rows = await store.ListAsync(item.Id, cancellationToken).ConfigureAwait(false);
+        var names = await NamesAsync(rows, cancellationToken).ConfigureAwait(false);
+        var byThread = rows.ToLookup(row => row.ThreadId);
+        return new CommentsResponse(
+            revision,
+            [.. rows.Where(row => row.ThreadId == row.Id).Select(root => Thread(root, byThread[root.Id], names))],
+            settings.Comments && await permissions.CanCommentWorkspaceAsync(item.WorkspaceId, cancellationToken).ConfigureAwait(false),
+            settings.Comments,
+            settings.Suggesting);
     }
 
     private async ValueTask<Result<CommentThreadDto>> ThreadAsync(ItemId itemId, Guid threadId, CancellationToken cancellationToken)
     {
-        var all = await ReadAsync(itemId, cancellationToken).ConfigureAwait(false);
-        var thread = all.Threads.FirstOrDefault(candidate => candidate.Id == threadId);
-        return thread is null ? NotFound<CommentThreadDto>() : Result.Success(thread);
+        var rows = await store.ListThreadAsync(itemId, threadId, cancellationToken).ConfigureAwait(false);
+        var root = rows.FirstOrDefault(row => row.Id == threadId);
+        if (root is null)
+        {
+            return NotFound<CommentThreadDto>();
+        }
+        var names = await NamesAsync(rows, cancellationToken).ConfigureAwait(false);
+        return Result.Success(Thread(root, rows, names));
     }
+
+    private Task<IReadOnlyDictionary<Guid, string>> NamesAsync(IReadOnlyList<NoteComment> rows, CancellationToken stop) =>
+        store.NamesAsync(
+            [.. rows.Select(row => row.AuthorPrincipalId.Value).Concat(rows.Where(row => row.ResolvedBy is not null).Select(row => row.ResolvedBy!.Value.Value)).Distinct()],
+            stop);
 
     /// <summary>False when the database trigger refused the insert at the per-note limit (a race past <see cref="FullAsync"/>).</summary>
     private async ValueTask<bool> TryAddAsync(NoteComment comment, CancellationToken cancellationToken)
@@ -451,10 +457,10 @@ public sealed class CommentHandler(
     private async ValueTask<bool> FullAsync(ItemId itemId, CancellationToken cancellationToken) =>
         await store.CountAsync(itemId, cancellationToken).ConfigureAwait(false) >= NoteComment.MaxPerNote;
 
-    private static CommentThreadDto Thread(NoteComment root, IReadOnlyList<NoteComment> rows, IReadOnlyDictionary<Guid, string> names) => new(
+    private static CommentThreadDto Thread(NoteComment root, IEnumerable<NoteComment> rows, IReadOnlyDictionary<Guid, string> names) => new(
         root.Id, root.AnchorStart, root.AnchorEnd, root.Quote, root.ResolvedAt, root.ResolvedBy?.Value,
         root.ResolvedBy is { } by ? names.GetValueOrDefault(by.Value) : null,
-        [.. rows.Where(row => row.ThreadId == root.Id).Select(row => new CommentDto(
+        [.. rows.Select(row => new CommentDto(
             row.Id, row.AuthorPrincipalId.Value, names.GetValueOrDefault(row.AuthorPrincipalId.Value, "Former member"),
             row.ImportedAuthor, row.Body, row.DeletedAt is null ? row.MentionIds : [], row.CreatedAt, row.EditedAt, row.DeletedAt is not null))]);
 

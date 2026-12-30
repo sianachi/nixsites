@@ -7,6 +7,7 @@ using Nix.Domain.Primitives;
 using Nix.Domain.Scheduling;
 using Nix.Domain.Tenancy;
 using Nix.Features.Comments;
+using Nix.Features.Items;
 using Nix.Integration.Tests.Harness;
 using Nix.Messaging;
 
@@ -130,6 +131,32 @@ public sealed class NoteCommentTests : IAsyncLifetime
             Assert.Equal(1, await RawSql.CountAsync(connection, null, "SELECT count(*) FROM notification WHERE kind = 'comment'"));
             Assert.Equal(0, await RawSql.CountAsync(connection, null, $"SELECT count(*) FROM notification WHERE principal_id = {RawSql.Literal(Stranger)}"));
         }
+    }
+
+    [Fact]
+    public async Task Open_editors_see_discussion_switches_even_before_the_first_comment()
+    {
+        var before = (await ListAsync(Commenter, Note)).Value;
+        Assert.True(before.Enabled);
+        Assert.False(before.Suggesting);
+        var watch = SendWatchAsync(Commenter, before.Revision);
+        var change = new SetItemSettings(ItemId.From(Note), false, true, null, null, null);
+        Assert.True((await SendAsync<SetItemSettings, Item>(Editor, change)).IsSuccess);
+        var after = (await watch.WaitAsync(TimeSpan.FromSeconds(5), Cancellation)).Value;
+        Assert.True(after.Revision > before.Revision);
+        Assert.False(after.Enabled);
+        Assert.False(after.CanComment);
+        Assert.True(after.Suggesting);
+
+        Assert.True((await SendAsync<SetItemSettings, Item>(Editor, change)).IsSuccess);
+        var layout = new SetItemSettings(ItemId.From(Note), null, null, null, true, null);
+        Assert.True((await SendAsync<SetItemSettings, Item>(Editor, layout)).IsSuccess);
+        Assert.Equal(after.Revision, (await ListAsync(Commenter, Note)).Value.Revision);
+        Assert.True((await SendAsync<SetItemSettings, Item>(Editor, change with { Comments = true })).IsSuccess);
+        var reopened = (await ListAsync(Commenter, Note)).Value;
+        Assert.True(reopened.Revision > after.Revision);
+        Assert.True(reopened.CanComment);
+        Assert.True(reopened.Suggesting);
     }
 
     [Fact]

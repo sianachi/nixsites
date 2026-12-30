@@ -292,6 +292,7 @@ public static class AccessTokenScopePolicy
                     || value.EndsWith("/password/remove", StringComparison.OrdinalIgnoreCase)
                     || value.EndsWith("/join", StringComparison.OrdinalIgnoreCase)))
             || value.Contains("/invitations", StringComparison.OrdinalIgnoreCase)
+            || value.EndsWith("/access-requests", StringComparison.OrdinalIgnoreCase)
             || value.EndsWith("/sharing", StringComparison.OrdinalIgnoreCase)
             || value.EndsWith("/leave", StringComparison.OrdinalIgnoreCase)
             || value.EndsWith("/recover", StringComparison.OrdinalIgnoreCase)

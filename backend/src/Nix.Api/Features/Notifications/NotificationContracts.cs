@@ -5,7 +5,8 @@ namespace Nix.Features.Notifications;
 /// <summary>One inbox entry, as the client sees it.</summary>
 public sealed record NotificationDto(Guid Id, string Kind, string Title, string Body,
     Guid? ItemId, Guid? WorkspaceId, DateTimeOffset CreatedAt, DateTimeOffset? ReadAt,
-    NotificationPetDecisionDto? PetDecision = null, Guid? CommentId = null, bool TaskDue = false, Guid? DirectConversationId = null, Guid? ChatFollowUpId = null);
+    NotificationPetDecisionDto? PetDecision = null, Guid? CommentId = null, bool TaskDue = false, Guid? DirectConversationId = null, Guid? ChatFollowUpId = null,
+    bool Collaboration = false, Guid? ThreadId = null);
 
 /// <summary>An exact question or proposal in the item pet dialog.</summary>
 public sealed record NotificationPetDecisionDto(Guid RunId, Guid DecisionId, string Kind);

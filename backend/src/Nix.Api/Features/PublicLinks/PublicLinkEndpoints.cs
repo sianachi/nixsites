@@ -17,7 +17,8 @@ namespace Nix.Features.PublicLinks;
 
 /// <summary>Creates (or replaces) the item's one active public link.</summary>
 /// <param name="VersionId">For a file: the version to serve, fixed at creation. Null means the latest approved version; with none approved the request is refused.</param>
-public sealed record PutPublicLinkRequest(Guid? VersionId = null);
+/// <param name="ExpiresAt">Optional UTC deadline after which the link accepts no further reads.</param>
+public sealed record PutPublicLinkRequest(Guid? VersionId = null, DateTimeOffset? ExpiresAt = null);
 
 /// <summary>A file a note's public link withholds because it has no approved version.</summary>
 public sealed record WithheldFileResponse(Guid FileItemId, string Name);
@@ -27,6 +28,7 @@ public sealed record WithheldFileResponse(Guid FileItemId, string Name);
 /// <param name="VersionId">The fixed file version a file link serves, or null for a note link.</param>
 /// <param name="VersionState">That version's state at the time of the read, or null for a note link.</param>
 /// <param name="WithheldFiles">Files of a note link held back for lack of an approved version.</param>
+/// <param name="ExpiresAt">The optional deadline for anonymous reads of this link.</param>
 public sealed record PublicLinkResponse(
     Uri Url,
     Guid ItemId,
@@ -34,7 +36,8 @@ public sealed record PublicLinkResponse(
     string? VersionState,
     Guid CreatedBy,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<WithheldFileResponse> WithheldFiles);
+    IReadOnlyList<WithheldFileResponse> WithheldFiles,
+    DateTimeOffset? ExpiresAt = null);
 
 /// <summary>
 /// What an anonymous reader gets from a link. <c>Kind</c> is <c>note</c> (Title and Html set) or
@@ -99,6 +102,7 @@ internal static class PublicLinkEndpoints
 
     private static async Task<IResult> Get(
         Guid itemId,
+        [FromServices] TimeProvider clock,
         HttpContext context,
         [FromServices] IVisibleItems visible,
         [FromServices] IConfiguration configuration,
@@ -121,7 +125,7 @@ internal static class PublicLinkEndpoints
         var item = lookup.Value;
 
         var link = await store.FindActiveAsync(item.Id, context.RequestAborted).ConfigureAwait(false);
-        return link is null
+        return link is null || link.ExpiresAt <= clock.GetUtcNow()
             ? Refuse(context, 404, "public_links.no_link", "This item has no active public link.")
             : TypedResults.Ok(await ToResponseAsync(link, context, store, tokens, notes).ConfigureAwait(false));
     }
@@ -206,6 +210,10 @@ internal static class PublicLinkEndpoints
         var session = sessions.Current
             ?? throw new InvalidOperationException("The authenticated pipeline did not establish a session.");
         var now = clock.GetUtcNow();
+        if (request.ExpiresAt <= now || request.ExpiresAt is { Year: >= 9999 })
+        {
+            return Refuse(context, 422, "public_links.invalid_expiry", "Choose a future expiration time.");
+        }
         var existing = await store.FindActiveAsync(item.Id, ct).ConfigureAwait(false);
         if (existing is not null)
         {
@@ -257,6 +265,7 @@ internal static class PublicLinkEndpoints
             CreatedBy = session.PrincipalId,
             CreatedAt = now,
             RevokedAt = null,
+            ExpiresAt = request.ExpiresAt?.ToUniversalTime(),
         };
         store.Add(link, principal, membership);
         store.AddAudit(session, link, "public_link.created", now);
@@ -345,7 +354,11 @@ internal static class PublicLinkEndpoints
             return TypedResults.NotFound();
         }
 
-        var capability = signer.GetForPublicLink(version.ObjectKey, version.FileName, version.MediaType);
+        var capability = signer.GetForPublicLink(version.ObjectKey, version.FileName, version.MediaType, link.ExpiresAt);
+        if (capability is null)
+        {
+            return TypedResults.NotFound();
+        }
         return TypedResults.Ok(new PublicLinkReadResponse(
             "file",
             Url: capability.Url,
@@ -390,7 +403,8 @@ internal static class PublicLinkEndpoints
             state,
             link.CreatedBy.Value,
             link.CreatedAt,
-            withheld);
+            withheld,
+            link.ExpiresAt);
     }
 
     /// <summary>The refusal when the install flag or the caller's tenant switch has public links off.</summary>

@@ -11,11 +11,18 @@ public sealed class NoteCommentStore(NixDbContext db, INixSessionContextAccessor
 {
     /// <inheritdoc />
     public async Task<IReadOnlyList<NoteComment>> ListAsync(ItemId itemId, CancellationToken cancellationToken) =>
-        await db.Set<NoteComment>().AsNoTracking()
-            .Where(comment => comment.ItemId == itemId)
-            .OrderBy(comment => comment.CreatedAt).ThenBy(comment => comment.Id)
-            .Take(NoteComment.MaxPerNote)
+        // Older installations could admit concurrent writes across the limit. Enforce
+        // capacity on insert and keep every committed reply readable on upgrade.
+        await Ordered(itemId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<NoteComment>> ListThreadAsync(ItemId itemId, Guid threadId, CancellationToken cancellationToken) =>
+        await Ordered(itemId).Where(comment => comment.ThreadId == threadId)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    private IOrderedQueryable<NoteComment> Ordered(ItemId itemId) =>
+        db.Set<NoteComment>().AsNoTracking().Where(comment => comment.ItemId == itemId)
+            .OrderBy(comment => comment.CreatedAt).ThenBy(comment => comment.Id);
 
     /// <inheritdoc />
     public async Task<NoteComment?> FindAsync(ItemId itemId, Guid commentId, CancellationToken cancellationToken) =>
@@ -47,6 +54,22 @@ public sealed class NoteCommentStore(NixDbContext db, INixSessionContextAccessor
         await db.Set<NoteComment>().Where(comment => comment.ItemId == itemId && comment.Id == commentId)
             .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
         db.MarkBrowserChange();
+    }
+
+    /// <inheritdoc />
+    public async Task<(long Revision, ItemSettings Settings)> DiscussionAsync(ItemId itemId, CancellationToken cancellationToken)
+    {
+        var tenant = (session.Current ?? throw new InvalidOperationException("A session is required.")).TenantId;
+        var current = await db.Items.AsNoTracking()
+            .Where(item => item.TenantId == tenant && item.Id == itemId)
+            .Select(item => new
+            {
+                item.Settings,
+                Revision = db.Set<NoteCommentRevision>().Where(row => row.ItemId == item.Id)
+                    .Select(row => row.Revision).FirstOrDefault(),
+            })
+            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return (current?.Revision ?? 0, ItemSettings.Read(current?.Settings));
     }
 
     /// <inheritdoc />

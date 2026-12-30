@@ -37,6 +37,8 @@ export const commentsResponseSchema = z.object({
   canComment: z.boolean(),
   /** False while comments are switched off for the note: the threads are kept, but none is shown. */
   enabled: z.boolean().default(true),
+  /** Older servers did not include the live suggestion switch. */
+  suggesting: z.boolean().optional(),
 });
 
 export type Comment = z.infer<typeof commentSchema>;

@@ -1,4 +1,4 @@
-import { items } from '@nix/api-client';
+import { collaboration, items } from '@nix/api-client';
 import { Button, Icon, Text, focusRing } from '@nix/ui';
 import { itemLink } from '@nix/web-foundation/lib/item-link';
 import { useChatActions, type SharedChatItem } from '@nix/web-foundation/layout/chat-actions';
@@ -20,11 +20,38 @@ export function withLinks(
     .join('\n');
 }
 
+function LinkAccess({
+  itemId,
+  recipient,
+}: {
+  itemId: string;
+  recipient: string | null;
+}): ReactNode {
+  const { state } = useLoad('access:' + itemId + ':' + (recipient ?? 'group'), (api, signal) =>
+    api.execute(
+      collaboration.change(itemId, {
+        action: 'checkAccess',
+        targets: recipient ? [recipient] : [],
+      }),
+      { signal },
+    ),
+  );
+  if (state.status === 'loading') return 'Checking link access…';
+  if (state.status === 'error') return 'Access unconfirmed. Sending this link grants no access.';
+  if (!state.data.hasAccess)
+    return 'This link may need a password or workspace access. Sending it grants no access.';
+  return recipient
+    ? 'Recipient can open this link · Access stays the same'
+    : 'Workspace members can open this link · Access stays the same';
+}
+
 export function PendingItem({
   item,
   remove,
   disabled,
+  recipient,
 }: {
+  readonly recipient?: string | null;
   readonly item: SharedChatItem;
   readonly remove: () => void;
   readonly disabled?: boolean;
@@ -39,7 +66,11 @@ export function PendingItem({
           {item.title || 'Untitled'}
         </Text>
         <Text variant="note" tone="muted">
-          Link only · Access stays the same
+          {recipient === undefined ? (
+            'Link only · Access stays the same'
+          ) : (
+            <LinkAccess itemId={item.id} recipient={recipient} />
+          )}
         </Text>
       </div>
       <Button
@@ -54,7 +85,13 @@ export function PendingItem({
   );
 }
 
-export function DraftLinks({ draft }: { readonly draft: DirectDraft }): ReactNode {
+export function DraftLinks({
+  draft,
+  recipient = null,
+}: {
+  readonly draft: DirectDraft;
+  readonly recipient?: string | null;
+}): ReactNode {
   if (!draft.value.links.length) return null;
   return (
     <div
@@ -65,6 +102,7 @@ export function DraftLinks({ draft }: { readonly draft: DirectDraft }): ReactNod
         <PendingItem
           key={item.id}
           item={item}
+          recipient={recipient}
           disabled={draft.value.busy}
           remove={() => {
             draft.update((current) => ({

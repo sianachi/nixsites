@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -222,5 +223,26 @@ describe('canvas document identity', () => {
     expect(spatialElement).toHaveTextContent('text');
     expect(currentCanvasProps().awareness).toBe(firstAwareness);
     expect(canvasHarness.destroyed).not.toHaveBeenCalled();
+  });
+});
+
+it('keeps canvas presence alive through effect replay and retires it on unmount', async () => {
+  const view = render(
+    <StrictMode>
+      <MemoryRouter>
+        <CanvasEditor itemId="canvas" />
+      </MemoryRouter>
+    </StrictMode>,
+  );
+  const sync = activeSync();
+  if (!sync.awareness) throw new Error('Expected a connected canvas');
+  const presence = sync.awareness;
+  await Promise.resolve();
+  expect(sync.doc.isDestroyed).toBe(false);
+  expect(presence.getLocalState()).toHaveProperty('user');
+  view.unmount();
+  await waitFor(() => {
+    expect(sync.doc.isDestroyed).toBe(true);
+    expect(presence.getLocalState()).toBeNull();
   });
 });

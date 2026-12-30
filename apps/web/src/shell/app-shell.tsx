@@ -100,6 +100,7 @@ import { useZenLayoutPreview, ZenLayoutPreview } from './zen-layout-preview';
 import { StatusBar } from './status-bar';
 import { useStatusBarPreference } from '@nix/web-foundation/lib/status-bar-preference';
 import { NotificationInboxPanel } from './notifications/notification-inbox-panel';
+import { receivedCollaboration } from '../collaboration/use-collaboration';
 import { useNotificationLinks } from './notifications/use-notification-links';
 import { directNotificationHref } from './notifications/direct-notification-href';
 import { petDecisionNotificationHref } from './notifications/pet-decision-notification-href';
@@ -233,6 +234,20 @@ function WorkspaceReads({
     () => (available ? createWorkspaceOpening(client, workspaceId, launch) : null),
     [available, client, launch, workspaceId],
   );
+  // Before acceptance there is no workspace grant. Keep navigation available
+  // without mounting the tree, live feeds, editor or first-run tour.
+  if (!available) {
+    return (
+      <div className="flex min-h-dvh flex-col gap-3 bg-background p-3">
+        <div className="self-start">
+          <WorkspaceMenuButton />
+        </div>
+        <div className="mx-auto w-full max-w-xl">
+          <WorkspaceInvitationNotice />
+        </div>
+      </div>
+    );
+  }
   return (
     <WorkspaceOpeningContext value={opening}>
       <SidebarOrderProvider key={workspaceId} workspaceId={workspaceId}>
@@ -399,6 +414,7 @@ function WorkspaceShell({
   }, [launchState, location.pathname, location.search, navigate]);
   const [workspaceImportOpen, setWorkspaceImportOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
+  const [inboxStatusHost, setInboxStatusHost] = useState<HTMLDivElement | null>(null);
   const layout = useLayoutKind();
   const phone = layout === 'phone';
   const drawerOpen = narrow && sidebar.visible && !zen;
@@ -536,6 +552,7 @@ function WorkspaceShell({
       notificationsInbox.onArrived((arrived) => {
         const [notification] = arrived;
         if (notification === undefined) return;
+        receivedCollaboration(arrived);
         if (arrived.length > 1) {
           notifyStatus(`${String(arrived.length)} new notifications`, {
             label: 'View',
@@ -1015,7 +1032,6 @@ function WorkspaceShell({
               )}
             </div>
           )}
-          <WorkspaceInvitationNotice />
           {demo ? (
             <div hidden={keyboardVisible || zen} inert={drawerOpen}>
               <DemoBanner />
@@ -1453,7 +1469,9 @@ function WorkspaceShell({
       />
 
       <NotificationInboxPanel
+        workspaceId={workspace.pendingInvitationId === null ? workspaceId : undefined}
         open={inboxOpen}
+        statusHost={setInboxStatusHost}
         onClose={() => {
           setInboxOpen(false);
         }}
@@ -1485,7 +1503,7 @@ function WorkspaceShell({
         id="nix-status-line"
         className="pointer-events-none fixed inset-x-0 bottom-[max(var(--mobile-nav-height,0%),var(--mobile-note-toolbar-clearance,0%),var(--desktop-note-toolbar-clearance,0%))] z-[25] flex justify-center p-3 *:pointer-events-auto"
       >
-        <StatusLine portalTarget={chatStatusHost} />
+        <StatusLine portalTarget={inboxStatusHost ?? chatStatusHost} />
       </div>
     </div>
   );

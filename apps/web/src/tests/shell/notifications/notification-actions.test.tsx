@@ -3,12 +3,12 @@ import { idleChanges } from '@nix/web-foundation/testing/api-stub';
 import { StatusLine, UndoProvider } from '@nix/ui';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
-import { groupByDay } from '../../../shell/notifications/group-notifications';
+import { groupByDay, groupComments } from '../../../shell/notifications/group-notifications';
 import { NotificationInboxPanel } from '../../../shell/notifications/notification-inbox-panel';
 import { useNotificationsInbox } from '../../../shell/notifications/use-notifications-inbox';
 
@@ -40,6 +40,24 @@ const ids = {
   message: '44444444-4444-4444-8444-444444444444',
   pet: '66666666-6666-4666-8666-666666666666',
 };
+
+it('folds only comments on the same note, with no loss of notification actions', () => {
+  const comment = {
+    kind: 'comment' as const,
+    itemId: ITEM,
+    workspaceId: WORKSPACE,
+    commentId: COMMENT,
+  };
+  const first = note(ids.comment, comment);
+  const old = note(ids.plain, comment);
+  const review = note(ids.due, { ...comment, collaboration: true, commentId: null });
+  const other = note(ids.message, { ...comment, itemId: RUN });
+  expect(groupComments([first, review, other, old])).toEqual([
+    { first, earlier: [old] },
+    { first: review, earlier: [] },
+    { first: other, earlier: [] },
+  ]);
+});
 
 const run = (status: string, proposalStatus: string) => ({
   id: RUN,
@@ -152,13 +170,18 @@ function setup(
 
 function Harness(): ReactElement {
   const inbox = useNotificationsInbox();
+  const [statusHost, setStatusHost] = useState<HTMLDivElement | null>(null);
   return (
-    <NotificationInboxPanel
-      open
-      onClose={() => undefined}
-      inbox={inbox}
-      onOpenItem={() => undefined}
-    />
+    <>
+      <NotificationInboxPanel
+        statusHost={setStatusHost}
+        open
+        onClose={() => undefined}
+        inbox={inbox}
+        onOpenItem={() => undefined}
+      />
+      <StatusLine portalTarget={statusHost} />
+    </>
   );
 }
 
@@ -168,7 +191,6 @@ function open(client: NixClient): void {
       <MemoryRouter>
         <UndoProvider>
           <Harness />
-          <StatusLine />
         </UndoProvider>
       </MemoryRouter>
     </ApiClientOverrideProvider>,
@@ -248,7 +270,8 @@ describe('notification actions', () => {
     const snooze = calls.find((call) => call.path.endsWith('/snooze'));
     expect(new Date((snooze?.body as { until: string }).until).getHours()).toBe(9);
 
-    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    const modal = screen.getByRole('dialog', { name: 'Notifications' });
+    await user.click(await within(modal).findByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Plain notice')).toBeVisible();
     expect(calls.filter((call) => call.path.endsWith('/snooze')).at(-1)?.body).toEqual({
       until: null,

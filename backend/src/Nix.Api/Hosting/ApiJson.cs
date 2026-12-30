@@ -48,6 +48,7 @@ internal static class ApiJson
             options.SerializerOptions.TypeInfoResolverChain.Add(ConnectorJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(ConversationJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(NotificationsJsonContext.Default);
+            options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.Collaboration.CollaborationJson.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.Bookmarks.ChatFollowUpJson.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(Nix.Features.DirectMessages.DirectMessagesJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(AutomationJsonContext.Default);

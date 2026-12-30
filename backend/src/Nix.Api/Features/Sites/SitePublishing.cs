@@ -8,6 +8,7 @@ using Nix.Domain.Primitives;
 using Nix.Domain.Sites;
 using Nix.Domain.Views;
 using Nix.Features.Charts;
+using Nix.Features.Collaboration;
 using Nix.Features.Properties;
 using Nix.Features.Views;
 using Nix.Messaging;
@@ -146,6 +147,12 @@ public sealed class PublishSiteHandler(
             return Result.Failure<SiteBuildResponse>(new(
                 SiteErrors.TooManyPagesCode,
                 $"A site may have at most {SiteRules.MaximumPages} pages; this subtree has {eligible.Count}. Exclude some of it."));
+        }
+
+        if (!await dispatcher.QueryAsync<CheckPageReviews, bool>(new(site.WorkspaceId, eligible), cancellationToken).ConfigureAwait(false))
+        {
+            return Result.Failure<SiteBuildResponse>(new(SiteErrors.ReviewRequiredCode,
+                "An included page still needs approval. Open Review & share on the page and request approval of the current version."));
         }
 
         var withheld = await sites.WithheldDatedPostsAsync(site, now, cancellationToken).ConfigureAwait(false);

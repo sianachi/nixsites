@@ -18,6 +18,8 @@ const REFUSALS: Readonly<Record<string, string>> = {
     'This item, or one it sits inside, is locked. Locked pages are never published.',
   'sites.root_unavailable':
     'This item cannot be published: it is in the trash, hidden, or left out of a site.',
+  'sites.review_required':
+    'An included page still needs approval. Open Review & share on the page to see who needs to approve the current version.',
   'sites.disclosure_required':
     'Confirm that you understand the site will be public before publishing it the first time.',
   'sites.build_in_progress':

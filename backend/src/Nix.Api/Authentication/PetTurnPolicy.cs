@@ -16,6 +16,8 @@ public static class PetTurnPolicy
 
     private static readonly (Regex Pattern, bool AnyMethod)[] HumanOnly =
     [
+        (Rule(@"^/api/v1/items/[^/]+/collaboration$"), true),
+        (Rule(@"^/api/v1/workspaces/[^/]+/access-requests$"), true),
         (Rule(@"^/api/v1/workspaces/[^/]+/my-day$"), true),
         (Rule(@"^/api/v1/me/changes/stream$"), true),
         (Rule(@"^/api/v1/workspaces/[^/]+/hidden-item-titles$"), true),

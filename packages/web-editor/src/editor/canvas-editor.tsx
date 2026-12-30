@@ -1,6 +1,6 @@
+import { useFollow } from './follow-viewport';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Awareness } from 'y-protocols/awareness';
-import * as Y from 'yjs';
+import { useCollaborationDocument } from './use-collaboration-document';
 import { useNavigate, useParams } from 'react-router';
 
 import { useAuth } from '@nix/web-platform/auth/auth-provider';
@@ -69,12 +69,8 @@ function CanvasEditorSession({
   const [refusal, setRefusal] = useState<string | null>(null);
   const [noticeCode, setNoticeCode] = useState<string | null>(null);
 
-  // One document per item, created exactly once via useState's lazy initializer - unlike
-  // useMemo, which is only a performance hint React is free to discard and recompute,
-  // useState's initial value truly runs once per mount - and destroyed with the component, so
-  // switching canvases cannot carry one scene's elements into another.
-  const [doc] = useState(() => new Y.Doc());
-  const [awareness] = useState(() => new Awareness(doc));
+  const { doc, awareness } = useCollaborationDocument();
+  const follow = useFollow(awareness);
 
   const bindingRef = useRef<ReturnType<typeof createCanvasBinding> | null>(null);
 
@@ -130,13 +126,6 @@ function CanvasEditorSession({
     });
   }, [awareness, profile]);
 
-  useEffect(() => {
-    return () => {
-      awareness.destroy();
-      doc.destroy();
-    };
-  }, [awareness, doc]);
-
   function openItem(targetItemId: string): void {
     if (openDialog) openDialog(targetItemId);
     else if (workspaceId !== undefined)
@@ -169,7 +158,16 @@ function CanvasEditorSession({
             </Button>
           </div>
         ) : null}
-        <PresenceList awareness={awareness} />
+        <PresenceList
+          awareness={awareness}
+          follow={{
+            peer: follow.peer,
+            select: (id) => {
+              if (id !== null) setPresentation('spatial');
+              follow.select(id);
+            },
+          }}
+        />
         {itemControls}
       </div>
       {notice ? (
@@ -192,6 +190,7 @@ function CanvasEditorSession({
           <div className={narrow && !spatial ? 'hidden h-full' : 'h-full'}>
             <Suspense fallback={<Text as="p">Loading spatial canvas…</Text>}>
               <NixCanvas
+                follow={follow}
                 elements={elements}
                 initialFitElementIds={initialFitElementIds}
                 workspaceId={workspaceId}

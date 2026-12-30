@@ -352,7 +352,7 @@ export type { WorkspaceOpen } from './schemas/workspace-open.js';
 export type { AppBootstrap } from './schemas/app-bootstrap.js';
 export type { ChangeRequest, ChangeFrame } from './schemas/browser-changes.js';
 export * as navigation from './resources/navigation.js';
-export type { ItemOpen } from './schemas/item-open.js';
+export { supportsReview, type ItemOpen } from './schemas/item-open.js';
 
 export * as chatFollowUps from './resources/chat-follow-ups.js';
 export type { ChatAddress, ChatFollowUp, ChatChange } from './resources/chat-follow-ups.js';
@@ -362,3 +362,15 @@ export type {
   DirectConversation,
   DirectMessage,
 } from './resources/direct-messages.js';
+export * as collaboration from './resources/collaboration.js';
+export type {
+  AccessAction,
+  ActivityEntry,
+  ActivityFilter,
+  ActivityPage,
+  ActivityQuery,
+  CollaborationAction,
+  CollaborationInfo,
+  CollaborationResult,
+  ThreadInfo as CollaborationThread,
+} from './resources/collaboration.js';

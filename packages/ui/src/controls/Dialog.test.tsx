@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useRef, useState, type ReactNode } from 'react';
+import { StrictMode, useRef, useState, type ReactNode } from 'react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { Button } from './Button';
@@ -189,7 +189,7 @@ describe('Dialog', () => {
     expect(invoker).toHaveFocus();
   });
 
-  it('returns focus even when the caller unmounts it instead of closing it', async () => {
+  it('keeps focus during effect replay and returns it on unmount', async () => {
     const user = userEvent.setup();
 
     function UnmountingDialog(): ReactNode {
@@ -219,10 +219,15 @@ describe('Dialog', () => {
       );
     }
 
-    render(<UnmountingDialog />);
+    render(
+      <StrictMode>
+        <UnmountingDialog />
+      </StrictMode>,
+    );
 
     const invoker = screen.getByRole('button', { name: 'Rename' });
     await user.click(invoker);
+    expect(screen.getByRole('dialog', { name: 'Rename document' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Close' }));
 
     // Focus falling to the body would send the next Tab to the top of the page.

@@ -49,6 +49,7 @@ export const publicLinkSchema = z.object({
   versionState: z.string().nullable(),
   createdBy: z.uuid(),
   createdAt: z.iso.datetime({ offset: true }),
+  expiresAt: z.iso.datetime({ offset: true }).nullable().default(null),
   /** Files a note links to that the link withholds because no version is approved. */
   withheldFiles: z.array(z.object({ fileItemId: z.uuid(), name: z.string() })).default([]),
 }) satisfies z.ZodType<PublicLinkContract>;

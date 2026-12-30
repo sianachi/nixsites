@@ -19,6 +19,7 @@ import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
+import { reportBodyChange } from './body-changes';
 
 /**
  * The document body's transport: a WebSocket speaking the Yjs sync and awareness
@@ -615,12 +616,11 @@ export function startCollabSync(options: CollabSyncOptions): CollabSync {
   }
 
   function onDocUpdate(update: Uint8Array, origin: unknown): void {
+    if (origin === CACHE_ORIGIN) return;
+    reportBodyChange(itemId);
     if (origin === REMOTE_ORIGIN) {
       // Only a change the server actually sent: an empty resync applies nothing and emits nothing.
       markSnapshotDirty();
-      return;
-    }
-    if (origin === CACHE_ORIGIN) {
       return;
     }
 

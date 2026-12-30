@@ -279,12 +279,12 @@ export function Dialog(props: DialogProps): ReactNode {
   }, [open, initialFocus]);
 
   useEffect(() => {
-    // The ref object, not its contents: the cleanup below runs after the component is gone, and
-    // reading `invokerRef.current` at that point is only sound because the ref object it belongs to
-    // was captured while the component was alive.
+    const element = dialogRef.current;
     const invokers = invokerRef;
 
     return () => {
+      // Strict Mode replays cleanup while the modal is still open. Keep focus inside it.
+      if (element?.isConnected && element.open) return;
       const invoker = invokers.current;
       if (invoker?.isConnected === true) {
         invoker.focus();

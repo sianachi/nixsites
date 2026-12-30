@@ -6,6 +6,12 @@ import { cursorPageSchema } from './pagination.js';
 import { effectiveSchemaSchema } from './structure.js';
 import { containerViewConfigurationsSchema } from './views.js';
 
+// Mirrors Core's ReviewablePage. Visit history applies to every reviewable page,
+// independently of whether the item has a note comment snapshot.
+export function supportsReview(type: string | undefined): boolean {
+  return type === 'note' || type === 'folder' || type === 'spreadsheet' || type === 'canvas';
+}
+
 export const itemOpenSchema = z
   .object({
     item: itemSchema,
@@ -18,6 +24,15 @@ export const itemOpenSchema = z
       .nullable(),
     comments: commentsResponseSchema.nullable(),
     commentsDeferred: z.boolean(),
+    activity: z
+      .object({
+        through: z.number().int().positive(),
+        after: z.number().int().nonnegative().optional(),
+        count: z.number().int().min(1).max(50),
+        more: z.boolean(),
+        contributors: z.array(z.string()).max(5),
+      })
+      .nullish(),
   })
   .superRefine((value, context) => {
     const closed = value.lock.locked && value.lock.unlockedUntil === null;
@@ -38,6 +53,12 @@ export const itemOpenSchema = z
       context.addIssue({ code: 'custom', message: 'Unexpected children in the initial page.' });
     }
     const needsComments = !closed && value.item.type === 'note';
+    if (value.activity && (closed || !supportsReview(value.item.type))) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Only an open reviewable page may include a visit summary.',
+      });
+    }
     if (
       Number(value.comments !== null) + Number(value.commentsDeferred) !==
       Number(needsComments)

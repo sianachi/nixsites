@@ -719,7 +719,7 @@ export function DirectThread({
               {error}
             </Text>
           )}
-          <DraftLinks draft={composer} />
+          <DraftLinks draft={composer} recipient={personId} />
           {attachments.length === 0 ? null : (
             <ul
               className="flex max-h-32 min-w-0 flex-wrap gap-2 overflow-y-auto"

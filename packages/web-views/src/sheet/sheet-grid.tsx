@@ -1,3 +1,5 @@
+import { shareScroller, type Follow } from '@nix/web-editor/editor/follow-viewport';
+import type { Awareness } from 'y-protocols/awareness';
 import {
   SHEET_COLUMN_WIDTH,
   SHEET_LIMITS,
@@ -61,6 +63,8 @@ import { columnOffsets, columnWindow, rowWindow } from '@nix/web-collections/she
 
 export interface SheetGridProps {
   readonly sheet: SheetData;
+  readonly awareness?: Awareness;
+  readonly follow?: Follow;
   /** Browse and select only: every write path (typing, paste, delete, resize, undo) is inert. */
   readonly readOnly?: boolean;
 }
@@ -86,7 +90,12 @@ const SPARE_COLS = 6;
 
 const GRID_HINT_ID = 'sheet-grid-keyboard-hint';
 
-export function SheetGrid({ sheet: editable, readOnly = false }: SheetGridProps): ReactNode {
+export function SheetGrid({
+  awareness,
+  follow,
+  sheet: editable,
+  readOnly = false,
+}: SheetGridProps): ReactNode {
   const sheet = readOnly ? { ...editable, ...READ_ONLY_WRITES } : editable;
   const [selection, dispatch] = useReducer(selectionReducer, INITIAL_SELECTION);
   const [rowHeight] = useState(pickRowHeight);
@@ -169,6 +178,19 @@ export function SheetGrid({ sheet: editable, readOnly = false }: SheetGridProps)
   }, [selection.mode, selection.editSource]);
 
   const activeKey = cellKey(selection.active);
+  const peer = follow?.peer;
+  const select = follow?.select;
+  useEffect(() => {
+    if (awareness && peer !== undefined && select && scrollerRef.current)
+      return shareScroller(
+        awareness,
+        { peer, select },
+        scrollerRef.current,
+        undefined,
+        () => activeKey,
+      );
+    return;
+  }, [awareness, peer, select, activeKey]);
   const activeRaw = sheet.cells.get(activeKey) ?? '';
   const range = selectedRange(selection);
   const rangeIsCell = range.startRow === range.endRow && range.startCol === range.endCol;

@@ -4,6 +4,7 @@ using Nix.Abstractions;
 using Nix.Contracts;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
+using Nix.Features.Collaboration;
 using Nix.Features.Comments;
 using Nix.Features.Locks;
 using Nix.Features.Properties;
@@ -29,7 +30,8 @@ internal sealed record ItemOpenResponse(
     ContainerViewsResponse? Views,
     BacklinkSummaryResponse? Backlinks,
     CommentsResponse? Comments,
-    bool CommentsDeferred);
+    bool CommentsDeferred,
+    VisitSummary? Activity = null);
 
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1812", Justification = "Created by scoped dependency injection.")]
 internal sealed class GetItemOpenHandler(
@@ -133,6 +135,7 @@ internal sealed class GetItemOpenHandler(
             if (FitsInline(initial))
             {
                 snapshot = initial;
+                row = row with { Settings = row.Settings with { Comments = initial.Enabled, Suggesting = initial.Suggesting } };
             }
         }
 
@@ -141,7 +144,9 @@ internal sealed class GetItemOpenHandler(
             PropertyMapping.ToResponse(schema.Effective, schema.Declared),
             ViewMapping.ToResponse(views),
             new BacklinkSummaryResponse(links.Value.Backlinks.Count, links.Value.Truncated),
-            snapshot, item.Type == "note" && snapshot is null));
+            snapshot, item.Type == "note" && snapshot is null,
+            ReviewablePage.Includes(item.Type) ? await dispatcher.QueryAsync<ReadVisitSummary, VisitSummary?>(
+                new ReadVisitSummary(item), cancellationToken).ConfigureAwait(false) : null));
     }
 
     private static bool FitsInline(CommentsResponse snapshot)

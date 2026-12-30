@@ -14,7 +14,11 @@ const INDENT = ['', 'pl-3', 'pl-6', 'pl-9', 'pl-12', 'pl-15'] as const;
  * The headings of the open note, read from the live editor document, so it works offline.
  * Anything without a note body (a collection, a file) has no editor and shows the empty state.
  */
-export function OutlinePane(): ReactNode {
+export function OutlinePane({
+  onJump,
+}: {
+  readonly onJump?: (jump: () => void) => void;
+}): ReactNode {
   const editor = useActiveEditor();
   const [outline, setOutline] = useState<readonly NoteOutlineEntry[]>([]);
 
@@ -46,7 +50,11 @@ export function OutlinePane(): ReactNode {
             variant="subtle"
             className="w-full justify-start"
             onClick={() => {
-              jumpToHeading(editor, index, entry.pos);
+              const jump = () => {
+                jumpToHeading(editor, index, entry.pos);
+              };
+              if (onJump) onJump(jump);
+              else jump();
             }}
           >
             {entry.text || 'Untitled heading'}

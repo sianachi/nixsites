@@ -1,8 +1,12 @@
+import type { CollaborationInfo } from '@nix/api-client';
+import { PersonAvatar } from '../chats/chat-details';
+import { ThreadActions } from '../collaboration/thread-actions';
 import { comments, isNixApiError, type Comment, type CommentThread } from '@nix/api-client';
 import { Button, Icon, Input, Menu, Text, Textarea, focusRing } from '@nix/ui';
 import {
   AtSign,
   Check,
+  CornerUpLeft,
   MoreHorizontal,
   Pencil,
   RotateCcw,
@@ -130,6 +134,7 @@ export function CardIconButton({
 }
 
 export function ThreadCard({
+  workflow,
   itemId,
   thread,
   me,
@@ -141,12 +146,15 @@ export function ThreadCard({
   inline = false,
   conversation = false,
   canJump = true,
+  onReturnToNote,
   onClose,
 }: {
+  readonly workflow?: CollaborationInfo | null;
   /** Shown at the text itself, where the quote is already highlighted behind the card. */
   readonly inline?: boolean;
   readonly conversation?: boolean;
   readonly canJump?: boolean;
+  readonly onReturnToNote?: ((jump: () => void) => void) | undefined;
   /** The card's own close control, drawn beside Resolve in the first comment's row. */
   readonly onClose?: (() => void) | undefined;
   readonly itemId: string;
@@ -181,23 +189,31 @@ export function ThreadCard({
       aria-label={`Comment thread${thread.quote === null ? '' : ` on ${thread.quote}`}`}
       ref={focusOnMount ? focusComment : undefined}
       tabIndex={focusOnMount ? -1 : undefined}
-      className={`flex flex-col gap-3 ${
+      className={`group/thread flex min-w-0 flex-col gap-3 ${
         inline || conversation
           ? ''
-          : `rounded-sm border p-2 ${active ? 'border-accent' : 'border-divider'}`
+          : `rounded-lg border bg-surface-raised p-3 shadow-sm ${active ? 'border-accent bg-linear-to-br from-accent/5 to-surface-raised' : 'border-divider'}`
       }`}
     >
       {thread.quote === null || (inline && !detached) ? null : !canJump ? (
-        <Text variant="caption" tone="muted" className="border-l-2 border-divider pl-2">
+        <Text
+          variant="note"
+          tone="muted"
+          className="border-l-2 border-accent/50 pl-2 wrap-anywhere"
+        >
           {thread.quote}
         </Text>
       ) : (
         <button
           type="button"
           onClick={() => {
-            openThreadCard(itemId, thread.id);
+            const show = () => {
+              openThreadCard(itemId, thread.id);
+            };
+            if (onReturnToNote) onReturnToNote(show);
+            else show();
           }}
-          className={`rounded-sm border-l-2 border-divider pl-2 text-left text-sm text-muted ${focusRing}`}
+          className={`rounded-sm border-l-2 border-accent/50 px-2 py-1 text-left text-sm text-muted wrap-anywhere hover:text-foreground any-pointer-coarse:min-h-(--control-lg) ${focusRing}`}
         >
           {thread.quote}
         </button>
@@ -220,6 +236,9 @@ export function ThreadCard({
         />
       ))}
 
+      {workflow ? (
+        <ThreadActions info={workflow} itemId={itemId} threadId={thread.id} resolved={isResolved} />
+      ) : null}
       {isResolved ? (
         <Text variant="caption" tone="muted">
           Resolved{thread.resolvedByName === null ? '' : ` by ${thread.resolvedByName}`}
@@ -235,11 +254,17 @@ export function ThreadCard({
             setReplying(!replying);
           }}
         >
-          Reply
+          <Icon icon={CornerUpLeft} size="sm" /> Reply
         </Button>
       ) : null}
       {canComment && (!conversation || replying) ? (
-        <div className={conversation ? undefined : 'sticky bottom-0 -mb-1 bg-background pb-1'}>
+        <div
+          className={
+            inline
+              ? 'sticky bottom-0 -mb-1 bg-background pb-1 group-has-[form]/thread:static'
+              : undefined
+          }
+        >
           <Composer
             compact
             label="Reply"
@@ -293,18 +318,28 @@ function CommentRow({
       className={
         conversation
           ? `group flex w-fit max-w-full flex-col gap-1 rounded-lg border border-divider px-3 py-2 ${mine ? 'self-end bg-accent/10' : 'bg-surface'}`
-          : 'group flex flex-col gap-1'
+          : 'group flex min-w-0 flex-col gap-2'
       }
     >
-      <div className="-my-1.5 flex items-center gap-2">
-        <Text variant="bodySmall" className="min-w-0 flex-1">
-          <span className="font-medium">{conversation && mine ? 'You' : authorLabel(comment)}</span>
-          <span className="text-muted">
-            {' · '}
-            {formatRelativeTime(new Date(comment.createdAt))}
+      <div className="flex min-w-0 items-center gap-2">
+        {conversation ? null : (
+          <PersonAvatar
+            id={comment.authorId}
+            name={comment.importedAuthor ?? comment.authorName}
+            small
+          />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Text variant="bodySmall" className="font-semibold wrap-anywhere">
+            {conversation && mine ? 'You' : authorLabel(comment)}
+          </Text>
+          <Text variant="caption" as="span" tone="muted">
+            <time dateTime={comment.createdAt}>
+              {formatRelativeTime(new Date(comment.createdAt))}
+            </time>
             {comment.editedAt === null ? '' : ' (edited)'}
-          </span>
-        </Text>
+          </Text>
+        </div>
         <div className="flex shrink-0">
           {mine && !editing ? (
             <Menu
@@ -426,11 +461,13 @@ export function Composer({
       aria-label={label}
       placeholder={`${label}…`}
       value={body}
+      readOnly={busy}
       maxLength={10000}
       rows={1}
+      tone={compact ? 'plain' : 'default'}
       autoGrow
       resize="none"
-      className={compact ? 'max-h-32 min-h-(--control-md) flex-1 py-1.5' : 'max-h-48'}
+      className={compact ? 'max-h-32 min-h-(--control-md) min-w-0 flex-1 py-1.5' : 'max-h-48'}
       onKeyDown={onKeyDown}
       onChange={(event) => {
         setBody(event.target.value);
@@ -453,7 +490,7 @@ export function Composer({
   if (compact) {
     return (
       <div className="flex flex-col gap-1">
-        <div className="flex items-end gap-1">
+        <div className="flex min-w-0 items-end rounded-md border border-divider bg-background focus-within:border-accent">
           {field}
           {workspace === null ? null : (
             <CardIconButton
@@ -465,7 +502,8 @@ export function Composer({
             />
           )}
           <Button
-            variant="icon"
+            variant="ghost"
+            className="w-(--control-md) shrink-0"
             aria-label={submitLabel}
             title={submitLabel}
             disabled={busy || body.trim() === ''}
@@ -541,9 +579,18 @@ function MentionPicker({
               onClick={() => {
                 onPick(person.principalId, person.displayName);
               }}
-              className={`w-full rounded-sm px-2 py-1 text-left text-sm hover:bg-foreground/7 ${focusRing}`}
+              className={`flex min-h-(--control-md) w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-foreground/7 any-pointer-coarse:min-h-(--control-lg) ${focusRing}`}
             >
-              {person.displayName}
+              <PersonAvatar id={person.principalId} name={person.displayName} small />
+              <Text
+                as="span"
+                variant="bodySmall"
+                className="min-w-0"
+                truncate
+                title={person.displayName}
+              >
+                {person.displayName}
+              </Text>
             </button>
           </li>
         ))}

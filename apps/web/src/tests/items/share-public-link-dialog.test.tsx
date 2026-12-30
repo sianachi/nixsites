@@ -30,8 +30,9 @@ function problem(status: number): Response {
 }
 
 /** A fake fetch holding one note's link, recording each write's method and body. */
-function setup(initial: 'none' | 'link' | 'withheld', createFails = false) {
+function setup(initial: 'none' | 'link' | 'withheld' | 'unavailable', createFails = false) {
   let exists = initial !== 'none';
+  let unavailable = initial === 'unavailable';
   const writes: { method: string; body: unknown }[] = [];
   const client = createNixClient({
     baseUrl: 'http://nix.invalid',
@@ -48,6 +49,10 @@ function setup(initial: 'none' | 'link' | 'withheld', createFails = false) {
         writes.push({ method, body: text ? (JSON.parse(text) as unknown) : null });
       }
       if (method === 'GET') {
+        if (unavailable) {
+          unavailable = false;
+          return problem(503);
+        }
         return exists ? Response.json(linkBody(initial === 'withheld')) : problem(404);
       }
       if (method === 'PUT') {
@@ -87,6 +92,16 @@ describe('the share public link dialog', () => {
       await within(dialog).findByDisplayValue('https://example.test/public/abc'),
     ).toBeVisible();
     expect(writes).toEqual([{ method: 'PUT', body: {} }]);
+  });
+
+  it('retries a failed lookup before offering to change a public link', async () => {
+    const user = userEvent.setup();
+    const { writes } = setup('unavailable');
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
+    expect(screen.queryByRole('button', { name: 'Create public link' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Copy link' })).toBeEnabled();
+    expect(writes).toEqual([]);
   });
 
   it('copies the address', async () => {

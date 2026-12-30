@@ -3,6 +3,7 @@ import type { ChatActions } from '@nix/web-foundation/layout/chat-actions';
 import { chatLinkEntries } from '@nix/web-collections/items/item-menu-entries';
 import type { MenuAction } from '@nix/ui';
 import {
+  Users,
   Clock,
   Download,
   FileText,
@@ -35,6 +36,7 @@ export interface ItemActionArgs {
   readonly onClose: (() => void) | undefined;
   readonly sitesEnabled: boolean;
   readonly hasSite: boolean | null;
+  readonly openReview?: (() => void) | undefined;
   readonly openSitePane: () => void;
   readonly openDocument?: (() => void) | undefined;
   readonly historyOpen: boolean;
@@ -56,6 +58,7 @@ export function itemActionEntries({
   onClose,
   sitesEnabled,
   hasSite,
+  openReview,
   openSitePane,
   openDocument,
   historyOpen,
@@ -63,6 +66,9 @@ export function itemActionEntries({
   openDialog,
 }: ItemActionArgs): MenuAction[] {
   return [
+    ...(openReview
+      ? [{ key: 'collaboration', label: 'Review & share', icon: Users, onSelect: openReview }]
+      : []),
     ...(workspace && lock.open
       ? chatLinkEntries(chats ?? null, workspace.workspaceId, itemId, title)
       : []),

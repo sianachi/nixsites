@@ -1,3 +1,4 @@
+import { collaborationHref } from '../../collaboration/use-collaboration';
 import { navigation, type NotificationDto } from '@nix/api-client';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useCallback, useEffect, useRef } from 'react';
@@ -36,6 +37,10 @@ export function useNotificationLinks(
     (id: string, notice: NotificationDto) => {
       pending.current?.abort();
       const workspace = notice.workspaceId;
+      if (workspace && (notice.collaboration || (notice.kind === 'comment' && notice.commentId))) {
+        void navigate(collaborationHref(workspace, id, notice.threadId ?? notice.commentId));
+        return;
+      }
       if (notice.kind !== 'message' || !workspace) {
         openItem(id);
         return;
@@ -56,7 +61,7 @@ export function useNotificationLinks(
           if (!request.signal.aborted) openItem(id);
         });
     },
-    [client, openChat, openItem],
+    [client, navigate, openChat, openItem],
   );
   return { openChat, openNoticeItem };
 }

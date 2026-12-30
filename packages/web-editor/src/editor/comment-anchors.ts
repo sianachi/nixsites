@@ -50,6 +50,7 @@ export interface CommentsEditorHandle {
   readonly anchorOf: (card: CommentCard) => CardAnchor | null;
   /** Puts the caret back in the text, as a closed card does. */
   readonly focus: () => void;
+  readonly revealThread?: (threadId: string) => void;
   readonly jumpTo: (position: number) => void;
   readonly accept: (suggestionId: string) => void;
   readonly reject: (suggestionId: string) => void;
@@ -193,7 +194,7 @@ export function captureAnchor(view: EditorView): CapturedAnchor | null {
 }
 
 /** Where an encoded position sits in the document now, or null when it no longer resolves. */
-function decode(
+export function decode(
   state: EditorState,
   encoded: string,
   doc: ProseMirrorNode = state.doc,
@@ -497,6 +498,14 @@ export function editorHandle(editor: Editor): CommentsEditorHandle {
       } catch {
         return null;
       }
+    },
+    revealThread: (threadId) => {
+      if (editor.isDestroyed) return;
+      const range = commentAnchorsKey.getState(editor.state)?.ranges.get(threadId);
+      if (!range) return;
+      const { node } = editor.view.domAtPos(range.from);
+      const element = node instanceof HTMLElement ? node : node.parentElement;
+      element?.scrollIntoView({ block: 'center', inline: 'nearest' });
     },
     jumpTo: (position) => {
       editor.chain().focus().setTextSelection(position).scrollIntoView().run();

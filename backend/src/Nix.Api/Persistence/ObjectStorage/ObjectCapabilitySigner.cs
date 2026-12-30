@@ -134,7 +134,7 @@ public sealed class ObjectCapabilitySigner
     /// for the narrow list of types above (the public route is the only caller;
     /// private downloads use <see cref="GetForBrowser"/>).
     /// </summary>
-    public ObjectCapability GetForPublicLink(string key, string fileName, string mediaType)
+    public ObjectCapability? GetForPublicLink(string key, string fileName, string mediaType, DateTimeOffset? expiresAt)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(mediaType);
@@ -146,7 +146,20 @@ public sealed class ObjectCapabilitySigner
             ["response-content-type"] = inline ? mediaType : "application/octet-stream",
             ["response-cache-control"] = "no-store",
         };
-        return Sign("GET", key, parameters, lifetimeSeconds: Math.Min(PublicLinkSeconds, _options.CapabilitySeconds));
+        // A link can expire while Core resolves an attachment. Use the same clock reading
+        // for the remaining whole seconds and for issuing the storage capability.
+        var now = _clock.GetUtcNow().ToUniversalTime();
+        var lifetime = Math.Min(PublicLinkSeconds, _options.CapabilitySeconds);
+        if (expiresAt is { } deadline)
+        {
+            var remaining = (deadline - now).TotalSeconds;
+            if (remaining < 1)
+            {
+                return null;
+            }
+            lifetime = (int)Math.Min(remaining, lifetime);
+        }
+        return Sign("GET", key, parameters, lifetimeSeconds: lifetime, issuedAt: now);
     }
 
     /// <summary>Whether a public link serves this exact stored media type inline.</summary>
@@ -180,7 +193,8 @@ public sealed class ObjectCapabilitySigner
         string key,
         IReadOnlyDictionary<string, string>? responseParameters = null,
         IReadOnlyDictionary<string, string>? requestHeaders = null,
-        int? lifetimeSeconds = null)
+        int? lifetimeSeconds = null,
+        DateTimeOffset? issuedAt = null)
     {
         var lifetime = lifetimeSeconds ?? _options.CapabilitySeconds;
         if (!IsConfigured)
@@ -189,7 +203,7 @@ public sealed class ObjectCapabilitySigner
         }
 
         ValidateKey(key);
-        var now = _clock.GetUtcNow().ToUniversalTime();
+        var now = issuedAt ?? _clock.GetUtcNow().ToUniversalTime();
         return _options.Local is { } local
             ? local.Sign(_options.Publication, method, key, now.AddSeconds(lifetime), responseParameters, requestHeaders)
             : _s3.Sign(method, key, now, lifetime, responseParameters, requestHeaders);

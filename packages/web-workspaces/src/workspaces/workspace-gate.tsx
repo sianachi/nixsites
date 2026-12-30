@@ -1,4 +1,5 @@
 import {
+  collaboration,
   isCanceledError,
   workspaceLocks,
   workspaces as coreWorkspaces,
@@ -8,7 +9,7 @@ import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { readLastLocation } from '@nix/web-platform/pwa/last-location';
-import { Button } from '@nix/ui';
+import { Button, Text } from '@nix/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 
@@ -140,6 +141,53 @@ export function LegacyWorkspaceRedirect(): ReactNode {
   return <Navigate replace to={`/w/${selected.id}${suffix}${search}${location.hash}`} />;
 }
 
+const workspaceAddress = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function RequestWorkspaceAccess({
+  workspaceId,
+  reload,
+}: {
+  workspaceId: string;
+  reload: () => void;
+}): ReactNode {
+  const client = useApiClient();
+  const [status, setStatus] = useState<'idle' | 'pending' | 'sent' | 'error'>('idle');
+  if (!workspaceAddress.test(workspaceId)) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {status === 'sent' ? (
+        <Text role="status">
+          If this workspace accepts requests, its owners can now invite you.
+        </Text>
+      ) : (
+        <Button
+          disabled={status === 'pending'}
+          onClick={() => {
+            setStatus('pending');
+            void client
+              .execute(collaboration.access(workspaceId, { action: 'request' }))
+              .then(() => {
+                setStatus('sent');
+              })
+              .catch(() => {
+                setStatus('error');
+              });
+          }}
+        >
+          {status === 'pending'
+            ? 'Requesting access…'
+            : status === 'error'
+              ? 'Retry access request'
+              : 'Request workspace access'}
+        </Button>
+      )}
+      <Button variant="secondary" onClick={reload}>
+        Check for invitation
+      </Button>
+    </div>
+  );
+}
+
 export function WorkspaceGate({ children }: { readonly children: ReactNode }): ReactNode {
   const state = useAccessibleWorkspaces();
   const { workspaceId = '' } = useParams();
@@ -171,8 +219,23 @@ export function WorkspaceGate({ children }: { readonly children: ReactNode }): R
     return (
       <WorkspaceStateFrame>
         <EmptyPanel
-          title="No workspace is available"
-          detail="Your account is active, but no workspace is available yet. Ask a tenant administrator to check provisioning."
+          title={
+            workspaceAddress.test(workspaceId)
+              ? 'You need workspace access'
+              : 'No workspace is available'
+          }
+          action={
+            <RequestWorkspaceAccess
+              key={workspaceId}
+              workspaceId={workspaceId}
+              reload={state.reload}
+            />
+          }
+          detail={
+            workspaceAddress.test(workspaceId)
+              ? 'Ask the owners for an invitation to the entire workspace. You can return to this link to accept it.'
+              : 'Your account is active, but no workspace is available yet. Ask a tenant administrator to check provisioning.'
+          }
         />
       </WorkspaceStateFrame>
     );
@@ -203,16 +266,23 @@ export function WorkspaceGate({ children }: { readonly children: ReactNode }): R
           title="Workspace not found"
           detail="This workspace is unavailable or you do not have access to it."
           action={
-            fallback === undefined ? undefined : (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  void navigate(`/w/${fallback.id}`);
-                }}
-              >
-                Switch workspace
-              </Button>
-            )
+            <div className="flex flex-wrap gap-2">
+              <RequestWorkspaceAccess
+                key={workspaceId}
+                workspaceId={workspaceId}
+                reload={state.reload}
+              />
+              {fallback === undefined ? null : (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    void navigate(`/w/${fallback.id}`);
+                  }}
+                >
+                  Switch workspace
+                </Button>
+              )}
+            </div>
           }
         />
       </WorkspaceStateFrame>

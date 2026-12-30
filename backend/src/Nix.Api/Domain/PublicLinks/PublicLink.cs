@@ -21,5 +21,7 @@ public sealed class PublicLink
     public required PrincipalId ServicePrincipalId { get; init; }
     public required PrincipalId CreatedBy { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
+    /// <summary>Optional absolute deadline. A null deadline leaves the link live until revoked.</summary>
+    public DateTimeOffset? ExpiresAt { get; init; }
     public DateTimeOffset? RevokedAt { get; set; }
 }

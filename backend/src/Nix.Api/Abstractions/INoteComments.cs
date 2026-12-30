@@ -9,8 +9,11 @@ namespace Nix.Abstractions;
 /// </summary>
 public interface INoteComments
 {
-    /// <summary>Up to <see cref="NoteComment.MaxPerNote"/> comments on a note, oldest first (the most a note can hold).</summary>
+    /// <summary>All stored comments on a note, oldest first, including any historic overflow.</summary>
     public Task<IReadOnlyList<NoteComment>> ListAsync(ItemId itemId, CancellationToken cancellationToken);
+
+    /// <summary>One entire thread, oldest first, for a write response.</summary>
+    public Task<IReadOnlyList<NoteComment>> ListThreadAsync(ItemId itemId, Guid threadId, CancellationToken cancellationToken);
 
     /// <summary>One comment on a note, tracked for <see cref="SaveAsync"/>, or <see langword="null"/>.</summary>
     public Task<NoteComment?> FindAsync(ItemId itemId, Guid commentId, CancellationToken cancellationToken);
@@ -27,7 +30,10 @@ public interface INoteComments
     /// <summary>Deletes a comment; deleting a thread's root deletes the thread.</summary>
     public Task DeleteAsync(ItemId itemId, Guid commentId, CancellationToken cancellationToken);
 
-    /// <summary>The note's comment revision, 0 until its first comment.</summary>
+    /// <summary>Read the discussion switches and their cursor from one database snapshot.</summary>
+    public Task<(long Revision, ItemSettings Settings)> DiscussionAsync(ItemId itemId, CancellationToken cancellationToken);
+
+    /// <summary>The note's comment revision, 0 before the first discussion change.</summary>
     public Task<long> RevisionAsync(ItemId itemId, CancellationToken cancellationToken);
 
     /// <summary>Display names for principals, omitting any that no longer exist.</summary>

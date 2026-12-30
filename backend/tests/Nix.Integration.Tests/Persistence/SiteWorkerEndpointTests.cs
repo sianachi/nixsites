@@ -166,6 +166,8 @@ public sealed class SiteWorkerEndpointTests(NixPostgresFixture fixture) : IAsync
             Assert.Equal("sites.build_closed", await SiteHttpHost.ProblemCodeAsync(late));
         }
 
+        var publications = $"SELECT actor_id::text FROM collaboration_event WHERE tenant_id = '{TestTenants.Alpha}' AND item_id = '{Root.Value}' AND kind = 'publish'";
+        Assert.Empty(await QueryAsync(publications));
         using (var activated = await Internal(HttpMethod.Post, $"/builds/{jobId}/activated", jobId))
         {
             Assert.Equal(HttpStatusCode.NoContent, activated.StatusCode);
@@ -176,6 +178,7 @@ public sealed class SiteWorkerEndpointTests(NixPostgresFixture fixture) : IAsync
             Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
         }
 
+        Assert.Equal([TestTenants.AlphaPrincipal.ToString("D")], await QueryAsync(publications));
         using var read = await _host.SendAsync(HttpMethod.Get, $"/api/v1/sites/{_siteId}", _manager);
         using var site = await SiteHttpHost.JsonAsync(read);
         Assert.Equal("published", site.RootElement.GetProperty("status").GetString());
@@ -547,6 +550,8 @@ public sealed class SiteWorkerEndpointTests(NixPostgresFixture fixture) : IAsync
         }
 
         Assert.Equal(["unpublished:"], await QueryAsync($"SELECT status || ':' || coalesce(live_build_id::text, '') FROM site WHERE id = '{_siteId}'"));
+        Assert.Equal(["publish", "publish", "publish", "rollback", "unpublish"],
+            await QueryAsync($"SELECT kind FROM collaboration_event WHERE tenant_id = '{TestTenants.Alpha}' AND item_id = '{Root.Value}' AND kind IN ('publish','rollback','unpublish') ORDER BY seq"));
         Assert.Equal(2, (await QueryAsync("SELECT job_id::text FROM worker_job WHERE kind = 'site.purge'")).Count);
         Assert.Equal(
             ["site.published", "site.published", "site.published", "site.rolled_back", "site.unpublished"],

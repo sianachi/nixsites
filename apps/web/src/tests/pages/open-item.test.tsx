@@ -90,7 +90,7 @@ describe('an artifact', () => {
 });
 
 describe('an item nobody has configured', () => {
-  it('opens into its document and offers Comments beside it', async () => {
+  it('keeps Comments, review and catch-up in the same settings dialog', async () => {
     stubCoreApi({ items: [NOTES, CHILD] });
     renderAt(<App />, `/?item=${NOTES.id}`);
 
@@ -101,10 +101,17 @@ describe('an item nobody has configured', () => {
     expect(views.getByRole('button', { name: 'Document' })).toHaveAttribute('aria-current', 'page');
     expect(views.queryByRole('button', { name: 'Comments' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Item settings' }));
-    const settings = within(await screen.findByRole('complementary', { name: 'Item settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Item settings' });
+    const settings = within(dialog);
     await userEvent.click(settings.getByRole('button', { name: 'Comments' }));
-    const tools = within(await screen.findByRole('complementary', { name: 'Item tools' }));
-    expect(await tools.findByRole('textbox', { name: 'New comment' })).toBeVisible();
+    expect(await settings.findByRole('textbox', { name: 'New comment' })).toBeVisible();
+    for (const name of ['Review & share', 'Catch up', 'Comments']) {
+      await userEvent.click(settings.getByRole('button', { name }));
+      expect(settings.getByRole('button', { name })).toHaveAttribute('aria-current', 'true');
+      expect(screen.getByRole('dialog', { name: 'Item settings' })).toBe(dialog);
+    }
+    await userEvent.click(settings.getByRole('button', { name: 'Back to item settings' }));
+    expect(settings.getByRole('button', { name: 'Fields' })).toBeVisible();
   });
 
   it('offers its own properties and views to configure, even so', async () => {

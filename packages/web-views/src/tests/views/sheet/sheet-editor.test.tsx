@@ -1,6 +1,7 @@
 import { readCells, writeCell } from '@nix/sheet';
 import type { CollabSyncOptions } from '@nix/web-editor/editor/collab-sync';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import { SheetEditor } from '../../../sheet/sheet-editor';
@@ -56,4 +57,25 @@ it('opens a cached sheet read-only offline and permits edits after the server do
   expect(screen.getByRole('textbox', { name: 'Formula' })).not.toHaveAttribute('readonly');
   fireEvent.keyDown(screen.getByRole('grid'), { key: 'Delete' });
   expect(readCells(sync.doc).has('A1')).toBe(false);
+});
+
+it('keeps sheet presence alive through effect replay and retires it on unmount', async () => {
+  const view = render(
+    <StrictMode>
+      <MemoryRouter>
+        <SheetEditor itemId="sheet" />
+      </MemoryRouter>
+    </StrictMode>,
+  );
+  const sync = start.mock.lastCall?.[0];
+  if (!sync?.awareness) throw new Error('Expected a connected sheet');
+  const presence = sync.awareness;
+  await Promise.resolve();
+  expect(sync.doc.isDestroyed).toBe(false);
+  expect(presence.getLocalState()).toHaveProperty('user');
+  view.unmount();
+  await waitFor(() => {
+    expect(sync.doc.isDestroyed).toBe(true);
+    expect(presence.getLocalState()).toBeNull();
+  });
 });
